@@ -371,9 +371,53 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
       const cartVoucherRow = cartVoucherResult.rows[0] as any;
       const localStoredDiscount = Number(cartVoucherRow?.voucher_discount_amount || 0);
       const localVoucherType: string | null = cartVoucherRow?.voucher_discount_type || null;
-      const saleorDiscountAmount = authorisedDiscount > 0 ? authorisedDiscount : localStoredDiscount;
+      let saleorDiscountAmount: number = authorisedDiscount > 0 ? authorisedDiscount : localStoredDiscount;
       const appliedVoucherCode: string | null = authorisedVoucherCode || cartVoucherRow?.voucher_code || null;
       const saleorSubtotal = Number(checkout.subtotalPrice?.gross?.amount || 0);
+
+      // ── Correct voucher discount when catalogue promo exists ────────────────
+      // Saleor calculates percentage vouchers on undiscounted base (originalPrice)
+      // instead of the discounted sale price. Example: 5,840,000 undiscounted
+      // 20% = 11,680,000 but should be 52,560,000*0.2=10,512,000. Detect and fix.
+      if (appliedVoucherCode && saleorDiscountAmount > 0 && enrichedItems.length > 0) {
+        const hasCataloguePromo = enrichedItems.some((it: any) => it.product?.originalPrice && it.product.originalPrice !== it.product.price);
+        if (hasCataloguePromo) {
+          let undiscountedGross = 0;
+          let discountedGross = saleorSubtotal; // Saleor subtotal is discounted (after catalogue)
+          for (const it of enrichedItems as any[]) {
+            const qty = it.quantity || 1;
+            const prod: any = it.product;
+            // Prefer gross original, fall back to net original converted via tax factor
+            let origGross = prod?.originalPriceGross ?? 0;
+            if (!origGross && prod?.originalPrice && prod.originalPrice > 0) {
+              origGross = prod.originalPrice;
+              if (prod.grossPrice && prod.price && prod.price > 0) {
+                const tf = prod.grossPrice / prod.price;
+                if (tf > 0.9 && tf < 2) origGross = Math.round(prod.originalPrice * tf);
+              }
+            }
+            if (!origGross) origGross = prod?.grossPrice ?? prod?.price ?? 0;
+            const effectiveOrig = origGross > (prod?.grossPrice ?? prod?.price ?? 0) ? origGross : (prod?.grossPrice ?? prod?.price ?? 0);
+            undiscountedGross += effectiveOrig * qty;
+          }
+          if (undiscountedGross > discountedGross && undiscountedGross > 0) {
+            const rate = saleorDiscountAmount / undiscountedGross;
+            // rate should be a round percentage like 0.2, 0.25 etc.
+            const expectedOnDiscounted = Math.round(discountedGross * rate);
+            const diffUndiscounted = Math.abs(saleorDiscountAmount - Math.round(undiscountedGross * rate));
+            const diffDiscounted = Math.abs(saleorDiscountAmount - expectedOnDiscounted);
+            // If Saleor's discount matches undiscounted*rate (within 100) but not discounted*rate (>1000 diff), correct to discounted
+            if (diffUndiscounted < 100 && diffDiscounted > 1000) {
+              logger.warn(`[PaymentCheckout] Voucher '${appliedVoucherCode}' is ${Math.round(rate*100)}% of undiscounted ${undiscountedGross} (${saleorDiscountAmount}) vs discounted ${discountedGross} (${expectedOnDiscounted}), correcting to discounted`);
+              saleorDiscountAmount = expectedOnDiscounted;
+              // Sync corrected discount to cart row for consistency
+              try {
+                await tx.execute(sql`UPDATE carts SET voucher_discount_amount = ${saleorDiscountAmount.toString()} WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal}`);
+              } catch {}
+            }
+          }
+        }
+      }
 
       const saleorShippingPrice = Number(checkout.shippingPrice?.gross?.amount ?? -1);
       const isFreeShippingVoucher = localVoucherType === 'FREE_SHIPPING';
@@ -392,17 +436,56 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
 
       const saleorCurrency = checkout.totalPrice?.gross?.currency || 'IRR';
 
+      // ── Node gross subtotal (before voucher, after catalogue) for order storage ──
+      // Saleor's subtotalPrice may already include voucher discount when a voucher
+      // is applied (Saleor's totalPrice = subtotal - discount + shipping). To avoid
+      // double-subtracting, we compute the authoritative pre-voucher gross from
+      // enriched items and use it as the order's subtotal.
+      let nodeGrossSubtotal = 0;
+      for (const it of enrichedItems as any[]) {
+        const p: any = it.product;
+        const qty = it.quantity || 1;
+        const unitGross = p?.grossPrice ?? p?.price ?? 0;
+        nodeGrossSubtotal += unitGross * qty;
+      }
+      // Fallback to net+tax if gross not available
+      if (nodeGrossSubtotal === 0) {
+        let nodeNet = 0;
+        for (const item of enrichedItems) nodeNet += (item.product?.price || 0) * (item.quantity || 1);
+        nodeGrossSubtotal = nodeNet + (saleorSubtotal - nodeNet > 0 ? saleorSubtotal - nodeNet : 0);
+      }
+
       let nodeCalculatedSubtotal = 0;
       for (const item of enrichedItems) {
         nodeCalculatedSubtotal += (item.product?.price || 0) * (item.quantity || 1);
       }
 
       if (nodeCalculatedSubtotal > 0 && Math.abs(saleorSubtotal - nodeCalculatedSubtotal) > nodeCalculatedSubtotal * 0.25) {
-        logger.error(`[PaymentCheckout] AMOUNT MISMATCH: Saleor Subtotal (${saleorSubtotal}) vs Node Subtotal (${nodeCalculatedSubtotal}) diff >25%`);
-        return { error: 'Cart total changed unexpectedly, please refresh', status: 409 };
+        // Allow 25% tolerance, but if Saleor subtotal is after voucher it will be
+        // nodeGross - discount, which is >25% off when discount is 20% — so we
+        // check against nodeGross as well.
+        const diffVsNodeGross = Math.abs(saleorSubtotal - nodeGrossSubtotal);
+        const diffVsNodeGrossWithDiscount = Math.abs(saleorSubtotal + saleorDiscountAmount - nodeGrossSubtotal);
+        if (diffVsNodeGross > nodeGrossSubtotal * 0.25 && diffVsNodeGrossWithDiscount > nodeGrossSubtotal * 0.25) {
+          logger.error(`[PaymentCheckout] AMOUNT MISMATCH: Saleor Subtotal (${saleorSubtotal}) vs Node Gross (${nodeGrossSubtotal}) diff >25%`);
+          return { error: 'Cart total changed unexpectedly, please refresh', status: 409 };
+        }
       }
 
-      if (realTotal <= 0) {
+      // Recompute realTotal using the authoritative pre-voucher gross to avoid double discount:
+      // If Saleor's subtotal is already after voucher (subtotal + discount ≈ nodeGross),
+      // then total = subtotal + shipping (discount already in subtotal).
+      // Otherwise total = subtotal - discount + shipping.
+      const saleorSubtotalIsAfterVoucher = Math.abs(saleorSubtotal + saleorDiscountAmount - nodeGrossSubtotal) < 100;
+      const correctedRealTotal = saleorSubtotalIsAfterVoucher
+        ? Math.max(0, saleorSubtotal + actualShippingCost)
+        : Math.max(0, saleorSubtotal - saleorDiscountAmount + actualShippingCost);
+      if (correctedRealTotal !== realTotal) {
+        logger.warn(`[PaymentCheckout] Correcting total: was ${realTotal} (subtotal ${saleorSubtotal} - discount ${saleorDiscountAmount} + ship ${actualShippingCost}) → ${correctedRealTotal} (detected subtotal is ${saleorSubtotalIsAfterVoucher ? 'after' : 'before'} voucher, nodeGross ${nodeGrossSubtotal})`);
+      }
+      const finalRealTotal = correctedRealTotal;
+
+      if (finalRealTotal <= 0) {
         return { error: 'Cart total must be greater than zero', status: 400 };
       }
 
@@ -431,12 +514,12 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
           ${orderNumber},
           ${clientReferenceId || null},
           ${saleorCurrency},
-          ${saleorSubtotal.toString()},
+          ${nodeGrossSubtotal.toString()},
           '0',
           ${actualShippingCost.toString()},
           ${saleorDiscountAmount.toString()},
           ${appliedVoucherCode || null},
-          ${realTotal.toString()},
+          ${finalRealTotal.toString()},
           ${checkoutId},
           ${JSON.stringify(transparentMetadata)},
           NULL,
@@ -447,10 +530,16 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
 
       const orderId = String(orderResult.rows[0]!.id);
 
+      // Use Node's authoritative gross price (before voucher) for order items
+      // — Saleor's line totalPrice may already be after voucher allocation when a
+      // voucher is applied, which would make sum(line totals) != subtotal.
       const orderItems = (checkout.lines || []).map((line: any, i: number) => {
         const qty = line.quantity || enrichedItems[i]?.quantity || 1;
+        const nodeProd: any = enrichedItems[i]?.product;
+        const nodeUnitGross = nodeProd?.grossPrice ?? nodeProd?.price ?? null;
         const lineTotal = Number(line.totalPrice?.gross?.amount || 0);
-        const unitPrice = qty > 0 ? lineTotal / qty : 0;
+        const fallbackUnit = qty > 0 ? lineTotal / qty : 0;
+        const unitPrice = nodeUnitGross != null ? nodeUnitGross : fallbackUnit;
         return {
           variantId: enrichedItems[i]?.variantId ?? null,
           productName: line.variant?.name || enrichedItems[i]?.product?.name || '',
@@ -485,7 +574,7 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
         data: {
           orderId,
           orderNumber,
-          saleorTotal: realTotal,
+          saleorTotal: finalRealTotal,
           saleorCurrency,
           checkoutId,
           cartId: lockResult.rows[0]!.id

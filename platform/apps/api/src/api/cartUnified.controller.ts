@@ -725,6 +725,7 @@ export async function applyVoucher(
     if (!promoCode || typeof promoCode !== 'string' || promoCode.trim() === '') {
       throw new ApiError(400, 'promoCode is required');
     }
+    if (!req.user?.userId) throw new ApiError(401, 'برای اعمال کد تخفیف ابتدا وارد شوید');
     const code = promoCode.trim(); // preserve original case — Saleor voucher codes are case-sensitive
 
     const owner = getOwner(req);
@@ -911,6 +912,7 @@ export async function removeVoucher(
   next: NextFunction,
 ): Promise<void> {
   try {
+    if (!req.user?.userId) throw new ApiError(401, 'برای حذف کد تخفیف ابتدا وارد شوید');
     const owner = getOwner(req);
     const cartId = await getCartId(owner);
     if (!cartId) throw new ApiError(400, 'No cart found');

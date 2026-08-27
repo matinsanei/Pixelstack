@@ -2,8 +2,10 @@
 
 import React, { useState, useCallback, useTransition } from "react";
 import { useCart } from "@/core/providers/CartContext";
+import { useAuth } from "@/core/providers/AuthContext";
 import { formatMoney } from "@/lib/format-money";
 import { useLocale } from "next-intl";
+import { useRouter } from "next/navigation";
 import Icon from "@/shared/ui/AppIcon";
 
 interface VoucherInputProps {
@@ -24,6 +26,8 @@ interface VoucherInputProps {
  */
 export default function VoucherInput({ currency }: VoucherInputProps) {
   const locale = useLocale();
+  const router = useRouter();
+  const { user } = useAuth();
   const { cart, applyVoucher, removeVoucher } = useCart();
 
   const [inputValue, setInputValue] = useState("");
@@ -36,6 +40,10 @@ export default function VoucherInput({ currency }: VoucherInputProps) {
   const isFreeShipping = cart?.isFreeShipping ?? false;
 
   const handleApply = useCallback(() => {
+    if (!user) {
+      router.push(`/${locale}/auth?redirect=/cart`);
+      return;
+    }
     const code = inputValue.trim(); // preserve case — Saleor codes are case-sensitive
     if (!code) {
       setError("لطفا کد تخفیف را وارد کنید");
@@ -48,10 +56,16 @@ export default function VoucherInput({ currency }: VoucherInputProps) {
         await applyVoucher(code);
         setInputValue("");
       } catch (err) {
-        setError(err instanceof Error ? err.message : "کد تخفیف معتبر نیست");
+        const msg = err instanceof Error ? err.message : "کد تخفیف معتبر نیست";
+        // 401 from backend means not logged in — redirect to auth
+        if (msg.includes("وارد شوید") || msg.includes("401") || msg.includes("Authentication")) {
+          router.push(`/${locale}/auth?redirect=/cart`);
+          return;
+        }
+        setError(msg);
       }
     });
-  }, [inputValue, applyVoucher]);
+  }, [inputValue, applyVoucher, user, router, locale]);
 
   const handleRemove = useCallback(async () => {
     setIsRemoving(true);
@@ -133,6 +147,24 @@ export default function VoucherInput({ currency }: VoucherInputProps) {
         {error && (
           <p className="text-xs text-red-500 dark:text-red-400 mt-1">{error}</p>
         )}
+      </div>
+    );
+  }
+
+  // ── Guest: must log in to use voucher (enterprise-safe: guarantees Saleor checkout exists) ──
+  if (!user) {
+    return (
+      <div dir="rtl" className="rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 p-3 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Icon name="Lock" size={14} className="text-amber-600 dark:text-amber-400" />
+          <p className="text-xs font-medium text-amber-700 dark:text-amber-400">برای اعمال کد تخفیف ابتدا وارد شوید</p>
+        </div>
+        <button
+          onClick={() => router.push(`/${locale}/auth?redirect=/cart`)}
+          className="flex-shrink-0 px-3 py-1.5 text-xs font-bold rounded-lg bg-amber-600 hover:bg-amber-700 dark:bg-amber-500 dark:hover:bg-amber-600 text-white transition-colors"
+        >
+          ورود
+        </button>
       </div>
     );
   }
