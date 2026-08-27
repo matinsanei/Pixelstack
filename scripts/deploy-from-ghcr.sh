@@ -257,7 +257,10 @@ for svc in $SERVICES; do
 done
 
 info "Recreating services: $SERVICES"
-run_ssh "cd '$SERVER_PATH' && docker compose up -d $SERVICES" || die "docker compose up failed"
+# --no-deps / --no-build: never touch infrastructure (postgres/redis/pgbouncer)
+# and never rebuild from the bind-mounted source on the server. Keeps data
+# volumes and user sessions untouched across deploys.
+run_ssh "cd '$SERVER_PATH' && docker compose up -d --no-deps --no-build $SERVICES" || die "docker compose up failed"
 
 # ── Step 10: health report ──────────────────────────────────────────────────
 sleep 8
