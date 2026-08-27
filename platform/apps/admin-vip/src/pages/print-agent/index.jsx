@@ -445,25 +445,25 @@ const PrintAgent = () => {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-white/10 text-left">
-                    <th className="px-4 py-3 text-neutral-500 font-medium">{t('printers:colName')}</th>
-                    <th className="px-4 py-3 text-neutral-500 font-medium">{t('printers:colPrinter')}</th>
-                    <th className="px-4 py-3 text-neutral-500 font-medium">{t('printers:colStatus')}</th>
-                    <th className="px-4 py-3 text-neutral-500 font-medium">{t('printers:colLastHealth')}</th>
-                    <th className="px-4 py-3 text-neutral-500 font-medium">{t('printers:colCreated')}</th>
-                    <th className="px-4 py-3 text-neutral-500 font-medium text-right">{t('printers:colActions')}</th>
+                    <th className="px-4 py-3 text-neutral-500 font-medium">Name</th>
+                    <th className="px-4 py-3 text-neutral-500 font-medium">Printer</th>
+                    <th className="px-4 py-3 text-neutral-500 font-medium">Status</th>
+                    <th className="px-4 py-3 text-neutral-500 font-medium">Last Health</th>
+                    <th className="px-4 py-3 text-neutral-500 font-medium">Created</th>
+                    <th className="px-4 py-3 text-neutral-500 font-medium text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {loading ? (
                     <tr>
                       <td colSpan={6} className="px-4 py-8 text-center text-neutral-500">
-                        {t('printers:loadingAgents')}
+                        Loading printer agents…
                       </td>
                     </tr>
                   ) : agents.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="px-4 py-8 text-center text-neutral-500">
-                        {t('printers:emptyAgents')}
+                        No printer agents yet. Click "Add Printer Agent" to register one.
                       </td>
                     </tr>
                   ) : (
@@ -488,7 +488,7 @@ const PrintAgent = () => {
                         </td>
                         <td className="px-4 py-3">
                           <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${statusStyles[agent.status] || statusStyles.offline}`}>
-                            {statusLabel(t, agent.status)}
+                            {statusLabel[agent.status] || agent.status}
                           </span>
                         </td>
                         <td className="px-4 py-3 text-neutral-400">{formatDate(agent.lastHealthAt)}</td>
@@ -500,7 +500,7 @@ const PrintAgent = () => {
                                 onClick={() => handleTestPrint(agent.id)}
                                 disabled={busyId === agent.id}
                                 className="p-1.5 rounded-lg text-neutral-400 hover:text-emerald-300 hover:bg-emerald-500/10 disabled:opacity-30 transition-colors"
-                                title={t('printers:testPrintTitle')}
+                                title="Test print — send a test page to this printer"
                               >
                                 <FlaskConical className="w-4 h-4" />
                               </button>
@@ -509,7 +509,7 @@ const PrintAgent = () => {
                               onClick={() => handleRegenerate(agent.id)}
                               disabled={busyId === agent.id}
                               className="p-1.5 rounded-lg text-neutral-400 hover:text-indigo-300 hover:bg-white/5 disabled:opacity-30 transition-colors"
-                              title={agent.status === 'revoked' ? t('printers:reenableTitle') : t('printers:rotateTokenTitle')}
+                              title={agent.status === 'revoked' ? 'Re-enable with a new token' : 'Rotate token'}
                             >
                               <RefreshCw className={`w-4 h-4 ${busyId === agent.id ? 'animate-spin' : ''}`} />
                             </button>
@@ -518,7 +518,7 @@ const PrintAgent = () => {
                                 onClick={() => handleRevoke(agent.id)}
                                 disabled={busyId === agent.id}
                                 className="p-1.5 rounded-lg text-neutral-400 hover:text-amber-400 hover:bg-amber-500/10 disabled:opacity-30 transition-colors"
-                                title={t('printers:revokeTitle')}
+                                title="Revoke token (keep record)"
                               >
                                 <Ban className="w-4 h-4" />
                               </button>
@@ -527,7 +527,7 @@ const PrintAgent = () => {
                               onClick={() => handleDelete(agent.id)}
                               disabled={busyId === agent.id}
                               className="p-1.5 rounded-lg text-neutral-400 hover:text-red-400 hover:bg-red-500/10 disabled:opacity-30 transition-colors"
-                              title={t('printers:deleteTitle')}
+                              title="Delete permanently"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -552,19 +552,19 @@ const PrintAgent = () => {
           <div className="bg-[#141414] border border-white/10 rounded-2xl w-full max-w-md p-6 shadow-2xl shadow-black/60">
             <div className="flex items-start justify-between mb-5">
               <div>
-                <h2 className="text-lg font-semibold text-white">{t('printers:createTitle')}</h2>
-                <p className="text-neutral-500 text-sm mt-1">{t('printers:createSubtitle')}</p>
+                <h2 className="text-lg font-semibold text-white">Add Printer Agent</h2>
+                <p className="text-neutral-500 text-sm mt-1">Name this warehouse printer to generate its token.</p>
               </div>
               <button onClick={() => setShowCreate(false)} className="text-neutral-500 hover:text-white p-1">
                 <X className="w-5 h-5" />
               </button>
             </div>
             <form onSubmit={handleCreate}>
-              <label className="block text-sm text-neutral-400 mb-2">{t('printers:agentName')}</label>
+              <label className="block text-sm text-neutral-400 mb-2">Agent Name</label>
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder={t('printers:agentNamePlaceholder')}
+                placeholder="e.g. Warehouse - Main printer"
                 className="w-full px-4 py-2.5 rounded-xl bg-black/40 border border-white/10 focus:border-indigo-500/50 outline-none text-white placeholder:text-neutral-600 text-sm"
                 autoFocus
               />
@@ -575,11 +575,11 @@ const PrintAgent = () => {
               >
                 {creating ? (
                   <>
-                    <RefreshCw className="w-4 h-4 animate-spin" /> {t('printers:creating')}…
+                    <RefreshCw className="w-4 h-4 animate-spin" /> Creating…
                   </>
                 ) : (
                   <>
-                    <Plus className="w-4 h-4" /> {t('printers:createAgent')}
+                    <Plus className="w-4 h-4" /> Create Agent
                   </>
                 )}
               </button>
@@ -595,14 +595,16 @@ const PrintAgent = () => {
             <div className="flex items-start justify-between mb-4">
               <div className="flex items-center gap-2 text-emerald-400">
                 <Check className="w-5 h-5" />
-                <h2 className="text-lg font-semibold text-white">{t('printers:tokenTitle')}</h2>
+                <h2 className="text-lg font-semibold text-white">Agent Token</h2>
               </div>
               <button onClick={() => setCreatedToken(null)} className="text-neutral-500 hover:text-white p-1">
                 <X className="w-5 h-5" />
               </button>
             </div>
             <p className="text-xs text-neutral-500 mb-4">
-              <Trans i18nKey="printers:tokenDesc" components={{ cmd: <code className="text-neutral-300 bg-black/40 px-1.5 py-0.5 rounded" /> }} />
+              Copy this token now — it is shown only once. Paste it into{' '}
+              <code className="text-neutral-300 bg-black/40 px-1.5 py-0.5 rounded">print-agent setup</code>{' '}
+              on the warehouse PC together with the endpoint below.
             </p>
             <div className="bg-black/50 border border-white/10 rounded-xl p-4 mb-3">
               <div className="flex items-center justify-between gap-3">
@@ -610,14 +612,14 @@ const PrintAgent = () => {
                 <button
                   onClick={() => copyToken(createdToken.token, 'token')}
                   className="text-indigo-400 hover:text-indigo-300 p-1 flex-shrink-0"
-                  title={t('printers:copyToken')}
+                  title="Copy token"
                 >
                   {copiedId === 'token' ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
                 </button>
               </div>
             </div>
             <div className="bg-black/50 border border-white/10 rounded-xl p-4">
-              <div className="text-neutral-500 text-xs mb-1">{t('printers:endpoint')}</div>
+              <div className="text-neutral-500 text-xs mb-1">Endpoint</div>
               <div className="flex items-center justify-between gap-3">
                 <code className="text-xs text-neutral-300 break-all">{QUEUE_ENDPOINT}</code>
                 <button
@@ -631,13 +633,17 @@ const PrintAgent = () => {
             </div>
             <div className="mt-4 bg-indigo-500/10 border border-indigo-500/20 rounded-xl p-3 flex items-start gap-2">
               <FileText className="w-4 h-4 text-indigo-300 mt-0.5 flex-shrink-0" />
-              <p className="text-xs text-neutral-400"><Trans i18nKey="printers:quickStart" components={{ code: <code className="text-neutral-300" /> }} /></p>
+              <p className="text-xs text-neutral-400">
+                Warehouse PC quick start:{' '}
+                <code className="text-neutral-300">npx print-agent setup</code> then{' '}
+                <code className="text-neutral-300">npx print-agent run</code>
+              </p>
             </div>
             <button
               onClick={() => setCreatedToken(null)}
               className="mt-5 w-full px-4 py-2.5 rounded-xl text-sm font-medium bg-white/5 hover:bg-white/10 text-white transition-colors"
             >
-              {t('printers:done')}
+              Done
             </button>
           </div>
         </div>
