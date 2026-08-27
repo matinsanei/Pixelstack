@@ -276,8 +276,37 @@ done
 
 echo ""
 echo -e "${GREEN}${BOLD}Deployment finished.${NC}"
-warn "Artifacts kept for resume/retry:"
-echo "      local : $ARTIFACT_DIR/"
-echo "      remote: /root/imports/"
-warn "Clean them up later with:  rm -rf $ARTIFACT_DIR/*  and  ssh ${SERVER_USER}@${SERVER_HOST} 'rm -rf /root/imports/*'"
+
+# ── Step 11: automatic cleanup (only on success) ────────────────────────────
+# Previous versions kept artifacts for resume; now we clean automatically
+# after a successful deploy. Interrupted runs still keep artifacts for resume
+# because we only reach here when TRANSFER_DONE=true and `docker compose up` succeeded.
+info "Cleaning up deploy artifacts..."
+
+# Remote: remove the tarballs we just loaded (keep the directory itself)
+if run_ssh "rm -f /root/imports/*.tar.gz /root/imports/*.tar 2>/dev/null; echo ok" >/dev/null; then
+  ok "Remote cleaned: /root/imports/*.tar.gz"
+else
+  warn "Remote cleanup failed (non-critical)"
+fi
+
+# Local: remove compressed artifacts and done-markers for this tag
+# (next deploy will re-pull/re-compress if needed — use --force to bypass cache anyway)
+if rm -f "$ARTIFACT_DIR"/*.tar.gz "$ARTIFACT_DIR"/*.done 2>/dev/null; then
+  ok "Local cleaned: $ARTIFACT_DIR/"
+else
+  warn "Local cleanup: nothing to remove"
+fi
+
+# Server: prune dangling images left by the retag (old layers no longer referenced)
+# -f = only dangling (<none>) images, safe. Add `until=24h` to keep very recent dangling for debugging if needed.
+if run_ssh "docker image prune -f 2>&1 | head -20" >/dev/null; then
+  ok "Server dangling images pruned"
+else
+  warn "Server image prune failed (non-critical)"
+fi
+
+# Optional: show disk usage after cleanup
+run_ssh "df -h / | tail -1; docker system df 2>&1 | head -20" || true
+
 warn "Security: rotate the server root password if it was shared over chat/email."
