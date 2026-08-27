@@ -418,9 +418,39 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
       }
 
       // Capture discount before delivery method update potentially overwrites checkout object
-      const authorisedDiscount = Number(checkout.discount?.amount || 0);
-      const authorisedVoucherCode: string | null = checkout.voucherCode || null;
+      let authorisedDiscount = Number(checkout.discount?.amount || 0);
+      let authorisedVoucherCode: string | null = checkout.voucherCode || null;
       logger.info(`[PaymentCheckout] Checkout ${checkoutId} — discount: ${authorisedDiscount}, voucher: ${authorisedVoucherCode || 'none'}`);
+
+      // If Saleor checkout has no voucher but cart row has one (e.g. voucher was
+      // applied when checkoutId was null or stale), re-apply it now so Saleor
+      // becomes the source of truth. This also fixes the shippingPrice==0
+      // false-positive for free-shipping detection.
+      if (!authorisedVoucherCode && !authorisedDiscount) {
+        try {
+          const needVoucherCheck = await tx.execute(sql`
+            SELECT voucher_code FROM carts WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal} LIMIT 1
+          `);
+          const needCode = (needVoucherCheck.rows[0] as any)?.voucher_code as string | null;
+          if (needCode) {
+            const { CHECKOUT_ADD_PROMO_CODE_MUTATION: _ADD2 } = await import('../services/cart-service/queries.js');
+            const reRes: any = await paymentExecuteGraphQL(_ADD2, { checkoutId, promoCode: needCode }, SALEOR_API_URL, PAYMENT_APP_TOKEN);
+            const reErrs = reRes?.data?.checkoutAddPromoCode?.errors;
+            if (!reErrs?.length) {
+              const reCheckout = reRes?.data?.checkoutAddPromoCode?.checkout;
+              authorisedDiscount = Number(reCheckout?.discount?.amount || 0);
+              authorisedVoucherCode = reCheckout?.voucherCode || needCode;
+              checkout.discount = reCheckout?.discount;
+              checkout.voucherCode = reCheckout?.voucherCode;
+              logger.info(`[PaymentCheckout] Voucher '${needCode}' late-applied to checkout ${checkoutId} — discount: ${authorisedDiscount}`);
+            } else {
+              logger.warn(`[PaymentCheckout] Late voucher apply errors for '${needCode}': ${JSON.stringify(reErrs)}`);
+            }
+          }
+        } catch (e: any) {
+          logger.warn(`[PaymentCheckout] Late voucher apply non-critical: ${e.message}`);
+        }
+      }
 
       // ── Symbolic Saleor Shipping ────────────────────────────────────────────
       // Set a Saleor delivery method so checkoutComplete succeeds for shippable
@@ -469,20 +499,24 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
       // Use authorisedDiscount (from GET_CART_QUERY, before dm mutation) as the
       // canonical voucher discount. Falls back to local cart row if Saleor had 0.
       const cartVoucherResult = await tx.execute(sql`
-        SELECT voucher_code, voucher_discount_amount
+        SELECT voucher_code, voucher_discount_amount, voucher_discount_type
         FROM carts WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal} LIMIT 1
       `);
       const cartVoucherRow = cartVoucherResult.rows[0] as any;
       const localStoredDiscount = Number(cartVoucherRow?.voucher_discount_amount || 0);
+      const localVoucherType: string | null = cartVoucherRow?.voucher_discount_type || null;
       // Prefer Saleor's live discount; fall back to locally stored if Saleor returned 0
       const saleorDiscountAmount = authorisedDiscount > 0 ? authorisedDiscount : localStoredDiscount;
       const appliedVoucherCode: string | null = authorisedVoucherCode || cartVoucherRow?.voucher_code || null;
       const saleorSubtotal = Number(checkout.subtotalPrice?.gross?.amount || 0);
 
-      // Free Shipping voucher: Saleor signals free shipping via shippingPrice = 0
+      // Free Shipping voucher: strictly check voucher type, not just shippingPrice==0.
+      // Saleor's symbolic shipping may be 0 for other reasons (e.g. zone with 0 price),
+      // and VOUCHER with discount>0 must NOT zero the Node logistics cost.
       const saleorShippingPrice = Number(checkout.shippingPrice?.gross?.amount ?? -1);
-      if (appliedVoucherCode && saleorShippingPrice === 0 && actualShippingCost > 0) {
-        logger.info(`[PaymentCheckout] Free shipping voucher detected — zeroing shipping cost (was ${actualShippingCost})`);
+      const isFreeShippingVoucher = localVoucherType === 'FREE_SHIPPING';
+      if (isFreeShippingVoucher && saleorShippingPrice === 0 && actualShippingCost > 0) {
+        logger.info(`[PaymentCheckout] Free shipping voucher '${appliedVoucherCode}' — zeroing shipping cost (was ${actualShippingCost})`);
         actualShippingCost = 0;
       }
 
