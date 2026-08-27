@@ -85,9 +85,15 @@ export async function addItemToCart(variantId, quantity, channel, checkoutId, us
         },
       });
 
+      const createBusinessErrors = mutationResponse.data?.checkoutCreate?.errors;
       if (mutationResponse.errors || !mutationResponse.data?.checkoutCreate?.checkout) {
-        logger.error('[CART_SERVICE] Failed to create checkout', { errors: mutationResponse.errors });
-        throw new Error(mutationResponse.errors?.[0]?.message || 'Failed to create checkout');
+        const businessMsg = createBusinessErrors?.[0]?.message;
+        const gqlMsg = mutationResponse.errors?.[0]?.message;
+        logger.error('[CART_SERVICE] Failed to create checkout', {
+          gqlErrors: mutationResponse.errors,
+          businessErrors: createBusinessErrors,
+        });
+        throw new Error(businessMsg || gqlMsg || 'Failed to create checkout');
       }
 
       currentCheckoutId = mutationResponse.data.checkoutCreate.checkout.id;
@@ -123,10 +129,10 @@ export async function addItemToCart(variantId, quantity, channel, checkoutId, us
 
     // ── 4. Return cart from mutation response (no extra fetchCartById) ──────
     // Get cart data from the mutation response
-    const cart = isNewCheckout 
+    const cart = isNewCheckout
       ? mutationResponse.data.checkoutCreate.checkout
       : mutationResponse.data.checkoutLinesAdd.checkout;
-    
+
     return { checkoutId: currentCheckoutId, cart };
   } catch (error) {
     logger.error('[CART_SERVICE] Critical error in addItemToCart', {
@@ -247,9 +253,15 @@ export async function createCheckoutWithLines(lines, channel, userId) {
       },
     });
 
+    const checkoutBusinessErrors = response.data?.checkoutCreate?.errors;
     if (response.errors || !response.data?.checkoutCreate?.checkout) {
-      logger.error('[CART_SERVICE] Failed to create checkout with lines', { errors: response.errors });
-      throw new Error(response.errors?.[0]?.message || 'Failed to create checkout');
+      const businessMsg = checkoutBusinessErrors?.[0]?.message;
+      const gqlMsg = response.errors?.[0]?.message;
+      logger.error('[CART_SERVICE] Failed to create checkout with lines', {
+        gqlErrors: response.errors,
+        businessErrors: checkoutBusinessErrors,
+      });
+      throw new Error(businessMsg || gqlMsg || 'Failed to create checkout');
     }
 
     const checkoutId = response.data.checkoutCreate.checkout.id;

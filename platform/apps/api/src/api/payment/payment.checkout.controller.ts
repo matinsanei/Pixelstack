@@ -289,7 +289,7 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
           paymentExecuteGraphQL(
             `mutation($id: ID!, $email: String!){ checkoutEmailUpdate(id: $id, email: $email){ errors { message } } }`,
             { id: checkoutId, email: saleorEmail },
-          ).catch(() => {})
+          ).catch(() => { })
         );
       }
       if (shippingAddress) {
@@ -306,7 +306,7 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
           paymentExecuteGraphQL(
             `mutation($id: ID!, $address: AddressInput!){ checkoutShippingAddressUpdate(id: $id, shippingAddress: $address){ errors { message } } }`,
             { id: checkoutId, address: addressInput },
-          ).catch(() => {})
+          ).catch(() => { })
         );
       }
       if (parallelMutations.length > 0) await Promise.all(parallelMutations);
@@ -449,12 +449,22 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
         }
       }
 
-      // ── SSOT total: Saleor totalPrice already includes voucher discount ─────────
-      // Saleor's totalPrice = subtotal (after catalogue) - discount (voucher) + saleorShipping
-      // We replace Saleor's symbolic shipping with Node's real shipping (except free/postpaid).
-      // This guarantees ZarinPal amount == cart total displayed (both from Saleor SSOT).
+      // ── SSOT total: use realTotal (subtotal − voucher − shipping) as final payable.
+      // NOTE: we deliberately avoid computePayableTotal(saleorTotalPrice, ...) here because
+      // saleorTotalPrice can be stale (pre-voucher) when:
+      //   a) the delivery method update replaces checkout.totalPrice with a value from Saleor
+      //      that hasn't seen the late-applied voucher yet, OR
+      //   b) Saleor's checkoutDeliveryMethodUpdate totalPrice doesn't reflect discount.
+      // realTotal = saleorSubtotal - saleorDiscountAmount + actualShippingCost is always
+      // computed from the freshest checkout values and the actual Node shipping cost.
+      const finalRealTotal = realTotal;
+
+      // Cross-check: log divergence between the two approaches so we catch regressions.
       const saleorShippingPriceForTotal = Number(checkout.shippingPrice?.gross?.amount ?? 0);
-      const finalRealTotal = computePayableTotal(saleorTotalPrice, saleorShippingPriceForTotal, actualShippingCost);
+      const computedTotal = computePayableTotal(saleorTotalPrice, saleorShippingPriceForTotal, actualShippingCost);
+      if (Math.abs(computedTotal - finalRealTotal) > 1) {
+        logger.warn(`[PaymentCheckout] Total divergence: realTotal=${finalRealTotal}, computePayableTotal=${computedTotal} (saleorTotal=${saleorTotalPrice}, saleorShip=${saleorShippingPriceForTotal}, actualShip=${actualShippingCost}). Using realTotal.`);
+      }
 
       if (finalRealTotal <= 0) {
         return { error: 'Cart total must be greater than zero', status: 400 };

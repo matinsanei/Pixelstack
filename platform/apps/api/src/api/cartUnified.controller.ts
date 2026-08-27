@@ -151,7 +151,7 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
       } catch (e: any) {
         logger.warn(`[Cart] Saleor fetch for staleness non-critical: ${e.message}`);
         // Fall through to fetch attempt below
-        try { saleorCheckout = await fetchSaleorCheckout(saleorCheckoutId); } catch {}
+        try { saleorCheckout = await fetchSaleorCheckout(saleorCheckoutId); } catch { }
       }
     } else {
       try { saleorCheckout = await fetchSaleorCheckout(saleorCheckoutId); } catch (e: any) { logger.warn(`[Cart] Saleor fetch non-critical: ${e.message}`); }
@@ -166,9 +166,9 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
         const url = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
         const tok = getSecret('SALEOR_ADMIN_AUTH_TOKEN');
         if (tok) {
-          await saleorGraphQLWithRetry(`mutation DeleteCheckout($id: ID!){ checkoutDelete(id: $id){ errors{ message } } }`, { id: saleorCheckoutId }, url, tok).catch(() => {});
+          await saleorGraphQLWithRetry(`mutation DeleteCheckout($id: ID!){ checkoutDelete(id: $id){ errors{ message } } }`, { id: saleorCheckoutId }, url, tok).catch(() => { });
         }
-      } catch {}
+      } catch { }
       try {
         const cartService = await import('../services/cart.service.js');
         const { RequestContextStore } = await import('../core/request-context.js');
@@ -829,7 +829,17 @@ export async function applyVoucher(
       const lines = items.map((it) => ({ variantId: it.variantId, quantity: it.quantity }));
       const channel = getDefaultChannel();
       const cartSvc = await import('../services/cart.service.js');
-      const result = await cartSvc.createCheckoutWithLines(lines, channel, owner.type === 'user' ? owner.id : undefined);
+      let result: any;
+      try {
+        result = await cartSvc.createCheckoutWithLines(lines, channel, owner.type === 'user' ? owner.id : undefined);
+      } catch (checkoutErr: any) {
+        const msg = String(checkoutErr?.message || '');
+        if (/insufficient|INSUFFICIENT_STOCK|not enough stock|QUANTITY_GREATER_THAN_LIMIT/i.test(msg)) {
+          throw new ApiError(409, 'موجودی یک یا چند کالا تغییر کرده است. لطفاً سبد خرید را رفرش کنید.');
+        }
+        logger.error(`[CartVoucher] createCheckoutWithLines failed: ${msg}`);
+        throw new ApiError(502, `خطا در ایجاد checkout از Saleor: ${msg}`);
+      }
       checkoutId = result.checkoutId;
       const fp = fingerprintFor(items);
 
