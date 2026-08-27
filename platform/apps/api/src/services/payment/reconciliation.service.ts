@@ -332,6 +332,26 @@ export async function reconcileOrder(order: StuckOrder): Promise<boolean> {
       WHERE id = ${order.orderId}::uuid
     `);
 
+    // ── Clear purchased items from the customer's cart ─────────────────────
+    // The async finalizer builds the Saleor order in the background, so this
+    // cart cleanup (previously done in the synchronous callback after
+    // checkoutComplete) must happen here — otherwise paid items linger in the
+    // user's cart after a successful purchase.
+    if (userId) {
+      try {
+        const paidVariantIds = lines.map((l) => String(l.variantId)).filter(Boolean);
+        if (paidVariantIds.length > 0) {
+          const cartLocalService = await import('../cartLocal.service.js');
+          await cartLocalService.removeCartVariantIds(
+            { type: 'user', id: userId },
+            paidVariantIds,
+          );
+        }
+      } catch (cartErr: any) {
+        logger.warn(`[Reconciliation] Failed to clear paid items from cart for ${order.orderNumber}: ${cartErr.message}`);
+      }
+    }
+
     // ── Re-inject custom metadata onto the Saleor order ────────────────────
     // Preserve the same private metadata backing the old synchronous path so the
     // Saleor order carries payment/localized context for downstream consumers.
