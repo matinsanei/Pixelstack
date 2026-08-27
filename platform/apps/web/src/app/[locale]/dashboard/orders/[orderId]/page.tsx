@@ -354,20 +354,28 @@ export default function OrderDetailPage() {
                     {formatMoney(parseFloat(order.subtotal || '0'), order.currency, intlLocale)}
                   </span>
                 </div>
-                <div className="flex justify-between text-gray-500 dark:text-gray-400">
-                  <span>{t('shipping')}</span>
-                  <span className="text-gray-900 dark:text-white">
-                    {formatMoney(parseFloat(order.shippingCost || '0'), order.currency, intlLocale)}
-                  </span>
-                </div>
-                {parseFloat(order.discountAmount || '0') > 0 && (
-                  <div className="flex justify-between text-gray-500 dark:text-gray-400">
-                    <span>{t('discount')}</span>
-                    <span className="text-emerald-600 dark:text-emerald-400 font-medium">
-                      -{formatMoney(parseFloat(order.discountAmount), order.currency, intlLocale)}
-                    </span>
-                  </div>
-                )}
+                {(() => {
+                  const ship = parseFloat(order.shippingCost || '0');
+                  const notesObj = (() => { try { return JSON.parse((order as any).notes || '{}'); } catch { return {}; } })();
+                  const isPostPaid = !!(notesObj as any).isPostPaid;
+                  const voucherCode = (order as any).voucherCode || (notesObj as any).voucherCode || '';
+                  return (
+                    <>
+                      <div className="flex justify-between text-gray-500 dark:text-gray-400">
+                        <span>{t('shipping')}</span>
+                        <span className="text-gray-900 dark:text-white">
+                          {ship === 0 ? (isPostPaid ? 'پس‌کرایه' : 'رایگان') : formatMoney(ship, order.currency, intlLocale) + (isPostPaid ? ' (پس‌کرایه)' : '')}
+                        </span>
+                      </div>
+                      {parseFloat(order.discountAmount || '0') > 0 && (
+                        <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
+                          <span>{t('discount')} {voucherCode ? `(${voucherCode})` : ''}</span>
+                          <span className="font-medium">-{formatMoney(parseFloat(order.discountAmount), order.currency, intlLocale)}</span>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
                 <div className="flex justify-between text-gray-500 dark:text-gray-400">
                   <span>{t('tax')}</span>
                   <span className="text-gray-900 dark:text-white">

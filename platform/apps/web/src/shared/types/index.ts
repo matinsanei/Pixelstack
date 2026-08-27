@@ -178,6 +178,9 @@ export interface CartData {
   /** True when the active voucher grants free shipping (Saleor FREE_SHIPPING type) */
   isFreeShipping?: boolean;
 
+  /** True when delivery is پس‌کرایه — shipping is not prepaid and must not be added to total */
+  isPostPaid?: boolean;
+
   /** Total tax amount (Saleor-config-driven, computed server-side) */
   tax?: number;
 
@@ -213,6 +216,7 @@ export interface CartData {
     id: string;
     name?: string;
     price?: { amount: number };
+    isPostPaid?: boolean;
   };
 
   availableShippingMethods?: Array<{

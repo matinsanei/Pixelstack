@@ -487,25 +487,23 @@ router.post('/checkout', optionalAuthMiddleware, paymentCheckoutRateLimit.middle
       }
 
       // ── Final total calculation ─────────────────────────────────────────────
-      // Saleor totalPrice reflects catalogue promotions + catalogue discounts but
-      // NOT always the voucher (if Saleor had a state issue). We compute the
-      // authoritative final total as:
-      //   realTotal = Saleor subtotalPrice (catalogue-promo-and-tax-inclusive)
-      //             - saleorDiscountAmount (voucher, from authorisedDiscount)
-      //             + actualShippingCost (Node Logistics Engine)
-      // We use saleorTotalPrice directly only when NO voucher is involved
-      // (saleorDiscountAmount == 0 and no voucher code), otherwise we trust the
-      // decomposed calculation which is immune to Saleor voucher-state timing issues.
-      let realTotal: number;
-      if (appliedVoucherCode && saleorDiscountAmount > 0) {
-        // Voucher path: saleorTotalPrice may be pre-discount if state is stale.
-        // Use subtotal - discount + shipping as SSOT.
-        realTotal = Math.max(0, saleorSubtotal - saleorDiscountAmount + actualShippingCost);
-        logger.info(`[PaymentCheckout] Voucher total: subtotal(${saleorSubtotal}) - discount(${saleorDiscountAmount}) + shipping(${actualShippingCost}) = ${realTotal}`);
-      } else {
-        // No voucher: Saleor's totalPrice is already correct
-        realTotal = saleorTotalPrice;
+      // SSOT is always decomposed: subtotal (gross, catalogue promo included)
+      // - voucherDiscount + actualShippingCost (Node logistics, not Saleor's
+      // symbolic shipping). This is the only path that guarantees post-paid
+      // (پرداخت هنگام تحویل) and free-shipping vouchers are handled
+      // consistently. The old branch that returned saleorTotalPrice directly
+      // for non-voucher orders ignored actualShippingCost, which is why
+      // "پست پیشتاز" 50k never appeared in the payable amount and orders
+      // were stored with shipping_cost=50k but total=subtotal.
+      const isPostPaid = !!realDeliveryMethod.isPostPaid;
+      if (isPostPaid) {
+        // Post-paid (e.g. Tipax) — shipping is not prepaid, never added to total
+        if (actualShippingCost > 0) logger.info(`[PaymentCheckout] Post-paid delivery — excluding shipping ${actualShippingCost} from prepaid total`);
+        actualShippingCost = 0;
       }
+      // actualShippingCost already zeroed above for free-shipping voucher
+      const realTotal = Math.max(0, saleorSubtotal - saleorDiscountAmount + actualShippingCost);
+      logger.info(`[PaymentCheckout] Total: subtotal(${saleorSubtotal}) - discount(${saleorDiscountAmount}) + shipping(${actualShippingCost}${isPostPaid ? ' postPaid' : ''}) = ${realTotal}`);
 
       const saleorCurrency = checkout.totalPrice?.gross?.currency || 'IRR';
 
@@ -718,7 +716,7 @@ router.get('/callback/:gatewaySlug', paymentCallbackRateLimit.middleware(), asyn
       );
 
       const orderResult = await db.execute(sql`
-        SELECT o.id, o.user_id, o.saleor_order_id, o.saleor_checkout_id, o.total_amount, o.currency
+        SELECT o.id, o.user_id, o.saleor_order_id, o.saleor_checkout_id, o.total_amount, o.currency, o.voucher_code, o.discount_amount
         FROM orders o
         JOIN payment_transactions t ON t.order_id = o.id
         WHERE t.id = ${txId}::uuid
@@ -829,6 +827,36 @@ router.get('/callback/:gatewaySlug', paymentCallbackRateLimit.middleware(), asyn
                   const SALEOR_API_URL = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
                   const paymentExecuteGraphQL = (query: string, variables: any) =>
                     saleorGraphQLWithRetry(query, variables, SALEOR_API_URL, PAYMENT_APP_TOKEN);
+
+                  // ── Re-apply voucher if order was created with one ───────────────
+                  // When saleor_checkout_id was null (guest or legacy flow) the fresh
+                  // checkout has no promo; the authoritative code lives in order.notes
+                  // (transparentMetadata.voucherCode) and orders.voucher_code.
+                  const voucherToReapply: string | null =
+                    (orderData.voucherCode as string) ||
+                    (orderData.voucher_code as string) ||
+                    (order as any)?.voucher_code ||
+                    null;
+                  if (voucherToReapply) {
+                    try {
+                      const { CHECKOUT_ADD_PROMO_CODE_MUTATION } = await import('../services/cart-service/queries.js');
+                      const voucherRes: any = await saleorGraphQLWithRetry(
+                        CHECKOUT_ADD_PROMO_CODE_MUTATION,
+                        { checkoutId: saleorResult.checkoutId, promoCode: voucherToReapply },
+                        SALEOR_API_URL,
+                        PAYMENT_APP_TOKEN,
+                      );
+                      const vErrors = voucherRes?.data?.checkoutAddPromoCode?.errors;
+                      if (vErrors?.length) {
+                        logger.warn(`[PaymentCallback] checkoutAddPromoCode voucher '${voucherToReapply}' errors: ${JSON.stringify(vErrors)}`);
+                      } else {
+                        const vDisc = voucherRes?.data?.checkoutAddPromoCode?.checkout?.discount?.amount ?? '0';
+                        logger.info(`[PaymentCallback] Voucher '${voucherToReapply}' re-applied to checkout ${saleorResult.checkoutId} — discount: ${vDisc}`);
+                      }
+                    } catch (vErr: any) {
+                      logger.warn(`[PaymentCallback] Voucher re-apply non-critical: ${vErr.message}`);
+                    }
+                  }
 
                   const checkoutQuery = await paymentExecuteGraphQL(`
                   query GetCheckoutInfo($id: ID!) {

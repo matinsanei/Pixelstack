@@ -564,6 +564,31 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({ checkout, isReadyForPayment
     checkout.grossSubtotal ??
     (checkout.subtotalPrice.gross.amount ?? 0) + (checkout.tax ?? 0);
   const showSeparateTax = false;
+  const voucherDiscount = checkout.discount?.amount ?? 0;
+  const undiscountedGross = useMemo(() => {
+    if (!checkout.lines?.length) return 0;
+    return checkout.lines.reduce((sum: number, l: any) => {
+      const p = l.product;
+      if (!p) return sum;
+      const unitGross = p.grossPrice ?? p.price ?? 0;
+      let unitOriginalGross = 0;
+      if (p.originalPriceGross && p.originalPriceGross > 0) unitOriginalGross = p.originalPriceGross;
+      else if (p.originalPrice && p.originalPrice > 0) {
+        unitOriginalGross = p.originalPrice;
+        if (p.grossPrice && p.price && p.price > 0) {
+          const taxFactor = p.grossPrice / p.price;
+          if (taxFactor > 0.9 && taxFactor < 2) unitOriginalGross = Math.round(p.originalPrice * taxFactor);
+        }
+      } else unitOriginalGross = unitGross;
+      const eff = unitOriginalGross > unitGross ? unitOriginalGross : unitGross;
+      return sum + eff * l.quantity;
+    }, 0);
+  }, [checkout.lines]);
+  const catalogueDiscount = Math.max(0, undiscountedGross - subtotalDisplay);
+  const totalSavings = catalogueDiscount + voucherDiscount;
+  const rawShipping = checkout.shippingPrice.gross.amount ?? 0;
+  const isPostPaid = !!((checkout as any).isPostPaid || (checkout.deliveryMethod as any)?.isPostPaid);
+  const shippingCost = checkout.isFreeShipping ? 0 : isPostPaid ? 0 : rawShipping;
 
   const ready = isReadyForPayment && !isSubmitting;
 
@@ -575,14 +600,47 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({ checkout, isReadyForPayment
           {t('orderSummary')}
         </h2>
         <div className="space-y-3 text-sm">
+          {catalogueDiscount > 0 && (
+            <>
+              <div className="flex justify-between text-gray-500 dark:text-gray-400">
+                <span>مبلغ بدون تخفیف</span>
+                <span className="line-through">{formatAmount(undiscountedGross, checkout.currency)}</span>
+              </div>
+              <div className="flex justify-between text-amber-600 dark:text-amber-400">
+                <span className="flex items-center gap-1.5 font-medium"><Icon name="Percent" size={13} />تخفیف کالاها</span>
+                <span className="font-bold">-{formatAmount(catalogueDiscount, checkout.currency)}</span>
+              </div>
+            </>
+          )}
           <div className="flex justify-between text-gray-600 dark:text-gray-400">
             <span>{t('subtotal')}</span>
             <span className="font-medium text-gray-900 dark:text-white">{formatAmount(subtotalDisplay, checkout.currency)}</span>
           </div>
-          <div className="flex justify-between text-gray-600 dark:text-gray-400">
-            <span>{t('shippingCost')}</span>
-            <span className="font-medium text-gray-900 dark:text-white">{formatAmount(checkout.shippingPrice.gross.amount, checkout.currency)}</span>
-          </div>
+          {checkout.isFreeShipping ? (
+            <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
+              <span className="flex items-center gap-1.5 font-medium"><Icon name="Truck" size={13} />{t('shippingCost')}</span>
+              <span className="font-bold">رایگان</span>
+            </div>
+          ) : isPostPaid ? (
+            <div className="flex justify-between text-gray-600 dark:text-gray-400">
+              <span className="flex items-center gap-1.5"><Icon name="Truck" size={13} />{t('shippingCost')}</span>
+              <span className="font-medium text-gray-900 dark:text-white">
+                {formatAmount(rawShipping, checkout.currency)}{" "}
+                <span className="text-xs text-gray-500 dark:text-gray-400">(پس‌کرایه)</span>
+              </span>
+            </div>
+          ) : (
+            <div className="flex justify-between text-gray-600 dark:text-gray-400">
+              <span>{t('shippingCost')}</span>
+              <span className="font-medium text-gray-900 dark:text-white">{formatAmount(shippingCost, checkout.currency)}</span>
+            </div>
+          )}
+          {voucherDiscount > 0 && (
+            <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
+              <span className="flex items-center gap-1.5 font-medium"><Icon name="Tag" size={13} />تخفیف {checkout.voucherCode ? `(${checkout.voucherCode})` : ''}</span>
+              <span className="font-bold">-{formatAmount(voucherDiscount, checkout.currency)}</span>
+            </div>
+          )}
           {showSeparateTax && (
             <div className="flex justify-between text-gray-600 dark:text-gray-400">
               <span>{t('tax')}</span>
@@ -593,6 +651,13 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({ checkout, isReadyForPayment
             <span>{t('totalAmount')}</span>
             <span className="text-purple-600 dark:text-purple-400">{formatAmount(checkout.totalPrice.gross.amount, checkout.currency)}</span>
           </div>
+          {totalSavings > 0 && (
+            <p className="text-xs text-emerald-600 dark:text-emerald-400 text-end">
+              {catalogueDiscount > 0 && voucherDiscount > 0
+                ? `${formatAmount(totalSavings, checkout.currency)} صرفه‌جویی (کالا ${formatAmount(catalogueDiscount, checkout.currency)} + کد ${formatAmount(voucherDiscount, checkout.currency)})`
+                : `${formatAmount(totalSavings, checkout.currency)} صرفه‌جویی کردید`}
+            </p>
+          )}
         </div>
       </div>
 
@@ -648,7 +713,13 @@ const CheckoutClient: React.FC = () => {
     const subtotal = result.data?.subtotal ?? currentCart?.subtotalPrice.gross.amount ?? 0;
     const tax = result.data?.tax ?? currentCart?.tax ?? 0;
     const shipping = result.data?.shippingCost ?? currentCart?.shippingPrice.gross.amount ?? 0;
-    const total = result.data?.total ?? (subtotal + tax + shipping);
+    const discountAmount = result.data?.discountAmount ?? result.data?.discount?.amount ?? currentCart?.discount?.amount ?? 0;
+    const voucherCode = result.data?.voucherCode ?? currentCart?.voucherCode ?? undefined;
+    const isFreeShipping = result.data?.isFreeShipping ?? currentCart?.isFreeShipping ?? false;
+    const isPostPaid = result.data?.isPostPaid ?? (result.data?.deliveryMethod as any)?.isPostPaid ?? (currentCart as any)?.isPostPaid ?? (currentCart?.deliveryMethod as any)?.isPostPaid ?? false;
+    // Post-paid shipping is never included in the prepaid total
+    const effectiveShipping = isPostPaid ? 0 : shipping;
+    const total = result.data?.total ?? Math.max(0, subtotal + tax + effectiveShipping - discountAmount);
     const displayGrossPrices = result.data?.displayGrossPrices ?? currentCart?.displayGrossPrices ?? true;
     return {
       id: 'local-cart',
@@ -661,13 +732,17 @@ const CheckoutClient: React.FC = () => {
       availableShippingMethods: result.data?.availableShippingMethods || currentCart?.availableShippingMethods || [],
       subtotalPrice: { gross: { amount: subtotal } },
       shippingPrice: { gross: { amount: shipping } },
+      discount: discountAmount > 0 ? { amount: discountAmount } : undefined,
+      voucherCode,
+      isFreeShipping,
+      isPostPaid,
       tax,
       currency: result.data?.currency ?? currentCart?.currency ?? null,
       displayGrossPrices,
       subtotalNet: subtotal,
       grossSubtotal: subtotal + tax,
       totalPrice: { gross: { amount: total } },
-    };
+    } as any;
   }, []);
 
   const [paymentMethod, setPaymentMethod] = useState('');
@@ -716,7 +791,12 @@ const CheckoutClient: React.FC = () => {
       const subtotal = result.data?.subtotal ?? 0;
       const tax = result.data?.tax ?? 0;
       const shipping = result.data?.shippingCost ?? 0;
-      const total = result.data?.total ?? (subtotal + tax + shipping);
+      const discountAmount = result.data?.discountAmount ?? 0;
+      const voucherCode = result.data?.voucherCode ?? undefined;
+      const isFreeShipping = result.data?.isFreeShipping ?? false;
+      const isPostPaid = result.data?.isPostPaid ?? (result.data?.deliveryMethod as any)?.isPostPaid ?? false;
+      const effectiveShipping = isPostPaid ? 0 : shipping;
+      const total = result.data?.total ?? Math.max(0, subtotal + tax + effectiveShipping - discountAmount);
       const displayGrossPrices = result.data?.displayGrossPrices ?? true;
       const data: CartData = {
         id: 'local-cart',
@@ -729,13 +809,17 @@ const CheckoutClient: React.FC = () => {
         availableShippingMethods: result.data?.availableShippingMethods || [],
         subtotalPrice: { gross: { amount: subtotal } },
         shippingPrice: { gross: { amount: shipping } },
+        discount: discountAmount > 0 ? { amount: discountAmount } : undefined,
+        voucherCode,
+        isFreeShipping,
+        isPostPaid,
         tax,
         currency: result.data?.currency ?? null,
         displayGrossPrices,
         subtotalNet: subtotal,
         grossSubtotal: subtotal + tax,
         totalPrice: { gross: { amount: total } },
-      };
+      } as any;
       setCart(data);
       setLoading(false);
       setError(null);
@@ -754,7 +838,11 @@ const CheckoutClient: React.FC = () => {
         .then(data => {
           const list = data.data || data.gateways || [];
           setGateways(list);
-          if (list.length > 0) setPaymentMethod(list[0].slug);
+          // Do NOT auto-select – user must explicitly choose a gateway.
+          // The old code did `setPaymentMethod(list[0].slug)` which made
+          // `isReadyForPayment` true immediately after a delivery method was
+          // picked (step 3), unlocking the pay button while the user was still
+          // on the delivery tab and had never seen the payment options.
         })
         .catch(() => setGateways([]))
         .finally(() => setGatewaysLoading(false));
@@ -957,16 +1045,21 @@ const CheckoutClient: React.FC = () => {
   };
 
   const isReadyForPayment = useMemo(() => {
+    // Pay is only allowed on the payment step (step 4) with an explicit
+    // gateway choice. The previous check unlocked the button right after a
+    // delivery method was selected (still on step 3) because gateways were
+    // auto-selected to the first entry.
     return (
+      currentStep === 4 &&
       !emailUpdating &&
-      cart?.deliveryMethod?.id &&
+      !!cart?.deliveryMethod?.id &&
       !transactionLoading &&
       !deliveryUpdating &&
       !addressUpdating &&
       !isPhoneVerificationRequired &&
       paymentMethod !== ''
     );
-  }, [emailUpdating, cart, transactionLoading, deliveryUpdating, addressUpdating, isPhoneVerificationRequired, paymentMethod]);
+  }, [currentStep, emailUpdating, cart, transactionLoading, deliveryUpdating, addressUpdating, isPhoneVerificationRequired, paymentMethod]);
 
   if (isAuthLoading || loading) {
     return (

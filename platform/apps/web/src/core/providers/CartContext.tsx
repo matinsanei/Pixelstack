@@ -25,7 +25,7 @@ interface CartProviderProps {
   initialCart?: CartData | null;
 }
 
-function transformCartResponse(data: { items: any[]; isGuest: boolean; userId?: string; subtotal?: number; tax?: number; shippingCost?: number; total?: number; currency?: string | null; displayGrossPrices?: boolean; email?: string; shippingAddress?: any; deliveryMethod?: any; availableShippingMethods?: any[]; discountAmount?: number; voucherCode?: string | null; isFreeShipping?: boolean }): CartData {
+function transformCartResponse(data: { items: any[]; isGuest: boolean; userId?: string; subtotal?: number; tax?: number; shippingCost?: number; total?: number; currency?: string | null; displayGrossPrices?: boolean; email?: string; shippingAddress?: any; deliveryMethod?: any; availableShippingMethods?: any[]; discountAmount?: number; voucherCode?: string | null; isFreeShipping?: boolean; isPostPaid?: boolean }): CartData {
   const lines = data.items || [];
 
   const subtotal = data.subtotal ?? lines.reduce((sum: number, item: any) => {
@@ -35,7 +35,9 @@ function transformCartResponse(data: { items: any[]; isGuest: boolean; userId?: 
   const tax = data.tax ?? 0;
   const shipping = data.shippingCost ?? data.deliveryMethod?.price?.amount ?? 0;
   const discountAmount = data.discountAmount ?? 0;
-  const total = data.total ?? Math.max(0, subtotal + tax + shipping - discountAmount);
+  const isPostPaid = data.isPostPaid ?? (data.deliveryMethod as any)?.isPostPaid ?? false;
+  const effectiveShipping = isPostPaid ? 0 : shipping;
+  const total = data.total ?? Math.max(0, subtotal + tax + effectiveShipping - discountAmount);
   const displayGrossPrices = data.displayGrossPrices ?? true;
   const subtotalNet = subtotal;
   const grossSubtotal = subtotalNet + tax;
@@ -54,13 +56,14 @@ function transformCartResponse(data: { items: any[]; isGuest: boolean; userId?: 
     discount: discountAmount > 0 ? { amount: discountAmount } : undefined,
     voucherCode: data.voucherCode ?? undefined,
     isFreeShipping: data.isFreeShipping ?? false,
+    isPostPaid,
     tax,
     currency: data.currency ?? null,
     displayGrossPrices,
     subtotalNet,
     grossSubtotal,
     totalPrice: { gross: { amount: total } },
-  };
+  } as any;
 }
 
 export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCart }) => {

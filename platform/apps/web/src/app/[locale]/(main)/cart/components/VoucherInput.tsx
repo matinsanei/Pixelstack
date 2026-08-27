@@ -81,6 +81,9 @@ export default function VoucherInput({ currency }: VoucherInputProps) {
   );
 
   // ── Active voucher badge ──────────────────────────────────────────────────
+  // Financial breakdown (amount, "تخفیف: X") lives in the OrderSummary table
+  // below; this badge only shows the code + status to avoid duplicating the
+  // same number in two places (user reported "ماماد داداشم" appearing twice).
   if (activeVoucher) {
     return (
       <div
@@ -97,17 +100,17 @@ export default function VoucherInput({ currency }: VoucherInputProps) {
               />
             </div>
             <div>
-              <p className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
+              <p className="text-xs font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
                 {activeVoucher}
+                <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-500 bg-emerald-100 dark:bg-emerald-500/15 px-1.5 py-0.5 rounded-full">
+                  <Icon name="Check" size={10} />
+                  اعمال شد
+                </span>
               </p>
               {isFreeShipping ? (
                 <p className="text-xs text-emerald-600 dark:text-emerald-500 mt-0.5 flex items-center gap-1">
                   <Icon name="Truck" size={10} />
                   ارسال رایگان اعمال شد
-                </p>
-              ) : discountAmount > 0 ? (
-                <p className="text-xs text-emerald-600 dark:text-emerald-500 mt-0.5">
-                  تخفیف: {formatPrice(discountAmount)}
                 </p>
               ) : null}
             </div>

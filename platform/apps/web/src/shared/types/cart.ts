@@ -26,6 +26,15 @@ export interface CartData {
     amount: number;
   };
 
+  voucherCode?: string;
+  isFreeShipping?: boolean;
+  isPostPaid?: boolean;
+  tax?: number;
+  currency?: string | null;
+  displayGrossPrices?: boolean;
+  subtotalNet?: number;
+  grossSubtotal?: number;
+
   totalPrice: {
     gross: {
       amount: number;
@@ -42,6 +51,7 @@ export interface CartData {
     price?: {
       amount: number;
     };
+    isPostPaid?: boolean;
   };
 
   availableShippingMethods?: {

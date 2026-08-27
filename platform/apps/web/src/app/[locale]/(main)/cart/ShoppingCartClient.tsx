@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -93,6 +93,40 @@ export default function ShoppingCartClient() {
     cart?.grossSubtotal ??
     (cart?.subtotalPrice.gross.amount ?? 0) + (cart?.tax ?? 0);
   const showSeparateTax = false;
+
+  // ── Enterprise breakdown: undiscounted (compare-at) vs catalogue promo vs voucher ──
+  const voucherDiscount = cart?.discount?.amount ?? 0;
+  const undiscountedGross = useMemo(() => {
+    if (!cart?.lines?.length) return 0;
+    return cart.lines.reduce((sum, l) => {
+      const p = l.product;
+      if (!p) return sum;
+      const unitGross = p.grossPrice ?? p.price ?? 0;
+      // Prefer gross compare-at; fall back to net compare-at when gross is absent
+      let unitOriginalGross = 0;
+      if (p.originalPriceGross && p.originalPriceGross > 0) {
+        unitOriginalGross = p.originalPriceGross;
+      } else if (p.originalPrice && p.originalPrice > 0) {
+        // originalPrice is net; if we have tax info we could convert, but grossPrice vs netPrice ratio gives us tax factor
+        // Fallback: treat originalPrice as gross when originalPriceGross missing (conservative, avoids inflating savings)
+        unitOriginalGross = p.originalPrice;
+        // If we have a grossPrice and price (net) we can derive tax factor to convert net original to gross
+        if (p.grossPrice && p.price && p.price > 0) {
+          const taxFactor = p.grossPrice / p.price;
+          if (taxFactor > 0.9 && taxFactor < 2) unitOriginalGross = Math.round(p.originalPrice * taxFactor);
+        }
+      } else {
+        unitOriginalGross = unitGross;
+      }
+      const effectiveUndiscounted = unitOriginalGross > unitGross ? unitOriginalGross : unitGross;
+      return sum + effectiveUndiscounted * l.quantity;
+    }, 0);
+  }, [cart?.lines]);
+  const catalogueDiscount = Math.max(0, undiscountedGross - subtotalDisplay);
+  const totalSavings = catalogueDiscount + voucherDiscount;
+  const rawShipping = cart?.shippingPrice?.gross.amount ?? 0;
+  const isPostPaid = !!((cart as any)?.isPostPaid || (cart?.deliveryMethod as any)?.isPostPaid);
+  const shippingCost = cart?.isFreeShipping ? 0 : isPostPaid ? 0 : rawShipping;
 
   if (!isCartLoaded) return <CartPageSkeleton />;
 
@@ -204,8 +238,29 @@ export default function ShoppingCartClient() {
                   {t('orderSummary')}
                 </h2>
 
-                {/* Line items breakdown */}
+                {/* Line items breakdown — complete financial transparency */}
                 <div className="space-y-3 mb-5">
+                  {/* Undiscounted total + catalogue promo — only when a product-level sale is active */}
+                  {catalogueDiscount > 0 && (
+                    <>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-500 dark:text-[#9CA3AF]">مبلغ بدون تخفیف</span>
+                        <span className="font-medium text-gray-400 dark:text-[#6B7280] line-through">
+                          {formatPrice(undiscountedGross)}
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-sm animate-fade-in-up">
+                        <span className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400 font-medium">
+                          <Icon name="Percent" size={13} />
+                          تخفیف کالاها
+                        </span>
+                        <span className="font-bold text-amber-600 dark:text-amber-400">
+                          -{formatPrice(catalogueDiscount)}
+                        </span>
+                      </div>
+                    </>
+                  )}
+
                   <div className="flex justify-between text-sm">
                     <span className="text-gray-500 dark:text-[#9CA3AF]">{t('subtotalItems', { count: cart.lines.length })}</span>
                     <span className="font-medium text-gray-900 dark:text-[#E6E6E6]">
@@ -213,17 +268,27 @@ export default function ShoppingCartClient() {
                     </span>
                   </div>
 
-                  {cart.shippingPrice && cart.shippingPrice.gross.amount > 0 && !cart.isFreeShipping && (
+                  {isPostPaid ? (
+                    <div className="flex justify-between text-sm animate-fade-in-up">
+                      <span className="flex items-center gap-1.5 text-gray-500 dark:text-[#9CA3AF]">
+                        <Icon name="Truck" size={13} />
+                        {t('shipping')}
+                      </span>
+                      <span className="font-medium text-gray-900 dark:text-[#E6E6E6]">
+                        {formatPrice(rawShipping)} <span className="text-xs text-gray-500 dark:text-[#9CA3AF]">(پس‌کرایه)</span>
+                      </span>
+                    </div>
+                  ) : cart.shippingPrice && cart.shippingPrice.gross.amount > 0 && !cart.isFreeShipping ? (
                     <div className="flex justify-between text-sm">
                       <span className="text-gray-500 dark:text-[#9CA3AF]">{t('shipping')}</span>
                       <span className="font-medium text-gray-900 dark:text-[#E6E6E6]">
                         {formatPrice(cart.shippingPrice.gross.amount)}
                       </span>
                     </div>
-                  )}
+                  ) : null}
 
                   {/* Free shipping voucher row */}
-                  {cart.isFreeShipping && (
+                  {cart.isFreeShipping && !isPostPaid && (
                     <div className="flex justify-between text-sm animate-fade-in-up">
                       <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-medium">
                         <Icon name="Truck" size={13} />
@@ -244,8 +309,8 @@ export default function ShoppingCartClient() {
                     </div>
                   )}
 
-                  {/* Discount row — only shown when a voucher is active */}
-                  {cart.discount && cart.discount.amount > 0 && (
+                  {/* Voucher discount — only shown when a voucher is active */}
+                  {voucherDiscount > 0 && (
                     <div className="flex justify-between text-sm animate-fade-in-up">
                       <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-medium">
                         <Icon name="Tag" size={13} />
@@ -257,7 +322,7 @@ export default function ShoppingCartClient() {
                         )}
                       </span>
                       <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                        -{formatPrice(cart.discount.amount)}
+                        -{formatPrice(voucherDiscount)}
                       </span>
                     </div>
                   )}
@@ -277,13 +342,21 @@ export default function ShoppingCartClient() {
                       <span className="text-xl font-bold text-gray-900 dark:text-[#E6E6E6]">
                         {formatPrice(cart.totalPrice.gross.amount)}
                       </span>
-                      {cart.discount && cart.discount.amount > 0 && (
+                      {totalSavings > 0 && (
                         <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-0.5">
-                          {formatPrice(cart.discount.amount)} صرفه‌جویی کردید
+                          {catalogueDiscount > 0 && voucherDiscount > 0
+                            ? `${formatPrice(totalSavings)} صرفه‌جویی کردید (کالا ${formatPrice(catalogueDiscount)} + کد ${formatPrice(voucherDiscount)})`
+                            : `${formatPrice(totalSavings)} صرفه‌جویی کردید`}
                         </p>
                       )}
                     </div>
                   </div>
+                  {/* Optional secondary line: undiscounted total reference */}
+                  {catalogueDiscount > 0 && voucherDiscount === 0 && (
+                    <p className="text-xs text-gray-400 dark:text-[#6B7280] mt-1 text-end">
+                      بدون تخفیف: {formatPrice(undiscountedGross + shippingCost)}
+                    </p>
+                  )}
                 </div>
 
                 {user ? (

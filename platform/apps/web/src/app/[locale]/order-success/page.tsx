@@ -17,10 +17,12 @@ export default function OrderSuccessPage() {
   const { accessToken } = useAuth();
   const txId = searchParams.get('txId');
   const [order, setOrder] = useState<any>(null);
+  const [orderDetail, setOrderDetail] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
   const t = useTranslations('checkout');
   const locale = useLocale();
+  const intlLocale = locale === 'fa' ? 'fa-IR' : 'en-US';
 
   useEffect(() => {
     if (!txId || !accessToken) { setLoading(false); return; }
@@ -33,6 +35,19 @@ export default function OrderSuccessPage() {
         if (res.ok) {
           const data = await res.json();
           setOrder(data.data);
+          // Fetch full order breakdown (subtotal/shipping/discount/tax/total) via orders API
+          const orderId = data.data?.orderId;
+          if (orderId) {
+            try {
+              const orderRes = await fetch(`${API_BASE_URL}/api/orders/${orderId}`, {
+                headers: { 'Authorization': `Bearer ${accessToken}` },
+              });
+              if (orderRes.ok) {
+                const od = await orderRes.json();
+                setOrderDetail(od.data || od);
+              }
+            } catch {}
+          }
         }
       } catch { }
       setLoading(false);
@@ -80,9 +95,44 @@ export default function OrderSuccessPage() {
                   <div className="flex justify-between">
                     <span className="text-gray-500 dark:text-gray-400">{t('amount')}</span>
                     <span className="font-bold text-gray-900 dark:text-white">
-                      {formatMoney(Number(order.amount) || 0, order.currency, locale === 'fa' ? 'fa-IR' : 'en-US') || '—'}
+                      {formatMoney(Number(orderDetail?.totalAmount ?? order.amount) || 0, orderDetail?.currency ?? order.currency, intlLocale) || '—'}
                     </span>
                   </div>
+                  {orderDetail && (
+                    <>
+                      <div className="border-t border-gray-200 dark:border-white/5 my-2" />
+                      <div className="flex justify-between text-gray-500 dark:text-gray-400">
+                        <span>جمع اقلام</span>
+                        <span className="text-gray-900 dark:text-white">{formatMoney(parseFloat(orderDetail.subtotal || '0'), orderDetail.currency, intlLocale)}</span>
+                      </div>
+                      <div className="flex justify-between text-gray-500 dark:text-gray-400">
+                        <span>هزینه ارسال</span>
+                        <span className="text-gray-900 dark:text-white">
+                          {(() => {
+                            const ship = parseFloat(orderDetail.shippingCost || '0');
+                            const notes = (() => { try { return JSON.parse(orderDetail.notes || '{}'); } catch { return {}; } })();
+                            const isPostPaid = notes?.isPostPaid;
+                            if (ship === 0) return isPostPaid ? 'پس‌کرایه' : 'رایگان';
+                            return formatMoney(ship, orderDetail.currency, intlLocale) + (isPostPaid ? ' (پس‌کرایه)' : '');
+                          })()}
+                        </span>
+                      </div>
+                      {parseFloat(orderDetail.discountAmount || '0') > 0 && (
+                        <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
+                          <span>تخفیف {orderDetail.voucherCode ? `(${orderDetail.voucherCode})` : ''}</span>
+                          <span className="font-medium">-{formatMoney(parseFloat(orderDetail.discountAmount), orderDetail.currency, intlLocale)}</span>
+                        </div>
+                      )}
+                      <div className="flex justify-between text-gray-500 dark:text-gray-400">
+                        <span>مالیات</span>
+                        <span className="text-gray-900 dark:text-white">{formatMoney(parseFloat(orderDetail.taxAmount || '0'), orderDetail.currency, intlLocale)}</span>
+                      </div>
+                      <div className="flex justify-between font-bold border-t border-gray-200 dark:border-white/5 pt-2">
+                        <span className="text-gray-900 dark:text-white">مبلغ کل</span>
+                        <span className="text-purple-600 dark:text-purple-400">{formatMoney(parseFloat(orderDetail.totalAmount || '0'), orderDetail.currency, intlLocale)}</span>
+                      </div>
+                    </>
+                  )}
                   <div className="flex justify-between">
                     <span className="text-gray-500 dark:text-gray-400">{t('reference')}</span>
                     <span className="font-mono text-gray-900 dark:text-white text-xs">{txId?.slice(0, 16)}...</span>
@@ -90,7 +140,7 @@ export default function OrderSuccessPage() {
                   <div className="flex justify-between">
                     <span className="text-gray-500 dark:text-gray-400">{t('date')}</span>
                     <span className="text-gray-900 dark:text-white">
-                      {new Date().toLocaleDateString(locale === 'fa' ? 'fa-IR' : 'en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                      {new Date().toLocaleDateString(intlLocale, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                     </span>
                   </div>
                 </div>
