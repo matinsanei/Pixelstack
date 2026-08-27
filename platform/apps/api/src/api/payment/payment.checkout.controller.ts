@@ -31,18 +31,6 @@ interface CheckoutFlowResult {
   status?: number;
 }
 
-// SSOT payable total. Saleor's `totalPrice.gross.amount` already equals
-// (subtotal − voucher discount + saleorShipping). We replace Saleor's symbolic
-// shipping with Node's real shipping cost (zeroed for free/post-paid delivery),
-// guaranteeing the amount sent to the gateway always matches the displayed cart
-// total regardless of voucher late-application or shipping type.
-function computePayableTotal(
-  saleorTotalPrice: number,
-  saleorShippingPrice: number,
-  actualShippingCost: number,
-): number {
-  return Math.max(0, saleorTotalPrice - saleorShippingPrice + actualShippingCost);
-}
 
 export async function handleCheckout(req: Request, res: Response): Promise<void> {
   try {
@@ -207,7 +195,7 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
       if (!checkoutResult.checkoutId) {
         try {
           checkoutResult = await cartService.createCheckoutWithLines(lines, channel, userId);
-          await tx.execute(sql`UPDATE carts SET metadata = CASE WHEN jsonb_typeof(metadata) = 'array' THEN '{}'::jsonb ELSE COALESCE(metadata, '{}'::jsonb) END || ${JSON.stringify(JSON.stringify({ saleorCheckoutId: checkoutResult.checkoutId, saleorCheckoutFingerprint: currentFingerprint }))}::jsonb WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal}`);
+          await tx.execute(sql`UPDATE carts SET metadata = CASE WHEN jsonb_typeof(metadata) = 'array' THEN '{}'::jsonb ELSE COALESCE(metadata, '{}'::jsonb) END || ${JSON.stringify({ saleorCheckoutId: checkoutResult.checkoutId, saleorCheckoutFingerprint: currentFingerprint })}::jsonb WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal}`);
         } catch (checkoutErr: any) {
           const msg = String(checkoutErr?.message || '');
           if (/insufficient|INSUFFICIENT_STOCK|not enough stock/i.test(msg)) {
@@ -242,7 +230,7 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
           } catch { }
           const newRes: any = await cartService.createCheckoutWithLines(lines as any, channel, userId);
           checkoutResult.checkoutId = newRes.checkoutId;
-          await tx.execute(sql`UPDATE carts SET metadata = CASE WHEN jsonb_typeof(metadata) = 'array' THEN '{}'::jsonb ELSE COALESCE(metadata, '{}'::jsonb) END || ${JSON.stringify(JSON.stringify({ saleorCheckoutId: newRes.checkoutId, saleorCheckoutFingerprint: currentFingerprint }))}::jsonb WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal}`);
+          await tx.execute(sql`UPDATE carts SET metadata = CASE WHEN jsonb_typeof(metadata) = 'array' THEN '{}'::jsonb ELSE COALESCE(metadata, '{}'::jsonb) END || ${JSON.stringify({ saleorCheckoutId: newRes.checkoutId, saleorCheckoutFingerprint: currentFingerprint })}::jsonb WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal}`);
 
           const voucherRow: any = (await tx.execute(sql`SELECT voucher_code FROM carts WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal} LIMIT 1`)).rows[0];
           const vcode: string | null = voucherRow?.voucher_code || null;
@@ -449,21 +437,19 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
         }
       }
 
-      // ── SSOT total: use realTotal (subtotal − voucher − shipping) as final payable.
-      // NOTE: we deliberately avoid computePayableTotal(saleorTotalPrice, ...) here because
-      // saleorTotalPrice can be stale (pre-voucher) when:
-      //   a) the delivery method update replaces checkout.totalPrice with a value from Saleor
-      //      that hasn't seen the late-applied voucher yet, OR
-      //   b) Saleor's checkoutDeliveryMethodUpdate totalPrice doesn't reflect discount.
-      // realTotal = saleorSubtotal - saleorDiscountAmount + actualShippingCost is always
-      // computed from the freshest checkout values and the actual Node shipping cost.
-      const finalRealTotal = realTotal;
+      // ── SSOT total: swap Saleor's symbolic shipping with real Node shipping cost ──
+      // Saleor's totalPrice.gross.amount = subtotal(after catalogue) − voucher + saleorShipping.
+      // Since the checkout is now properly persisted/reused (double-stringify fix), the
+      // voucher is ALREADY applied in Saleor's totalPrice. We only need to replace
+      // Saleor's symbolic shipping with our real shipping cost.
+      const saleorShippingInTotal = Number(checkout.shippingPrice?.gross?.amount ?? 0);
+      const finalRealTotal = Math.max(0, saleorTotalPrice - saleorShippingInTotal + actualShippingCost);
 
-      // Cross-check: log divergence between the two approaches so we catch regressions.
-      const saleorShippingPriceForTotal = Number(checkout.shippingPrice?.gross?.amount ?? 0);
-      const computedTotal = computePayableTotal(saleorTotalPrice, saleorShippingPriceForTotal, actualShippingCost);
-      if (Math.abs(computedTotal - finalRealTotal) > 1) {
-        logger.warn(`[PaymentCheckout] Total divergence: realTotal=${finalRealTotal}, computePayableTotal=${computedTotal} (saleorTotal=${saleorTotalPrice}, saleorShip=${saleorShippingPriceForTotal}, actualShip=${actualShippingCost}). Using realTotal.`);
+      // Debug: keep legacy calc for comparison only
+      const legacyTotal = Math.max(0, saleorSubtotal - saleorDiscountAmount + actualShippingCost);
+      logger.info(`[PaymentCheckout] Total: saleorTotal(${saleorTotalPrice}) - saleorShip(${saleorShippingInTotal}) + actualShip(${actualShippingCost}) = ${finalRealTotal}. Legacy=${legacyTotal}`);
+      if (Math.abs(finalRealTotal - legacyTotal) > 500) {
+        logger.warn(`[PaymentCheckout] SSOT vs legacy divergence >500 IRR — ssot=${finalRealTotal}, legacy=${legacyTotal}`);
       }
 
       if (finalRealTotal <= 0) {

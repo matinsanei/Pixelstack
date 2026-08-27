@@ -196,7 +196,7 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
             await db.execute(sql`UPDATE carts SET voucher_discount_amount = '0', updated_at = now() WHERE id = ${cartRowId}::uuid`);
           }
         }
-        await db.execute(sql`UPDATE carts SET metadata = COALESCE(metadata, '{}'::jsonb) || ${JSON.stringify(JSON.stringify({ saleorCheckoutId: newId, saleorCheckoutFingerprint: currentFingerprint }))}::jsonb, updated_at = now() WHERE id = ${cartRowId}::uuid`);
+        await db.execute(sql`UPDATE carts SET metadata = COALESCE(metadata, '{}'::jsonb) || ${JSON.stringify({ saleorCheckoutId: newId, saleorCheckoutFingerprint: currentFingerprint })}::jsonb, updated_at = now() WHERE id = ${cartRowId}::uuid`);
         saleorCheckout = await fetchSaleorCheckout(newId);
         // Refresh voucherCode/discount from new checkout below
       } catch (e: any) {
@@ -846,7 +846,7 @@ export async function applyVoucher(
       // Persist checkoutId + fingerprint together
       await db.execute(sql`
         UPDATE carts
-        SET metadata = COALESCE(metadata, '{}'::jsonb) || ${JSON.stringify(JSON.stringify({ saleorCheckoutId: checkoutId, saleorCheckoutFingerprint: fp }))}::jsonb,
+        SET metadata = COALESCE(metadata, '{}'::jsonb) || ${JSON.stringify({ saleorCheckoutId: checkoutId, saleorCheckoutFingerprint: fp })}::jsonb,
             updated_at = now()
         WHERE id = ${cartId}::uuid
       `);
@@ -901,7 +901,7 @@ export async function applyVoucher(
           checkoutId = newRes.checkoutId;
           const newFp = fingerprintFor(currentItems);
           await db.execute(sql`
-            UPDATE carts SET metadata = COALESCE(metadata, '{}'::jsonb) || ${JSON.stringify(JSON.stringify({ saleorCheckoutId: checkoutId, saleorCheckoutFingerprint: newFp }))}::jsonb, updated_at = now() WHERE id = ${cartId}::uuid
+            UPDATE carts SET metadata = COALESCE(metadata, '{}'::jsonb) || ${JSON.stringify({ saleorCheckoutId: checkoutId, saleorCheckoutFingerprint: newFp })}::jsonb, updated_at = now() WHERE id = ${cartId}::uuid
           `);
         }
       } catch (e: any) {
