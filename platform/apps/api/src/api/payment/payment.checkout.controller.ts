@@ -316,11 +316,15 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
             const reRes: any = await paymentExecuteGraphQL(_ADD2, { checkoutId, promoCode: needCode });
             const reErrs = reRes?.data?.checkoutAddPromoCode?.errors;
             if (!reErrs?.length) {
-              const reCheckout = reRes?.data?.checkoutAddPromoCode?.checkout;
-              authorisedDiscount = Number(reCheckout?.discount?.amount || 0);
-              authorisedVoucherCode = reCheckout?.voucherCode || needCode;
-              checkout.discount = reCheckout?.discount;
-              checkout.voucherCode = reCheckout?.voucherCode;
+              // Re-fetch the whole checkout so totalPrice/subtotalPrice/shippingPrice
+              // reflect the freshly-applied voucher. Without this, the amounts derived
+              // from checkout.totalPrice stay stale (pre-voucher) and the amount sent
+              // to the gateway would omit the discount (overcharging the customer).
+              const freshRes = await paymentExecuteGraphQL(GET_CART_QUERY, { id: checkoutId });
+              const freshCheckout = freshRes?.data?.checkout;
+              authorisedDiscount = Number(freshCheckout?.discount?.amount || 0);
+              authorisedVoucherCode = freshCheckout?.voucherCode || needCode;
+              if (freshCheckout) checkout = freshCheckout;
               logger.info(`[PaymentCheckout] Voucher '${needCode}' late-applied to checkout ${checkoutId} — discount: ${authorisedDiscount}`);
             } else {
               logger.warn(`[PaymentCheckout] Late voucher apply errors for '${needCode}': ${JSON.stringify(reErrs)}`);
