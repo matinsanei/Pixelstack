@@ -1,18 +1,19 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import Button from '../components/ui/Button';
 import Icon from '../components/AppIcon';
-import Footer from '../components/ui/Footer';
 
 const NotFound = () => {
   const navigate = useNavigate();
+  const { t, i18n } = useTranslation();
 
   const handleGoHome = () => {
     navigate('/');
   };
 
   return (
-    <div className="min-h-screen bg-background text-text-primary persian-font flex flex-col">
+    <div className="min-h-screen bg-background text-text-primary flex flex-col">
       <main className="flex-1 flex flex-col items-center justify-center p-4 pb-8">
         <div className="text-center max-w-md">
           <div className="flex justify-center mb-6">
@@ -21,19 +22,19 @@ const NotFound = () => {
             </div>
           </div>
 
-          <h2 className="text-2xl font-medium text-text-primary mb-2">صفحه یافت نشد</h2>
+          <h2 className="text-2xl font-medium text-text-primary mb-2">{t('notFound:title')}</h2>
           <p className="text-text-secondary mb-8">
-            صفحه‌ای که به دنبال آن هستید وجود ندارد. بیایید شما را به خانه برگردانیم!
+            {t('notFound:description')}
           </p>
 
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <Button
               variant="primary"
-              iconName="ArrowLeft"
+              iconName={i18n.dir() === 'rtl' ? 'ArrowRight' : 'ArrowLeft'}
               iconPosition="left"
               onClick={() => window.history.back()}
             >
-              بازگشت
+              {t('notFound:back')}
             </Button>
 
             <Button
@@ -42,12 +43,11 @@ const NotFound = () => {
               iconPosition="left"
               onClick={handleGoHome}
             >
-              بازگشت به خانه
+              {t('notFound:backHome')}
             </Button>
           </div>
         </div>
       </main>
-      <Footer />
     </div>
   );
 };

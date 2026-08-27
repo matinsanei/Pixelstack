@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import Header from '../../components/ui/Header';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import { getAccessToken } from 'services/authStore';
@@ -11,22 +12,33 @@ import {
 
 const API_URL = import.meta.env.VITE_ADMIN_API_URL || '';
 
-const HEALTH_CONFIG = {
-  active:   { label: 'Active',    color: 'text-emerald-400 bg-emerald-400/10 border-emerald-400/20' },
-  guest:    { label: 'Guest',     color: 'text-orange-400 bg-orange-400/10 border-orange-400/20' },
-  stale:    { label: 'Stale',     color: 'text-amber-400 bg-amber-400/10 border-amber-400/20' },
-  abandoned:{ label: 'Abandoned', color: 'text-red-400 bg-red-400/10 border-red-400/20' },
-  heavy:    { label: 'Heavy',     color: 'text-purple-400 bg-purple-400/10 border-purple-400/20' },
+const HEALTH_META = {
+  active:   { color: 'text-emerald-400 bg-emerald-400/10 border-emerald-400/20' },
+  guest:    { color: 'text-orange-400 bg-orange-400/10 border-orange-400/20' },
+  stale:    { color: 'text-amber-400 bg-amber-400/10 border-amber-400/20' },
+  abandoned:{ color: 'text-red-400 bg-red-400/10 border-red-400/20' },
+  heavy:    { color: 'text-purple-400 bg-purple-400/10 border-purple-400/20' },
 };
 
-const PAYMENT_STATUS_CONFIG = {
-  unpaid:          { label: 'Unpaid',          color: 'text-red-400 bg-red-400/10 border-red-400/20' },
-  partially_paid:  { label: 'Partial',         color: 'text-amber-400 bg-amber-400/10 border-amber-400/20' },
-  paid:            { label: 'Paid',            color: 'text-emerald-400 bg-emerald-400/10 border-emerald-400/20' },
-  refunded:        { label: 'Refunded',        color: 'text-neutral-400 bg-neutral-400/10 border-neutral-400/20' },
+const PAYMENT_STATUS_META = {
+  unpaid:          { color: 'text-red-400 bg-red-400/10 border-red-400/20' },
+  partially_paid:  { color: 'text-amber-400 bg-amber-400/10 border-amber-400/20' },
+  paid:            { color: 'text-emerald-400 bg-emerald-400/10 border-emerald-400/20' },
+  refunded:        { color: 'text-neutral-400 bg-neutral-400/10 border-neutral-400/20' },
+};
+
+const healthLabel = (t, s) => t(`carts:health${s.charAt(0).toUpperCase() + s.slice(1).toLowerCase()}`);
+const paymentLabel = (t, s) => {
+  if (s === 'partially_paid') return t('carts:paymentPartial');
+  const cap = s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : 'Unpaid';
+  return t(`carts:payment${cap}`);
 };
 
 const Carts = () => {
+  const { t, i18n } = useTranslation();
+  const fmtDate = (d) => new Date(d).toLocaleDateString(i18n.language === 'fa' ? 'fa-IR' : 'en-US');
+  const fmtDateTime = (d) => new Date(d).toLocaleString(i18n.language === 'fa' ? 'fa-IR' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' });
+  const fmtNum = (n) => Number(n || 0).toLocaleString(i18n.language === 'fa' ? 'fa-IR' : 'en-US');
   const [carts, setCarts] = useState([]);
   const [stats, setStats] = useState(null);
   const [paymentIssues, setPaymentIssues] = useState([]);
@@ -61,7 +73,7 @@ const Carts = () => {
         setTotal(data.total);
       }
     } catch {
-      setError('Failed to load carts.');
+      setError(t('carts:errorLoad'));
     } finally {
       setLoading(false);
     }
@@ -106,7 +118,7 @@ const Carts = () => {
   };
 
   const handleDeleteCart = async (id) => {
-    if (!confirm('Delete this cart?')) return;
+    if (!confirm(t('carts:confirmDeleteCart'))) return;
     try {
       const token = getAccessToken();
       await fetch(`${API_URL}/api/admin/carts/${id}`, {
@@ -126,10 +138,10 @@ const Carts = () => {
   const totalPages = Math.ceil(total / LIMIT);
 
   const tabs = [
-    { key: 'all',       label: 'All Carts',     icon: ShoppingCart },
-    { key: 'abandoned', label: 'Abandoned',      icon: Ban },
-    { key: 'stale',     label: 'Stale',          icon: Clock3 },
-    { key: 'heavy',     label: 'Heavy',          icon: Weight },
+    { key: 'all',       label: t('carts:tabAll'),      icon: ShoppingCart },
+    { key: 'abandoned', label: t('carts:tabAbandoned'), icon: Ban },
+    { key: 'stale',     label: t('carts:tabStale'),      icon: Clock3 },
+    { key: 'heavy',     label: t('carts:tabHeavy'),      icon: Weight },
   ];
 
   return (
@@ -139,9 +151,9 @@ const Carts = () => {
 
         {/* ── Page Header ── */}
         <div className="mb-8">
-          <h1 className="text-3xl font-semibold text-white tracking-tight">Shopping Carts</h1>
+          <h1 className="text-3xl font-semibold text-white tracking-tight">{t('carts:title')}</h1>
           <p className="text-neutral-500 mt-1 text-sm">
-            Abandoned carts, payment failures, and heavy sessions
+            {t('carts:subtitle')}
           </p>
         </div>
 
@@ -151,49 +163,49 @@ const Carts = () => {
             <div className="bg-white/[0.03] border border-white/10 rounded-xl p-4">
               <div className="flex items-center gap-2 mb-2">
                 <ShoppingCart className="w-4 h-4 text-white" />
-                <span className="text-xs text-neutral-500 uppercase tracking-wider">Total Carts</span>
+                <span className="text-xs text-neutral-500 uppercase tracking-wider">{t('carts:statTotalCarts')}</span>
               </div>
               <p className="text-2xl font-semibold text-white">{stats.total}</p>
               <div className="flex gap-3 mt-2 text-xs text-neutral-500">
-                <span>{stats.guest} guest</span>
-                <span>{stats.registered} registered</span>
+                <span>{t('carts:statGuestCount', { count: stats.guest })}</span>
+                <span>{t('carts:statRegisteredCount', { count: stats.registered })}</span>
               </div>
             </div>
 
             <div className="bg-white/[0.03] border border-white/10 rounded-xl p-4">
               <div className="flex items-center gap-2 mb-2">
                 <Ban className="w-4 h-4 text-red-400" />
-                <span className="text-xs text-neutral-500 uppercase tracking-wider">Abandoned</span>
+                <span className="text-xs text-neutral-500 uppercase tracking-wider">{t('carts:statAbandoned')}</span>
               </div>
               <p className="text-2xl font-semibold text-red-400">{stats.abandoned}</p>
-              <p className="text-xs text-neutral-500 mt-1">Inactive &gt;72 hours</p>
+              <p className="text-xs text-neutral-500 mt-1">{t('carts:statAbandonedDesc')}</p>
             </div>
 
             <div className="bg-white/[0.03] border border-white/10 rounded-xl p-4">
               <div className="flex items-center gap-2 mb-2">
                 <Weight className="w-4 h-4 text-purple-400" />
-                <span className="text-xs text-neutral-500 uppercase tracking-wider">Heavy</span>
+                <span className="text-xs text-neutral-500 uppercase tracking-wider">{t('carts:statHeavy')}</span>
               </div>
               <p className="text-2xl font-semibold text-purple-400">{stats.heavy}</p>
-              <p className="text-xs text-neutral-500 mt-1">10+ items in cart</p>
+              <p className="text-xs text-neutral-500 mt-1">{t('carts:statHeavyDesc')}</p>
             </div>
 
             <div className="bg-white/[0.03] border border-white/10 rounded-xl p-4">
               <div className="flex items-center gap-2 mb-2">
                 <AlertCircle className="w-4 h-4 text-amber-400" />
-                <span className="text-xs text-neutral-500 uppercase tracking-wider">Unpaid Orders</span>
+                <span className="text-xs text-neutral-500 uppercase tracking-wider">{t('carts:statUnpaidOrders')}</span>
               </div>
               <p className="text-2xl font-semibold text-amber-400">{stats.unpaidOrders}</p>
-              <p className="text-xs text-neutral-500 mt-1">{Number(stats.unpaidOrdersValue || 0).toLocaleString()} total value</p>
+              <p className="text-xs text-neutral-500 mt-1">{t('carts:statUnpaidDesc', { value: fmtNum(stats.unpaidOrdersValue) })}</p>
             </div>
 
             <div className="bg-white/[0.03] border border-white/10 rounded-xl p-4">
               <div className="flex items-center gap-2 mb-2">
                 <CreditCard className="w-4 h-4 text-red-400" />
-                <span className="text-xs text-neutral-500 uppercase tracking-wider">Failed / Refunded</span>
+                <span className="text-xs text-neutral-500 uppercase tracking-wider">{t('carts:statFailedRefunded')}</span>
               </div>
               <p className="text-2xl font-semibold text-red-400">{stats.failedPayments}</p>
-              <p className="text-xs text-neutral-500 mt-1">Payment issues</p>
+              <p className="text-xs text-neutral-500 mt-1">{t('carts:statPaymentIssues')}</p>
             </div>
           </div>
         )}
@@ -218,18 +230,18 @@ const Carts = () => {
           <div className="relative flex-1 max-w-sm">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-600" />
             <input type="text" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }}
-              placeholder="Search by email, name, guest ID..."
+              placeholder={t('carts:searchPlaceholder')}
               className="w-full pl-10 pr-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50" />
           </div>
           <div className="flex gap-2">
-            {['all', 'guest', 'registered'].map(t => (
-              <button key={t} onClick={() => { setTypeFilter(t); setPage(1); }}
+            {['all', 'guest', 'registered'].map(ty => (
+              <button key={ty} onClick={() => { setTypeFilter(ty); setPage(1); }}
                 className={`px-3 py-2.5 rounded-xl text-xs font-medium border transition-all ${
-                  typeFilter === t
+                  typeFilter === ty
                     ? 'bg-indigo-500/20 border-indigo-500/30 text-indigo-400'
                     : 'bg-white/5 border-white/10 text-neutral-500 hover:text-white'
                 }`}>
-                {t === 'all' ? 'All Types' : t.charAt(0).toUpperCase() + t.slice(1)}
+                {ty === 'all' ? t('carts:filterAllTypes') : t('carts:type' + ty.charAt(0).toUpperCase() + ty.slice(1))}
               </button>
             ))}
           </div>
@@ -253,19 +265,19 @@ const Carts = () => {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-white/10">
-                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">Customer</th>
-                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">Type</th>
-                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">Health</th>
-                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">Items</th>
-                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">Qty</th>
-                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">Last Activity</th>
-                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">Idle</th>
+                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">{t('carts:colCustomer')}</th>
+                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">{t('carts:colType')}</th>
+                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">{t('carts:colHealth')}</th>
+                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">{t('carts:colItems')}</th>
+                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">{t('carts:colQty')}</th>
+                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">{t('carts:colLastActivity')}</th>
+                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">{t('carts:colIdle')}</th>
                     <th className="text-right px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider"></th>
                   </tr>
                 </thead>
                 <tbody>
                   {carts.map(c => {
-                    const h = HEALTH_CONFIG[c.health] || HEALTH_CONFIG.active;
+                    const h = HEALTH_META[c.health] || HEALTH_META.active;
                     return (
                       <tr key={c.id} className="border-b border-white/5 hover:bg-white/[0.02] transition-colors">
                         <td className="px-4 py-3">
@@ -276,7 +288,7 @@ const Carts = () => {
                             </div>
                           ) : (
                             <div>
-                              <p className="text-neutral-400">Guest</p>
+                              <p className="text-neutral-400">{t('carts:guest')}</p>
                               <p className="text-xs text-neutral-600 font-mono">{c.guestId?.slice(0, 16)}...</p>
                             </div>
                           )}
@@ -287,12 +299,12 @@ const Carts = () => {
                               ? 'text-orange-400 bg-orange-400/10 border-orange-400/20'
                               : 'text-blue-400 bg-blue-400/10 border-blue-400/20'
                           }`}>
-                            {c.isGuest ? 'Guest' : 'Registered'}
+                            {t(c.isGuest ? 'carts:typeGuest' : 'carts:typeRegistered')}
                           </span>
                         </td>
                         <td className="px-4 py-3">
                           <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium border ${h.color}`}>
-                            {h.label}
+                            {healthLabel(t, c.health)}
                           </span>
                         </td>
                         <td className="px-4 py-3 text-neutral-400">
@@ -307,7 +319,7 @@ const Carts = () => {
                           </span>
                         </td>
                         <td className="px-4 py-3 text-neutral-400 text-xs">
-                          {c.lastActivity ? new Date(c.lastActivity).toLocaleString() : '—'}
+                          {c.lastActivity ? fmtDateTime(c.lastActivity) : '—'}
                         </td>
                         <td className="px-4 py-3 text-xs">
                           {c.hoursSinceActivity !== null ? (
@@ -341,13 +353,13 @@ const Carts = () => {
 
             {totalPages > 1 && (
               <div className="flex items-center justify-between mt-4">
-                <p className="text-xs text-neutral-500">Showing {(page - 1) * LIMIT + 1}-{Math.min(page * LIMIT, total)} of {total}</p>
+                <p className="text-xs text-neutral-500">{t('carts:showingRange', { start: (page - 1) * LIMIT + 1, end: Math.min(page * LIMIT, total), total })}</p>
                 <div className="flex items-center gap-2">
                   <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}
                     className="p-2 bg-white/5 border border-white/10 rounded-lg text-neutral-400 hover:text-white disabled:opacity-30">
                     <ChevronLeft className="w-4 h-4" />
                   </button>
-                  <span className="text-xs text-neutral-500">Page {page} of {totalPages}</span>
+                  <span className="text-xs text-neutral-500">{t('carts:pageInfo', { page, totalPages })}</span>
                   <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages}
                     className="p-2 bg-white/5 border border-white/10 rounded-lg text-neutral-400 hover:text-white disabled:opacity-30">
                     <ChevronRight className="w-4 h-4" />
@@ -363,24 +375,24 @@ const Carts = () => {
           <div className="mt-10">
             <h2 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
               <AlertTriangle className="w-5 h-5 text-amber-400" />
-              Payment Issues
+              {t('carts:paymentIssues')}
             </h2>
             <div className="bg-white/[0.03] border border-white/10 rounded-xl overflow-hidden">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-white/10">
-                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">Order</th>
-                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">Customer</th>
-                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">Status</th>
-                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">Payment</th>
-                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">Total</th>
-                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">Unpaid</th>
-                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">Date</th>
+                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">{t('carts:colOrder')}</th>
+                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">{t('carts:colCustomer')}</th>
+                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">{t('carts:colStatus')}</th>
+                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">{t('carts:colPayment')}</th>
+                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">{t('carts:colTotal')}</th>
+                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">{t('carts:colUnpaid')}</th>
+                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">{t('carts:colDate')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {paymentIssues.map(o => {
-                    const ps = PAYMENT_STATUS_CONFIG[o.paymentStatus] || PAYMENT_STATUS_CONFIG.unpaid;
+                    const ps = PAYMENT_STATUS_META[o.paymentStatus] || PAYMENT_STATUS_META.unpaid;
                     return (
                       <tr key={o.id} className="border-b border-white/5 hover:bg-white/[0.02]">
                         <td className="px-4 py-3">
@@ -394,23 +406,23 @@ const Carts = () => {
                         </td>
                         <td className="px-4 py-3">
                           <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium border ${ps.color}`}>
-                            {ps.label}
+                            {paymentLabel(t, o.paymentStatus)}
                           </span>
                         </td>
                         <td className="px-4 py-3 text-white text-sm">
-                          {Number(o.totalAmount || 0).toLocaleString()} {o.currency}
+                          {fmtNum(o.totalAmount)} {o.currency}
                         </td>
                         <td className="px-4 py-3">
                           {o.unpaidAmount > 0 ? (
                             <span className="text-red-400 text-sm font-medium">
-                              {Number(o.unpaidAmount).toLocaleString()}
+                              {fmtNum(o.unpaidAmount)}
                             </span>
                           ) : (
                             <span className="text-neutral-500 text-sm">0</span>
                           )}
                         </td>
                         <td className="px-4 py-3 text-neutral-400 text-xs">
-                          {o.createdAt ? new Date(o.createdAt).toLocaleDateString() : '—'}
+                          {o.createdAt ? fmtDate(o.createdAt) : '—'}
                         </td>
                       </tr>
                     );
@@ -426,7 +438,7 @@ const Carts = () => {
           <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" onClick={() => setSelectedCart(null)}>
             <div className="bg-neutral-900 border border-white/10 rounded-2xl w-full max-w-2xl max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
               <div className="flex items-center justify-between p-6 border-b border-white/10">
-                <h2 className="text-lg font-semibold text-white">Cart Details</h2>
+                <h2 className="text-lg font-semibold text-white">{t('carts:detailTitle')}</h2>
                 <button onClick={() => setSelectedCart(null)} className="text-neutral-500 hover:text-white"><X className="w-5 h-5" /></button>
               </div>
               {detailLoading ? (
@@ -440,12 +452,12 @@ const Carts = () => {
                     </div>
                     <div>
                       <p className="text-white font-medium">
-                        {selectedCart.customerName || 'Guest Cart'}
+                        {selectedCart.customerName || t('carts:guestCart')}
                       </p>
                       {selectedCart.userEmail && <p className="text-xs text-neutral-500">{selectedCart.userEmail}</p>}
                       {selectedCart.userPhone && <p className="text-xs text-neutral-500">{selectedCart.userPhone}</p>}
                       {selectedCart.isGuest && (
-                        <p className="text-xs text-neutral-600 font-mono">Guest ID: {selectedCart.guestId}</p>
+                        <p className="text-xs text-neutral-600 font-mono">{t('carts:guestId', { id: selectedCart.guestId })}</p>
                       )}
                     </div>
                   </div>
@@ -454,11 +466,11 @@ const Carts = () => {
                   <div className="grid grid-cols-4 gap-3">
                     <div className="p-3 bg-white/[0.03] border border-white/10 rounded-xl text-center">
                       <p className="text-xl font-semibold text-white">{selectedCart.itemCount}</p>
-                      <p className="text-xs text-neutral-500">Unique Items</p>
+                      <p className="text-xs text-neutral-500">{t('carts:uniqueItems')}</p>
                     </div>
                     <div className="p-3 bg-white/[0.03] border border-white/10 rounded-xl text-center">
                       <p className="text-xl font-semibold text-white">{selectedCart.totalQuantity}</p>
-                      <p className="text-xs text-neutral-500">Total Qty</p>
+                      <p className="text-xs text-neutral-500">{t('carts:totalQty')}</p>
                     </div>
                     <div className="p-3 bg-white/[0.03] border border-white/10 rounded-xl text-center">
                       <p className={`text-xl font-semibold ${
@@ -468,20 +480,20 @@ const Carts = () => {
                       }`}>
                         {selectedCart.hoursSinceActivity}h
                       </p>
-                      <p className="text-xs text-neutral-500">Idle Time</p>
+                      <p className="text-xs text-neutral-500">{t('carts:idleTime')}</p>
                     </div>
                     <div className="p-3 bg-white/[0.03] border border-white/10 rounded-xl text-center">
                       <p className="text-xl font-semibold text-indigo-400">
-                        {selectedCart.estimatedTotal ? selectedCart.estimatedTotal.toLocaleString() : '—'}
+                        {selectedCart.estimatedTotal ? fmtNum(selectedCart.estimatedTotal) : '—'}
                       </p>
-                      <p className="text-xs text-neutral-500">Est. Total ({selectedCart.estimatedCurrency || 'IRR'})</p>
+                      <p className="text-xs text-neutral-500">{t('carts:estTotal', { currency: selectedCart.estimatedCurrency || 'IRR' })}</p>
                     </div>
                   </div>
 
                   {/* Cart items with product info */}
                   {Array.isArray(selectedCart.items) && selectedCart.items.length > 0 && (
                     <div>
-                      <h3 className="text-sm font-medium text-white mb-3">Cart Items</h3>
+                      <h3 className="text-sm font-medium text-white mb-3">{t('carts:cartItems')}</h3>
                       <div className="space-y-2">
                         {selectedCart.items.map((item, i) => {
                           const p = item.product;
@@ -504,13 +516,13 @@ const Carts = () => {
                                     <p className="text-xs text-neutral-500 truncate">{p.variantName}</p>
                                   </>
                                 ) : (
-                                  <p className="text-sm text-neutral-400 font-mono truncate">Variant #{item.variantId}</p>
+                                  <p className="text-sm text-neutral-400 font-mono truncate">{t('carts:variantId', { id: item.variantId })}</p>
                                 )}
                                 <div className="flex items-center gap-3 mt-1">
                                   {p?.category && <span className="text-xs text-neutral-600">{p.category}</span>}
                                   {item.addedAt && (
                                     <span className="text-xs text-neutral-600">
-                                      Added: {new Date(item.addedAt).toLocaleDateString()}
+                                      {t('carts:addedAt', { date: fmtDate(item.addedAt) })}
                                     </span>
                                   )}
                                 </div>
@@ -520,7 +532,7 @@ const Carts = () => {
                               <div className="text-right shrink-0">
                                 {p?.price ? (
                                   <p className="text-sm text-white font-medium">
-                                    {Number(p.price).toLocaleString()} <span className="text-xs text-neutral-500">{p.currency}</span>
+                                    {fmtNum(p.price)} <span className="text-xs text-neutral-500">{p.currency}</span>
                                   </p>
                                 ) : (
                                   <p className="text-sm text-neutral-600">—</p>
@@ -529,13 +541,13 @@ const Carts = () => {
                                   <span className="text-xs text-neutral-400">x{item.quantity}</span>
                                   {p?.price && (
                                     <span className="text-xs text-indigo-400 font-medium">
-                                      {(Number(p.price) * item.quantity).toLocaleString()}
+                                      {fmtNum(Number(p.price) * item.quantity)}
                                     </span>
                                   )}
                                 </div>
                                 {p?.stock !== undefined && (
                                   <p className={`text-xs mt-0.5 ${p.stock > 0 ? 'text-emerald-500' : 'text-red-400'}`}>
-                                    {p.stock > 0 ? `${p.stock} in stock` : 'Out of stock'}
+                                    {p.stock > 0 ? t('carts:inStock', { count: p.stock }) : t('carts:outOfStock')}
                                   </p>
                                 )}
                               </div>
@@ -549,19 +561,19 @@ const Carts = () => {
                   {/* Related orders */}
                   {selectedCart.relatedOrders?.length > 0 && (
                     <div>
-                      <h3 className="text-sm font-medium text-white mb-3">Recent Orders</h3>
+                      <h3 className="text-sm font-medium text-white mb-3">{t('carts:recentOrders')}</h3>
                       <div className="space-y-2">
                         {selectedCart.relatedOrders.map(o => {
-                          const ps = PAYMENT_STATUS_CONFIG[o.paymentStatus] || PAYMENT_STATUS_CONFIG.unpaid;
+                          const ps = PAYMENT_STATUS_META[o.paymentStatus] || PAYMENT_STATUS_META.unpaid;
                           return (
                             <div key={o.id} className="flex items-center justify-between p-3 bg-white/[0.03] border border-white/10 rounded-xl">
                               <div>
                                 <p className="text-sm text-white font-mono">{o.orderNumber}</p>
-                                <p className="text-xs text-neutral-500">{new Date(o.createdAt).toLocaleDateString()}</p>
+                                <p className="text-xs text-neutral-500">{fmtDate(o.createdAt)}</p>
                               </div>
                               <div className="flex items-center gap-3">
-                                <span className="text-sm text-neutral-400">{Number(o.totalAmount || 0).toLocaleString()}</span>
-                                <span className={`px-2 py-0.5 rounded text-xs font-medium border ${ps.color}`}>{ps.label}</span>
+                                <span className="text-sm text-neutral-400">{fmtNum(o.totalAmount)}</span>
+                                <span className={`px-2 py-0.5 rounded text-xs font-medium border ${ps.color}`}>{paymentLabel(t, o.paymentStatus)}</span>
                               </div>
                             </div>
                           );
@@ -572,11 +584,11 @@ const Carts = () => {
 
                   {/* Meta info */}
                   <div className="flex flex-wrap gap-4 text-xs text-neutral-500 pt-2 border-t border-white/5">
-                    <span>Created: {selectedCart.createdAt ? new Date(selectedCart.createdAt).toLocaleString() : '—'}</span>
-                    <span>Last activity: {selectedCart.lastActivity ? new Date(selectedCart.lastActivity).toLocaleString() : '—'}</span>
-                    {selectedCart.userRole && <span>Role: {selectedCart.userRole}</span>}
+                    <span>{t('carts:createdAt', { date: selectedCart.createdAt ? fmtDateTime(selectedCart.createdAt) : '—' })}</span>
+                    <span>{t('carts:lastActivityAt', { date: selectedCart.lastActivity ? fmtDateTime(selectedCart.lastActivity) : '—' })}</span>
+                    {selectedCart.userRole && <span>{t('carts:role', { role: selectedCart.userRole })}</span>}
                     {selectedCart.userIsActive !== undefined && (
-                      <span>{selectedCart.userIsActive ? 'Active user' : 'Inactive user'}</span>
+                      <span>{selectedCart.userIsActive ? t('carts:activeUser') : t('carts:inactiveUser')}</span>
                     )}
                   </div>
                 </div>

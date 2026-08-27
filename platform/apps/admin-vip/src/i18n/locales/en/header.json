@@ -1,0 +1,13 @@
+{
+  "dashboard": "Dashboard",
+  "comments": "Comments",
+  "tickets": "Tickets",
+  "members": "Members",
+  "roles": "Roles",
+  "orders": "Orders",
+  "printers": "Printers",
+  "carts": "Carts",
+  "settings": "Settings",
+  "openMenu": "Open menu",
+  "closeMenu": "Close menu"
+}

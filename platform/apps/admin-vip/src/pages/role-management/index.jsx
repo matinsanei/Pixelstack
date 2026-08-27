@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useTranslation } from 'react-i18next';
 import Header from '../../components/ui/Header';
 import {
   Shield, ShieldCheck, ShieldAlert, Plus, Search, ChevronDown, ChevronRight, ChevronLeft, Menu,
@@ -21,95 +22,96 @@ function resolveIcon(icon) {
   return Shield;
 }
 
-const PERMISSION_CATEGORIES = [
+const getPermissionCategories = (t) => [
   {
     id: 'members',
-    label: 'Members',
+    label: t('roles:perms.catMembers'),
     icon: Users,
     permissions: [
-      { id: 'members.view', label: 'View Members', description: 'View the member list and profiles' },
-      { id: 'members.invite', label: 'Invite Members', description: 'Send invitations to new members' },
-      { id: 'members.kick', label: 'Kick Members', description: 'Remove members from the organization' },
-      { id: 'members.ban', label: 'Ban Members', description: 'Permanently ban members' },
-      { id: 'members.assign-roles', label: 'Assign Roles', description: 'Change roles of other members' },
-      { id: 'members.edit-profile', label: 'Edit Profiles', description: 'Edit other members profiles' },
+      { id: 'members.view', label: t('roles:perms.' + 'members.view', { keySeparator: false }), description: t('roles:perms.' + 'members.view.desc', { keySeparator: false }) },
+      { id: 'members.invite', label: t('roles:perms.' + 'members.invite', { keySeparator: false }), description: t('roles:perms.' + 'members.invite.desc', { keySeparator: false }) },
+      { id: 'members.kick', label: t('roles:perms.' + 'members.kick', { keySeparator: false }), description: t('roles:perms.' + 'members.kick.desc', { keySeparator: false }) },
+      { id: 'members.ban', label: t('roles:perms.' + 'members.ban', { keySeparator: false }), description: t('roles:perms.' + 'members.ban.desc', { keySeparator: false }) },
+      { id: 'members.assign-roles', label: t('roles:perms.' + 'members.assign-roles', { keySeparator: false }), description: t('roles:perms.' + 'members.assign-roles.desc', { keySeparator: false }) },
+      { id: 'members.edit-profile', label: t('roles:perms.' + 'members.edit-profile', { keySeparator: false }), description: t('roles:perms.' + 'members.edit-profile.desc', { keySeparator: false }) },
     ],
   },
   {
     id: 'projects',
-    label: 'Projects',
+    label: t('roles:perms.catProjects'),
     icon: FolderOpen,
     permissions: [
-      { id: 'projects.view', label: 'View Projects', description: 'Access project listings and details' },
-      { id: 'projects.create', label: 'Create Projects', description: 'Create new projects' },
-      { id: 'projects.edit', label: 'Edit Projects', description: 'Modify project settings and details' },
-      { id: 'projects.delete', label: 'Delete Projects', description: 'Archive or delete projects' },
-      { id: 'projects.manage-members', label: 'Manage Project Members', description: 'Add or remove members from projects' },
+      { id: 'projects.view', label: t('roles:perms.' + 'projects.view', { keySeparator: false }), description: t('roles:perms.' + 'projects.view.desc', { keySeparator: false }) },
+      { id: 'projects.create', label: t('roles:perms.' + 'projects.create', { keySeparator: false }), description: t('roles:perms.' + 'projects.create.desc', { keySeparator: false }) },
+      { id: 'projects.edit', label: t('roles:perms.' + 'projects.edit', { keySeparator: false }), description: t('roles:perms.' + 'projects.edit.desc', { keySeparator: false }) },
+      { id: 'projects.delete', label: t('roles:perms.' + 'projects.delete', { keySeparator: false }), description: t('roles:perms.' + 'projects.delete.desc', { keySeparator: false }) },
+      { id: 'projects.manage-members', label: t('roles:perms.' + 'projects.manage-members', { keySeparator: false }), description: t('roles:perms.' + 'projects.manage-members.desc', { keySeparator: false }) },
     ],
   },
   {
     id: 'tasks',
-    label: 'Tasks',
+    label: t('roles:perms.catTasks'),
     icon: ListTodo,
     permissions: [
-      { id: 'tasks.view', label: 'View Tasks', description: 'See all tasks across projects' },
-      { id: 'tasks.create', label: 'Create Tasks', description: 'Create new tasks and assignees' },
-      { id: 'tasks.edit', label: 'Edit Tasks', description: 'Modify task details, priority, and status' },
-      { id: 'tasks.delete', label: 'Delete Tasks', description: 'Remove tasks permanently' },
-      { id: 'tasks.assign', label: 'Assign Tasks', description: 'Assign tasks to team members' },
-      { id: 'tasks.manage-boards', label: 'Manage Boards', description: 'Create and configure task boards' },
+      { id: 'tasks.view', label: t('roles:perms.' + 'tasks.view', { keySeparator: false }), description: t('roles:perms.' + 'tasks.view.desc', { keySeparator: false }) },
+      { id: 'tasks.create', label: t('roles:perms.' + 'tasks.create', { keySeparator: false }), description: t('roles:perms.' + 'tasks.create.desc', { keySeparator: false }) },
+      { id: 'tasks.edit', label: t('roles:perms.' + 'tasks.edit', { keySeparator: false }), description: t('roles:perms.' + 'tasks.edit.desc', { keySeparator: false }) },
+      { id: 'tasks.delete', label: t('roles:perms.' + 'tasks.delete', { keySeparator: false }), description: t('roles:perms.' + 'tasks.delete.desc', { keySeparator: false }) },
+      { id: 'tasks.assign', label: t('roles:perms.' + 'tasks.assign', { keySeparator: false }), description: t('roles:perms.' + 'tasks.assign.desc', { keySeparator: false }) },
+      { id: 'tasks.manage-boards', label: t('roles:perms.' + 'tasks.manage-boards', { keySeparator: false }), description: t('roles:perms.' + 'tasks.manage-boards.desc', { keySeparator: false }) },
     ],
   },
   {
     id: 'issues',
-    label: 'Issues',
+    label: t('roles:perms.catIssues'),
     icon: AlertCircle,
     permissions: [
-      { id: 'issues.view', label: 'View Issues', description: 'Access issue tracker and reports' },
-      { id: 'issues.create', label: 'Create Issues', description: 'Report new bugs and issues' },
-      { id: 'issues.edit', label: 'Edit Issues', description: 'Update issue details and status' },
-      { id: 'issues.delete', label: 'Delete Issues', description: 'Remove issues from tracker' },
-      { id: 'issues.assign', label: 'Assign Issues', description: 'Assign issues to team members' },
-      { id: 'issues.manage-priorities', label: 'Manage Priorities', description: 'Change issue severity and priority' },
+      { id: 'issues.view', label: t('roles:perms.' + 'issues.view', { keySeparator: false }), description: t('roles:perms.' + 'issues.view.desc', { keySeparator: false }) },
+      { id: 'issues.create', label: t('roles:perms.' + 'issues.create', { keySeparator: false }), description: t('roles:perms.' + 'issues.create.desc', { keySeparator: false }) },
+      { id: 'issues.edit', label: t('roles:perms.' + 'issues.edit', { keySeparator: false }), description: t('roles:perms.' + 'issues.edit.desc', { keySeparator: false }) },
+      { id: 'issues.delete', label: t('roles:perms.' + 'issues.delete', { keySeparator: false }), description: t('roles:perms.' + 'issues.delete.desc', { keySeparator: false }) },
+      { id: 'issues.assign', label: t('roles:perms.' + 'issues.assign', { keySeparator: false }), description: t('roles:perms.' + 'issues.assign.desc', { keySeparator: false }) },
+      { id: 'issues.manage-priorities', label: t('roles:perms.' + 'issues.manage-priorities', { keySeparator: false }), description: t('roles:perms.' + 'issues.manage-priorities.desc', { keySeparator: false }) },
     ],
   },
   {
     id: 'comments',
-    label: 'Comments',
+    label: t('roles:perms.catComments'),
     icon: MessageSquare,
     permissions: [
-      { id: 'comments.view', label: 'View Comments', description: 'Read comments on all content' },
-      { id: 'comments.create', label: 'Post Comments', description: 'Create comments and replies' },
-      { id: 'comments.edit', label: 'Edit Comments', description: 'Modify own and others comments' },
-      { id: 'comments.delete', label: 'Delete Comments', description: 'Remove comments from any content' },
-      { id: 'comments.moderate', label: 'Moderate Comments', description: 'Pin, lock, or hide comments' },
+      { id: 'comments.view', label: t('roles:perms.' + 'comments.view', { keySeparator: false }), description: t('roles:perms.' + 'comments.view.desc', { keySeparator: false }) },
+      { id: 'comments.create', label: t('roles:perms.' + 'comments.create', { keySeparator: false }), description: t('roles:perms.' + 'comments.create.desc', { keySeparator: false }) },
+      { id: 'comments.edit', label: t('roles:perms.' + 'comments.edit', { keySeparator: false }), description: t('roles:perms.' + 'comments.edit.desc', { keySeparator: false }) },
+      { id: 'comments.delete', label: t('roles:perms.' + 'comments.delete', { keySeparator: false }), description: t('roles:perms.' + 'comments.delete.desc', { keySeparator: false }) },
+      { id: 'comments.moderate', label: t('roles:perms.' + 'comments.moderate', { keySeparator: false }), description: t('roles:perms.' + 'comments.moderate.desc', { keySeparator: false }) },
     ],
   },
   {
     id: 'settings',
-    label: 'Settings',
+    label: t('roles:perms.catSettings'),
     icon: Settings,
     permissions: [
-      { id: 'settings.view', label: 'View Settings', description: 'Access platform configuration' },
-      { id: 'settings.general', label: 'General Settings', description: 'Modify general platform settings' },
-      { id: 'settings.billing', label: 'Billing Settings', description: 'Access billing and subscription' },
-      { id: 'settings.integrations', label: 'Integrations', description: 'Manage API keys and integrations' },
-      { id: 'settings.security', label: 'Security Settings', description: 'Manage auth and security policies' },
+      { id: 'settings.view', label: t('roles:perms.' + 'settings.view', { keySeparator: false }), description: t('roles:perms.' + 'settings.view.desc', { keySeparator: false }) },
+      { id: 'settings.general', label: t('roles:perms.' + 'settings.general', { keySeparator: false }), description: t('roles:perms.' + 'settings.general.desc', { keySeparator: false }) },
+      { id: 'settings.billing', label: t('roles:perms.' + 'settings.billing', { keySeparator: false }), description: t('roles:perms.' + 'settings.billing.desc', { keySeparator: false }) },
+      { id: 'settings.integrations', label: t('roles:perms.' + 'settings.integrations', { keySeparator: false }), description: t('roles:perms.' + 'settings.integrations.desc', { keySeparator: false }) },
+      { id: 'settings.security', label: t('roles:perms.' + 'settings.security', { keySeparator: false }), description: t('roles:perms.' + 'settings.security.desc', { keySeparator: false }) },
     ],
   },
   {
     id: 'analytics',
-    label: 'Analytics',
+    label: t('roles:perms.catAnalytics'),
     icon: BarChart3,
     permissions: [
-      { id: 'analytics.view', label: 'View Analytics', description: 'Access analytics dashboards' },
-      { id: 'analytics.export', label: 'Export Reports', description: 'Export data and reports' },
-      { id: 'analytics.manage', label: 'Manage Reports', description: 'Create and configure custom reports' },
+      { id: 'analytics.view', label: t('roles:perms.' + 'analytics.view', { keySeparator: false }), description: t('roles:perms.' + 'analytics.view.desc', { keySeparator: false }) },
+      { id: 'analytics.export', label: t('roles:perms.' + 'analytics.export', { keySeparator: false }), description: t('roles:perms.' + 'analytics.export.desc', { keySeparator: false }) },
+      { id: 'analytics.manage', label: t('roles:perms.' + 'analytics.manage', { keySeparator: false }), description: t('roles:perms.' + 'analytics.manage.desc', { keySeparator: false }) },
     ],
   },
 ];
 
 const RoleCard = ({ role, isSelected, onClick, isDragging }) => {
+  const { t } = useTranslation();
   const IconComp = resolveIcon(role.icon);
   return (
     <div
@@ -138,17 +140,17 @@ const RoleCard = ({ role, isSelected, onClick, isDragging }) => {
           <span className="text-sm font-medium text-white">{role.name}</span>
           {role.isSystem && (
             <span className="text-[10px] px-1.5 py-0 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">
-              SYSTEM
+              {t('roles:system')}
             </span>
           )}
           {role.isDefault && (
             <span className="text-[10px] px-1.5 py-0 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20">
-              DEFAULT
+              {t('roles:default')}
             </span>
           )}
         </div>
         <p className="text-xs text-neutral-500 truncate mt-0.5">
-          {role.memberCount} member{role.memberCount !== 1 ? 's' : ''} · {role.permissions.length} permissions
+          {t('roles:memberCount', { count: role.memberCount })} · {t('roles:permissionCount', { count: role.permissions.length })}
         </p>
       </div>
 
@@ -189,11 +191,14 @@ const PermissionToggle = ({ permission, enabled, onChange, disabled }) => (
 );
 
 const CreateRoleModal = ({ isOpen, onClose, onSave, editRole }) => {
+  const { t } = useTranslation();
   const [name, setName] = useState(editRole?.name || '');
   const [description, setDescription] = useState(editRole?.description || '');
   const [color, setColor] = useState(editRole?.color || '#3b82f6');
   const [selectedPerms, setSelectedPerms] = useState(new Set(editRole?.permissions || []));
   const [expandedCategories, setExpandedCategories] = useState(new Set(['members']));
+
+  const CATS = useMemo(() => getPermissionCategories(t), [t]);
 
   const PRESET_COLORS = [
     '#ef4444', '#f59e0b', '#22c55e', '#3b82f6', '#8b5cf6',
@@ -219,7 +224,7 @@ const CreateRoleModal = ({ isOpen, onClose, onSave, editRole }) => {
   };
 
   const toggleAllInCategory = (catId) => {
-    const cat = PERMISSION_CATEGORIES.find(c => c.id === catId);
+    const cat = CATS.find(c => c.id === catId);
     const allSelected = cat.permissions.every(p => selectedPerms.has(p.id));
     setSelectedPerms(prev => {
       const next = new Set(prev);
@@ -253,10 +258,10 @@ const CreateRoleModal = ({ isOpen, onClose, onSave, editRole }) => {
         <div className="flex items-center justify-between p-6 border-b border-white/10 shrink-0">
           <div>
             <h2 className="text-lg font-semibold text-white">
-              {editRole ? 'Edit Role' : 'Create Role'}
+              {editRole ? t('roles:editRoleTitle') : t('roles:createRoleTitle')}
             </h2>
             <p className="text-xs text-neutral-500 mt-1">
-              {editRole ? 'Modify role details and permissions' : 'Define a new role with specific permissions'}
+              {editRole ? t('roles:editRoleDesc') : t('roles:createRoleDesc')}
             </p>
           </div>
           <button onClick={onClose} className="p-2 text-neutral-500 hover:text-white rounded-lg hover:bg-white/5 transition-colors">
@@ -267,23 +272,23 @@ const CreateRoleModal = ({ isOpen, onClose, onSave, editRole }) => {
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
           {/* Name */}
           <div>
-            <label className="block text-xs text-neutral-400 uppercase tracking-wider mb-2">Role Name</label>
+            <label className="block text-xs text-neutral-400 uppercase tracking-wider mb-2">{t('roles:roleName')}</label>
             <input
               type="text"
               value={name}
               onChange={e => setName(e.target.value)}
-              placeholder="e.g. Senior Developer"
+              placeholder={t('roles:roleNamePlaceholder')}
               className="w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
             />
           </div>
 
           {/* Description */}
           <div>
-            <label className="block text-xs text-neutral-400 uppercase tracking-wider mb-2">Description</label>
+            <label className="block text-xs text-neutral-400 uppercase tracking-wider mb-2">{t('roles:description')}</label>
             <textarea
               value={description}
               onChange={e => setDescription(e.target.value)}
-              placeholder="What does this role do?"
+              placeholder={t('roles:descriptionPlaceholder')}
               rows={2}
               className="w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 resize-none"
             />
@@ -291,7 +296,7 @@ const CreateRoleModal = ({ isOpen, onClose, onSave, editRole }) => {
 
           {/* Color */}
           <div>
-            <label className="block text-xs text-neutral-400 uppercase tracking-wider mb-2">Role Color</label>
+            <label className="block text-xs text-neutral-400 uppercase tracking-wider mb-2">{t('roles:roleColor')}</label>
             <div className="flex items-center gap-2 flex-wrap">
               {PRESET_COLORS.map(c => (
                 <button
@@ -319,9 +324,9 @@ const CreateRoleModal = ({ isOpen, onClose, onSave, editRole }) => {
 
           {/* Permissions */}
           <div>
-            <label className="block text-xs text-neutral-400 uppercase tracking-wider mb-3">Permissions</label>
+            <label className="block text-xs text-neutral-400 uppercase tracking-wider mb-3">{t('roles:permissions')}</label>
             <div className="space-y-2">
-              {PERMISSION_CATEGORIES.map(cat => {
+              {CATS.map(cat => {
                 const CatIcon = cat.icon;
                 const catSelected = cat.permissions.filter(p => selectedPerms.has(p.id)).length;
                 const allSelected = catSelected === cat.permissions.length;
@@ -381,14 +386,14 @@ const CreateRoleModal = ({ isOpen, onClose, onSave, editRole }) => {
             onClick={onClose}
             className="px-4 py-2 text-sm text-neutral-400 hover:text-white rounded-lg hover:bg-white/5 transition-colors"
           >
-            Cancel
+            {t('roles:cancel')}
           </button>
           <button
             onClick={handleSave}
             disabled={!name.trim()}
             className="px-4 py-2 text-sm font-medium bg-indigo-500 text-white rounded-lg hover:bg-indigo-400 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
           >
-            {editRole ? 'Save Changes' : 'Create Role'}
+            {editRole ? t('roles:saveChanges') : t('roles:createRole')}
           </button>
         </div>
       </div>
@@ -397,6 +402,7 @@ const CreateRoleModal = ({ isOpen, onClose, onSave, editRole }) => {
 };
 
 const RoleDetailPanel = ({ role, roles, onEdit, onDelete, onDuplicate, onAssignMembers, onRemoveMember, roleMembers = [], membersLoading = false, onBack }) => {
+  const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState('permissions');
   const [searchMembers, setSearchMembers] = useState('');
 
@@ -406,7 +412,7 @@ const RoleDetailPanel = ({ role, roles, onEdit, onDelete, onDuplicate, onAssignM
 
   const groupedPerms = useMemo(() => {
     const groups = {};
-    PERMISSION_CATEGORIES.forEach(cat => {
+    getPermissionCategories(t).forEach(cat => {
       const enabled = cat.permissions.filter(p => role.permissions.includes(p.id));
       const disabled = cat.permissions.filter(p => !role.permissions.includes(p.id));
       if (enabled.length > 0 || disabled.length > 0) {
@@ -414,7 +420,7 @@ const RoleDetailPanel = ({ role, roles, onEdit, onDelete, onDuplicate, onAssignM
       }
     });
     return groups;
-  }, [role.permissions]);
+  }, [role.permissions, t]);
 
   return (
     <>
@@ -425,7 +431,7 @@ const RoleDetailPanel = ({ role, roles, onEdit, onDelete, onDuplicate, onAssignM
             className="flex items-center gap-1 text-sm font-medium text-neutral-300 hover:text-white transition-colors"
           >
             <ChevronLeft className="w-4 h-4" />
-            Roles
+            {t('roles:roles')}
           </button>
           <div className="flex-1" />
           {!role.isSystem && (
@@ -433,21 +439,21 @@ const RoleDetailPanel = ({ role, roles, onEdit, onDelete, onDuplicate, onAssignM
               <button
                 onClick={() => onEdit(role)}
                 className="p-2 text-neutral-500 hover:text-white rounded-lg hover:bg-white/5 transition-colors"
-                title="Edit role"
+                title={t('roles:editRole')}
               >
                 <Edit3 className="w-4 h-4" />
               </button>
               <button
                 onClick={() => onDuplicate(role)}
                 className="p-2 text-neutral-500 hover:text-white rounded-lg hover:bg-white/5 transition-colors"
-                title="Duplicate role"
+                title={t('roles:duplicateRole')}
               >
                 <Copy className="w-4 h-4" />
               </button>
               <button
                 onClick={() => onDelete(role)}
                 className="p-2 text-neutral-500 hover:text-red-400 rounded-lg hover:bg-red-500/10 transition-colors"
-                title="Delete role"
+                title={t('roles:deleteRole')}
               >
                 <Trash2 className="w-4 h-4" />
               </button>
@@ -474,12 +480,12 @@ const RoleDetailPanel = ({ role, roles, onEdit, onDelete, onDuplicate, onAssignM
                 <h2 className="text-xl font-semibold text-white">{role.name}</h2>
                 {role.isSystem && (
                   <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20 font-medium">
-                    SYSTEM
+                    {t('roles:system')}
                   </span>
                 )}
                 {role.isDefault && (
                   <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20 font-medium">
-                    DEFAULT
+                    {t('roles:default')}
                   </span>
                 )}
               </div>
@@ -492,21 +498,21 @@ const RoleDetailPanel = ({ role, roles, onEdit, onDelete, onDuplicate, onAssignM
               <button
                 onClick={() => onEdit(role)}
                 className="p-2 text-neutral-500 hover:text-white rounded-lg hover:bg-white/5 transition-colors"
-                title="Edit role"
+                title={t('roles:editRole')}
               >
                 <Edit3 className="w-4 h-4" />
               </button>
               <button
                 onClick={() => onDuplicate(role)}
                 className="p-2 text-neutral-500 hover:text-white rounded-lg hover:bg-white/5 transition-colors"
-                title="Duplicate role"
+                title={t('roles:duplicateRole')}
               >
                 <Copy className="w-4 h-4" />
               </button>
               <button
                 onClick={() => onDelete(role)}
                 className="p-2 text-neutral-500 hover:text-red-400 rounded-lg hover:bg-red-500/10 transition-colors"
-                title="Delete role"
+                title={t('roles:deleteRole')}
               >
                 <Trash2 className="w-4 h-4" />
               </button>
@@ -518,15 +524,15 @@ const RoleDetailPanel = ({ role, roles, onEdit, onDelete, onDuplicate, onAssignM
         <div className="flex items-center gap-x-6 gap-y-2 mt-4 flex-wrap">
           <div className="flex items-center gap-2 text-sm">
             <Users className="w-4 h-4 text-neutral-500" />
-            <span className="text-neutral-400">{role.memberCount} members</span>
+            <span className="text-neutral-400">{t('roles:memberCount', { count: role.memberCount })}</span>
           </div>
           <div className="flex items-center gap-2 text-sm">
             <Shield className="w-4 h-4 text-neutral-500" />
-            <span className="text-neutral-400">{role.permissions.length} permissions</span>
+            <span className="text-neutral-400">{t('roles:permissionCount', { count: role.permissions.length })}</span>
           </div>
           <div className="flex items-center gap-2 text-sm">
             <Lock className="w-4 h-4 text-neutral-500" />
-            <span className="text-neutral-400">Priority {role.priority}</span>
+            <span className="text-neutral-400">{t('roles:priority', { priority: role.priority })}</span>
           </div>
         </div>
       </div>
@@ -541,7 +547,7 @@ const RoleDetailPanel = ({ role, roles, onEdit, onDelete, onDuplicate, onAssignM
               activeTab === tab ? 'text-white' : 'text-neutral-500 hover:text-neutral-300'
             }`}
           >
-            {tab}
+            {t(`roles:${tab === 'permissions' ? 'permissionsTab' : 'membersTab'}`)}
             {activeTab === tab && (
               <div className="absolute bottom-0 inset-x-6 h-0.5 bg-indigo-500 rounded-full" />
             )}
@@ -593,7 +599,7 @@ const RoleDetailPanel = ({ role, roles, onEdit, onDelete, onDuplicate, onAssignM
                   type="text"
                   value={searchMembers}
                   onChange={e => setSearchMembers(e.target.value)}
-                  placeholder="Search members..."
+                  placeholder={t('roles:searchMembers')}
                   className="w-full pl-10 pr-4 py-2 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
                 />
               </div>
@@ -602,20 +608,20 @@ const RoleDetailPanel = ({ role, roles, onEdit, onDelete, onDuplicate, onAssignM
                 className="flex items-center gap-2 px-3 py-2 bg-indigo-500/20 text-indigo-300 rounded-xl text-sm hover:bg-indigo-500/30 transition-colors border border-indigo-500/30"
               >
                 <UserPlus className="w-4 h-4" />
-                Add
+                {t('roles:add')}
               </button>
             </div>
 
             {membersLoading ? (
               <div className="text-center py-12">
                 <div className="w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-                <p className="text-sm text-neutral-500">Loading members...</p>
+                <p className="text-sm text-neutral-500">{t('roles:loadingMembers')}</p>
               </div>
             ) : filteredMembers.length === 0 ? (
               <div className="text-center py-12">
                 <Users className="w-10 h-10 text-neutral-700 mx-auto mb-3" />
                 <p className="text-sm text-neutral-500">
-                  {searchMembers ? 'No members match your search' : 'No members with this role'}
+                  {searchMembers ? t('roles:noMembersMatch') : t('roles:noMembersWithRole')}
                 </p>
               </div>
             ) : (
@@ -640,7 +646,7 @@ const RoleDetailPanel = ({ role, roles, onEdit, onDelete, onDuplicate, onAssignM
                         <button
                           onClick={() => onRemoveMember(member, role)}
                           className="opacity-100 md:opacity-0 md:group-hover:opacity-100 p-1.5 text-neutral-500 hover:text-red-400 rounded-lg hover:bg-red-500/10 transition-all"
-                          title={`Remove from ${role.name}`}
+                          title={t('roles:removeFromRole', { name: role.name })}
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
@@ -659,6 +665,7 @@ const RoleDetailPanel = ({ role, roles, onEdit, onDelete, onDuplicate, onAssignM
 };
 
 const AssignMemberModal = ({ role, isOpen, onClose, onAssign }) => {
+  const { t } = useTranslation();
   const [search, setSearch] = useState('');
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -711,9 +718,9 @@ const AssignMemberModal = ({ role, isOpen, onClose, onAssign }) => {
       >
         <div className="flex items-center justify-between p-6 border-b border-white/10 shrink-0">
           <div>
-            <h2 className="text-lg font-semibold text-white">Add Members</h2>
+            <h2 className="text-lg font-semibold text-white">{t('roles:addMembersTitle')}</h2>
             <p className="text-xs text-neutral-500 mt-1">
-              Assign users to <span style={{ color: role.color }}>{role.name}</span>
+              {t('roles:addMembersDesc')} <span style={{ color: role.color }}>{role.name}</span>
             </p>
           </div>
           <button onClick={onClose} className="p-2 text-neutral-500 hover:text-white rounded-lg hover:bg-white/5 transition-colors">
@@ -728,7 +735,7 @@ const AssignMemberModal = ({ role, isOpen, onClose, onAssign }) => {
               type="text"
               value={search}
               onChange={e => setSearch(e.target.value)}
-              placeholder="Search by name or email..."
+              placeholder={t('roles:searchNameEmailPlaceholder')}
               className="w-full pl-10 pr-4 py-2 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
             />
           </div>
@@ -738,12 +745,12 @@ const AssignMemberModal = ({ role, isOpen, onClose, onAssign }) => {
           {loading ? (
             <div className="text-center py-12">
               <div className="w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-              <p className="text-sm text-neutral-500">Loading users...</p>
+              <p className="text-sm text-neutral-500">{t('roles:loadingUsers')}</p>
             </div>
           ) : users.length === 0 ? (
             <div className="text-center py-12">
               <Users className="w-10 h-10 text-neutral-700 mx-auto mb-3" />
-              <p className="text-sm text-neutral-500">No users found</p>
+              <p className="text-sm text-neutral-500">{t('roles:noUsers')}</p>
             </div>
           ) : (
             users.map(user => (
@@ -765,7 +772,7 @@ const AssignMemberModal = ({ role, isOpen, onClose, onAssign }) => {
                   ) : (
                     <UserPlus className="w-3.5 h-3.5" />
                   )}
-                  Add
+                  {t('roles:add')}
                 </button>
               </div>
             ))
@@ -777,6 +784,7 @@ const AssignMemberModal = ({ role, isOpen, onClose, onAssign }) => {
 };
 
 const DeleteConfirmModal = ({ role, isOpen, onConfirm, onCancel }) => {
+  const { t } = useTranslation();
   if (!isOpen || !role) return null;
   return (
     <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" onClick={onCancel}>
@@ -786,15 +794,15 @@ const DeleteConfirmModal = ({ role, isOpen, onConfirm, onCancel }) => {
             <Trash2 className="w-5 h-5 text-red-400" />
           </div>
           <div>
-            <h3 className="text-lg font-semibold text-white">Delete Role</h3>
-            <p className="text-xs text-neutral-500">This action cannot be undone</p>
+            <h3 className="text-lg font-semibold text-white">{t('roles:deleteRoleTitle')}</h3>
+            <p className="text-xs text-neutral-500">{t('roles:deleteRoleWarning')}</p>
           </div>
         </div>
         <p className="text-sm text-neutral-400 mb-6">
-          Are you sure you want to delete the <strong className="text-white">{role.name}</strong> role?
+          {t('roles:deleteRoleConfirm', { name: role.name })}
           {role.memberCount > 0 && (
             <span className="text-amber-400 block mt-2">
-              {role.memberCount} member{role.memberCount !== 1 ? 's' : ''} currently have this role and will lose its permissions.
+              {t('roles:deleteRoleMemberWarning', { count: role.memberCount })}
             </span>
           )}
         </p>
@@ -803,13 +811,13 @@ const DeleteConfirmModal = ({ role, isOpen, onConfirm, onCancel }) => {
             onClick={onCancel}
             className="px-4 py-2 text-sm text-neutral-400 hover:text-white rounded-lg hover:bg-white/5 transition-colors"
           >
-            Cancel
+            {t('roles:cancel')}
           </button>
           <button
             onClick={() => { onConfirm(role); onCancel(); }}
             className="px-4 py-2 text-sm font-medium bg-red-500 text-white rounded-lg hover:bg-red-400 transition-colors"
           >
-            Delete Role
+            {t('roles:deleteRoleButton')}
           </button>
         </div>
       </div>
@@ -818,6 +826,7 @@ const DeleteConfirmModal = ({ role, isOpen, onConfirm, onCancel }) => {
 };
 
 const PanelAccessSection = () => {
+  const { t } = useTranslation();
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
@@ -838,26 +847,26 @@ const PanelAccessSection = () => {
       setStatus(res);
     } catch (error) {
       console.error('Failed to load LLDAP status:', error);
-      setLoadError(error.message || 'LLDAP unreachable');
+      setLoadError(error.message || t('roles:lldapErrorDesc'));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     loadStatus();
   }, [loadStatus]);
 
   const handleDelete = async (user) => {
-    if (!window.confirm(`Delete LLDAP user ${user.email || user.id}? This revokes their panel access.`)) return;
+    if (!window.confirm(t('roles:deleteLldapConfirm', { name: user.email || user.id }))) return;
     setBusy(true);
     try {
       await lldapApi.deleteUser(user.id);
-      showToast('User removed from panel access');
+      showToast(t('roles:removedFromPanelToast'));
       await loadStatus();
     } catch (error) {
       console.error('Failed to delete LLDAP user:', error);
-      showToast(error.message || 'Failed to delete user');
+      showToast(error.message || t('roles:failedDeleteUser'));
     } finally {
       setBusy(false);
     }
@@ -867,11 +876,11 @@ const PanelAccessSection = () => {
     setBusy(true);
     try {
       const res = await lldapApi.syncRoles();
-      showToast(`Sync complete: ${res.updated} updated, ${res.created} created, ${res.skipped} skipped`);
+      showToast(t('roles:syncComplete', { updated: res.updated, created: res.created, skipped: res.skipped }));
       await loadStatus();
     } catch (error) {
       console.error('Failed to sync roles:', error);
-      showToast(error.message || 'Failed to sync roles');
+      showToast(error.message || t('roles:failedSyncRoles'));
     } finally {
       setBusy(false);
     }
@@ -888,9 +897,11 @@ const PanelAccessSection = () => {
               <Lock className="w-5 h-5 text-indigo-400" />
             </div>
             <div>
-              <h3 className="text-lg font-semibold text-white">Panel Access (Authelia / LLDAP)</h3>
+              <h3 className="text-lg font-semibold text-white">{t('roles:panelAccessTitle')}</h3>
               <p className="text-xs text-neutral-500 mt-0.5">
-                Users synced to LLDAP gain access to protected panels ({status?.adminsGroup ? 'group admins' : ''}). Assign the admin role to grant access.
+                {status?.adminsGroup
+                  ? t('roles:panelAccessDesc', { group: t('roles:groupAdmins') })
+                  : t('roles:panelAccessDescNoGroup')}
               </p>
             </div>
           </div>
@@ -901,7 +912,7 @@ const PanelAccessSection = () => {
               className="flex items-center gap-2 px-3 py-2 text-sm bg-white/5 text-neutral-300 rounded-xl hover:bg-white/10 border border-white/10 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
             >
               <Users className="w-4 h-4" />
-              Sync Roles
+              {t('roles:syncRoles')}
             </button>
             <button
               onClick={() => setShowProvision(true)}
@@ -909,7 +920,7 @@ const PanelAccessSection = () => {
               className="flex items-center gap-2 px-3 py-2 text-sm bg-indigo-500/20 text-indigo-300 rounded-xl hover:bg-indigo-500/30 border border-indigo-500/30 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
             >
               <UserPlus className="w-4 h-4" />
-              Provision User
+              {t('roles:provisionUser')}
             </button>
           </div>
         </div>
@@ -917,11 +928,11 @@ const PanelAccessSection = () => {
         {status?.reachable && (
           <div className="flex items-center gap-4 mt-4 flex-wrap">
             <span className="flex items-center gap-1.5 text-xs text-emerald-400">
-              <span className="w-2 h-2 rounded-full bg-emerald-400" /> LLDAP online
+              <span className="w-2 h-2 rounded-full bg-emerald-400" /> {t('roles:lldapOnline')}
             </span>
-            <span className="text-xs text-neutral-500">{members.length} LLDAP user{members.length !== 1 ? 's' : ''}</span>
+            <span className="text-xs text-neutral-500">{t('roles:lldapUserCount', { count: members.length })}</span>
             {status.adminsGroup && (
-              <span className="text-xs text-neutral-500">{status.adminsGroup.memberCount} in admins group</span>
+              <span className="text-xs text-neutral-500">{t('roles:adminsGroupCount', { count: status.adminsGroup.memberCount })}</span>
             )}
           </div>
         )}
@@ -931,24 +942,24 @@ const PanelAccessSection = () => {
         {loading ? (
           <div className="text-center py-8">
             <div className="w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-            <p className="text-sm text-neutral-500">Checking LLDAP...</p>
+            <p className="text-sm text-neutral-500">{t('roles:checkingLldap')}</p>
           </div>
         ) : loadError ? (
           <div className="text-center py-8">
             <ShieldAlert className="w-10 h-10 text-red-500/60 mx-auto mb-3" />
             <p className="text-sm text-red-400">{loadError}</p>
-            <p className="text-xs text-neutral-600 mt-1">Authelia panel login depends on LLDAP being reachable.</p>
+            <p className="text-xs text-neutral-600 mt-1">{t('roles:lldapErrorDesc')}</p>
             <button
               onClick={loadStatus}
               className="mt-3 px-4 py-2 text-sm bg-indigo-500/20 text-indigo-300 rounded-lg hover:bg-indigo-500/30 border border-indigo-500/30 transition-colors"
             >
-              Retry
+              {t('roles:retry')}
             </button>
           </div>
         ) : members.length === 0 ? (
           <div className="text-center py-8">
             <Users className="w-10 h-10 text-neutral-700 mx-auto mb-3" />
-            <p className="text-sm text-neutral-500">No users provisioned yet</p>
+            <p className="text-sm text-neutral-500">{t('roles:noUsersProvisioned')}</p>
           </div>
         ) : (
           <div className="space-y-1">
@@ -976,7 +987,7 @@ const PanelAccessSection = () => {
                   onClick={() => handleDelete(user)}
                   disabled={busy || user.id === 'admin' || user.groups?.some(g => g.displayName === 'lldap_admin')}
                   className="opacity-100 md:opacity-0 md:group-hover:opacity-100 p-1.5 text-neutral-500 hover:text-red-400 rounded-lg hover:bg-red-500/10 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
-                  title={user.id === 'admin' || user.groups?.some(g => g.displayName === 'lldap_admin') ? 'Protected LLDAP admin' : 'Revoke panel access'}
+                  title={user.id === 'admin' || user.groups?.some(g => g.displayName === 'lldap_admin') ? t('roles:protectedAdmin') : t('roles:revokeAccess')}
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -1001,6 +1012,7 @@ const PanelAccessSection = () => {
 };
 
 const ProvisionUserModal = ({ status, onClose, onDone, onToast }) => {
+  const { t } = useTranslation();
   const [users, setUsers] = useState([]);
   const [search, setSearch] = useState('');
   const [selectedUser, setSelectedUser] = useState(null);
@@ -1039,17 +1051,21 @@ const ProvisionUserModal = ({ status, onClose, onDone, onToast }) => {
   const handleSave = async () => {
     if (!selectedUser) return;
     if (!password || password.length < 8) {
-      onToast('Password must be at least 8 characters');
+      onToast(t('roles:passwordTooShort'));
       return;
     }
     setSaving(true);
     try {
       const res = await lldapApi.provision({ userId: selectedUser.id, password });
-      onToast(`${res.created ? 'Provisioned' : 'Updated'} ${selectedUser.email || selectedUser.id}${res.hasPanel ? ' (panel access)' : ''}`);
+      onToast(t('roles:provisionedUserToast', {
+        status: t(res.created ? 'roles:provisionedToast' : 'roles:updatedToast'),
+        name: selectedUser.email || selectedUser.id,
+        suffix: res.hasPanel ? t('roles:panelAccessSuffix') : '',
+      }));
       await onDone();
     } catch (error) {
       console.error('Failed to provision user:', error);
-      onToast(error.message || 'Failed to provision user');
+      onToast(error.message || t('roles:failedProvision'));
       setSaving(false);
     }
   };
@@ -1059,9 +1075,9 @@ const ProvisionUserModal = ({ status, onClose, onDone, onToast }) => {
       <div className="bg-neutral-900 border border-white/10 rounded-2xl w-full max-w-lg max-h-[85vh] flex flex-col" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between p-6 border-b border-white/10 shrink-0">
           <div>
-            <h2 className="text-lg font-semibold text-white">Provision Panel User</h2>
+            <h2 className="text-lg font-semibold text-white">{t('roles:provisionTitle')}</h2>
             <p className="text-xs text-neutral-500 mt-1">
-              Create or update an LLDAP user so they can sign in to protected panels
+              {t('roles:provisionDesc')}
             </p>
           </div>
           <button onClick={onClose} className="p-2 text-neutral-500 hover:text-white rounded-lg hover:bg-white/5 transition-colors">
@@ -1076,7 +1092,7 @@ const ProvisionUserModal = ({ status, onClose, onDone, onToast }) => {
               type="text"
               value={search}
               onChange={e => setSearch(e.target.value)}
-              placeholder="Search platform users..."
+              placeholder={t('roles:searchPlatformUsers')}
               className="w-full pl-10 pr-4 py-2 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
             />
           </div>
@@ -1087,7 +1103,7 @@ const ProvisionUserModal = ({ status, onClose, onDone, onToast }) => {
                 <div className="w-6 h-6 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto" />
               </div>
             ) : users.length === 0 ? (
-              <p className="text-center text-sm text-neutral-500 py-6">No users found</p>
+              <p className="text-center text-sm text-neutral-500 py-6">{t('roles:noUsers')}</p>
             ) : (
               users.map(user => {
                 const alreadyProvisioned = existingIds.has(user.email);
@@ -1108,7 +1124,7 @@ const ProvisionUserModal = ({ status, onClose, onDone, onToast }) => {
                     </div>
                     {alreadyProvisioned && (
                       <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
-                        EXISTS
+                        {t('roles:exists')}
                       </span>
                     )}
                   </button>
@@ -1118,12 +1134,12 @@ const ProvisionUserModal = ({ status, onClose, onDone, onToast }) => {
           </div>
 
           <div>
-            <label className="block text-xs text-neutral-400 uppercase tracking-wider mb-2">Password</label>
+            <label className="block text-xs text-neutral-400 uppercase tracking-wider mb-2">{t('roles:password')}</label>
             <input
               type="password"
               value={password}
               onChange={e => setPassword(e.target.value)}
-              placeholder="Initial password (min 8 chars)"
+              placeholder={t('roles:passwordMin')}
               className="w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
             />
           </div>
@@ -1131,7 +1147,7 @@ const ProvisionUserModal = ({ status, onClose, onDone, onToast }) => {
 
         <div className="flex items-center justify-end gap-3 p-6 border-t border-white/10 shrink-0">
           <button onClick={onClose} className="px-4 py-2 text-sm text-neutral-400 hover:text-white rounded-lg hover:bg-white/5 transition-colors">
-            Cancel
+            {t('roles:cancel')}
           </button>
           <button
             onClick={handleSave}
@@ -1139,8 +1155,8 @@ const ProvisionUserModal = ({ status, onClose, onDone, onToast }) => {
             className="px-4 py-2 text-sm font-medium bg-indigo-500 text-white rounded-lg hover:bg-indigo-400 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
           >
             {saving ? (
-              <span className="flex items-center gap-2"><span className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" /> Saving...</span>
-            ) : 'Provision'}
+              <span className="flex items-center gap-2"><span className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" /> {t('roles:saving')}</span>
+            ) : t('roles:provision')}
           </button>
         </div>
       </div>
@@ -1150,7 +1166,9 @@ const ProvisionUserModal = ({ status, onClose, onDone, onToast }) => {
 
 const RoleList = ({
   filteredRoles, loading, loadError, selectedRoleId, onSelect, searchQuery, setSearchQuery, onRetry,
-}) => (
+}) => {
+  const { t } = useTranslation();
+  return (
   <div className="bg-white/[0.02] border border-white/5 rounded-2xl overflow-hidden">
     <div className="p-4 border-b border-white/10">
       <div className="relative">
@@ -1159,7 +1177,7 @@ const RoleList = ({
           type="text"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search roles..."
+          placeholder={t('roles:searchPlaceholder')}
           className="w-full pl-10 pr-4 py-2 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
         />
       </div>
@@ -1168,7 +1186,7 @@ const RoleList = ({
       {loading ? (
         <div className="text-center py-12">
           <div className="w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-          <p className="text-sm text-neutral-500">Loading roles...</p>
+          <p className="text-sm text-neutral-500">{t('roles:loadingRoles')}</p>
         </div>
       ) : loadError ? (
         <div className="text-center py-12 px-4">
@@ -1178,13 +1196,13 @@ const RoleList = ({
             onClick={onRetry}
             className="mt-4 px-4 py-2 text-sm bg-indigo-500/20 text-indigo-300 rounded-lg hover:bg-indigo-500/30 transition-colors border border-indigo-500/30"
           >
-            Retry
+            {t('roles:retry')}
           </button>
         </div>
       ) : filteredRoles.length === 0 ? (
         <div className="text-center py-12">
           <Shield className="w-10 h-10 text-neutral-700 mx-auto mb-3" />
-          <p className="text-sm text-neutral-500">No roles found</p>
+          <p className="text-sm text-neutral-500">{t('roles:noRoles')}</p>
         </div>
       ) : (
         filteredRoles.map((role) => (
@@ -1203,9 +1221,11 @@ const RoleList = ({
       </div>
     </div>
   </div>
-);
+  );
+};
 
 const RoleManagement = () => {
+  const { t } = useTranslation();
   const [roles, setRoles] = useState([]);
   const [selectedRoleId, setSelectedRoleId] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -1262,11 +1282,11 @@ const RoleManagement = () => {
       });
     } catch (error) {
       console.error('Failed to load roles:', error);
-      setLoadError(error.message || 'Failed to load roles');
+      setLoadError(error.message || t('roles:failedLoadRoles'));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     loadRoles();
@@ -1311,10 +1331,10 @@ const RoleManagement = () => {
       const created = await rolesApi.createRole(data);
       await loadRoles();
       if (created?.id) { setSelectedRoleId(created.id); if (isMobile()) setDetailDrawerOpen(true); }
-      showToast(`Role "${created?.name || data.name}" created`);
+      showToast(t('roles:roleCreatedToast', { name: created?.name || data.name }));
     } catch (error) {
       console.error('Failed to create role:', error);
-      showToast(error.message || 'Failed to create role');
+      showToast(error.message || t('roles:failedCreateRole'));
     }
   };
 
@@ -1328,10 +1348,10 @@ const RoleManagement = () => {
       const updated = await rolesApi.updateRole(editRole.id, data);
       await loadRoles();
       if (updated?.id) { setSelectedRoleId(updated.id); if (isMobile()) setDetailDrawerOpen(true); }
-      showToast(`Role "${updated?.name || data.name}" updated`);
+      showToast(t('roles:roleUpdatedToast', { name: updated?.name || data.name }));
     } catch (error) {
       console.error('Failed to update role:', error);
-      showToast(error.message || 'Failed to update role');
+      showToast(error.message || t('roles:failedUpdateRole'));
     }
     setEditRole(null);
   };
@@ -1340,10 +1360,10 @@ const RoleManagement = () => {
     try {
       await rolesApi.deleteRole(role.id);
       await loadRoles();
-      showToast(`Role "${role.name}" deleted`);
+      showToast(t('roles:roleDeletedToast', { name: role.name }));
     } catch (error) {
       console.error('Failed to delete role:', error);
-      showToast(error.message || 'Failed to delete role');
+      showToast(error.message || t('roles:failedDeleteRole'));
     }
   };
 
@@ -1359,10 +1379,10 @@ const RoleManagement = () => {
       });
       await loadRoles();
       if (created?.id) { setSelectedRoleId(created.id); if (isMobile()) setDetailDrawerOpen(true); }
-      showToast(`Role duplicated as "${created?.name || role.name}"`);
+      showToast(t('roles:roleDuplicatedToast', { name: created?.name || role.name }));
     } catch (error) {
       console.error('Failed to duplicate role:', error);
-      showToast(error.message || 'Failed to duplicate role');
+      showToast(error.message || t('roles:failedDuplicateRole'));
     }
   };
 
@@ -1373,12 +1393,12 @@ const RoleManagement = () => {
   const handleAssignMember = async (user) => {
     try {
       await rolesApi.assignMember(assignTarget.id, user.id);
-      showToast(`${user.email} added to ${assignTarget.name}`);
+      showToast(t('roles:memberAddedToast', { name: user.email, role: assignTarget.name }));
       setAssignTarget(null);
       await loadRoles();
     } catch (error) {
       console.error('Failed to assign member:', error);
-      showToast(error.message || 'Failed to assign member');
+      showToast(error.message || t('roles:failedAssignMember'));
       throw error;
     }
   };
@@ -1386,11 +1406,11 @@ const RoleManagement = () => {
   const handleRemoveMember = async (member, role) => {
     try {
       await rolesApi.removeMember(role.id, member.id);
-      showToast(`${member.name} removed from ${role.name}`);
+      showToast(t('roles:memberRemovedToast', { name: member.name, role: role.name }));
       await loadRoles();
     } catch (error) {
       console.error('Failed to remove member:', error);
-      showToast(error.message || 'Failed to remove member');
+      showToast(error.message || t('roles:failedRemoveMember'));
     }
   };
 
@@ -1425,17 +1445,17 @@ const RoleManagement = () => {
             <div>
               <div className="flex items-center gap-2 sm:gap-3">
                 <ShieldCheck className="w-6 h-6 sm:w-7 sm:h-7 text-indigo-400" />
-                <h1 className="text-2xl sm:text-3xl font-semibold text-white tracking-tight">Roles & Permissions</h1>
+                <h1 className="text-2xl sm:text-3xl font-semibold text-white tracking-tight">{t('roles:title')}</h1>
               </div>
               <p className="text-neutral-500 text-sm mt-1 hidden sm:block">
-                Manage team roles and control access across your organization
+                {t('roles:subtitle')}
               </p>
             </div>
             <div className="flex items-center gap-2 w-full sm:w-auto">
               <button
                 onClick={() => setListDrawerOpen(true)}
                 className="lg:hidden p-2.5 bg-white/5 border border-white/10 rounded-xl text-neutral-300 hover:text-white hover:bg-white/10 transition-colors shrink-0"
-                aria-label="Open roles panel"
+                aria-label={t('roles:openRolesPanel')}
               >
                 <Menu className="w-5 h-5" />
               </button>
@@ -1444,7 +1464,7 @@ const RoleManagement = () => {
                 className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-indigo-500 text-white rounded-xl text-sm font-medium hover:bg-indigo-400 transition-colors shadow-lg shadow-indigo-500/20"
               >
                 <Plus className="w-4 h-4" />
-                Create Role
+                {t('roles:createRole')}
               </button>
             </div>
           </div>
@@ -1454,10 +1474,10 @@ const RoleManagement = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 mb-6">
           <div className="flex items-center gap-2 sm:gap-4 overflow-x-auto flex-nowrap sm:flex-wrap pb-1">
             {[
-              { label: 'Total Roles', value: roles.length, color: 'text-white' },
-              { label: 'System Roles', value: roles.filter(r => r.isSystem).length, color: 'text-amber-400' },
-              { label: 'Custom Roles', value: roles.filter(r => !r.isSystem).length, color: 'text-indigo-400' },
-              { label: 'Default Role', value: roles.find(r => r.isDefault)?.name || 'None', color: 'text-blue-400' },
+              { label: t('roles:statTotalRoles'), value: roles.length, color: 'text-white' },
+              { label: t('roles:statSystemRoles'), value: roles.filter(r => r.isSystem).length, color: 'text-amber-400' },
+              { label: t('roles:statCustomRoles'), value: roles.filter(r => !r.isSystem).length, color: 'text-indigo-400' },
+              { label: t('roles:statDefaultRole'), value: roles.find(r => r.isDefault)?.name || t('roles:none'), color: 'text-blue-400' },
             ].map(s => (
               <div key={s.label} className="flex items-center gap-2 px-3 py-1.5 bg-white/[0.03] border border-white/5 rounded-lg shrink-0">
                 <span className="text-xs text-neutral-500">{s.label}</span>
@@ -1485,7 +1505,7 @@ const RoleManagement = () => {
                       type="text"
                       value={searchQuery}
                       onChange={e => setSearchQuery(e.target.value)}
-                      placeholder="Search roles..."
+                      placeholder={t('roles:searchPlaceholder')}
                       className="w-full pl-10 pr-4 py-2 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
                     />
                   </div>
@@ -1495,7 +1515,7 @@ const RoleManagement = () => {
                   {loading ? (
                     <div className="text-center py-12">
                       <div className="w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-                      <p className="text-sm text-neutral-500">Loading roles...</p>
+                      <p className="text-sm text-neutral-500">{t('roles:loadingRoles')}</p>
                     </div>
                   ) : loadError ? (
                     <div className="text-center py-12 px-4">
@@ -1505,13 +1525,13 @@ const RoleManagement = () => {
                         onClick={loadRoles}
                         className="mt-4 px-4 py-2 text-sm bg-indigo-500/20 text-indigo-300 rounded-lg hover:bg-indigo-500/30 transition-colors border border-indigo-500/30"
                       >
-                        Retry
+                        {t('roles:retry')}
                       </button>
                     </div>
                   ) : filteredRoles.length === 0 ? (
                     <div className="text-center py-12">
                       <Shield className="w-10 h-10 text-neutral-700 mx-auto mb-3" />
-                      <p className="text-sm text-neutral-500">No roles found</p>
+                      <p className="text-sm text-neutral-500">{t('roles:noRoles')}</p>
                     </div>
                   ) : (
                     filteredRoles.map(role => (
@@ -1562,8 +1582,8 @@ const RoleManagement = () => {
               ) : (
                 <div className="bg-white/[0.02] border border-white/5 rounded-2xl p-20 text-center">
                   <Shield className="w-16 h-16 text-neutral-800 mx-auto mb-4" />
-                  <h3 className="text-lg font-medium text-neutral-400 mb-2">Select a Role</h3>
-                  <p className="text-sm text-neutral-600">Choose a role from the sidebar to view its details and permissions</p>
+                  <h3 className="text-lg font-medium text-neutral-400 mb-2">{t('roles:selectRole')}</h3>
+                  <p className="text-sm text-neutral-600">{t('roles:selectRoleDesc')}</p>
                 </div>
               )}
             </div>
@@ -1577,14 +1597,14 @@ const RoleManagement = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <div className="bg-white/[0.02] border border-white/5 rounded-2xl p-10 text-center">
             <Shield className="w-14 h-14 text-neutral-800 mx-auto mb-4" />
-            <h3 className="text-lg font-medium text-neutral-300 mb-2">Select a Role</h3>
-            <p className="text-sm text-neutral-600 mb-6">Open the roles panel from the menu to pick a role and view its details.</p>
+            <h3 className="text-lg font-medium text-neutral-300 mb-2">{t('roles:selectRole')}</h3>
+            <p className="text-sm text-neutral-600 mb-6">{t('roles:selectRoleMobile')}</p>
             <button
               onClick={() => setListDrawerOpen(true)}
               className="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-500 text-white rounded-xl text-sm font-medium hover:bg-indigo-400 transition-colors"
             >
               <Menu className="w-4 h-4" />
-              Roles Panel
+              {t('roles:openRolesPanel')}
             </button>
           </div>
         </div>
@@ -1604,11 +1624,11 @@ const RoleManagement = () => {
                 transition={{ type: 'tween', duration: 0.25 }}
               >
                 <div className="flex items-center justify-between p-4 border-b border-white/10 shrink-0">
-                  <span className="text-sm font-semibold text-white">Roles</span>
+                  <span className="text-sm font-semibold text-white">{t('roles:roles')}</span>
                   <button
                     onClick={() => setListDrawerOpen(false)}
                     className="p-2 text-neutral-400 hover:text-white rounded-lg hover:bg-white/5 transition-colors"
-                    aria-label="Close roles panel"
+                    aria-label={t('roles:closeRolesPanel')}
                   >
                     <X className="w-5 h-5" />
                   </button>
@@ -1649,7 +1669,7 @@ const RoleManagement = () => {
                   <button
                     onClick={() => setDetailDrawerOpen(false)}
                     className="p-2 text-neutral-400 hover:text-white rounded-lg hover:bg-white/5 transition-colors"
-                    aria-label="Close role detail"
+                    aria-label={t('roles:closeRoleDetail')}
                   >
                     <X className="w-5 h-5" />
                   </button>

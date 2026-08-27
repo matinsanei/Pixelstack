@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import {
   LayoutDashboard,
   MessageSquare,
@@ -14,21 +15,23 @@ import {
   Package,
   Printer,
 } from 'lucide-react';
+import LanguageSwitcher from '../LanguageSwitcher';
 
 // Only the essential navigation items for the operational admin panel
 const NAV_ITEMS = [
-  { label: 'Dashboard', path: '/', icon: LayoutDashboard },
-  { label: 'Comments', path: '/comment-management', icon: MessageSquare },
-  { label: 'Tickets', path: '/ticket-management', icon: Ticket },
-  { label: 'Members', path: '/members', icon: Users },
-  { label: 'Roles', path: '/role-management', icon: ShieldCheck },
-  { label: 'Orders', path: '/orders', icon: Package },
-  { label: 'Printers', path: '/printers', icon: Printer },
-  { label: 'Carts', path: '/carts', icon: ShoppingCart },
+  { labelKey: 'dashboard', path: '/', icon: LayoutDashboard },
+  { labelKey: 'comments', path: '/comment-management', icon: MessageSquare },
+  { labelKey: 'tickets', path: '/ticket-management', icon: Ticket },
+  { labelKey: 'members', path: '/members', icon: Users },
+  { labelKey: 'roles', path: '/role-management', icon: ShieldCheck },
+  { labelKey: 'orders', path: '/orders', icon: Package },
+  { labelKey: 'printers', path: '/printers', icon: Printer },
+  { labelKey: 'carts', path: '/carts', icon: ShoppingCart },
 ];
 
 const Header = () => {
   const { pathname } = useLocation();
+  const { t } = useTranslation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Close mobile menu on route change
@@ -47,7 +50,7 @@ const Header = () => {
 
         {/* Desktop Navigation */}
         <nav className="hidden md:flex items-center gap-1">
-          {NAV_ITEMS.map(({ path, label, icon: Icon }) => {
+          {NAV_ITEMS.map(({ path, labelKey, icon: Icon }) => {
             const isActive = pathname === path;
             return (
               <Link
@@ -60,27 +63,29 @@ const Header = () => {
                 }`}
               >
                 <Icon className="w-4 h-4" />
-                {label}
+                {t(`header:${labelKey}`)}
               </Link>
             );
           })}
         </nav>
 
-        {/* Right side: Settings + Mobile menu toggle */}
+        {/* Right side: Language + Settings + Mobile menu toggle */}
         <div className="flex items-center gap-3">
+          <LanguageSwitcher compact />
+
           <Link
             to="/admin-settings"
             className="hidden md:flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-neutral-400 hover:text-white hover:bg-white/5 transition-colors"
           >
             <Settings className="w-4 h-4" />
-            <span>Settings</span>
+            <span>{t('header:settings')}</span>
           </Link>
 
           {/* Mobile menu button */}
           <button
             onClick={() => setMobileMenuOpen(true)}
             className="md:hidden p-2 text-neutral-400 hover:text-white rounded-lg hover:bg-white/5 transition-colors"
-            aria-label="Open menu"
+            aria-label={t('header:openMenu')}
           >
             <Menu className="w-5 h-5" />
           </button>
@@ -101,15 +106,21 @@ const Header = () => {
             <button
               onClick={() => setMobileMenuOpen(false)}
               className="p-2 text-neutral-400 hover:text-white rounded-lg hover:bg-white/5 transition-colors"
-              aria-label="Close menu"
+              aria-label={t('header:closeMenu')}
             >
               <X className="w-5 h-5" />
             </button>
           </div>
 
+          {/* Language row */}
+          <div className="flex items-center gap-2 p-6 pb-2">
+            <LanguageSwitcher />
+            <span className="text-sm text-neutral-400">{t('common:languageLabel')}</span>
+          </div>
+
           {/* Navigation items */}
-          <nav className="flex-1 p-6 space-y-1">
-            {NAV_ITEMS.map(({ path, label, icon: Icon }) => {
+          <nav className="flex-1 p-6 pt-1 space-y-1">
+            {NAV_ITEMS.map(({ path, labelKey, icon: Icon }) => {
               const isActive = pathname === path;
               return (
                 <Link
@@ -123,7 +134,7 @@ const Header = () => {
                   }`}
                 >
                   <Icon className="w-5 h-5" />
-                  {label}
+                  {t(`header:${labelKey}`)}
                 </Link>
               );
             })}
@@ -137,7 +148,7 @@ const Header = () => {
               className="flex items-center gap-3 px-4 py-3 rounded-xl text-base text-neutral-400 hover:text-white hover:bg-white/5 transition-colors"
             >
               <Settings className="w-5 h-5" />
-              Settings
+              {t('header:settings')}
             </Link>
           </div>
         </div>

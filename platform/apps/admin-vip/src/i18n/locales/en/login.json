@@ -1,0 +1,13 @@
+{
+  "subtitle": "Enterprise Administration Console",
+  "email": "Email",
+  "emailPlaceholder": "admin@company.com",
+  "password": "Password",
+  "passwordPlaceholder": "••••••••••••",
+  "signIn": "Sign In",
+  "authenticating": "Authenticating...",
+  "footer": "© PixelStack Enterprise. Authorized personnel only.",
+  "errorAccessDenied": "Access denied. Administrator privileges required.",
+  "errorAuthFailed": "Authentication failed. Please check your credentials.",
+  "errorConnection": "Unable to connect to server. Please try again."
+}

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Header from '../../components/ui/Header';
 import LoadingSpinner from '../../components/LoadingSpinner';
+import { useTranslation } from 'react-i18next';
 import { getAccessToken } from 'services/authStore';
 import {
   Search, Users, Shield, UserCheck, UserX, Mail, Phone,
@@ -14,7 +15,10 @@ const ROLE_COLORS = {
   customer: 'text-blue-400 bg-blue-400/10 border-blue-400/20',
 };
 
+const roleLabel = (t, role) => role === 'admin' ? t('members:roleAdmin') : t('members:roleCustomer');
+
 const Members = () => {
+  const { t, i18n } = useTranslation();
   const [members, setMembers] = useState([]);
   const [stats, setStats] = useState(null);
   const [total, setTotal] = useState(0);
@@ -36,7 +40,7 @@ const Members = () => {
 
   const handleDeleteMember = async (member) => {
     const who = member.email || member.phone || member.id;
-    if (!window.confirm(`Permanently delete member "${who}"?\n\nThis removes their account, sessions, cart and profile data. Members with order history cannot be deleted.`)) return;
+    if (!window.confirm(t('members:confirmDelete', { who }))) return;
     setBusy(true);
     try {
       const token = getAccessToken();
@@ -47,15 +51,15 @@ const Members = () => {
       });
       const data = await res.json();
       if (!data.success) {
-        throw new Error(data.error || data.message || 'Failed to delete member.');
+        throw new Error(data.error || data.message || t('members:errorDelete'));
       }
-      showToast(`Member deleted: ${who}`);
+      showToast(t('members:deletedToast', { who }));
       setSelectedMember(null);
       await fetchMembers();
       await fetchStats();
     } catch (error) {
       console.error('Failed to delete member:', error);
-      showToast(error.message || 'Failed to delete member');
+      showToast(error.message || t('members:errorDelete'));
     } finally {
       setBusy(false);
     }
@@ -80,7 +84,7 @@ const Members = () => {
         setTotal(data.total);
       }
     } catch {
-      setError('Failed to load members.');
+      setError(t('members:errorLoad'));
     } finally {
       setLoading(false);
     }
@@ -122,17 +126,17 @@ const Members = () => {
       <Header />
       <div className="p-6 max-w-7xl mx-auto pt-24">
         <div className="mb-8">
-          <h1 className="text-3xl font-semibold text-white tracking-tight">Members</h1>
-          <p className="text-neutral-500 mt-1 text-sm">View and manage registered users and administrators</p>
+          <h1 className="text-3xl font-semibold text-white tracking-tight">{t('members:title')}</h1>
+          <p className="text-neutral-500 mt-1 text-sm">{t('members:subtitle')}</p>
         </div>
 
         {stats && (
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
             {[
-              { label: 'Total', value: stats.total, icon: Users, color: 'text-white' },
-              { label: 'Admins', value: stats.admins, icon: Shield, color: 'text-amber-400' },
-              { label: 'Customers', value: stats.customers, icon: UserCheck, color: 'text-blue-400' },
-              { label: 'Active', value: stats.active, icon: UserCheck, color: 'text-emerald-400' },
+              { label: t('members:statTotal'), value: stats.total, icon: Users, color: 'text-white' },
+              { label: t('members:statAdmins'), value: stats.admins, icon: Shield, color: 'text-amber-400' },
+              { label: t('members:statCustomers'), value: stats.customers, icon: UserCheck, color: 'text-blue-400' },
+              { label: t('members:statActive'), value: stats.active, icon: UserCheck, color: 'text-emerald-400' },
             ].map(s => (
               <div key={s.label} className="bg-white/[0.03] border border-white/10 rounded-xl p-4">
                 <div className="flex items-center gap-2 mb-2">
@@ -149,14 +153,14 @@ const Members = () => {
           <div className="relative flex-1 max-w-full sm:max-w-sm">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-600" />
             <input type="text" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }}
-              placeholder="Search by name, email, phone..."
+              placeholder={t('members:searchPlaceholder')}
               className="w-full pl-10 pr-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50" />
           </div>
           <select value={roleFilter} onChange={e => { setRoleFilter(e.target.value); setPage(1); }}
             className="px-3 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white focus:outline-none sm:w-auto">
-            <option value="">All Roles</option>
-            <option value="admin">Admin</option>
-            <option value="customer">Customer</option>
+            <option value="">{t('members:allRoles')}</option>
+            <option value="admin">{t('members:roleAdmin')}</option>
+            <option value="customer">{t('members:roleCustomer')}</option>
           </select>
         </div>
 
@@ -169,7 +173,7 @@ const Members = () => {
         ) : members.length === 0 ? (
           <div className="text-center py-20">
             <Users className="w-12 h-12 text-neutral-700 mx-auto mb-4" />
-            <p className="text-neutral-500">No members found.</p>
+            <p className="text-neutral-500">{t('members:empty')}</p>
           </div>
         ) : (
           <>
@@ -177,11 +181,11 @@ const Members = () => {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-white/10">
-                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">Member</th>
-                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">Role</th>
-                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">Status</th>
-                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">Joined</th>
-                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">Last Login</th>
+                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">{t('members:colMember')}</th>
+                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">{t('members:colRole')}</th>
+                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">{t('members:colStatus')}</th>
+                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">{t('members:colJoined')}</th>
+                    <th className="text-left px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider">{t('members:colLastLogin')}</th>
                     <th className="text-right px-4 py-3 text-xs text-neutral-500 uppercase tracking-wider"></th>
                   </tr>
                 </thead>
@@ -196,21 +200,21 @@ const Members = () => {
                       </td>
                       <td className="px-4 py-3">
                         <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium border ${ROLE_COLORS[m.role] || 'text-neutral-400 bg-neutral-500/10'}`}>
-                          {m.role}
+                          {roleLabel(t, m.role)}
                         </span>
                       </td>
                       <td className="px-4 py-3">
                         {m.isActive ? (
-                          <span className="text-emerald-400 text-xs">Active</span>
+                          <span className="text-emerald-400 text-xs">{t('members:statusActive')}</span>
                         ) : (
-                          <span className="text-red-400 text-xs">Inactive</span>
+                          <span className="text-red-400 text-xs">{t('members:statusInactive')}</span>
                         )}
                       </td>
                       <td className="px-4 py-3 text-neutral-400 text-xs">
-                        {m.createdAt ? new Date(m.createdAt).toLocaleDateString() : '—'}
+                        {m.createdAt ? new Date(m.createdAt).toLocaleDateString(i18n.language === 'fa' ? 'fa-IR' : 'en-US') : '—'}
                       </td>
                       <td className="px-4 py-3 text-neutral-400 text-xs">
-                        {m.lastLogin ? new Date(m.lastLogin).toLocaleDateString() : 'Never'}
+                        {m.lastLogin ? new Date(m.lastLogin).toLocaleDateString(i18n.language === 'fa' ? 'fa-IR' : 'en-US') : t('members:never')}
                       </td>
                       <td className="px-4 py-3 text-right">
                         <button onClick={() => fetchMemberDetail(m.id)}
@@ -247,18 +251,18 @@ const Members = () => {
                   </div>
                   <div className="flex items-center gap-2 mt-3">
                     <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium border ${ROLE_COLORS[m.role] || 'text-neutral-400 bg-neutral-500/10'}`}>
-                      {m.role}
+                      {roleLabel(t, m.role)}
                     </span>
                     {m.isActive ? (
                       <span className="inline-flex items-center gap-1.5 text-xs text-emerald-400">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />Active
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />{t('members:statusActive')}
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1.5 text-xs text-red-400">
-                        <span className="w-1.5 h-1.5 rounded-full bg-red-400" />Inactive
+                        <span className="w-1.5 h-1.5 rounded-full bg-red-400" />{t('members:statusInactive')}
                       </span>
                     )}
-                    <span className="ml-auto text-xs text-neutral-500">Joined {m.createdAt ? new Date(m.createdAt).toLocaleDateString() : '—'}</span>
+                    <span className="ml-auto text-xs text-neutral-500">{t('members:joinedLabel', { date: m.createdAt ? new Date(m.createdAt).toLocaleDateString(i18n.language === 'fa' ? 'fa-IR' : 'en-US') : '—' })}</span>
                   </div>
                 </button>
               ))}
@@ -266,13 +270,13 @@ const Members = () => {
 
             {totalPages > 1 && (
               <div className="flex items-center justify-between flex-wrap gap-3 mt-4">
-                <p className="text-xs text-neutral-500">Showing {(page - 1) * LIMIT + 1}-{Math.min(page * LIMIT, total)} of {total}</p>
+                <p className="text-xs text-neutral-500">{t('members:showingRange', { start: (page - 1) * LIMIT + 1, end: Math.min(page * LIMIT, total), total })}</p>
                 <div className="flex items-center gap-2">
                   <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}
                     className="p-2 bg-white/5 border border-white/10 rounded-lg text-neutral-400 hover:text-white disabled:opacity-30">
                     <ChevronLeft className="w-4 h-4" />
                   </button>
-                  <span className="text-xs text-neutral-500">Page {page} of {totalPages}</span>
+                  <span className="text-xs text-neutral-500">{t('members:pageInfo', { page, totalPages })}</span>
                   <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages}
                     className="p-2 bg-white/5 border border-white/10 rounded-lg text-neutral-400 hover:text-white disabled:opacity-30">
                     <ChevronRight className="w-4 h-4" />
@@ -287,7 +291,7 @@ const Members = () => {
           <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" onClick={() => setSelectedMember(null)}>
             <div className="bg-neutral-900 border border-white/10 rounded-2xl w-full max-w-lg max-h-[80vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
               <div className="flex items-center justify-between p-6 border-b border-white/10">
-                <h2 className="text-lg font-semibold text-white">Member Details</h2>
+                <h2 className="text-lg font-semibold text-white">{t('members:detailTitle')}</h2>
                 <button onClick={() => setSelectedMember(null)} className="text-neutral-500 hover:text-white"><X className="w-5 h-5" /></button>
               </div>
               {detailLoading ? (
@@ -301,7 +305,7 @@ const Members = () => {
                     <div>
                       <p className="text-white font-medium">{selectedMember.firstName} {selectedMember.lastName}</p>
                       <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium border ${ROLE_COLORS[selectedMember.role] || ''}`}>
-                        {selectedMember.role}
+                        {roleLabel(t, selectedMember.role)}
                       </span>
                     </div>
                   </div>
@@ -315,34 +319,34 @@ const Members = () => {
                       </div>
                     )}
                     <div className="flex items-center gap-3 text-neutral-400">
-                      <Calendar className="w-4 h-4" /> Joined {selectedMember.createdAt ? new Date(selectedMember.createdAt).toLocaleDateString() : '—'}
+                      <Calendar className="w-4 h-4" /> {t('members:joinedLabel', { date: selectedMember.createdAt ? new Date(selectedMember.createdAt).toLocaleDateString(i18n.language === 'fa' ? 'fa-IR' : 'en-US') : '—' })}
                     </div>
                     <div className="flex items-center gap-3 text-neutral-400">
-                      <Clock className="w-4 h-4" /> Last login: {selectedMember.lastLogin ? new Date(selectedMember.lastLogin).toLocaleString() : 'Never'}
+                      <Clock className="w-4 h-4" /> {t('members:lastLoginLabel', { date: selectedMember.lastLogin ? new Date(selectedMember.lastLogin).toLocaleString(i18n.language === 'fa' ? 'fa-IR' : 'en-US') : t('members:never') })}
                     </div>
                   </div>
                   {selectedMember.cart && (
                     <div className="p-4 bg-white/[0.03] border border-white/10 rounded-xl">
-                      <h3 className="text-sm font-medium text-white mb-2">Shopping Cart</h3>
+                      <h3 className="text-sm font-medium text-white mb-2">{t('members:cartTitle')}</h3>
                       {Array.isArray(selectedMember.cart.items) && selectedMember.cart.items.length > 0 ? (
-                        <p className="text-xs text-neutral-400">{selectedMember.cart.items.length} item(s) in cart</p>
+                        <p className="text-xs text-neutral-400">{t('members:itemCountInCart', { count: selectedMember.cart.items.length })}</p>
                       ) : (
-                        <p className="text-xs text-neutral-500">Cart is empty</p>
+                        <p className="text-xs text-neutral-500">{t('members:cartEmpty')}</p>
                       )}
                     </div>
                   )}
                   <div className="flex items-center gap-3 text-xs text-neutral-500 pt-2">
-                    <span>{selectedMember.activeSessions} active session(s)</span>
+                    <span>{t('members:activeSessions', { count: selectedMember.activeSessions })}</span>
                     <span>|</span>
-                    <span>{selectedMember.isActive ? 'Active account' : 'Inactive account'}</span>
+                    <span>{selectedMember.isActive ? t('members:activeAccount') : t('members:inactiveAccount')}</span>
                     <span>|</span>
-                    <span>{selectedMember.isVerified ? 'Verified' : 'Unverified'}</span>
+                    <span>{selectedMember.isVerified ? t('members:verified') : t('members:unverified')}</span>
                   </div>
                   <div className="pt-4 border-t border-white/10 flex justify-end">
                     <button onClick={() => handleDeleteMember(selectedMember)} disabled={busy}
                       className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-sm font-medium hover:bg-red-500/20 transition-colors disabled:opacity-30">
                       <Trash2 className="w-4 h-4" />
-                      {busy ? 'Deleting...' : 'Delete member'}
+                      {busy ? t('members:deleting') : t('members:deleteMember')}
                     </button>
                   </div>
                 </div>

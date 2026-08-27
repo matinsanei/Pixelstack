@@ -1,5 +1,6 @@
 // admin-vip/src/pages/comment-management/comment-management/hooks/useCommentManagement.js
 import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   getPendingReviews,
   getAllReviews,
@@ -8,6 +9,7 @@ import {
 } from '../../../../services/adminApi';
 
 export function useCommentManagement() {
+  const { t } = useTranslation();
   const [comments, setComments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -58,7 +60,7 @@ const loadComments = useCallback(async () => {
     setComments(data ?? []);
     setSelectedIds(new Set());
   } catch (err) {
-    setError(err.message || 'Failed to load comments');
+    setError(err.message || t('comments:errorLoad'));
     setComments([]);
   } finally {
     setLoading(false);
@@ -103,14 +105,14 @@ const loadComments = useCallback(async () => {
       );
       setSelectedIds(new Set());
     } catch (err) {
-      setError("Bulk approve failed: " + err.message);
+      setError(t('comments:errorBulkApprove', { err: err.message }));
     }
   };
 
   const handleBulkDelete = async () => {
     if (
       !window.confirm(
-        `Delete ${selectedIds.size} selected comment(s)? This cannot be undone.`
+        t('comments:confirmBulkDelete', { count: selectedIds.size })
       )
     )
       return;
@@ -121,7 +123,7 @@ const loadComments = useCallback(async () => {
       setComments((prev) => prev.filter((c) => !selectedIds.has(c.id)));
       setSelectedIds(new Set());
     } catch (err) {
-      setError("Bulk delete failed: " + err.message);
+      setError(t('comments:errorBulkDelete', { err: err.message }));
     }
   };
 
@@ -133,7 +135,7 @@ const loadComments = useCallback(async () => {
         prev.map((c) => (c.id === id ? { ...c, status: "approved" } : c))
       );
     } catch (err) {
-      setError("Approve failed: " + err.message);
+      setError(t('comments:errorApprove', { err: err.message }));
     }
   };
 
@@ -144,12 +146,12 @@ const loadComments = useCallback(async () => {
         prev.map((c) => (c.id === id ? { ...c, status: "rejected" } : c))
       );
     } catch (err) {
-      setError("Reject failed: " + err.message);
+      setError(t('comments:errorReject', { err: err.message }));
     }
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm("Delete this comment permanently?")) return;
+    if (!window.confirm(t('comments:confirmDelete'))) return;
     try {
       await deleteReview(id);
       setComments((prev) => prev.filter((c) => c.id !== id));
@@ -159,7 +161,7 @@ const loadComments = useCallback(async () => {
         return newSet;
       });
     } catch (err) {
-      setError("Delete failed: " + err.message);
+      setError(t('comments:errorDelete', { err: err.message }));
     }
   };
 

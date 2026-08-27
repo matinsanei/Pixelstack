@@ -1,8 +1,10 @@
 import React, { useState } from "react";
 import { BrowserRouter, Routes as RouterRoutes, Route, Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import ScrollToTop from "components/ScrollToTop";
 import ErrorBoundary from "components/ErrorBoundary";
 import AuthGate from "components/AuthGate";
+import LanguageSwitcher from "components/LanguageSwitcher";
 import { MessageSquare, Ticket, Users, ShoppingCart, Settings, Activity, ShieldCheck, Package, Printer, Truck } from "lucide-react";
 
 // -- Vital Pages (keep) --
@@ -24,6 +26,7 @@ import NotFound from "pages/NotFound";
 // Admin Dashboard – Launcher for the real tools
 // ----------------------------------------------------------------------
 const AdminDashboard = () => {
+  const { t } = useTranslation();
   const DOMAIN = import.meta.env.VITE_DOMAIN_NAME || '';
   const [logoSrc, setLogoSrc] = useState(`https://artemis.${DOMAIN}/logo.png`);
 
@@ -36,6 +39,10 @@ const AdminDashboard = () => {
       <div className="absolute inset-0 bg-gradient-to-br from-neutral-950 via-black to-neutral-950" />
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(99,102,241,0.05),transparent_50%)]" />
 
+      <div className="absolute top-4 right-4 z-20">
+        <LanguageSwitcher compact />
+      </div>
+
       <div className="relative z-10 w-full max-w-4xl">
         {/* ── Title with Logo ── */}
         <div className="flex items-center justify-center gap-4 mb-2">
@@ -46,12 +53,12 @@ const AdminDashboard = () => {
             onError={handleLogoError}
           />
           <h1 className="text-3xl font-semibold text-white tracking-tight">
-            Admin Console
+            {t('launcher:adminConsole')}
           </h1>
         </div>
 
         <p className="text-neutral-500 text-sm mb-12 text-center">
-          Operational command center for PixelStack Enterprise
+          {t('launcher:subtitle')}
         </p>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -59,72 +66,72 @@ const AdminDashboard = () => {
             className="group bg-white/[0.03] border border-white/10 rounded-xl p-6 backdrop-blur-sm hover:bg-white/[0.06] hover:border-indigo-500/30 transition-all"
           >
             <MessageSquare className="w-8 h-8 text-indigo-400 mb-4" />
-            <h2 className="text-white font-medium mb-1">Comments</h2>
-            <p className="text-neutral-500 text-sm">Moderate & respond to customer reviews</p>
+            <h2 className="text-white font-medium mb-1">{t('launcher:comments')}</h2>
+            <p className="text-neutral-500 text-sm">{t('launcher:commentsDesc')}</p>
           </Link>
 
           <Link to="/ticket-management"
             className="group bg-white/[0.03] border border-white/10 rounded-xl p-6 backdrop-blur-sm hover:bg-white/[0.06] hover:border-indigo-500/30 transition-all"
           >
             <Ticket className="w-8 h-8 text-emerald-400 mb-4" />
-            <h2 className="text-white font-medium mb-1">Tickets</h2>
-            <p className="text-neutral-500 text-sm">Support requests & helpdesk queue</p>
+            <h2 className="text-white font-medium mb-1">{t('launcher:tickets')}</h2>
+            <p className="text-neutral-500 text-sm">{t('launcher:ticketsDesc')}</p>
           </Link>
 
           <Link to="/members"
             className="group bg-white/[0.03] border border-white/10 rounded-xl p-6 backdrop-blur-sm hover:bg-white/[0.06] hover:border-indigo-500/30 transition-all"
           >
             <Users className="w-8 h-8 text-blue-400 mb-4" />
-            <h2 className="text-white font-medium mb-1">Members</h2>
-            <p className="text-neutral-500 text-sm">User accounts & administrator management</p>
+            <h2 className="text-white font-medium mb-1">{t('launcher:members')}</h2>
+            <p className="text-neutral-500 text-sm">{t('launcher:membersDesc')}</p>
           </Link>
 
           <Link to="/carts"
             className="group bg-white/[0.03] border border-white/10 rounded-xl p-6 backdrop-blur-sm hover:bg-white/[0.06] hover:border-indigo-500/30 transition-all"
           >
             <ShoppingCart className="w-8 h-8 text-orange-400 mb-4" />
-            <h2 className="text-white font-medium mb-1">Carts</h2>
-            <p className="text-neutral-500 text-sm">Active shopping carts & guest sessions</p>
+            <h2 className="text-white font-medium mb-1">{t('launcher:carts')}</h2>
+            <p className="text-neutral-500 text-sm">{t('launcher:cartsDesc')}</p>
           </Link>
 
           <Link to="/admin-settings"
             className="group bg-white/[0.03] border border-white/10 rounded-xl p-6 backdrop-blur-sm hover:bg-white/[0.06] hover:border-indigo-500/30 transition-all"
           >
             <Settings className="w-8 h-8 text-neutral-400 mb-4" />
-            <h2 className="text-white font-medium mb-1">Settings</h2>
-            <p className="text-neutral-500 text-sm">Platform configuration & tokens</p>
+            <h2 className="text-white font-medium mb-1">{t('launcher:settings')}</h2>
+            <p className="text-neutral-500 text-sm">{t('launcher:settingsDesc')}</p>
           </Link>
 
           <Link to="/role-management"
             className="group bg-white/[0.03] border border-white/10 rounded-xl p-6 backdrop-blur-sm hover:bg-white/[0.06] hover:border-indigo-500/30 transition-all"
           >
             <ShieldCheck className="w-8 h-8 text-violet-400 mb-4" />
-            <h2 className="text-white font-medium mb-1">Roles</h2>
-            <p className="text-neutral-500 text-sm">Team roles & permission management</p>
+            <h2 className="text-white font-medium mb-1">{t('launcher:roles')}</h2>
+            <p className="text-neutral-500 text-sm">{t('launcher:rolesDesc')}</p>
           </Link>
 
           <Link to="/orders"
             className="group bg-white/[0.03] border border-white/10 rounded-xl p-6 backdrop-blur-sm hover:bg-white/[0.06] hover:border-indigo-500/30 transition-all"
           >
             <Package className="w-8 h-8 text-emerald-400 mb-4" />
-            <h2 className="text-white font-medium mb-1">Orders</h2>
-            <p className="text-neutral-500 text-sm">All purchases & transaction history</p>
+            <h2 className="text-white font-medium mb-1">{t('launcher:orders')}</h2>
+            <p className="text-neutral-500 text-sm">{t('launcher:ordersDesc')}</p>
           </Link>
 
           <Link to="/printers"
             className="group bg-white/[0.03] border border-white/10 rounded-xl p-6 backdrop-blur-sm hover:bg-white/[0.06] hover:border-indigo-500/30 transition-all"
           >
             <Printer className="w-8 h-8 text-cyan-400 mb-4" />
-            <h2 className="text-white font-medium mb-1">Printers</h2>
-            <p className="text-neutral-500 text-sm">Local print agents & invoice printing</p>
+            <h2 className="text-white font-medium mb-1">{t('launcher:printers')}</h2>
+            <p className="text-neutral-500 text-sm">{t('launcher:printersDesc')}</p>
           </Link>
 
           <Link to="/logistics"
             className="group bg-white/[0.03] border border-white/10 rounded-xl p-6 backdrop-blur-sm hover:bg-white/[0.06] hover:border-indigo-500/30 transition-all"
           >
             <Truck className="w-8 h-8 text-yellow-400 mb-4" />
-            <h2 className="text-white font-medium mb-1">Logistics</h2>
-            <p className="text-neutral-500 text-sm">Shipping rules, couriers & post rates</p>
+            <h2 className="text-white font-medium mb-1">{t('launcher:logistics')}</h2>
+            <p className="text-neutral-500 text-sm">{t('launcher:logisticsDesc')}</p>
           </Link>
         </div>
 
@@ -132,7 +139,7 @@ const AdminDashboard = () => {
           <Link to="/api-test"
             className="inline-flex items-center gap-2 text-xs text-neutral-600 hover:text-neutral-400 transition-colors"
           >
-            <Activity className="w-3 h-3" /> API Diagnostics
+            <Activity className="w-3 h-3" /> {t('launcher:apiDiagnostics')}
           </Link>
         </div>
       </div>

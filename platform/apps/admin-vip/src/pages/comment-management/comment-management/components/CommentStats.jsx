@@ -1,25 +1,27 @@
 // admin-vip/src/pages/comment-management/comment-management/components/CommentStats.jsx
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { MessageSquare, AlertCircle, CheckCircle, XCircle } from 'lucide-react';
 
 const CommentStats = ({ stats, activeFilter, onFilterChange }) => {
+  const { t } = useTranslation();
   const tabs = [
-    { key: "all", label: "All", count: stats.total, icon: MessageSquare },
+    { key: "all", label: t('comments:statusAll'), count: stats.total, icon: MessageSquare },
     {
       key: "pending",
-      label: "Pending",
+      label: t('comments:statusPending'),
       count: stats.pending,
       icon: AlertCircle,
     },
     {
       key: "approved",
-      label: "Approved",
+      label: t('comments:statusApproved'),
       count: stats.approved,
       icon: CheckCircle,
     },
     {
       key: "rejected",
-      label: "Rejected",
+      label: t('comments:statusRejected'),
       count: stats.rejected,
       icon: XCircle,
     },

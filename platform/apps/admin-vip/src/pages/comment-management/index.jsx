@@ -1,5 +1,6 @@
 // admin-vip/src/pages/comment-management/index.jsx
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import Header from "../../components/ui/Header";
 import LoadingSpinner from "../../components/LoadingSpinner";
 import {
@@ -11,6 +12,7 @@ import {
 } from './comment-management/index';
 
 const CommentManagement = () => {
+  const { t } = useTranslation();
   const {
     loading,
     error,
@@ -45,10 +47,10 @@ const CommentManagement = () => {
         {/* Page header */}
         <div className="mb-8">
           <h1 className="text-3xl font-semibold text-white tracking-tight">
-            Comment Moderation
+            {t('comments:title')}
           </h1>
           <p className="text-neutral-500 mt-1 text-sm">
-            Review, approve, and manage customer comments across your store.
+            {t('comments:subtitle')}
           </p>
         </div>
 
@@ -84,7 +86,7 @@ const CommentManagement = () => {
               onChange={handleSelectAll}
               className="h-4 w-4 rounded border-neutral-600 bg-black/30 text-indigo-500 focus:ring-indigo-500/50"
             />
-            <span>Select all ({filteredComments.length})</span>
+            <span>{t('comments:selectAll', { count: filteredComments.length })}</span>
           </div>
         )}
 
@@ -110,7 +112,7 @@ const CommentManagement = () => {
         {/* Footer count */}
         {filteredComments.length > 0 && (
           <div className="mt-6 text-center text-sm text-neutral-600">
-            Showing {filteredComments.length} of {filteredComments.length > 0 ? '...' : '0'} comments
+            {t('comments:showing', { shown: filteredComments.length, total: stats.total })}
           </div>
         )}
       </div>

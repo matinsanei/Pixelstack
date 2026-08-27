@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Header from '../../components/ui/Header';
 import LoadingSpinner from '../../components/LoadingSpinner';
+import { useTranslation } from 'react-i18next';
 import { ticketApi } from '../../services/adminApi';
 import {
   Search,
@@ -17,23 +18,44 @@ import {
   Lock,
 } from 'lucide-react';
 
-// ─── Status & Priority maps ──────────────────────────────────────────
+// ─── Status & Priority maps (labels resolved via t) ─────────────────
 const STATUS = {
-  open: { label: 'Open', icon: AlertCircle, color: 'text-amber-400 bg-amber-400/10 border-amber-400/20' },
-  in_progress: { label: 'In Progress', icon: Clock, color: 'text-blue-400 bg-blue-400/10 border-blue-400/20' },
-  resolved: { label: 'Resolved', icon: CheckCircle2, color: 'text-emerald-400 bg-emerald-400/10 border-emerald-400/20' },
-  closed: { label: 'Closed', icon: XCircle, color: 'text-neutral-500 bg-neutral-500/10 border-neutral-500/20' },
+  open: { icon: AlertCircle, color: 'text-amber-400 bg-amber-400/10 border-amber-400/20' },
+  in_progress: { icon: Clock, color: 'text-blue-400 bg-blue-400/10 border-blue-400/20' },
+  resolved: { icon: CheckCircle2, color: 'text-emerald-400 bg-emerald-400/10 border-emerald-400/20' },
+  closed: { icon: XCircle, color: 'text-neutral-500 bg-neutral-500/10 border-neutral-500/20' },
 };
 
 const PRIORITY = {
-  low: { label: 'Low', color: 'text-neutral-400 bg-neutral-500/10' },
-  medium: { label: 'Medium', color: 'text-blue-400 bg-blue-400/10' },
-  high: { label: 'High', color: 'text-orange-400 bg-orange-400/10' },
-  urgent: { label: 'Urgent', color: 'text-red-400 bg-red-400/10' },
+  low: { color: 'text-neutral-400 bg-neutral-500/10' },
+  medium: { color: 'text-blue-400 bg-blue-400/10' },
+  high: { color: 'text-orange-400 bg-orange-400/10' },
+  urgent: { color: 'text-red-400 bg-red-400/10' },
+};
+
+const statusLabel = (t, s) => {
+  switch (s) {
+    case 'open': return t('tickets:statusOpen');
+    case 'in_progress': return t('tickets:statusInProgress');
+    case 'resolved': return t('tickets:statusResolved');
+    case 'closed': return t('tickets:statusClosed');
+    default: return s;
+  }
+};
+
+const priorityLabel = (t, p) => {
+  switch (p) {
+    case 'low': return t('tickets:priorityLow');
+    case 'medium': return t('tickets:priorityMedium');
+    case 'high': return t('tickets:priorityHigh');
+    case 'urgent': return t('tickets:priorityUrgent');
+    default: return p;
+  }
 };
 
 // ─── Ticket Management Component ─────────────────────────────────────
 const TicketManagement = () => {
+  const { t, i18n } = useTranslation();
   const [tickets, setTickets] = useState([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -65,7 +87,7 @@ const TicketManagement = () => {
       setTickets(result?.data || []);
       setTotal(result?.total || 0);
     } catch (err) {
-      setError(err.message || 'Failed to load tickets');
+      setError(err.message || t('tickets:errorLoad'));
     } finally {
       setLoading(false);
     }
@@ -108,7 +130,7 @@ const TicketManagement = () => {
         setTicketDetails(prev => ({ ...prev, status: newStatus }));
       }
     } catch (err) {
-      setError('Failed to update status: ' + err.message);
+      setError(t('tickets:errorUpdateStatus', { err: err.message }));
     } finally {
       setUpdatingStatus(false);
     }
@@ -124,7 +146,7 @@ const TicketManagement = () => {
       setTicketComments(prev => [...prev, comment]);
       setNewComment('');
     } catch (err) {
-      setError('Failed to send note: ' + err.message);
+      setError(t('tickets:errorSendNote', { err: err.message }));
     } finally {
       setCommentLoading(false);
     }
@@ -146,8 +168,8 @@ const TicketManagement = () => {
       <div className="p-6 max-w-[1600px] mx-auto pt-24">
         {/* Page header */}
         <div className="mb-6">
-          <h1 className="text-3xl font-semibold text-white tracking-tight">Ticket Management</h1>
-          <p className="text-neutral-500 text-sm mt-1">Review and respond to customer support requests.</p>
+          <h1 className="text-3xl font-semibold text-white tracking-tight">{t('tickets:title')}</h1>
+          <p className="text-neutral-500 text-sm mt-1">{t('tickets:subtitle')}</p>
         </div>
 
         <div className="flex flex-col lg:flex-row gap-6">
@@ -159,7 +181,7 @@ const TicketManagement = () => {
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-600" />
                 <input
                   type="text"
-                  placeholder="Search tickets..."
+                  placeholder={t('tickets:searchPlaceholder')}
                   value={searchTerm}
                   onChange={e => setSearchTerm(e.target.value)}
                   className="w-full pl-10 pr-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500/50 transition-all"
@@ -178,7 +200,7 @@ const TicketManagement = () => {
                         : 'bg-white/5 border border-white/10 text-neutral-400 hover:bg-white/10 hover:text-white'
                     }`}
                   >
-                    {s === '' ? 'All' : STATUS[s]?.label || s}
+                    {s === '' ? t('tickets:statusAll') : statusLabel(t, s)}
                   </button>
                 ))}
               </div>
@@ -195,7 +217,7 @@ const TicketManagement = () => {
                         : 'bg-white/5 border border-white/10 text-neutral-400 hover:bg-white/10 hover:text-white'
                     }`}
                   >
-                    {p === '' ? 'All Priorities' : PRIORITY[p]?.label || p}
+                    {p === '' ? t('tickets:priorityAll') : priorityLabel(t, p)}
                   </button>
                 ))}
               </div>
@@ -212,8 +234,8 @@ const TicketManagement = () => {
               ) : filteredTickets.length === 0 ? (
                 <div className="text-center py-12 text-neutral-500">
                   <Ticket className="w-12 h-12 mx-auto mb-3 opacity-50" />
-                  <p className="text-lg font-medium">No tickets found</p>
-                  <p className="text-sm">Try adjusting your filters.</p>
+                  <p className="text-lg font-medium">{t('tickets:emptyTitle')}</p>
+                  <p className="text-sm">{t('tickets:emptyDesc')}</p>
                 </div>
               ) : (
                 <div className="divide-y divide-white/5">
@@ -229,15 +251,15 @@ const TicketManagement = () => {
                         <span className="text-sm font-medium text-white line-clamp-1">{ticket.subject}</span>
                         <span className={`text-xs px-2 py-0.5 rounded-full inline-flex items-center gap-1 ${STATUS[ticket.status]?.color || STATUS.open.color}`}>
                           {React.createElement(STATUS[ticket.status]?.icon || AlertCircle, { className: 'w-3 h-3' })}
-                          {STATUS[ticket.status]?.label || ticket.status}
+                          {statusLabel(t, ticket.status)}
                         </span>
                       </div>
                       <div className="flex items-center gap-2 text-xs text-neutral-500 mt-1">
                         <span className={`px-1.5 py-0.5 rounded ${PRIORITY[ticket.priority]?.color || PRIORITY.medium.color}`}>
-                          {PRIORITY[ticket.priority]?.label || ticket.priority}
+                          {priorityLabel(t, ticket.priority)}
                         </span>
                         <span>#{ticket.id?.slice(0, 8)}</span>
-                        <span>{ticket.createdAt ? new Date(ticket.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''}</span>
+                        <span>{ticket.createdAt ? new Date(ticket.createdAt).toLocaleDateString(i18n.language === 'fa' ? 'fa-IR' : 'en-US', { month: 'short', day: 'numeric' }) : ''}</span>
                       </div>
                     </button>
                   ))}
@@ -272,7 +294,7 @@ const TicketManagement = () => {
             {!selectedTicket ? (
               <div className="flex flex-col items-center justify-center h-full py-24 text-neutral-500">
                 <Ticket className="w-16 h-16 mb-4 opacity-30" />
-                <p className="text-lg font-medium">Select a ticket</p>
+                <p className="text-lg font-medium">{t('tickets:selectTicket')}</p>
               </div>
             ) : detailLoading ? (
               <div className="flex justify-center py-24">
@@ -286,20 +308,20 @@ const TicketManagement = () => {
                     <h2 className="text-lg font-semibold text-white">{ticketDetails?.subject || selectedTicket.subject}</h2>
                     <span className={`text-xs px-2 py-1 rounded-full inline-flex items-center gap-1 ${STATUS[ticketDetails?.status || selectedTicket.status]?.color || STATUS.open.color}`}>
                       {React.createElement(STATUS[ticketDetails?.status]?.icon || AlertCircle, { className: 'w-3 h-3' })}
-                      {STATUS[ticketDetails?.status]?.label || ''}
+                      {statusLabel(t, ticketDetails?.status || selectedTicket.status)}
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-3 text-xs text-neutral-500 mb-3">
                     <span className="flex items-center gap-1">
                       <ArrowUpDown className="w-3 h-3" />
-                      Priority: <span className={`px-1.5 py-0.5 rounded ${PRIORITY[ticketDetails?.priority || selectedTicket.priority]?.color || PRIORITY.medium.color}`}>{PRIORITY[ticketDetails?.priority]?.label || selectedTicket.priority}</span>
+                      {t('tickets:priorityLabel')} <span className={`px-1.5 py-0.5 rounded ${PRIORITY[ticketDetails?.priority || selectedTicket.priority]?.color || PRIORITY.medium.color}`}>{priorityLabel(t, ticketDetails?.priority || selectedTicket.priority)}</span>
                     </span>
-                    <span>Category: {ticketDetails?.category || selectedTicket.category || '—'}</span>
-                    <span>ID: #{selectedTicket.id?.slice(0, 8)}</span>
+                    <span>{t('tickets:categoryLabel')} {ticketDetails?.category || selectedTicket.category || '—'}</span>
+                    <span>{t('tickets:idLabel')} #{selectedTicket.id?.slice(0, 8)}</span>
                   </div>
                   {/* Status change buttons */}
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-xs text-neutral-500">Change status:</span>
+                    <span className="text-xs text-neutral-500">{t('tickets:changeStatus')}</span>
                     {Object.keys(STATUS).map(s => (
                       <button
                         key={s}
@@ -311,7 +333,7 @@ const TicketManagement = () => {
                             : 'border-white/10 text-neutral-400 hover:bg-white/5 hover:text-white'
                         }`}
                       >
-                        {STATUS[s].label}
+                        {statusLabel(t, s)}
                       </button>
                     ))}
                   </div>
@@ -320,7 +342,7 @@ const TicketManagement = () => {
                 {/* Description */}
                 {ticketDetails?.description && (
                   <div className="p-4 border-b border-white/10">
-                    <p className="text-xs font-medium text-neutral-400 mb-1 uppercase tracking-wider">Description</p>
+                    <p className="text-xs font-medium text-neutral-400 mb-1 uppercase tracking-wider">{t('tickets:descriptionLabel')}</p>
                     <p className="text-sm text-neutral-200">{ticketDetails.description}</p>
                   </div>
                 )}
@@ -328,10 +350,10 @@ const TicketManagement = () => {
                 {/* Comments */}
                 <div className="flex-1 overflow-y-auto p-4 space-y-3">
                   <p className="text-xs font-medium text-neutral-500 uppercase tracking-wider flex items-center gap-1">
-                    <MessageSquare className="w-3 h-3" /> Internal Notes
+                    <MessageSquare className="w-3 h-3" /> {t('tickets:internalNotes')}
                   </p>
                   {ticketComments.length === 0 ? (
-                    <p className="text-sm text-neutral-600 text-center py-4">No notes yet.</p>
+                    <p className="text-sm text-neutral-600 text-center py-4">{t('tickets:noNotes')}</p>
                   ) : (
                     ticketComments.map((comment, idx) => (
                       <div
@@ -344,11 +366,11 @@ const TicketManagement = () => {
                       >
                         <div className="flex items-center justify-between mb-1">
                           <span className="text-xs font-medium text-neutral-300 flex items-center gap-1">
-                            {comment.authorName || 'User'}
+                            {comment.authorName || t('tickets:userFallback')}
                             {comment.isInternal && <Lock className="w-3 h-3 text-amber-400" />}
                           </span>
                           <span className="text-xs text-neutral-600">
-                            {comment.createdAt ? new Date(comment.createdAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}
+                            {comment.createdAt ? new Date(comment.createdAt).toLocaleString(i18n.language === 'fa' ? 'fa-IR' : 'en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}
                           </span>
                         </div>
                         <p className="text-neutral-300">{comment.content}</p>
@@ -364,7 +386,7 @@ const TicketManagement = () => {
                       type="text"
                       value={newComment}
                       onChange={e => setNewComment(e.target.value)}
-                      placeholder="Add an internal note..."
+                      placeholder={t('tickets:addNotePlaceholder')}
                       className="flex-1 px-3 py-2 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500/50 transition-all"
                       disabled={commentLoading}
                     />
@@ -374,7 +396,7 @@ const TicketManagement = () => {
                       className="px-4 py-2 bg-indigo-500 hover:bg-indigo-400 text-white text-sm font-medium rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
                     >
                       <Send className="w-4 h-4" />
-                      {commentLoading ? 'Sending…' : 'Note'}
+                      {commentLoading ? t('tickets:sending') : t('tickets:note')}
                     </button>
                   </div>
                 </form>
@@ -385,7 +407,7 @@ const TicketManagement = () => {
 
         {/* Total count */}
         <div className="mt-4 text-sm text-neutral-600">
-          {total} ticket{total !== 1 ? 's' : ''} total
+          {t('tickets:countTotal', { count: total })}
         </div>
       </div>
     </div>

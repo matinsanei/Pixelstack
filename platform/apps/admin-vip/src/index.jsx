@@ -1,8 +1,9 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
-import { ApolloProvider } from '@apollo/client'; // added
-import client from './api/apolloClient';       // added
+import { ApolloProvider } from '@apollo/client';
+import client from './api/apolloClient';
+import "./i18n";
 import "./styles/tailwind.css";
 import "./styles/index.css";
 

@@ -19,15 +19,17 @@
 # Usage:  ./scripts/deploy-from-ghcr.sh [options]
 #   --force      re-pull / re-compress even if cached artifacts exist
 #   --yes        non-interactive: use saved config / flag values, no prompts
-#                (SSH password still asked unless GHCR_DEPLOY_PASSWORD is set)
+#                (SSH password: saved config → env GHCR_DEPLOY_PASSWORD → prompt)
+#   --services S quoted space-separated list (default: saved config)
 #   --remote R   git remote used to infer the GHCR registry
-#   --tag T      image tag (default: <branch>-<short-sha>)
+#   --tag T      image tag (default: <branch>-<7-char sha>)
 #   --services S quoted space-separated list (default: saved config)
 #
-# First run answers the prompts once; remote/host/user/path/services are then
-# persisted in ~/.ghcr-deploy.conf and reused on every later run. Typical
-# deploy afterwards is a single command:
-#   GHCR_DEPLOY_PASSWORD=... ./scripts/deploy-from-ghcr.sh --yes
+# First run answers the prompts once; remote/host/user/path/services/password
+# are then persisted in ~/.ghcr-deploy.conf (chmod 600) and reused on every
+# later run. Typical deploy afterwards is a single command:
+#   ./scripts/deploy-from-ghcr.sh --yes
+# (env GHCR_DEPLOY_PASSWORD still takes priority over the saved password)
 # ============================================================================
 
 set -euo pipefail
@@ -96,14 +98,20 @@ ask() { # ask PROMPT DEFAULT_VAR_NAME OUT_VAR
 }
 
 load_conf()  { [[ -f "$CONFIG_FILE" ]] && source "$CONFIG_FILE" || true; }
+# Single-quote a value for safe inclusion in the sourced config (handles
+# spaces, quotes, $, etc. in the SSH password without breaking shell syntax).
+shell_quote() {
+  printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
+}
 save_conf() {
-  cat > "$CONFIG_FILE" <<EOF
-CONF_REMOTE="${CONF_REMOTE:-}"
-CONF_SERVICES="${CONF_SERVICES:-}"
-CONF_SERVER_HOST="${CONF_SERVER_HOST:-}"
-CONF_SERVER_USER="${CONF_SERVER_USER:-}"
-CONF_SERVER_PATH="${CONF_SERVER_PATH:-}"
-EOF
+  {
+    printf 'CONF_REMOTE=%s\n' "$(shell_quote "${CONF_REMOTE:-}")"
+    printf 'CONF_SERVICES=%s\n' "$(shell_quote "${CONF_SERVICES:-}")"
+    printf 'CONF_SERVER_HOST=%s\n' "$(shell_quote "${CONF_SERVER_HOST:-}")"
+    printf 'CONF_SERVER_USER=%s\n' "$(shell_quote "${CONF_SERVER_USER:-}")"
+    printf 'CONF_SERVER_PATH=%s\n' "$(shell_quote "${CONF_SERVER_PATH:-}")"
+    printf 'CONF_SERVER_PASSWORD=%s\n' "$(shell_quote "${CONF_SERVER_PASSWORD:-}")"
+  } > "$CONFIG_FILE"
   chmod 600 "$CONFIG_FILE"
 }
 load_conf
@@ -112,6 +120,7 @@ load_conf
 OPT_HOST="${OPT_HOST:-${CONF_SERVER_HOST:-}}"
 OPT_USER="${OPT_USER:-${CONF_SERVER_USER:-}}"
 OPT_PATH="${OPT_PATH:-${CONF_SERVER_PATH:-}}"
+SSH_PASS="${SSH_PASS:-${CONF_SERVER_PASSWORD:-}}"
 
 echo -e "${BOLD}═══════════════════════════════════════════════${NC}"
 echo -e "${BOLD}  PixelStack — offline GHCR deploy${NC}"
@@ -148,13 +157,16 @@ ok "Registry inferred: ${BOLD}$GHCR_REGISTRY${NC}  (from remote '$SEL_REMOTE')"
 
 # ── Step 2: image tag (branch-sha convention) ───────────────────────────────
 BRANCH="$(git rev-parse --abbrev-ref HEAD)"
-SHORT_SHA="$(git rev-parse --short HEAD)"
+SHORT_SHA="$(git rev-parse --short=7 HEAD)"
 DEFAULT_TAG="${OPT_TAG:-${BRANCH}-${SHORT_SHA}}"
 ask "Image tag" DEFAULT_TAG IMAGE_TAG
 ok "Tag: $IMAGE_TAG"
 
 # ── Step 3: services/images to deploy ───────────────────────────────────────
-DEFAULT_SERVICES="${OPT_SERVICES:-${CONF_SERVICES:-web-frontend custom-api}}"
+# Service names must match both the GHCR image name (CI matrix) and the
+# `com.docker.compose.service` label. The admin panel lives in apps/admin-vip
+# but is deployed as service/image `admin-frontend`.
+DEFAULT_SERVICES="${OPT_SERVICES:-${CONF_SERVICES:-web-frontend custom-api admin-frontend}}"
 ask "Services (space-separated)" DEFAULT_SERVICES SERVICES
 CONF_SERVICES="$SERVICES"; save_conf
 
@@ -209,6 +221,9 @@ if [[ -z "$SSH_PASS" ]]; then
 fi
 [[ -n "$SERVER_HOST" && -n "$SERVER_USER" && -n "$SERVER_PATH" && -n "$SSH_PASS" ]] \
   || die "Server host/user/path/password are all required"
+# Persist the password (like host/user/path) so later runs are non-interactive;
+# keep the config file root-only (chmod in save_conf).
+CONF_SERVER_PASSWORD="$SSH_PASS"
 save_conf
 
 SSH_OPTS=(-o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30)

@@ -1,5 +1,6 @@
 // admin-vip/src/pages/comment-management/comment-management/components/CommentCard.jsx
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   CheckCircle,
   XCircle,
@@ -18,6 +19,7 @@ const CommentCard = ({
   onReject,
   onDelete,
 }) => {
+  const { t, i18n } = useTranslation();
   const statusColor = {
     pending: "text-amber-400 bg-amber-400/10",
     approved: "text-emerald-400 bg-emerald-400/10",
@@ -47,7 +49,13 @@ const CommentCard = ({
             <span
               className={`px-2 py-0.5 rounded-full text-xs font-medium ${statusColor[comment.status]}`}
             >
-              {comment.status}
+              {(() => {
+                switch (comment.status) {
+                  case "approved": return t('comments:statusApproved');
+                  case "rejected": return t('comments:statusRejected');
+                  default: return t('comments:statusPending');
+                }
+              })()}
             </span>
             {comment.productName && (
               <span className="inline-flex items-center gap-1 text-xs text-neutral-500">
@@ -68,11 +76,11 @@ const CommentCard = ({
 
           <div className="flex items-center gap-4 text-xs text-neutral-600">
             <span className="inline-flex items-center gap-1">
-              <User className="w-3 h-3" /> {comment.authorName || "Anonymous"}
+              <User className="w-3 h-3" /> {comment.authorName || t('comments:anonymous')}
             </span>
             <span className="inline-flex items-center gap-1">
               <Clock className="w-3 h-3" />{" "}
-              {new Date(comment.createdAt).toLocaleDateString("en-US", {
+              {new Date(comment.createdAt).toLocaleDateString(i18n.language === 'fa' ? 'fa-IR' : 'en-US', {
                 year: "numeric",
                 month: "short",
                 day: "numeric",
@@ -88,14 +96,14 @@ const CommentCard = ({
               <button
                 onClick={() => onApprove(comment.id)}
                 className="p-2 rounded-lg text-emerald-400 hover:bg-emerald-400/10 transition-colors"
-                title="Approve"
+                title={t('comments:actionApprove')}
               >
                 <CheckCircle className="w-4 h-4" />
               </button>
               <button
                 onClick={() => onReject(comment.id)}
                 className="p-2 rounded-lg text-red-400 hover:bg-red-400/10 transition-colors"
-                title="Reject"
+                title={t('comments:actionReject')}
               >
                 <XCircle className="w-4 h-4" />
               </button>
@@ -104,7 +112,7 @@ const CommentCard = ({
           <button
             onClick={() => onDelete(comment.id)}
             className="p-2 rounded-lg text-neutral-600 hover:bg-red-400/10 hover:text-red-400 transition-colors"
-            title="Delete"
+            title={t('comments:actionDelete')}
           >
             <Trash2 className="w-4 h-4" />
           </button>
