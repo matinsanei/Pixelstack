@@ -3,7 +3,7 @@
 import React, { useState, useCallback, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { FiArrowLeft, FiUser, FiCheckCircle } from 'react-icons/fi';
+import { FiAward, FiArrowLeft, FiArrowRight, FiUser, FiCheckCircle } from 'react-icons/fi';
 import FingerprintJS from '@fingerprintjs/fingerprintjs';
 import toast from 'react-hot-toast';
 import api from '@/services/api';
@@ -76,115 +76,105 @@ const CompleteProfileFormContent: React.FC = () => {
   }, [submitProfile]);
 
   return (
-    <main className="min-h-screen flex" dir={locale === 'fa' ? 'rtl' : 'ltr'}>
-      {/* Left Side - Image */}
-      <div className="hidden lg:flex lg:w-1/2 relative bg-[#0c0c0e]">
-        <img
-          src="/images/auth-bg.jpg"
-          alt="Complete profile background"
-          className="absolute inset-0 w-full h-full object-cover opacity-80"
-        />
-        <div className="absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-black/60" />
+    <main className="min-h-screen flex flex-col lg:flex-row bg-gradient-to-br from-indigo-50 via-white to-purple-50 dark:from-[#101015] dark:via-[#101015] dark:to-[#101015]" dir={locale === 'fa' ? 'rtl' : 'ltr'}>
+      {/* Left decorative panel */}
+      <div className="hidden lg:flex lg:w-1/2 relative h-screen p-8 bg-transparent dark:bg-[#111116]">
+        <div className="relative flex-1 overflow-hidden rounded-3xl">
+          <img
+            src="/images/auth-bg.webp"
+            alt={t('backToHome')}
+            className="absolute inset-0 w-full h-full object-cover mix-blend-multiply dark:mix-blend-normal"
+          />
+          <div className="absolute inset-0 dark:bg-gradient-to-br dark:from-[#111116]/80 dark:via-[#111116]/40 dark:to-[#111116]/90" />
 
-        {/* Overlay Content */}
-        <div className="relative z-10 flex flex-col justify-between p-12 text-gray-200">
-          <div>
-            <Link href="/" className="inline-flex items-center gap-2 text-gray-300 hover:text-purple-300 transition-colors">
-              <FiArrowLeft size={20} />
-              <span className="font-semibold">{t('backToHome')}</span>
-            </Link>
-            <div className="mt-8 flex items-center gap-3">
-              <Logo showText={false} size={48} />
-              <span className="text-3xl font-bold text-white">{companyName}</span>
+          <div className="relative z-10 flex h-full p-10 text-white items-center">
+            <div className="max-w-md space-y-5 rounded-2xl bg-white/10 p-5 backdrop-blur-md border border-white/20">
+              {[
+                { icon: FiUser, title: t('featureUsername'), desc: t('featureUsernameDesc') },
+                { icon: FiCheckCircle, title: t('featureAccess'), desc: t('featureAccessDesc') },
+                { icon: FiAward, title: t('featureFeatures'), desc: t('featureFeaturesDesc') },
+              ].map((h, i) => (
+                <div
+                  key={i}
+                  className="flex items-start gap-3"
+                >
+                  <div className="mt-0.5 shrink-0 flex items-center justify-center w-9 h-9 rounded-xl bg-white/10 border border-white/20 text-white">
+                    <h.icon size={18} />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <div className="font-semibold text-white text-right ltr:text-left">{h.title}</div>
+                    <div className="text-sm text-gray-300 leading-relaxed text-right ltr:text-left">{h.desc}</div>
+                  </div>
+                </div>
+              ))}
             </div>
-          </div>
-
-          <div className="max-w-md">
-            <div className="inline-flex items-center justify-center w-20 h-20 bg-white/60 dark:bg-[#18181f] border border-gray-200 dark:border-white/10 rounded-full mb-6">
-              <FiUser size={40} className="text-indigo-500 dark:text-gray-300" />
-            </div>
-            <h1 className="text-5xl font-bold mb-6 leading-tight text-white">
-              {t('almostThere')}
-            </h1>
-            <p className="text-xl text-gray-300 leading-relaxed">
-              {t('stepHint')}
-            </p>
-
-            <div className="mt-12 space-y-4">
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 bg-white/60 dark:bg-[#18181f] border border-gray-200 dark:border-white/10 rounded-xl flex items-center justify-center">
-                  <FiCheckCircle size={24} className="text-indigo-500 dark:text-gray-300" />
-                </div>
-                <div>
-                  <div className="font-semibold text-white">{t('featureUsername')}</div>
-                  <div className="text-sm text-gray-300">{t('featureUsernameDesc')}</div>
-                </div>
-              </div>
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 bg-white/60 dark:bg-[#18181f] border border-gray-200 dark:border-white/10 rounded-xl flex items-center justify-center">
-                  <FiCheckCircle size={24} className="text-indigo-500 dark:text-gray-300" />
-                </div>
-                <div>
-                  <div className="font-semibold text-white">{t('featureAccess')}</div>
-                  <div className="text-sm text-gray-300">{t('featureAccessDesc')}</div>
-                </div>
-              </div>
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 bg-white/60 dark:bg-[#18181f] border border-gray-200 dark:border-white/10 rounded-xl flex items-center justify-center">
-                  <FiCheckCircle size={24} className="text-indigo-500 dark:text-gray-300" />
-                </div>
-                <div>
-                  <div className="font-semibold text-white">{t('featureFeatures')}</div>
-                  <div className="text-sm text-gray-300">{t('featureFeaturesDesc')}</div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="text-sm text-gray-500">
-            © {new Date().getFullYear()} {companyName}. {t('allRightsReserved')}
           </div>
         </div>
       </div>
 
-      {/* Right Side - Form */}
-      <div className="w-full lg:w-1/2 flex items-center justify-center p-4 sm:p-8 bg-gradient-to-br from-indigo-50 via-white to-purple-50 dark:from-[#101015] dark:via-[#101015] dark:to-[#101015]">
-        <div className="w-full max-w-md">
-          {/* Mobile Brand */}
-          <div className="lg:hidden mb-8 flex flex-col items-center text-center">
-            <Logo showText={false} size={48} />
-            <h1 className="mt-3 text-3xl font-bold text-gray-900 dark:text-white">{companyName}</h1>
-            <p className="text-gray-500 dark:text-gray-400 mt-2 text-sm">{t('almostThere')}</p>
+      {/* Right side - form */}
+      <div className="w-full lg:w-1/2 lg:h-screen flex items-center justify-center p-4 sm:p-6 lg:p-8">
+        <div className="w-full max-w-sm sm:max-w-md">
+          {/* Mobile back link + brand */}
+          <div className="lg:hidden mb-6 flex flex-col items-center">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-2 text-gray-500 dark:text-gray-400 hover:text-purple-600 dark:hover:text-purple-300 transition-colors duration-200 text-sm self-start"
+            >
+              <FiArrowLeft size={16} className="rtl:hidden" />
+              <FiArrowRight size={16} className="ltr:hidden" />
+              {t('backToHome')}
+            </Link>
+            <div className="mt-4 flex items-center gap-3">
+              <Logo showText={false} size={44} />
+              <h1 className="text-2xl font-bold text-gray-900 dark:text-white">{companyName}</h1>
+            </div>
+          </div>
+
+          {/* Desktop back link */}
+          <div className="hidden lg:flex m-4 w-full items-center">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white transition-colors duration-200"
+            >
+              <FiArrowLeft size={18} className="rtl:hidden" />
+              <FiArrowRight size={18} className="ltr:hidden" />
+              <span className="font-semibold">{t('backToHome')}</span>
+            </Link>
+          </div>
+
+          {/* Desktop brand */}
+          <div className="hidden lg:flex mb-6 items-center justify-center gap-3 text-center">
+            <Logo showText={false} size={44} />
+            <h1 className="text-3xl font-bold text-gray-900 dark:text-white">{companyName}</h1>
           </div>
 
           {/* Form Card */}
-          <div className="bg-white dark:bg-[#141419] rounded-2xl shadow-[0_0_35px_rgba(99,102,241,0.1)] p-8 border border-gray-200 dark:border-white/10">
-            <div className="text-center mb-8">
+          <div className="bg-white dark:bg-[#141419] rounded-2xl shadow-[0_12px_40px_rgba(0,0,0,0.09)] p-6 sm:p-7 border border-gray-200 dark:border-white/10">
+            <div className="text-center mb-6">
               <div className="inline-flex items-center justify-center w-16 h-16 bg-purple-100 dark:bg-purple-900/30 rounded-full mb-4">
-                <FiUser size={32} className="text-purple-600 dark:text-purple-400" />
+                <FiUser size={30} className="text-purple-600 dark:text-purple-400" />
               </div>
-              <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">{t('title')}</h2>
-              <p className="text-gray-500 dark:text-gray-400">
+              <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white mb-1">{t('title')}</h2>
+              <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400">
                 {t('chooseUsernameDesc')}
               </p>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-5">
+            <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <label htmlFor="username" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                  {t('usernameLabel')}
-                </label>
                 <input
                   id="username"
                   type="text"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder={t('usernamePlaceholder')}
-                  className="w-full px-4 py-3 rounded-xl bg-gray-100 dark:bg-[#18181f]
+                  aria-label={t('usernameLabel')}
+                  className="w-full h-12 px-4 rounded-xl bg-gray-100 dark:bg-[#18181f]
                            border border-gray-200 dark:border-white/10
                            text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500
                            focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent
-                           transition-all"
+                           hover:border-gray-300 dark:hover:border-white/20 transition-all text-sm"
                   autoFocus
                 />
                 <p className="mt-2 text-xs text-gray-500">
@@ -194,9 +184,9 @@ const CompleteProfileFormContent: React.FC = () => {
 
               <button
                 type="submit"
-                className="w-full rounded-xl py-3 px-4 bg-purple-600 hover:bg-purple-700
+                className="w-full h-12 rounded-xl px-4 bg-purple-600 hover:bg-purple-700
                          text-white font-semibold shadow-[0_0_25px_rgba(168,85,247,0.35)] hover:shadow-[0_0_35px_rgba(168,85,247,0.45)]
-                         transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                         active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed text-sm"
                 disabled={isLoading}
               >
                 {isLoading ? (
@@ -212,7 +202,7 @@ const CompleteProfileFormContent: React.FC = () => {
                 )}
               </button>
 
-              <div className="text-center">
+              <div className="text-center pt-1">
                 <button
                   type="button"
                   onClick={handleSkip}
@@ -225,20 +215,9 @@ const CompleteProfileFormContent: React.FC = () => {
             </form>
           </div>
 
-          {/* Footer Links */}
-          <div className="mt-8 text-center text-sm text-gray-500">
-            <div className="flex items-center justify-center gap-6">
-              <Link href="/privacy" className="text-purple-600 dark:text-purple-400 hover:underline font-medium transition-colors">
-                {t('privacy')}
-              </Link>
-              <Link href="/terms" className="text-purple-600 dark:text-purple-400 hover:underline font-medium transition-colors">
-                {t('terms')}
-              </Link>
-              <Link href="/help" className="text-purple-600 dark:text-purple-400 hover:underline font-medium transition-colors">
-                {t('help')}
-              </Link>
-            </div>
-          </div>
+          <p className="mt-6 text-center text-xs text-gray-400 dark:text-gray-600">
+            © 2026 {companyName}. {t('allRightsReserved')}
+          </p>
         </div>
       </div>
     </main>
