@@ -77,7 +77,7 @@ const MarqueeText = ({ text }: { text: string }) => {
 
       <div
         ref={containerRef}
-        className="overflow-hidden whitespace-nowrap rounded-md border-b-2 border-gray-300/70 dark:border-purple-500 bg-gray-50/70 dark:bg-white/5 backdrop-blur-md"
+        className="relative overflow-hidden whitespace-nowrap rounded-md border border-black/10 dark:border-white/10 bg-white/40 dark:bg-white/5 backdrop-blur-md"
       >
         <div
           className={
@@ -95,6 +95,7 @@ const MarqueeText = ({ text }: { text: string }) => {
             </span>
           )}
         </div>
+        <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-gradient-to-r from-purple-500 to-purple-400 scale-x-0 origin-right group-hover:scale-x-100 group-hover:origin-left transition-transform duration-300" />
       </div>
     </div>
   );

@@ -95,17 +95,17 @@ const CartRecommendations: React.FC = () => {
               <Icon name="Sparkles" size={20} className="md:w-6 md:h-6 text-purple-600 dark:text-[#C084FC]" />
             </div>
             <div>
-              <h2 className="text-xl md:text-2xl lg:text-3xl font-black text-gray-900 dark:text-[#E6E6E6]">
+              <h2 className="text-lg md:text-xl lg:text-2xl font-bold text-gray-900 dark:text-[#E6E6E6]">
                 {t('youMayAlsoLike')}
               </h2>
-              <p className="text-xs md:text-sm text-gray-500 dark:text-[#9CA3AF] mt-0.5 md:mt-1">
+              <p className="text-[11px] md:text-xs text-gray-500 dark:text-[#9CA3AF] mt-0.5">
                 {t('recommendedForYou')}
               </p>
             </div>
           </div>
           <Link
             href="/products"
-            className="hidden sm:flex items-center gap-2 text-sm font-bold text-purple-600 dark:text-[#C084FC] hover:text-purple-700 dark:hover:text-[#D8B4FE] transition-colors flex-shrink-0"
+            className="hidden sm:flex items-center gap-2 text-sm font-semibold text-purple-600 dark:text-[#C084FC] hover:text-purple-700 dark:hover:text-[#D8B4FE] transition-colors flex-shrink-0"
           >
             {t('viewAll')}
             <Icon name="ArrowRight" size={16} />
@@ -148,18 +148,18 @@ const CartRecommendations: React.FC = () => {
 
                 {/* Content */}
                 <div className="flex flex-col flex-1 p-3 md:p-4">
-                  <h3 className="text-sm md:text-base font-bold text-gray-900 dark:text-[#E6E6E6] line-clamp-2 mb-2 leading-tight group-hover:text-purple-600 dark:group-hover:text-[#C084FC] transition-colors min-h-[40px] md:min-h-[48px]">
+                  <h3 className="text-[13px] md:text-sm font-medium text-gray-900 dark:text-[#E6E6E6] line-clamp-2 mb-2 leading-snug group-hover:text-purple-600 dark:group-hover:text-[#C084FC] transition-colors min-h-[36px] md:min-h-[40px]">
                     {product.name}
                   </h3>
 
                   <div className="flex items-center justify-between gap-1 mt-auto pt-1">
                     <div className="flex flex-col">
                       {discount > 0 && (
-                        <span className="text-xs text-gray-400 dark:text-[#6B7280] line-through">
+                        <span className="text-[11px] font-normal text-gray-400 dark:text-[#6B7280] line-through">
                           {formatMoney(Number(product.originalPrice), product.currency, locale)}
                         </span>
                       )}
-                      <span className="text-base md:text-lg font-black text-gray-900 dark:text-[#E6E6E6]">
+                      <span className="text-sm md:text-[15px] font-semibold text-gray-900 dark:text-[#E6E6E6]">
                         {formatMoney(Number(product.price), product.currency, locale)}
                       </span>
                     </div>
@@ -167,7 +167,7 @@ const CartRecommendations: React.FC = () => {
                     {product.rating && product.rating > 0 && (
                       <div className="flex items-center gap-0.5 bg-amber-50 dark:bg-amber-500/10 px-1.5 md:px-2 py-0.5 md:py-1 rounded-md">
                         <Icon name="Star" size={12} className="text-amber-400 fill-current" />
-                        <span className="text-xs md:text-sm font-bold text-amber-600 dark:text-amber-300">
+                        <span className="text-xs font-medium text-amber-600 dark:text-amber-300">
                           {product.rating.toFixed(1)}
                         </span>
                       </div>

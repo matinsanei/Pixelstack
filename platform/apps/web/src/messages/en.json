@@ -191,7 +191,8 @@
     "subtitle": "Recently added products this week",
     "viewAll": "View all",
     "prevSlide": "Previous slide",
-    "nextSlide": "Next slide"
+    "nextSlide": "Next slide",
+    "allDisplayed": "All products have been displayed."
   },
   "product": {
     "home": "Home",
@@ -1109,8 +1110,8 @@
   },
   "notFound": {
     "errorCode": "Error code: {code}",
-    "title": "This page doesn't exist",
-    "description": "The link you followed may be broken, or the page may have been removed. Let's get you back on a more productive path.",
+    "title": "Oops! Looks like this cup went missing!",
+    "description": "Seems a cup is missing around here. Head back home or search for what you need.",
     "backHome": "Go to Homepage",
     "visitSupport": "Visit Help Center",
     "searchHint": "Try searching for what you need"

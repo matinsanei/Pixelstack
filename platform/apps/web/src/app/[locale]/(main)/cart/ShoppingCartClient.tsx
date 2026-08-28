@@ -136,7 +136,7 @@ export default function ShoppingCartClient() {
     <div className={`min-h-screen bg-white dark:bg-[#0c0c0e]${!isCartEmpty ? ' pb-28 lg:pb-0' : ''}`}>
       <div className={`transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]${contentVisible ? ' opacity-100 translate-y-0' : ' opacity-0 translate-y-1.5'}`}>
       {/* HEADER */}
-      <div className="bg-gray-50 dark:bg-[#101015] border-b border-gray-200 dark:border-white/10 pt-18 sm:pt-16 pb-4 sm:pb-4">
+      <div className="bg-gray-50 dark:bg-[#101015] border-b border-gray-200 dark:border-white/10 pt-18 sm:pt-18 pb-4 sm:pb-4">
         <div className="container mx-auto px-4">
           {/* Mobile Layout */}
           <div className="sm:hidden">
@@ -376,29 +376,19 @@ export default function ShoppingCartClient() {
                   </Link>
                 )}
 
-                <Link
-                  href="/products"
-                  className="block text-center text-sm font-medium text-purple-600 dark:text-[#C084FC] hover:text-purple-700 dark:hover:text-[#D8B4FE] mt-4 transition-colors"
-                >
-                  {t('continueShopping')}
-                </Link>
-              </div>
-
-              {/* Invoice (Inamad) card */}
-              <div className="mt-6">
-                <div className="bg-white dark:bg-[#141419]/80 dark:backdrop-blur-xl rounded-2xl border border-gray-200 dark:border-white/10 p-6 shadow-lg shadow-purple-500/5 dark:shadow-[0_0_35px_rgba(0,0,0,0.35)]">
-                  <div className="flex items-center gap-3 mb-3">
-                    <div className="flex items-center justify-center w-10 h-10 rounded-xl bg-purple-50 dark:bg-white/5 border border-purple-100 dark:border-white/10">
-                      <Icon name="Receipt" size={20} className="text-purple-600 dark:text-[#C084FC]" />
-                    </div>
-                    <h3 className="font-bold text-lg text-gray-900 dark:text-white">{inv('cardTitle')}</h3>
-                  </div>
-                  <p className="text-xs text-gray-600 dark:text-[#9CA3AF] leading-6 mb-5">{inv('cardDescription')}</p>
+                <div className="mt-4 flex gap-2">
+                  <Link
+                    href="/products"
+                    className="flex-1 inline-flex items-center justify-center rounded-xl border border-gray-200 dark:border-white/10 bg-white dark:bg-white/5 px-3 py-3 text-sm font-semibold text-gray-700 dark:text-white hover:bg-gray-50 dark:hover:bg-white/10 transition-colors text-center"
+                  >
+                    {t('continueShopping')}
+                  </Link>
                   <button
                     onClick={() => setInvoiceOpen(true)}
-                    className="w-full inline-flex items-center justify-center gap-2 h-11 rounded-xl bg-purple-600 hover:bg-purple-700 dark:bg-[#A855F7] dark:hover:bg-[#9333EA] text-white font-bold shadow-[0_0_25px_rgba(168,85,247,0.35)] hover:shadow-[0_0_35px_rgba(168,85,247,0.5)] transition-all duration-200 active:scale-[0.98]"
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-white dark:bg-white/5 border border-purple-200 dark:border-white/10 px-3 py-3 text-sm font-bold text-purple-700 dark:text-[#C084FC] hover:bg-purple-50 dark:hover:bg-white/10 transition-colors"
+                    title={inv('cardDescription')}
                   >
-                    <Icon name="FileText" size={18} />
+                    <Icon name="Receipt" size={16} />
                     {inv('getInvoice')}
                   </button>
                 </div>

@@ -149,8 +149,8 @@ const PremiumTag: React.FC<{ tag: TagData; index: number }> = ({
           className="
             absolute bottom-0 left-0 right-0 h-0.5
             bg-gradient-to-r from-purple-500 to-purple-400
-            scale-x-0 group-hover:scale-x-100
-            transition-transform duration-300 origin-left
+            scale-x-0 origin-right group-hover:scale-x-100 group-hover:origin-left
+            transition-transform duration-300
           "
         />
       </div>
@@ -202,6 +202,8 @@ const MarqueeComponent: React.FC<MarqueeProps> = ({
   const dragSuppressRef = useRef(false);
   const dragStartX = useRef(0);
   const dragOffsetStart = useRef(0);
+  const inertiaVelocityRef = useRef(0);
+  const velocityHistoryRef = useRef<{ x: number; t: number }[]>([]);
 
   const [loopWidth, setLoopWidth] = useState(0);
   const [copies, setCopies] = useState(2);
@@ -265,6 +267,7 @@ const MarqueeComponent: React.FC<MarqueeProps> = ({
 
   // --------------------------------------------------------------------------
   // The single animation loop. Runs only while the block is on screen.
+  // Includes inertia glide after drag release (friction 0.96 per frame @60fps).
   // --------------------------------------------------------------------------
   useEffect(() => {
     if (loopWidth <= 0) return;
@@ -284,10 +287,18 @@ const MarqueeComponent: React.FC<MarqueeProps> = ({
       const dt = Math.min((now - last) / 1000, 0.1);
       last = now;
 
-      if (!reducedMotion && !hoverPaused && !dragRef.current && !offscreen) {
-        offsetRef.current += safeSpeed * dt;
-        if (offsetRef.current >= loopWidth) offsetRef.current -= loopWidth;
-        applyTransform();
+      if (!dragRef.current && !offscreen) {
+        const v = inertiaVelocityRef.current;
+        if (Math.abs(v) > 0.5) {
+          offsetRef.current = wrapOffset(offsetRef.current + v * dt, loopWidth);
+          inertiaVelocityRef.current *= Math.pow(0.96, dt * 60);
+          if (Math.abs(inertiaVelocityRef.current) < 1) inertiaVelocityRef.current = 0;
+          applyTransform();
+        } else if (!reducedMotion && !hoverPaused) {
+          offsetRef.current += safeSpeed * dt;
+          if (offsetRef.current >= loopWidth) offsetRef.current -= loopWidth;
+          applyTransform();
+        }
       }
 
       raf = requestAnimationFrame(step);
@@ -337,6 +348,12 @@ const MarqueeComponent: React.FC<MarqueeProps> = ({
       const dx = e.clientX - dragStartX.current;
       if (Math.abs(dx) > 6) movedRef.current = true;
 
+      const now = performance.now();
+      const hist = velocityHistoryRef.current;
+      hist.push({ x: e.clientX, t: now });
+      while (hist.length > 6) hist.shift();
+      while (hist.length > 2 && now - hist[0].t > 120) hist.shift();
+
       // Drag follows the pointer in both directions; sign flips for RTL.
       offsetRef.current = wrapOffset(
         dragOffsetStart.current + dx * dirSignRef.current,
@@ -353,6 +370,23 @@ const MarqueeComponent: React.FC<MarqueeProps> = ({
     dragSuppressRef.current = movedRef.current;
     setDragging(false);
 
+    // Compute flick velocity from last ~120ms of pointer history
+    const hist = velocityHistoryRef.current;
+    if (hist.length >= 2) {
+      const first = hist[0];
+      const last = hist[hist.length - 1];
+      const dt = (last.t - first.t) / 1000;
+      if (dt > 0.008) {
+        const rawVx = (last.x - first.x) / dt; // px/s in screen space
+        let v = rawVx * dirSignRef.current; // convert to offset space
+        // Clamp to avoid absurd flings; keep at least 40px/s to feel alive
+        v = Math.max(-1200, Math.min(1200, v));
+        if (Math.abs(v) > 35) inertiaVelocityRef.current = v;
+        else inertiaVelocityRef.current = 0;
+      }
+    }
+    velocityHistoryRef.current = [];
+
     window.removeEventListener("pointermove", handleWindowMove);
     window.removeEventListener("pointerup", handleWindowUp);
     window.removeEventListener("pointercancel", handleWindowUp);
@@ -366,6 +400,8 @@ const MarqueeComponent: React.FC<MarqueeProps> = ({
       dragSuppressRef.current = false;
       dragStartX.current = e.clientX;
       dragOffsetStart.current = offsetRef.current;
+      inertiaVelocityRef.current = 0;
+      velocityHistoryRef.current = [{ x: e.clientX, t: performance.now() }];
       setDragging(true);
 
       window.addEventListener("pointermove", handleWindowMove);

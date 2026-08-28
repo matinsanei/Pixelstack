@@ -81,17 +81,17 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
 
       <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
         {/* Main grid */}
-        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-10 lg:gap-14 mb-20">
+        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-8 lg:gap-12 xl:gap-16 mb-16">
           
           {/* Brand */}
-          <div className="col-span-2 space-y-7">
+          <div className="col-span-2 lg:col-span-2 space-y-6">
             <Logo showText size={48} />
-            <p className="text-sm text-gray-500 dark:text-gray-400 leading-relaxed max-w-sm">
+            <p className="text-[13px] text-gray-500 dark:text-gray-400 leading-6 max-w-xs">
               {t('description')}
             </p>
 
             {/* Store address — links to Google Maps at the exact coordinates */}
-            <div className="space-y-2.5 max-w-sm">
+            <div className="space-y-2 max-w-xs">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-gray-900 dark:text-white/90 uppercase tracking-wider">
                 <Icon name="MapPin" size={14} className="text-purple-600 dark:text-purple-400" />
                 {t('addressLabel')}
@@ -100,7 +100,7 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
                 href="https://www.google.com/maps?q=32.665029,51.6993697"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-start gap-1.5 text-sm text-gray-500 dark:text-gray-400 leading-relaxed hover:text-purple-600 dark:hover:text-[#C084FC] transition-colors duration-150 group"
+                className="flex items-start gap-1.5 text-[13px] text-gray-500 dark:text-gray-400 leading-6 hover:text-purple-600 dark:hover:text-[#C084FC] transition-colors duration-150 group max-w-[300px]"
               >
                 <span>{t('address')}</span>
                 <Icon
@@ -141,14 +141,16 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
 
     {/* Featured: Blog + FAQ — always two columns (even on mobile), with
         slightly smaller text so the titles stay on one line per card. */}
-    <div className="grid grid-cols-2 gap-4 sm:gap-5 mb-20">
+    <div className="grid grid-cols-2 gap-4 sm:gap-5 mb-16">
       <button
         onClick={() => handleLinkClick("/blog")}
         className="group relative overflow-hidden rounded-2xl bg-gradient-to-br rtl:bg-gradient-to-bl from-purple-600 to-purple-500 text-white p-5 sm:p-10 text-start flex flex-col gap-3 sm:gap-4 shadow-lg shadow-purple-500/25 hover:shadow-purple-500/40 hover:-translate-y-0.5 transition-all"
       >
         <div className="flex items-center justify-between">
-          <Icon name="Book" size={26} className="text-white/90" />
-          <Icon name="ArrowRight" size={18} className="opacity-70 group-hover:translate-x-1 rtl:rotate-180 transition-transform" />
+          <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/15 backdrop-blur flex items-center justify-center shrink-0">
+            <Icon name="Book" size={20} className="text-white" />
+          </div>
+          <Icon name="ArrowRight" size={18} className="opacity-80 group-hover:translate-x-1 rtl:rotate-180 transition-transform" />
         </div>
         <h3 className="text-base sm:text-3xl font-black uppercase tracking-tight leading-tight">{t('blogCardTitle')}</h3>
         <p className="text-[11px] sm:text-sm text-purple-100 font-medium leading-snug sm:leading-relaxed">{t('blogCardDesc')}</p>
@@ -159,8 +161,10 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
         className="group relative overflow-hidden rounded-2xl bg-white dark:bg-[#0f1116] border border-gray-200 dark:border-white/10 p-5 sm:p-10 text-start flex flex-col gap-3 sm:gap-4 hover:border-purple-400 dark:hover:border-purple-500/50 hover:-translate-y-0.5 transition-all"
       >
         <div className="flex items-center justify-between">
-          <Icon name="HelpCircle" size={26} className="text-purple-600 dark:text-purple-400" />
-          <Icon name="ArrowRight" size={18} className="opacity-40 group-hover:translate-x-1 rtl:rotate-180 transition-transform" />
+          <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-purple-50 dark:bg-purple-500/10 border border-purple-200 dark:border-purple-500/20 flex items-center justify-center shrink-0">
+            <Icon name="HelpCircle" size={20} className="text-purple-600 dark:text-purple-300" />
+          </div>
+          <Icon name="ArrowRight" size={18} className="opacity-60 group-hover:opacity-100 group-hover:translate-x-1 rtl:rotate-180 transition-all text-gray-400 dark:text-gray-500 group-hover:text-purple-500 dark:group-hover:text-purple-400" />
         </div>
         <h3 className="text-base sm:text-3xl font-black uppercase tracking-tight leading-tight text-gray-900 dark:text-white">{t('faqCardTitle')}</h3>
         <p className="text-[11px] sm:text-sm text-gray-500 dark:text-gray-400 font-medium leading-snug sm:leading-relaxed">{t('faqCardDesc')}</p>
@@ -168,8 +172,8 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
     </div>
 
     {/* Newsletter */}
-    <div className="border-t border-gray-200 dark:border-white/[0.07] pt-14 pb-14">
-      <div className="max-w-2xl mx-auto text-center space-y-5">
+    <div className="border-t border-gray-200/60 dark:border-white/[0.06] pt-10">
+      <div className="max-w-2xl mx-auto bg-gray-50/70 dark:bg-white/[0.03] border border-gray-200/60 dark:border-white/[0.06] rounded-2xl p-6 sm:p-8 text-center space-y-5">
 
         <div className="inline-flex items-center gap-2 px-4 py-1.5 bg-purple-50 dark:bg-[#1f6feb]/10 border border-purple-200 dark:border-[#1f6feb]/30 rounded-full">
           <Icon name="Mail" size={15} className="text-purple-600 dark:text-[#58a6ff]" />
@@ -178,7 +182,7 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
           </span>
         </div>
 
-        <h3 className="text-3xl font-bold text-gray-900 dark:text-white tracking-tight">
+        <h3 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white tracking-tight">
           {t('subscribeTitle')}
         </h3>
 
@@ -190,15 +194,15 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
           <input
             type="email"
             placeholder={t('emailPlaceholder')}
-            className="flex-1 px-4 py-2.5 bg-white dark:bg-[#0c0f13] border border-gray-200 dark:border-white/[0.08]
+            className="flex-1 px-4 py-3 bg-white dark:bg-[#0c0f13] border border-gray-300 dark:border-white/15
             focus:border-purple-500 dark:focus:border-[#1f6feb] focus:ring-2 focus:ring-purple-500/20 dark:focus:ring-[#1f6feb]/20 
-            rounded-lg text-sm text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 transition-all outline-none"
+            rounded-xl text-sm sm:text-[15px] text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 transition-all outline-none"
           />
 
           <button
             disabled={true}
-            className="px-6 py-2.5 bg-purple-600 hover:bg-purple-500 dark:bg-[#238636] dark:hover:bg-[#2ea043] text-white text-sm font-semibold
-            rounded-lg shadow-lg shadow-purple-500/20 dark:shadow-[0_6px_25px_-10px_#238636] transition-all duration-200 inline-flex items-center justify-center gap-2"
+            className="px-7 py-3 bg-purple-600 hover:bg-purple-500 dark:bg-[#238636] dark:hover:bg-[#2ea043] text-white text-sm sm:text-[15px] font-bold
+            rounded-xl shadow-lg shadow-purple-500/20 dark:shadow-[0_6px_25px_-10px_#238636] transition-all duration-200 inline-flex items-center justify-center gap-2 shrink-0"
           >
             <span>{tc('subscribe')}</span>
             <Icon name="ArrowRight" size={16} />

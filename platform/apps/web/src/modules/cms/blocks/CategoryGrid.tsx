@@ -123,7 +123,9 @@ const CategoryCard = ({ item, layout, upgradeTrigger }: { item: CategoryItem; la
           </div>
 
           <div className="mt-2.5 sm:mt-3 px-1 space-y-1.5">
-            <div className="h-0.5 w-full border-b-2 border-gray-300/70 dark:border-purple-500 bg-gray-50/70 dark:bg-white/5 backdrop-blur-md rounded-full mb-2" />
+            <div className="relative h-0.5 w-full overflow-hidden rounded-full bg-black/[0.06] dark:bg-white/10 mb-2">
+              <div className="absolute inset-0 bg-gradient-to-r from-purple-500 to-purple-400 scale-x-0 origin-right group-hover:scale-x-100 group-hover:origin-left transition-transform duration-300" />
+            </div>
             <div className="flex items-start justify-between gap-2">
               <h3 className="text-sm sm:text-[15px] font-semibold text-gray-900 dark:text-white leading-tight line-clamp-2 transition-colors group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
                 {item.label}

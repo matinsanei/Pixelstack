@@ -148,7 +148,8 @@
     "noProducts": "No products found",
     "addToCart": "Add to cart",
     "subtitle": "Recently added products this week",
-    "viewAll": "View all"
+    "viewAll": "View all",
+    "allDisplayed": "All products have been displayed."
   },
   "product": {
     "home": "Home",

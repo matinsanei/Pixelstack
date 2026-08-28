@@ -72,6 +72,28 @@ const OutOfStockOverlay = React.memo(function OutOfStockOverlay({
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Neutral brand placeholder for products without an image — light/dark aware so
+// it blends with the grid instead of standing out like a bug.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const NoImagePlaceholder = React.memo(function NoImagePlaceholder({
+  label,
+}: {
+  label: string;
+}) {
+  return (
+    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-gray-100 dark:bg-[#1a1a1f] z-10">
+      <div className="flex items-center justify-center w-16 h-16 rounded-2xl bg-white dark:bg-white/5 border border-gray-200 dark:border-white/10 shadow-sm">
+        <Icon name="Camera" size={28} className="text-gray-300 dark:text-gray-600" />
+      </div>
+      <span className="text-xs font-medium text-gray-400 dark:text-gray-600">
+        {label}
+      </span>
+    </div>
+  );
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Price block — net/gross toggling, strikethrough when discounted
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -101,13 +123,13 @@ const PriceBlock = React.memo(function PriceBlock({
   return (
     <div className="flex flex-col items-start">
       {discountPercentage > 0 && (
-        <span className="text-xs text-gray-400 dark:text-gray-500 line-through leading-none mb-0.5 tabular-nums">
+        <span className="text-xs text-gray-400 dark:text-gray-500 line-through leading-none mb-0.5">
           {formatMoney(displayOriginalPrice, currency, locale)}
         </span>
       )}
       <span
         className={`
-          text-lg sm:text-xl font-bold tracking-tight tabular-nums leading-none
+          text-lg sm:text-xl font-bold tracking-tight leading-none
           ${discountPercentage > 0
             ? "text-red-600 dark:text-red-400"
             : "text-gray-900 dark:text-white"

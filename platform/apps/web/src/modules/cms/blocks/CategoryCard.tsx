@@ -82,6 +82,8 @@ const CategoryCard: React.FC<CategoryCardProps> = ({
           <ArrowLeft className="h-3 w-3 transition-transform duration-300 group-hover:-translate-x-1 sm:h-4 sm:w-4" />
         </div>
       </div>
+
+      <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-gradient-to-r from-purple-500 to-purple-400 scale-x-0 origin-right group-hover:scale-x-100 group-hover:origin-left transition-transform duration-300 z-20" />
     </Link>
   );
 };

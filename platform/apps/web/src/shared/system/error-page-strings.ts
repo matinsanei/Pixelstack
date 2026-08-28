@@ -30,16 +30,16 @@ export const errorStrings = {
 export const notFoundStrings = {
   fa: {
     errorCode: "کد خطا: 404",
-    title: "این صفحه وجود ندارد",
-    description: "ممکن است لینکی که دنبالش بودید خراب شده یا صفحه حذف شده باشد. شما را به مسیر درست برمی‌گردانیم.",
+    title: "ای وای! لیوانمون رو اینجا گم کردیم!",
+    description: "انگار اینجا یک لیوان کم است. به صفحه اصلی بازگردید یا مستقیم محصول موردنظر را جستجو کنید.",
     backHome: "بازگشت به صفحه اصلی",
     visitSupport: "مرکز پشتیبانی",
     searchHint: "جستجو کنید تا آنچه نیاز دارید را پیدا کنید",
   },
   en: {
     errorCode: "Error code: 404",
-    title: "This page doesn't exist",
-    description: "The link you followed may be broken, or the page may have been removed. Let's get you back on a more productive path.",
+    title: "Oops! Looks like this cup went missing!",
+    description: "Seems a cup is missing around here. Head back home or search for what you need.",
     backHome: "Go to Homepage",
     visitSupport: "Visit Help Center",
     searchHint: "Try searching for what you need",

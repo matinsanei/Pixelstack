@@ -33,6 +33,7 @@ import {
   MagnifyingGlass as Search,
   WarningCircle as SearchX,
   Spinner as LoaderCircle,
+  Coffee,
 } from "@phosphor-icons/react";
 import { getLazyIcon, type PhosphorIcon } from "@/icon-library";
 
@@ -71,6 +72,7 @@ const CRITICAL: Record<string, PhosphorIcon> = {
   ChevronLeft,
   ChevronRight,
   Home,
+  Coffee,
 };
 
 const STATIC_ALIASES: Record<string, PhosphorIcon> = {
