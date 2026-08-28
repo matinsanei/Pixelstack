@@ -18,9 +18,10 @@ interface FilterChipsProps {
   activeFilters: ActiveFilters;
   onRemoveFilter: (type: keyof ActiveFilters, value: string | number | null) => void;
   onClearAll: () => void;
+  categoryMap?: Map<string, string>;
 }
 
-const FilterChips: React.FC<FilterChipsProps> = ({ activeFilters, onRemoveFilter, onClearAll }) => {
+const FilterChips: React.FC<FilterChipsProps> = ({ activeFilters, onRemoveFilter, onClearAll, categoryMap }) => {
   const t = useTranslations('common');
   const locale = useLocale();
   const getFilterChips = (): Chip[] => {
@@ -47,9 +48,11 @@ const FilterChips: React.FC<FilterChipsProps> = ({ activeFilters, onRemoveFilter
 
     const pushArray = (items: FilterItem[] | undefined, type: keyof Omit<ActiveFilters, "priceRange">) => {
       if (!items) return;
-      items.forEach((item) =>
-        chips.push({ id: `${type}-${item.id}`, label: item.name, type, value: item.id })
-      );
+      items.forEach((item) => {
+        // For categories, resolve real name via categoryMap (slug → name) if available — frontend-only, no backend change
+        const displayName = type === "categories" && categoryMap?.get(item.id) ? categoryMap.get(item.id)! : item.name;
+        chips.push({ id: `${type}-${item.id}`, label: displayName, type, value: item.id });
+      });
     };
 
     pushArray(activeFilters.categories, "categories");
@@ -86,8 +89,12 @@ const FilterChips: React.FC<FilterChipsProps> = ({ activeFilters, onRemoveFilter
   return (
     <div className="bg-white dark:bg-[#16161a] border border-gray-100 dark:border-white/[0.04] rounded-xl shadow-sm mb-4 py-2.5 px-4 mx-4 sm:mx-6 lg:mx-8">
       <div className="max-w-7xl mx-auto flex items-center gap-3 flex-wrap">
-        <span className="text-[10px] font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 whitespace-nowrap">
-          Active
+        <span className="inline-flex items-center gap-1.5 bg-gray-100 dark:bg-white/[0.06] text-gray-600 dark:text-gray-400 px-3 py-1 rounded-full text-xs font-medium border border-gray-200 dark:border-white/[0.06] whitespace-nowrap">
+          <Icon name="Filter" size={12} className="text-gray-400 dark:text-gray-500" />
+          {t('activeFilters')}
+          <span className="bg-gray-900 dark:bg-white text-white dark:text-gray-900 text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center leading-none">
+            {chips.length}
+          </span>
         </span>
 
         <div className="flex items-center gap-1.5 flex-wrap">
@@ -107,14 +114,6 @@ const FilterChips: React.FC<FilterChipsProps> = ({ activeFilters, onRemoveFilter
             </div>
           ))}
         </div>
-
-        <button
-          onClick={onClearAll}
-          className="flex items-center gap-1 text-xs text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 font-medium transition-colors ml-auto"
-        >
-          <Icon name="X" size={12} />
-          <span>{t('clearAll')}</span>
-        </button>
       </div>
     </div>
   );

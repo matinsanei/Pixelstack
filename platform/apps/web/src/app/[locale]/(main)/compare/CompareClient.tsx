@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo, memo } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import Image from "next/image";
+import SmartImage from "@/shared/ui/SmartImage";
 import Icon from "@/shared/ui/AppIcon";
 import { productHref } from "@/shared/utils/product-url";
 import { formatMoney } from "@/lib/format-money";
@@ -648,8 +648,8 @@ const ProductCardHeader = memo(function ProductCardHeader({
           mobile ? "w-24 h-24" : "w-full h-48 mx-auto mb-4"
         }`}
       >
-        <Image
-          src={product.image || "/no-image.png"}
+        <SmartImage
+          src={product.image || undefined}
           alt={product.name}
           fill
           className="object-contain p-3"

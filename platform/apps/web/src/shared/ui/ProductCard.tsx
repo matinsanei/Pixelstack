@@ -7,7 +7,7 @@
 
 import React, { useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
+import SmartImage from "@/shared/ui/SmartImage";
 import Icon from "@/shared/ui/AppIcon";
 import { formatMoney } from "@/lib/format-money";
 import { productHref } from "@/shared/utils/product-url";
@@ -101,8 +101,8 @@ const ProductCard: React.FC<ProductCardProps> = ({
     >
       {/* Image */}
       <div className="relative w-full h-56 overflow-hidden bg-gray-50 dark:bg-[#1a1a1f] rounded-t-2xl">
-        <Image
-          src={product.image || "/no-image.png"}
+        <SmartImage
+          src={product.image || undefined}
           alt={product.name}
           fill
           className="object-contain object-center transition-transform duration-500 group-hover:scale-105"

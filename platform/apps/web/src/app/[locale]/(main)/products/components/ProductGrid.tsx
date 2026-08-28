@@ -52,9 +52,9 @@ const ProductGrid: React.FC<ProductGridProps> = ({
   const ProductCardSkeletonComponent =
     viewMode === "list" ? ProductCardListSkeleton : ProductCardSkeleton;
 
-  /** Unified layout configurations */
+  /** Unified layout configurations — p-4 + overflow-visible prevents hover shadow / translate clipping at edges */
   const gridClasses =
-    "grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4 lg:gap-6 m-2 p-1.5";
+    "grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4 lg:gap-6 p-4 overflow-visible";
   const listClasses = "flex flex-col gap-4 lg:gap-6";
 
   /** Performance guard: disable scroll animations for Firefox */
@@ -93,7 +93,7 @@ const ProductGrid: React.FC<ProductGridProps> = ({
     <div className="space-y-6">
       <div
         className={viewMode === "list" ? listClasses : gridClasses}
-        style={{ contain: "layout style paint" }}
+        style={{ contain: "layout style" }}
       >
         {products.map((product) =>
           isFirefox ? (

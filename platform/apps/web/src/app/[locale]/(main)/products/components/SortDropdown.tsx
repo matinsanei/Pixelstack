@@ -41,23 +41,23 @@ const SortDropdown: React.FC<SortDropdownProps> = ({ currentSort, onSortChange }
   return (
     <>
       {/* DESKTOP — visible sort chips */}
-      <div className="hidden md:flex items-center gap-0.5 bg-gradient-to-r from-purple-50/50 via-white to-purple-50/50 dark:from-purple-500/[0.04] dark:via-white/[0.01] dark:to-purple-500/[0.04] p-0.5 rounded-xl ring-1 ring-purple-200/50 dark:ring-purple-500/10 overflow-x-auto max-w-full">
+      <div className="hidden md:flex items-center gap-4 bg-gradient-to-r from-purple-50/50 via-white to-purple-50/50 dark:from-purple-500/[0.04] dark:via-white/[0.01] dark:to-purple-500/[0.04] p-1 rounded-xl ring-1 ring-purple-200/50 dark:ring-purple-500/10 overflow-x-auto max-w-full">
         {sortOptions.map((option) => {
           const isActive = currentSort === option.value;
           return (
             <button
               key={option.value}
               onClick={() => onSortChange(option.value)}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-all duration-200 whitespace-nowrap group ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-medium transition-all duration-200 whitespace-nowrap group ${
                 isActive
                   ? 'bg-gradient-to-br from-purple-600 to-purple-700 dark:from-purple-500 dark:to-purple-600 text-white shadow-md shadow-purple-300/40 dark:shadow-purple-900/40 ring-1 ring-purple-400/50 dark:ring-purple-400/30'
-                  : 'text-gray-600 dark:text-gray-300 hover:text-purple-700 dark:hover:text-purple-300 hover:bg-purple-50/80 dark:hover:bg-purple-500/[0.06] hover:ring-1 hover:ring-purple-200/50 dark:hover:ring-purple-500/15'
+                  : 'text-gray-800 dark:text-gray-200 hover:text-purple-700 dark:hover:text-purple-300 hover:bg-purple-50 hover:dark:bg-purple-500/[0.08] hover:ring-1 hover:ring-purple-200 dark:hover:ring-purple-500/20 hover:underline decoration-purple-300 dark:decoration-purple-500/50 underline-offset-4'
               }`}
             >
               <Icon
                 name={option.icon}
                 size={13}
-                className={`${isActive ? 'text-white/90' : 'text-gray-400 dark:text-gray-500 group-hover:text-purple-500 dark:group-hover:text-purple-400'}`}
+                className={`${isActive ? 'text-white/90' : 'text-gray-500 dark:text-gray-400 group-hover:text-purple-500 dark:group-hover:text-purple-400'}`}
               />
               <span>{t(option.labelKey)}</span>
             </button>

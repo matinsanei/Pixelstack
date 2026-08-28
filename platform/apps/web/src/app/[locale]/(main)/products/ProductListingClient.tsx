@@ -5,7 +5,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { Product, ActiveFilters, FilterItem, ArrayFilterType, SortValue, sortMap } from '@/shared/types/filters';
+import { Product, ActiveFilters, FilterItem, ArrayFilterType, SortValue, sortMap, FilterData } from '@/shared/types/filters';
 import api from '@/services/api';
 
 import FilterSidebar from './components/FilterSidebar';
@@ -29,6 +29,7 @@ interface ProductListingClientProps {
   initialViewMode: 'grid' | 'list';
   // +++ Prop for dynamic hero/top content from CMS +++
   heroLayout?: EnrichedCmsLayout;
+  initialFilterData?: FilterData | null;
 }
 
 // Fun facts for loading state
@@ -49,6 +50,7 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
   initialSearchQuery = '',
   initialViewMode = 'grid',
   heroLayout,
+  initialFilterData,
 }) => {
   const [products, setProducts] = useState<Product[]>(initialProducts);
   const [filters, setFilters] = useState<ActiveFilters>(initialFilters);
@@ -65,9 +67,25 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
   const [wishlistItems, setWishlistItems] = useState<string[]>([]);
   const [isClient, setIsClient] = useState(false);
   const hasHydratedRef = useRef(false);
+  const [categoryMap, setCategoryMap] = useState<Map<string, string>>(new Map());
 
   useEffect(() => {
     setIsClient(true);
+  }, []);
+
+  // Frontend-only category name resolution (no backend change) — maps slug → real name
+  useEffect(() => {
+    let cancelled = false;
+    api.post("/api/filters/metadata", { currentFilters: {} })
+      .then((res) => {
+        if (cancelled) return;
+        const cats = res.data?.data?.categories || [];
+        setCategoryMap(new Map(cats.map((c: any) => [c.id, c.name])));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const activeRequestIdRef = useRef<number>(0);
@@ -171,7 +189,7 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
         min: searchParams.get('minPrice') ? parseInt(searchParams.get('minPrice')!, 10) : null,
         max: searchParams.get('maxPrice') ? parseInt(searchParams.get('maxPrice')!, 10) : null,
       },
-      categories: searchParams.getAll('categories').map(id => ({ id, name: `Category ${id}` } as FilterItem)),
+      categories: searchParams.getAll('categories').map(id => ({ id, name: categoryMap.get(id) || id } as FilterItem)),
       attributes: Object.keys(attributeFilters).length ? attributeFilters : undefined,
     };
     const newSort = (searchParams.get('sort') as SortValue) || 'relevance';
@@ -188,7 +206,7 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
       fetchProducts(newFilters, newSort, newSearchQuery, 1);
     }
     hasHydratedRef.current = true;
-  }, [searchParams, fetchProducts]);
+  }, [searchParams, fetchProducts, categoryMap]);
 
   const updateQueryString = useCallback((key: string, value: string | string[] | null) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -306,10 +324,11 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
           activeFilters={filters}
           onRemoveFilter={handleRemoveFilter}
           onClearAll={handleClearFilters}
+          categoryMap={categoryMap}
         />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[288px_1fr] lg:gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-[260px_1fr] lg:gap-6 items-start">
         <div className="lg:sticky lg:top-24 lg:self-start">
           <FilterSidebar
             isOpen={isSidebarOpen}
@@ -319,6 +338,7 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
             onAttributesChange={handleAttributesChange}
             onClearFilters={handleClearFilters}
             onPriceRangeChange={handlePriceRangeChange}
+            initialData={initialFilterData ?? null}
           />
         </div>
 
@@ -343,45 +363,45 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
 
   {/* ========== FILTER BUTTON — mobile only ========== */}
   <Button
-    variant="outline"
+    variant="primary"
     size="sm"
     onClick={() => setSidebarOpen(true)}
     iconName="Filter"
     iconPosition="right"
-    className="lg:hidden font-semibold border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 px-2 sm:px-3.5 h-8 sm:h-9 flex-shrink-0"
+    className="lg:hidden font-bold px-3 sm:px-4 h-9 sm:h-10 flex-shrink-0 text-sm"
     aria-label={t('openFilters')}
   >
-    <span className="hidden sm:inline">{t('filters')}</span>
+    <span>{t('filters')}</span>
     {getActiveFiltersCount() > 0 && (
-      <span className="ml-1 sm:ml-2 bg-gray-900 dark:bg-white text-white dark:text-gray-900 text-[10px] sm:text-xs font-bold px-1.5 sm:px-2 py-0.5 rounded-full">
+      <span className="ml-2 bg-white text-purple-600 dark:bg-white dark:text-purple-600 text-xs font-bold px-2 py-0.5 rounded-full shadow-sm">
         {getActiveFiltersCount()}
       </span>
     )}
   </Button>
 
   {/* ========== VIEW TOGGLE — desktop only ========== */}
-  <div className="hidden md:flex items-center gap-0.5 bg-gradient-to-r from-purple-50/40 to-gray-50 dark:from-purple-500/[0.04] dark:to-white/[0.02] p-1 rounded-lg ring-1 ring-gray-200/50 dark:ring-white/[0.04]">
+  <div className="hidden md:flex items-center gap-2 ml-6 bg-gradient-to-r from-purple-50/40 to-gray-50 dark:from-purple-500/[0.04] dark:to-white/[0.02] p-1 rounded-lg ring-1 ring-gray-200/50 dark:ring-white/[0.04]">
     <button
       onClick={() => handleViewModeChange('grid')}
-      className={`p-1.5 sm:p-2 rounded-md transition-all duration-200 ${
+      className={`p-2 sm:p-2.5 rounded-md transition-all duration-200 ${
         viewMode === 'grid'
           ? 'bg-gradient-to-br from-purple-600 to-purple-700 dark:from-purple-500 dark:to-purple-600 text-white shadow-md shadow-purple-300/30 dark:shadow-purple-900/30'
           : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 hover:bg-white/60 dark:hover:bg-white/[0.04]'
       }`}
       title={t('gridView')}
     >
-      <Icon name="Grid3X3" size={16} />
+      <Icon name="Grid3X3" size={18} />
     </button>
     <button
       onClick={() => handleViewModeChange('list')}
-      className={`p-1.5 sm:p-2 rounded-md transition-all duration-200 ${
+      className={`p-2 sm:p-2.5 rounded-md transition-all duration-200 ${
         viewMode === 'list'
           ? 'bg-gradient-to-br from-purple-600 to-purple-700 dark:from-purple-500 dark:to-purple-600 text-white shadow-md shadow-purple-300/30 dark:shadow-purple-900/30'
           : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 hover:bg-white/60 dark:hover:bg-white/[0.04]'
       }`}
       title={t('listView')}
     >
-      <Icon name="List" size={16} />
+      <Icon name="List" size={18} />
     </button>
   </div>
 </div>

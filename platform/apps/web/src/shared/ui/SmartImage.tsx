@@ -4,7 +4,8 @@ import React, { useState, useMemo } from "react";
 import Image, { ImageProps, StaticImageData } from "next/image";
 import { logger } from "@/lib/logger";
 
-const NO_IMAGE_SRC = "/images/placeholder.png";
+const PLACEHOLDER_SRC = "/images/placeholder-v4.webp";
+const ERROR_SRC = "/media/error.svg";
 
 interface SmartImageProps extends Omit<ImageProps, "src" | "alt"> {
   src?: string | StaticImageData | null;
@@ -35,17 +36,25 @@ const SmartImage: React.FC<SmartImageProps> = ({
   ...props
 }) => {
   const [imgSrc, setImgSrc] = useState<string | StaticImageData>(
-    initialSrc ?? NO_IMAGE_SRC
+    initialSrc ?? PLACEHOLDER_SRC
   );
   const [error, setError] = useState(false);
 
+  // Sync when product image prop changes (e.g., after fetch / pagination)
+  React.useEffect(() => {
+    setImgSrc(initialSrc ?? PLACEHOLDER_SRC);
+    setError(false);
+  }, [initialSrc]);
+
   const handleError = () => {
     if (error) return;
+    // Don't loop if placeholder/error itself fails
+    if (imgSrc === PLACEHOLDER_SRC || imgSrc === ERROR_SRC) return;
     setError(true);
     if (process.env.NODE_ENV === "development") {
-      logger.warn("[SmartImage] Fallback triggered for:", initialSrc);
+      logger.warn("[SmartImage] Error fallback triggered for:", initialSrc);
     }
-    setImgSrc(NO_IMAGE_SRC);
+    setImgSrc(ERROR_SRC);
   };
 
   const objectFitClass = useMemo(() => {
@@ -68,8 +77,15 @@ const SmartImage: React.FC<SmartImageProps> = ({
   }, [containerSizes, minWidth]);
 
   const finalQuality = Math.min(100, Math.max(1, quality));
-  const loadingProp: "eager" | "lazy" = eager ? "eager" : "lazy";
   const placeholderProp: "blur" | "empty" = placeholderBlur ? "blur" : "empty";
+
+  // Extract priority/loading from props to avoid duplicate-conflict warning:
+  // Next warns if both `priority` and `loading='lazy'` are present.
+  const { priority: propsPriority, loading: propsLoading, fetchPriority: propsFetchPriority, ...restProps } = props as any;
+  const isPriority = eager || Boolean(propsPriority);
+  // Only set loading when NOT priority (priority images are automatically eager)
+  const loadingValue: "eager" | "lazy" | undefined = isPriority ? undefined : (propsLoading ?? (eager ? "eager" : "lazy"));
+  const fetchPriorityValue = propsFetchPriority ?? (isPriority ? "high" : undefined);
 
   // Local/static/data URLs are returned untouched by the enterprise loader (no
   // width param) → Next would warn next-image-missing-loader-width. Bypass the
@@ -90,11 +106,12 @@ const SmartImage: React.FC<SmartImageProps> = ({
       }
     },
     quality: finalQuality,
-    priority: eager,
-    loading: loadingProp,
+    priority: isPriority,
+    ...(loadingValue ? { loading: loadingValue } : {}),
+    ...(fetchPriorityValue ? { fetchPriority: fetchPriorityValue } : {}),
     ...(isLocalSrc ? { unoptimized: true } : {}),
     ...(noCache ? { unoptimized: true } : {}),
-    ...props,
+    ...restProps,
   };
 
   if (props.fill || (props.width === undefined && props.height === undefined)) {

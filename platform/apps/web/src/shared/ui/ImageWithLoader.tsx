@@ -11,26 +11,36 @@ interface ImageWithLoaderProps extends Omit<ImageProps, 'src' | 'alt'> {
   placeholderSrc?: string;
 }
 
+const PLACEHOLDER_SRC = "/images/placeholder-v4.webp";
+const ERROR_DEFAULT = "/media/error.svg";
+
 const ImageWithLoader: React.FC<ImageWithLoaderProps> = ({
   src,
   alt,
   className,
-  fallbackSrc = "/no-image.png",
+  fallbackSrc = ERROR_DEFAULT,
   placeholderSrc,
   ...props
 }) => {
   const [isLoaded, setIsLoaded] = useState(false);
   const [hasError, setHasError] = useState(false);
 
-  // Use the state to determine the final source for the Image component
-  const [currentSrc, setCurrentSrc] = useState(src || fallbackSrc);
+  // Placeholder for missing image, error SVG for failed loads
+  const [currentSrc, setCurrentSrc] = useState(src || PLACEHOLDER_SRC);
 
   const handleImageLoad = () => {
     setIsLoaded(true);
   };
 
-  // On error, update the state to the fallback source
+  React.useEffect(() => {
+    setCurrentSrc(src || PLACEHOLDER_SRC);
+    setHasError(false);
+    setIsLoaded(false);
+  }, [src]);
+
+  // On error, update the state to the error fallback source
   const handleImageError = () => {
+    if (hasError) return;
     setHasError(true);
     setCurrentSrc(fallbackSrc);
   };

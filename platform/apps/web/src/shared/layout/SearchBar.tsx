@@ -26,22 +26,35 @@ interface SearchBarProps {
   initialQuery?: string;
 }
 
+const PLACEHOLDER_SRC = "/images/placeholder-v4.webp";
+const ERROR_SRC = "/media/error.svg";
+
 const ProgressiveImage: React.FC<{ src: string; alt: string }> = React.memo(
   ({ src, alt }) => {
     const [loaded, setLoaded] = useState(false);
-    const [currentSrc, setCurrentSrc] = useState("/images/placeholder-thumb.png");
+    const [currentSrc, setCurrentSrc] = useState(src || PLACEHOLDER_SRC);
+    const [hasError, setHasError] = useState(false);
 
     useEffect(() => {
       setLoaded(false);
-      setCurrentSrc("/images/placeholder-thumb.png");
+      setHasError(false);
+      if (!src) {
+        setCurrentSrc(PLACEHOLDER_SRC);
+        return;
+      }
       const img = new window.Image();
       img.src = src;
       img.onload = () => {
         setCurrentSrc(src);
         setLoaded(true);
       };
+      img.onerror = () => {
+        setCurrentSrc(ERROR_SRC);
+        setHasError(true);
+      };
       return () => {
         img.onload = null;
+        img.onerror = null;
       };
     }, [src]);
 
@@ -224,7 +237,7 @@ const SearchBar: React.FC<SearchBarProps> = ({ onSearch, initialQuery }) => {
                           onClick={() => setIsOpen(false)}
                           className="flex items-center p-2 gap-3 rounded-lg hover:bg-gray-50 dark:hover:bg-white/5 transition-colors group"
                         >
-                          <ProgressiveImage src={product.image || "/images/placeholder.png"} alt={product.name} />
+                          <ProgressiveImage src={product.image || PLACEHOLDER_SRC} alt={product.name} />
                           <div className="flex-grow min-w-0">
                             <p className="text-sm text-gray-700 dark:text-gray-300 group-hover:text-gray-900 dark:group-hover:text-white transition-colors truncate">
                               {product.name}

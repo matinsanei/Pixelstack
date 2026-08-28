@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState, useCallback } from "react";
 import Icon from "@/shared/ui/AppIcon";
+import { useLocale } from "next-intl";
 import type { FilterItem, ArrayFilterType } from "@/shared/types/filters";
 
 interface CategoryTreeProps {
@@ -81,12 +82,14 @@ const TreeNode: React.FC<{
   const key = node.categoryId ?? node.id;
   const isActive = activeFilters.some((f) => f.id === node.id);
   const isExpanded = expanded.has(key);
+  const locale = useLocale();
+  const isRTL = locale === "fa";
 
   return (
-    <div className="w-full">
+    <div className="w-full" dir={isRTL ? "rtl" : "ltr"}>
       <div
-        className="flex items-center gap-1 py-[6px] pr-2.5 rounded-xl transition-all duration-150 group"
-        style={{ paddingLeft: 8 + depth * 18 }}
+        className="flex items-center gap-1 py-[6px] rounded-xl transition-all duration-150 group"
+        style={isRTL ? { paddingRight: 8 + depth * 18, paddingLeft: 10 } : { paddingLeft: 8 + depth * 18, paddingRight: 10 }}
       >
         {node.hasChildren ? (
           <button
@@ -94,18 +97,16 @@ const TreeNode: React.FC<{
             onClick={() => onToggleExpand(key)}
             aria-expanded={isExpanded}
             aria-label={isExpanded ? "Collapse category" : "Expand category"}
-            className={`w-5 h-5 flex items-center justify-center rounded-md shrink-0 transition-colors cursor-pointer ${
+            className={`w-6 h-6 flex items-center justify-center rounded-md shrink-0 transition-all cursor-pointer border ${
               isExpanded
-                ? "text-purple-500 dark:text-purple-400"
-                : "text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-300"
+                ? "text-purple-700 dark:text-purple-300 bg-purple-100 dark:bg-purple-500/20 border-purple-200 dark:border-purple-500/30"
+                : "text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-500/10 border-purple-100 dark:border-purple-500/20 hover:bg-purple-100 dark:hover:bg-purple-500/20"
             }`}
           >
             <Icon
               name="ChevronDown"
               size={14}
-              className={`transition-transform duration-200 ${
-                isExpanded ? "rotate-0" : "-rotate-90"
-              }`}
+              className={`transition-transform duration-200 ${isExpanded ? "rotate-0" : "-rotate-90"}`}
             />
           </button>
         ) : (
@@ -115,7 +116,7 @@ const TreeNode: React.FC<{
         <button
           type="button"
           onClick={() => onFilterToggle("categories", node)}
-          className={`flex flex-1 items-center gap-2 min-w-0 py-[2px] rounded-lg text-left transition-colors ${
+          className={`flex flex-1 items-center gap-2 min-w-0 py-[2px] rounded-lg text-start transition-colors ${
             isActive
               ? ""
               : "hover:text-gray-900 dark:hover:text-white"
@@ -125,33 +126,21 @@ const TreeNode: React.FC<{
             className={`w-[18px] h-[18px] rounded-md border-[1.5px] flex items-center justify-center transition-all duration-150 shrink-0 ${
               isActive
                 ? "bg-purple-600 border-purple-600 dark:bg-purple-500 dark:border-purple-500 shadow-sm shadow-purple-200 dark:shadow-purple-900/30"
-                : "border-gray-300 dark:border-gray-600 group-hover:border-gray-400 dark:group-hover:border-gray-500"
+                : "border-gray-400 dark:border-gray-500 group-hover:border-gray-400 dark:group-hover:border-gray-500"
             }`}
           >
             {isActive && <Icon name="Check" size={11} className="text-white" />}
           </span>
           <span
-            className={`text-[13px] transition-colors duration-150 truncate ${
+            className={`text-[14px] leading-5 transition-colors duration-150 truncate text-start flex-1 ${
               isActive
-                ? "text-purple-700 dark:text-purple-300 font-medium"
-                : "text-gray-700 dark:text-gray-300 group-hover:text-gray-900 dark:group-hover:text-white"
+                ? "text-purple-700 dark:text-purple-300 font-semibold"
+                : "text-gray-800 dark:text-gray-200 font-medium group-hover:text-gray-900 dark:group-hover:text-white"
             }`}
           >
             {node.name}
           </span>
         </button>
-
-        {node.count != null && node.count > 0 && (
-          <span
-            className={`text-[11px] tabular-nums shrink-0 ml-1 ${
-              isActive
-                ? "text-purple-500 dark:text-purple-400 font-medium"
-                : "text-gray-400 dark:text-gray-500"
-            }`}
-          >
-            {node.count}
-          </span>
-        )}
       </div>
 
       {node.hasChildren && (
@@ -209,21 +198,19 @@ const CategoryTree: React.FC<CategoryTreeProps> = ({
     });
   }, []);
 
+  const localeOuter = useLocale();
+  const isRTLOuter = localeOuter === "fa";
   const sectionClasses = `transition-opacity duration-300 ${
     isLoading ? "opacity-50 pointer-events-none" : "opacity-100"
   }`;
 
   return (
-    <div className={sectionClasses}>
+    <div className={sectionClasses} dir={isRTLOuter ? "rtl" : "ltr"}>
       <div className="flex items-center gap-2 py-2.5">
         <div className="w-6 h-6 rounded-lg bg-purple-50 dark:bg-purple-500/10 flex items-center justify-center">
-          <Icon
-            name="Folder"
-            size={13}
-            className="text-purple-500 dark:text-purple-400"
-          />
+          <Icon name="Folder" size={13} className="text-purple-500 dark:text-purple-400" />
         </div>
-        <h3 className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">
+        <h3 className="text-[12px] font-bold uppercase tracking-wider text-gray-700 dark:text-gray-300">
           {title}
         </h3>
         {activeFilters.length > 0 && (

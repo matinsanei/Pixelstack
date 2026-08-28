@@ -1,11 +1,12 @@
 "use client";
 
 import React, { memo } from "react";
-import Image from "next/image";
+import SmartImage from "@/shared/ui/SmartImage";
 import { useTranslations } from "next-intl";
 import Icon from "@/shared/ui/AppIcon";
 
-const FALLBACK = "/no_image.png";
+const PLACEHOLDER = "/images/placeholder-v4.webp";
+const FALLBACK = PLACEHOLDER;
 
 type ImageType = string | { url?: string; src?: string } | null | undefined;
 
@@ -50,7 +51,7 @@ function ProductImageGallery({
                 : "border-gray-200 dark:border-white/10 hover:border-gray-300 dark:hover:border-white/20"
             }`}
           >
-            <Image
+            <SmartImage
               src={getImageUrl(img)}
               alt={`${productName} thumbnail ${idx + 1}`}
               width={80}
@@ -66,7 +67,7 @@ function ProductImageGallery({
         className="order-1 lg:order-2 flex-1 relative min-h-[300px] sm:min-h-[400px] lg:h-[600px] bg-gray-50 dark:bg-[#101015] rounded-2xl overflow-hidden cursor-pointer group"
         onClick={handleMainImageClick}
       >
-        <Image
+        <SmartImage
           src={currentImage}
           alt={productName}
           fill

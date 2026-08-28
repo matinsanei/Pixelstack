@@ -36,11 +36,11 @@ export function getQualityUrl(
   media: StrapiMedia | null | undefined,
   quality: QualityLevel
 ): string {
-  if (!media) return '/fallback.jpg';
+  if (!media) return '/images/placeholder-v4.webp';
   if (quality !== 'original' && media.formats?.[quality]?.url) {
     return media.formats[quality]!.url;
   }
-  return media.url || '/fallback.jpg';
+  return media.url || '/images/placeholder-v4.webp';
 }
 
 /** The full quality ladder: out-of-view gets thumbnail only */

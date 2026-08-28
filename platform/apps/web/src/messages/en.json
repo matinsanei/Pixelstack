@@ -50,6 +50,7 @@
     "openFilters": "Open filters",
     "closeFilters": "Close filters",
     "clearAll": "Clear All",
+    "activeFilters": "Active filters",
     "min": "Min",
     "max": "Max",
     "priceRange": "Price Range",
@@ -278,7 +279,12 @@
     "comingSoon": "Coming soon",
     "comingSoonToast": "This product is not available for purchase yet.",
     "maxQuantityHint": "Maximum {count} units per checkout for this product",
-    "netPrice": "Net price (before tax)"
+    "netPrice": "Net price (before tax)",
+    "descriptionNotAvailable": "Description is not available.",
+    "descriptionInvalid": "Description format is invalid.",
+    "specsEmpty": "No specifications have been registered for this product.",
+    "shippingNotAvailable": "Shipping information is not available.",
+    "reviewsUnavailable": "Reviews cannot be submitted for this product."
   },
   "trustBadges": {
     "fastShipping": "Fast Shipping",

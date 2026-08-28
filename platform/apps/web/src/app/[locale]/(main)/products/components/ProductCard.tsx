@@ -37,7 +37,7 @@ interface ProductCardProps {
   isInWishlist?: boolean;
 }
 
-const DEFAULT_IMAGE = "/images/placeholder.png";
+const DEFAULT_IMAGE = "/images/placeholder-v4.webp";
 
 function resolveImageUrl(image?: string): string {
   if (!image || image.trim() === "") return DEFAULT_IMAGE;

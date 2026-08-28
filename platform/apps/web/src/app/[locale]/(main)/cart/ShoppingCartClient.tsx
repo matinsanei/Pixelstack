@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import Image from 'next/image';
+import SmartImage from '@/shared/ui/SmartImage';
 import Link from 'next/link';
 import Icon from '@/shared/ui/AppIcon';
 import { formatMoney } from '@/lib/format-money';
@@ -486,8 +486,8 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
             className="relative w-20 h-20 sm:w-24 sm:h-24 md:w-28 md:h-28 flex-shrink-0 
               bg-gray-100 dark:bg-[#0c0c0e] rounded-xl overflow-hidden group/image"
           >
-            <Image
-              src={product?.image || '/no-image.png'}
+            <SmartImage
+              src={product?.image || undefined}
               alt={product?.name || t('unknownProduct')}
               fill
               className="object-contain p-1.5 sm:p-2 group-hover/image:scale-105 transition-transform duration-300"

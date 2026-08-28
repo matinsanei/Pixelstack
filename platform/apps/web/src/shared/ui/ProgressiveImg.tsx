@@ -16,7 +16,7 @@ export function useProgressiveImage(
   const hasFormats = !!(media?.formats && Object.keys(media.formats).length > 0);
 
   const [src, setSrc] = useState<string>(() => {
-    if (!mediaUrl) return '/fallback.jpg';
+    if (!mediaUrl) return '/images/placeholder-v4.webp';
     if (!hasFormats) return mediaUrl;
     return getQualityUrl(media!, maxQuality);
   });

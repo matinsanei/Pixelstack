@@ -16,6 +16,7 @@ import {
 } from "@/shared/types/filters";
 import { ErrorBoundary } from "@/shared/utils/ErrorBoundary";
 import ProductErrorFallback from "@/shared/system/ProductErrorFallback";
+import { getCachedFilterMetadata } from "@/lib/filters-cache";
 
 // =========================================================================
 // +++ ARTEMIS INTEGRATION +++
@@ -291,6 +292,14 @@ async function ProductListDataContainer({
       ? "list"
       : "grid") as "list" | "grid";
 
+    // Filter metadata via `use cache` — no request on every /products hit, cached for hours
+    let initialFilterData = null;
+    try {
+      initialFilterData = await getCachedFilterMetadata('default-channel');
+    } catch (e) {
+      logger.error('Failed to fetch filter metadata (cached)', e);
+    }
+
     return (
       <ProductListingClient
         initialProducts={data.data.products}
@@ -301,6 +310,7 @@ async function ProductListDataContainer({
         initialViewMode={initialViewMode}
         // +++ Pass enriched hero layout to client +++
         heroLayout={enrichedHeroLayout}
+        initialFilterData={initialFilterData}
       />
     );
   } catch (error: unknown) {

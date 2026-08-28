@@ -22,7 +22,8 @@ interface ProductTabsProps {
 }
 
 // Helper: Convert EditorJS JSON blocks to HTML (improved styling)
-const renderEditorJSContent = (raw: any): string => {
+// notAvailableText / invalidText are passed from caller so they are locale-aware (fa/en)
+const renderEditorJSContent = (raw: any, notAvailableText: string, invalidText: string): string => {
   try {
     if (typeof raw === "string") {
       const trimmed = raw.trim();
@@ -38,7 +39,7 @@ const renderEditorJSContent = (raw: any): string => {
     }
 
     if (!raw?.blocks || !Array.isArray(raw.blocks)) {
-      return '<p class="text-gray-500 dark:text-[#9CA3AF]">Description is not available.</p>';
+      return `<p class="text-gray-500 dark:text-[#9CA3AF]">${notAvailableText}</p>`;
     }
 
     const html = raw.blocks
@@ -72,7 +73,7 @@ const renderEditorJSContent = (raw: any): string => {
       .join("");
     return html;
   } catch {
-    return '<p class="text-gray-500 dark:text-[#9CA3AF]">Description format is invalid.</p>';
+    return `<p class="text-gray-500 dark:text-[#9CA3AF]">${invalidText}</p>`;
   }
 };
 
@@ -156,8 +157,8 @@ const ProductTabs: React.FC<ProductTabsProps> = ({ product }) => {
   }
 
   const descriptionHtml = product.fullDescription
-    ? renderEditorJSContent(product.fullDescription)
-    : '<p class="text-gray-500 dark:text-[#9CA3AF]">Description is not available.</p>';
+    ? renderEditorJSContent(product.fullDescription, t("descriptionNotAvailable"), t("descriptionInvalid"))
+    : `<p class="text-gray-500 dark:text-[#9CA3AF]">${t("descriptionNotAvailable")}</p>`;
 
   const renderHeader = (s: (typeof SECTIONS)[number], index: number) => (
     <div className="flex items-center gap-3">
@@ -248,7 +249,7 @@ const ProductTabs: React.FC<ProductTabsProps> = ({ product }) => {
                   </div>
                 ) : (
                   <p className="text-gray-500 dark:text-[#9CA3AF] text-base">
-                    No specifications have been registered for this product.
+                    {t("specsEmpty")}
                   </p>
                 ))}
 
@@ -259,7 +260,7 @@ const ProductTabs: React.FC<ProductTabsProps> = ({ product }) => {
                     dangerouslySetInnerHTML={{
                       __html:
                         product.shippingInfo ||
-                        '<p class="text-gray-500 dark:text-[#9CA3AF]">Shipping information is not available.</p>',
+                        `<p class="text-gray-500 dark:text-[#9CA3AF]">${t("shippingNotAvailable")}</p>`,
                     }}
                   />
 
@@ -320,7 +321,7 @@ const ProductTabs: React.FC<ProductTabsProps> = ({ product }) => {
                   )
                 ) : (
                   <p className="text-gray-500 dark:text-[#9CA3AF] text-base">
-                    Reviews cannot be submitted for this product.
+                    {t("reviewsUnavailable")}
                   </p>
                 ))}
             </div>

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
-import Image from "next/image";
+import SmartImage from "@/shared/ui/SmartImage";
 import Icon from "@/shared/ui/AppIcon";
 import { formatMoney } from "@/lib/format-money";
 import type { ProductInfoForDisplay } from "../ProductDetailClient";
@@ -51,7 +51,7 @@ export default function StickyProductBar({
 
   const show = mounted && visible;
   const inStock = product.isAvailable && product.stock > 0;
-  const thumb = product.images?.[0] ?? "/no_image.png";
+  const thumb = product.images?.[0] ?? "/images/placeholder-v4.webp";
 
   return (
     <div
@@ -64,7 +64,7 @@ export default function StickyProductBar({
     >
       <div className="h-[68px] bg-white/95 dark:bg-[#0c0c0e]/95 backdrop-blur-md border-b border-gray-200 dark:border-white/10 shadow-lg shadow-gray-900/5">
         <div className="max-w-7xl mx-auto h-full px-4 lg:px-8 flex items-center gap-4">
-          <Image
+          <SmartImage
             src={thumb}
             alt={product.name}
             width={64}

@@ -173,7 +173,7 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
 
     {/* Newsletter */}
     <div className="border-t border-gray-200/60 dark:border-white/[0.06] pt-10">
-      <div className="max-w-2xl mx-auto bg-gray-50/70 dark:bg-white/[0.03] border border-gray-200/60 dark:border-white/[0.06] rounded-2xl p-6 sm:p-8 text-center space-y-5">
+      <div className="max-w-2xl mx-auto bg-gray-50/70 dark:bg-white/[0.03] border border-gray-200/60 dark:border-white/[0.06] rounded-2xl p-6 sm:p-8 text-center space-y-5 mb-6">
 
         <div className="inline-flex items-center gap-2 px-4 py-1.5 bg-purple-50 dark:bg-[#1f6feb]/10 border border-purple-200 dark:border-[#1f6feb]/30 rounded-full">
           <Icon name="Mail" size={15} className="text-purple-600 dark:text-[#58a6ff]" />

@@ -50,6 +50,7 @@
     "openFilters": "باز کردن فیلترها",
     "closeFilters": "بستن فیلترها",
     "clearAll": "پاک کردن همه",
+    "activeFilters": "فیلترهای فعال",
     "min": "حداقل",
     "max": "حداکثر",
     "priceRange": "محدوده قیمت",
@@ -278,7 +279,12 @@
     "comingSoon": "به‌زودی",
     "comingSoonToast": "این محصول هنوز برای خرید در دسترس نیست.",
     "maxQuantityHint": "حداکثر تعداد مجاز برای این محصول {count} عدد است",
-    "netPrice": "قیمت خالص (قبل از مالیات)"
+    "netPrice": "قیمت خالص (قبل از مالیات)",
+    "descriptionNotAvailable": "توضیحاتی برای این محصول ثبت نشده است.",
+    "descriptionInvalid": "فرمت توضیحات نامعتبر است.",
+    "specsEmpty": "مشخصاتی برای این محصول ثبت نشده است.",
+    "shippingNotAvailable": "اطلاعات ارسال موجود نیست.",
+    "reviewsUnavailable": "امکان ثبت نظر برای این محصول وجود ندارد."
   },
   "trustBadges": {
     "fastShipping": "ارسال سریع",
