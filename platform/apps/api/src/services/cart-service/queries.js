@@ -86,6 +86,15 @@ export const GET_CART_QUERY = `
           code
         }
       }
+      shippingAddress {
+        id
+        firstName
+        lastName
+        city
+        country {
+          code
+        }
+      }
       availableShippingMethods {
         id
         name

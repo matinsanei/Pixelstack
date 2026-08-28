@@ -55,6 +55,12 @@ export async function reApplyVoucherToCheckout(
   paymentAppToken: string,
 ): Promise<number> {
   try {
+    // Pre-condition: Saleor only applies SHIPPING vouchers when the checkout has a
+    // delivery method. Ensure one is set (idempotent, symbolic) before applying so
+    // we don't hit VOUCHER_NOT_APPLICABLE. Non-critical — a non-shipping voucher
+    // works regardless.
+    const { ensureDeliveryMethodOnCheckout } = await import('../../services/cart-service/ensure-delivery-method.service.js');
+    await ensureDeliveryMethodOnCheckout(checkoutId).catch(() => {});
     const { CHECKOUT_ADD_PROMO_CODE_MUTATION } = await import('../../services/cart-service/queries.js');
     const { saleorGraphQLWithRetry } = await import('../../services/payment/saleor-client.js');
     const res: any = await saleorGraphQLWithRetry(

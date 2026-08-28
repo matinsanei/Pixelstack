@@ -236,6 +236,12 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
           const vcode: string | null = voucherRow?.voucher_code || null;
           if (vcode) {
             try {
+              // Recreated checkout has no delivery method — ensure one before re-applying
+              // so SHIPPING vouchers don't hit VOUCHER_NOT_APPLICABLE.
+              const { ensureDeliveryMethodOnCheckout } = await import('../../services/cart-service/ensure-delivery-method.service.js');
+              await ensureDeliveryMethodOnCheckout(newRes.checkoutId).catch((e: any) =>
+                logger.warn(`[PaymentCheckout] ensureDeliveryMethod after recreate non-critical: ${e.message}`),
+              );
               const { CHECKOUT_ADD_PROMO_CODE_MUTATION: _ADD } = await import('../../services/cart-service/queries.js');
               const reApplyRes: any = await paymentExecuteGraphQL(_ADD, { checkoutId: newRes.checkoutId, promoCode: vcode });
               const reApplyErrors = reApplyRes?.data?.checkoutAddPromoCode?.errors;
@@ -323,6 +329,13 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
           `);
           const needCode = (needVoucherCheck.rows[0] as any)?.voucher_code as string | null;
           if (needCode) {
+            // Pre-condition: Saleor only applies SHIPPING vouchers when the checkout
+            // already has a delivery method. Ensure one is set (idempotent, symbolic)
+            // before re-applying so we don't hit VOUCHER_NOT_APPLICABLE here.
+            const { ensureDeliveryMethodOnCheckout } = await import('../../services/cart-service/ensure-delivery-method.service.js');
+            await ensureDeliveryMethodOnCheckout(checkoutId).catch((e: any) =>
+              logger.warn(`[PaymentCheckout] ensureDeliveryMethod pre-set non-critical: ${e.message}`),
+            );
             const { CHECKOUT_ADD_PROMO_CODE_MUTATION: _ADD2 } = await import('../../services/cart-service/queries.js');
             const reRes: any = await paymentExecuteGraphQL(_ADD2, { checkoutId, promoCode: needCode });
             const reErrs = reRes?.data?.checkoutAddPromoCode?.errors;

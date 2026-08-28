@@ -214,6 +214,10 @@ export async function reconcileOrder(order: StuckOrder): Promise<boolean> {
     const voucherToReapply = orderDataParsed.voucherCode || orderDataParsed.voucher_code || null;
     if (voucherToReapply) {
       try {
+        // Pre-condition: Saleor only applies SHIPPING vouchers when the (recreated)
+        // checkout has a delivery method. Ensure one is set (idempotent, symbolic).
+        const { ensureDeliveryMethodOnCheckout } = await import('../cart-service/ensure-delivery-method.service.js');
+        await ensureDeliveryMethodOnCheckout(saleorResult.checkoutId).catch(() => {});
         const { CHECKOUT_ADD_PROMO_CODE_MUTATION } = await import('../cart-service/queries.js');
         const vRes: any = await paymentExecuteGraphQL(
           CHECKOUT_ADD_PROMO_CODE_MUTATION,

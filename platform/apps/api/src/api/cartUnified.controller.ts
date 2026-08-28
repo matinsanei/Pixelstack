@@ -183,6 +183,12 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
         const url = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
         const tok = getSecret('SALEOR_ADMIN_AUTH_TOKEN');
         if (tok) {
+          // Recreated checkout has no delivery method — ensure one before re-applying
+          // so SHIPPING vouchers don't hit VOUCHER_NOT_APPLICABLE.
+          const { ensureDeliveryMethodOnCheckout } = await import('../services/cart-service/ensure-delivery-method.service.js');
+          await ensureDeliveryMethodOnCheckout(newId).catch((e: any) =>
+            logger.warn(`[Cart] ensureDeliveryMethod after recreate non-critical: ${e.message}`),
+          );
           const vRes: any = await saleorGraphQLWithRetry(CHECKOUT_ADD_PROMO_CODE_MUTATION, { checkoutId: newId, promoCode: voucherCode }, url, tok);
           const checkout = vRes?.data?.checkoutAddPromoCode?.checkout;
           const vErrors = vRes?.data?.checkoutAddPromoCode?.errors;
@@ -938,6 +944,18 @@ export async function applyVoucher(
         logger.warn(`[CartVoucher] Checkout sync non-critical: ${e.message}`);
       }
     }
+
+    // ── Pre-condition: Saleor applies SHIPPING vouchers only when the checkout
+    // has a delivery method selected. The user applies vouchers from the cart page
+    // (before checkout steps), so the checkout may have no delivery method yet.
+    // Ensure one is set (idempotent, symbolic 0-priced method preferred) so
+    // checkoutAddPromoCode does not raise VOUCHER_NOT_APPLICABLE. This satisfies
+    // Saleor's precondition only — Node adds no discount logic here, and the real
+    // logistics cost is applied later in payment.checkout.controller.ts.
+    const { ensureDeliveryMethodOnCheckout } = await import('../services/cart-service/ensure-delivery-method.service.js');
+    await ensureDeliveryMethodOnCheckout(checkoutId).catch((e: any) =>
+      logger.warn(`[CartVoucher] ensureDeliveryMethod pre-set non-critical: ${e.message}`),
+    );
 
     // ── Call Saleor ─────────────────────────────────────────────────────────
     const { saleorGraphQLWithRetry } = await import('../services/payment/saleor-client.js');
