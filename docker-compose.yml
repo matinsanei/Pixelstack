@@ -1906,7 +1906,7 @@ services:
     command:
       - |
         export RSA_PRIVATE_KEY="$$(cat /app/private_key.pem)"
-        exec celery -A saleor --app=saleor.celeryconf:app worker --loglevel=info -B --pool=solo --max-tasks-per-child=500 --prefetch-multiplier=1
+        exec celery -A saleor --app=saleor.celeryconf:app worker --loglevel=info --pool=prefork --concurrency=2 --max-tasks-per-child=500 --prefetch-multiplier=1
     restart: unless-stopped
     networks:
       - pixelstack-network
@@ -1914,7 +1914,7 @@ services:
       resources:
         limits:
           cpus: "${SALEOR_WORKER_CPU_LIMIT:-1.5}"
-          memory: ${SALEOR_WORKER_MEM_LIMIT:-512M}
+          memory: ${SALEOR_WORKER_MEM_LIMIT:-1G}
         reservations:
           cpus: "${SALEOR_WORKER_CPU_RESERVE:-0.25}"
           memory: ${SALEOR_WORKER_MEM_RESERVE:-256M}
@@ -1923,11 +1923,11 @@ services:
       - saleor-db
       - mailpit
     healthcheck:
-      test: ["CMD", "celery", "-A", "saleor", "status"]
-      interval: 20s
+      test: ["CMD-SHELL", "celery -A saleor --app=saleor.celeryconf:app inspect ping -d celery@$$HOSTNAME 2>&1 | grep -q pong"]
+      interval: 30s
       timeout: 10s
-      retries: 3
-      start_period: 90s
+      retries: 5
+      start_period: 60s
     volumes:
       - saleor-media:/app/media
       - ./private_key.pem:/app/private_key.pem:ro
@@ -1963,6 +1963,43 @@ services:
       - OTEL_METRICS_EXPORTER=none
       - OTEL_LOGS_EXPORTER=none
       - HTTP_IP_FILTER_ENABLED=false
+
+  saleor-beat:
+    image: ghcr.io/saleor/saleor:3.23.20
+    container_name: pixelstack_saleor_beat
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        export RSA_PRIVATE_KEY="$$(cat /app/private_key.pem)"
+        exec celery -A saleor --app=saleor.celeryconf:app beat --loglevel=info --scheduler saleor.schedulers.schedulers.DatabaseScheduler
+    restart: unless-stopped
+    networks:
+      - pixelstack-network
+    deploy:
+      resources:
+        limits:
+          cpus: "${SALEOR_BEAT_CPU_LIMIT:-0.3}"
+          memory: ${SALEOR_BEAT_MEM_LIMIT:-256M}
+        reservations:
+          memory: ${SALEOR_BEAT_MEM_RESERVE:-64M}
+    depends_on:
+      - saleor-redis
+      - saleor-db
+    healthcheck:
+      test: ["CMD-SHELL", "ps aux | grep -q '[c]elery.*beat'"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    volumes:
+      - saleor-media:/app/media
+      - ./private_key.pem:/app/private_key.pem:ro
+    environment:
+      - PUBLIC_URL=https://api.${DOMAIN_NAME}/
+      - SECRET_KEY=${SALEOR_SECRET_KEY:-U1VTC1SzasUtDUodKDqFrtM9bIYfkAjN5Ow7fV0NsgqjhcbmkPqzWS1xdjUb4Ogl5aY}
+      - DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-strongSaleorPassword123}@saleor-db:5432/saleor
+      - REDIS_URL=redis://saleor-redis:6379/0
+      - CELERY_BROKER_URL=redis://saleor-redis:6379/1
 
   createbuckets:
     image: minio/mc:latest
