@@ -1986,7 +1986,7 @@ services:
       - saleor-redis
       - saleor-db
     healthcheck:
-      test: ["CMD-SHELL", "ps aux | grep -q '[c]elery.*beat'"]
+      test: ["CMD-SHELL", "grep -q beat /proc/1/cmdline"]
       interval: 30s
       timeout: 10s
       retries: 3
