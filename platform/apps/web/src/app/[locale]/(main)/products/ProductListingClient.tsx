@@ -311,15 +311,19 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
   const currentFact = useMemo(() => filterFacts[Math.floor(Math.random() * filterFacts.length)], []);
 
   return (
-    <div className="w-full max-w-[1800px] mx-auto px-4 py-6 relative mt-10">
+    <div className="w-full max-w-[1800px] mx-auto px-2 sm:px-4 py-6 relative mt-10">
 
       {/* ================================================================ */}
       {/* +++ DYNAMIC CMS BLOCKS (HERO, SEARCH, BANNERS, ETC.) +++         */}
       {/* ================================================================ */}
-      {heroLayout && <DynamicPageClient initialLayout={heroLayout} />}
+      {heroLayout && (
+        <div className="relative z-40">
+          <DynamicPageClient initialLayout={heroLayout} />
+        </div>
+      )}
 
       {/* Filter Chips */}
-      <div>
+      <div className="relative z-10">
         <FilterChips
           activeFilters={filters}
           onRemoveFilter={handleRemoveFilter}
@@ -356,7 +360,7 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
           )}
 
 {/* Toolbar */}
-<div className="relative z-30 flex items-center justify-between gap-1.5 sm:gap-3 mb-4 sm:mb-6 bg-white dark:bg-[#16161a] p-2 sm:p-3 rounded-xl border border-gray-100 dark:border-white/[0.04] shadow-sm max-w-full">
+<div className="relative z-10 flex items-center justify-between gap-1.5 sm:gap-3 mb-4 sm:mb-6 bg-white dark:bg-[#16161a] p-2 sm:p-3 rounded-xl border border-gray-100 dark:border-white/[0.04] shadow-sm max-w-full">
 
   {/* ========== SORT CHIPS ========== */}
   <SortDropdown currentSort={sort} onSortChange={handleSortChange} />

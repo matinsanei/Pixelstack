@@ -86,9 +86,9 @@ const SearchHeroBlock: React.FC<SearchHeroBlockProps> = ({
   );
 
   return (
-    <div className="relative overflow-hidden rounded-2xl mb-6 shadow-xl">
-      {/* Background */}
-      <div className="absolute inset-0 z-0">
+    <div className="relative rounded-2xl mb-6 shadow-xl overflow-visible isolate z-40">
+      {/* Background - rounded+overflow-hidden stays here to clip bg, outer stays overflow-visible + high z for dropdown */}
+      <div className="absolute inset-0 z-0 rounded-2xl overflow-hidden">
         {bannerMedia && bgSrc ? (
           <>
             <div

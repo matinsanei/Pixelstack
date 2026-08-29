@@ -64,18 +64,22 @@ function ProductImageGallery({
 
       {/* Main Image with click to open lightbox */}
       <div
-        className="order-1 lg:order-2 flex-1 relative min-h-[300px] sm:min-h-[400px] lg:h-[600px] bg-gray-50 dark:bg-[#101015] rounded-2xl overflow-hidden cursor-pointer group"
+        className="order-1 lg:order-2 relative w-full aspect-square lg:flex-1 bg-gray-50 dark:bg-[#101015] rounded-3xl overflow-hidden cursor-pointer group"
+        style={{ aspectRatio: '1 / 1' }}
         onClick={handleMainImageClick}
       >
-        <Image
-          src={currentImage}
-          alt={productName}
-          fill
-          className="object-contain p-4 transition-transform duration-300 group-hover:scale-105"
-          priority
-          fetchPriority="high"
-          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 80vw, 600px"
-        />
+        <div className="w-full h-full p-3 sm:p-4 lg:p-0">
+          <div className="relative w-full h-full rounded-2xl overflow-hidden bg-white dark:bg-[#0a0a0c]">
+            <Image
+              src={currentImage}
+              alt={productName}
+              width={800}
+              height={800}
+              className="w-full h-full object-contain lg:object-cover object-center transition-transform duration-500 ease-out group-hover:scale-[1.03] lg:group-hover:scale-[1.06]"
+              priority
+            />
+          </div>
+        </div>
 
         {/* Navigation arrows */}
         {imageList.length > 1 && (

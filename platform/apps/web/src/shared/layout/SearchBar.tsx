@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useDebounce } from "@/shared/hooks/useDebounce";
@@ -115,12 +115,6 @@ const SearchBar: React.FC<SearchBarProps> = ({ onSearch, initialQuery }) => {
     fetchSuggestions();
   }, [fetchSuggestions]);
 
-  const { productResults, categoryResults } = useMemo(() => {
-    const products = suggestions.filter((s) => s.type === "product");
-    const categories = suggestions.filter((s) => s.type === "category");
-    return { productResults: products, categoryResults: categories };
-  }, [suggestions]);
-
   const formatPrice = useCallback((price?: number) => {
     if (typeof price !== "number") return "";
     return formatMoney(price, undefined, locale);
@@ -191,69 +185,61 @@ const SearchBar: React.FC<SearchBarProps> = ({ onSearch, initialQuery }) => {
       </form>
 
       {isOpen && (
-        <div className="absolute top-full inset-x-0 mt-2 w-full bg-white dark:bg-[#1c1c22] rounded-xl border border-gray-200 dark:border-white/5 shadow-xl overflow-hidden z-50 max-h-[60vh] sm:max-h-96 overflow-y-auto">
+        <div className="absolute top-full inset-x-0 mt-2 w-full bg-white dark:bg-[#1c1c22] rounded-xl border border-gray-200 dark:border-white/5 shadow-2xl overflow-hidden z-[60] max-h-[60vh] sm:max-h-96 overflow-y-auto animate-in fade-in slide-in-from-top-2 zoom-in-95 duration-200 ease-out origin-top will-change-transform">
           {isLoading ? (
             <div className="p-5 text-center text-gray-500 dark:text-gray-400 flex items-center justify-center gap-2">
               <Icon name="LoaderCircle" className="animate-spin" size={16} />
               <span className="text-sm">{t('searching')}</span>
             </div>
           ) : suggestions.length > 0 ? (
-            <div className="divide-y divide-gray-100 dark:divide-white/5">
-              {categoryResults.length > 0 && (
-                <div className="p-2">
-                  <h3 className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider px-2 py-1">
-                    {t('categories')}
-                  </h3>
-                  <ul className="space-y-0.5">
-                    {categoryResults.map((category) => (
-                      <li key={category.id}>
-                        <Link
-                          href={`/products?category=${category.slug}`}
-                          onClick={() => setIsOpen(false)}
-                          className="flex items-center gap-2.5 p-2 rounded-lg hover:bg-gray-50 dark:hover:bg-white/5 transition-colors group"
-                        >
-                          <div className="p-1.5 bg-gray-100 dark:bg-white/5 rounded-lg">
-                            <Icon name="Folder" size={14} className="text-gray-400 dark:text-gray-500" />
-                          </div>
-                          <span className="text-sm text-gray-700 dark:text-gray-300 group-hover:text-gray-900 dark:group-hover:text-white transition-colors truncate">
-                            {category.name}
+            <div className="p-2">
+              <ul className="space-y-0.5">
+                {suggestions.map((item) =>
+                  item.type === "category" ? (
+                    <li key={`category-${item.id}`}>
+                      <Link
+                        href={`/products?category=${item.slug}`}
+                        onClick={() => setIsOpen(false)}
+                        className="flex items-center p-2 gap-3 rounded-lg hover:bg-gray-50 dark:hover:bg-white/5 transition-colors group"
+                      >
+                        <div className="p-1.5 bg-purple-100 dark:bg-purple-500/15 border border-purple-200 dark:border-purple-500/20 rounded-lg">
+                          <Icon name="Folder" size={14} className="text-purple-600 dark:text-purple-400" />
+                        </div>
+                        <div className="flex-grow min-w-0">
+                          <p className="text-sm text-gray-700 dark:text-gray-300 group-hover:text-gray-900 dark:group-hover:text-white transition-colors truncate">
+                            {item.name}
+                          </p>
+                        </div>
+                        <div className="flex-shrink-0">
+                          <span className="inline-flex items-center text-[11px] font-bold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-500/10 border border-purple-200 dark:border-purple-500/20 px-2.5 py-1 rounded-full whitespace-nowrap">
+                            دسته‌بندی
                           </span>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              {productResults.length > 0 && (
-                <div className="p-2">
-                  <h3 className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider px-2 py-1">
-                    {t('products')}
-                  </h3>
-                  <ul className="space-y-0.5">
-                    {productResults.map((product) => (
-                      <li key={product.id}>
-                        <Link
-                          href={productHref(product, locale) || `/${locale}/product/${product.slug}`}
-                          onClick={() => setIsOpen(false)}
-                          className="flex items-center p-2 gap-3 rounded-lg hover:bg-gray-50 dark:hover:bg-white/5 transition-colors group"
-                        >
-                          <ProgressiveImage src={product.image || PLACEHOLDER_SRC} alt={product.name} />
-                          <div className="flex-grow min-w-0">
-                            <p className="text-sm text-gray-700 dark:text-gray-300 group-hover:text-gray-900 dark:group-hover:text-white transition-colors truncate">
-                              {product.name}
-                            </p>
-                          </div>
-                          <div className="flex-shrink-0">
-                            <p className="text-sm font-semibold text-gray-900 dark:text-white">
-                              {formatPrice(product.price)}
-                            </p>
-                          </div>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
+                        </div>
+                      </Link>
+                    </li>
+                  ) : (
+                    <li key={`product-${item.id}`}>
+                      <Link
+                        href={productHref(item as any, locale) || `/${locale}/product/${item.slug}`}
+                        onClick={() => setIsOpen(false)}
+                        className="flex items-center p-2 gap-3 rounded-lg hover:bg-gray-50 dark:hover:bg-white/5 transition-colors group"
+                      >
+                        <ProgressiveImage src={item.image || PLACEHOLDER_SRC} alt={item.name} />
+                        <div className="flex-grow min-w-0">
+                          <p className="text-sm text-gray-700 dark:text-gray-300 group-hover:text-gray-900 dark:group-hover:text-white transition-colors truncate">
+                            {item.name}
+                          </p>
+                        </div>
+                        <div className="flex-shrink-0">
+                          <p className="text-sm font-semibold text-gray-900 dark:text-white">
+                            {formatPrice(item.price)}
+                          </p>
+                        </div>
+                      </Link>
+                    </li>
+                  )
+                )}
+              </ul>
             </div>
           ) : (
             <div className="p-6 text-center">

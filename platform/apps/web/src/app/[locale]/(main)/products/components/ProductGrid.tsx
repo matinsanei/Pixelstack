@@ -54,8 +54,8 @@ const ProductGrid: React.FC<ProductGridProps> = ({
 
   /** Unified layout configurations — p-4 + overflow-visible prevents hover shadow / translate clipping at edges */
   const gridClasses =
-    "grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4 lg:gap-6 p-4 overflow-visible";
-  const listClasses = "flex flex-col gap-4 lg:gap-6";
+    "grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-[5.2px] sm:gap-4 lg:gap-6 p-0 overflow-visible";
+  const listClasses = "flex flex-col gap-[5.2px] sm:gap-4 lg:gap-6";
 
   /** Performance guard: disable scroll animations for Firefox */
   const isFirefox =

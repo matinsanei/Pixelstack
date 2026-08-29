@@ -8,21 +8,47 @@ const TrustBadges: React.FC = () => {
   return (
   <div className="grid grid-cols-2 gap-3">
     {[
-      { icon: "Truck", label: t("fastShipping"), sub: t("freeOver50") },
-      { icon: "Shield", label: t("authenticityGuarantee"), sub: t("returnPolicy") },
-      { icon: "Headphones", label: t("support247"), sub: t("liveChat") },
-      { icon: "CreditCard", label: t("securePayment"), sub: t("verifiedGateways") },
+      {
+        icon: "Truck",
+        label: t("fastShipping"),
+        sub: "بدون ارسال رایگان — پس‌کرایه",
+        wrap: "bg-blue-100 dark:bg-blue-500/15 border-blue-200 dark:border-blue-500/20",
+        iconColor: "text-blue-600 dark:text-blue-400",
+      },
+      {
+        icon: "ShieldCheck",
+        label: t("authenticityGuarantee"),
+        sub: t("returnPolicy"),
+        wrap: "bg-emerald-100 dark:bg-emerald-500/15 border-emerald-200 dark:border-emerald-500/20",
+        iconColor: "text-emerald-600 dark:text-emerald-400",
+      },
+      {
+        icon: "Headphones",
+        label: t("support247"),
+        sub: t("liveChat"),
+        wrap: "bg-purple-100 dark:bg-purple-500/15 border-purple-200 dark:border-purple-500/20",
+        iconColor: "text-purple-600 dark:text-purple-400",
+      },
+      {
+        icon: "CreditCard",
+        label: t("securePayment"),
+        sub: t("verifiedGateways"),
+        wrap: "bg-amber-100 dark:bg-amber-500/15 border-amber-200 dark:border-amber-500/20",
+        iconColor: "text-amber-600 dark:text-amber-400",
+      },
     ].map((badge) => (
       <div
         key={badge.icon}
-        className="flex items-center gap-3 p-3 rounded-xl bg-white/50 dark:bg-[#141419]/50 border border-gray-100 dark:border-white/5 hover:border-purple-200 dark:hover:border-purple-500/30 transition-all duration-200 group"
+        className="flex items-center gap-3 p-3 rounded-xl bg-white dark:bg-[#141419] border border-gray-200 dark:border-white/10 hover:border-gray-300 dark:hover:border-white/15 transition-all duration-200 group shadow-sm hover:shadow"
       >
-        <div className="w-9 h-9 rounded-lg bg-white dark:bg-[#0c0c0e] border border-gray-100 dark:border-white/10 flex items-center justify-center shadow-sm flex-shrink-0 group-hover:scale-105 transition-transform">
-          <Icon name={badge.icon} size={16} className="text-gray-500 dark:text-[#9CA3AF]" />
+        <div
+          className={`w-9 h-9 rounded-lg border flex items-center justify-center shadow-sm flex-shrink-0 group-hover:scale-105 transition-transform ${badge.wrap}`}
+        >
+          <Icon name={badge.icon} size={16} className={badge.iconColor} />
         </div>
         <div className="min-w-0">
-          <div className="text-xs font-semibold text-gray-700 dark:text-[#E6E6E6] truncate">{badge.label}</div>
-          <div className="text-[10px] text-gray-400 dark:text-[#6B7280] truncate">{badge.sub}</div>
+          <div className="text-xs font-bold text-gray-800 dark:text-[#E6E6E6] truncate">{badge.label}</div>
+          <div className="text-[11px] font-medium text-gray-600 dark:text-[#9CA3AF] truncate">{badge.sub}</div>
         </div>
       </div>
     ))}

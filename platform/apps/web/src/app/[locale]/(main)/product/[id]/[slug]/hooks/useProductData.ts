@@ -205,10 +205,16 @@ export function useProductData(product: Product | null, productId: string) {
       // Selling price net comes straight from the backend's Saleor tax math.
       const variantNet =
         selectedVariant.pricing?.price?.net?.amount ?? variantGross;
+      const variantDisplayName = (() => {
+        const v = selectedVariant.name?.trim();
+        const b = baseInfo.name?.trim() || "";
+        if (!v) return b;
+        return `${b} ${v}`.trim();
+      })();
       return {
         ...baseInfo,
         id: selectedVariant.id,
-        name: selectedVariant.name || baseInfo.name,
+        name: variantDisplayName,
         price: variantGross,
         originalPrice: variantOriginalGross,
         netPrice: variantNet,
