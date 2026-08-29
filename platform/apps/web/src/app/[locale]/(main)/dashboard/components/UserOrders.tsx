@@ -6,8 +6,10 @@ import Icon from "@/shared/ui/AppIcon";
 import { useAuth } from "@/core/providers/AuthContext";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { useLocale } from "next-intl";
 import { formatMoney } from "@/lib/format-money";
 import { CURRENCY } from "@/config/currency";
+
 
 interface OrderItem {
   productName?: string;
@@ -70,6 +72,7 @@ const UserOrders: React.FC = () => {
   const t = useTranslations("dashboard.orders");
   const { accessToken } = useAuth();
   const router = useRouter();
+  const locale = useLocale();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -94,7 +97,7 @@ const UserOrders: React.FC = () => {
         }
 
         const data = await response.json();
-        
+
         const transformedOrders: Order[] = (data.data || []).map((order: Record<string, any>) => {
           const createdAt = order.createdAt || new Date();
           const totalAmount = parseFloat(order.totalAmount) || parseFloat(order.total) || 0;
@@ -198,10 +201,16 @@ const UserOrders: React.FC = () => {
             return (
               <div
                 key={order.id}
-                onClick={() => router.push(`/dashboard/orders/${order.id}`)}
-                className="bg-gray-50 dark:bg-[#2a2a30] border border-gray-200 dark:border-white/5 rounded-2xl p-3 sm:p-4 md:p-5 hover:scale-[1.01] hover:border-purple-300 dark:hover:border-purple-700 cursor-pointer transition-all duration-300 opacity-0 animate-fade-in"
+                onClick={() => router.push(`/${locale}/dashboard/orders/${order.id}`)}
+                className="relative bg-gray-50 dark:bg-[#2a2a30] border border-gray-200 dark:border-white/5 rounded-2xl p-3 sm:p-4 md:p-5 hover:scale-[1.01] hover:border-purple-300 dark:hover:border-purple-700 cursor-pointer transition-all duration-300 opacity-0 animate-fade-in"
                 style={{ animationDelay: `${idx * 100}ms` }}
               >
+                {order.paymentStatus === 'unpaid' && (
+                  <span className="absolute top-2 end-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/50">
+                    <Icon name="AlertCircle" className="w-2.5 h-2.5" />
+                    {t('statusUnpaid')}
+                  </span>
+                )}
                 <div className="flex items-center gap-3 sm:gap-4">
                   {order.firstItemImage ? (
                     <div className="relative w-12 h-12 sm:w-14 sm:h-14 flex-shrink-0 bg-white dark:bg-[#1c1c22] rounded-xl overflow-hidden border border-gray-200 dark:border-white/5">

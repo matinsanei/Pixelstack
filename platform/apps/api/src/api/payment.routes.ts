@@ -3,6 +3,7 @@ import { authMiddleware } from '../middlewares/auth.middleware.js';
 import { optionalAuthMiddleware } from '../middlewares/optionalAuth.middleware.js';
 import { paymentCheckoutRateLimit, paymentCallbackRateLimit } from '../middleware/rate-limiter.middleware.js';
 import { listGateways, initiatePaymentHandler, handleRedirect, getStatus } from './payment/payment.controller.js';
+import { resumePayment, getOrderPaymentStatus } from './payment/payment.resume.controller.js';
 import { handleCheckout } from './payment/payment.checkout.controller.js';
 import { handlePaymentCallback, handlePostCallback, handleWebhook } from './payment/payment.callback.controller.js';
 
@@ -19,5 +20,9 @@ router.post('/callback/:gatewaySlug', paymentCallbackRateLimit.middleware(), han
 router.post('/webhook/:gatewaySlug', paymentCallbackRateLimit.middleware(), handleWebhook);
 
 router.get('/status/:txId', authMiddleware, getStatus);
+
+// Resume payment routes
+router.get('/order/:orderId/status', authMiddleware, getOrderPaymentStatus);
+router.post('/resume/:orderId', authMiddleware, resumePayment);
 
 export default router;

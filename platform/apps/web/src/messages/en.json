@@ -995,7 +995,8 @@
       "statusProcessing": "Processing",
       "statusShipped": "Shipped",
       "statusDelivered": "Delivered",
-      "statusCancelled": "Cancelled"
+      "statusCancelled": "Cancelled",
+      "statusUnpaid": "Unpaid"
     },
     "wallet": {
       "title": "Wallet",
@@ -1069,8 +1070,14 @@
       "back": "Go Back",
       "loadError": "Failed to load order details",
       "notFound": "Order not found",
+      "retry": "Try Again",
       "placedOn": "Placed on {date}",
       "orderStatusTitle": "Order Status",
+      "noRedirectUrl": "Payment gateway URL not received",
+      "resumeError": "Error starting payment. Please try again.",
+      "backToDashboard": "Back to Dashboard",
+      "continueShopping": "Continue Shopping",
+      "shippingAddress": "Shipping Address",
       "status": {
         "pending": "Placed",
         "paid": "Paid",
@@ -1091,15 +1098,45 @@
         "shipped": "Shipped",
         "delivered": "Delivered"
       },
+      "summary": {
+        "subtotal": "Subtotal",
+        "shipping": "Shipping",
+        "discount": "Discount",
+        "total": "Total"
+      },
+      "unpaid": {
+        "title": "This order is unpaid",
+        "description": "To complete your order, please proceed with payment.",
+        "activeIntent": "Your payment session is active. Click to continue.",
+        "continuePayment": "Continue Payment",
+        "retryPayment": "Retry Payment",
+        "changeGateway": "Change Gateway",
+        "selectGateway": "Select Payment Gateway",
+        "payWithSelected": "Pay with Selected Gateway",
+        "redirecting": "Redirecting to gateway..."
+      },
+      "cancelled": {
+        "description": "This order has been cancelled and cannot be paid."
+      },
+      "expired": {
+        "title": "Payment window has closed",
+        "description": "Orders older than {days} days cannot be paid — prices may have changed. Please start a new checkout.",
+        "newCheckout": "Start New Checkout"
+      },
+      "transactions": {
+        "title": "Transaction History",
+        "latest": "Latest",
+        "status": {
+          "pending": "Pending",
+          "processing": "Processing",
+          "success": "Success",
+          "failed": "Failed",
+          "refunded": "Refunded",
+          "refunding": "Refunding"
+        }
+      },
       "items": "Items",
       "noItems": "No item details available",
-      "shippingAddress": "Shipping Address",
-      "summary": "Order Summary",
-      "subtotal": "Subtotal",
-      "shipping": "Shipping",
-      "discount": "Discount",
-      "tax": "Tax",
-      "total": "Total",
       "productFallback": "Product"
     }
   },
@@ -1444,7 +1481,12 @@
           "badge": "Recommended",
           "desc": "Fastest. Enter your email or phone, get a 6-digit code and you're in. If no account exists, one is auto-created for that phone number.",
           "path": "/auth",
-          "steps": ["Go to /auth", "Enter email or phone and hit Continue", "Enter the 6-digit code (SMS/email)", "You're redirected to Dashboard"],
+          "steps": [
+            "Go to /auth",
+            "Enter email or phone and hit Continue",
+            "Enter the 6-digit code (SMS/email)",
+            "You're redirected to Dashboard"
+          ],
           "tip": "Codes are valid ~150s. Each resend increases the wait to prevent spam."
         },
         {
@@ -1452,7 +1494,12 @@
           "badge": "Classic",
           "desc": "If you set a password at registration, sign in with email/phone + password. Good for legacy or org accounts.",
           "path": "/auth/login",
-          "steps": ["Go to /auth/login", "Enter email/phone and password", "Hit Sign In — a cooldown timer shows if you're rate-limited", "You're redirected to Dashboard"],
+          "steps": [
+            "Go to /auth/login",
+            "Enter email/phone and password",
+            "Hit Sign In — a cooldown timer shows if you're rate-limited",
+            "You're redirected to Dashboard"
+          ],
           "tip": "After 5 failed attempts sign-in is locked for ~60s."
         },
         {
@@ -1460,7 +1507,12 @@
           "badge": "One click",
           "desc": "One click, no password. Available on both sign-in and registration pages.",
           "path": "Google button",
-          "steps": ["Click 'Continue with Google'", "Pick your Google account", "Approve access", "Your account is linked and you're in"],
+          "steps": [
+            "Click 'Continue with Google'",
+            "Pick your Google account",
+            "Approve access",
+            "Your account is linked and you're in"
+          ],
           "tip": "Your Google email is linked so next time is even faster."
         }
       ],
