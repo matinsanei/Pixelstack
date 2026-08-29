@@ -36,7 +36,6 @@ const NON_SELECTOR_TYPES = new Set([
   "DATE-TIME",
   "FILE",
   "RICH-TEXT",
-  "PLAIN-TEXT",
   "REFERENCE",
   "REFERENCES",
   "SINGLE-REFERENCE",
@@ -91,13 +90,15 @@ function buildGroups(variants: Variant[]): SelectorGroup[] {
 
   // Drop informational attributes (dates, files, texts, ...) — they are not
   // variant selectors and should not render as clickable chips.
+  // Priority: SWATCH first, then others (so user sees color first, then its sub-variants)
   return visibleGroups
     .filter((g) => !NON_SELECTOR_TYPES.has(g.attributeType))
-    .sort(
-      (a, b) =>
-        (a.sortOrder ?? Number.MAX_SAFE_INTEGER) -
-        (b.sortOrder ?? Number.MAX_SAFE_INTEGER)
-    );
+    .sort((a, b) => {
+      const aIsSwatch = a.attributeType === "SWATCH" ? 0 : 1;
+      const bIsSwatch = b.attributeType === "SWATCH" ? 0 : 1;
+      if (aIsSwatch !== bIsSwatch) return aIsSwatch - bIsSwatch;
+      return (a.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.sortOrder ?? Number.MAX_SAFE_INTEGER);
+    });
 }
 
 /**
@@ -166,7 +167,7 @@ const VariantSelectorButtons: React.FC<VariantSelectorButtonsProps> = ({
   const hasAttributes = groups.length > 0;
   const selectedVariant = variants.find((v) => v.id === selectedVariantId);
 
-  // Fallback: plain variant buttons (no attribute data available)
+  // Fallback: per-variant grouped buttons (used when attributes are scattered per-variant)
   if (!hasAttributes) {
     return (
       <div className="space-y-2.5">
@@ -174,6 +175,14 @@ const VariantSelectorButtons: React.FC<VariantSelectorButtonsProps> = ({
           {variants.map((variant) => {
             const isSelected = variant.id === selectedVariantId;
             const isAvailable = variant.quantityAvailable > 0;
+            const swatchAttr = (variant.attributes || []).find(
+              (a) => String(a.type || "").toUpperCase() === "SWATCH"
+            );
+            const swatchVal = swatchAttr?.values?.[0];
+            const swatchColor = swatchVal?.value || null;
+            const swatchImage = swatchVal?.fileUrl || null;
+            const swatchName = swatchVal?.name || null;
+            const hexOk = swatchColor && /^#[0-9a-fA-F]{3,8}$/.test(swatchColor);
 
             return (
               <button
@@ -181,7 +190,7 @@ const VariantSelectorButtons: React.FC<VariantSelectorButtonsProps> = ({
                 onClick={() => onSelect(variant)}
                 disabled={!isAvailable}
                 className={`
-                  relative px-4 py-2.5 text-sm font-medium rounded-xl border-2 transition-all duration-200
+                  relative inline-flex items-center gap-2.5 px-3.5 py-2.5 text-sm font-medium rounded-xl border-2 transition-all duration-200
                   ${
                     !isAvailable
                       ? "bg-gray-50 text-gray-300 border-gray-100 cursor-not-allowed line-through"
@@ -191,7 +200,19 @@ const VariantSelectorButtons: React.FC<VariantSelectorButtonsProps> = ({
                   }
                 `}
               >
-                {variant.name}
+                {swatchVal && (
+                  <span
+                    className="w-6 h-6 rounded-full border-2 border-black/10 dark:border-white/20 shrink-0 overflow-hidden flex items-center justify-center"
+                    style={{ backgroundColor: hexOk ? swatchColor : "#e5e7eb" }}
+                    title={swatchName || undefined}
+                  >
+                    {swatchImage && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={swatchImage} alt={swatchName || ""} className="w-full h-full object-cover" />
+                    )}
+                  </span>
+                )}
+                <span>{variant.name}</span>
                 {!isAvailable && (
                   <span className="block text-[10px] mt-0.5 no-underline text-gray-300">
                     (Out of stock)
@@ -218,10 +239,34 @@ const VariantSelectorButtons: React.FC<VariantSelectorButtonsProps> = ({
     );
   }
 
+  // Prioritized matrix: swatch first, then sub-variants filtered by selected swatch
+  const swatchGroup = groups.find((g) => g.attributeType === "SWATCH");
+  const selectedSwatchSlug = selectedVariant
+    ? (selectedVariant.attributes || [])
+        .find((a) => a.slug === swatchGroup?.attributeSlug)
+        ?.values?.[0]?.slug || null
+    : null;
+
   return (
     <div className="space-y-4">
       {groups.map((group) => {
         const isSwatch = group.attributeType === "SWATCH";
+        // For non-swatch groups (e.g. بسته بندی), show only options compatible with selected swatch
+        const displayOptions = !isSwatch && selectedSwatchSlug
+          ? group.options.filter((opt) =>
+              opt.variantIds.some((id) => {
+                const v = variants.find((x) => x.id === id);
+                return (v?.attributes || []).some(
+                  (a) =>
+                    a.slug === swatchGroup?.attributeSlug &&
+                    (a.values || []).some((val) => val.slug === selectedSwatchSlug)
+                );
+              })
+            )
+          : group.options;
+
+        // If filtering leaves no options (should not happen), fallback to all
+        const optionsToRender = displayOptions.length > 0 ? displayOptions : group.options;
 
         return (
           <div key={group.attributeSlug} className="space-y-1.5">
@@ -229,7 +274,7 @@ const VariantSelectorButtons: React.FC<VariantSelectorButtonsProps> = ({
               {group.attributeName}
             </span>
             <div className="flex flex-wrap gap-2">
-              {group.options.map((option) => {
+              {optionsToRender.map((option) => {
                 // Highlight only the value actually set on the selected variant.
                 // For single-value types (swatch/dropdown/boolean/numeric) the
                 // first assigned value is the representative one — this avoids

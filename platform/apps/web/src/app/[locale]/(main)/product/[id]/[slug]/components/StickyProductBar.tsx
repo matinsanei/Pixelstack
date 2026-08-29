@@ -72,7 +72,7 @@ export default function StickyProductBar({
             className="w-14 h-14 rounded-lg object-cover border border-gray-100 dark:border-white/10 flex-shrink-0"
           />
           <div className="flex flex-col min-w-0">
-            <span className="text-sm font-bold text-gray-800 dark:text-[#E6E6E6] truncate max-w-[260px] xl:max-w-[360px]">
+            <span className="text-sm font-bold text-gray-800 dark:text-[#E6E6E6] truncate max-w-[270px] xl:max-w-[460px]">
               {product.name}
             </span>
             <span className="text-lg font-extrabold text-purple-700 dark:text-[#A855F7]">

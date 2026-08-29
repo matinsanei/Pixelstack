@@ -177,7 +177,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
             <div className="flex flex-col">
               {hasValidPrice ? (
                 <span
-                  className={`text-base font-bold tabular-nums ${discountPercentage > 0 ? "text-red-600 dark:text-red-400" : "text-gray-800 dark:text-gray-50"}`}
+                  className={`text-base font-bold  ${discountPercentage > 0 ? "text-red-600 dark:text-red-400" : "text-gray-800 dark:text-gray-50"}`}
                 >
                   {formatPrice(displayPrice)}
                 </span>
