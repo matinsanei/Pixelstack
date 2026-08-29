@@ -427,3 +427,113 @@ export async function resumePayment(req: Request, res: Response): Promise<void> 
         res.status(500).json({ error: safeErrorMessage(error) });
     }
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// POST /payments/retry-finalize/:orderId
+// فقط برای paid_but_saleor_failed — پول قبلاً گرفته شده و به کیف‌پول برگشته.
+// این endpoint هرگز به درگاه نمی‌رود؛ صرفاً Saleor order را دوباره می‌سازد
+// (OrderFinalizer / reconcileOrder). اگر سفارش قبلاً Saleor ID گرفته باشد،
+// بلافاصله success برمی‌گردد (idempotent).
+// ─────────────────────────────────────────────────────────────────────────────
+export async function retryOrderFinalization(req: Request, res: Response): Promise<void> {
+    try {
+        const userId = (req as any).user?.userId as string | undefined;
+        const orderId = String(req.params.orderId);
+
+        if (!isValidUUID(orderId)) {
+            res.status(400).json({ error: 'Invalid order ID format', code: 'INVALID_ORDER_ID' });
+            return;
+        }
+        if (!userId || !isValidUUID(userId)) {
+            res.status(401).json({ error: 'Authentication required', code: 'UNAUTHORIZED' });
+            return;
+        }
+
+        // Ownership + status check — هرگز دوباره شارژ نمی‌کند؛ فقط finalize
+        const orderResult = await db.execute(sql`
+            SELECT id, order_number, payment_status, saleor_order_id, total_amount, currency, created_at, metadata
+            FROM orders
+            WHERE id = ${orderId}::uuid AND user_id = ${userId}::uuid
+            LIMIT 1
+        `);
+
+        if (orderResult.rows.length === 0) {
+            res.status(404).json({ error: 'Order not found', code: 'NOT_FOUND' });
+            return;
+        }
+
+        const order = orderResult.rows[0] as any;
+
+        // تضمین: فقط همین وضعیت مجاز به retry است — هرگز پول دوباره نمی‌گیرد
+        if (order.payment_status !== 'paid_but_saleor_failed') {
+            // اگر قبلاً paid و saleor_order_id واقعی گرفته، idempotent success
+            const saleorId = String(order.saleor_order_id || '');
+            const isRealSaleorId = saleorId && saleorId !== 'pending' && saleorId !== 'reconciling' && saleorId !== '';
+            if (order.payment_status === 'paid' && isRealSaleorId) {
+                res.json({ success: true, data: { alreadyFinalized: true, saleorOrderId: saleorId } });
+                return;
+            }
+            res.status(409).json({
+                error: `Order cannot be retried via finalization (payment_status=${order.payment_status})`,
+                code: 'INVALID_STATUS',
+                paymentStatus: order.payment_status,
+            });
+            return;
+        }
+
+        // اگر Saleor order قبلاً ساخته شده (مثلاً cron همزمان موفق شد) — idempotent
+        const existingSaleorId = String(order.saleor_order_id || '');
+        if (existingSaleorId && existingSaleorId !== 'pending' && existingSaleorId !== 'reconciling' && existingSaleorId !== '') {
+            res.json({ success: true, data: { alreadyFinalized: true, saleorOrderId: existingSaleorId } });
+            return;
+        }
+
+        // اختیاری: اگر wallet قبلاً refund شده، لاگ برای audit — اما finalize همچنان
+        // فقط Saleor order می‌سازد و کیف‌پول را دوباره شارژ/کسر نمی‌کند.
+        const alreadyRefunded = !!(order.metadata && (order.metadata as any).refunded_after_finalize_failed);
+        if (alreadyRefunded) {
+            logger.info(`[RetryFinalize] order ${orderId} was already refunded to wallet — retrying Saleor finalize only (no gateway charge)`);
+        }
+
+        logger.info(`[RetryFinalize] User ${userId} retrying finalize for order ${orderId} (${order.order_number})`);
+
+        const { reconcileOrder } = await import('../../services/payment/reconciliation.service.js');
+
+        const stuckOrder = {
+            orderId: String(order.id),
+            orderNumber: String(order.order_number),
+            totalAmount: String(order.total_amount),
+            currency: order.currency ? String(order.currency) : null,
+            createdAt: order.created_at ? new Date(order.created_at) : null,
+            retryCount: Number((order.metadata as any)?.retry_count ?? 0),
+            lastRetryAt: (order.metadata as any)?.last_retry_at ? new Date((order.metadata as any).last_retry_at) : null,
+        };
+
+        const ok = await reconcileOrder(stuckOrder as any);
+
+        if (ok) {
+            // دوباره بخوان تا saleor_order_id واقعی را برگردانی
+            const refreshed = await db.execute(sql`SELECT saleor_order_id, payment_status FROM orders WHERE id = ${orderId}::uuid LIMIT 1`);
+            const row = refreshed.rows[0] as any;
+            res.json({
+                success: true,
+                data: {
+                    finalized: true,
+                    saleorOrderId: row?.saleor_order_id ?? null,
+                    paymentStatus: row?.payment_status ?? order.payment_status,
+                },
+            });
+            return;
+        }
+
+        // reconcileOrder خودش retry_count را زیاد کرده و در صورت نیاز dead-letter زده.
+        // برای کاربر retry دستی، پیام واضح برگردان — cron در بک‌گراند دوباره تلاش می‌کند.
+        res.status(502).json({
+            error: 'Saleor order finalization is temporarily unavailable. Please try again in a minute — or contact support if it persists.',
+            code: 'FINALIZE_FAILED',
+        });
+    } catch (error: any) {
+        logger.error('[RetryFinalize] error:', error);
+        res.status(500).json({ error: safeErrorMessage(error) });
+    }
+}

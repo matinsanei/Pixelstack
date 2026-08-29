@@ -119,6 +119,9 @@ export default function OrderDetailClient({ orderId, locale }: Props) {
     const [availableGateways, setAvailableGateways] = useState<{ id: string; slug: string; name: string }[]>([]);
     const [selectedGateway, setSelectedGateway] = useState<string>("");
     const [showGatewayPicker, setShowGatewayPicker] = useState(false);
+    const [retryingFinalize, setRetryingFinalize] = useState(false);
+    const [retryFinalizeError, setRetryFinalizeError] = useState<string | null>(null);
+    const [retryFinalizeSuccess, setRetryFinalizeSuccess] = useState(false);
 
     // ── Fetch order detail ──────────────────────────────────────────────────────
     const fetchOrderDetail = useCallback(async () => {
@@ -157,6 +160,42 @@ export default function OrderDetailClient({ orderId, locale }: Props) {
     useEffect(() => {
         fetchOrderDetail();
     }, [fetchOrderDetail]);
+
+    // ── Retry Saleor finalization only (paid_but_saleor_failed) ────────────────
+    // هرگز به درگاه نمی‌رود — فقط OrderFinalizer را صدا می‌زند
+    const handleRetryFinalize = async () => {
+        if (!accessToken || !data) return;
+        setRetryingFinalize(true);
+        setRetryFinalizeError(null);
+        try {
+            const res = await fetch(`${API_BASE_URL}/api/payments/retry-finalize/${orderId}`, {
+                method: "POST",
+                headers: {
+                    Authorization: `Bearer ${accessToken}`,
+                    "Content-Type": "application/json",
+                },
+            });
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                throw new Error(json.error || `HTTP ${res.status}`);
+            }
+            if (json.data?.alreadyFinalized) {
+                setRetryFinalizeSuccess(true);
+                await fetchOrderDetail();
+                return;
+            }
+            if (json.data?.finalized) {
+                setRetryFinalizeSuccess(true);
+                await fetchOrderDetail();
+                return;
+            }
+            throw new Error(t("retryFinalize.unknownError"));
+        } catch (e: any) {
+            setRetryFinalizeError(e.message || t("retryFinalize.error"));
+        } finally {
+            setRetryingFinalize(false);
+        }
+    };
 
     // ── Resume / retry payment ──────────────────────────────────────────────────
     const handleResumePayment = async (gatewayOverride?: string) => {
@@ -211,9 +250,23 @@ export default function OrderDetailClient({ orderId, locale }: Props) {
     if (error || !data) {
         return (
             <div className="max-w-2xl mx-auto px-4 py-8">
+                {/* Mobile header spacer + navbar fallback */}
+                <div className="lg:hidden fixed top-0 left-0 right-0 z-50 bg-white dark:bg-neutral-900 border-b border-gray-200 dark:border-neutral-800">
+                    <div className="flex items-center justify-between h-16 px-4">
+                        <button
+                            onClick={() => router.push(`/${locale}/dashboard`)}
+                            className="p-2 text-gray-600 dark:text-neutral-300 hover:bg-gray-100 dark:hover:bg-neutral-800 rounded-lg transition-colors"
+                        >
+                            <Icon name="ArrowRight" className="w-5 h-5" />
+                        </button>
+                        <span className="text-sm font-semibold text-gray-900 dark:text-white">{t("back")}</span>
+                        <div className="w-9" />
+                    </div>
+                </div>
+                <div className="h-16 lg:hidden mb-4" />
                 <button
                     onClick={() => router.back()}
-                    className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400 mb-6 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
+                    className="hidden lg:flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400 mb-6 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
                 >
                     <Icon name="ArrowRight" className="w-4 h-4" />
                     {t("back")}
@@ -249,8 +302,23 @@ export default function OrderDetailClient({ orderId, locale }: Props) {
 
     return (
         <div className="max-w-2xl mx-auto px-4 py-8 space-y-5">
-            {/* ── Header ── */}
-            <div className="flex items-center justify-between">
+            {/* ── Mobile navbar (dashboard pages hide global header on mobile) ── */}
+            <div className="lg:hidden fixed top-0 left-0 right-0 z-50 bg-white dark:bg-neutral-900 border-b border-gray-200 dark:border-neutral-800">
+                <div className="flex items-center justify-between h-16 px-4">
+                    <button
+                        onClick={() => router.push(`/${locale}/dashboard`)}
+                        className="p-2 -ms-2 text-gray-600 dark:text-neutral-300 hover:bg-gray-100 dark:hover:bg-neutral-800 rounded-lg transition-colors"
+                    >
+                        <Icon name="ArrowRight" className="w-5 h-5" />
+                    </button>
+                    <span className="text-sm font-semibold text-gray-900 dark:text-white truncate max-w-[60%]">{order.orderNumber}</span>
+                    <div className="w-9" />
+                </div>
+            </div>
+            <div className="h-16 lg:hidden -mx-4 -mt-8 mb-2" />
+
+            {/* ── Header (desktop) ── */}
+            <div className="hidden lg:flex items-center justify-between">
                 <button
                     onClick={() => router.push(`/${locale}/dashboard`)}
                     className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
@@ -258,6 +326,12 @@ export default function OrderDetailClient({ orderId, locale }: Props) {
                     <Icon name="ArrowRight" className="w-4 h-4" />
                     {t("back")}
                 </button>
+                <span className="text-xs text-gray-400 dark:text-gray-500">
+                    {t("placedOn", { date: new Date(order.createdAt).toLocaleDateString(locale === "en" ? "en-US" : "fa-IR") })}
+                </span>
+            </div>
+            {/* Mobile inline header */}
+            <div className="flex lg:hidden items-center justify-between -mt-2">
                 <span className="text-xs text-gray-400 dark:text-gray-500">
                     {t("placedOn", { date: new Date(order.createdAt).toLocaleDateString(locale === "en" ? "en-US" : "fa-IR") })}
                 </span>
@@ -434,6 +508,59 @@ export default function OrderDetailClient({ orderId, locale }: Props) {
                             </button>
                         )}
                     </div>
+                </div>
+            )}
+
+            {/* ── paid_but_saleor_failed — فقط OrderFinalizer، هرگز درگاه ── */}
+            {order.paymentStatus === "paid_but_saleor_failed" && (
+                <div className="bg-orange-50 dark:bg-orange-900/10 border border-orange-200 dark:border-orange-800/50 rounded-2xl p-5">
+                    <div className="flex items-start gap-3 mb-4">
+                        <div className="w-10 h-10 rounded-xl bg-orange-100 dark:bg-orange-900/30 flex items-center justify-center flex-shrink-0">
+                            <Icon name="AlertTriangle" className="w-5 h-5 text-orange-600 dark:text-orange-400" />
+                        </div>
+                        <div className="flex-1">
+                            <h3 className="font-semibold text-orange-800 dark:text-orange-200 text-sm">
+                                {t("retryFinalize.title")}
+                            </h3>
+                            <p className="text-orange-700 dark:text-orange-300 text-xs mt-1 leading-relaxed">
+                                {t("retryFinalize.description")}
+                            </p>
+                            <p className="text-orange-600 dark:text-orange-400 text-[11px] mt-2">
+                                {t("retryFinalize.walletNote")}
+                            </p>
+                        </div>
+                    </div>
+
+                    {retryFinalizeError && (
+                        <div className="mb-3 px-3 py-2 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl text-xs text-red-600 dark:text-red-400 flex items-center gap-2">
+                            <Icon name="XCircle" className="w-3.5 h-3.5 flex-shrink-0" />
+                            {retryFinalizeError}
+                        </div>
+                    )}
+                    {retryFinalizeSuccess && (
+                        <div className="mb-3 px-3 py-2 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 rounded-xl text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
+                            <Icon name="CheckCircle" className="w-3.5 h-3.5 flex-shrink-0" />
+                            {t("retryFinalize.success")}
+                        </div>
+                    )}
+
+                    <button
+                        onClick={handleRetryFinalize}
+                        disabled={retryingFinalize || retryFinalizeSuccess}
+                        className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-orange-600 hover:bg-orange-700 disabled:opacity-60 text-white font-semibold text-sm transition-all shadow-md"
+                    >
+                        {retryingFinalize ? (
+                            <Icon name="Loader2" className="w-4 h-4 animate-spin" />
+                        ) : retryFinalizeSuccess ? (
+                            <Icon name="CheckCircle" className="w-4 h-4" />
+                        ) : (
+                            <Icon name="RefreshCw" className="w-4 h-4" />
+                        )}
+                        {retryingFinalize ? t("retryFinalize.retrying") : retryFinalizeSuccess ? t("retryFinalize.done") : t("retryFinalize.action")}
+                    </button>
+                    <p className="text-[11px] text-orange-600/70 dark:text-orange-400/60 mt-2 text-center">
+                        {t("retryFinalize.noChargeHint")}
+                    </p>
                 </div>
             )}
 

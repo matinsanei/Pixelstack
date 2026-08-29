@@ -1123,6 +1123,18 @@
         "description": "Orders older than {days} days cannot be paid — prices may have changed. Please start a new checkout.",
         "newCheckout": "Start New Checkout"
       },
+      "retryFinalize": {
+        "title": "Order needs to be registered",
+        "description": "Your payment was received but the order could not be registered in the system. You can retry registration without being charged again.",
+        "walletNote": "The payment amount was already refunded to your wallet if the system could not finalize the order.",
+        "action": "Retry Order Registration",
+        "retrying": "Retrying...",
+        "done": "Registered",
+        "success": "Order was successfully registered in the system.",
+        "error": "Retry failed. Please try again in a minute.",
+        "unknownError": "Unknown error during retry",
+        "noChargeHint": "This action does not charge your card again — it only retries the final registration step."
+      },
       "transactions": {
         "title": "Transaction History",
         "latest": "Latest",
