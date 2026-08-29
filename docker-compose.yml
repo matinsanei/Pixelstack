@@ -358,10 +358,10 @@ services:
       resources:
         limits:
           cpus: "${POSTGRES_PRIMARY_CPU_LIMIT:-1.5}"
-          memory: ${POSTGRES_PRIMARY_MEM_LIMIT:-3G}
+          memory: ${POSTGRES_PRIMARY_MEM_LIMIT:-1.5G}
         reservations:
           cpus: "${POSTGRES_PRIMARY_CPU_RESERVE:-0.8}"
-          memory: ${POSTGRES_PRIMARY_MEM_RESERVE:-1G}
+          memory: ${POSTGRES_PRIMARY_MEM_RESERVE:-512M}
     labels:
       - "traefik.enable=true"
       - "traefik.tcp.routers.postgres-primary.rule=HostSNI(`*`)"
@@ -399,7 +399,7 @@ services:
       resources:
         limits:
           cpus: "${POSTGRES_REPLICA_CPU_LIMIT:-1.5}"
-          memory: ${POSTGRES_REPLICA_MEM_LIMIT:-2G}
+          memory: ${POSTGRES_REPLICA_MEM_LIMIT:-1G}
         reservations:
           cpus: "${POSTGRES_REPLICA_CPU_RESERVE:-0.5}"
           memory: ${POSTGRES_REPLICA_MEM_RESERVE:-512M}
@@ -448,7 +448,7 @@ services:
       resources:
         limits:
           cpus: "${POSTGRES_REPLICA_CPU_LIMIT:-1.5}"
-          memory: ${POSTGRES_REPLICA_MEM_LIMIT:-2G}
+          memory: ${POSTGRES_REPLICA_MEM_LIMIT:-1G}
         reservations:
           cpus: "${POSTGRES_REPLICA_CPU_RESERVE:-0.5}"
           memory: ${POSTGRES_REPLICA_MEM_RESERVE:-512M}
@@ -544,7 +544,7 @@ services:
       resources:
         limits:
           cpus: "${REDIS_MASTER_CPU_LIMIT:-0.8}"
-          memory: ${REDIS_MASTER_MEM_LIMIT:-2.5G}
+          memory: ${REDIS_MASTER_MEM_LIMIT:-1G}
     labels:
       - "traefik.enable=true"
       - "traefik.tcp.routers.redis-master.rule=HostSNI(`*`)"
@@ -578,7 +578,7 @@ services:
       resources:
         limits:
           cpus: "${REDIS_REPLICA_CPU_LIMIT:-0.5}"
-          memory: ${REDIS_REPLICA_MEM_LIMIT:-2.5G}
+          memory: ${REDIS_REPLICA_MEM_LIMIT:-512M}
         reservations:
           memory: ${REDIS_REPLICA_MEM_RESERVE:-128M}
     healthcheck:
@@ -622,7 +622,7 @@ services:
       resources:
         limits:
           cpus: "${REDIS_REPLICA_CPU_LIMIT:-0.5}"
-          memory: ${REDIS_REPLICA_MEM_LIMIT:-2.5G}
+          memory: ${REDIS_REPLICA_MEM_LIMIT:-512M}
         reservations:
           memory: ${REDIS_REPLICA_MEM_RESERVE:-128M}
     healthcheck:
@@ -1260,10 +1260,10 @@ services:
       resources:
         limits:
           cpus: "${WEB_FRONTEND_CPU_LIMIT:-4.0}"
-          memory: ${WEB_FRONTEND_MEM_LIMIT:-3G}
+          memory: ${WEB_FRONTEND_MEM_LIMIT:-1G}
         reservations:
           cpus: "${WEB_FRONTEND_CPU_RESERVE:-2.0}"
-          memory: ${WEB_FRONTEND_MEM_RESERVE:-1536M}
+          memory: ${WEB_FRONTEND_MEM_RESERVE:-512M}
 
     healthcheck:
       test:
@@ -1980,9 +1980,9 @@ services:
       resources:
         limits:
           cpus: "${SALEOR_BEAT_CPU_LIMIT:-0.3}"
-          memory: ${SALEOR_BEAT_MEM_LIMIT:-256M}
+          memory: ${SALEOR_BEAT_MEM_LIMIT:-512M}
         reservations:
-          memory: ${SALEOR_BEAT_MEM_RESERVE:-64M}
+          memory: ${SALEOR_BEAT_MEM_RESERVE:-128M}
     depends_on:
       - saleor-redis
       - saleor-db
