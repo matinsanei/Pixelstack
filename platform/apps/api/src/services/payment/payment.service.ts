@@ -280,7 +280,7 @@ export const paymentService = {
       }
 
       const row = txResult.rows[0]!;
-      await tx.execute(sql`UPDATE payment_transactions SET status = 'refunding' WHERE id = ${txId}`);
+      await tx.execute(sql`UPDATE payment_transactions SET status = 'processing' WHERE id = ${txId}`);
 
       return { gatewayTxId: String(row.gateway_tx_id), amount: Number(row.amount), orderId: String(row.order_id), gatewaySlug: String(row.gateway_slug) };
     });

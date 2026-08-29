@@ -336,7 +336,7 @@ export async function resumePayment(req: Request, res: Response): Promise<void> 
         SELECT COUNT(*) as cnt
         FROM payment_transactions
         WHERE order_id = ${orderId}::uuid
-          AND status NOT IN ('success', 'refunded', 'refunding')
+          AND status::text NOT IN ('success', 'refunded', 'paid_but_saleor_failed')
       `);
             const cnt = Number((intentCount.rows[0] as any)?.cnt ?? 0);
             if (cnt >= MAX_INTENTS_PER_ORDER) {
