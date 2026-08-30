@@ -120,7 +120,7 @@ function RegisterPage() {
   };
 
   return (
-    <main className="min-h-screen flex flex-col lg:flex-row" dir={locale === "fa" ? "rtl" : "ltr"}>
+    <main className="min-h-screen flex flex-col lg:flex-row bg-gradient-to-br from-indigo-50 via-white to-purple-50 dark:from-[#101015] dark:via-[#101015] dark:to-[#101015]" dir={locale === "fa" ? "rtl" : "ltr"}>
       <style>{`
         @keyframes fadeInUp {
           from { opacity: 0; transform: translateY(12px); }
