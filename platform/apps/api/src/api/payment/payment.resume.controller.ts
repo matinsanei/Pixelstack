@@ -51,7 +51,7 @@ import { db } from '../../config/drizzle.js';
 import { sql } from 'drizzle-orm';
 
 // ─── Config ──────────────────────────────────────────────────────────────────
-const EXPIRY_DAYS = () => Number(process.env.ORDER_PAYMENT_EXPIRY_DAYS ?? 3);
+const EXPIRY_DAYS = () => Number(process.env.ORDER_PAYMENT_EXPIRY_DAYS ?? 1);
 const ACTIVE_INTENT_WINDOW_MIN = 15;
 // Maximum number of fresh payment intents per unpaid order (T-10 abuse guard)
 const MAX_INTENTS_PER_ORDER = Number(process.env.RESUME_MAX_INTENTS_PER_ORDER ?? 10);
