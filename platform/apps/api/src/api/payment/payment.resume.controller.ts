@@ -310,7 +310,7 @@ export async function resumePayment(req: Request, res: Response): Promise<void> 
         JOIN payment_gateways      g ON t.gateway_id = g.id
         WHERE t.order_id = ${orderId}::uuid
           AND t.status   IN ('pending', 'processing')
-          AND t.created_at > now() - make_interval(mins => ${ACTIVE_INTENT_WINDOW_MIN})
+          AND t.created_at > now() - interval '15 minutes'
         ORDER BY t.created_at DESC
         LIMIT 1
       `);

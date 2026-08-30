@@ -21,10 +21,10 @@ router.post('/webhook/:gatewaySlug', paymentCallbackRateLimit.middleware(), hand
 
 router.get('/status/:txId', authMiddleware, getStatus);
 
-// Resume payment routes
-router.get('/order/:orderId/status', authMiddleware, getOrderPaymentStatus);
-router.post('/resume/:orderId', authMiddleware, resumePayment);
+// Resume payment routes — rate-limited (T-10) to prevent intent spam / enumeration
+router.get('/order/:orderId/status', authMiddleware, paymentCheckoutRateLimit.middleware(), getOrderPaymentStatus);
+router.post('/resume/:orderId', authMiddleware, paymentCheckoutRateLimit.middleware(), resumePayment);
 // Retry Saleor finalization only — never charges gateway (paid_but_saleor_failed)
-router.post('/retry-finalize/:orderId', authMiddleware, retryOrderFinalization);
+router.post('/retry-finalize/:orderId', authMiddleware, paymentCheckoutRateLimit.middleware(), retryOrderFinalization);
 
 export default router;

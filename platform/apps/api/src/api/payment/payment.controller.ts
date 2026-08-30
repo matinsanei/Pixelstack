@@ -25,6 +25,21 @@ export async function initiatePaymentHandler(req: Request, res: Response): Promi
       res.status(400).json({ error: 'orderId and gatewayId are required' });
       return;
     }
+    const userId = (req as any).user?.userId as string | undefined;
+    if (!userId) {
+      res.status(401).json({ error: 'Authentication required' });
+      return;
+    }
+    // T-01 IDOR guard — ensure the order belongs to the caller before creating a gateway intent
+    const { db } = await import('../../config/drizzle.js');
+    const { sql } = await import('drizzle-orm');
+    const ownerCheck = await db.execute(sql`
+      SELECT id FROM orders WHERE id = ${orderId}::uuid AND user_id = ${userId}::uuid LIMIT 1
+    `);
+    if (ownerCheck.rows.length === 0) {
+      res.status(404).json({ error: 'Order not found' });
+      return;
+    }
     const result = await paymentService.initiatePayment(orderId, gatewayId);
     res.json({ success: true, data: result });
   } catch (error: any) {
