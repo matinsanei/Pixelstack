@@ -256,7 +256,7 @@ router.get('/export', async (req: Request, res: Response) => {
       ) stock_agg ON true
       LEFT JOIN LATERAL (
         SELECT MIN(COALESCE(pvc.discounted_price_amount, pvc.price_amount)) AS min_price,
-               (SELECT currency FROM product_productvariantchannellisting WHERE channel_id = ch.id LIMIT 1) AS currency
+               MIN(pvc.currency) AS currency
         FROM product_productvariant pv
         JOIN product_productvariantchannellisting pvc ON pvc.variant_id = pv.id
         JOIN channel_channel ch ON ch.id = pvc.channel_id AND ch.slug = ${channelSlug}
@@ -457,7 +457,7 @@ router.get('/', async (req: Request, res: Response) => {
           MAX(COALESCE(pvc.discounted_price_amount, pvc.price_amount)) AS max_price,
           MIN(pvc.price_amount) AS min_price_amount,
           MAX(pvc.price_amount) AS max_price_amount,
-          (SELECT currency FROM product_productvariantchannellisting WHERE channel_id = ch.id LIMIT 1) AS currency
+          MIN(pvc.currency) AS currency
         FROM product_productvariant pv
         JOIN product_productvariantchannellisting pvc ON pvc.variant_id = pv.id
         JOIN channel_channel ch ON ch.id = pvc.channel_id AND ch.slug = ${channelSlug}
