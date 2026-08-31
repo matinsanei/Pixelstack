@@ -996,19 +996,14 @@ services:
       - "traefik.http.routers.minio-media.rule=Host(`media.${DOMAIN_NAME}`)"
       - "traefik.http.routers.minio-media.entrypoints=websecure"
       - "traefik.http.routers.minio-media.tls=true"
-      - "traefik.http.routers.minio-media.middlewares=media-cache-headers@docker,media-security@docker"
+      - "traefik.http.routers.minio-media.middlewares=media-cache-headers@docker,media-security@file"
       - "traefik.http.routers.minio-media.service=minio-media"
       # Internal port of Nginx container (same as load balancer)
       - "traefik.http.services.minio-media.loadbalancer.server.port=9000"
       - "traefik.docker.network=pixelstack-network"
-      # Media cache headers middleware
+      # Media cache headers middleware (docker provider)
       - "traefik.http.middlewares.media-cache-headers.headers.customResponseHeaders.Cache-Control=public, max-age=2592000, stale-while-revalidate=604800"
       - "traefik.http.middlewares.media-cache-headers.headers.customResponseHeaders.Vary=Accept-Encoding"
-      # Media security headers (fixes "media-security@docker does not exist")
-      - "traefik.http.middlewares.media-security.headers.frameDeny=true"
-      - "traefik.http.middlewares.media-security.headers.contentTypeNosniff=true"
-      - "traefik.http.middlewares.media-security.headers.browserXssFilter=true"
-      - "traefik.http.middlewares.media-security.headers.referrerPolicy=strict-origin-when-cross-origin"
       # MinIO Console (admin UI) — https://console.ghaemplast.com
       - "traefik.http.routers.minio-console.rule=Host(`console.${DOMAIN_NAME}`)"
       - "traefik.http.routers.minio-console.entrypoints=websecure"
