@@ -73,3 +73,16 @@ http:
         average: 300
         burst: 600
         period: 1m
+
+    # Media security / cache (fixes Traefik ERR media-security/media-cache-headers)
+    media-security:
+      headers:
+        frameDeny: true
+        contentTypeNosniff: true
+        browserXssFilter: true
+        referrerPolicy: "strict-origin-when-cross-origin"
+    media-cache-headers:
+      headers:
+        customResponseHeaders:
+          Cache-Control: "public, max-age=2592000, stale-while-revalidate=604800"
+          Vary: "Accept-Encoding"

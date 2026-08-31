@@ -113,6 +113,7 @@ services:
   authelia:
     image: authelia/authelia:latest
     container_name: pixelstack_authelia
+    user: "0:0"
     volumes:
       - ./authelia:/config
     environment:
@@ -135,7 +136,10 @@ services:
       - pixelstack-network
     restart: unless-stopped
     depends_on:
-      - traefik
+      lldap:
+        condition: service_healthy
+      traefik:
+        condition: service_started
     deploy:
       resources:
         limits:
@@ -153,9 +157,9 @@ services:
           "--spider",
           "http://localhost:9091/api/health",
         ]
-      interval: 30s
+      interval: 10s
       timeout: 5s
-      retries: 3
+      retries: 5
       start_period: 30s
     labels:
       - "traefik.enable=true"
@@ -179,7 +183,7 @@ services:
       - LLDAP_LDAP_USER_PASS=${LLDAP_ADMIN_PASSWORD}
       - LLDAP_LDAP_USER_EMAIL=${LLDAP_ADMIN_EMAIL:-admin@${DOMAIN_NAME}}
       - LLDAP_JWT_SECRET=${LLDAP_JWT_SECRET}
-      - LLDAP_SERVER_URL=https://lldap.${DOMAIN_NAME}
+      - LLDAP_KEY_FILE=
       - LLDAP_VERBOSE=false
     networks:
       - pixelstack-network
@@ -221,7 +225,7 @@ services:
     cap_add:
       - SYS_TIME
     environment:
-      - NTP_SERVERS=${NTP_SERVERS:-pool.ntp.org 0.pool.ntp.org 1.pool.ntp.org 2.pool.ntp.org}
+      - NTP_SERVERS=${NTP_SERVERS:-time.cloudflare.com pool.ntp.org 0.pool.ntp.org 1.pool.ntp.org}
     volumes:
       - ./scripts:/scripts:ro
     entrypoint: ["/bin/sh", "/scripts/time-sync.sh"]
@@ -238,6 +242,23 @@ services:
           cpus: "0.2"
           memory: 32M
         reservations:
+          memory: 16M
+
+  # ==============================================================================
+  # 1.2c. Host sysctl init - fixes Redis vm.overcommit_memory warning safely
+  # Runs once as privileged to set host kernel params (noeviction needs this)
+  # ==============================================================================
+  host-sysctl:
+    image: alpine:3.20
+    container_name: pixelstack_host_sysctl
+    privileged: true
+    network_mode: host
+    command: sh -c "sysctl -w vm.overcommit_memory=1 >/dev/null 2>&1 && echo '[host-sysctl] vm.overcommit_memory=1 OK' || echo '[host-sysctl] cannot set vm.overcommit_memory (host read-only)' ; sysctl -w net.core.somaxconn=65535 >/dev/null 2>&1 || true ; exit 0"
+    restart: "no"
+    deploy:
+      resources:
+        limits:
+          cpus: "0.1"
           memory: 16M
 
   # ==============================================================================
@@ -467,6 +488,10 @@ services:
   pgbouncer:
     image: edoburu/pgbouncer:latest
     container_name: pixelstack_pgbouncer
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
     environment:
       DATABASE_URL: "postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}@postgres-primary:5432/${POSTGRES_DB:-pixelstack_db}"
       POOL_MODE: transaction
@@ -509,12 +534,14 @@ services:
     image: redis:7.2-alpine
     container_name: pixelstack_redis_master
     hostname: redis-master
+    sysctls:
+      net.core.somaxconn: 65535
     command: >
       redis-server
       --requirepass ${REDIS_PASSWORD:-redis_secure_password_2025}
       --masterauth ${REDIS_PASSWORD:-redis_secure_password_2025}
       --maxmemory ${REDIS_MAXMEMORY:-2gb}
-      --maxmemory-policy allkeys-lru
+      --maxmemory-policy noeviction
       --appendonly yes
       --appendfsync everysec
       --save 900 1
@@ -556,13 +583,15 @@ services:
     image: redis:7.2-alpine
     container_name: pixelstack_redis_replica_1
     hostname: redis-replica-1
+    sysctls:
+      net.core.somaxconn: 65535
     command: >
       redis-server
       --requirepass ${REDIS_PASSWORD:-redis_secure_password_2025}
       --masterauth ${REDIS_PASSWORD:-redis_secure_password_2025}
       --replicaof redis-master 6379
       --maxmemory ${REDIS_MAXMEMORY:-2gb}
-      --maxmemory-policy allkeys-lru
+      --maxmemory-policy noeviction
       --appendonly yes
     ports:
       - "127.0.0.1:6380:6379"
@@ -600,13 +629,15 @@ services:
     image: redis:7.2-alpine
     container_name: pixelstack_redis_replica_2
     hostname: redis-replica-2
+    sysctls:
+      net.core.somaxconn: 65535
     command: >
       redis-server
       --requirepass ${REDIS_PASSWORD:-redis_secure_password_2025}
       --masterauth ${REDIS_PASSWORD:-redis_secure_password_2025}
       --replicaof redis-master 6379
       --maxmemory ${REDIS_MAXMEMORY:-2gb}
-      --maxmemory-policy allkeys-lru
+      --maxmemory-policy noeviction
       --appendonly yes
     ports:
       - "127.0.0.1:6381:6379"
@@ -644,11 +675,11 @@ services:
     image: redis:7.2-alpine
     container_name: pixelstack_redis_sentinel_1
     hostname: redis-sentinel-1
-    command: redis-sentinel /etc/redis/sentinel.conf
+    command: sh -c "cp /etc/redis/sentinel.conf.orig /tmp/sentinel.conf && redis-sentinel /tmp/sentinel.conf"
     ports:
       - "127.0.0.1:26379:26379"
     volumes:
-      - ./database-infrastructure/redis/sentinel.conf:/etc/redis/sentinel.conf
+      - ./database-infrastructure/redis/sentinel.conf:/etc/redis/sentinel.conf.orig:ro
       - redis_sentinel_1_data:/data
     depends_on:
       - redis-master
@@ -672,11 +703,11 @@ services:
     image: redis:7.2-alpine
     container_name: pixelstack_redis_sentinel_2
     hostname: redis-sentinel-2
-    command: redis-sentinel /etc/redis/sentinel.conf
+    command: sh -c "cp /etc/redis/sentinel.conf.orig /tmp/sentinel.conf && redis-sentinel /tmp/sentinel.conf"
     ports:
       - "127.0.0.1:26380:26379"
     volumes:
-      - ./database-infrastructure/redis/sentinel.conf:/etc/redis/sentinel.conf
+      - ./database-infrastructure/redis/sentinel.conf:/etc/redis/sentinel.conf.orig:ro
       - redis_sentinel_2_data:/data
     depends_on:
       - redis-master
@@ -700,11 +731,11 @@ services:
     image: redis:7.2-alpine
     container_name: pixelstack_redis_sentinel_3
     hostname: redis-sentinel-3
-    command: redis-sentinel /etc/redis/sentinel.conf
+    command: sh -c "cp /etc/redis/sentinel.conf.orig /tmp/sentinel.conf && redis-sentinel /tmp/sentinel.conf"
     ports:
       - "127.0.0.1:26381:26379"
     volumes:
-      - ./database-infrastructure/redis/sentinel.conf:/etc/redis/sentinel.conf
+      - ./database-infrastructure/redis/sentinel.conf:/etc/redis/sentinel.conf.orig:ro
       - redis_sentinel_3_data:/data
     depends_on:
       - redis-master
@@ -973,6 +1004,11 @@ services:
       # Media cache headers middleware
       - "traefik.http.middlewares.media-cache-headers.headers.customResponseHeaders.Cache-Control=public, max-age=2592000, stale-while-revalidate=604800"
       - "traefik.http.middlewares.media-cache-headers.headers.customResponseHeaders.Vary=Accept-Encoding"
+      # Media security headers (fixes "media-security@docker does not exist")
+      - "traefik.http.middlewares.media-security.headers.frameDeny=true"
+      - "traefik.http.middlewares.media-security.headers.contentTypeNosniff=true"
+      - "traefik.http.middlewares.media-security.headers.browserXssFilter=true"
+      - "traefik.http.middlewares.media-security.headers.referrerPolicy=strict-origin-when-cross-origin"
       # MinIO Console (admin UI) — https://console.ghaemplast.com
       - "traefik.http.routers.minio-console.rule=Host(`console.${DOMAIN_NAME}`)"
       - "traefik.http.routers.minio-console.entrypoints=websecure"
@@ -1529,6 +1565,9 @@ services:
       - WEBSOCKET_ENABLED=true
       - WEBSOCKET_PORT=3100
 
+      # Disk manager - fix EACCES: use writable path inside artemis owned dir
+      - NEXTJS_PROJECT_ROOT=/app/apps/artemis-api
+
       # Logging
       - PRETTY_LOGS=true
 
@@ -1758,7 +1797,6 @@ services:
       - MEDIA_URL=https://media.${DOMAIN_NAME}/
       - THUMBNAIL_URL=https://media.${DOMAIN_NAME}/saleor-media/thumbnails/
       - DOMAIN=api.${DOMAIN_NAME}
-      - ENABLE_SSL=false
       - USE_X_FORWARDED_HOST=true
       - OTEL_SERVICE_NAME=saleor-api
       - OTEL_EXPORTER_OTLP_ENDPOINT=
