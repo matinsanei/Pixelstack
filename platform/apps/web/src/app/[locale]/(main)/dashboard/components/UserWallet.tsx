@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Icon from "@/shared/ui/AppIcon";
 import { useAuth } from "@/core/providers/AuthContext";
-import { useTranslations } from "next-intl";
+import { useTranslations, useLocale } from "next-intl";
 import { formatMoney } from "@/lib/format-money";
 
 interface Transaction {
@@ -19,16 +19,16 @@ const API_BASE_URL = typeof window === 'undefined'
   ? (process.env.API_BASE_URL || 'http://custom-api:3000')
   : (process.env.NEXT_PUBLIC_API_URL || '');
 
-// Format wallet amounts via the shared display-currency pipeline (stored in
-// Rial, shown in Toman). Keeps the wallet's western-digit style via "en-US".
-const formatAmount = (value: string | number, currency: string): string => {
-  const num = typeof value === "number" ? value : parseFloat(value || "0") || 0;
-  return formatMoney(num, currency, "en-US");
-};
-
 const UserWallet: React.FC = () => {
   const t = useTranslations("dashboard.wallet");
+  const locale = useLocale();
+  const dateLocale = locale === 'fa' ? 'fa-IR' : 'en-US';
   const { accessToken } = useAuth();
+  // locale-aware: fa -> "۳۳٬۳۳۳ تومان", en -> "33,333 Toman"
+  const formatAmount = (value: string | number, currency: string): string => {
+    const num = typeof value === "number" ? value : parseFloat(value || "0") || 0;
+    return formatMoney(num, currency, locale);
+  };
   const [balance, setBalance] = useState("0");
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(true);
@@ -82,7 +82,7 @@ const UserWallet: React.FC = () => {
             type: ((txn.type as string)?.toLowerCase() || 'debit') as Transaction['type'],
             amount: formatAmount(Math.abs(amount), currency),
             description: (txn.description || txn.note || 'Transaction') as string,
-            date: new Date(createdAt as string | Date).toLocaleString('en-US'),
+            date: new Date(createdAt as string | Date).toLocaleString(dateLocale),
             status: ((txn.status as string)?.toLowerCase() || 'completed') as Transaction['status'],
           };
         });
@@ -97,7 +97,7 @@ const UserWallet: React.FC = () => {
     };
 
     fetchWalletData();
-  }, [accessToken]);
+  }, [accessToken, locale]);
 
   // 🔥 اسکلتون لودینگ حرفه‌ای
   if (loading) {
@@ -157,17 +157,17 @@ const UserWallet: React.FC = () => {
             <p className="text-sm opacity-90 mb-1">{t('balance')}</p>
             <h2 className="text-3xl font-bold">{balance}</h2>
           </div>
-          <div className="p-3 bg-white/20 rounded-xl backdrop-blur-sm">
-            <Icon name="Wallet" className="w-6 h-6" />
+          <div className="p-3 bg-white dark:bg-zinc-800 rounded-xl">
+            <Icon name="Wallet" className="w-6 h-6 text-purple-600 dark:text-zinc-200" />
           </div>
         </div>
         <div className="flex gap-3">
-          <button className="flex-1 bg-white/20 hover:bg-white/30 backdrop-blur-sm rounded-xl py-2.5 px-4 text-sm font-medium transition-all flex items-center justify-center gap-2">
-            <Icon name="Plus" className="w-4 h-4" />
+          <button className="flex-1 bg-white dark:bg-zinc-800 text-purple-700 dark:text-zinc-200 hover:bg-purple-50 dark:hover:bg-zinc-700 border border-transparent dark:border-zinc-700 rounded-xl py-2.5 px-4 text-sm font-semibold shadow-sm transition-all flex items-center justify-center gap-2">
+            <Icon name="Plus" weight="bold" className="w-4 h-4" />
             {t('addFunds')}
           </button>
-          <button className="flex-1 bg-white/20 hover:bg-white/30 backdrop-blur-sm rounded-xl py-2.5 px-4 text-sm font-medium transition-all flex items-center justify-center gap-2">
-            <Icon name="ArrowDownToLine" className="w-4 h-4" />
+          <button className="flex-1 bg-white dark:bg-zinc-800 text-purple-700 dark:text-zinc-200 hover:bg-purple-50 dark:hover:bg-zinc-700 border border-transparent dark:border-zinc-700 rounded-xl py-2.5 px-4 text-sm font-semibold shadow-sm transition-all flex items-center justify-center gap-2">
+            <Icon name="ArrowUpFromLine" weight="bold" className="w-4 h-4" />
             {t('withdraw')}
           </button>
         </div>

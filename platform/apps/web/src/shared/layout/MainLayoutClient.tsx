@@ -34,8 +34,6 @@ export default function MainLayoutClient({ children }: { children: React.ReactNo
         </Suspense>
       )}
 
-      {isDashboardPage && <div className="lg:hidden h-16" />}
-
       {isDashboardPage && (
         <div className="hidden lg:block">
           <Suspense fallback={<HeaderFallback />}>

@@ -135,13 +135,13 @@ const MobileFooter: React.FC<MobileFooterProps> = ({ cartItemsCount = 0 }) => {
             onTouchEnd={() => setTouchedItem(null)}
             className={`
               relative z-10 flex flex-col items-center justify-center gap-1
-              w-14 h-full
-              transition-transform duration-300 ease-out
+              w-14 h-full rounded-xl
+              transition-all duration-300 ease-out
               ${touchedItem === link.path ? "scale-95" : ""}
               ${
                 isActive
-                  ? "text-purple-600 dark:text-[#C084FC]"
-                  : "text-gray-500 dark:text-white/60 hover:text-gray-800 dark:hover:text-white/90"
+                  ? "text-purple-600 dark:text-[#C084FC] bg-[#F5F3FF] dark:bg-purple-500/15 shadow-sm"
+                  : "text-gray-500 dark:text-white/60 hover:text-gray-800 dark:hover:text-white/90 hover:bg-gray-50 dark:hover:bg-white/5"
               }
             `}
             aria-label={link.title}

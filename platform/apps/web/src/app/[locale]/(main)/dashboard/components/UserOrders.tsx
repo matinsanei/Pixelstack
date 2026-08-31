@@ -34,33 +34,46 @@ interface Order {
 const statusConfig: Record<string, { label: string; color: string; icon: string }> = {
   pending: {
     label: "statusPending",
-    color: "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300",
+    color: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/20 dark:text-amber-300 dark:border-amber-800/40",
     icon: "Clock"
   },
   paid: {
     label: "statusPaid",
-    color: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300",
+    color: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-900/20 dark:text-emerald-300 dark:border-emerald-800/40",
     icon: "CheckCircle"
   },
   processing: {
     label: "statusProcessing",
-    color: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300",
+    color: "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-900/20 dark:text-blue-300 dark:border-blue-800/40",
     icon: "RefreshCw"
   },
   shipped: {
     label: "statusShipped",
-    color: "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300",
+    color: "bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-900/20 dark:text-violet-300 dark:border-violet-800/40",
     icon: "Truck"
   },
   delivered: {
     label: "statusDelivered",
-    color: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300",
+    color: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-900/20 dark:text-emerald-300 dark:border-emerald-800/40",
     icon: "CheckCircle"
   },
   cancelled: {
     label: "statusCancelled",
-    color: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300",
+    color: "bg-red-50 text-red-700 border-red-200 dark:bg-red-900/20 dark:text-red-300 dark:border-red-800/40",
     icon: "XCircle"
+  },
+};
+
+const paymentConfig: Record<string, { label: string; color: string; icon: string }> = {
+  paid: {
+    label: "statusPaid",
+    color: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-900/20 dark:text-emerald-300 dark:border-emerald-800/40",
+    icon: "CheckCircle"
+  },
+  unpaid: {
+    label: "statusUnpaid",
+    color: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/20 dark:text-amber-300 dark:border-amber-800/40",
+    icon: "CreditCard"
   },
 };
 
@@ -110,13 +123,16 @@ const UserOrders: React.FC = () => {
               : undefined)
             || undefined;
 
+          // enterprise: keep fulfillment status and payment status separate
+          const rawStatus = (order.status || 'pending') as string;
+          const rawPayment = (order.paymentStatus || 'unpaid') as string;
           return {
             id: (order.id || 'N/A') as string,
             orderNumber: order.orderNumber || 'N/A',
-            date: new Date(createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }),
-            total: formatMoney(totalAmount, order.currency, 'en-US'),
-            status: ((order.paymentStatus || order.status || 'pending') as string).toLowerCase() as Order['status'],
-            paymentStatus: order.paymentStatus || 'unpaid',
+            date: new Date(createdAt).toLocaleDateString(locale === 'fa' ? 'fa-IR' : 'en-US', { year: 'numeric', month: 'short', day: 'numeric' }),
+            total: formatMoney(totalAmount, order.currency, locale),
+            status: rawStatus.toLowerCase() as Order['status'],
+            paymentStatus: rawPayment.toLowerCase(),
             items: order.items?.length || 0,
             currency: order.currency || CURRENCY.sourceCode,
             subtotal: totalAmount,
@@ -197,23 +213,21 @@ const UserOrders: React.FC = () => {
       ) : (
         <div className="space-y-3">
           {orders.map((order, idx) => {
-            const config = statusConfig[order.status] || statusConfig.pending;
+            const normalizedStatus = (order.status || 'pending').toLowerCase();
+            const normalizedPayment = (order.paymentStatus || 'unpaid').toLowerCase();
+            const isAwaitingPayment = normalizedStatus === 'pending' && normalizedPayment === 'unpaid';
+            const statusInfo = statusConfig[normalizedStatus] || statusConfig.pending;
+            const paymentInfo = paymentConfig[normalizedPayment] || paymentConfig.unpaid;
             return (
               <div
                 key={order.id}
                 onClick={() => router.push(`/${locale}/dashboard/orders/${order.id}`)}
-                className="relative bg-gray-50 dark:bg-[#2a2a30] border border-gray-200 dark:border-white/5 rounded-2xl p-3 sm:p-4 md:p-5 hover:scale-[1.01] hover:border-purple-300 dark:hover:border-purple-700 cursor-pointer transition-all duration-300 opacity-0 animate-fade-in"
-                style={{ animationDelay: `${idx * 100}ms` }}
+                className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 rounded-2xl p-4 md:p-5 hover:border-purple-200 dark:hover:border-purple-500/30 hover:shadow-sm cursor-pointer transition-all duration-200 opacity-0 animate-fade-in"
+                style={{ animationDelay: `${idx * 80}ms` }}
               >
-                {order.paymentStatus === 'unpaid' && (
-                  <span className="absolute top-2 end-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/50">
-                    <Icon name="AlertCircle" className="w-2.5 h-2.5" />
-                    {t('statusUnpaid')}
-                  </span>
-                )}
                 <div className="flex items-center gap-3 sm:gap-4">
                   {order.firstItemImage ? (
-                    <div className="relative w-12 h-12 sm:w-14 sm:h-14 flex-shrink-0 bg-white dark:bg-[#1c1c22] rounded-xl overflow-hidden border border-gray-200 dark:border-white/5">
+                    <div className="relative w-12 h-12 sm:w-14 sm:h-14 flex-shrink-0 bg-gray-50 dark:bg-[#2a2a30] rounded-xl overflow-hidden border border-gray-200 dark:border-white/5">
                       <Image
                         src={order.firstItemImage}
                         alt={order.orderNumber}
@@ -223,18 +237,35 @@ const UserOrders: React.FC = () => {
                       />
                     </div>
                   ) : (
-                    <div className="p-2.5 bg-purple-100 dark:bg-purple-900/30 rounded-xl flex-shrink-0">
-                      <Icon name="ShoppingBag" className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+                    <div className="p-2.5 bg-[#F3F0FF] dark:bg-purple-500/15 border border-purple-100 dark:border-purple-500/20 rounded-xl flex-shrink-0">
+                      <Icon name="ShoppingBag" className="w-5 h-5 text-[#7C3AED] dark:text-purple-400" />
                     </div>
                   )}
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <h4 className="font-semibold text-gray-900 dark:text-white text-sm sm:text-base truncate">
+                    {/* header: order number + badges inline (no absolute overlap) */}
+                    <div className="flex items-start justify-between gap-2 mb-1.5">
+                      <h4 className="font-semibold text-gray-900 dark:text-white text-sm sm:text-[15px] truncate">
                         {order.orderNumber}
                       </h4>
-                      <span className={`px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl text-xs font-medium flex-shrink-0 ${config?.color || ''}`}>
-                        {config ? t(config.label) : order.status}
-                      </span>
+                      <div className="flex items-center gap-1.5 flex-shrink-0 flex-wrap justify-end">
+                        {isAwaitingPayment ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/20 dark:text-amber-300 dark:border-amber-800/40">
+                            <Icon name="Clock" className="w-3 h-3" />
+                            {t('statusUnpaid')}
+                          </span>
+                        ) : (
+                          <>
+                            <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${paymentInfo.color}`}>
+                              <Icon name={paymentInfo.icon} className="w-3 h-3" />
+                              {t(paymentInfo.label)}
+                            </span>
+                            <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium border ${statusInfo.color}`}>
+                              <Icon name={statusInfo.icon} className="w-3 h-3" />
+                              {t(statusInfo.label)}
+                            </span>
+                          </>
+                        )}
+                      </div>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                       <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400 min-w-0">
@@ -248,7 +279,7 @@ const UserOrders: React.FC = () => {
                           {order.items} {order.items === 1 ? t('item') : t('items')}
                         </span>
                       </div>
-                      <p className="font-bold text-gray-900 dark:text-white text-sm sm:text-base flex-shrink-0 whitespace-nowrap">{order.total}</p>
+                      <p className="font-bold text-gray-900 dark:text-white text-sm sm:text-[15px] flex-shrink-0 whitespace-nowrap">{order.total}</p>
                     </div>
                   </div>
                 </div>

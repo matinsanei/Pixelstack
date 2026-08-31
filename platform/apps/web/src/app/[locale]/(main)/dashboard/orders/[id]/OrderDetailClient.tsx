@@ -236,7 +236,7 @@ export default function OrderDetailClient({ orderId, locale }: Props) {
     // ── Loading skeleton ────────────────────────────────────────────────────────
     if (loading) {
         return (
-            <div className="max-w-2xl mx-auto px-4 py-8">
+            <div className="max-w-2xl mx-auto px-4 py-3 lg:py-6">
                 <div className="animate-pulse space-y-4">
                     <div className="h-6 bg-gray-200 dark:bg-gray-700 rounded w-1/3" />
                     <div className="h-40 bg-gray-200 dark:bg-gray-700 rounded-2xl" />
@@ -249,13 +249,13 @@ export default function OrderDetailClient({ orderId, locale }: Props) {
 
     if (error || !data) {
         return (
-            <div className="max-w-2xl mx-auto px-4 py-8">
-                {/* Mobile header spacer + navbar fallback */}
-                <div className="lg:hidden fixed top-0 left-0 right-0 z-50 bg-white dark:bg-neutral-900 border-b border-gray-200 dark:border-neutral-800">
-                    <div className="flex items-center justify-between h-16 px-4">
+            <div className="max-w-2xl mx-auto">
+                {/* Mobile header — outside padded container so sticky works */}
+                <div className="lg:hidden sticky top-0 z-20 bg-white/95 dark:bg-[#1c1c22]/95 backdrop-blur-sm border-b border-gray-200 dark:border-white/10 px-4">
+                    <div className="flex items-center justify-between h-12">
                         <button
                             onClick={() => router.push(`/${locale}/dashboard`)}
-                            className="p-2 text-gray-600 dark:text-neutral-300 hover:bg-gray-100 dark:hover:bg-neutral-800 rounded-lg transition-colors"
+                            className="p-2 -ms-2 text-gray-600 dark:text-zinc-300 hover:bg-gray-100 dark:hover:bg-white/10 rounded-lg transition-colors"
                         >
                             <Icon name="ArrowRight" className="w-5 h-5" />
                         </button>
@@ -263,15 +263,15 @@ export default function OrderDetailClient({ orderId, locale }: Props) {
                         <div className="w-9" />
                     </div>
                 </div>
-                <div className="h-16 lg:hidden mb-4" />
+                <div className="px-4 py-3 lg:py-6">
                 <button
                     onClick={() => router.back()}
-                    className="hidden lg:flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400 mb-6 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
+                    className="hidden lg:flex items-center gap-2 text-sm text-gray-500 dark:text-zinc-400 mb-4 hover:text-gray-700 dark:hover:text-zinc-200 transition-colors"
                 >
                     <Icon name="ArrowRight" className="w-4 h-4" />
                     {t("back")}
                 </button>
-                <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-2xl p-6 text-center">
+                <div className="bg-red-50 dark:bg-red-900/15 border border-red-200 dark:border-red-800/50 rounded-2xl p-6 text-center">
                     <Icon name="AlertCircle" className="w-10 h-10 text-red-500 mx-auto mb-3" />
                     <p className="text-red-700 dark:text-red-300 font-medium">{error || t("notFound")}</p>
                     <button
@@ -280,6 +280,7 @@ export default function OrderDetailClient({ orderId, locale }: Props) {
                     >
                         {t("retry")}
                     </button>
+                </div>
                 </div>
             </div>
         );
@@ -301,13 +302,13 @@ export default function OrderDetailClient({ orderId, locale }: Props) {
     ];
 
     return (
-        <div className="max-w-2xl mx-auto px-4 py-8 space-y-5">
-            {/* ── Mobile navbar (dashboard pages hide global header on mobile) ── */}
-            <div className="lg:hidden fixed top-0 left-0 right-0 z-50 bg-white dark:bg-neutral-900 border-b border-gray-200 dark:border-neutral-800">
-                <div className="flex items-center justify-between h-16 px-4">
+        <div className="max-w-2xl mx-auto">
+            {/* ── Mobile navbar — sticky, outside padded container so it sticks to viewport */}
+            <div className="lg:hidden sticky top-0 z-20 bg-white/95 dark:bg-[#1c1c22]/95 backdrop-blur-sm border-b border-gray-200 dark:border-white/10 px-4">
+                <div className="flex items-center justify-between h-12 max-w-2xl mx-auto">
                     <button
                         onClick={() => router.push(`/${locale}/dashboard`)}
-                        className="p-2 -ms-2 text-gray-600 dark:text-neutral-300 hover:bg-gray-100 dark:hover:bg-neutral-800 rounded-lg transition-colors"
+                        className="p-2 -ms-2 text-gray-600 dark:text-zinc-300 hover:bg-gray-100 dark:hover:bg-white/10 rounded-lg transition-colors"
                     >
                         <Icon name="ArrowRight" className="w-5 h-5" />
                     </button>
@@ -315,7 +316,7 @@ export default function OrderDetailClient({ orderId, locale }: Props) {
                     <div className="w-9" />
                 </div>
             </div>
-            <div className="h-16 lg:hidden -mx-4 -mt-8 mb-2" />
+            <div className="px-4 py-3 lg:py-6 space-y-3">
 
             {/* ── Header (desktop) ── */}
             <div className="hidden lg:flex items-center justify-between">
@@ -338,7 +339,7 @@ export default function OrderDetailClient({ orderId, locale }: Props) {
             </div>
 
             {/* ── Order Header Card ── */}
-            <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 rounded-2xl p-5 shadow-sm">
+            <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/10 rounded-2xl p-5 shadow-sm">
                 <div className="flex items-start justify-between gap-3 mb-4">
                     <div>
                         <h1 className="text-lg font-bold text-gray-900 dark:text-white">{order.orderNumber}</h1>
@@ -353,7 +354,7 @@ export default function OrderDetailClient({ orderId, locale }: Props) {
                 </div>
 
                 {/* Financial summary */}
-                <div className="space-y-2 pt-4 border-t border-gray-100 dark:border-white/5">
+                <div className="space-y-2 pt-4 border-t border-gray-100 dark:border-white/10">
                     {order.subtotal > 0 && (
                         <div className="flex justify-between text-sm">
                             <span className="text-gray-500 dark:text-gray-400">{t("summary.subtotal")}</span>
@@ -378,7 +379,7 @@ export default function OrderDetailClient({ orderId, locale }: Props) {
                             </span>
                         </div>
                     )}
-                    <div className="flex justify-between items-center pt-2 border-t border-gray-100 dark:border-white/5">
+                    <div className="flex justify-between items-center pt-2 border-t border-gray-100 dark:border-white/10">
                         <span className="font-semibold text-gray-900 dark:text-white">{t("summary.total")}</span>
                         <span className="text-lg font-bold text-gray-900 dark:text-white">
                             {formatMoney(order.totalAmount, order.currency, locale === "en" ? "en-US" : "fa-IR")}
@@ -574,7 +575,7 @@ export default function OrderDetailClient({ orderId, locale }: Props) {
 
             {/* ── Order status timeline (not cancelled, not pure unpaid with no tx) ── */}
             {!isCancelled && order.paymentStatus !== "unpaid" && (
-                <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 rounded-2xl p-5 shadow-sm">
+                <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/10 rounded-2xl p-5 shadow-sm">
                     <h2 className="text-sm font-semibold text-gray-900 dark:text-white mb-4">{t("orderStatusTitle")}</h2>
                     <div className="relative">
                         <div className="absolute top-5 left-0 right-0 h-0.5 bg-gray-100 dark:bg-white/5 mx-8" />
@@ -607,7 +608,7 @@ export default function OrderDetailClient({ orderId, locale }: Props) {
 
             {/* ── Transactions History ── */}
             {transactions.length > 0 && (
-                <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 rounded-2xl p-5 shadow-sm">
+                <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/10 rounded-2xl p-5 shadow-sm">
                     <h2 className="text-sm font-semibold text-gray-900 dark:text-white mb-4">{t("transactions.title")}</h2>
                     <div className="space-y-2">
                         {transactions.map((tx, idx) => {
@@ -650,7 +651,7 @@ export default function OrderDetailClient({ orderId, locale }: Props) {
 
             {/* ── Shipping Address ── */}
             {order.metadata && (order.metadata.firstName || order.metadata.streetAddress1) && (
-                <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 rounded-2xl p-5 shadow-sm">
+                <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/10 rounded-2xl p-5 shadow-sm">
                     <h2 className="text-sm font-semibold text-gray-900 dark:text-white mb-3 flex items-center gap-2">
                         <Icon name="MapPin" className="w-4 h-4 text-purple-500" />
                         {t("shippingAddress")}
@@ -693,6 +694,7 @@ export default function OrderDetailClient({ orderId, locale }: Props) {
                         {t("continueShopping")}
                     </button>
                 )}
+            </div>
             </div>
         </div>
     );

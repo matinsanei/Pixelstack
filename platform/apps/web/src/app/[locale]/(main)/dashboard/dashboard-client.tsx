@@ -213,8 +213,8 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
     <>
       <Toaster position="top-right" />
 
-      {/* ─── Mobile Header ─────────────────────────────────────────────────── */}
-      <div className="lg:hidden fixed top-0 left-0 right-0 z-50 bg-white dark:bg-neutral-900 border-b border-gray-200 dark:border-neutral-800">
+      {/* ─── Mobile Header — sticky (روش بهتر از fixed + margin) ────── */}
+      <div className="lg:hidden sticky top-0 z-40 bg-white/95 dark:bg-neutral-900/95 backdrop-blur-sm border-b border-gray-200 dark:border-neutral-800">
         <div className="flex items-center justify-between h-16 px-4">
           <button
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
@@ -243,7 +243,7 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
         </div>
       </div>
 
-      {/* ─── Main Container ───────────────────────────────────────────────── */}
+      {/* ─── Main Container — بدون pt-20 اضافی چون هدر sticky خودش فضا میگیره */}
       <div className="pt-4 lg:pt-0 pb-20 md:pb-6 lg:pb-8 px-4 sm:px-6 lg:px-8 max-w-full">
         <div className="flex flex-col lg:flex-row gap-4 md:gap-8">
 
@@ -253,13 +253,13 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
             onClick={handleOverlayClick}
           />
 
-          {/* ─── Sidebar ───────────────────────────────────────────────────── */}
+          {/* ─── Sidebar — v3 minimal (#FAF9FF) ───────────────────────────── */}
           <aside
             className={`
               ${isMobile
                 ? `fixed top-0 right-0 z-[111] w-[280px] sm:w-80 h-full overflow-y-auto bg-white dark:bg-neutral-900 shadow-2xl transition-transform duration-300 ease-in-out ${isMobileMenuOpen ? "translate-x-0" : "translate-x-full"
                 }`
-                : "hidden lg:block w-72 sticky top-24 h-fit bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 rounded-2xl shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10"
+                : "hidden lg:block w-72 sticky top-24 h-fit bg-[#FAF9FF] dark:bg-[#1c1c22] border border-purple-100 dark:border-white/5 rounded-2xl shadow-sm shadow-purple-100/50 dark:shadow-xl dark:shadow-black/10"
               }
               p-6
             `}
@@ -297,31 +297,37 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
               </h2>
               <button
                 onClick={() => handleTabChange("overview")}
-                className="mt-3 px-6 py-2 bg-gray-100 dark:bg-neutral-800 text-gray-700 dark:text-neutral-200 text-sm font-medium rounded-full hover:bg-gray-200 dark:hover:bg-neutral-700 transition-colors"
+                className={`mt-3 px-6 py-2 text-sm font-medium rounded-full transition-all border ${
+                  activeTab === "overview"
+                    ? "bg-[#F5F3FF] dark:bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-500/30 shadow-sm"
+                    : "bg-gray-100 dark:bg-neutral-800 text-gray-700 dark:text-neutral-200 border-transparent hover:bg-[#F5F3FF] dark:hover:bg-purple-500/10 hover:text-purple-700 dark:hover:text-purple-300 hover:border-purple-200 dark:hover:border-purple-500/20"
+                }`}
               >
-                Profile & Settings
+                {t("tabs.profile")}
               </button>
             </div>
 
             {/* ─── Navigation Tabs ───────────────────────────────────────── */}
             <ul className="space-y-1 mt-6">
               {tabs.map((tab) => {
-                if (tab.id === "overview") return null; // Make it look like the image which doesn't list Profile in tabs directly
+                if (tab.id === "overview") return null;
+                const isActive = activeTab === tab.id;
                 return (
                   <li key={tab.id}>
                     <button
                       className={`
-                        w-full flex items-center gap-4 py-3 px-4 rounded-xl transition-colors font-medium
-                        ${activeTab === tab.id
-                          ? "bg-gray-100 dark:bg-neutral-800/80 text-gray-900 dark:text-white"
-                          : "text-gray-600 dark:text-neutral-400 hover:bg-gray-50 dark:hover:bg-neutral-800/50 hover:text-gray-900 dark:hover:text-white"
+                        group w-full flex items-center gap-3 py-3 px-4 rounded-xl transition-all font-medium
+                        ${isActive
+                          ? "bg-[#F5F3FF] dark:bg-purple-500/10 text-purple-700 dark:text-purple-300 shadow-sm"
+                          : "bg-transparent text-gray-700 dark:text-neutral-400 hover:bg-[#F5F3FF]/70 dark:hover:bg-purple-500/5 hover:text-purple-700 dark:hover:text-purple-300"
                         }
                       `}
                       onClick={() => handleTabChange(tab.id)}
                     >
+                      <span className={`w-2 h-2 rounded-full flex-shrink-0 transition-all ${isActive ? "bg-purple-600 dark:bg-purple-500 scale-100" : "bg-transparent scale-75"}`} aria-hidden="true" />
                       <Icon
                         name={tab.icon as any}
-                        className={`w-5 h-5 flex-shrink-0 ${activeTab === tab.id ? "text-gray-900 dark:text-white" : "text-gray-500 dark:text-neutral-400"}`}
+                        className={`w-5 h-5 flex-shrink-0 transition-colors ${isActive ? "text-purple-600 dark:text-purple-400" : "text-gray-500 dark:text-neutral-500 group-hover:text-purple-600 dark:group-hover:text-purple-400"}`}
                       />
                       <span className="text-sm">{t(tab.labelKey)}</span>
                     </button>

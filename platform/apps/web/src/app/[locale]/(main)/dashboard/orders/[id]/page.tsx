@@ -9,7 +9,7 @@ export default async function OrderDetailPage({ params }: Props) {
     const { id, locale } = await params;
     return (
         <DashboardLayoutClient>
-            <div className="w-full max-w-[1600px] mx-auto lg:pt-24 pb-20 lg:pb-8 md:pt-4">
+            <div className="w-full max-w-[1600px] mx-auto pb-20 lg:pt-24 lg:pb-8">
                 <OrderDetailClient orderId={id} locale={locale} />
             </div>
         </DashboardLayoutClient>
