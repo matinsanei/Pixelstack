@@ -17,6 +17,26 @@
 
 > Latest work (2026-08): **Reliability hardening** — OTP/login rate limiting rebalanced so a legitimate first login is never blocked after a single attempt (cooldowns only arm on repeat attempts, resend cooldown resets on successful login, redundant in-memory verify limiter removed, `otpVerifyLimiter` 5→10); rate limits added to every previously-unprotected browsing route (`/recommendations`, `/blog`, `/seo`, `/suggestions`, `/product-metadata`); circuit breakers wired for ALL external services — Saleor reads + writes (`executeGraphQL` now has a 10s timeout + breaker across cart/admin/auth), Strapi (layout/blog/bento), ZarinPal, SMS, email, Google OAuth, LLDAP — all monitorable/controllable via `GET /api/circuit-breakers`; GDPR endpoints added (`GET /api/me/data-export`, `DELETE /api/me/delete-account` with anonymize-vs-hard-delete); sitemap bug fixed (was calling non-existent `/api/blog-posts`). Plus earlier 2026-08 work: Saleor discount pricing + per-checkout quantity limits enforced storefront-wide, Saleor publication controls, "Show gross prices" toggle, Toman (IRT) display currency, anti-rotation rate limiting + Google-auth limiting, canonical product URLs, DB HA/failover, RBAC role management, LDAP/Authelia directory, full RTL/UX polish, enterprise image optimizer, and the complete page-cache chain. See [CHANGELOG.md](CHANGELOG.md) and [PROJECT-PROGRESS-REPORT.md](archive/AGENT/PROJECT-PROGRESS-REPORT.md).
 
+## 🛡️ Infrastructure Health Report — 2026-09-01
+
+**Startup log:** `pixelstack-startup-20260901-022855.log` (2351 lines) → `pixelstack-startup-final.log` (2869 lines) after hardening. Verified on `158.255.74.54` (`root@158.255.74.54`, `Up 3m healthy` for all 35+ services).
+
+| Issue (before) | Fix (commit) | Verified After |
+|---|---|---|
+| `Redis: allkeys-lru should be noeviction` (6×) `pixelstack-startup.log:113` | `docker-compose.yml:517,565,609` → `noeviction` + `sysctls: net.core.somaxconn=65535` + `host-sysctl` privileged init (`vm.overcommit_memory=1`) | `0` overcommit warnings, `Sentinel new configuration saved: 15` |
+| `Sentinel Resource busy / Could not rename tmp` (12×) `pixelstack-startup.log:858` | `sentinel.conf` → `sentinel.conf.orig:ro` + `sh -c "cp /orig /tmp/sentinel.conf && redis-sentinel /tmp/sentinel.conf"` | `Resource busy: 0` |
+| `haproxy: 8 threads on 4 CPUs` `pixelstack-startup.log:194` | `performance/haproxy/haproxy.cfg:4` → `nbthread 4` + `cpu-map auto:1/1-4 0-3` | No warning, `Up healthy` |
+| `nginx setrlimit 200000 Operation not permitted` (6×) `pixelstack-startup.log:387` | `performance/nginx/nginx.conf:8` + `nginx/nginx.conf:3` → `worker_rlimit_nofile 65536`, `pgbouncer` ulimits `65535` | `setrlimit: 0` |
+| `authelia readonly database` + `LDAP timeout` (2026-08-30) | `docker-compose.yml:113 user: "0:0"`, `depends_on: lldap healthy`, `healthcheck 10s/5`, `LLDAP_KEY_FILE=` | `authelia healthy`, `LDAP Login attempt for admin` OK |
+| `media-security@docker does not exist / duplicate` `pixelstack-startup.log:1171,254` | `traefik/middlewares.yml:66` (`media-security@file`) + `docker-compose.yml:999` → `media-security@file` | `media-security duplicate: 0`, `does not exist: 0` (after fix) |
+| `artemis EACCES mkdir /app/ghaem-plastic-project` `pixelstack-startup.log:345` | `docker-compose.yml:1523 NEXTJS_PROJECT_ROOT=/app/apps/artemis-api` | `EACCES: 0` |
+| `ENABLE_SSL is ignored` (Saleor) | Remove `ENABLE_SSL=false` from `docker-compose.yml:1800` | Warning gone |
+| `time-sync 5/5 failed` `pixelstack-startup.log:42` | `NTP_SERVERS` add `time.cloudflare.com`, `host-sysctl` ensures clock | `host-sysctl: OK`, `sysctl vm.overcommit_memory=1` |
+
+**Remaining non-critical warnings** (upstream, no crash): `Saleor authlib.jose deprecated`, `celery superuser`, transient `authelia@docker does not exist` for ~3s until `Authelia Startup complete` (expected Docker provider race). No action required before load test.
+
+**Deploy:** `git push origin main` (`370f786b`) → `ssh root@158.255.74.54 "cd /home/matin/PixelStack-Enterprise && git pull && docker compose down && docker compose up -d"` — no image rebuild needed (config-only).
+
 ---
 
 ## 🚀 CI/CD Pipeline Status
