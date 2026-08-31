@@ -14,6 +14,7 @@ import enRoles from './locales/en/roles.json';
 import enOrders from './locales/en/orders.json';
 import enPrinters from './locales/en/printers.json';
 import enCarts from './locales/en/carts.json';
+import enInventory from './locales/en/inventory.json';
 
 import faCommon from './locales/fa/common.json';
 import faHeader from './locales/fa/header.json';
@@ -28,6 +29,7 @@ import faRoles from './locales/fa/roles.json';
 import faOrders from './locales/fa/orders.json';
 import faPrinters from './locales/fa/printers.json';
 import faCarts from './locales/fa/carts.json';
+import faInventory from './locales/fa/inventory.json';
 
 const STORAGE_KEY = 'admin-vip-lang';
 
@@ -64,6 +66,7 @@ const mkResources = (lang) => ({
   orders: lang.orders,
   printers: lang.printers,
   carts: lang.carts,
+  inventory: lang.inventory,
 });
 
 i18n.use(initReactI18next).init({
@@ -72,13 +75,13 @@ i18n.use(initReactI18next).init({
       common: enCommon, header: enHeader, launcher: enLauncher, login: enLogin,
       firstAdmin: enFirstAdmin, notFound: enNotFound, comments: enComments,
       tickets: enTickets, members: enMembers, roles: enRoles, orders: enOrders,
-      printers: enPrinters, carts: enCarts,
+      printers: enPrinters, carts: enCarts, inventory: enInventory,
     }),
     fa: mkResources({
       common: faCommon, header: faHeader, launcher: faLauncher, login: faLogin,
       firstAdmin: faFirstAdmin, notFound: faNotFound, comments: faComments,
       tickets: faTickets, members: faMembers, roles: faRoles, orders: faOrders,
-      printers: faPrinters, carts: faCarts,
+      printers: faPrinters, carts: faCarts, inventory: faInventory,
     }),
   },
   lng: initialLang,
