@@ -19,5 +19,7 @@
   "printersDesc": "عوامل چاپ محلی و چاپ فاکتور",
   "logistics": "لجستیک",
   "logisticsDesc": "قوانین ارسال، پیک‌ها و هزینه پست",
+  "inventory": "پایش موجودی",
+  "inventoryDesc": "قیمت و موجودی از Saleor — قدیمی‌ها با اولویت قرمز",
   "apiDiagnostics": "عیب‌یابی API"
 }

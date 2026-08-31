@@ -19,5 +19,7 @@
   "printersDesc": "Local print agents & invoice printing",
   "logistics": "Logistics",
   "logisticsDesc": "Shipping rules, couriers & post rates",
+  "inventory": "Inventory Monitor",
+  "inventoryDesc": "Saleor price & stock — stale prioritized in red",
   "apiDiagnostics": "API Diagnostics"
 }

@@ -5,7 +5,7 @@ import ScrollToTop from "components/ScrollToTop";
 import ErrorBoundary from "components/ErrorBoundary";
 import AuthGate from "components/AuthGate";
 import LanguageSwitcher from "components/LanguageSwitcher";
-import { MessageSquare, Ticket, Users, ShoppingCart, Settings, Activity, ShieldCheck, Package, Printer, Truck } from "lucide-react";
+import { MessageSquare, Ticket, Users, ShoppingCart, Settings, Activity, ShieldCheck, Package, Printer, Truck, Warehouse } from "lucide-react";
 
 // -- Vital Pages (keep) --
 import CommentManagement from "pages/comment-management";
@@ -18,6 +18,7 @@ import RoleManagement from "pages/role-management";
 import OrdersManagement from "pages/orders-management";
 import PrintAgent from "pages/print-agent";
 import LogisticsManagement from "pages/logistics-management";
+import InventoryMonitor from "pages/inventory-monitor";
 import Login from "pages/Login";
 import FirstAdmin from "pages/FirstAdmin";
 import NotFound from "pages/NotFound";
@@ -133,6 +134,14 @@ const AdminDashboard = () => {
             <h2 className="text-white font-medium mb-1">{t('launcher:logistics')}</h2>
             <p className="text-neutral-500 text-sm">{t('launcher:logisticsDesc')}</p>
           </Link>
+
+          <Link to="/inventory"
+            className="group bg-white/[0.03] border border-white/10 rounded-xl p-6 backdrop-blur-sm hover:bg-white/[0.06] hover:border-red-500/30 transition-all"
+          >
+            <Warehouse className="w-8 h-8 text-red-400 mb-4" />
+            <h2 className="text-white font-medium mb-1">{t('launcher:inventory', 'Inventory Monitor')}</h2>
+            <p className="text-neutral-500 text-sm">{t('launcher:inventoryDesc', 'Saleor price & stock — stale prioritized')}</p>
+          </Link>
         </div>
 
         <div className="mt-8 text-center">
@@ -176,6 +185,7 @@ const Routes = () => {
           <Route path="/printers" element={<AuthGate><PrintAgent /></AuthGate>} />
           <Route path="/api-test" element={<AuthGate><ApiTest /></AuthGate>} />
           <Route path="/logistics" element={<AuthGate><LogisticsManagement /></AuthGate>} />
+          <Route path="/inventory" element={<AuthGate><InventoryMonitor /></AuthGate>} />
 
           {/* Catch-all */}
           <Route path="*" element={<AuthGate><NotFound /></AuthGate>} />

@@ -71,6 +71,7 @@ import adminOrdersRoutes from "./routes/admin/orders.routes.js";
 import adminRolesRoutes from "./routes/admin/roles.routes.js";
 import adminLdapRoutes from "./routes/admin/lldap.routes.js";
 import adminPrintRoutes from "./routes/admin/print.routes.js";
+import adminInventoryRoutes from "./routes/admin/inventory.routes.js";
 import adminLogisticsRoutes from "./api/admin/logistics.routes.js";
 import printAgentRoutes from "./routes/print-agent.routes.js";
 
@@ -303,6 +304,7 @@ export const createApp = (): Express => {
   adminRouter.use("/lldap", adminLdapRoutes);
   adminRouter.use("/logistics", adminLogisticsRoutes);
   adminRouter.use("/print", adminPrintRoutes);
+  adminRouter.use("/inventory", adminInventoryRoutes);
 
   apiRouter.use("/admin", authMiddleware, adminAuthMiddleware, adminRouter);
 

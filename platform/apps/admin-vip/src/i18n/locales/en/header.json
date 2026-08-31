@@ -5,6 +5,7 @@
   "members": "Members",
   "roles": "Roles",
   "orders": "Orders",
+  "inventory": "Inventory",
   "printers": "Printers",
   "carts": "Carts",
   "settings": "Settings",

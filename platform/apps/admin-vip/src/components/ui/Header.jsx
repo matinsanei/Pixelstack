@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   Package,
   Printer,
+  Warehouse,
 } from 'lucide-react';
 import LanguageSwitcher from '../LanguageSwitcher';
 
@@ -25,6 +26,7 @@ const NAV_ITEMS = [
   { labelKey: 'members', path: '/members', icon: Users },
   { labelKey: 'roles', path: '/role-management', icon: ShieldCheck },
   { labelKey: 'orders', path: '/orders', icon: Package },
+  { labelKey: 'inventory', path: '/inventory', icon: Warehouse },
   { labelKey: 'printers', path: '/printers', icon: Printer },
   { labelKey: 'carts', path: '/carts', icon: ShoppingCart },
 ];
