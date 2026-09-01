@@ -7,6 +7,7 @@ import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Product, ActiveFilters, FilterItem, ArrayFilterType, SortValue, sortMap, FilterData } from '@/shared/types/filters';
 import api from '@/services/api';
+import { categoryHref } from '@/shared/utils/category-url';
 
 import FilterSidebar from './components/FilterSidebar';
 import ProductGrid from './components/ProductGrid';
@@ -184,12 +185,23 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
       }
     }
 
+    // Enterprise: path-based category (/category/{id}/{slug}) is truth — keep its tick.
+    // On /category/* the query ?categories= is empty, so we must read the ID from pathname.
+    const pathMatch = pathname.match(/\/category\/([^\/]+)/);
+    const pathCategoryId = pathMatch ? decodeURIComponent(pathMatch[1]) : null;
+    const queryCategories = searchParams.getAll('categories').map(id => ({ id, name: categoryMap.get(id) || id } as FilterItem));
+    const pathCategory = pathCategoryId
+      ? [{ id: pathCategoryId, name: categoryMap.get(pathCategoryId) || pathCategoryId } as FilterItem]
+      : [];
+    // Path category is authoritative on category pages; query categories on /products.
+    const mergedCategories = pathCategoryId ? pathCategory : queryCategories;
+
     const newFilters: ActiveFilters = {
       priceRange: {
         min: searchParams.get('minPrice') ? parseInt(searchParams.get('minPrice')!, 10) : null,
         max: searchParams.get('maxPrice') ? parseInt(searchParams.get('maxPrice')!, 10) : null,
       },
-      categories: searchParams.getAll('categories').map(id => ({ id, name: categoryMap.get(id) || id } as FilterItem)),
+      categories: mergedCategories,
       attributes: Object.keys(attributeFilters).length ? attributeFilters : undefined,
     };
     const newSort = (searchParams.get('sort') as SortValue) || 'relevance';
@@ -209,6 +221,16 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
   }, [searchParams, fetchProducts, categoryMap]);
 
   const updateQueryString = useCallback((key: string, value: string | string[] | null) => {
+    // On category pages, keep the path truth — only query params (price, attributes, search) live in ?query.
+    // Category changes are handled by handleFilterChange via categoryHref, not here.
+    if (key === 'categories' && pathname.includes('/category/')) {
+      // Clearing the category on a category page → back to /products
+      if (!value || (Array.isArray(value) && value.length === 0)) {
+        const localePrefix = pathname.split('/')[1] || 'fa';
+        router.push(`/${localePrefix}/products`, { scroll: false });
+        return;
+      }
+    }
     const params = new URLSearchParams(searchParams.toString());
     params.delete(key);
     if (value) {
@@ -219,6 +241,25 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
   }, [searchParams, pathname, router]);
 
   const handleFilterChange = useCallback((filterType: ArrayFilterType, newValues: FilterItem[]) => {
+    // Digikala-style: category is path-based, not query. Navigate to /category/{id}/{persianSlug} without full refresh loss.
+    if (filterType === 'categories') {
+      if (newValues.length === 0) {
+        // Deselect → back to products
+        const localePrefix = pathname.split('/')[1] || 'fa';
+        router.push(`/${localePrefix}/products`, { scroll: false });
+        return;
+      }
+      const last = newValues[newValues.length - 1];
+      const href = categoryHref({ id: String(last.id), name: last.name } as any, pathname.split('/')[1] || 'fa');
+      if (href) {
+        // Preserve other query (price, attributes) when jumping to category
+        const params = new URLSearchParams(searchParams.toString());
+        params.delete('categories');
+        const qs = params.toString();
+        router.push(qs ? `${href}?${qs}` : href, { scroll: false });
+        return;
+      }
+    }
     updateQueryString(filterType, newValues.map(item => item.id.toString()));
   }, [updateQueryString]);
 
