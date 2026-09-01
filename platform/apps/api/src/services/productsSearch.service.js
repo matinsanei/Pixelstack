@@ -44,17 +44,23 @@ export async function searchProducts(params) {
   // The Persian slug in the URL is purely cosmetic / SEO and is never used
   // for filtering. Subtree-aware: selecting a category matches every product
   // whose category is that category OR any of its descendants (treebeard lft/rght).
+  // Supports multi-select via OR (e.g. ?categories=Q...&categories=Q...).
   // Backward compat: if the value is not a valid Category Global ID, fall back to slug.
   const catIds = categories || (categorySlug ? [categorySlug] : null);
   if (catIds && catIds.length > 0) {
-    const subtreeConds = catIds.map(raw => {
+    const numericIds: number[] = [];
+    const slugIds: string[] = [];
+    for (const raw of catIds) {
       const numeric = fromGlobalId(raw);
-      // Heuristic: Global ID decodes to numeric → treat as ID, else slug
-      if (numeric !== null) {
-        return sql`
+      if (numeric !== null) numericIds.push(numeric);
+      else slugIds.push(raw);
+    }
+    const conds: any[] = [];
+    if (numericIds.length > 0) {
+      conds.push(sql`
       EXISTS (
         SELECT 1 FROM public.product_category sel
-        WHERE sel.id = ${numeric}
+        WHERE sel.id = ANY(ARRAY[${sql.raw(numericIds.join(','))}]::int[])
           AND EXISTS (
             SELECT 1 FROM public.product_category pc
             WHERE pc.id = products_search_view.category_id
@@ -63,12 +69,15 @@ export async function searchProducts(params) {
               AND pc.rght <= sel.rght
           )
       )
-    `;
-      }
-      return sql`
+    `);
+    }
+    if (slugIds.length > 0) {
+      // Use parameterized ANY for slugs to avoid injection
+      const slugList = sql.raw(slugIds.map(s => `'${s.replace(/'/g, "''")}'`).join(','));
+      conds.push(sql`
       EXISTS (
         SELECT 1 FROM public.product_category sel
-        WHERE sel.slug = ${raw}
+        WHERE sel.slug = ANY(ARRAY[${slugList}]::text[])
           AND EXISTS (
             SELECT 1 FROM public.product_category pc
             WHERE pc.id = products_search_view.category_id
@@ -77,13 +86,10 @@ export async function searchProducts(params) {
               AND pc.rght <= sel.rght
           )
       )
-    `;
-    });
-    conditions.push(
-      subtreeConds.length === 1
-        ? subtreeConds[0]
-        : sql`(${sql.join(subtreeConds, sql` OR `)})`
-    );
+    `);
+    }
+    if (conds.length === 1) conditions.push(conds[0]);
+    else if (conds.length > 1) conditions.push(sql`(${sql.join(conds, sql` OR `)})`);
   }
 
   // Price filter

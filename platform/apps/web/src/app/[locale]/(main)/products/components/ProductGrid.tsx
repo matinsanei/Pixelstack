@@ -65,7 +65,7 @@ const ProductGrid: React.FC<ProductGridProps> = ({
   /** Initial load state (no products yet) */
   if (isLoading && products.length === 0) {
     return (
-      <div className={viewMode === "list" ? listClasses : gridClasses}>
+      <div className={`${viewMode === "list" ? listClasses : gridClasses} m-3`}>
         {[...Array(viewMode === "list" ? 6 : 12)].map((_, index) => (
           <ProductCardSkeletonComponent key={index} />
         ))}

@@ -357,7 +357,15 @@ export default async function ProductListingPage({
   return (
     <div className="pt-[5px] lg:pt-[4px] min-h-screen bg-white dark:bg-gray-950">
       <ErrorBoundary fallback={<ProductErrorFallback />}>
-        <Suspense fallback={<ProductListingSkeleton />}>
+        <Suspense
+          fallback={
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 m-3 p-4">
+              {[...Array(12)].map((_, i) => (
+                <ProductListingSkeleton key={i} />
+              ))}
+            </div>
+          }
+        >
           <ProductListDataContainer searchParams={searchParams} />
         </Suspense>
       </ErrorBoundary>
