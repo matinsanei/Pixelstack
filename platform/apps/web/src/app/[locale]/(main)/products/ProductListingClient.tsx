@@ -2,7 +2,7 @@
 
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, useTransition } from 'react';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Product, ActiveFilters, FilterItem, ArrayFilterType, SortValue, sortMap, FilterData } from '@/shared/types/filters';
@@ -97,6 +97,7 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
     if (isClient) {
@@ -220,14 +221,28 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
     hasHydratedRef.current = true;
   }, [searchParams, fetchProducts, categoryMap]);
 
+  // Client-side filter — updates URL via history (no server re-render) and fetches via API.
+  // This keeps the sidebar tick and product grid in place without a hard refresh.
+  const pushUrl = useCallback((params: URLSearchParams, targetPath?: string) => {
+    const base = targetPath || pathname;
+    const qs = params.toString();
+    const url = qs ? `${base}?${qs}` : base;
+    window.history.pushState(null, '', url);
+    // Notify Next.js router of URL change without triggering server fetch
+    // (useSearchParams will update on next render via popstate, but we drive state ourselves)
+  }, [pathname]);
+
   const updateQueryString = useCallback((key: string, value: string | string[] | null) => {
-    // On category pages, keep the path truth — only query params (price, attributes, search) live in ?query.
-    // Category changes are handled by handleFilterChange via categoryHref, not here.
     if (key === 'categories' && pathname.includes('/category/')) {
-      // Clearing the category on a category page → back to /products
       if (!value || (Array.isArray(value) && value.length === 0)) {
         const localePrefix = pathname.split('/')[1] || 'fa';
-        router.push(`/${localePrefix}/products`, { scroll: false });
+        const href = `/${localePrefix}/products`;
+        window.history.pushState(null, '', href);
+        startTransition(() => {
+          const cleared: ActiveFilters = { ...filters, categories: [] };
+          setFilters(cleared);
+          fetchProducts(cleared, sort, searchQuery, 1);
+        });
         return;
       }
     }
@@ -237,41 +252,91 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
       if (Array.isArray(value)) value.forEach(v => params.append(key, v));
       else params.set(key, value);
     }
-    router.push(`${pathname}?${params.toString()}`, { scroll: false });
-  }, [searchParams, pathname, router]);
+    const newFilters: ActiveFilters = {
+      ...filters,
+      [key === 'categories' ? 'categories' : key === 'sort' ? 'sort' : key]: value as any,
+    };
+    // For generic keys, rebuild from params to keep shape consistent
+    const attributeFilters: Record<string, FilterItem[]> = {};
+    for (const raw of params.getAll('attributes')) {
+      const i = raw.indexOf(':');
+      if (i <= 0) continue;
+      const slug = raw.slice(0, i);
+      const val = raw.slice(i + 1);
+      if (!attributeFilters[slug]) attributeFilters[slug] = [];
+      attributeFilters[slug].push({ id: val, name: val });
+    }
+    const nextFilters: ActiveFilters = {
+      priceRange: {
+        min: params.get('minPrice') ? parseInt(params.get('minPrice')!, 10) : null,
+        max: params.get('maxPrice') ? parseInt(params.get('maxPrice')!, 10) : null,
+      },
+      categories: params.getAll('categories').map(id => ({ id, name: categoryMap.get(id) || id } as FilterItem)),
+      attributes: Object.keys(attributeFilters).length ? attributeFilters : undefined,
+    };
+    const newSort = (params.get('sort') as SortValue) || sort;
+    const newSearch = params.get('search') || '';
+    pushUrl(params);
+    startTransition(() => {
+      setFilters(nextFilters);
+      setSort(newSort);
+      setSearchQuery(newSearch);
+      fetchProducts(nextFilters, newSort, newSearch, 1);
+    });
+  }, [searchParams, pathname, filters, sort, searchQuery, categoryMap, fetchProducts, pushUrl]);
 
   const handleFilterChange = useCallback((filterType: ArrayFilterType, newValues: FilterItem[]) => {
-    // Digikala-style: category is path-based, not query. Navigate to /category/{id}/{persianSlug} without full refresh loss.
     if (filterType === 'categories') {
       if (newValues.length === 0) {
-        // Deselect → back to products
         const localePrefix = pathname.split('/')[1] || 'fa';
-        router.push(`/${localePrefix}/products`, { scroll: false });
+        const href = `/${localePrefix}/products`;
+        window.history.pushState(null, '', href);
+        startTransition(() => {
+          const cleared: ActiveFilters = { ...filters, categories: [] };
+          setFilters(cleared);
+          fetchProducts(cleared, sort, searchQuery, 1);
+        });
         return;
       }
       const last = newValues[newValues.length - 1];
       const href = categoryHref({ id: String(last.id), name: last.name } as any, pathname.split('/')[1] || 'fa');
       if (href) {
-        // Preserve other query (price, attributes) when jumping to category
         const params = new URLSearchParams(searchParams.toString());
         params.delete('categories');
         const qs = params.toString();
-        router.push(qs ? `${href}?${qs}` : href, { scroll: false });
+        const url = qs ? `${href}?${qs}` : href;
+        window.history.pushState(null, '', url);
+        startTransition(() => {
+          const next: ActiveFilters = { ...filters, categories: [last] };
+          setFilters(next);
+          fetchProducts(next, sort, searchQuery, 1);
+        });
         return;
       }
     }
     updateQueryString(filterType, newValues.map(item => item.id.toString()));
-  }, [updateQueryString]);
+  }, [updateQueryString, pathname, searchParams, filters, sort, searchQuery, fetchProducts]);
 
   const handleAttributesChange = useCallback((groupKey: string, newValues: FilterItem[]) => {
+    const next = { ...(filters.attributes || {}), [groupKey]: newValues };
     const params = new URLSearchParams(searchParams.toString());
     params.delete('attributes');
-    const next = { ...(filters.attributes || {}), [groupKey]: newValues };
     for (const [slug, items] of Object.entries(next)) {
       (items || []).forEach(item => params.append('attributes', `${slug}:${item.id}`));
     }
-    router.push(`${pathname}?${params.toString()}`, { scroll: false });
-  }, [searchParams, filters.attributes, pathname, router]);
+    const newFilters: ActiveFilters = { ...filters, attributes: Object.keys(next).length ? next : undefined };
+    // Remove empty groups
+    if (newValues.length === 0) {
+      const cleaned: Record<string, FilterItem[]> = {};
+      for (const [k, v] of Object.entries(next)) if (v.length) cleaned[k] = v;
+      newFilters.attributes = Object.keys(cleaned).length ? cleaned : undefined;
+    }
+    pushUrl(params);
+    startTransition(() => {
+      setFilters(newFilters);
+      fetchProducts(newFilters, sort, searchQuery, 1);
+    });
+  }, [searchParams, filters, sort, searchQuery, fetchProducts, pushUrl, pathname]);
 
   const handlePriceRangeChange = useCallback((priceRange: { min: number | null; max: number | null }) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -279,12 +344,45 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
     else params.delete('minPrice');
     if (priceRange.max != null) params.set('maxPrice', priceRange.max.toString());
     else params.delete('maxPrice');
-    router.push(`${pathname}?${params.toString()}`, { scroll: false });
-  }, [searchParams, pathname, router]);
+    const newFilters: ActiveFilters = { ...filters, priceRange };
+    pushUrl(params);
+    startTransition(() => {
+      setFilters(newFilters);
+      fetchProducts(newFilters, sort, searchQuery, 1);
+    });
+  }, [searchParams, pathname, filters, sort, searchQuery, fetchProducts, pushUrl]);
 
-  const handleSortChange = useCallback((newSort: SortValue) => updateQueryString('sort', newSort), [updateQueryString]);
-  const handleSearch = useCallback((query: string) => updateQueryString('search', query), [updateQueryString]);
-  const handleClearFilters = useCallback(() => router.push(pathname, { scroll: false }), [pathname, router]);
+  const handleSortChange = useCallback((newSort: SortValue) => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set('sort', newSort);
+    pushUrl(params);
+    startTransition(() => {
+      setSort(newSort);
+      fetchProducts(filters, newSort, searchQuery, 1);
+    });
+  }, [searchParams, pathname, filters, searchQuery, fetchProducts, pushUrl]);
+  const handleSearch = useCallback((query: string) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (query) params.set('search', query);
+    else params.delete('search');
+    pushUrl(params);
+    startTransition(() => {
+      setSearchQuery(query);
+      fetchProducts(filters, sort, query, 1);
+    });
+  }, [searchParams, pathname, filters, sort, fetchProducts, pushUrl]);
+  const handleClearFilters = useCallback(() => {
+    const isCategoryPage = pathname.includes('/category/');
+    const localePrefix = pathname.split('/')[1] || 'fa';
+    const target = isCategoryPage ? `/${localePrefix}/products` : pathname;
+    window.history.pushState(null, '', target);
+    startTransition(() => {
+      const cleared: ActiveFilters = {};
+      setFilters(cleared);
+      setSearchQuery('');
+      fetchProducts(cleared, 'relevance', '', 1);
+    });
+  }, [pathname, filters, fetchProducts]);
 
   const handleRemoveFilter = useCallback((filterType: keyof ActiveFilters, valueToRemove: string | number | null) => {
     if (filterType === 'priceRange') handlePriceRangeChange({ min: null, max: null });
