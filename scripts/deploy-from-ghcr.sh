@@ -137,8 +137,22 @@ if [[ -n "$OPT_REMOTE" ]]; then
   [[ " ${REMOTES[*]} " == *" $OPT_REMOTE "* ]] || die "Remote '$OPT_REMOTE' not found in: ${REMOTES[*]}"
   SEL_REMOTE="$OPT_REMOTE"
 elif [[ -n "${CONF_REMOTE:-}" && " ${REMOTES[*]} " == *" ${CONF_REMOTE} "* ]]; then
-  SEL_REMOTE="$CONF_REMOTE"
-  ok "Remote from saved config: $SEL_REMOTE"
+  if [[ "$ASSUME_YES" == "1" ]]; then
+    SEL_REMOTE="$CONF_REMOTE"
+    ok "Remote from saved config: $SEL_REMOTE (use --remote <name> to override)"
+  else
+    echo ""
+    warn "Saved remote: $CONF_REMOTE"
+    if confirm "Keep saved remote '$CONF_REMOTE'? (No = choose another)"; then
+      SEL_REMOTE="$CONF_REMOTE"
+      ok "Remote from saved config: $SEL_REMOTE"
+    elif [[ ${#REMOTES[@]} -eq 1 ]]; then
+      SEL_REMOTE="${REMOTES[0]}"
+    else
+      info "Available remotes:"
+      select sel in "${REMOTES[@]}"; do [[ -n "$sel" ]] && SEL_REMOTE="$sel" && break; done
+    fi
+  fi
 elif [[ ${#REMOTES[@]} -eq 1 ]]; then
   SEL_REMOTE="${REMOTES[0]}"
 else
