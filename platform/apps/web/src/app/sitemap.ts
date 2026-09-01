@@ -10,6 +10,7 @@
 import { MetadataRoute } from 'next';
 import { WEBSITE_URL, INTERNAL_API_URL, PUBLIC_API_URL } from '@/config/domains';
 import { buildProductSlug } from '@/shared/utils/product-url';
+import { buildCategorySlug } from '@/shared/utils/category-url';
 
 const API_BASE_URL = process.env.API_BASE_URL || INTERNAL_API_URL || PUBLIC_API_URL;
 const BASE_URL = WEBSITE_URL;
@@ -89,11 +90,29 @@ async function getAllCmsPages() {
   }
 }
 
+async function getAllCategories() {
+  if (!process.env.API_BASE_URL || process.env.NEXT_PHASE === 'phase-production-build') return [];
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/filters/metadata`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ currentFilters: {} }),
+      next: { revalidate: 3600 },
+    });
+    if (!res.ok) return [];
+    const json = await res.json();
+    return json?.data?.categories || [];
+  } catch {
+    return [];
+  }
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [products, blogPosts, cmsPages] = await Promise.all([
+  const [products, blogPosts, cmsPages, categories] = await Promise.all([
     getAllProducts(),
     getAllBlogPosts(),
     getAllCmsPages(),
+    getAllCategories(),
   ]);
 
   // Static pages
@@ -136,5 +155,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       forEachLocale(`/${page.slug}`, 0.6, 'weekly', new Date(page.updatedAt || Date.now()))
     );
 
-  return [...staticPages, ...productPages, ...blogPages, ...cmsPagesEntries];
+  // Category pages — Digikala-style /category/{id}/{persianSlug} (ID is truth, Persian slug is cosmetic)
+  const categoryPages: MetadataRoute.Sitemap = (categories as Array<{ id: string; categoryId: string; name: string; slug: string }>).flatMap((cat) =>
+    forEachLocale(
+      `/category/${encodeURIComponent(cat.id || cat.categoryId)}/${encodeURIComponent(buildCategorySlug({ name: cat.name }))}`,
+      0.8,
+      'weekly',
+      new Date()
+    )
+  );
+
+  return [...staticPages, ...productPages, ...blogPages, ...cmsPagesEntries, ...categoryPages];
 }

@@ -1,0 +1,3470 @@
+{
+  "schema_version": "1.0.0",
+  "dataset_name": "poolad-poyesh-products-saleor-seed",
+  "generated_for": "Saleor bulk product seeding",
+  "currency": {
+    "customer_source_currency": "TOMAN",
+    "saleor_common_irr_note": "قیمت‌های این فایل طبق لیست کارفرما به تومان ثبت شده‌اند؛ amount_irr همان مبلغ × 10 است."
+  },
+  "global_attributes": {
+    "brand": [
+      "پولاد پویش"
+    ],
+    "material": [
+      "پلی‌پروپیلن (PP)"
+    ],
+    "shape": [
+      "گرد",
+      "مربع",
+      "مستطیل"
+    ],
+    "capacity_ml": [
+      100,
+      120,
+      160,
+      250,
+      310,
+      400,
+      500,
+      550,
+      650,
+      700,
+      900,
+      950,
+      1000,
+      1100,
+      1200,
+      1450,
+      1500,
+      1600,
+      1750,
+      2000,
+      2200
+    ],
+    "color": [
+      "شفاف",
+      "مشکی"
+    ],
+    "compartments": [
+      1,
+      2,
+      3
+    ],
+    "seal_type": [
+      "زبانه شاهد",
+      "نامشخص"
+    ]
+  },
+  "products": [
+    {
+      "name": "سطل گرد پلمپ‌شونده پولاد پویش ۱۷۵۰ سی‌سی",
+      "slug": "poolad-poyesh",
+      "description": "سطل گرد پلمپ‌شونده پولاد پویش ۱۷۵۰ سی‌سی از محصولات تولیدی پولاد پویش در گروه ظروف یکبارمصرف و بسته‌بندی مواد غذایی است. این محصول با ظرفیت اسمی 1750 میلی‌لیتر طراحی شده و برای بسته‌بندی، نگهداری، حمل و سرو مواد غذایی در مصارف حرفه‌ای مانند رستوران، کترینگ، فست‌فود، تهیه غذا و همچنین مصارف خانگی کاربرد دارد. جنس بدنه از پلی‌پروپیلن (PP) گزارش شده است. رنگ/ظاهر این مدل در داده فعلی «شفاف» ثبت شده است. دارای درب است و برای بسته‌بندی مطمئن‌تر و جابه‌جایی آسان‌تر استفاده می‌شود. در منابع فروش/معرفی موجود، قابلیت استفاده در مایکروویو برای مدل‌های این خانواده ذکر شده است. قابلیت استفاده در فریزر نیز برای مدل‌های این خانواده گزارش شده است. نوع آب‌بندی/پلمپ گزارش‌شده: زبانه شاهد. فرم محصول: گرد. اطلاعاتی که در منابع عمومی برای مدل دقیق تأیید نشده‌اند عمداً در فیلدهای مشخصات به‌صورت null باقی گذاشته شده‌اند تا داده ساختگی وارد کاتالوگ فروشگاه نشود.",
+      "category": "سطل و ظروف نگهداری",
+      "brand": "پولاد پویش",
+      "customer_label": "سطل 1750",
+      "price": {
+        "amount": 46000,
+        "currency": "TOMAN",
+        "amount_irr": 460000
+      },
+      "attributes": [
+        {
+          "attribute": "brand",
+          "value": "پولاد پویش",
+          "variant": false
+        },
+        {
+          "attribute": "material",
+          "value": "پلی‌پروپیلن (PP)",
+          "variant": false
+        },
+        {
+          "attribute": "shape",
+          "value": "گرد",
+          "variant": false
+        },
+        {
+          "attribute": "capacity_ml",
+          "value": 1750,
+          "variant": true
+        },
+        {
+          "attribute": "color",
+          "value": "شفاف",
+          "variant": true
+        },
+        {
+          "attribute": "compartments",
+          "value": 1,
+          "variant": false
+        },
+        {
+          "attribute": "has_lid",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "microwave_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "freezer_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "seal_type",
+          "value": "زبانه شاهد",
+          "variant": false
+        }
+      ],
+      "variants": [
+        {
+          "sku": "pp1750clr",
+          "name": "سطل گرد پلمپ‌شونده پولاد پویش ۱۷۵۰ سی‌سی",
+          "price": {
+            "amount": 46000,
+            "currency": "TOMAN",
+            "amount_irr": 460000
+          },
+          "attributes": {
+            "capacity_ml": 1750,
+            "color": "شفاف",
+            "customer_label": "سطل 1750"
+          },
+          "track_inventory": true
+        }
+      ],
+      "specifications": {
+        "capacity_ml": 1750,
+        "capacity_tolerance_ml": null,
+        "shape": "گرد",
+        "color": "شفاف",
+        "material": "پلی‌پروپیلن (PP)",
+        "dimensions_mm": {
+          "diameter": 175
+        },
+        "model_code": "RP1750",
+        "barcode": null,
+        "pack_count": null,
+        "compartments": 1,
+        "lid": true,
+        "microwave_safe": true,
+        "freezer_safe": true,
+        "seal_type": "زبانه شاهد"
+      },
+      "research": {
+        "confidence": "high",
+        "source_urls": [
+          "https://pooladpooyesh.com/fa/product-iml",
+          "https://yekbaar.com/product/sealed-bucket-microwave-container-1750cc",
+          "https://www.navidzarf.ir/product/%D8%B8%D8%B1%D9%81-%D9%85%D8%A7%DA%A9%D8%B1%D9%88%D9%88%DB%8C%D9%88-1750-%D9%85%D8%B4%DA%A9%DB%8C-%D9%BE%D9%88%D9%84%D8%A7%D8%AF-%D9%BE%D9%88%DB%8C%D8%B4-5%D8%B9%D8%AF%D8%AF%DB%8C/"
+        ],
+        "notes": []
+      },
+      "saleor_mapping": {
+        "product_type": "Disposable Food Containers",
+        "variant_attributes": [
+          "capacity_ml",
+          "color"
+        ],
+        "use_variant": true
+      }
+    },
+    {
+      "name": "سطل پولاد پویش ۹۵۰ سی‌سی",
+      "slug": "poolad-poyesh",
+      "description": "سطل پولاد پویش ۹۵۰ سی‌سی از محصولات تولیدی پولاد پویش در گروه ظروف یکبارمصرف و بسته‌بندی مواد غذایی است. این محصول با ظرفیت اسمی 950 میلی‌لیتر طراحی شده و برای بسته‌بندی، نگهداری، حمل و سرو مواد غذایی در مصارف حرفه‌ای مانند رستوران، کترینگ، فست‌فود، تهیه غذا و همچنین مصارف خانگی کاربرد دارد. جنس بدنه از پلی‌پروپیلن (PP) گزارش شده است. رنگ/ظاهر این مدل در داده فعلی «شفاف» ثبت شده است. دارای درب است و برای بسته‌بندی مطمئن‌تر و جابه‌جایی آسان‌تر استفاده می‌شود. در منابع فروش/معرفی موجود، قابلیت استفاده در مایکروویو برای مدل‌های این خانواده ذکر شده است. قابلیت استفاده در فریزر نیز برای مدل‌های این خانواده گزارش شده است. نوع آب‌بندی/پلمپ گزارش‌شده: زبانه شاهد. فرم محصول: گرد. اطلاعاتی که در منابع عمومی برای مدل دقیق تأیید نشده‌اند عمداً در فیلدهای مشخصات به‌صورت null باقی گذاشته شده‌اند تا داده ساختگی وارد کاتالوگ فروشگاه نشود.",
+      "category": "سطل و ظروف نگهداری",
+      "brand": "پولاد پویش",
+      "customer_label": "سطل 950",
+      "price": {
+        "amount": 40000,
+        "currency": "TOMAN",
+        "amount_irr": 400000
+      },
+      "attributes": [
+        {
+          "attribute": "brand",
+          "value": "پولاد پویش",
+          "variant": false
+        },
+        {
+          "attribute": "material",
+          "value": "پلی‌پروپیلن (PP)",
+          "variant": false
+        },
+        {
+          "attribute": "shape",
+          "value": "گرد",
+          "variant": false
+        },
+        {
+          "attribute": "capacity_ml",
+          "value": 950,
+          "variant": true
+        },
+        {
+          "attribute": "color",
+          "value": "شفاف",
+          "variant": true
+        },
+        {
+          "attribute": "compartments",
+          "value": 1,
+          "variant": false
+        },
+        {
+          "attribute": "has_lid",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "microwave_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "freezer_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "seal_type",
+          "value": "زبانه شاهد",
+          "variant": false
+        }
+      ],
+      "variants": [
+        {
+          "sku": "pp950clr",
+          "name": "سطل پولاد پویش ۹۵۰ سی‌سی",
+          "price": {
+            "amount": 40000,
+            "currency": "TOMAN",
+            "amount_irr": 400000
+          },
+          "attributes": {
+            "capacity_ml": 950,
+            "color": "شفاف",
+            "customer_label": "سطل 950"
+          },
+          "track_inventory": true
+        }
+      ],
+      "specifications": {
+        "capacity_ml": 950,
+        "capacity_tolerance_ml": null,
+        "shape": "گرد",
+        "color": "شفاف",
+        "material": "پلی‌پروپیلن (PP)",
+        "dimensions_mm": null,
+        "model_code": null,
+        "barcode": null,
+        "pack_count": null,
+        "compartments": 1,
+        "lid": true,
+        "microwave_safe": true,
+        "freezer_safe": true,
+        "seal_type": "زبانه شاهد"
+      },
+      "research": {
+        "confidence": "low",
+        "source_urls": [
+          "https://www.pooladpooyesh.com/fa/product-shrink"
+        ],
+        "notes": [
+          "سری رسمی TS950 در سایت سازنده با «حجم ظرف 1000cc±10cc» معرفی شده است؛ بنابراین برچسب کارفرما «950» با مشخصات رسمی دقیقاً منطبق نیست و قبل از ورود نهایی باید مدل از روی عکس/کد کالا تأیید شود."
+        ]
+      },
+      "saleor_mapping": {
+        "product_type": "Disposable Food Containers",
+        "variant_attributes": [
+          "capacity_ml",
+          "color"
+        ],
+        "use_variant": true
+      }
+    },
+    {
+      "name": "سطل گرد پلمپ‌شونده پولاد پویش ۱۵۰۰ سی‌سی",
+      "slug": "poolad-poyesh",
+      "description": "سطل گرد پلمپ‌شونده پولاد پویش ۱۵۰۰ سی‌سی از محصولات تولیدی پولاد پویش در گروه ظروف یکبارمصرف و بسته‌بندی مواد غذایی است. این محصول با ظرفیت اسمی 1500 میلی‌لیتر طراحی شده و برای بسته‌بندی، نگهداری، حمل و سرو مواد غذایی در مصارف حرفه‌ای مانند رستوران، کترینگ، فست‌فود، تهیه غذا و همچنین مصارف خانگی کاربرد دارد. جنس بدنه از پلی‌پروپیلن (PP) گزارش شده است. رنگ/ظاهر این مدل در داده فعلی «شفاف» ثبت شده است. دارای درب است و برای بسته‌بندی مطمئن‌تر و جابه‌جایی آسان‌تر استفاده می‌شود. در منابع فروش/معرفی موجود، قابلیت استفاده در مایکروویو برای مدل‌های این خانواده ذکر شده است. قابلیت استفاده در فریزر نیز برای مدل‌های این خانواده گزارش شده است. نوع آب‌بندی/پلمپ گزارش‌شده: زبانه شاهد. فرم محصول: گرد. اطلاعاتی که در منابع عمومی برای مدل دقیق تأیید نشده‌اند عمداً در فیلدهای مشخصات به‌صورت null باقی گذاشته شده‌اند تا داده ساختگی وارد کاتالوگ فروشگاه نشود.",
+      "category": "سطل و ظروف نگهداری",
+      "brand": "پولاد پویش",
+      "customer_label": "سطل 1500",
+      "price": {
+        "amount": 40000,
+        "currency": "TOMAN",
+        "amount_irr": 400000
+      },
+      "attributes": [
+        {
+          "attribute": "brand",
+          "value": "پولاد پویش",
+          "variant": false
+        },
+        {
+          "attribute": "material",
+          "value": "پلی‌پروپیلن (PP)",
+          "variant": false
+        },
+        {
+          "attribute": "shape",
+          "value": "گرد",
+          "variant": false
+        },
+        {
+          "attribute": "capacity_ml",
+          "value": 1500,
+          "variant": true
+        },
+        {
+          "attribute": "color",
+          "value": "شفاف",
+          "variant": true
+        },
+        {
+          "attribute": "compartments",
+          "value": 1,
+          "variant": false
+        },
+        {
+          "attribute": "has_lid",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "microwave_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "freezer_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "seal_type",
+          "value": "زبانه شاهد",
+          "variant": false
+        }
+      ],
+      "variants": [
+        {
+          "sku": "pp1500clr",
+          "name": "سطل گرد پلمپ‌شونده پولاد پویش ۱۵۰۰ سی‌سی",
+          "price": {
+            "amount": 40000,
+            "currency": "TOMAN",
+            "amount_irr": 400000
+          },
+          "attributes": {
+            "capacity_ml": 1500,
+            "color": "شفاف",
+            "customer_label": "سطل 1500"
+          },
+          "track_inventory": true
+        }
+      ],
+      "specifications": {
+        "capacity_ml": 1500,
+        "capacity_tolerance_ml": null,
+        "shape": "گرد",
+        "color": "شفاف",
+        "material": "پلی‌پروپیلن (PP)",
+        "dimensions_mm": {
+          "diameter": 135
+        },
+        "model_code": "RP1500",
+        "barcode": null,
+        "pack_count": null,
+        "compartments": 1,
+        "lid": true,
+        "microwave_safe": true,
+        "freezer_safe": true,
+        "seal_type": "زبانه شاهد"
+      },
+      "research": {
+        "confidence": "high",
+        "source_urls": [
+          "https://pooladpooyesh.com/fa/product-iml"
+        ],
+        "notes": []
+      },
+      "saleor_mapping": {
+        "product_type": "Disposable Food Containers",
+        "variant_attributes": [
+          "capacity_ml",
+          "color"
+        ],
+        "use_variant": true
+      }
+    },
+    {
+      "name": "ظرف گرد پولاد پویش 900 سی‌سی",
+      "slug": "poolad-poyesh-900",
+      "description": "ظرف گرد پولاد پویش 900 سی‌سی از محصولات تولیدی پولاد پویش در گروه ظروف یکبارمصرف و بسته‌بندی مواد غذایی است. این محصول با ظرفیت اسمی 900 میلی‌لیتر طراحی شده و برای بسته‌بندی، نگهداری، حمل و سرو مواد غذایی در مصارف حرفه‌ای مانند رستوران، کترینگ، فست‌فود، تهیه غذا و همچنین مصارف خانگی کاربرد دارد. جنس بدنه از پلی‌پروپیلن (PP) گزارش شده است. رنگ/ظاهر این مدل در داده فعلی «شفاف» ثبت شده است. دارای درب است و برای بسته‌بندی مطمئن‌تر و جابه‌جایی آسان‌تر استفاده می‌شود. در منابع فروش/معرفی موجود، قابلیت استفاده در مایکروویو برای مدل‌های این خانواده ذکر شده است. قابلیت استفاده در فریزر نیز برای مدل‌های این خانواده گزارش شده است. نوع آب‌بندی/پلمپ گزارش‌شده: زبانه شاهد. فرم محصول: گرد. اطلاعاتی که در منابع عمومی برای مدل دقیق تأیید نشده‌اند عمداً در فیلدهای مشخصات به‌صورت null باقی گذاشته شده‌اند تا داده ساختگی وارد کاتالوگ فروشگاه نشود.",
+      "category": "ظروف گرد یکبارمصرف",
+      "brand": "پولاد پویش",
+      "customer_label": "900گرد",
+      "price": {
+        "amount": 32000,
+        "currency": "TOMAN",
+        "amount_irr": 320000
+      },
+      "attributes": [
+        {
+          "attribute": "brand",
+          "value": "پولاد پویش",
+          "variant": false
+        },
+        {
+          "attribute": "material",
+          "value": "پلی‌پروپیلن (PP)",
+          "variant": false
+        },
+        {
+          "attribute": "shape",
+          "value": "گرد",
+          "variant": false
+        },
+        {
+          "attribute": "capacity_ml",
+          "value": 900,
+          "variant": true
+        },
+        {
+          "attribute": "color",
+          "value": "شفاف",
+          "variant": true
+        },
+        {
+          "attribute": "compartments",
+          "value": 1,
+          "variant": false
+        },
+        {
+          "attribute": "has_lid",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "microwave_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "freezer_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "seal_type",
+          "value": "زبانه شاهد",
+          "variant": false
+        }
+      ],
+      "variants": [
+        {
+          "sku": "pp900clr",
+          "name": "ظرف گرد پولاد پویش 900 سی‌سی",
+          "price": {
+            "amount": 32000,
+            "currency": "TOMAN",
+            "amount_irr": 320000
+          },
+          "attributes": {
+            "capacity_ml": 900,
+            "color": "شفاف",
+            "customer_label": "900گرد"
+          },
+          "track_inventory": true
+        }
+      ],
+      "specifications": {
+        "capacity_ml": 900,
+        "capacity_tolerance_ml": null,
+        "shape": "گرد",
+        "color": "شفاف",
+        "material": "پلی‌پروپیلن (PP)",
+        "dimensions_mm": null,
+        "model_code": null,
+        "barcode": null,
+        "pack_count": null,
+        "compartments": 1,
+        "lid": true,
+        "microwave_safe": true,
+        "freezer_safe": true,
+        "seal_type": "زبانه شاهد"
+      },
+      "research": {
+        "confidence": "low",
+        "source_urls": [
+          "https://pooladpooyesh.com/fa/product-iml"
+        ],
+        "notes": [
+          "برای حجم دقیق این مدل گرد، مدل/کد محصول دقیق در منابع عمومی مورد بررسی تأیید نشد؛ از حدس‌زدن ابعاد و کد سازنده خودداری شده است."
+        ]
+      },
+      "saleor_mapping": {
+        "product_type": "Disposable Food Containers",
+        "variant_attributes": [
+          "capacity_ml",
+          "color"
+        ],
+        "use_variant": true
+      }
+    },
+    {
+      "name": "ظرف گرد پولاد پویش 550 سی‌سی",
+      "slug": "poolad-poyesh-550",
+      "description": "ظرف گرد پولاد پویش 550 سی‌سی از محصولات تولیدی پولاد پویش در گروه ظروف یکبارمصرف و بسته‌بندی مواد غذایی است. این محصول با ظرفیت اسمی 550 میلی‌لیتر طراحی شده و برای بسته‌بندی، نگهداری، حمل و سرو مواد غذایی در مصارف حرفه‌ای مانند رستوران، کترینگ، فست‌فود، تهیه غذا و همچنین مصارف خانگی کاربرد دارد. جنس بدنه از پلی‌پروپیلن (PP) گزارش شده است. رنگ/ظاهر این مدل در داده فعلی «شفاف» ثبت شده است. دارای درب است و برای بسته‌بندی مطمئن‌تر و جابه‌جایی آسان‌تر استفاده می‌شود. در منابع فروش/معرفی موجود، قابلیت استفاده در مایکروویو برای مدل‌های این خانواده ذکر شده است. قابلیت استفاده در فریزر نیز برای مدل‌های این خانواده گزارش شده است. نوع آب‌بندی/پلمپ گزارش‌شده: زبانه شاهد. فرم محصول: گرد. اطلاعاتی که در منابع عمومی برای مدل دقیق تأیید نشده‌اند عمداً در فیلدهای مشخصات به‌صورت null باقی گذاشته شده‌اند تا داده ساختگی وارد کاتالوگ فروشگاه نشود.",
+      "category": "ظروف گرد یکبارمصرف",
+      "brand": "پولاد پویش",
+      "customer_label": "550گرد",
+      "price": {
+        "amount": 21500,
+        "currency": "TOMAN",
+        "amount_irr": 215000
+      },
+      "attributes": [
+        {
+          "attribute": "brand",
+          "value": "پولاد پویش",
+          "variant": false
+        },
+        {
+          "attribute": "material",
+          "value": "پلی‌پروپیلن (PP)",
+          "variant": false
+        },
+        {
+          "attribute": "shape",
+          "value": "گرد",
+          "variant": false
+        },
+        {
+          "attribute": "capacity_ml",
+          "value": 550,
+          "variant": true
+        },
+        {
+          "attribute": "color",
+          "value": "شفاف",
+          "variant": true
+        },
+        {
+          "attribute": "compartments",
+          "value": 1,
+          "variant": false
+        },
+        {
+          "attribute": "has_lid",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "microwave_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "freezer_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "seal_type",
+          "value": "زبانه شاهد",
+          "variant": false
+        }
+      ],
+      "variants": [
+        {
+          "sku": "pp550clr",
+          "name": "ظرف گرد پولاد پویش 550 سی‌سی",
+          "price": {
+            "amount": 21500,
+            "currency": "TOMAN",
+            "amount_irr": 215000
+          },
+          "attributes": {
+            "capacity_ml": 550,
+            "color": "شفاف",
+            "customer_label": "550گرد"
+          },
+          "track_inventory": true
+        }
+      ],
+      "specifications": {
+        "capacity_ml": 550,
+        "capacity_tolerance_ml": null,
+        "shape": "گرد",
+        "color": "شفاف",
+        "material": "پلی‌پروپیلن (PP)",
+        "dimensions_mm": null,
+        "model_code": null,
+        "barcode": null,
+        "pack_count": null,
+        "compartments": 1,
+        "lid": true,
+        "microwave_safe": true,
+        "freezer_safe": true,
+        "seal_type": "زبانه شاهد"
+      },
+      "research": {
+        "confidence": "low",
+        "source_urls": [
+          "https://pooladpooyesh.com/fa/product-iml"
+        ],
+        "notes": [
+          "برای حجم دقیق این مدل گرد، مدل/کد محصول دقیق در منابع عمومی مورد بررسی تأیید نشد؛ از حدس‌زدن ابعاد و کد سازنده خودداری شده است."
+        ]
+      },
+      "saleor_mapping": {
+        "product_type": "Disposable Food Containers",
+        "variant_attributes": [
+          "capacity_ml",
+          "color"
+        ],
+        "use_variant": true
+      }
+    },
+    {
+      "name": "ظرف گرد پولاد پویش 500 سی‌سی",
+      "slug": "poolad-poyesh-500",
+      "description": "ظرف گرد پولاد پویش 500 سی‌سی از محصولات تولیدی پولاد پویش در گروه ظروف یکبارمصرف و بسته‌بندی مواد غذایی است. این محصول با ظرفیت اسمی 500 میلی‌لیتر طراحی شده و برای بسته‌بندی، نگهداری، حمل و سرو مواد غذایی در مصارف حرفه‌ای مانند رستوران، کترینگ، فست‌فود، تهیه غذا و همچنین مصارف خانگی کاربرد دارد. جنس بدنه از پلی‌پروپیلن (PP) گزارش شده است. رنگ/ظاهر این مدل در داده فعلی «شفاف» ثبت شده است. دارای درب است و برای بسته‌بندی مطمئن‌تر و جابه‌جایی آسان‌تر استفاده می‌شود. در منابع فروش/معرفی موجود، قابلیت استفاده در مایکروویو برای مدل‌های این خانواده ذکر شده است. قابلیت استفاده در فریزر نیز برای مدل‌های این خانواده گزارش شده است. نوع آب‌بندی/پلمپ گزارش‌شده: زبانه شاهد. فرم محصول: گرد. اطلاعاتی که در منابع عمومی برای مدل دقیق تأیید نشده‌اند عمداً در فیلدهای مشخصات به‌صورت null باقی گذاشته شده‌اند تا داده ساختگی وارد کاتالوگ فروشگاه نشود.",
+      "category": "ظروف گرد یکبارمصرف",
+      "brand": "پولاد پویش",
+      "customer_label": "500گرد",
+      "price": {
+        "amount": 20000,
+        "currency": "TOMAN",
+        "amount_irr": 200000
+      },
+      "attributes": [
+        {
+          "attribute": "brand",
+          "value": "پولاد پویش",
+          "variant": false
+        },
+        {
+          "attribute": "material",
+          "value": "پلی‌پروپیلن (PP)",
+          "variant": false
+        },
+        {
+          "attribute": "shape",
+          "value": "گرد",
+          "variant": false
+        },
+        {
+          "attribute": "capacity_ml",
+          "value": 500,
+          "variant": true
+        },
+        {
+          "attribute": "color",
+          "value": "شفاف",
+          "variant": true
+        },
+        {
+          "attribute": "compartments",
+          "value": 1,
+          "variant": false
+        },
+        {
+          "attribute": "has_lid",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "microwave_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "freezer_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "seal_type",
+          "value": "زبانه شاهد",
+          "variant": false
+        }
+      ],
+      "variants": [
+        {
+          "sku": "pp500clr",
+          "name": "ظرف گرد پولاد پویش 500 سی‌سی",
+          "price": {
+            "amount": 20000,
+            "currency": "TOMAN",
+            "amount_irr": 200000
+          },
+          "attributes": {
+            "capacity_ml": 500,
+            "color": "شفاف",
+            "customer_label": "500گرد"
+          },
+          "track_inventory": true
+        }
+      ],
+      "specifications": {
+        "capacity_ml": 500,
+        "capacity_tolerance_ml": null,
+        "shape": "گرد",
+        "color": "شفاف",
+        "material": "پلی‌پروپیلن (PP)",
+        "dimensions_mm": null,
+        "model_code": null,
+        "barcode": null,
+        "pack_count": null,
+        "compartments": 1,
+        "lid": true,
+        "microwave_safe": true,
+        "freezer_safe": true,
+        "seal_type": "زبانه شاهد"
+      },
+      "research": {
+        "confidence": "low",
+        "source_urls": [
+          "https://pooladpooyesh.com/fa/product-iml"
+        ],
+        "notes": [
+          "برای حجم دقیق این مدل گرد، مدل/کد محصول دقیق در منابع عمومی مورد بررسی تأیید نشد؛ از حدس‌زدن ابعاد و کد سازنده خودداری شده است."
+        ]
+      },
+      "saleor_mapping": {
+        "product_type": "Disposable Food Containers",
+        "variant_attributes": [
+          "capacity_ml",
+          "color"
+        ],
+        "use_variant": true
+      }
+    },
+    {
+      "name": "ظرف گرد پولاد پویش 310 سی‌سی",
+      "slug": "poolad-poyesh-310",
+      "description": "ظرف گرد پولاد پویش 310 سی‌سی از محصولات تولیدی پولاد پویش در گروه ظروف یکبارمصرف و بسته‌بندی مواد غذایی است. این محصول با ظرفیت اسمی 310 میلی‌لیتر طراحی شده و برای بسته‌بندی، نگهداری، حمل و سرو مواد غذایی در مصارف حرفه‌ای مانند رستوران، کترینگ، فست‌فود، تهیه غذا و همچنین مصارف خانگی کاربرد دارد. جنس بدنه از پلی‌پروپیلن (PP) گزارش شده است. رنگ/ظاهر این مدل در داده فعلی «شفاف» ثبت شده است. دارای درب است و برای بسته‌بندی مطمئن‌تر و جابه‌جایی آسان‌تر استفاده می‌شود. در منابع فروش/معرفی موجود، قابلیت استفاده در مایکروویو برای مدل‌های این خانواده ذکر شده است. قابلیت استفاده در فریزر نیز برای مدل‌های این خانواده گزارش شده است. نوع آب‌بندی/پلمپ گزارش‌شده: زبانه شاهد. فرم محصول: گرد. اطلاعاتی که در منابع عمومی برای مدل دقیق تأیید نشده‌اند عمداً در فیلدهای مشخصات به‌صورت null باقی گذاشته شده‌اند تا داده ساختگی وارد کاتالوگ فروشگاه نشود.",
+      "category": "ظروف گرد یکبارمصرف",
+      "brand": "پولاد پویش",
+      "customer_label": "310گرد",
+      "price": {
+        "amount": 13000,
+        "currency": "TOMAN",
+        "amount_irr": 130000
+      },
+      "attributes": [
+        {
+          "attribute": "brand",
+          "value": "پولاد پویش",
+          "variant": false
+        },
+        {
+          "attribute": "material",
+          "value": "پلی‌پروپیلن (PP)",
+          "variant": false
+        },
+        {
+          "attribute": "shape",
+          "value": "گرد",
+          "variant": false
+        },
+        {
+          "attribute": "capacity_ml",
+          "value": 310,
+          "variant": true
+        },
+        {
+          "attribute": "color",
+          "value": "شفاف",
+          "variant": true
+        },
+        {
+          "attribute": "compartments",
+          "value": 1,
+          "variant": false
+        },
+        {
+          "attribute": "has_lid",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "microwave_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "freezer_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "seal_type",
+          "value": "زبانه شاهد",
+          "variant": false
+        }
+      ],
+      "variants": [
+        {
+          "sku": "pp310clr",
+          "name": "ظرف گرد پولاد پویش 310 سی‌سی",
+          "price": {
+            "amount": 13000,
+            "currency": "TOMAN",
+            "amount_irr": 130000
+          },
+          "attributes": {
+            "capacity_ml": 310,
+            "color": "شفاف",
+            "customer_label": "310گرد"
+          },
+          "track_inventory": true
+        }
+      ],
+      "specifications": {
+        "capacity_ml": 310,
+        "capacity_tolerance_ml": null,
+        "shape": "گرد",
+        "color": "شفاف",
+        "material": "پلی‌پروپیلن (PP)",
+        "dimensions_mm": null,
+        "model_code": null,
+        "barcode": null,
+        "pack_count": null,
+        "compartments": 1,
+        "lid": true,
+        "microwave_safe": true,
+        "freezer_safe": true,
+        "seal_type": "زبانه شاهد"
+      },
+      "research": {
+        "confidence": "low",
+        "source_urls": [
+          "https://pooladpooyesh.com/fa/product-iml"
+        ],
+        "notes": [
+          "برای حجم دقیق این مدل گرد، مدل/کد محصول دقیق در منابع عمومی مورد بررسی تأیید نشد؛ از حدس‌زدن ابعاد و کد سازنده خودداری شده است."
+        ]
+      },
+      "saleor_mapping": {
+        "product_type": "Disposable Food Containers",
+        "variant_attributes": [
+          "capacity_ml",
+          "color"
+        ],
+        "use_variant": true
+      }
+    },
+    {
+      "name": "ظرف گرد پولاد پویش 250 سی‌سی",
+      "slug": "poolad-poyesh-250",
+      "description": "ظرف گرد پولاد پویش 250 سی‌سی از محصولات تولیدی پولاد پویش در گروه ظروف یکبارمصرف و بسته‌بندی مواد غذایی است. این محصول با ظرفیت اسمی 250 میلی‌لیتر طراحی شده و برای بسته‌بندی، نگهداری، حمل و سرو مواد غذایی در مصارف حرفه‌ای مانند رستوران، کترینگ، فست‌فود، تهیه غذا و همچنین مصارف خانگی کاربرد دارد. جنس بدنه از پلی‌پروپیلن (PP) گزارش شده است. رنگ/ظاهر این مدل در داده فعلی «شفاف» ثبت شده است. دارای درب است و برای بسته‌بندی مطمئن‌تر و جابه‌جایی آسان‌تر استفاده می‌شود. در منابع فروش/معرفی موجود، قابلیت استفاده در مایکروویو برای مدل‌های این خانواده ذکر شده است. قابلیت استفاده در فریزر نیز برای مدل‌های این خانواده گزارش شده است. نوع آب‌بندی/پلمپ گزارش‌شده: زبانه شاهد. فرم محصول: گرد. اطلاعاتی که در منابع عمومی برای مدل دقیق تأیید نشده‌اند عمداً در فیلدهای مشخصات به‌صورت null باقی گذاشته شده‌اند تا داده ساختگی وارد کاتالوگ فروشگاه نشود.",
+      "category": "ظروف گرد یکبارمصرف",
+      "brand": "پولاد پویش",
+      "customer_label": "250گرد",
+      "price": {
+        "amount": 15000,
+        "currency": "TOMAN",
+        "amount_irr": 150000
+      },
+      "attributes": [
+        {
+          "attribute": "brand",
+          "value": "پولاد پویش",
+          "variant": false
+        },
+        {
+          "attribute": "material",
+          "value": "پلی‌پروپیلن (PP)",
+          "variant": false
+        },
+        {
+          "attribute": "shape",
+          "value": "گرد",
+          "variant": false
+        },
+        {
+          "attribute": "capacity_ml",
+          "value": 250,
+          "variant": true
+        },
+        {
+          "attribute": "color",
+          "value": "شفاف",
+          "variant": true
+        },
+        {
+          "attribute": "compartments",
+          "value": 1,
+          "variant": false
+        },
+        {
+          "attribute": "has_lid",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "microwave_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "freezer_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "seal_type",
+          "value": "زبانه شاهد",
+          "variant": false
+        }
+      ],
+      "variants": [
+        {
+          "sku": "pp250clr",
+          "name": "ظرف گرد پولاد پویش 250 سی‌سی",
+          "price": {
+            "amount": 15000,
+            "currency": "TOMAN",
+            "amount_irr": 150000
+          },
+          "attributes": {
+            "capacity_ml": 250,
+            "color": "شفاف",
+            "customer_label": "250گرد"
+          },
+          "track_inventory": true
+        }
+      ],
+      "specifications": {
+        "capacity_ml": 250,
+        "capacity_tolerance_ml": null,
+        "shape": "گرد",
+        "color": "شفاف",
+        "material": "پلی‌پروپیلن (PP)",
+        "dimensions_mm": null,
+        "model_code": null,
+        "barcode": null,
+        "pack_count": null,
+        "compartments": 1,
+        "lid": true,
+        "microwave_safe": true,
+        "freezer_safe": true,
+        "seal_type": "زبانه شاهد"
+      },
+      "research": {
+        "confidence": "low",
+        "source_urls": [
+          "https://pooladpooyesh.com/fa/product-iml"
+        ],
+        "notes": [
+          "برای حجم دقیق این مدل گرد، مدل/کد محصول دقیق در منابع عمومی مورد بررسی تأیید نشد؛ از حدس‌زدن ابعاد و کد سازنده خودداری شده است."
+        ]
+      },
+      "saleor_mapping": {
+        "product_type": "Disposable Food Containers",
+        "variant_attributes": [
+          "capacity_ml",
+          "color"
+        ],
+        "use_variant": true
+      }
+    },
+    {
+      "name": "ظرف گرد پولاد پویش 120 سی‌سی",
+      "slug": "poolad-poyesh-120",
+      "description": "ظرف گرد پولاد پویش 120 سی‌سی از محصولات تولیدی پولاد پویش در گروه ظروف یکبارمصرف و بسته‌بندی مواد غذایی است. این محصول با ظرفیت اسمی 120 میلی‌لیتر طراحی شده و برای بسته‌بندی، نگهداری، حمل و سرو مواد غذایی در مصارف حرفه‌ای مانند رستوران، کترینگ، فست‌فود، تهیه غذا و همچنین مصارف خانگی کاربرد دارد. جنس بدنه از پلی‌پروپیلن (PP) گزارش شده است. رنگ/ظاهر این مدل در داده فعلی «شفاف» ثبت شده است. دارای درب است و برای بسته‌بندی مطمئن‌تر و جابه‌جایی آسان‌تر استفاده می‌شود. در منابع فروش/معرفی موجود، قابلیت استفاده در مایکروویو برای مدل‌های این خانواده ذکر شده است. قابلیت استفاده در فریزر نیز برای مدل‌های این خانواده گزارش شده است. نوع آب‌بندی/پلمپ گزارش‌شده: زبانه شاهد. فرم محصول: گرد. اطلاعاتی که در منابع عمومی برای مدل دقیق تأیید نشده‌اند عمداً در فیلدهای مشخصات به‌صورت null باقی گذاشته شده‌اند تا داده ساختگی وارد کاتالوگ فروشگاه نشود.",
+      "category": "ظروف گرد یکبارمصرف",
+      "brand": "پولاد پویش",
+      "customer_label": "120گرد",
+      "price": {
+        "amount": 10000,
+        "currency": "TOMAN",
+        "amount_irr": 100000
+      },
+      "attributes": [
+        {
+          "attribute": "brand",
+          "value": "پولاد پویش",
+          "variant": false
+        },
+        {
+          "attribute": "material",
+          "value": "پلی‌پروپیلن (PP)",
+          "variant": false
+        },
+        {
+          "attribute": "shape",
+          "value": "گرد",
+          "variant": false
+        },
+        {
+          "attribute": "capacity_ml",
+          "value": 120,
+          "variant": true
+        },
+        {
+          "attribute": "color",
+          "value": "شفاف",
+          "variant": true
+        },
+        {
+          "attribute": "compartments",
+          "value": 1,
+          "variant": false
+        },
+        {
+          "attribute": "has_lid",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "microwave_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "freezer_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "seal_type",
+          "value": "زبانه شاهد",
+          "variant": false
+        }
+      ],
+      "variants": [
+        {
+          "sku": "pp120clr",
+          "name": "ظرف گرد پولاد پویش 120 سی‌سی",
+          "price": {
+            "amount": 10000,
+            "currency": "TOMAN",
+            "amount_irr": 100000
+          },
+          "attributes": {
+            "capacity_ml": 120,
+            "color": "شفاف",
+            "customer_label": "120گرد"
+          },
+          "track_inventory": true
+        }
+      ],
+      "specifications": {
+        "capacity_ml": 120,
+        "capacity_tolerance_ml": null,
+        "shape": "گرد",
+        "color": "شفاف",
+        "material": "پلی‌پروپیلن (PP)",
+        "dimensions_mm": null,
+        "model_code": null,
+        "barcode": null,
+        "pack_count": null,
+        "compartments": 1,
+        "lid": true,
+        "microwave_safe": true,
+        "freezer_safe": true,
+        "seal_type": "زبانه شاهد"
+      },
+      "research": {
+        "confidence": "low",
+        "source_urls": [
+          "https://pooladpooyesh.com/fa/product-iml"
+        ],
+        "notes": [
+          "برای حجم دقیق این مدل گرد، مدل/کد محصول دقیق در منابع عمومی مورد بررسی تأیید نشد؛ از حدس‌زدن ابعاد و کد سازنده خودداری شده است."
+        ]
+      },
+      "saleor_mapping": {
+        "product_type": "Disposable Food Containers",
+        "variant_attributes": [
+          "capacity_ml",
+          "color"
+        ],
+        "use_variant": true
+      }
+    },
+    {
+      "name": "ظرف گرد پولاد پویش 160 سی‌سی",
+      "slug": "poolad-poyesh-160",
+      "description": "ظرف گرد پولاد پویش 160 سی‌سی از محصولات تولیدی پولاد پویش در گروه ظروف یکبارمصرف و بسته‌بندی مواد غذایی است. این محصول با ظرفیت اسمی 160 میلی‌لیتر طراحی شده و برای بسته‌بندی، نگهداری، حمل و سرو مواد غذایی در مصارف حرفه‌ای مانند رستوران، کترینگ، فست‌فود، تهیه غذا و همچنین مصارف خانگی کاربرد دارد. جنس بدنه از پلی‌پروپیلن (PP) گزارش شده است. رنگ/ظاهر این مدل در داده فعلی «شفاف» ثبت شده است. دارای درب است و برای بسته‌بندی مطمئن‌تر و جابه‌جایی آسان‌تر استفاده می‌شود. در منابع فروش/معرفی موجود، قابلیت استفاده در مایکروویو برای مدل‌های این خانواده ذکر شده است. قابلیت استفاده در فریزر نیز برای مدل‌های این خانواده گزارش شده است. نوع آب‌بندی/پلمپ گزارش‌شده: زبانه شاهد. فرم محصول: گرد. اطلاعاتی که در منابع عمومی برای مدل دقیق تأیید نشده‌اند عمداً در فیلدهای مشخصات به‌صورت null باقی گذاشته شده‌اند تا داده ساختگی وارد کاتالوگ فروشگاه نشود.",
+      "category": "ظروف گرد یکبارمصرف",
+      "brand": "پولاد پویش",
+      "customer_label": "160گرد",
+      "price": {
+        "amount": 11500,
+        "currency": "TOMAN",
+        "amount_irr": 115000
+      },
+      "attributes": [
+        {
+          "attribute": "brand",
+          "value": "پولاد پویش",
+          "variant": false
+        },
+        {
+          "attribute": "material",
+          "value": "پلی‌پروپیلن (PP)",
+          "variant": false
+        },
+        {
+          "attribute": "shape",
+          "value": "گرد",
+          "variant": false
+        },
+        {
+          "attribute": "capacity_ml",
+          "value": 160,
+          "variant": true
+        },
+        {
+          "attribute": "color",
+          "value": "شفاف",
+          "variant": true
+        },
+        {
+          "attribute": "compartments",
+          "value": 1,
+          "variant": false
+        },
+        {
+          "attribute": "has_lid",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "microwave_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "freezer_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "seal_type",
+          "value": "زبانه شاهد",
+          "variant": false
+        }
+      ],
+      "variants": [
+        {
+          "sku": "pp160clr",
+          "name": "ظرف گرد پولاد پویش 160 سی‌سی",
+          "price": {
+            "amount": 11500,
+            "currency": "TOMAN",
+            "amount_irr": 115000
+          },
+          "attributes": {
+            "capacity_ml": 160,
+            "color": "شفاف",
+            "customer_label": "160گرد"
+          },
+          "track_inventory": true
+        }
+      ],
+      "specifications": {
+        "capacity_ml": 160,
+        "capacity_tolerance_ml": null,
+        "shape": "گرد",
+        "color": "شفاف",
+        "material": "پلی‌پروپیلن (PP)",
+        "dimensions_mm": null,
+        "model_code": null,
+        "barcode": null,
+        "pack_count": null,
+        "compartments": 1,
+        "lid": true,
+        "microwave_safe": true,
+        "freezer_safe": true,
+        "seal_type": "زبانه شاهد"
+      },
+      "research": {
+        "confidence": "low",
+        "source_urls": [
+          "https://pooladpooyesh.com/fa/product-iml"
+        ],
+        "notes": [
+          "برای حجم دقیق این مدل گرد، مدل/کد محصول دقیق در منابع عمومی مورد بررسی تأیید نشد؛ از حدس‌زدن ابعاد و کد سازنده خودداری شده است."
+        ]
+      },
+      "saleor_mapping": {
+        "product_type": "Disposable Food Containers",
+        "variant_attributes": [
+          "capacity_ml",
+          "color"
+        ],
+        "use_variant": true
+      }
+    },
+    {
+      "name": "ظرف گرد پولاد پویش 100 سی‌سی",
+      "slug": "poolad-poyesh-100",
+      "description": "ظرف گرد پولاد پویش 100 سی‌سی از محصولات تولیدی پولاد پویش در گروه ظروف یکبارمصرف و بسته‌بندی مواد غذایی است. این محصول با ظرفیت اسمی 100 میلی‌لیتر طراحی شده و برای بسته‌بندی، نگهداری، حمل و سرو مواد غذایی در مصارف حرفه‌ای مانند رستوران، کترینگ، فست‌فود، تهیه غذا و همچنین مصارف خانگی کاربرد دارد. جنس بدنه از پلی‌پروپیلن (PP) گزارش شده است. رنگ/ظاهر این مدل در داده فعلی «شفاف» ثبت شده است. دارای درب است و برای بسته‌بندی مطمئن‌تر و جابه‌جایی آسان‌تر استفاده می‌شود. در منابع فروش/معرفی موجود، قابلیت استفاده در مایکروویو برای مدل‌های این خانواده ذکر شده است. قابلیت استفاده در فریزر نیز برای مدل‌های این خانواده گزارش شده است. نوع آب‌بندی/پلمپ گزارش‌شده: زبانه شاهد. فرم محصول: گرد. اطلاعاتی که در منابع عمومی برای مدل دقیق تأیید نشده‌اند عمداً در فیلدهای مشخصات به‌صورت null باقی گذاشته شده‌اند تا داده ساختگی وارد کاتالوگ فروشگاه نشود.",
+      "category": "ظروف گرد یکبارمصرف",
+      "brand": "پولاد پویش",
+      "customer_label": "100گرد",
+      "price": {
+        "amount": 11000,
+        "currency": "TOMAN",
+        "amount_irr": 110000
+      },
+      "attributes": [
+        {
+          "attribute": "brand",
+          "value": "پولاد پویش",
+          "variant": false
+        },
+        {
+          "attribute": "material",
+          "value": "پلی‌پروپیلن (PP)",
+          "variant": false
+        },
+        {
+          "attribute": "shape",
+          "value": "گرد",
+          "variant": false
+        },
+        {
+          "attribute": "capacity_ml",
+          "value": 100,
+          "variant": true
+        },
+        {
+          "attribute": "color",
+          "value": "شفاف",
+          "variant": true
+        },
+        {
+          "attribute": "compartments",
+          "value": 1,
+          "variant": false
+        },
+        {
+          "attribute": "has_lid",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "microwave_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "freezer_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "seal_type",
+          "value": "زبانه شاهد",
+          "variant": false
+        }
+      ],
+      "variants": [
+        {
+          "sku": "pp100clr",
+          "name": "ظرف گرد پولاد پویش 100 سی‌سی",
+          "price": {
+            "amount": 11000,
+            "currency": "TOMAN",
+            "amount_irr": 110000
+          },
+          "attributes": {
+            "capacity_ml": 100,
+            "color": "شفاف",
+            "customer_label": "100گرد"
+          },
+          "track_inventory": true
+        }
+      ],
+      "specifications": {
+        "capacity_ml": 100,
+        "capacity_tolerance_ml": null,
+        "shape": "گرد",
+        "color": "شفاف",
+        "material": "پلی‌پروپیلن (PP)",
+        "dimensions_mm": null,
+        "model_code": null,
+        "barcode": null,
+        "pack_count": null,
+        "compartments": 1,
+        "lid": true,
+        "microwave_safe": true,
+        "freezer_safe": true,
+        "seal_type": "زبانه شاهد"
+      },
+      "research": {
+        "confidence": "low",
+        "source_urls": [
+          "https://pooladpooyesh.com/fa/product-iml"
+        ],
+        "notes": [
+          "برای حجم دقیق این مدل گرد، مدل/کد محصول دقیق در منابع عمومی مورد بررسی تأیید نشد؛ از حدس‌زدن ابعاد و کد سازنده خودداری شده است."
+        ]
+      },
+      "saleor_mapping": {
+        "product_type": "Disposable Food Containers",
+        "variant_attributes": [
+          "capacity_ml",
+          "color"
+        ],
+        "use_variant": true
+      }
+    },
+    {
+      "name": "ظرف مربع پولاد پویش ۶۵۰ سی‌سی",
+      "slug": "poolad-poyesh",
+      "description": "ظرف مربع پولاد پویش ۶۵۰ سی‌سی از محصولات تولیدی پولاد پویش در گروه ظروف یکبارمصرف و بسته‌بندی مواد غذایی است. این محصول با ظرفیت اسمی 650 میلی‌لیتر طراحی شده و برای بسته‌بندی، نگهداری، حمل و سرو مواد غذایی در مصارف حرفه‌ای مانند رستوران، کترینگ، فست‌فود، تهیه غذا و همچنین مصارف خانگی کاربرد دارد. جنس بدنه از پلی‌پروپیلن (PP) گزارش شده است. رنگ/ظاهر این مدل در داده فعلی «شفاف» ثبت شده است. دارای درب است و برای بسته‌بندی مطمئن‌تر و جابه‌جایی آسان‌تر استفاده می‌شود. در منابع فروش/معرفی موجود، قابلیت استفاده در مایکروویو برای مدل‌های این خانواده ذکر شده است. قابلیت استفاده در فریزر نیز برای مدل‌های این خانواده گزارش شده است. نوع آب‌بندی/پلمپ گزارش‌شده: زبانه شاهد. فرم محصول: مربع. اطلاعاتی که در منابع عمومی برای مدل دقیق تأیید نشده‌اند عمداً در فیلدهای مشخصات به‌صورت null باقی گذاشته شده‌اند تا داده ساختگی وارد کاتالوگ فروشگاه نشود.",
+      "category": "ظروف مربع",
+      "brand": "پولاد پویش",
+      "customer_label": "650مربع",
+      "price": {
+        "amount": 28000,
+        "currency": "TOMAN",
+        "amount_irr": 280000
+      },
+      "attributes": [
+        {
+          "attribute": "brand",
+          "value": "پولاد پویش",
+          "variant": false
+        },
+        {
+          "attribute": "material",
+          "value": "پلی‌پروپیلن (PP)",
+          "variant": false
+        },
+        {
+          "attribute": "shape",
+          "value": "مربع",
+          "variant": false
+        },
+        {
+          "attribute": "capacity_ml",
+          "value": 650,
+          "variant": true
+        },
+        {
+          "attribute": "color",
+          "value": "شفاف",
+          "variant": true
+        },
+        {
+          "attribute": "compartments",
+          "value": 1,
+          "variant": false
+        },
+        {
+          "attribute": "has_lid",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "microwave_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "freezer_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "seal_type",
+          "value": "زبانه شاهد",
+          "variant": false
+        }
+      ],
+      "variants": [
+        {
+          "sku": "pp650clr",
+          "name": "ظرف مربع پولاد پویش ۶۵۰ سی‌سی",
+          "price": {
+            "amount": 28000,
+            "currency": "TOMAN",
+            "amount_irr": 280000
+          },
+          "attributes": {
+            "capacity_ml": 650,
+            "color": "شفاف",
+            "customer_label": "650مربع"
+          },
+          "track_inventory": true
+        }
+      ],
+      "specifications": {
+        "capacity_ml": 650,
+        "capacity_tolerance_ml": null,
+        "shape": "مربع",
+        "color": "شفاف",
+        "material": "پلی‌پروپیلن (PP)",
+        "dimensions_mm": {
+          "length": 120,
+          "width": 120,
+          "height": null
+        },
+        "model_code": "SP650",
+        "barcode": null,
+        "pack_count": null,
+        "compartments": 1,
+        "lid": true,
+        "microwave_safe": true,
+        "freezer_safe": true,
+        "seal_type": "زبانه شاهد"
+      },
+      "research": {
+        "confidence": "high",
+        "source_urls": [
+          "https://pooladpooyesh.com/fa/product-iml"
+        ],
+        "notes": [
+          "سایت سازنده: 650±100ml و 120×120mm."
+        ]
+      },
+      "saleor_mapping": {
+        "product_type": "Disposable Food Containers",
+        "variant_attributes": [
+          "capacity_ml",
+          "color"
+        ],
+        "use_variant": true
+      }
+    },
+    {
+      "name": "ظرف مربع پولاد پویش ۱۱۰۰ سی‌سی",
+      "slug": "poolad-poyesh",
+      "description": "ظرف مربع پولاد پویش ۱۱۰۰ سی‌سی از محصولات تولیدی پولاد پویش در گروه ظروف یکبارمصرف و بسته‌بندی مواد غذایی است. این محصول با ظرفیت اسمی 1100 میلی‌لیتر طراحی شده و برای بسته‌بندی، نگهداری، حمل و سرو مواد غذایی در مصارف حرفه‌ای مانند رستوران، کترینگ، فست‌فود، تهیه غذا و همچنین مصارف خانگی کاربرد دارد. جنس بدنه از پلی‌پروپیلن (PP) گزارش شده است. رنگ/ظاهر این مدل در داده فعلی «شفاف» ثبت شده است. دارای درب است و برای بسته‌بندی مطمئن‌تر و جابه‌جایی آسان‌تر استفاده می‌شود. در منابع فروش/معرفی موجود، قابلیت استفاده در مایکروویو برای مدل‌های این خانواده ذکر شده است. قابلیت استفاده در فریزر نیز برای مدل‌های این خانواده گزارش شده است. نوع آب‌بندی/پلمپ گزارش‌شده: زبانه شاهد. فرم محصول: مربع. اطلاعاتی که در منابع عمومی برای مدل دقیق تأیید نشده‌اند عمداً در فیلدهای مشخصات به‌صورت null باقی گذاشته شده‌اند تا داده ساختگی وارد کاتالوگ فروشگاه نشود.",
+      "category": "ظروف مربع",
+      "brand": "پولاد پویش",
+      "customer_label": "1100مربع",
+      "price": {
+        "amount": 32000,
+        "currency": "TOMAN",
+        "amount_irr": 320000
+      },
+      "attributes": [
+        {
+          "attribute": "brand",
+          "value": "پولاد پویش",
+          "variant": false
+        },
+        {
+          "attribute": "material",
+          "value": "پلی‌پروپیلن (PP)",
+          "variant": false
+        },
+        {
+          "attribute": "shape",
+          "value": "مربع",
+          "variant": false
+        },
+        {
+          "attribute": "capacity_ml",
+          "value": 1100,
+          "variant": true
+        },
+        {
+          "attribute": "color",
+          "value": "شفاف",
+          "variant": true
+        },
+        {
+          "attribute": "compartments",
+          "value": 1,
+          "variant": false
+        },
+        {
+          "attribute": "has_lid",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "microwave_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "freezer_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "seal_type",
+          "value": "زبانه شاهد",
+          "variant": false
+        }
+      ],
+      "variants": [
+        {
+          "sku": "pp1100clr",
+          "name": "ظرف مربع پولاد پویش ۱۱۰۰ سی‌سی",
+          "price": {
+            "amount": 32000,
+            "currency": "TOMAN",
+            "amount_irr": 320000
+          },
+          "attributes": {
+            "capacity_ml": 1100,
+            "color": "شفاف",
+            "customer_label": "1100مربع"
+          },
+          "track_inventory": true
+        }
+      ],
+      "specifications": {
+        "capacity_ml": 1100,
+        "capacity_tolerance_ml": null,
+        "shape": "مربع",
+        "color": "شفاف",
+        "material": "پلی‌پروپیلن (PP)",
+        "dimensions_mm": {
+          "length": 120,
+          "width": 120,
+          "height": null
+        },
+        "model_code": "SP1100",
+        "barcode": null,
+        "pack_count": null,
+        "compartments": 1,
+        "lid": true,
+        "microwave_safe": true,
+        "freezer_safe": true,
+        "seal_type": "زبانه شاهد"
+      },
+      "research": {
+        "confidence": "high",
+        "source_urls": [
+          "https://pooladpooyesh.com/fa/product-iml"
+        ],
+        "notes": [
+          "سایت سازنده: 1100±100ml و 120×120mm."
+        ]
+      },
+      "saleor_mapping": {
+        "product_type": "Disposable Food Containers",
+        "variant_attributes": [
+          "capacity_ml",
+          "color"
+        ],
+        "use_variant": true
+      }
+    },
+    {
+      "name": "ظرف مربع پولاد پویش ۱۶۰۰ سی‌سی",
+      "slug": "poolad-poyesh",
+      "description": "ظرف مربع پولاد پویش ۱۶۰۰ سی‌سی از محصولات تولیدی پولاد پویش در گروه ظروف یکبارمصرف و بسته‌بندی مواد غذایی است. این محصول با ظرفیت اسمی 1600 میلی‌لیتر طراحی شده و برای بسته‌بندی، نگهداری، حمل و سرو مواد غذایی در مصارف حرفه‌ای مانند رستوران، کترینگ، فست‌فود، تهیه غذا و همچنین مصارف خانگی کاربرد دارد. جنس بدنه از پلی‌پروپیلن (PP) گزارش شده است. رنگ/ظاهر این مدل در داده فعلی «شفاف» ثبت شده است. دارای درب است و برای بسته‌بندی مطمئن‌تر و جابه‌جایی آسان‌تر استفاده می‌شود. در منابع فروش/معرفی موجود، قابلیت استفاده در مایکروویو برای مدل‌های این خانواده ذکر شده است. قابلیت استفاده در فریزر نیز برای مدل‌های این خانواده گزارش شده است. نوع آب‌بندی/پلمپ گزارش‌شده: زبانه شاهد. فرم محصول: مربع. اطلاعاتی که در منابع عمومی برای مدل دقیق تأیید نشده‌اند عمداً در فیلدهای مشخصات به‌صورت null باقی گذاشته شده‌اند تا داده ساختگی وارد کاتالوگ فروشگاه نشود.",
+      "category": "ظروف مربع",
+      "brand": "پولاد پویش",
+      "customer_label": "1600مربع",
+      "price": {
+        "amount": 48000,
+        "currency": "TOMAN",
+        "amount_irr": 480000
+      },
+      "attributes": [
+        {
+          "attribute": "brand",
+          "value": "پولاد پویش",
+          "variant": false
+        },
+        {
+          "attribute": "material",
+          "value": "پلی‌پروپیلن (PP)",
+          "variant": false
+        },
+        {
+          "attribute": "shape",
+          "value": "مربع",
+          "variant": false
+        },
+        {
+          "attribute": "capacity_ml",
+          "value": 1600,
+          "variant": true
+        },
+        {
+          "attribute": "color",
+          "value": "شفاف",
+          "variant": true
+        },
+        {
+          "attribute": "compartments",
+          "value": 1,
+          "variant": false
+        },
+        {
+          "attribute": "has_lid",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "microwave_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "freezer_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "seal_type",
+          "value": "زبانه شاهد",
+          "variant": false
+        }
+      ],
+      "variants": [
+        {
+          "sku": "pp1600clr",
+          "name": "ظرف مربع پولاد پویش ۱۶۰۰ سی‌سی",
+          "price": {
+            "amount": 48000,
+            "currency": "TOMAN",
+            "amount_irr": 480000
+          },
+          "attributes": {
+            "capacity_ml": 1600,
+            "color": "شفاف",
+            "customer_label": "1600مربع"
+          },
+          "track_inventory": true
+        }
+      ],
+      "specifications": {
+        "capacity_ml": 1600,
+        "capacity_tolerance_ml": null,
+        "shape": "مربع",
+        "color": "شفاف",
+        "material": "پلی‌پروپیلن (PP)",
+        "dimensions_mm": {
+          "length": 190,
+          "width": 190,
+          "height": 60
+        },
+        "model_code": null,
+        "barcode": null,
+        "pack_count": null,
+        "compartments": 1,
+        "lid": true,
+        "microwave_safe": true,
+        "freezer_safe": true,
+        "seal_type": "زبانه شاهد"
+      },
+      "research": {
+        "confidence": "medium",
+        "source_urls": [
+          "https://www.digikala.com/product/dkp-17581453/"
+        ],
+        "notes": [
+          "منبع فروش ابعاد تقریبی 19×19×6cm و رنگ شفاف را گزارش می‌کند."
+        ]
+      },
+      "saleor_mapping": {
+        "product_type": "Disposable Food Containers",
+        "variant_attributes": [
+          "capacity_ml",
+          "color"
+        ],
+        "use_variant": true
+      }
+    },
+    {
+      "name": "ظرف مستطیل پولاد پویش 250 سی‌سی",
+      "slug": "poolad-poyesh-250",
+      "description": "ظرف مستطیل پولاد پویش 250 سی‌سی از محصولات تولیدی پولاد پویش در گروه ظروف یکبارمصرف و بسته‌بندی مواد غذایی است. این محصول با ظرفیت اسمی 250 میلی‌لیتر طراحی شده و برای بسته‌بندی، نگهداری، حمل و سرو مواد غذایی در مصارف حرفه‌ای مانند رستوران، کترینگ، فست‌فود، تهیه غذا و همچنین مصارف خانگی کاربرد دارد. جنس بدنه از پلی‌پروپیلن (PP) گزارش شده است. رنگ/ظاهر این مدل در داده فعلی «شفاف» ثبت شده است. دارای درب است و برای بسته‌بندی مطمئن‌تر و جابه‌جایی آسان‌تر استفاده می‌شود. در منابع فروش/معرفی موجود، قابلیت استفاده در مایکروویو برای مدل‌های این خانواده ذکر شده است. قابلیت استفاده در فریزر نیز برای مدل‌های این خانواده گزارش شده است. نوع آب‌بندی/پلمپ گزارش‌شده: زبانه شاهد. فرم محصول: مستطیل. اطلاعاتی که در منابع عمومی برای مدل دقیق تأیید نشده‌اند عمداً در فیلدهای مشخصات به‌صورت null باقی گذاشته شده‌اند تا داده ساختگی وارد کاتالوگ فروشگاه نشود.",
+      "category": "ظروف مستطیل مایکروویوی",
+      "brand": "پولاد پویش",
+      "customer_label": "250م",
+      "price": {
+        "amount": 17000,
+        "currency": "TOMAN",
+        "amount_irr": 170000
+      },
+      "attributes": [
+        {
+          "attribute": "brand",
+          "value": "پولاد پویش",
+          "variant": false
+        },
+        {
+          "attribute": "material",
+          "value": "پلی‌پروپیلن (PP)",
+          "variant": false
+        },
+        {
+          "attribute": "shape",
+          "value": "مستطیل",
+          "variant": false
+        },
+        {
+          "attribute": "capacity_ml",
+          "value": 250,
+          "variant": true
+        },
+        {
+          "attribute": "color",
+          "value": "شفاف",
+          "variant": true
+        },
+        {
+          "attribute": "compartments",
+          "value": 1,
+          "variant": false
+        },
+        {
+          "attribute": "has_lid",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "microwave_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "freezer_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "seal_type",
+          "value": "زبانه شاهد",
+          "variant": false
+        }
+      ],
+      "variants": [
+        {
+          "sku": "pp250clr",
+          "name": "ظرف مستطیل پولاد پویش 250 سی‌سی",
+          "price": {
+            "amount": 17000,
+            "currency": "TOMAN",
+            "amount_irr": 170000
+          },
+          "attributes": {
+            "capacity_ml": 250,
+            "color": "شفاف",
+            "customer_label": "250م"
+          },
+          "track_inventory": true
+        }
+      ],
+      "specifications": {
+        "capacity_ml": 250,
+        "capacity_tolerance_ml": null,
+        "shape": "مستطیل",
+        "color": "شفاف",
+        "material": "پلی‌پروپیلن (PP)",
+        "dimensions_mm": {
+          "length": 130,
+          "width": 100,
+          "height": 38
+        },
+        "model_code": "TP250",
+        "barcode": "6267528900623",
+        "pack_count": null,
+        "compartments": 1,
+        "lid": true,
+        "microwave_safe": true,
+        "freezer_safe": true,
+        "seal_type": "زبانه شاهد"
+      },
+      "research": {
+        "confidence": "high",
+        "source_urls": [
+          "https://www.pooladpooyesh.com/fa/product-shrink",
+          "https://cafesupport.ir/shop/%D8%B8%D8%B1%D9%81-%D9%85%D8%B3%D8%AA%D8%B7%DB%8C%D9%84-%D8%B4%D9%81%D8%A7%D9%81-%D9%BE%D9%88%D9%84%D8%A7%D8%AF-%D9%BE%D9%88%DB%8C%D8%B4-250-%D8%B3%DB%8C-%D8%B3%DB%8C/"
+        ],
+        "notes": [
+          "قیمت از فهرست کارفرما آمده است؛ مشخصات فنی عمومی از سایت سازنده تکمیل شده است."
+        ]
+      },
+      "saleor_mapping": {
+        "product_type": "Disposable Food Containers",
+        "variant_attributes": [
+          "capacity_ml",
+          "color"
+        ],
+        "use_variant": true
+      }
+    },
+    {
+      "name": "ظرف مستطیل پولاد پویش 400 سی‌سی",
+      "slug": "poolad-poyesh-400",
+      "description": "ظرف مستطیل پولاد پویش 400 سی‌سی از محصولات تولیدی پولاد پویش در گروه ظروف یکبارمصرف و بسته‌بندی مواد غذایی است. این محصول با ظرفیت اسمی 400 میلی‌لیتر طراحی شده و برای بسته‌بندی، نگهداری، حمل و سرو مواد غذایی در مصارف حرفه‌ای مانند رستوران، کترینگ، فست‌فود، تهیه غذا و همچنین مصارف خانگی کاربرد دارد. جنس بدنه از پلی‌پروپیلن (PP) گزارش شده است. رنگ/ظاهر این مدل در داده فعلی «شفاف» ثبت شده است. دارای درب است و برای بسته‌بندی مطمئن‌تر و جابه‌جایی آسان‌تر استفاده می‌شود. در منابع فروش/معرفی موجود، قابلیت استفاده در مایکروویو برای مدل‌های این خانواده ذکر شده است. قابلیت استفاده در فریزر نیز برای مدل‌های این خانواده گزارش شده است. نوع آب‌بندی/پلمپ گزارش‌شده: زبانه شاهد. فرم محصول: مستطیل. اطلاعاتی که در منابع عمومی برای مدل دقیق تأیید نشده‌اند عمداً در فیلدهای مشخصات به‌صورت null باقی گذاشته شده‌اند تا داده ساختگی وارد کاتالوگ فروشگاه نشود.",
+      "category": "ظروف مستطیل مایکروویوی",
+      "brand": "پولاد پویش",
+      "customer_label": "400م",
+      "price": {
+        "amount": 19500,
+        "currency": "TOMAN",
+        "amount_irr": 195000
+      },
+      "attributes": [
+        {
+          "attribute": "brand",
+          "value": "پولاد پویش",
+          "variant": false
+        },
+        {
+          "attribute": "material",
+          "value": "پلی‌پروپیلن (PP)",
+          "variant": false
+        },
+        {
+          "attribute": "shape",
+          "value": "مستطیل",
+          "variant": false
+        },
+        {
+          "attribute": "capacity_ml",
+          "value": 400,
+          "variant": true
+        },
+        {
+          "attribute": "color",
+          "value": "شفاف",
+          "variant": true
+        },
+        {
+          "attribute": "compartments",
+          "value": 1,
+          "variant": false
+        },
+        {
+          "attribute": "has_lid",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "microwave_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "freezer_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "seal_type",
+          "value": "زبانه شاهد",
+          "variant": false
+        }
+      ],
+      "variants": [
+        {
+          "sku": "pp400clr",
+          "name": "ظرف مستطیل پولاد پویش 400 سی‌سی",
+          "price": {
+            "amount": 19500,
+            "currency": "TOMAN",
+            "amount_irr": 195000
+          },
+          "attributes": {
+            "capacity_ml": 400,
+            "color": "شفاف",
+            "customer_label": "400م"
+          },
+          "track_inventory": true
+        }
+      ],
+      "specifications": {
+        "capacity_ml": 400,
+        "capacity_tolerance_ml": null,
+        "shape": "مستطیل",
+        "color": "شفاف",
+        "material": "پلی‌پروپیلن (PP)",
+        "dimensions_mm": {
+          "length": 130,
+          "width": 100,
+          "height": null
+        },
+        "model_code": "TP400",
+        "barcode": "6267528900838",
+        "pack_count": null,
+        "compartments": 1,
+        "lid": true,
+        "microwave_safe": true,
+        "freezer_safe": true,
+        "seal_type": "زبانه شاهد"
+      },
+      "research": {
+        "confidence": "high",
+        "source_urls": [
+          "https://www.pooladpooyesh.com/fa/product-shrink"
+        ],
+        "notes": [
+          "قیمت از فهرست کارفرما آمده است؛ مشخصات فنی عمومی از سایت سازنده تکمیل شده است."
+        ]
+      },
+      "saleor_mapping": {
+        "product_type": "Disposable Food Containers",
+        "variant_attributes": [
+          "capacity_ml",
+          "color"
+        ],
+        "use_variant": true
+      }
+    },
+    {
+      "name": "ظرف مستطیل پولاد پویش 550 سی‌سی",
+      "slug": "poolad-poyesh-550",
+      "description": "ظرف مستطیل پولاد پویش 550 سی‌سی از محصولات تولیدی پولاد پویش در گروه ظروف یکبارمصرف و بسته‌بندی مواد غذایی است. این محصول با ظرفیت اسمی 550 میلی‌لیتر طراحی شده و برای بسته‌بندی، نگهداری، حمل و سرو مواد غذایی در مصارف حرفه‌ای مانند رستوران، کترینگ، فست‌فود، تهیه غذا و همچنین مصارف خانگی کاربرد دارد. جنس بدنه از پلی‌پروپیلن (PP) گزارش شده است. رنگ/ظاهر این مدل در داده فعلی «شفاف» ثبت شده است. دارای درب است و برای بسته‌بندی مطمئن‌تر و جابه‌جایی آسان‌تر استفاده می‌شود. در منابع فروش/معرفی موجود، قابلیت استفاده در مایکروویو برای مدل‌های این خانواده ذکر شده است. قابلیت استفاده در فریزر نیز برای مدل‌های این خانواده گزارش شده است. نوع آب‌بندی/پلمپ گزارش‌شده: زبانه شاهد. فرم محصول: مستطیل. اطلاعاتی که در منابع عمومی برای مدل دقیق تأیید نشده‌اند عمداً در فیلدهای مشخصات به‌صورت null باقی گذاشته شده‌اند تا داده ساختگی وارد کاتالوگ فروشگاه نشود.",
+      "category": "ظروف مستطیل مایکروویوی",
+      "brand": "پولاد پویش",
+      "customer_label": "550م",
+      "price": {
+        "amount": 22000,
+        "currency": "TOMAN",
+        "amount_irr": 220000
+      },
+      "attributes": [
+        {
+          "attribute": "brand",
+          "value": "پولاد پویش",
+          "variant": false
+        },
+        {
+          "attribute": "material",
+          "value": "پلی‌پروپیلن (PP)",
+          "variant": false
+        },
+        {
+          "attribute": "shape",
+          "value": "مستطیل",
+          "variant": false
+        },
+        {
+          "attribute": "capacity_ml",
+          "value": 550,
+          "variant": true
+        },
+        {
+          "attribute": "color",
+          "value": "شفاف",
+          "variant": true
+        },
+        {
+          "attribute": "compartments",
+          "value": 1,
+          "variant": false
+        },
+        {
+          "attribute": "has_lid",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "microwave_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "freezer_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "seal_type",
+          "value": "زبانه شاهد",
+          "variant": false
+        }
+      ],
+      "variants": [
+        {
+          "sku": "pp550clr",
+          "name": "ظرف مستطیل پولاد پویش 550 سی‌سی",
+          "price": {
+            "amount": 22000,
+            "currency": "TOMAN",
+            "amount_irr": 220000
+          },
+          "attributes": {
+            "capacity_ml": 550,
+            "color": "شفاف",
+            "customer_label": "550م"
+          },
+          "track_inventory": true
+        }
+      ],
+      "specifications": {
+        "capacity_ml": 550,
+        "capacity_tolerance_ml": null,
+        "shape": "مستطیل",
+        "color": "شفاف",
+        "material": "پلی‌پروپیلن (PP)",
+        "dimensions_mm": {
+          "length": 130,
+          "width": 100,
+          "height": 65
+        },
+        "model_code": "TP550",
+        "barcode": "6267528900845",
+        "pack_count": null,
+        "compartments": 1,
+        "lid": true,
+        "microwave_safe": true,
+        "freezer_safe": true,
+        "seal_type": "زبانه شاهد"
+      },
+      "research": {
+        "confidence": "high",
+        "source_urls": [
+          "https://www.pooladpooyesh.com/fa/product-shrink",
+          "https://cafesupport.ir/shop/%D8%B8%D8%B1%D9%81-%D9%85%D8%A7%DA%A9%D8%B1%D9%88%D9%88%DB%8C%D9%88%DB%8C-%D9%85%D8%B3%D8%AA%D8%B7%DB%8C%D9%84-%D9%BE%D9%88%D9%84%D8%A7%D8%AF-%D9%BE%D9%88%DB%8C%D8%B4-550-%D8%B3%DB%8C-%D8%B3%DB%8C/"
+        ],
+        "notes": [
+          "قیمت از فهرست کارفرما آمده است؛ مشخصات فنی عمومی از سایت سازنده تکمیل شده است."
+        ]
+      },
+      "saleor_mapping": {
+        "product_type": "Disposable Food Containers",
+        "variant_attributes": [
+          "capacity_ml",
+          "color"
+        ],
+        "use_variant": true
+      }
+    },
+    {
+      "name": "ظرف مستطیل پولاد پویش 700 سی‌سی",
+      "slug": "poolad-poyesh-700",
+      "description": "ظرف مستطیل پولاد پویش 700 سی‌سی از محصولات تولیدی پولاد پویش در گروه ظروف یکبارمصرف و بسته‌بندی مواد غذایی است. این محصول با ظرفیت اسمی 700 میلی‌لیتر طراحی شده و برای بسته‌بندی، نگهداری، حمل و سرو مواد غذایی در مصارف حرفه‌ای مانند رستوران، کترینگ، فست‌فود، تهیه غذا و همچنین مصارف خانگی کاربرد دارد. جنس بدنه از پلی‌پروپیلن (PP) گزارش شده است. رنگ/ظاهر این مدل در داده فعلی «شفاف» ثبت شده است. دارای درب است و برای بسته‌بندی مطمئن‌تر و جابه‌جایی آسان‌تر استفاده می‌شود. در منابع فروش/معرفی موجود، قابلیت استفاده در مایکروویو برای مدل‌های این خانواده ذکر شده است. قابلیت استفاده در فریزر نیز برای مدل‌های این خانواده گزارش شده است. نوع آب‌بندی/پلمپ گزارش‌شده: زبانه شاهد. فرم محصول: مستطیل. اطلاعاتی که در منابع عمومی برای مدل دقیق تأیید نشده‌اند عمداً در فیلدهای مشخصات به‌صورت null باقی گذاشته شده‌اند تا داده ساختگی وارد کاتالوگ فروشگاه نشود.",
+      "category": "ظروف مستطیل مایکروویوی",
+      "brand": "پولاد پویش",
+      "customer_label": "700م",
+      "price": {
+        "amount": 26500,
+        "currency": "TOMAN",
+        "amount_irr": 265000
+      },
+      "attributes": [
+        {
+          "attribute": "brand",
+          "value": "پولاد پویش",
+          "variant": false
+        },
+        {
+          "attribute": "material",
+          "value": "پلی‌پروپیلن (PP)",
+          "variant": false
+        },
+        {
+          "attribute": "shape",
+          "value": "مستطیل",
+          "variant": false
+        },
+        {
+          "attribute": "capacity_ml",
+          "value": 700,
+          "variant": true
+        },
+        {
+          "attribute": "color",
+          "value": "شفاف",
+          "variant": true
+        },
+        {
+          "attribute": "compartments",
+          "value": 1,
+          "variant": false
+        },
+        {
+          "attribute": "has_lid",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "microwave_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "freezer_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "seal_type",
+          "value": "زبانه شاهد",
+          "variant": false
+        }
+      ],
+      "variants": [
+        {
+          "sku": "pp700clr",
+          "name": "ظرف مستطیل پولاد پویش 700 سی‌سی",
+          "price": {
+            "amount": 26500,
+            "currency": "TOMAN",
+            "amount_irr": 265000
+          },
+          "attributes": {
+            "capacity_ml": 700,
+            "color": "شفاف",
+            "customer_label": "700م"
+          },
+          "track_inventory": true
+        }
+      ],
+      "specifications": {
+        "capacity_ml": 700,
+        "capacity_tolerance_ml": null,
+        "shape": "مستطیل",
+        "color": "شفاف",
+        "material": "پلی‌پروپیلن (PP)",
+        "dimensions_mm": {
+          "length": 190,
+          "width": 130,
+          "height": null
+        },
+        "model_code": "TP700",
+        "barcode": "6267528900647",
+        "pack_count": null,
+        "compartments": 1,
+        "lid": true,
+        "microwave_safe": true,
+        "freezer_safe": true,
+        "seal_type": "زبانه شاهد"
+      },
+      "research": {
+        "confidence": "high",
+        "source_urls": [
+          "https://www.pooladpooyesh.com/fa/product-shrink"
+        ],
+        "notes": [
+          "قیمت از فهرست کارفرما آمده است؛ مشخصات فنی عمومی از سایت سازنده تکمیل شده است."
+        ]
+      },
+      "saleor_mapping": {
+        "product_type": "Disposable Food Containers",
+        "variant_attributes": [
+          "capacity_ml",
+          "color"
+        ],
+        "use_variant": true
+      }
+    },
+    {
+      "name": "ظرف مستطیل پولاد پویش 1000 سی‌سی",
+      "slug": "poolad-poyesh-1000",
+      "description": "ظرف مستطیل پولاد پویش 1000 سی‌سی از محصولات تولیدی پولاد پویش در گروه ظروف یکبارمصرف و بسته‌بندی مواد غذایی است. این محصول با ظرفیت اسمی 1000 میلی‌لیتر طراحی شده و برای بسته‌بندی، نگهداری، حمل و سرو مواد غذایی در مصارف حرفه‌ای مانند رستوران، کترینگ، فست‌فود، تهیه غذا و همچنین مصارف خانگی کاربرد دارد. جنس بدنه از پلی‌پروپیلن (PP) گزارش شده است. رنگ/ظاهر این مدل در داده فعلی «شفاف» ثبت شده است. دارای درب است و برای بسته‌بندی مطمئن‌تر و جابه‌جایی آسان‌تر استفاده می‌شود. در منابع فروش/معرفی موجود، قابلیت استفاده در مایکروویو برای مدل‌های این خانواده ذکر شده است. قابلیت استفاده در فریزر نیز برای مدل‌های این خانواده گزارش شده است. نوع آب‌بندی/پلمپ گزارش‌شده: زبانه شاهد. فرم محصول: مستطیل. اطلاعاتی که در منابع عمومی برای مدل دقیق تأیید نشده‌اند عمداً در فیلدهای مشخصات به‌صورت null باقی گذاشته شده‌اند تا داده ساختگی وارد کاتالوگ فروشگاه نشود.",
+      "category": "ظروف مستطیل مایکروویوی",
+      "brand": "پولاد پویش",
+      "customer_label": "1000م",
+      "price": {
+        "amount": 25000,
+        "currency": "TOMAN",
+        "amount_irr": 250000
+      },
+      "attributes": [
+        {
+          "attribute": "brand",
+          "value": "پولاد پویش",
+          "variant": false
+        },
+        {
+          "attribute": "material",
+          "value": "پلی‌پروپیلن (PP)",
+          "variant": false
+        },
+        {
+          "attribute": "shape",
+          "value": "مستطیل",
+          "variant": false
+        },
+        {
+          "attribute": "capacity_ml",
+          "value": 1000,
+          "variant": true
+        },
+        {
+          "attribute": "color",
+          "value": "شفاف",
+          "variant": true
+        },
+        {
+          "attribute": "compartments",
+          "value": 1,
+          "variant": false
+        },
+        {
+          "attribute": "has_lid",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "microwave_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "freezer_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "seal_type",
+          "value": "زبانه شاهد",
+          "variant": false
+        }
+      ],
+      "variants": [
+        {
+          "sku": "pp1000clr",
+          "name": "ظرف مستطیل پولاد پویش 1000 سی‌سی",
+          "price": {
+            "amount": 25000,
+            "currency": "TOMAN",
+            "amount_irr": 250000
+          },
+          "attributes": {
+            "capacity_ml": 1000,
+            "color": "شفاف",
+            "customer_label": "1000م"
+          },
+          "track_inventory": true
+        }
+      ],
+      "specifications": {
+        "capacity_ml": 1000,
+        "capacity_tolerance_ml": null,
+        "shape": "مستطیل",
+        "color": "شفاف",
+        "material": "پلی‌پروپیلن (PP)",
+        "dimensions_mm": {
+          "length": 190,
+          "width": 130,
+          "height": 68
+        },
+        "model_code": "TP1000",
+        "barcode": null,
+        "pack_count": null,
+        "compartments": 1,
+        "lid": true,
+        "microwave_safe": true,
+        "freezer_safe": true,
+        "seal_type": "زبانه شاهد"
+      },
+      "research": {
+        "confidence": "high",
+        "source_urls": [
+          "https://pooladpooyesh.com/fa/product-iml"
+        ],
+        "notes": [
+          "قیمت از فهرست کارفرما آمده است؛ مشخصات فنی عمومی از سایت سازنده تکمیل شده است."
+        ]
+      },
+      "saleor_mapping": {
+        "product_type": "Disposable Food Containers",
+        "variant_attributes": [
+          "capacity_ml",
+          "color"
+        ],
+        "use_variant": true
+      }
+    },
+    {
+      "name": "ظرف مستطیل پولاد پویش 1200 سی‌سی",
+      "slug": "poolad-poyesh-1200",
+      "description": "ظرف مستطیل پولاد پویش 1200 سی‌سی از محصولات تولیدی پولاد پویش در گروه ظروف یکبارمصرف و بسته‌بندی مواد غذایی است. این محصول با ظرفیت اسمی 1200 میلی‌لیتر طراحی شده و برای بسته‌بندی، نگهداری، حمل و سرو مواد غذایی در مصارف حرفه‌ای مانند رستوران، کترینگ، فست‌فود، تهیه غذا و همچنین مصارف خانگی کاربرد دارد. جنس بدنه از پلی‌پروپیلن (PP) گزارش شده است. رنگ/ظاهر این مدل در داده فعلی «شفاف» ثبت شده است. دارای درب است و برای بسته‌بندی مطمئن‌تر و جابه‌جایی آسان‌تر استفاده می‌شود. در منابع فروش/معرفی موجود، قابلیت استفاده در مایکروویو برای مدل‌های این خانواده ذکر شده است. قابلیت استفاده در فریزر نیز برای مدل‌های این خانواده گزارش شده است. نوع آب‌بندی/پلمپ گزارش‌شده: زبانه شاهد. فرم محصول: مستطیل. اطلاعاتی که در منابع عمومی برای مدل دقیق تأیید نشده‌اند عمداً در فیلدهای مشخصات به‌صورت null باقی گذاشته شده‌اند تا داده ساختگی وارد کاتالوگ فروشگاه نشود.",
+      "category": "ظروف مستطیل مایکروویوی",
+      "brand": "پولاد پویش",
+      "customer_label": "1200م",
+      "price": {
+        "amount": 28500,
+        "currency": "TOMAN",
+        "amount_irr": 285000
+      },
+      "attributes": [
+        {
+          "attribute": "brand",
+          "value": "پولاد پویش",
+          "variant": false
+        },
+        {
+          "attribute": "material",
+          "value": "پلی‌پروپیلن (PP)",
+          "variant": false
+        },
+        {
+          "attribute": "shape",
+          "value": "مستطیل",
+          "variant": false
+        },
+        {
+          "attribute": "capacity_ml",
+          "value": 1200,
+          "variant": true
+        },
+        {
+          "attribute": "color",
+          "value": "شفاف",
+          "variant": true
+        },
+        {
+          "attribute": "compartments",
+          "value": 1,
+          "variant": false
+        },
+        {
+          "attribute": "has_lid",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "microwave_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "freezer_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "seal_type",
+          "value": "زبانه شاهد",
+          "variant": false
+        }
+      ],
+      "variants": [
+        {
+          "sku": "pp1200clr",
+          "name": "ظرف مستطیل پولاد پویش 1200 سی‌سی",
+          "price": {
+            "amount": 28500,
+            "currency": "TOMAN",
+            "amount_irr": 285000
+          },
+          "attributes": {
+            "capacity_ml": 1200,
+            "color": "شفاف",
+            "customer_label": "1200م"
+          },
+          "track_inventory": true
+        }
+      ],
+      "specifications": {
+        "capacity_ml": 1200,
+        "capacity_tolerance_ml": null,
+        "shape": "مستطیل",
+        "color": "شفاف",
+        "material": "پلی‌پروپیلن (PP)",
+        "dimensions_mm": {
+          "length": 190,
+          "width": 130,
+          "height": null
+        },
+        "model_code": "TP1200",
+        "barcode": null,
+        "pack_count": null,
+        "compartments": 1,
+        "lid": true,
+        "microwave_safe": true,
+        "freezer_safe": true,
+        "seal_type": "زبانه شاهد"
+      },
+      "research": {
+        "confidence": "high",
+        "source_urls": [
+          "https://pooladpooyesh.com/fa/product-iml"
+        ],
+        "notes": [
+          "قیمت از فهرست کارفرما آمده است؛ مشخصات فنی عمومی از سایت سازنده تکمیل شده است."
+        ]
+      },
+      "saleor_mapping": {
+        "product_type": "Disposable Food Containers",
+        "variant_attributes": [
+          "capacity_ml",
+          "color"
+        ],
+        "use_variant": true
+      }
+    },
+    {
+      "name": "ظرف مستطیل پولاد پویش 1500 سی‌سی",
+      "slug": "poolad-poyesh-1500",
+      "description": "ظرف مستطیل پولاد پویش 1500 سی‌سی از محصولات تولیدی پولاد پویش در گروه ظروف یکبارمصرف و بسته‌بندی مواد غذایی است. این محصول با ظرفیت اسمی 1500 میلی‌لیتر طراحی شده و برای بسته‌بندی، نگهداری، حمل و سرو مواد غذایی در مصارف حرفه‌ای مانند رستوران، کترینگ، فست‌فود، تهیه غذا و همچنین مصارف خانگی کاربرد دارد. جنس بدنه از پلی‌پروپیلن (PP) گزارش شده است. رنگ/ظاهر این مدل در داده فعلی «شفاف» ثبت شده است. دارای درب است و برای بسته‌بندی مطمئن‌تر و جابه‌جایی آسان‌تر استفاده می‌شود. در منابع فروش/معرفی موجود، قابلیت استفاده در مایکروویو برای مدل‌های این خانواده ذکر شده است. قابلیت استفاده در فریزر نیز برای مدل‌های این خانواده گزارش شده است. نوع آب‌بندی/پلمپ گزارش‌شده: زبانه شاهد. فرم محصول: مستطیل. اطلاعاتی که در منابع عمومی برای مدل دقیق تأیید نشده‌اند عمداً در فیلدهای مشخصات به‌صورت null باقی گذاشته شده‌اند تا داده ساختگی وارد کاتالوگ فروشگاه نشود.",
+      "category": "ظروف مستطیل مایکروویوی",
+      "brand": "پولاد پویش",
+      "customer_label": "1500م",
+      "price": {
+        "amount": 46000,
+        "currency": "TOMAN",
+        "amount_irr": 460000
+      },
+      "attributes": [
+        {
+          "attribute": "brand",
+          "value": "پولاد پویش",
+          "variant": false
+        },
+        {
+          "attribute": "material",
+          "value": "پلی‌پروپیلن (PP)",
+          "variant": false
+        },
+        {
+          "attribute": "shape",
+          "value": "مستطیل",
+          "variant": false
+        },
+        {
+          "attribute": "capacity_ml",
+          "value": 1500,
+          "variant": true
+        },
+        {
+          "attribute": "color",
+          "value": "شفاف",
+          "variant": true
+        },
+        {
+          "attribute": "compartments",
+          "value": 1,
+          "variant": false
+        },
+        {
+          "attribute": "has_lid",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "microwave_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "freezer_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "seal_type",
+          "value": "زبانه شاهد",
+          "variant": false
+        }
+      ],
+      "variants": [
+        {
+          "sku": "pp1500clr",
+          "name": "ظرف مستطیل پولاد پویش 1500 سی‌سی",
+          "price": {
+            "amount": 46000,
+            "currency": "TOMAN",
+            "amount_irr": 460000
+          },
+          "attributes": {
+            "capacity_ml": 1500,
+            "color": "شفاف",
+            "customer_label": "1500م"
+          },
+          "track_inventory": true
+        }
+      ],
+      "specifications": {
+        "capacity_ml": 1500,
+        "capacity_tolerance_ml": null,
+        "shape": "مستطیل",
+        "color": "شفاف",
+        "material": "پلی‌پروپیلن (PP)",
+        "dimensions_mm": {
+          "length": 210,
+          "width": 150,
+          "height": null
+        },
+        "model_code": "TP1500",
+        "barcode": null,
+        "pack_count": null,
+        "compartments": 1,
+        "lid": true,
+        "microwave_safe": true,
+        "freezer_safe": true,
+        "seal_type": "زبانه شاهد"
+      },
+      "research": {
+        "confidence": "high",
+        "source_urls": [
+          "https://pooladpooyesh.com/fa/product-iml"
+        ],
+        "notes": [
+          "قیمت از فهرست کارفرما آمده است؛ مشخصات فنی عمومی از سایت سازنده تکمیل شده است."
+        ]
+      },
+      "saleor_mapping": {
+        "product_type": "Disposable Food Containers",
+        "variant_attributes": [
+          "capacity_ml",
+          "color"
+        ],
+        "use_variant": true
+      }
+    },
+    {
+      "name": "ظرف مستطیل پولاد پویش 1750 سی‌سی مشکی",
+      "slug": "poolad-poyesh-1750",
+      "description": "ظرف مستطیل پولاد پویش 1750 سی‌سی مشکی از محصولات تولیدی پولاد پویش در گروه ظروف یکبارمصرف و بسته‌بندی مواد غذایی است. این محصول با ظرفیت اسمی 1750 میلی‌لیتر طراحی شده و برای بسته‌بندی، نگهداری، حمل و سرو مواد غذایی در مصارف حرفه‌ای مانند رستوران، کترینگ، فست‌فود، تهیه غذا و همچنین مصارف خانگی کاربرد دارد. جنس بدنه از پلی‌پروپیلن (PP) گزارش شده است. رنگ/ظاهر این مدل در داده فعلی «مشکی» ثبت شده است. دارای درب است و برای بسته‌بندی مطمئن‌تر و جابه‌جایی آسان‌تر استفاده می‌شود. در منابع فروش/معرفی موجود، قابلیت استفاده در مایکروویو برای مدل‌های این خانواده ذکر شده است. قابلیت استفاده در فریزر نیز برای مدل‌های این خانواده گزارش شده است. نوع آب‌بندی/پلمپ گزارش‌شده: زبانه شاهد. فرم محصول: مستطیل. اطلاعاتی که در منابع عمومی برای مدل دقیق تأیید نشده‌اند عمداً در فیلدهای مشخصات به‌صورت null باقی گذاشته شده‌اند تا داده ساختگی وارد کاتالوگ فروشگاه نشود.",
+      "category": "ظروف مستطیل یکبارمصرف",
+      "brand": "پولاد پویش",
+      "customer_label": "1750م",
+      "price": {
+        "amount": 51000,
+        "currency": "TOMAN",
+        "amount_irr": 510000
+      },
+      "attributes": [
+        {
+          "attribute": "brand",
+          "value": "پولاد پویش",
+          "variant": false
+        },
+        {
+          "attribute": "material",
+          "value": "پلی‌پروپیلن (PP)",
+          "variant": false
+        },
+        {
+          "attribute": "shape",
+          "value": "مستطیل",
+          "variant": false
+        },
+        {
+          "attribute": "capacity_ml",
+          "value": 1750,
+          "variant": true
+        },
+        {
+          "attribute": "color",
+          "value": "مشکی",
+          "variant": true
+        },
+        {
+          "attribute": "compartments",
+          "value": 1,
+          "variant": false
+        },
+        {
+          "attribute": "has_lid",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "microwave_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "freezer_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "seal_type",
+          "value": "زبانه شاهد",
+          "variant": false
+        }
+      ],
+      "variants": [
+        {
+          "sku": "pp1750bk",
+          "name": "ظرف مستطیل پولاد پویش 1750 سی‌سی مشکی",
+          "price": {
+            "amount": 51000,
+            "currency": "TOMAN",
+            "amount_irr": 510000
+          },
+          "attributes": {
+            "capacity_ml": 1750,
+            "color": "مشکی",
+            "customer_label": "1750م"
+          },
+          "track_inventory": true
+        }
+      ],
+      "specifications": {
+        "capacity_ml": 1750,
+        "capacity_tolerance_ml": null,
+        "shape": "مستطیل",
+        "color": "مشکی",
+        "material": "پلی‌پروپیلن (PP)",
+        "dimensions_mm": {
+          "length": null,
+          "width": null,
+          "height": null
+        },
+        "model_code": null,
+        "barcode": null,
+        "pack_count": null,
+        "compartments": 1,
+        "lid": true,
+        "microwave_safe": true,
+        "freezer_safe": true,
+        "seal_type": "زبانه شاهد"
+      },
+      "research": {
+        "confidence": "medium",
+        "source_urls": [
+          "https://www.pooladpooyesh.com/fa/product-shrink"
+        ],
+        "notes": [
+          "قیمت و رنگ «مشکی» از فهرست کارفرما آمده است. مدل دقیق/کد سازنده برای 1750 در منبع عمومی هم‌ارز قطعی پیدا نشد."
+        ]
+      },
+      "saleor_mapping": {
+        "product_type": "Disposable Food Containers",
+        "variant_attributes": [
+          "capacity_ml",
+          "color"
+        ],
+        "use_variant": true
+      }
+    },
+    {
+      "name": "ظرف مستطیل پولاد پویش 2000 سی‌سی مشکی",
+      "slug": "poolad-poyesh-2000",
+      "description": "ظرف مستطیل پولاد پویش 2000 سی‌سی مشکی از محصولات تولیدی پولاد پویش در گروه ظروف یکبارمصرف و بسته‌بندی مواد غذایی است. این محصول با ظرفیت اسمی 2000 میلی‌لیتر طراحی شده و برای بسته‌بندی، نگهداری، حمل و سرو مواد غذایی در مصارف حرفه‌ای مانند رستوران، کترینگ، فست‌فود، تهیه غذا و همچنین مصارف خانگی کاربرد دارد. جنس بدنه از پلی‌پروپیلن (PP) گزارش شده است. رنگ/ظاهر این مدل در داده فعلی «مشکی» ثبت شده است. دارای درب است و برای بسته‌بندی مطمئن‌تر و جابه‌جایی آسان‌تر استفاده می‌شود. در منابع فروش/معرفی موجود، قابلیت استفاده در مایکروویو برای مدل‌های این خانواده ذکر شده است. قابلیت استفاده در فریزر نیز برای مدل‌های این خانواده گزارش شده است. نوع آب‌بندی/پلمپ گزارش‌شده: زبانه شاهد. فرم محصول: مستطیل. اطلاعاتی که در منابع عمومی برای مدل دقیق تأیید نشده‌اند عمداً در فیلدهای مشخصات به‌صورت null باقی گذاشته شده‌اند تا داده ساختگی وارد کاتالوگ فروشگاه نشود.",
+      "category": "ظروف مستطیل مایکروویوی",
+      "brand": "پولاد پویش",
+      "customer_label": "2000م",
+      "price": {
+        "amount": 52000,
+        "currency": "TOMAN",
+        "amount_irr": 520000
+      },
+      "attributes": [
+        {
+          "attribute": "brand",
+          "value": "پولاد پویش",
+          "variant": false
+        },
+        {
+          "attribute": "material",
+          "value": "پلی‌پروپیلن (PP)",
+          "variant": false
+        },
+        {
+          "attribute": "shape",
+          "value": "مستطیل",
+          "variant": false
+        },
+        {
+          "attribute": "capacity_ml",
+          "value": 2000,
+          "variant": true
+        },
+        {
+          "attribute": "color",
+          "value": "مشکی",
+          "variant": true
+        },
+        {
+          "attribute": "compartments",
+          "value": 1,
+          "variant": false
+        },
+        {
+          "attribute": "has_lid",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "microwave_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "freezer_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "seal_type",
+          "value": "زبانه شاهد",
+          "variant": false
+        }
+      ],
+      "variants": [
+        {
+          "sku": "pp2000bk",
+          "name": "ظرف مستطیل پولاد پویش 2000 سی‌سی مشکی",
+          "price": {
+            "amount": 52000,
+            "currency": "TOMAN",
+            "amount_irr": 520000
+          },
+          "attributes": {
+            "capacity_ml": 2000,
+            "color": "مشکی",
+            "customer_label": "2000م"
+          },
+          "track_inventory": true
+        }
+      ],
+      "specifications": {
+        "capacity_ml": 2000,
+        "capacity_tolerance_ml": null,
+        "shape": "مستطیل",
+        "color": "مشکی",
+        "material": "پلی‌پروپیلن (PP)",
+        "dimensions_mm": {
+          "length": 250,
+          "width": 180,
+          "height": null
+        },
+        "model_code": "TP2000",
+        "barcode": null,
+        "pack_count": null,
+        "compartments": 1,
+        "lid": true,
+        "microwave_safe": true,
+        "freezer_safe": true,
+        "seal_type": "زبانه شاهد"
+      },
+      "research": {
+        "confidence": "high",
+        "source_urls": [
+          "https://pooladpooyesh.com/fa/product-iml"
+        ],
+        "notes": [
+          "قیمت از فهرست کارفرما آمده است؛ مشخصات فنی عمومی از سایت سازنده تکمیل شده است."
+        ]
+      },
+      "saleor_mapping": {
+        "product_type": "Disposable Food Containers",
+        "variant_attributes": [
+          "capacity_ml",
+          "color"
+        ],
+        "use_variant": true
+      }
+    },
+    {
+      "name": "ظرف مستطیل پولاد پویش 2200 سی‌سی مشکی",
+      "slug": "poolad-poyesh-2200",
+      "description": "ظرف مستطیل پولاد پویش 2200 سی‌سی مشکی از محصولات تولیدی پولاد پویش در گروه ظروف یکبارمصرف و بسته‌بندی مواد غذایی است. این محصول با ظرفیت اسمی 2200 میلی‌لیتر طراحی شده و برای بسته‌بندی، نگهداری، حمل و سرو مواد غذایی در مصارف حرفه‌ای مانند رستوران، کترینگ، فست‌فود، تهیه غذا و همچنین مصارف خانگی کاربرد دارد. جنس بدنه از پلی‌پروپیلن (PP) گزارش شده است. رنگ/ظاهر این مدل در داده فعلی «مشکی» ثبت شده است. دارای درب است و برای بسته‌بندی مطمئن‌تر و جابه‌جایی آسان‌تر استفاده می‌شود. در منابع فروش/معرفی موجود، قابلیت استفاده در مایکروویو برای مدل‌های این خانواده ذکر شده است. قابلیت استفاده در فریزر نیز برای مدل‌های این خانواده گزارش شده است. نوع آب‌بندی/پلمپ گزارش‌شده: زبانه شاهد. فرم محصول: مستطیل. اطلاعاتی که در منابع عمومی برای مدل دقیق تأیید نشده‌اند عمداً در فیلدهای مشخصات به‌صورت null باقی گذاشته شده‌اند تا داده ساختگی وارد کاتالوگ فروشگاه نشود.",
+      "category": "ظروف مستطیل مایکروویوی",
+      "brand": "پولاد پویش",
+      "customer_label": "2200م",
+      "price": {
+        "amount": 52000,
+        "currency": "TOMAN",
+        "amount_irr": 520000
+      },
+      "attributes": [
+        {
+          "attribute": "brand",
+          "value": "پولاد پویش",
+          "variant": false
+        },
+        {
+          "attribute": "material",
+          "value": "پلی‌پروپیلن (PP)",
+          "variant": false
+        },
+        {
+          "attribute": "shape",
+          "value": "مستطیل",
+          "variant": false
+        },
+        {
+          "attribute": "capacity_ml",
+          "value": 2200,
+          "variant": true
+        },
+        {
+          "attribute": "color",
+          "value": "مشکی",
+          "variant": true
+        },
+        {
+          "attribute": "compartments",
+          "value": 1,
+          "variant": false
+        },
+        {
+          "attribute": "has_lid",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "microwave_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "freezer_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "seal_type",
+          "value": "زبانه شاهد",
+          "variant": false
+        }
+      ],
+      "variants": [
+        {
+          "sku": "pp2200bk",
+          "name": "ظرف مستطیل پولاد پویش 2200 سی‌سی مشکی",
+          "price": {
+            "amount": 52000,
+            "currency": "TOMAN",
+            "amount_irr": 520000
+          },
+          "attributes": {
+            "capacity_ml": 2200,
+            "color": "مشکی",
+            "customer_label": "2200م"
+          },
+          "track_inventory": true
+        }
+      ],
+      "specifications": {
+        "capacity_ml": 2200,
+        "capacity_tolerance_ml": null,
+        "shape": "مستطیل",
+        "color": "مشکی",
+        "material": "پلی‌پروپیلن (PP)",
+        "dimensions_mm": {
+          "length": null,
+          "width": null,
+          "height": null
+        },
+        "model_code": "TR2200",
+        "barcode": "6267528900753",
+        "pack_count": null,
+        "compartments": 1,
+        "lid": true,
+        "microwave_safe": true,
+        "freezer_safe": true,
+        "seal_type": "زبانه شاهد"
+      },
+      "research": {
+        "confidence": "high",
+        "source_urls": [
+          "https://www.pooladpooyesh.com/fa/product-shrink"
+        ],
+        "notes": [
+          "قیمت از فهرست کارفرما آمده است؛ مشخصات فنی عمومی از سایت سازنده تکمیل شده است."
+        ]
+      },
+      "saleor_mapping": {
+        "product_type": "Disposable Food Containers",
+        "variant_attributes": [
+          "capacity_ml",
+          "color"
+        ],
+        "use_variant": true
+      }
+    },
+    {
+      "name": "ظرف مستطیل پولاد پویش 500 سی‌سی",
+      "slug": "poolad-poyesh-500",
+      "description": "ظرف مستطیل پولاد پویش 500 سی‌سی از محصولات تولیدی پولاد پویش در گروه ظروف یکبارمصرف و بسته‌بندی مواد غذایی است. این محصول با ظرفیت اسمی 500 میلی‌لیتر طراحی شده و برای بسته‌بندی، نگهداری، حمل و سرو مواد غذایی در مصارف حرفه‌ای مانند رستوران، کترینگ، فست‌فود، تهیه غذا و همچنین مصارف خانگی کاربرد دارد. جنس بدنه از پلی‌پروپیلن (PP) گزارش شده است. رنگ/ظاهر این مدل در داده فعلی «شفاف» ثبت شده است. دارای درب است و برای بسته‌بندی مطمئن‌تر و جابه‌جایی آسان‌تر استفاده می‌شود. در منابع فروش/معرفی موجود، قابلیت استفاده در مایکروویو برای مدل‌های این خانواده ذکر شده است. قابلیت استفاده در فریزر نیز برای مدل‌های این خانواده گزارش شده است. نوع آب‌بندی/پلمپ گزارش‌شده: زبانه شاهد. فرم محصول: مستطیل. اطلاعاتی که در منابع عمومی برای مدل دقیق تأیید نشده‌اند عمداً در فیلدهای مشخصات به‌صورت null باقی گذاشته شده‌اند تا داده ساختگی وارد کاتالوگ فروشگاه نشود.",
+      "category": "ظروف مستطیل یکبارمصرف",
+      "brand": "پولاد پویش",
+      "customer_label": "500م",
+      "price": {
+        "amount": 21000,
+        "currency": "TOMAN",
+        "amount_irr": 210000
+      },
+      "attributes": [
+        {
+          "attribute": "brand",
+          "value": "پولاد پویش",
+          "variant": false
+        },
+        {
+          "attribute": "material",
+          "value": "پلی‌پروپیلن (PP)",
+          "variant": false
+        },
+        {
+          "attribute": "shape",
+          "value": "مستطیل",
+          "variant": false
+        },
+        {
+          "attribute": "capacity_ml",
+          "value": 500,
+          "variant": true
+        },
+        {
+          "attribute": "color",
+          "value": "شفاف",
+          "variant": true
+        },
+        {
+          "attribute": "compartments",
+          "value": 1,
+          "variant": false
+        },
+        {
+          "attribute": "has_lid",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "microwave_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "freezer_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "seal_type",
+          "value": "زبانه شاهد",
+          "variant": false
+        }
+      ],
+      "variants": [
+        {
+          "sku": "pp500clr",
+          "name": "ظرف مستطیل پولاد پویش 500 سی‌سی",
+          "price": {
+            "amount": 21000,
+            "currency": "TOMAN",
+            "amount_irr": 210000
+          },
+          "attributes": {
+            "capacity_ml": 500,
+            "color": "شفاف",
+            "customer_label": "500م"
+          },
+          "track_inventory": true
+        }
+      ],
+      "specifications": {
+        "capacity_ml": 500,
+        "capacity_tolerance_ml": null,
+        "shape": "مستطیل",
+        "color": "شفاف",
+        "material": "پلی‌پروپیلن (PP)",
+        "dimensions_mm": {
+          "length": null,
+          "width": null,
+          "height": null
+        },
+        "model_code": "TS500",
+        "barcode": "6267528900708",
+        "pack_count": null,
+        "compartments": 1,
+        "lid": true,
+        "microwave_safe": true,
+        "freezer_safe": true,
+        "seal_type": "زبانه شاهد"
+      },
+      "research": {
+        "confidence": "high",
+        "source_urls": [
+          "https://www.pooladpooyesh.com/fa/product-shrink"
+        ],
+        "notes": [
+          "قیمت از فهرست کارفرما آمده است؛ مشخصات فنی عمومی از سایت سازنده تکمیل شده است."
+        ]
+      },
+      "saleor_mapping": {
+        "product_type": "Disposable Food Containers",
+        "variant_attributes": [
+          "capacity_ml",
+          "color"
+        ],
+        "use_variant": true
+      }
+    },
+    {
+      "name": "ظرف مستطیل پولاد پویش 1100 سی‌سی",
+      "slug": "poolad-poyesh-1100",
+      "description": "ظرف مستطیل پولاد پویش 1100 سی‌سی از محصولات تولیدی پولاد پویش در گروه ظروف یکبارمصرف و بسته‌بندی مواد غذایی است. این محصول با ظرفیت اسمی 1100 میلی‌لیتر طراحی شده و برای بسته‌بندی، نگهداری، حمل و سرو مواد غذایی در مصارف حرفه‌ای مانند رستوران، کترینگ، فست‌فود، تهیه غذا و همچنین مصارف خانگی کاربرد دارد. جنس بدنه از پلی‌پروپیلن (PP) گزارش شده است. رنگ/ظاهر این مدل در داده فعلی «شفاف» ثبت شده است. دارای درب است و برای بسته‌بندی مطمئن‌تر و جابه‌جایی آسان‌تر استفاده می‌شود. در منابع فروش/معرفی موجود، قابلیت استفاده در مایکروویو برای مدل‌های این خانواده ذکر شده است. قابلیت استفاده در فریزر نیز برای مدل‌های این خانواده گزارش شده است. نوع آب‌بندی/پلمپ گزارش‌شده: زبانه شاهد. فرم محصول: مستطیل. اطلاعاتی که در منابع عمومی برای مدل دقیق تأیید نشده‌اند عمداً در فیلدهای مشخصات به‌صورت null باقی گذاشته شده‌اند تا داده ساختگی وارد کاتالوگ فروشگاه نشود.",
+      "category": "ظروف مستطیل یکبارمصرف",
+      "brand": "پولاد پویش",
+      "customer_label": "1100م",
+      "price": {
+        "amount": 30000,
+        "currency": "TOMAN",
+        "amount_irr": 300000
+      },
+      "attributes": [
+        {
+          "attribute": "brand",
+          "value": "پولاد پویش",
+          "variant": false
+        },
+        {
+          "attribute": "material",
+          "value": "پلی‌پروپیلن (PP)",
+          "variant": false
+        },
+        {
+          "attribute": "shape",
+          "value": "مستطیل",
+          "variant": false
+        },
+        {
+          "attribute": "capacity_ml",
+          "value": 1100,
+          "variant": true
+        },
+        {
+          "attribute": "color",
+          "value": "شفاف",
+          "variant": true
+        },
+        {
+          "attribute": "compartments",
+          "value": 1,
+          "variant": false
+        },
+        {
+          "attribute": "has_lid",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "microwave_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "freezer_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "seal_type",
+          "value": "زبانه شاهد",
+          "variant": false
+        }
+      ],
+      "variants": [
+        {
+          "sku": "pp1100clr",
+          "name": "ظرف مستطیل پولاد پویش 1100 سی‌سی",
+          "price": {
+            "amount": 30000,
+            "currency": "TOMAN",
+            "amount_irr": 300000
+          },
+          "attributes": {
+            "capacity_ml": 1100,
+            "color": "شفاف",
+            "customer_label": "1100م"
+          },
+          "track_inventory": true
+        }
+      ],
+      "specifications": {
+        "capacity_ml": 1100,
+        "capacity_tolerance_ml": null,
+        "shape": "مستطیل",
+        "color": "شفاف",
+        "material": "پلی‌پروپیلن (PP)",
+        "dimensions_mm": {
+          "length": null,
+          "width": null,
+          "height": null
+        },
+        "model_code": "TR1100",
+        "barcode": "6267528900739",
+        "pack_count": null,
+        "compartments": 1,
+        "lid": true,
+        "microwave_safe": true,
+        "freezer_safe": true,
+        "seal_type": "زبانه شاهد"
+      },
+      "research": {
+        "confidence": "high",
+        "source_urls": [
+          "https://www.pooladpooyesh.com/fa/product-shrink"
+        ],
+        "notes": [
+          "قیمت از فهرست کارفرما آمده است؛ مشخصات فنی عمومی از سایت سازنده تکمیل شده است."
+        ]
+      },
+      "saleor_mapping": {
+        "product_type": "Disposable Food Containers",
+        "variant_attributes": [
+          "capacity_ml",
+          "color"
+        ],
+        "use_variant": true
+      }
+    },
+    {
+      "name": "ظرف مستطیل پولاد پویش 1450 سی‌سی",
+      "slug": "poolad-poyesh-1450",
+      "description": "ظرف مستطیل پولاد پویش 1450 سی‌سی از محصولات تولیدی پولاد پویش در گروه ظروف یکبارمصرف و بسته‌بندی مواد غذایی است. این محصول با ظرفیت اسمی 1450 میلی‌لیتر طراحی شده و برای بسته‌بندی، نگهداری، حمل و سرو مواد غذایی در مصارف حرفه‌ای مانند رستوران، کترینگ، فست‌فود، تهیه غذا و همچنین مصارف خانگی کاربرد دارد. جنس بدنه از پلی‌پروپیلن (PP) گزارش شده است. رنگ/ظاهر این مدل در داده فعلی «شفاف» ثبت شده است. دارای درب است و برای بسته‌بندی مطمئن‌تر و جابه‌جایی آسان‌تر استفاده می‌شود. در منابع فروش/معرفی موجود، قابلیت استفاده در مایکروویو برای مدل‌های این خانواده ذکر شده است. قابلیت استفاده در فریزر نیز برای مدل‌های این خانواده گزارش شده است. نوع آب‌بندی/پلمپ گزارش‌شده: زبانه شاهد. فرم محصول: مستطیل. اطلاعاتی که در منابع عمومی برای مدل دقیق تأیید نشده‌اند عمداً در فیلدهای مشخصات به‌صورت null باقی گذاشته شده‌اند تا داده ساختگی وارد کاتالوگ فروشگاه نشود.",
+      "category": "ظروف مستطیل یکبارمصرف",
+      "brand": "پولاد پویش",
+      "customer_label": "1450م",
+      "price": {
+        "amount": 32000,
+        "currency": "TOMAN",
+        "amount_irr": 320000
+      },
+      "attributes": [
+        {
+          "attribute": "brand",
+          "value": "پولاد پویش",
+          "variant": false
+        },
+        {
+          "attribute": "material",
+          "value": "پلی‌پروپیلن (PP)",
+          "variant": false
+        },
+        {
+          "attribute": "shape",
+          "value": "مستطیل",
+          "variant": false
+        },
+        {
+          "attribute": "capacity_ml",
+          "value": 1450,
+          "variant": true
+        },
+        {
+          "attribute": "color",
+          "value": "شفاف",
+          "variant": true
+        },
+        {
+          "attribute": "compartments",
+          "value": 1,
+          "variant": false
+        },
+        {
+          "attribute": "has_lid",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "microwave_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "freezer_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "seal_type",
+          "value": "زبانه شاهد",
+          "variant": false
+        }
+      ],
+      "variants": [
+        {
+          "sku": "pp1450clr",
+          "name": "ظرف مستطیل پولاد پویش 1450 سی‌سی",
+          "price": {
+            "amount": 32000,
+            "currency": "TOMAN",
+            "amount_irr": 320000
+          },
+          "attributes": {
+            "capacity_ml": 1450,
+            "color": "شفاف",
+            "customer_label": "1450م"
+          },
+          "track_inventory": true
+        }
+      ],
+      "specifications": {
+        "capacity_ml": 1450,
+        "capacity_tolerance_ml": null,
+        "shape": "مستطیل",
+        "color": "شفاف",
+        "material": "پلی‌پروپیلن (PP)",
+        "dimensions_mm": {
+          "length": null,
+          "width": null,
+          "height": null
+        },
+        "model_code": "TR1450",
+        "barcode": "6267528900746",
+        "pack_count": null,
+        "compartments": 1,
+        "lid": true,
+        "microwave_safe": true,
+        "freezer_safe": true,
+        "seal_type": "زبانه شاهد"
+      },
+      "research": {
+        "confidence": "high",
+        "source_urls": [
+          "https://www.pooladpooyesh.com/fa/product-shrink"
+        ],
+        "notes": [
+          "قیمت از فهرست کارفرما آمده است؛ مشخصات فنی عمومی از سایت سازنده تکمیل شده است."
+        ]
+      },
+      "saleor_mapping": {
+        "product_type": "Disposable Food Containers",
+        "variant_attributes": [
+          "capacity_ml",
+          "color"
+        ],
+        "use_variant": true
+      }
+    },
+    {
+      "name": "ظرف مستطیل دوخانه پولاد پویش",
+      "slug": "poolad-poyesh",
+      "description": "ظرف مستطیل دوخانه پولاد پویش از محصولات تولیدی پولاد پویش در گروه ظروف یکبارمصرف و بسته‌بندی مواد غذایی است. این محصول با ظرفیت اسمی None میلی‌لیتر طراحی شده و برای بسته‌بندی، نگهداری، حمل و سرو مواد غذایی در مصارف حرفه‌ای مانند رستوران، کترینگ، فست‌فود، تهیه غذا و همچنین مصارف خانگی کاربرد دارد. جنس بدنه از پلی‌پروپیلن (PP) گزارش شده است. رنگ/ظاهر این مدل در داده فعلی «شفاف» ثبت شده است. دارای درب است و برای بسته‌بندی مطمئن‌تر و جابه‌جایی آسان‌تر استفاده می‌شود. در منابع فروش/معرفی موجود، قابلیت استفاده در مایکروویو برای مدل‌های این خانواده ذکر شده است. قابلیت استفاده در فریزر نیز برای مدل‌های این خانواده گزارش شده است. نوع آب‌بندی/پلمپ گزارش‌شده: زبانه شاهد. فرم محصول: مستطیل. این مدل 2 بخش مجزا برای تفکیک مواد غذایی دارد. اطلاعاتی که در منابع عمومی برای مدل دقیق تأیید نشده‌اند عمداً در فیلدهای مشخصات به‌صورت null باقی گذاشته شده‌اند تا داده ساختگی وارد کاتالوگ فروشگاه نشود.",
+      "category": "ظروف چندخانه",
+      "brand": "پولاد پویش",
+      "customer_label": "دوخانه",
+      "price": {
+        "amount": 38500,
+        "currency": "TOMAN",
+        "amount_irr": 385000
+      },
+      "attributes": [
+        {
+          "attribute": "brand",
+          "value": "پولاد پویش",
+          "variant": false
+        },
+        {
+          "attribute": "material",
+          "value": "پلی‌پروپیلن (PP)",
+          "variant": false
+        },
+        {
+          "attribute": "shape",
+          "value": "مستطیل",
+          "variant": false
+        },
+        {
+          "attribute": "color",
+          "value": "شفاف",
+          "variant": true
+        },
+        {
+          "attribute": "compartments",
+          "value": 2,
+          "variant": false
+        },
+        {
+          "attribute": "has_lid",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "microwave_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "freezer_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "seal_type",
+          "value": "زبانه شاهد",
+          "variant": false
+        }
+      ],
+      "variants": [
+        {
+          "sku": "ppclr",
+          "name": "ظرف مستطیل دوخانه پولاد پویش",
+          "price": {
+            "amount": 38500,
+            "currency": "TOMAN",
+            "amount_irr": 385000
+          },
+          "attributes": {
+            "capacity_ml": null,
+            "color": "شفاف",
+            "customer_label": "دوخانه",
+            "compartments": 2
+          },
+          "track_inventory": true
+        }
+      ],
+      "specifications": {
+        "capacity_ml": null,
+        "capacity_tolerance_ml": null,
+        "shape": "مستطیل",
+        "color": "شفاف",
+        "material": "پلی‌پروپیلن (PP)",
+        "dimensions_mm": null,
+        "model_code": "TB2A",
+        "barcode": null,
+        "pack_count": null,
+        "compartments": 2,
+        "lid": true,
+        "microwave_safe": true,
+        "freezer_safe": true,
+        "seal_type": "زبانه شاهد",
+        "compartment_capacities_ml": [
+          800,
+          400
+        ]
+      },
+      "research": {
+        "confidence": "high",
+        "source_urls": [
+          "https://www.pooladpooyesh.com/fa/product-shrink"
+        ],
+        "notes": [
+          "سایت سازنده مدل TB2A را با حجم 800+400ml و نوع بسته‌بندی شرینک پک معرفی می‌کند."
+        ]
+      },
+      "saleor_mapping": {
+        "product_type": "Disposable Food Containers",
+        "variant_attributes": [
+          "capacity_ml",
+          "color"
+        ],
+        "use_variant": true
+      }
+    },
+    {
+      "name": "ظرف مستطیل سه‌خانه پولاد پویش",
+      "slug": "poolad-poyesh",
+      "description": "ظرف مستطیل سه‌خانه پولاد پویش از محصولات تولیدی پولاد پویش در گروه ظروف یکبارمصرف و بسته‌بندی مواد غذایی است. این محصول با ظرفیت اسمی None میلی‌لیتر طراحی شده و برای بسته‌بندی، نگهداری، حمل و سرو مواد غذایی در مصارف حرفه‌ای مانند رستوران، کترینگ، فست‌فود، تهیه غذا و همچنین مصارف خانگی کاربرد دارد. جنس بدنه از پلی‌پروپیلن (PP) گزارش شده است. رنگ/ظاهر این مدل در داده فعلی «مشکی» ثبت شده است. دارای درب است و برای بسته‌بندی مطمئن‌تر و جابه‌جایی آسان‌تر استفاده می‌شود. در منابع فروش/معرفی موجود، قابلیت استفاده در مایکروویو برای مدل‌های این خانواده ذکر شده است. قابلیت استفاده در فریزر نیز برای مدل‌های این خانواده گزارش شده است. نوع آب‌بندی/پلمپ گزارش‌شده: زبانه شاهد. فرم محصول: مستطیل. این مدل 3 بخش مجزا برای تفکیک مواد غذایی دارد. اطلاعاتی که در منابع عمومی برای مدل دقیق تأیید نشده‌اند عمداً در فیلدهای مشخصات به‌صورت null باقی گذاشته شده‌اند تا داده ساختگی وارد کاتالوگ فروشگاه نشود.",
+      "category": "ظروف چندخانه",
+      "brand": "پولاد پویش",
+      "customer_label": "سه خانه",
+      "price": {
+        "amount": 39500,
+        "currency": "TOMAN",
+        "amount_irr": 395000
+      },
+      "attributes": [
+        {
+          "attribute": "brand",
+          "value": "پولاد پویش",
+          "variant": false
+        },
+        {
+          "attribute": "material",
+          "value": "پلی‌پروپیلن (PP)",
+          "variant": false
+        },
+        {
+          "attribute": "shape",
+          "value": "مستطیل",
+          "variant": false
+        },
+        {
+          "attribute": "color",
+          "value": "مشکی",
+          "variant": true
+        },
+        {
+          "attribute": "compartments",
+          "value": 3,
+          "variant": false
+        },
+        {
+          "attribute": "has_lid",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "microwave_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "freezer_safe",
+          "value": true,
+          "variant": false
+        },
+        {
+          "attribute": "seal_type",
+          "value": "زبانه شاهد",
+          "variant": false
+        }
+      ],
+      "variants": [
+        {
+          "sku": "ppbk",
+          "name": "ظرف مستطیل سه‌خانه پولاد پویش",
+          "price": {
+            "amount": 39500,
+            "currency": "TOMAN",
+            "amount_irr": 395000
+          },
+          "attributes": {
+            "capacity_ml": null,
+            "color": "مشکی",
+            "customer_label": "سه خانه"
+          },
+          "track_inventory": true
+        }
+      ],
+      "specifications": {
+        "capacity_ml": null,
+        "capacity_tolerance_ml": null,
+        "shape": "مستطیل",
+        "color": "مشکی",
+        "material": "پلی‌پروپیلن (PP)",
+        "dimensions_mm": null,
+        "model_code": "TB3A",
+        "barcode": null,
+        "pack_count": null,
+        "compartments": 3,
+        "lid": true,
+        "microwave_safe": true,
+        "freezer_safe": true,
+        "seal_type": "زبانه شاهد",
+        "compartment_capacities_ml": [
+          750,
+          250,
+          250
+        ]
+      },
+      "research": {
+        "confidence": "high",
+        "source_urls": [
+          "https://www.pooladpooyesh.com/fa/product-shrink",
+          "https://basalam.com/farzansupply/product/20839402"
+        ],
+        "notes": [
+          "سایت سازنده مدل TB3A را با حجم 750+250+250ml معرفی می‌کند. منبع فروش نیز مدل سه‌خانه مشکی پولاد پویش را معرفی کرده است."
+        ]
+      },
+      "saleor_mapping": {
+        "product_type": "Disposable Food Containers",
+        "variant_attributes": [
+          "capacity_ml",
+          "color"
+        ],
+        "use_variant": true
+      }
+    }
+  ],
+  "import_notes": [
+    "این فایل یک seed/import manifest مستقل از GraphQL است و مستقیماً جای فایل CSV استاندارد Dashboard Saleor را نمی‌گیرد.",
+    "برای ایجاد در Saleor، معمولاً باید category/attributes را با GraphQL ایجاد یا resolve کرد و سپس ProductCreate/VariantCreate (یا mutationهای bulk متناسب با نسخه Saleor) اجرا شوند.",
+    "برای مدل‌هایی که کد رسمی یا ابعاد دقیق در منابع عمومی تأیید نشده، مقدار null نگه داشته شده است.",
+    "«م» در لیست کارفرما به‌عنوان مربع/مستطیل تفسیر شده اما برای جلوگیری از ادعای نادرست، بر اساس کاتالوگ سازنده بین مدل‌های مستطیل و مربع تفکیک شده است."
+  ]
+}

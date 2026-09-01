@@ -3,6 +3,8 @@
 import React, { useMemo, useState, useCallback } from "react";
 import Icon from "@/shared/ui/AppIcon";
 import { useLocale } from "next-intl";
+import { useRouter } from "next/navigation";
+import { categoryHref } from "@/shared/utils/category-url";
 import type { FilterItem, ArrayFilterType } from "@/shared/types/filters";
 
 interface CategoryTreeProps {
@@ -83,7 +85,18 @@ const TreeNode: React.FC<{
   const isActive = activeFilters.some((f) => f.id === node.id);
   const isExpanded = expanded.has(key);
   const locale = useLocale();
+  const router = useRouter();
   const isRTL = locale === "fa";
+
+  // Digikala-style: navigate to /category/{id}/{persianSlug} — ID is truth, slug is cosmetic
+  const handleCategoryClick = useCallback(() => {
+    const href = categoryHref({ id: node.id, name: node.name } as any, locale);
+    if (href) {
+      router.push(href);
+      return;
+    }
+    onFilterToggle("categories", node);
+  }, [node, locale, router, onFilterToggle]);
 
   return (
     <div className="w-full" dir={isRTL ? "rtl" : "ltr"}>
@@ -115,7 +128,7 @@ const TreeNode: React.FC<{
 
         <button
           type="button"
-          onClick={() => onFilterToggle("categories", node)}
+          onClick={handleCategoryClick}
           className={`flex flex-1 items-center gap-2 min-w-0 py-[2px] rounded-lg text-start transition-colors ${
             isActive
               ? ""

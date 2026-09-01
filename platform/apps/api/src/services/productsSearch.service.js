@@ -4,7 +4,7 @@ import { sql } from 'drizzle-orm';
 import { logger } from '../utils/logger.js';
 import { RequestContextStore } from '../core/request-context.js';
 import parseCategoryPath from '../utils/category-path.js';
-import { toGlobalId } from '../utils/saleor-id.js';
+import { toGlobalId, fromGlobalId } from '../utils/saleor-id.js';
 import { computeLinePricing } from './tax.util.js';
 
 const MEDIA_BASE_URL = process.env.NEXT_PUBLIC_MEDIA_URL || (process.env.DOMAIN_NAME ? `https://media.` : '');
@@ -39,15 +39,22 @@ export async function searchProducts(params) {
     );
   }
 
-  // Category filter — subtree-aware. Selecting a category matches every product
-  // whose category is that category OR any of its descendants (via treebeard
-  // lft/rght). This makes parent categories include subcategory products.
-  const catSlugs = categories || (categorySlug ? [categorySlug] : null);
-  if (catSlugs && catSlugs.length > 0) {
-    const subtreeConds = catSlugs.map(slug => sql`
+  // Category filter — ID-based (enterprise, Digikala-style).
+  // Canonical lookup is by Saleor Category Global ID (e.g. "Q2F0ZWdvcnk6NQ==" → 5).
+  // The Persian slug in the URL is purely cosmetic / SEO and is never used
+  // for filtering. Subtree-aware: selecting a category matches every product
+  // whose category is that category OR any of its descendants (treebeard lft/rght).
+  // Backward compat: if the value is not a valid Category Global ID, fall back to slug.
+  const catIds = categories || (categorySlug ? [categorySlug] : null);
+  if (catIds && catIds.length > 0) {
+    const subtreeConds = catIds.map(raw => {
+      const numeric = fromGlobalId(raw);
+      // Heuristic: Global ID decodes to numeric → treat as ID, else slug
+      if (numeric !== null) {
+        return sql`
       EXISTS (
         SELECT 1 FROM public.product_category sel
-        WHERE sel.slug = ${slug}
+        WHERE sel.id = ${numeric}
           AND EXISTS (
             SELECT 1 FROM public.product_category pc
             WHERE pc.id = products_search_view.category_id
@@ -56,7 +63,22 @@ export async function searchProducts(params) {
               AND pc.rght <= sel.rght
           )
       )
-    `);
+    `;
+      }
+      return sql`
+      EXISTS (
+        SELECT 1 FROM public.product_category sel
+        WHERE sel.slug = ${raw}
+          AND EXISTS (
+            SELECT 1 FROM public.product_category pc
+            WHERE pc.id = products_search_view.category_id
+              AND pc.tree_id = sel.tree_id
+              AND pc.lft >= sel.lft
+              AND pc.rght <= sel.rght
+          )
+      )
+    `;
+    });
     conditions.push(
       subtreeConds.length === 1
         ? subtreeConds[0]

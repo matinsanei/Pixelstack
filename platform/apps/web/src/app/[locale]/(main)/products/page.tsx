@@ -2,9 +2,11 @@
 
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
+import { getTranslations, getLocale } from "next-intl/server";
+import { permanentRedirect } from "next/navigation";
 import { logger } from "@/lib/logger";
 import ProductListingClient from "./ProductListingClient";
+import { buildCategorySlug } from "@/shared/utils/category-url";
 
 import ProductListingSkeleton from "./components/ProductCardSkeleton";
 import {
@@ -179,6 +181,22 @@ async function ProductListDataContainer({
     "Normalized URLSearchParams:",
     Object.fromEntries(urlSearchParams)
   );
+
+  // Enterprise: single-category query → 301 to canonical /category/{id}/{persianSlug}
+  // Keeps old ?categories=lywn-khgdhy links indexed correctly. ID is truth, Persian slug is cosmetic.
+  const catsForRedirect = urlSearchParams.getAll("categories");
+  if (catsForRedirect.length === 1 && !urlSearchParams.get("search") && urlSearchParams.getAll("attributes").length === 0) {
+    const rawCat = catsForRedirect[0];
+    try {
+      const locale = await getLocale();
+      const meta = await getCachedFilterMetadata('default-channel').catch(() => null);
+      const match = meta?.categories?.find((c: any) => c.id === rawCat || c.slug === rawCat || c.categoryId === rawCat);
+      if (match) {
+        const persian = buildCategorySlug({ name: match.name });
+        permanentRedirect(`/${locale}/category/${encodeURIComponent(match.id)}/${encodeURIComponent(persian)}`);
+      }
+    } catch {}
+  }
 
   const sortParam = urlSearchParams.get("sort");
 

@@ -4,6 +4,7 @@ import { sql } from 'drizzle-orm';
 import { logger } from '../utils/logger.js';
 import { LEGACY_ATTRIBUTE_ALIASES } from '../config/attribute-aliases.js';
 import { RequestContextStore } from '../core/request-context.js';
+import { toGlobalId } from '../utils/saleor-id.js';
 
 /**
  * استخراج مستقیم فیلترها از Materialized View
@@ -76,14 +77,14 @@ export const fetchFiltersFromView = async () => {
       ORDER BY ap.attribute_key
     `);
 
-    // تبدیل به فرمت API — id همچنان slug است تا فیلتر فعلی بدون تغییر کار کند؛
-    // categoryId/parentId برای ساخت درخت در فرانت‌اند.
+    // Enterprise (Digikala-style): id is Saleor Category Global ID (e.g. Q2F0ZWdvcnk6NQ==),
+    // slug remains for backward compat but filtering is ID-based.
     const categories = categoriesQuery.rows.map(row => ({
-      id: row.slug,
-      categoryId: String(row.id),
+      id: toGlobalId('Category', row.id),
+      categoryId: toGlobalId('Category', row.id),
       name: row.name,
       slug: row.slug,
-      parentId: row.parent_id != null ? String(row.parent_id) : null,
+      parentId: row.parent_id != null ? toGlobalId('Category', row.parent_id) : null,
       level: row.level,
       count: row.count || 0,
     }));
