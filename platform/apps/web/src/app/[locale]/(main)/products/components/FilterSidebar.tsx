@@ -88,19 +88,41 @@ async function fetchWithRetry<T>(fn: () => Promise<T>, retries = 3, delay = 800)
   }
 }
 
-async function loadFilterMetadata(): Promise<FilterData | null> {
-  // 1) memory hit
-  if (filterDataCache) return filterDataCache;
-  // 2) persistent hit (no network)
-  const localHit = getLocalFilterCache();
-  if (localHit) {
-    filterDataCache = localHit;
-    return localHit;
+async function loadFilterMetadata(categoryIds: string[] = []): Promise<FilterData | null> {
+  // For filtered attributes (category-specific), bypass cache and fetch fresh
+  const isFiltered = categoryIds.length > 0;
+  if (!isFiltered) {
+    if (filterDataCache) return filterDataCache;
+    const localHit = getLocalFilterCache();
+    if (localHit) {
+      filterDataCache = localHit;
+      return localHit;
+    }
+  }
+  if (isFiltered) {
+    // Filtered attributes: fetch fresh, don't use global cache
+    const data = await fetchWithRetry(async () => {
+      const response = await api.post("/api/filters/metadata", {
+        currentFilters: { categories: categoryIds },
+      });
+      const metadata = response.data;
+      if (!metadata?.success || !metadata?.data) {
+        throw new Error(metadata?.message || "invalidApiResponse");
+      }
+      return {
+        categories: metadata.data.categories || [],
+        brands: [],
+        materials: [],
+        attributes: metadata.data.attributes || [],
+        priceRange: metadata.data.priceRange || { min: 0, max: 10000000 },
+      } as FilterData;
+    }, 3, 800);
+    return data;
   }
   if (!filterDataPromise) {
     filterDataPromise = fetchWithRetry(async () => {
       const response = await api.post("/api/filters/metadata", {
-        currentFilters: {},
+        currentFilters: { categories: categoryIds },
       });
       const metadata = response.data;
       if (!metadata?.success || !metadata?.data) {
@@ -392,6 +414,25 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
     };
   }, [isOpen, filterData]);
 
+  // Refetch attributes when category changes (so تعداد خانه only shows for relevant category)
+  useEffect(() => {
+    if (!filterData) return;
+    const cats = filters.categories || [];
+    // Only refetch if we have a category selected; otherwise keep the global cache
+    if (cats.length === 0) return;
+    let cancelled = false;
+    const catIds = cats.map((c) => c.id);
+    loadFilterMetadata(catIds).then((data) => {
+      if (!cancelled && data) {
+        setFilterData(data);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(filters.categories?.map((c) => c.id))]);
+
   useEffect(() => {
     setLocalMinPrice(
       filters.priceRange?.min ?? filterData?.priceRange?.min ?? 0
@@ -409,6 +450,13 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
           ? currentValues.filter((f) => f.id !== item.id)
           : [...currentValues, item];
         onAttributesChange(groupKey, newValues);
+        return;
+      }
+      // Categories: single-select (enterprise) — no multi at once
+      if (filterType === "categories") {
+        const isActive = (filters.categories || []).some((f) => f.id === item.id);
+        const newValues = isActive ? [] : [item];
+        onFilterChange(filterType, newValues);
         return;
       }
       const currentList = filters[filterType];

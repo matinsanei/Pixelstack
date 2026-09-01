@@ -4,7 +4,7 @@ import { sql } from 'drizzle-orm';
 import { logger } from '../utils/logger.js';
 import { LEGACY_ATTRIBUTE_ALIASES } from '../config/attribute-aliases.js';
 import { RequestContextStore } from '../core/request-context.js';
-import { toGlobalId } from '../utils/saleor-id.js';
+import { toGlobalId, fromGlobalId } from '../utils/saleor-id.js';
 
 /**
  * استخراج مستقیم فیلترها از Materialized View
@@ -14,8 +14,22 @@ import { toGlobalId } from '../utils/saleor-id.js';
  * نام نمایشی اتریبیوت از جدول attribute_attribute گرفته می‌شود.
  * همه‌چیز عمومی است — بدون وابستگی به نام/تعداد attributes.
  */
-export const fetchFiltersFromView = async () => {
+export const fetchFiltersFromView = async (currentFilters = {}) => {
   const { channelSlug } = RequestContextStore.get();
+  const filterCategoryIds = (() => {
+    const rawCats = currentFilters?.categories || currentFilters?.categoryIds || [];
+    const ids: number[] = [];
+    for (const raw of rawCats) {
+      const idStr = typeof raw === 'string' ? raw : String((raw as any)?.id || raw);
+      const numeric = fromGlobalId(idStr);
+      if (numeric !== null) ids.push(numeric);
+      else if (typeof raw === 'string' && raw) {
+        // Fallback: try slug lookup via DB would be needed, but for now ignore slugs here;
+        // the view's category_id IN will be handled via slug path separately if needed.
+      }
+    }
+    return ids;
+  })();
   try {
     // 1. دسته‌بندی‌ها — full category tree (parent + child) with channel-scoped,
     //    subtree-aggregated counts. Each category's count includes every product
@@ -55,7 +69,16 @@ export const fetchFiltersFromView = async () => {
     const minPrice = parseFloat(priceRangeQuery.rows[0]?.min_price || 0);
     const maxPrice = parseFloat(priceRangeQuery.rows[0]?.max_price || 10000000);
 
-    // 3. Facets داینامیک — channel-scoped
+    // 3. Facets داینامیک — channel-scoped, and category-filtered when a category is selected
+    // When filterCategoryIds has values, only count attributes for products in those category subtrees.
+    const categoryFilterForAttrs = filterCategoryIds.length > 0
+      ? sql`AND pv.category_id IN (
+        SELECT pc2.id FROM public.product_category pc2
+        JOIN public.product_category sel2 ON pc2.tree_id = sel2.tree_id AND pc2.lft >= sel2.lft AND pc2.rght <= sel2.rght
+        WHERE sel2.id = ANY(ARRAY[${sql.raw(filterCategoryIds.join(','))}]::int[])
+      )`
+      : sql``;
+
     const attributesQuery = await saleorDb.execute(sql`
       WITH attribute_pairs AS (
         SELECT pair.key AS attribute_key, elem AS attribute_value, COUNT(*)::int AS count
@@ -63,6 +86,7 @@ export const fetchFiltersFromView = async () => {
         CROSS JOIN LATERAL jsonb_each(pv.dynamic_attributes) AS pair
         CROSS JOIN LATERAL jsonb_array_elements_text(pair.value) AS elem
         WHERE pv.dynamic_attributes IS NOT NULL AND pv.channel_slug = ${channelSlug}
+        ${categoryFilterForAttrs}
         GROUP BY pair.key, elem
       )
       SELECT ap.attribute_key,
