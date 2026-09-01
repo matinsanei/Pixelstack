@@ -1,7 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useRouter } from "@/i18n/navigation";
+import { useLocale } from "next-intl";
+import api from "@/services/api";
+import { categoryHref } from "@/shared/utils/category-url";
 
 import Icon from "@/shared/ui/AppIcon";
 
@@ -28,98 +31,72 @@ interface Category {
   groups: MenuGroup[];
 }
 
-const categories: Category[] = [
+// Real categories from Saleor — Digikala-style ID + Persian slug (enterprise)
+// Fetched client-side from /api/filters/metadata (Global ID is truth)
+const FALLBACK_CATEGORIES: Category[] = [
   {
-    key: "mobile",
-    label: "Mobile Phones",
-    icon: "Smartphone",
+    key: "paper",
+    label: "ظروف کاغذی",
+    icon: "Package",
     groups: [
       {
-        title: "Browse Phones",
+        title: "ظروف کاغذی",
         items: [
-          { label: "All Mobile Phones", href: "/products?category=mobile" },
-          { label: "Mobile Brands", href: "/products?category=mobile-brands" },
-        ],
-      },
-      {
-        title: "Shop by Price",
-        color: "text-red-500",
-        items: [
-          { label: "Budget Phones", href: "/products?filter=cheap" },
-          { label: "Installment Phones", href: "/products?filter=installment" },
-          { label: "Up to 2M Toman", href: "/products?filter=price-2m" },
-          { label: "Up to 5M Toman", href: "/products?filter=price-5m" },
-          { label: "Up to 7M Toman", href: "/products?filter=price-7m" },
-        ],
-      },
-      {
-        title: "Performance Categories",
-        items: [
-          { label: "Gaming Phones", href: "/products?category=gaming" },
-          { label: "Tablets", href: "/products?category=tablet" },
-        ],
-      },
-      {
-        title: "Mobile Accessories",
-        items: [
-          { label: "Phone Chargers", href: "/products?category=charger" },
-          { label: "Wireless Chargers", href: "/products?category=wireless-charger" },
-          { label: "Phone Cases & Covers", href: "/products?category=case" },
-          { label: "Screen Protectors", href: "/products?category=screen-protector" },
-        ],
-      },
-      {
-        title: "Trending Devices",
-        items: [
-          { label: "Samsung Galaxy S25", href: "/product/samsung-s25" },
-          { label: "iPhone 16", href: "/product/iphone-16" },
+          { label: "لیوان کاغذی", href: "/category/Q2F0ZWdvcnk6NQ==/%D9%84%DB%8C%D9%88%D8%A7%D9%86-%DA%A9%D8%A7%D8%BA%D8%B0%DB%8C" },
+          { label: "کاسه کاغذی", href: "/category/Q2F0ZWdvcnk6Ng==/%DA%A9%D8%A7%D8%B3%D9%87-%DA%A9%D8%A7%D8%BA%D8%B0%DB%8C" },
+          { label: "ظروف کاغذی", href: "/category/Q2F0ZWdvcnk6NA==/%D8%B8%D8%B1%D9%88%D9%81-%DA%A9%D8%A7%D8%BA%D8%B0%DB%8C" },
         ],
       },
     ],
   },
   {
-    key: "laptop",
-    label: "Laptops",
-    icon: "Laptop",
+    key: "disposable",
+    label: "ظروف یکبارمصرف",
+    icon: "ShoppingBag",
     groups: [
       {
-        title: "Laptop Categories",
+        title: "پویش پلاستیک",
         items: [
-          { label: "Student Laptops", href: "/products?category=student-laptop" },
-          { label: "Gaming Laptops", href: "/products?category=gaming-laptop" },
-        ],
-      },
-    ],
-  },
-  {
-    key: "digital",
-    label: "Digital Devices",
-    icon: "Monitor",
-    groups: [
-      {
-        title: "Smart Watches",
-        items: [
-          { label: "Apple Watch", href: "/products?category=apple-watch" },
-          { label: "Samsung Smart Watch", href: "/products?category=samsung-watch" },
-        ],
-      },
-    ],
-  },
-  {
-    key: "home",
-    label: "Home & Kitchen",
-    icon: "Home",
-    groups: [
-      {
-        title: "Plastic Containers",
-        items: [
-          { label: "Freezer Containers", href: "/products?category=freezer-container" },
-          { label: "Shopping Baskets", href: "/products?category=shopping-basket" },
+          { label: "پویش پلاستیک", href: "/category/Q2F0ZWdvcnk6MTY=/%D9%BE%D9%88%DB%8C%D8%B4-%D9%BE%D9%84%D8%A7%D8%B3%D8%AA%DB%8C%DA%A9" },
+          { label: "همه محصولات", href: "/products" },
         ],
       },
     ],
   },
 ];
+
+let cachedCategories: Category[] | null = null;
+
+function buildGroupsFromApi(cats: Array<{ id: string; name: string; parentId: string | null }>, locale: string): Category[] {
+  const byParent = new Map<string | null, typeof cats>();
+  cats.forEach((c) => {
+    const key = c.parentId;
+    if (!byParent.has(key)) byParent.set(key, []);
+    byParent.get(key)!.push(c);
+  });
+  const roots = byParent.get(null) || [];
+  return roots.slice(0, 6).map((root, idx) => ({
+    key: root.id,
+    label: root.name,
+    icon: idx === 0 ? "Package" : idx === 1 ? "ShoppingBag" : "Layers",
+    groups: [
+      {
+        title: root.name,
+        items: (byParent.get(root.id) || []).slice(0, 8).map((child) => ({
+          label: child.name,
+          href: categoryHref({ id: child.id, name: child.name } as any, locale) || `/category/${encodeURIComponent(child.id)}/${encodeURIComponent(child.name)}`,
+        })),
+      },
+      // Root itself as first item
+      ...((byParent.get(root.id)?.length ? [] : [{
+        title: root.name,
+        items: [{ label: root.name, href: categoryHref({ id: root.id, name: root.name } as any, locale) || `/products` }],
+      } as any])),
+    ].filter(Boolean) as any,
+  }));
+}
+
+const categories: Category[] = FALLBACK_CATEGORIES;
 
 interface MegaMenuProps {
   className?: string;
@@ -136,9 +113,27 @@ const MegaMenu: React.FC<MegaMenuProps> = ({
   trigger,
   contentClassName = "",
 }) => {
-  const [selectedCategory, setSelectedCategory] = useState(categories[0].key);
-  const catObj = categories.find((c) => c.key === selectedCategory);
+  const locale = useLocale();
+  const [dynamicCategories, setDynamicCategories] = useState<Category[]>(() => cachedCategories || FALLBACK_CATEGORIES);
+  const [selectedCategory, setSelectedCategory] = useState(dynamicCategories[0]?.key || "paper");
+  const catObj = dynamicCategories.find((c) => c.key === selectedCategory) || dynamicCategories[0];
   const router = useRouter();
+
+  useEffect(() => {
+    if (cachedCategories) return;
+    api.post("/api/filters/metadata", { currentFilters: {} })
+      .then((res) => {
+        const cats = res.data?.data?.categories || [];
+        if (!cats.length) return;
+        const built = buildGroupsFromApi(cats, locale);
+        if (built.length) {
+          cachedCategories = built;
+          setDynamicCategories(built);
+          setSelectedCategory((prev) => built.find((c) => c.key === prev)?.key || built[0].key);
+        }
+      })
+      .catch(() => {});
+  }, [locale]);
 
   return (
     <div className={`relative z-40 ${className}`}>
@@ -151,7 +146,7 @@ const MegaMenu: React.FC<MegaMenuProps> = ({
           tabIndex={-1}
         >
           <div className="w-56 bg-gray-50 border-l border-gray-100 rounded-tr-2xl rounded-br-2xl py-4 px-3 flex flex-col gap-1 overflow-y-auto">
-            {categories.map((cat) => (
+            {dynamicCategories.map((cat) => (
               <button
                 key={cat.key}
                 onMouseEnter={() => setSelectedCategory(cat.key)}
