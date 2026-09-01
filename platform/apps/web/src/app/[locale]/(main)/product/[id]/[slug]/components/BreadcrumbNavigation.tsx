@@ -7,6 +7,14 @@ import Icon from "@/shared/ui/AppIcon";
 import { categoryHref } from "@/shared/utils/category-url";
 import { useLocale } from "next-intl";
 
+// Saleor numeric id → Global ID (Category:5 → Q2F0ZWdvcnk6NQ==) for Digikala-style URL
+function toCategoryGlobalId(raw: string | number): string {
+  const s = String(raw);
+  if (s.includes(":") || s.startsWith("Q2F0")) return s; // already Global ID
+  if (/^\d+$/.test(s)) return Buffer.from(`Category:${s}`).toString("base64");
+  return s;
+}
+
 interface Product {
   category: string;
   categorySlug: string;
@@ -35,7 +43,7 @@ const BreadcrumbNavigation: React.FC<BreadcrumbNavigationProps> = ({
 
   const buildCatPath = (cat: { id?: string | number; name: string; slug: string }) => {
     const href = cat.id
-      ? categoryHref({ id: String(cat.id), name: cat.name } as any, locale)
+      ? categoryHref({ id: toCategoryGlobalId(cat.id), name: cat.name } as any, locale)
       : null;
     return href || `/products?categories=${cat.slug}`;
   };
@@ -53,7 +61,7 @@ const BreadcrumbNavigation: React.FC<BreadcrumbNavigationProps> = ({
             {
               name: product.category,
               path: product.categoryId
-                ? categoryHref({ id: String(product.categoryId), name: product.category } as any, locale) || `/products?categories=${product.categorySlug}`
+                ? categoryHref({ id: toCategoryGlobalId(product.categoryId), name: product.category } as any, locale) || `/products?categories=${product.categorySlug}`
                 : `/products?categories=${product.categorySlug}`,
             },
           ]
