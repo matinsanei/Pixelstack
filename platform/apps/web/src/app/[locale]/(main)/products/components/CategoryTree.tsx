@@ -18,6 +18,7 @@ interface CategoryTreeProps {
     item: FilterItem,
     groupKey?: string
   ) => void;
+  onCategoryNavigate?: (item: FilterItem) => void;
 }
 
 interface CategoryNode extends FilterItem {
@@ -74,6 +75,7 @@ const TreeNode: React.FC<{
     item: FilterItem,
     groupKey?: string
   ) => void;
+  onCategoryNavigate?: (item: FilterItem) => void;
 }> = ({
   node,
   depth,
@@ -81,6 +83,7 @@ const TreeNode: React.FC<{
   expanded,
   onToggleExpand,
   onFilterToggle,
+  onCategoryNavigate,
 }) => {
   const key = node.categoryId ?? node.id;
   const isActive = activeFilters.some((f) => f.id === node.id);
@@ -144,10 +147,22 @@ const TreeNode: React.FC<{
             href={href as any}
             scroll={false}
             prefetch
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.button === 1) return;
+              if (onCategoryNavigate) {
+                e.preventDefault();
+                onCategoryNavigate(node);
+                return;
+              }
+              // Fallback: soft pushState without server skeleton
+              e.preventDefault();
+              window.history.pushState(null, '', href);
+              onFilterToggle?.("categories", node);
+            }}
             className={`flex-1 min-w-0 py-[2px] rounded-lg text-start transition-colors truncate text-[14px] leading-5 ${
               isActive
                 ? "text-purple-700 dark:text-purple-300 font-semibold"
-                : "text-gray-800 dark:text-gray-200 font-medium hover:text-gray-900 dark:hover:text-white"
+                : "text-gray-800 dark:text-gray-200 font-medium hover:text-gray-900 dark:group-hover:text-white"
             }`}
           >
             {node.name}
@@ -181,6 +196,7 @@ const TreeNode: React.FC<{
                 expanded={expanded}
                 onToggleExpand={onToggleExpand}
                 onFilterToggle={onFilterToggle}
+                onCategoryNavigate={onCategoryNavigate}
               />
             ))}
           </div>
@@ -196,6 +212,7 @@ const CategoryTree: React.FC<CategoryTreeProps> = ({
   items = [],
   activeFilters = [],
   onFilterToggle,
+  onCategoryNavigate,
 }) => {
   const roots = useMemo(() => buildTree(items), [items]);
 
@@ -252,6 +269,7 @@ const CategoryTree: React.FC<CategoryTreeProps> = ({
             expanded={expanded}
             onToggleExpand={toggleExpand}
             onFilterToggle={onFilterToggle ?? (() => {})}
+            onCategoryNavigate={onCategoryNavigate}
           />
         ))}
       </div>

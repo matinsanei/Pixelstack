@@ -354,7 +354,22 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
       setSearchQuery('');
       fetchProducts(cleared, 'relevance', '', 1);
     });
-  }, [pathname, filters, fetchProducts]);
+  }, [pathname, fetchProducts]);
+
+  const handleCategoryNavigate = useCallback((item: FilterItem) => {
+    const href = categoryHref({ id: String(item.id), name: item.name } as any, pathname.split('/')[1] || 'fa');
+    if (!href) return;
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete('categories');
+    const qs = params.toString();
+    const url = qs ? `${href}?${qs}` : href;
+    window.history.pushState(null, '', url);
+    const next: ActiveFilters = { ...filters, categories: [item] };
+    startTransition(() => {
+      setFilters(next);
+      fetchProducts(next, sort, searchQuery, 1);
+    });
+  }, [pathname, searchParams, filters, sort, searchQuery, fetchProducts]);
 
   const handleRemoveFilter = useCallback((filterType: keyof ActiveFilters, valueToRemove: string | number | null) => {
     if (filterType === 'priceRange') handlePriceRangeChange({ min: null, max: null });
@@ -454,6 +469,7 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
             onClearFilters={handleClearFilters}
             onPriceRangeChange={handlePriceRangeChange}
             initialData={initialFilterData ?? null}
+            onCategoryNavigate={handleCategoryNavigate}
           />
         </div>
 

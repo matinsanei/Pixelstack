@@ -27,6 +27,7 @@ interface SidebarContentProps {
   handleSliderAfterChange: (values: number | number[]) => void;
   handleFilterToggle: (filterType: ArrayFilterType, item: FilterItem, groupKey?: string) => void;
   isLoading: boolean;
+  onCategoryNavigate?: (item: FilterItem) => void;
 }
 
 interface FilterSidebarProps {
@@ -44,6 +45,7 @@ interface FilterSidebarProps {
     max: number | null;
   }) => void;
   initialData?: FilterData | null;
+  onCategoryNavigate?: (item: FilterItem) => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -134,6 +136,7 @@ const SidebarContent: React.FC<SidebarContentProps> = React.memo(
     handleSliderAfterChange,
     handleFilterToggle,
     isLoading,
+    onCategoryNavigate,
   }) => {
     const t = useTranslations('common');
     const locale = useLocale();
@@ -293,6 +296,7 @@ const SidebarContent: React.FC<SidebarContentProps> = React.memo(
           items={filteredCategories}
           activeFilters={filters.categories || []}
           onFilterToggle={handleFilterToggle}
+          onCategoryNavigate={onCategoryNavigate}
         />
 
         {/* Fully dynamic attribute facet sections (brand, material, features, ...) */}
@@ -328,6 +332,7 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
   onClearFilters,
   onPriceRangeChange,
   initialData,
+  onCategoryNavigate,
 }) => {
   const t = useTranslations('common');
   const [filterData, setFilterData] = useState<FilterData | null>(initialData ?? null);
@@ -524,6 +529,7 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
             handleSliderChange={handleSliderChange}
             handleSliderAfterChange={handleSliderAfterChange}
             handleFilterToggle={handleFilterToggle}
+            onCategoryNavigate={onCategoryNavigate}
             isLoading={false}
           />
         </div>
@@ -589,6 +595,7 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
               handleSliderChange={handleSliderChange}
               handleSliderAfterChange={handleSliderAfterChange}
               handleFilterToggle={handleFilterToggle}
+              onCategoryNavigate={onCategoryNavigate}
               isLoading={false}
             />
           </div>

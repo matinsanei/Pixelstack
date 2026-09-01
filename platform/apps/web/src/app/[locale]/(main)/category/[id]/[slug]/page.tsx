@@ -163,7 +163,7 @@ export default async function CategoryPage({
   return (
     <div className="pt-[5px] lg:pt-[4px] min-h-screen bg-white dark:bg-gray-950">
       <ErrorBoundary fallback={<ProductErrorFallback />}>
-        <Suspense fallback={<ProductListingSkeleton />}>
+        <Suspense fallback={null}>
           <CategoryDataContainer id={decodedId} locale={locale} />
         </Suspense>
       </ErrorBoundary>
