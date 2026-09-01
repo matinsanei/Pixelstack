@@ -59,7 +59,8 @@ interface ProductHeroSectionProps {
     name: string;
     category?: string;
     categorySlug?: string;
-    categoryPath?: Array<{ name: string; slug: string }>;
+    categoryId?: string | number | null;
+    categoryPath?: Array<{ id?: string | number; name: string; slug: string }>;
   } | null;
   variants: Variant[];
   selectedVariant: Variant | null;
@@ -151,6 +152,8 @@ const ProductHeroSection: React.FC<ProductHeroSectionProps> = ({
             product={{
               category: breadcrumbProduct.category || t("uncategorized"),
               categorySlug: breadcrumbProduct.categorySlug || "unknown",
+              categoryId: (breadcrumbProduct as any).categoryId || null,
+              categoryPath: (breadcrumbProduct as any).categoryPath || [],
               name: breadcrumbProduct.name,
             }}
           />

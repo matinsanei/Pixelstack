@@ -17,6 +17,7 @@ export interface ProductInfoForDisplay {
   sku: string;
   category?: string;
   categorySlug?: string;
+  categoryId?: string | number | null;
   brand: string;
   warranty: string;
   features: Array<{ label: string; value: string }>;
@@ -160,6 +161,7 @@ export function useProductData(product: Product | null, productId: string) {
       sku: product.externalReference || product.id,
       category: product.category?.name,
       categorySlug: product.category?.slug,
+      categoryId: (product.category as any)?.id ?? null,
       brand: deriveBrand(productAttrs),
       warranty: t('warranty'),
       features: toFeatures(productAttrs),
@@ -241,8 +243,9 @@ export function useProductData(product: Product | null, productId: string) {
     image: productInfoForDisplay?.images?.[0],
     category: productInfoForDisplay?.category || t('uncategorized'),
     categorySlug: productInfoForDisplay?.categorySlug || "unknown",
+    categoryId: (productInfoForDisplay as any)?.categoryId || (product?.category as any)?.id || null,
     categoryPath:
-      product?.category?.path?.map((p) => ({ name: p.name, slug: p.slug })) ||
+      product?.category?.path?.map((p: any) => ({ id: p.id, name: p.name, slug: p.slug })) ||
       [],
   }), [product, productInfoForDisplay]);
 
