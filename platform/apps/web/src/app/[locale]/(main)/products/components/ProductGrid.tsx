@@ -81,8 +81,7 @@ const ProductGrid: React.FC<ProductGridProps> = ({
           {t('noProducts')}
         </h3>
         <p className="text-gray-600 dark:text-gray-400 max-w-md">
-          Unfortunately, no products matched your selected filters. Please
-          adjust your filtering criteria.
+          {t('noProductsDescription')}
         </p>
       </div>
     );

@@ -188,6 +188,7 @@
   "products": {
     "title": "Products",
     "noProducts": "No products found",
+    "noProductsDescription": "Unfortunately, no products matched your selected filters. Please adjust your filtering criteria.",
     "addToCart": "Add to cart",
     "subtitle": "Recently added products this week",
     "viewAll": "View all",

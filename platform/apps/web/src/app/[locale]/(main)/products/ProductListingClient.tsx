@@ -286,36 +286,8 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
   }, [searchParams, pathname, filters, sort, searchQuery, categoryMap, fetchProducts, pushUrl]);
 
   const handleFilterChange = useCallback((filterType: ArrayFilterType, newValues: FilterItem[]) => {
-    if (filterType === 'categories') {
-      if (newValues.length === 0) {
-        const localePrefix = pathname.split('/')[1] || 'fa';
-        const href = `/${localePrefix}/products`;
-        window.history.pushState(null, '', href);
-        startTransition(() => {
-          const cleared: ActiveFilters = { ...filters, categories: [] };
-          setFilters(cleared);
-          fetchProducts(cleared, sort, searchQuery, 1);
-        });
-        return;
-      }
-      const last = newValues[newValues.length - 1];
-      const href = categoryHref({ id: String(last.id), name: last.name } as any, pathname.split('/')[1] || 'fa');
-      if (href) {
-        const params = new URLSearchParams(searchParams.toString());
-        params.delete('categories');
-        const qs = params.toString();
-        const url = qs ? `${href}?${qs}` : href;
-        window.history.pushState(null, '', url);
-        startTransition(() => {
-          const next: ActiveFilters = { ...filters, categories: [last] };
-          setFilters(next);
-          fetchProducts(next, sort, searchQuery, 1);
-        });
-        return;
-      }
-    }
     updateQueryString(filterType, newValues.map(item => item.id.toString()));
-  }, [updateQueryString, pathname, searchParams, filters, sort, searchQuery, fetchProducts]);
+  }, [updateQueryString]);
 
   const handleAttributesChange = useCallback((groupKey: string, newValues: FilterItem[]) => {
     const next = { ...(filters.attributes || {}), [groupKey]: newValues };

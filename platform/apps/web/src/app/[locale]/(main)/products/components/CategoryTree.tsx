@@ -89,16 +89,11 @@ const TreeNode: React.FC<{
   const router = useRouter();
   const isRTL = locale === "fa";
 
-  // Digikala-style: navigate to /category/{id}/{persianSlug} — ID is truth, slug is cosmetic
-  // Use Link for prefetch + soft SPA navigation (no hard refresh)
+  // Checkbox toggles multi-select filter (?categories=), name navigates to /category/{id}/{persianSlug}
   const href = categoryHref({ id: node.id, name: node.name } as any, locale) || undefined;
-  const handleCategoryClick = useCallback(() => {
-    if (href) {
-      router.push(href, { scroll: false });
-      return;
-    }
+  const handleToggle = useCallback(() => {
     onFilterToggle("categories", node);
-  }, [href, node, onFilterToggle, router]);
+  }, [node, onFilterToggle]);
 
   return (
     <div className="w-full" dir={isRTL ? "rtl" : "ltr"}>
@@ -128,66 +123,45 @@ const TreeNode: React.FC<{
           <span className="w-5 shrink-0" aria-hidden="true" />
         )}
 
+        <button
+          type="button"
+          onClick={handleToggle}
+          aria-pressed={isActive}
+          className="flex items-center justify-center shrink-0"
+        >
+          <span
+            className={`w-[18px] h-[18px] rounded-md border-[1.5px] flex items-center justify-center transition-all duration-150 shrink-0 ${
+              isActive
+                ? "bg-purple-600 border-purple-600 dark:bg-purple-500 dark:border-purple-500 shadow-sm shadow-purple-200 dark:shadow-purple-900/30"
+                : "border-gray-400 dark:border-gray-500 group-hover:border-gray-400 dark:group-hover:border-gray-500"
+            }`}
+          >
+            {isActive && <Icon name="Check" size={11} className="text-white" />}
+          </span>
+        </button>
         {href ? (
           <Link
             href={href as any}
             scroll={false}
             prefetch
-            onClick={(e) => {
-              // Keep checkbox state in sync while still doing soft navigation
-              e.preventDefault();
-              handleCategoryClick();
-            }}
-            className={`flex flex-1 items-center gap-2 min-w-0 py-[2px] rounded-lg text-start transition-colors ${
-              isActive ? "" : "hover:text-gray-900 dark:hover:text-white"
+            className={`flex-1 min-w-0 py-[2px] rounded-lg text-start transition-colors truncate text-[14px] leading-5 ${
+              isActive
+                ? "text-purple-700 dark:text-purple-300 font-semibold"
+                : "text-gray-800 dark:text-gray-200 font-medium hover:text-gray-900 dark:hover:text-white"
             }`}
           >
-            <span
-              className={`w-[18px] h-[18px] rounded-md border-[1.5px] flex items-center justify-center transition-all duration-150 shrink-0 ${
-                isActive
-                  ? "bg-purple-600 border-purple-600 dark:bg-purple-500 dark:border-purple-500 shadow-sm shadow-purple-200 dark:shadow-purple-900/30"
-                  : "border-gray-400 dark:border-gray-500 group-hover:border-gray-400 dark:group-hover:border-gray-500"
-              }`}
-            >
-              {isActive && <Icon name="Check" size={11} className="text-white" />}
-            </span>
-            <span
-              className={`text-[14px] leading-5 transition-colors duration-150 truncate text-start flex-1 ${
-                isActive
-                  ? "text-purple-700 dark:text-purple-300 font-semibold"
-                  : "text-gray-800 dark:text-gray-200 font-medium group-hover:text-gray-900 dark:group-hover:text-white"
-              }`}
-            >
-              {node.name}
-            </span>
+            {node.name}
           </Link>
         ) : (
-          <button
-            type="button"
-            onClick={handleCategoryClick}
-            className={`flex flex-1 items-center gap-2 min-w-0 py-[2px] rounded-lg text-start transition-colors ${
-              isActive ? "" : "hover:text-gray-900 dark:hover:text-white"
+          <span
+            className={`flex-1 min-w-0 py-[2px] truncate text-[14px] leading-5 ${
+              isActive
+                ? "text-purple-700 dark:text-purple-300 font-semibold"
+                : "text-gray-800 dark:text-gray-200 font-medium"
             }`}
           >
-            <span
-              className={`w-[18px] h-[18px] rounded-md border-[1.5px] flex items-center justify-center transition-all duration-150 shrink-0 ${
-                isActive
-                  ? "bg-purple-600 border-purple-600 dark:bg-purple-500 dark:border-purple-500 shadow-sm shadow-purple-200 dark:shadow-purple-900/30"
-                  : "border-gray-400 dark:border-gray-500 group-hover:border-gray-400 dark:group-hover:border-gray-500"
-              }`}
-            >
-              {isActive && <Icon name="Check" size={11} className="text-white" />}
-            </span>
-            <span
-              className={`text-[14px] leading-5 transition-colors duration-150 truncate text-start flex-1 ${
-                isActive
-                  ? "text-purple-700 dark:text-purple-300 font-semibold"
-                  : "text-gray-800 dark:text-gray-200 font-medium group-hover:text-gray-900 dark:group-hover:text-white"
-              }`}
-            >
-              {node.name}
-            </span>
-          </button>
+            {node.name}
+          </span>
         )}
       </div>
 
