@@ -117,6 +117,24 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // ------------------------------
+  // Enamad verification: serve the Persian homepage AT the bare domain
+  // ------------------------------
+  // next-intl would 307-redirect "/" → "/fa". The Enamad crawler fetches
+  // http://ghaemplast.com/ verbatim and does NOT follow redirects, so it
+  // never sees the <head> meta/title. Rewrite instead of redirect: same
+  // URL, homepage HTML served directly.
+  if (pathname === '/') {
+    const target = request.nextUrl.clone();
+    target.pathname = '/fa';
+    const rewritten = NextResponse.rewrite(target);
+    rewritten.headers.set(
+      'Cache-Control',
+      'public, max-age=60, s-maxage=60, stale-while-revalidate=300',
+    );
+    return rewritten;
+  }
+
+  // ------------------------------
   // WAF
   // ------------------------------
   for (const blockedPath of WAF_BLOCKED_PATHS) {
