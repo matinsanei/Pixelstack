@@ -1,11 +1,12 @@
+"use client";
+
 import React, { FC } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { getLocale } from "next-intl/server";
+import { useLocale, useTranslations } from "next-intl";
 import { productHref } from "@/shared/utils/product-url";
 import { formatMoney } from "@/lib/format-money";
 import { Clock } from "@phosphor-icons/react";
-import { useTranslations } from "next-intl";
 
 /* -------------------------------------------------------------------------- */
 /*                             Type Definitions                               */
@@ -50,11 +51,11 @@ interface DailyDealProps {
 /*                         Deal Card (Optimized for Mobile)                    */
 /* -------------------------------------------------------------------------- */
 
-const DealCard: FC<{ deal: DealData }> = async ({ deal }) => {
+const DealCard: FC<{ deal: DealData }> = ({ deal }) => {
   const p = deal.enrichedProduct;
   if (!p || !p.slug) return null;
 
-  const locale = await getLocale();
+  const locale = useLocale();
   const img = p.thumbnail?.url || null;
   const price = p.pricing?.priceRange?.start?.gross;
 

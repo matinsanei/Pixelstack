@@ -1,7 +1,9 @@
+"use client";
+
 import React from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { getLocale } from "next-intl/server";
+import { useLocale } from "next-intl";
 import { productHref } from "@/shared/utils/product-url";
 
 /**
@@ -75,9 +77,9 @@ const SectionLogo = () => (
 /*                         Individual Product Card                            */
 /* -------------------------------------------------------------------------- */
 
-const HotDealItem: React.FC<{ deal: HotDealData }> = async ({ deal }) => {
+const HotDealItem: React.FC<{ deal: HotDealData }> = ({ deal }) => {
   const { enrichedProduct: product, rank_text, deal_info } = deal;
-  const locale = await getLocale();
+  const locale = useLocale();
 
   /**
    * Safety guard:
