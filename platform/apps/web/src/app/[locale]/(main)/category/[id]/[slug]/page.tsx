@@ -23,24 +23,29 @@ const API_BASE_URL = IS_SERVER
   ? process.env.API_BASE_URL || 'http://custom-api:3000'
   : process.env.NEXT_PUBLIC_API_URL || '';
 
-const SALEOR_API_URL = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
+const SALEOR_API_INTERNAL = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
+const SALEOR_API_PUBLIC = process.env.NEXT_PUBLIC_SALEOR_URL || 'https://api-saleor.ghaemplast.com/graphql/';
 
 async function fetchCategoryById(id: string): Promise<{ id: string; name: string; slug: string; seoTitle?: string | null; description?: string | null } | null> {
-  try {
-    const res = await fetch(SALEOR_API_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        query: `query Cat($id: ID!){ category(id: $id){ id name slug seoTitle description } }`,
-        variables: { id },
-      }),
-      next: { revalidate: 300 },
-    });
-    const json = await res.json();
-    return json?.data?.category || null;
-  } catch {
-    return null;
+  const query = `query Cat($id: ID!){ category(id: $id){ id name slug seoTitle description } }`;
+  const body = JSON.stringify({ query, variables: { id } });
+  // Try internal (docker-compose) first, fallback to public (dev host)
+  for (const url of [SALEOR_API_INTERNAL, SALEOR_API_PUBLIC]) {
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+        next: { revalidate: 300 },
+      });
+      if (!res.ok) continue;
+      const json = await res.json();
+      if (json?.data?.category) return json.data.category;
+      // Saleor returns {data:{category:null}} for not-found — try next URL before giving up
+      if (json?.data?.category === null) return null;
+    } catch {}
   }
+  return null;
 }
 
 async function getPageLayout(slug: string) {
