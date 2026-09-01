@@ -5,6 +5,7 @@ import { useTranslations, useLocale } from 'next-intl';
 import Link from "next/link";
 import Icon from "@/shared/ui/AppIcon";
 import { productHref } from "@/shared/utils/product-url";
+import { categoryHref } from "@/shared/utils/category-url";
 
 /**
  * =========================================================
@@ -21,6 +22,7 @@ interface BreadcrumbNavigationProps {
     globalId?: string;
     category?: string;
     categorySlug?: string;
+    categoryId?: string | number | null;
   };
 }
 
@@ -48,11 +50,18 @@ const BreadcrumbNavigation: React.FC<BreadcrumbNavigationProps> = ({ product }) 
       },
     ];
 
-    if (product.category && product.categorySlug) {
-      items.push({
-        label: product.category,
-        path: `/categories/${product.categorySlug}`,
-      });
+    if (product.category) {
+      const catPath = product.categoryId
+        ? categoryHref({ id: String(product.categoryId), name: product.category } as any, locale) || `/products?categories=${product.categorySlug}`
+        : product.categorySlug
+          ? `/products?categories=${product.categorySlug}`
+          : null;
+      if (catPath) {
+        items.push({
+          label: product.category,
+          path: catPath,
+        });
+      }
     }
 
     items.push({

@@ -4,13 +4,16 @@ import React from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import Icon from "@/shared/ui/AppIcon";
+import { categoryHref } from "@/shared/utils/category-url";
+import { useLocale } from "next-intl";
 
 interface Product {
   category: string;
   categorySlug: string;
+  categoryId?: string | number | null;
   name: string;
   /** Full root→leaf category path (if provided) for hierarchical breadcrumbs */
-  categoryPath?: Array<{ name: string; slug: string }>;
+  categoryPath?: Array<{ id?: string | number; name: string; slug: string }>;
 }
 
 interface BreadcrumbItem {
@@ -27,22 +30,34 @@ const BreadcrumbNavigation: React.FC<BreadcrumbNavigationProps> = ({
   product,
 }) => {
   const router = useRouter();
+  const locale = useLocale();
   const t = useTranslations("product");
 
+  const buildCatPath = (cat: { id?: string | number; name: string; slug: string }) => {
+    const href = cat.id
+      ? categoryHref({ id: String(cat.id), name: cat.name } as any, locale)
+      : null;
+    return href || `/products?categories=${cat.slug}`;
+  };
+
   const breadcrumbs: BreadcrumbItem[] = [
-    { name: t("home"), path: "/home-page" },
+    { name: t("home"), path: "/" },
     { name: t("products"), path: "/products" },
     ...(product.categoryPath && product.categoryPath.length > 0
       ? product.categoryPath.map((p) => ({
           name: p.name,
-          path: `/products?category=${p.slug}`,
+          path: buildCatPath(p),
         }))
-      : [
-          {
-            name: product.category,
-            path: `/products?category=${product.categorySlug}`,
-          },
-        ]),
+      : product.category
+        ? [
+            {
+              name: product.category,
+              path: product.categoryId
+                ? categoryHref({ id: String(product.categoryId), name: product.category } as any, locale) || `/products?categories=${product.categorySlug}`
+                : `/products?categories=${product.categorySlug}`,
+            },
+          ]
+        : []),
     { name: product.name, path: null, current: true },
   ];
 
