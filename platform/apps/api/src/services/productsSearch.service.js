@@ -32,11 +32,27 @@ export async function searchProducts(params) {
   // this every product would appear once per channel in results.
   const conditions = [sql`channel_slug = ${channelSlug}`];
 
-  // Text search
+  // Text search — hybrid exact FTS + fuzzy fallback (pg_trgm).
+  // Previously strict `search_vector @@ plainto_tsquery` required exact token match,
+  // so a single-letter typo (e.g. "لیبان" vs "لیوان") returned 0 results.
+  // Fuse.js in the old stack used threshold 0.4; we restore similar tolerance via:
+  //   1) exact FTS (GIN-indexed, fast)
+  //   2) ILIKE substring (covers Persian + English without extension)
+  //   3) pg_trgm similarity() > 0.2 (typo tolerance per word; extension already present: pg_trgm 1.6)
+  // All three are OR-ed so a typo still finds the product. Ranking stays via sortBy param.
   if (search) {
-    conditions.push(
-      sql`search_vector @@ plainto_tsquery('english', ${search})`
-    );
+    const term = String(search).trim();
+    if (term) {
+      conditions.push(sql`(
+        search_vector @@ plainto_tsquery('english', ${term})
+        OR name ILIKE '%' || ${term} || '%'
+        OR COALESCE(variant_names, '') ILIKE '%' || ${term} || '%'
+        OR COALESCE(category_name, '') ILIKE '%' || ${term} || '%'
+        OR similarity(COALESCE(name, ''), ${term}) > 0.2
+        OR similarity(COALESCE(variant_names, ''), ${term}) > 0.2
+        OR similarity(COALESCE(category_name, ''), ${term}) > 0.2
+      )`);
+    }
   }
 
   // Category filter — ID-based (enterprise, Digikala-style).

@@ -6,6 +6,10 @@
 --
 
 
+-- Ensure fuzzy-search extensions are present (pg_trgm already 1.6 on saleor-db; idempotent)
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE EXTENSION IF NOT EXISTS fuzzystrmatch;
+
 -- ════════════════════════════════════════════════════════════════════════════
 -- Schema evolution: drop product_details_view if its definition predates the
 -- fileUrl/dateTime attribute value fields
@@ -394,6 +398,26 @@ BEGIN
   END IF;
 END $$;
 
+-- ════════════════════════════════════════════════════════════════════════════
+-- Schema evolution: drop products_search_view if the variant_names column is
+-- absent (search_vector predates indexing variant names — a query for a word
+-- that only appears in a variant name, e.g. "تستر", returned no results).
+-- ════════════════════════════════════════════════════════════════════════════
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_matviews WHERE matviewname = 'products_search_view')
+     AND NOT EXISTS (
+       SELECT 1 FROM pg_attribute a
+       JOIN pg_class c ON c.oid = a.attrelid
+       WHERE c.relname = 'products_search_view'
+         AND a.attname = 'variant_names'
+         AND a.attnum > 0
+         AND NOT a.attisdropped
+     ) THEN
+    DROP MATERIALIZED VIEW public.products_search_view;
+  END IF;
+END $$;
+
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_matviews WHERE matviewname = 'products_search_view') THEN
@@ -411,8 +435,11 @@ BEGIN
         price.currency,
         limitinfo.max_quantity_limit_per_customer,
         media.thumbnail_url, media.thumbnail_alt,
+        vnames.variant_names,
         (setweight(to_tsvector('english', COALESCE(p.name, '')::text), 'A') ||
-         setweight(to_tsvector('english', COALESCE(p.description_plaintext, '')), 'B')) AS search_vector,
+         setweight(to_tsvector('english', COALESCE(p.description_plaintext, '')), 'B') ||
+         setweight(to_tsvector('english', COALESCE(cat.name, '')), 'B') ||
+         setweight(to_tsvector('english', COALESCE(vnames.variant_names, '')), 'C')) AS search_vector,
         attrs.attrs AS dynamic_attributes,
         tax.tax_rate, tax.tax_class_name, tax.charge_taxes, tax.display_gross_prices,
         tax.prices_entered_with_tax, tax.tax_calculation_strategy, tax.tax_country,
@@ -448,6 +475,13 @@ BEGIN
         FROM public.product_productvariant pv
         WHERE pv.product_id = p.id
       ) limitinfo ON true
+      -- All variant names, space-joined — so a search term that only appears
+      -- in a variant name (e.g. "تستر پارس") still finds the product.
+      LEFT JOIN LATERAL (
+        SELECT string_agg(pv.name, ' ' ORDER BY pv.id) AS variant_names
+        FROM public.product_productvariant pv
+        WHERE pv.product_id = p.id
+      ) vnames ON true
       LEFT JOIN LATERAL (
         SELECT pm.image AS thumbnail_url, pm.alt AS thumbnail_alt
         FROM public.product_productmedia pm
@@ -519,6 +553,13 @@ BEGIN
     CREATE INDEX IF NOT EXISTS idx_products_search_price   ON public.products_search_view USING btree (min_price, max_price);
     CREATE INDEX IF NOT EXISTS idx_products_search_search  ON public.products_search_view USING gin (search_vector);
     CREATE INDEX IF NOT EXISTS idx_products_search_attrs   ON public.products_search_view USING gin (dynamic_attributes);
+    -- Trigram GIN indexes for fuzzy/typo-tolerant search (pg_trgm). Restore Fuse.js-like threshold 0.4 behavior.
+    CREATE INDEX IF NOT EXISTS idx_products_search_name_trgm          ON public.products_search_view USING gin (name gin_trgm_ops);
+    CREATE INDEX IF NOT EXISTS idx_products_search_variant_names_trgm ON public.products_search_view USING gin (variant_names gin_trgm_ops);
+    CREATE INDEX IF NOT EXISTS idx_products_search_category_name_trgm ON public.products_search_view USING gin (category_name gin_trgm_ops);
   END IF;
 END $$;
+
+-- Trigram index for category ILIKE + similarity (outside the view guard — idempotent even if view exists)
+CREATE INDEX IF NOT EXISTS idx_product_category_name_trgm ON public.product_category USING gin (name gin_trgm_ops);
 

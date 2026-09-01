@@ -21,6 +21,10 @@
 //     productsSearch.service.js already uses array containment `@>`).
 
 export const CREATE_VIEWS_SQL = `
+-- Ensure fuzzy-search extensions are present (pg_trgm already 1.6 on saleor-db; idempotent)
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE EXTENSION IF NOT EXISTS fuzzystrmatch;
+
 -- ════════════════════════════════════════════════════════════════════════════
 -- Schema evolution: drop product_details_view if its definition predates the
 -- fileUrl/dateTime attribute value fields
@@ -564,6 +568,13 @@ BEGIN
     CREATE INDEX IF NOT EXISTS idx_products_search_price   ON public.products_search_view USING btree (min_price, max_price);
     CREATE INDEX IF NOT EXISTS idx_products_search_search  ON public.products_search_view USING gin (search_vector);
     CREATE INDEX IF NOT EXISTS idx_products_search_attrs   ON public.products_search_view USING gin (dynamic_attributes);
+    -- Trigram GIN indexes for fuzzy/typo-tolerant search (pg_trgm). Restore Fuse.js-like threshold 0.4 behavior.
+    CREATE INDEX IF NOT EXISTS idx_products_search_name_trgm          ON public.products_search_view USING gin (name gin_trgm_ops);
+    CREATE INDEX IF NOT EXISTS idx_products_search_variant_names_trgm ON public.products_search_view USING gin (variant_names gin_trgm_ops);
+    CREATE INDEX IF NOT EXISTS idx_products_search_category_name_trgm ON public.products_search_view USING gin (category_name gin_trgm_ops);
   END IF;
 END $$;
+
+-- Trigram index for category ILIKE + similarity (outside the view guard — idempotent even if view exists)
+CREATE INDEX IF NOT EXISTS idx_product_category_name_trgm ON public.product_category USING gin (name gin_trgm_ops);
 `;
