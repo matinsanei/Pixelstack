@@ -88,14 +88,26 @@ export async function searchProducts(params) {
   // Dynamic attribute filters (JSONB)
   // dynamic_attributes is a jsonb_object_agg(slug -> ARRAY of value names).
   // Object containment `@>` on the whole column is accelerated by the GIN index
-  // idx_products_search_attrs. Semantics: selected values within one attribute
-  // must ALL be present (AND); attributes are AND-ed across keys.
+  // idx_products_search_attrs. Semantics: OR within a single attribute (any
+  // selected value matches) and AND across different attribute keys.
+  // Example: { capacity: ["220 cc","360 cc"], color: ["white"] } →
+  //   (dynamic_attributes @> '{"capacity":["220 cc"]}' OR dynamic_attributes @> '{"capacity":["360 cc"]}')
+  //   AND dynamic_attributes @> '{"color":["white"]}'
+  // Previously this was AND within an attribute (required ALL values), which
+  // broke multi-select such as 220cc + 360cc — no product has both — returning 0 results.
   if (Object.keys(attributes).length > 0) {
     for (const [attrKey, attrValues] of Object.entries(attributes)) {
       if (Array.isArray(attrValues) && attrValues.length > 0) {
-        conditions.push(
-          sql`dynamic_attributes @> ${JSON.stringify({ [attrKey]: attrValues })}::jsonb`
-        );
+        if (attrValues.length === 1) {
+          conditions.push(
+            sql`dynamic_attributes @> ${JSON.stringify({ [attrKey]: attrValues })}::jsonb`
+          );
+        } else {
+          const orConds = attrValues.map(
+            (v) => sql`dynamic_attributes @> ${JSON.stringify({ [attrKey]: [v] })}::jsonb`
+          );
+          conditions.push(sql`(${sql.join(orConds, sql` OR `)})`);
+        }
       }
     }
   }
