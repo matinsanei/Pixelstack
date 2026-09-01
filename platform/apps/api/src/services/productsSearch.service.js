@@ -55,38 +55,23 @@ export async function searchProducts(params) {
       if (numeric !== null) numericIds.push(numeric);
       else slugIds.push(raw);
     }
+    // Multi-select: product's category_id must be in the subtree of ANY selected category.
+    // Use IN (SELECT ...) for correct OR semantics across different trees.
     const conds: any[] = [];
     if (numericIds.length > 0) {
-      conds.push(sql`
-      EXISTS (
-        SELECT 1 FROM public.product_category sel
+      conds.push(sql`products_search_view.category_id IN (
+        SELECT pc.id FROM public.product_category pc
+        JOIN public.product_category sel ON pc.tree_id = sel.tree_id AND pc.lft >= sel.lft AND pc.rght <= sel.rght
         WHERE sel.id = ANY(ARRAY[${sql.raw(numericIds.join(','))}]::int[])
-          AND EXISTS (
-            SELECT 1 FROM public.product_category pc
-            WHERE pc.id = products_search_view.category_id
-              AND pc.tree_id = sel.tree_id
-              AND pc.lft >= sel.lft
-              AND pc.rght <= sel.rght
-          )
-      )
-    `);
+      )`);
     }
     if (slugIds.length > 0) {
-      // Use parameterized ANY for slugs to avoid injection
       const slugList = sql.raw(slugIds.map(s => `'${s.replace(/'/g, "''")}'`).join(','));
-      conds.push(sql`
-      EXISTS (
-        SELECT 1 FROM public.product_category sel
+      conds.push(sql`products_search_view.category_id IN (
+        SELECT pc.id FROM public.product_category pc
+        JOIN public.product_category sel ON pc.tree_id = sel.tree_id AND pc.lft >= sel.lft AND pc.rght <= sel.rght
         WHERE sel.slug = ANY(ARRAY[${slugList}]::text[])
-          AND EXISTS (
-            SELECT 1 FROM public.product_category pc
-            WHERE pc.id = products_search_view.category_id
-              AND pc.tree_id = sel.tree_id
-              AND pc.lft >= sel.lft
-              AND pc.rght <= sel.rght
-          )
-      )
-    `);
+      )`);
     }
     if (conds.length === 1) conditions.push(conds[0]);
     else if (conds.length > 1) conditions.push(sql`(${sql.join(conds, sql` OR `)})`);
