@@ -59,7 +59,11 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
   const [searchQuery, setSearchQuery] = useState<string>(initialSearchQuery);
   const [page, setPage] = useState<number>(1);
   const [hasMore, setHasMore] = useState<boolean>(initialHasMore);
-  const [_endCursor, setEndCursor] = useState<string | null>(null);
+  const initialCursor =
+    initialProducts.length > 0
+      ? ((initialProducts[initialProducts.length - 1] as any)?.cursor ?? null)
+      : null;
+  const [_endCursor, setEndCursor] = useState<string | null>(initialCursor);
   const [isFetching, setIsFetching] = useState<boolean>(false);
   const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>(initialViewMode);
@@ -92,7 +96,7 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
   const activeRequestIdRef = useRef<number>(0);
   const isAppendingRef = useRef<boolean>(false);
   const pageRef = useRef<number>(1);
-  const endCursorRef = useRef<string | null>(null);
+  const endCursorRef = useRef<string | null>(initialCursor);
 
   const router = useRouter();
   const pathname = usePathname();
@@ -541,6 +545,7 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
           <ProductGrid
             products={products}
             isLoading={isFetching}
+            isLoadingMore={isLoadingMore}
             onAddToCart={handleAddToCart}
             onToggleWishlist={handleToggleWishlist}
             wishlistItems={wishlistItems}

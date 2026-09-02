@@ -78,7 +78,7 @@ const ProductCard: React.FC<{
   });
 
   return (
-    <Link href={productHref(product, locale) || '#'} className="h-full block group">
+    <Link href={productHref(product, locale) || '#'} prefetch={false} className="h-full block group">
       <article className="h-full bg-white rounded-2xl border border-gray-100 overflow-hidden relative transition-all duration-300 ease-out hover:shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:border-blue-100 hover:-translate-y-1">
         <div
           ref={setRef as React.RefCallback<HTMLDivElement>}

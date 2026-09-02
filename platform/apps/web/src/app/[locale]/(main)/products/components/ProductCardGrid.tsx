@@ -226,6 +226,7 @@ const ProductCardGrid: React.FC<ProductCardGridProps> = ({
   return (
     <Link
       href={href}
+      prefetch={false}
       className="
         group relative flex flex-col h-full w-full
         bg-white dark:bg-[#16161a]

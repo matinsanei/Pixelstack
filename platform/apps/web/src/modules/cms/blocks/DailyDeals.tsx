@@ -62,6 +62,7 @@ const DealCard: FC<{ deal: DealData }> = ({ deal }) => {
   return (
     <Link
       href={productHref(p, locale) || '#'}
+      prefetch={false}
       className="
         block h-full rounded-2xl
         border border-gray-200 dark:border-gray-700

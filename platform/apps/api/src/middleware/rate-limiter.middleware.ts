@@ -313,10 +313,12 @@ export const searchRateLimit = new RateLimiter({
 });
 
 // Browsing rate limiter — public catalog routes (products, filters, layout)
-// These are hit on every page load + filter change, so needs generous limits.
+// These are hit on every page load + filter change + infinite scroll (20 per page).
+// Old 200/min blocked fast scroll after 100 products (5 pages * rapid triggers).
+// Raised to 300/min to allow smooth infinite scroll (15 pages/min = 300 products/min).
 export const browsingRateLimit = new RateLimiter({
   windowMs: 60 * 1000, // 1 minute
-  max: 200,
+  max: 300,
   message: 'Too many requests, please slow down.',
   keyGenerator: (req) => {
     const userId = (req as any).user?.id;

@@ -87,8 +87,22 @@ interface RateLimitRecord {
 class RateLimiter {
   private static instance: RateLimiter;
   private attempts = new Map<string, RateLimitRecord>();
-  private readonly MAX_ATTEMPTS = 5;
+  // Default: 10 per 10s — protects auth/search from storms
+  private readonly DEFAULT_MAX = 10;
+  // Browsing endpoints (products listing) are hit on every scroll page (20 items/page)
+  // 5 pages = 100 products already hit the old 5/10s limit. Allow burst for smooth infinite scroll.
+  private readonly BROWSING_MAX = 30;
   private readonly WINDOW_MS = 10_000;
+  private readonly BROWSING_ENDPOINTS = [
+    '/api/products',
+    '/products',
+    '/api/filters',
+    '/filters',
+    '/api/search',
+    '/search',
+    '/api/layout',
+    '/layout',
+  ];
 
   private constructor() {}
 
@@ -97,6 +111,13 @@ class RateLimiter {
       RateLimiter.instance = new RateLimiter();
     }
     return RateLimiter.instance;
+  }
+
+  private maxFor(endpoint: string): number {
+    if (endpoint === 'unknown') return this.BROWSING_MAX;
+    return this.BROWSING_ENDPOINTS.some((p) => endpoint.includes(p))
+      ? this.BROWSING_MAX
+      : this.DEFAULT_MAX;
   }
 
   canAttempt(endpoint: string): boolean {
@@ -109,9 +130,10 @@ class RateLimiter {
       this.attempts.set(key, { count: 0, lastReset: now });
     }
 
-    if (record.count >= this.MAX_ATTEMPTS) {
+    const max = this.maxFor(endpoint);
+    if (record.count >= max) {
       logger.error(
-        `[RateLimiter] Rate limit exceeded for ${endpoint}: ${record.count}/${this.MAX_ATTEMPTS}`
+        `[RateLimiter] Rate limit exceeded for ${endpoint}: ${record.count}/${max}`
       );
       return false;
     }
@@ -122,7 +144,7 @@ class RateLimiter {
     });
 
     logger.log(
-      `[RateLimiter] Attempt ${record.count + 1}/${this.MAX_ATTEMPTS} for ${endpoint}`
+      `[RateLimiter] Attempt ${record.count + 1}/${max} for ${endpoint}`
     );
 
     return true;

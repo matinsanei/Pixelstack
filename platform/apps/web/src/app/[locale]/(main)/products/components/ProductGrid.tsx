@@ -23,6 +23,7 @@ import { Product } from "@/shared/types/filters";
 interface ProductGridProps {
   products: Product[];
   isLoading: boolean;
+  isLoadingMore?: boolean;
   onAddToCart: (productId: string) => void;
   onToggleWishlist?: (productId: string) => void;
   wishlistItems: string[];
@@ -34,6 +35,7 @@ interface ProductGridProps {
 const ProductGrid: React.FC<ProductGridProps> = ({
   products,
   isLoading,
+  isLoadingMore = false,
   onAddToCart,
   onToggleWishlist,
   wishlistItems,
@@ -120,7 +122,7 @@ const ProductGrid: React.FC<ProductGridProps> = ({
       </div>
 
       {/* Loading skeletons appended below grid during pagination */}
-      {isLoading && products.length > 0 && (
+      {(isLoading || isLoadingMore) && products.length > 0 && (
         <div className={viewMode === "list" ? listClasses : gridClasses}>
           {[...Array(viewMode === "list" ? 3 : 8)].map((_, index) => (
             <ProductCardSkeletonComponent key={`loading-${index}`} />
@@ -128,11 +130,11 @@ const ProductGrid: React.FC<ProductGridProps> = ({
         </div>
       )}
 
-      {/* Infinite scroll trigger */}
+      {/* Infinite scroll trigger — block while any fetch is in flight */}
       <LoadMoreTrigger
         onLoadMore={onLoadMore}
         hasMore={hasMore}
-        isLoading={isLoading}
+        isLoading={isLoading || isLoadingMore}
       />
 
       {/* Termination notice */}

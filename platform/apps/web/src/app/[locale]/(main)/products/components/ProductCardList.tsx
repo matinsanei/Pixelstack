@@ -92,6 +92,7 @@ const ProductCardList: React.FC<ProductCardListProps> = ({
   return (
     <Link
       href={href}
+      prefetch={false}
       aria-label={`مشاهده جزئیات ${product.name}`}
       className="
         group flex w-full

@@ -100,6 +100,7 @@ const HotDealItem: React.FC<{ deal: HotDealData }> = ({ deal }) => {
   return (
     <Link
       href={productHref(product, locale) || '#'}
+      prefetch={false}
       className="block h-full transition-transform duration-300 hover:-translate-y-2"
     >
       <div
