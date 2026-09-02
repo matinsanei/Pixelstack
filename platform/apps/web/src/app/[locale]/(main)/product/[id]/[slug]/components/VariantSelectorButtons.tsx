@@ -124,8 +124,13 @@ function pickVariant(
   if (currentId) {
     const current = variants.find((v) => v.id === currentId);
     if (current) {
+      // Find which attribute the clicked value belongs to (e.g. "color" or "packaging-type")
+      // so we can keep the OTHER attributes' values — not filter by value presence.
+      const clickedAttrSlug = candidates[0]?.attributes?.find((a) =>
+        (a.values || []).some((value) => value.slug === clickedValueSlug)
+      )?.slug;
       const otherValues = (current.attributes || [])
-        .filter((a) => !(a.values || []).some((value) => value.slug === clickedValueSlug))
+        .filter((a) => a.slug !== clickedAttrSlug)
         .map((a) => ({
           slug: a.slug,
           valueSlugs: new Set((a.values || []).map((value) => value.slug)),
