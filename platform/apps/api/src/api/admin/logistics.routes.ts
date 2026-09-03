@@ -17,6 +17,8 @@ router.use(adminAuthMiddleware);
  * Reads from shipping_settings table (enterprise DB) with fallback to app_settings JSON
  */
 router.get('/settings', async (_req: Request, res: Response) => {
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.set('Pragma', 'no-cache');
     try {
         // Try enterprise table first
         try {
@@ -233,10 +235,14 @@ router.post('/settings', async (req: Request, res: Response) => {
 // ---------- Amadast city/province lookup endpoints ----------
 
 router.get('/amadast/provinces', async (_req: Request, res: Response) => {
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.set('Pragma', 'no-cache');
     res.json({ success: true, data: getAllProvinces() });
 });
 
 router.get('/amadast/cities', async (req: Request, res: Response) => {
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.set('Pragma', 'no-cache');
     const provinceId = Number(req.query.provinceId);
     if (!Number.isFinite(provinceId) || provinceId <= 0) {
         return res.status(400).json({ success: false, error: 'provinceId query param required' });
@@ -245,6 +251,7 @@ router.get('/amadast/cities', async (req: Request, res: Response) => {
 });
 
 router.get('/amadast/circuit', async (_req: Request, res: Response) => {
+    res.set('Cache-Control', 'no-store');
     res.json({ success: true, data: getAmadastCircuitStatus() });
 });
 

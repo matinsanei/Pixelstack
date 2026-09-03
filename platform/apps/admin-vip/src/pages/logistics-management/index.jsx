@@ -58,8 +58,9 @@ const LogisticsManagement = () => {
         try {
             setLoading(true);
             const res = await AdminApi.get("/admin/logistics/settings");
-            if (res.data?.success && res.data?.data) {
-                const d = res.data.data;
+            // apiCallFull returns {success, data} directly
+            if (res?.success && res?.data) {
+                const d = res.data;
                 setSettings(prev => ({
                     ...prev,
                     ...d,
@@ -72,11 +73,20 @@ const LogisticsManagement = () => {
                 }));
                 if (d.originProvinceId) setProvinceFilter(String(d.originProvinceId));
             }
-            // provinces
+            // provinces — handle both 200 and any cached 304
             const provRes = await AdminApi.get("/admin/logistics/amadast/provinces");
-            if (provRes.data?.success) setProvinces(provRes.data.data || []);
+            if (provRes?.success) setProvinces(provRes.data || []);
+            else if (Array.isArray(provRes)) setProvinces(provRes);
         } catch (err) {
-            toast.error("Failed to load logistics settings.");
+            // fallback: try public endpoint (no-auth) if admin route was 304/cached
+            try {
+                const r = await fetch("/api/logistics/provinces", { cache: "no-store" });
+                if (r.ok) {
+                    const j = await r.json();
+                    if (j?.success) setProvinces(j.data || []);
+                }
+            } catch {}
+            if (!provinces.length) toast.error("Failed to load logistics settings.");
         } finally {
             setLoading(false);
         }
@@ -86,8 +96,18 @@ const LogisticsManagement = () => {
         if (!provinceId) { setCities([]); return; }
         try {
             const res = await AdminApi.get(`/admin/logistics/amadast/cities?provinceId=${provinceId}`);
-            if (res.data?.success) setCities(res.data.data || []);
-        } catch { toast.error("Failed to load cities"); }
+            if (res?.success) setCities(res.data || []);
+            else if (Array.isArray(res)) setCities(res);
+        } catch {
+            try {
+                const r = await fetch(`/api/logistics/cities?provinceId=${provinceId}`, { cache: "no-store" });
+                if (r.ok) {
+                    const j = await r.json();
+                    if (j?.success) { setCities(j.data || []); return; }
+                }
+            } catch {}
+            toast.error("Failed to load cities");
+        }
     };
 
     useEffect(() => { fetchSettings(); }, []);
