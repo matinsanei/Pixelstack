@@ -69,27 +69,32 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
     if (rate > 0) appliedTaxRate = Math.max(appliedTaxRate, rate);
   }
 
-  // Shipping (Node logistics) — always authoritative for display
-  const totalWeightGrams = enrichedItems.reduce((sum, item) => {
-    const qty = item.quantity || 1;
-    const weight = (item.product as any)?.weightGrams || (item.product as any)?.weight || 100;
-    return sum + weight * qty;
-  }, 0);
-  const cartInfo = {
-    cartId: String(metaResult.rows[0]?.id || owner.id),
-    items: enrichedItems,
-    subtotal: localSubtotal,
-    totalWeightGrams,
-  };
+  // Shipping (Node logistics) — LAZY: only when address.city is set (payment step)
+  // This keeps add-to-cart on product page fast (no Amadast network call) and
+  // defers the quote to checkout/payment where the user has entered destination.
   const address = meta.shippingAddress || undefined;
-  const { shippingEngine } = await import('../services/logistics/shipping.gateway.js');
-  const availableMethodsData = await shippingEngine.getAvailableMethods(cartInfo, address);
-  const availableShippingMethods = availableMethodsData.map(m => ({
-    id: m.id,
-    name: m.name,
-    price: { amount: m.price.price },
-    isPostPaid: m.price.isPostPaid
-  }));
+  let availableShippingMethods: Array<{ id: string; name: string; price: { amount: number }; isPostPaid?: boolean }> = [];
+  if (address?.city) {
+    const totalWeightGrams = enrichedItems.reduce((sum, item) => {
+      const qty = item.quantity || 1;
+      const weight = (item.product as any)?.weightGrams || (item.product as any)?.weight || 100;
+      return sum + weight * qty;
+    }, 0);
+    const cartInfo = {
+      cartId: String(metaResult.rows[0]?.id || owner.id),
+      items: enrichedItems,
+      subtotal: localSubtotal,
+      totalWeightGrams,
+    };
+    const { shippingEngine } = await import('../services/logistics/shipping.gateway.js');
+    const availableMethodsData = await shippingEngine.getAvailableMethods(cartInfo, address);
+    availableShippingMethods = availableMethodsData.map(m => ({
+      id: m.id,
+      name: m.name,
+      price: { amount: m.price.price },
+      isPostPaid: m.price.isPostPaid
+    }));
+  }
   const deliveryMethod = meta.deliveryMethod || null;
   const isPostPaid = deliveryMethod?.isPostPaid ?? false;
   const rawShippingCost = deliveryMethod?.price?.amount || 0;
