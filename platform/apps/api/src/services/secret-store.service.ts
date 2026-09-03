@@ -17,6 +17,7 @@ export const DB_SECRET_KEYS = [
   "SALEOR_ADMIN_AUTH_TOKEN",
   "SALEOR_WEBHOOK_SECRET",
   "STRAPI_API_TOKEN",
+  "AMADAST_API_TOKEN",
 ] as const;
 
 const CHANNEL = "secret:updated";

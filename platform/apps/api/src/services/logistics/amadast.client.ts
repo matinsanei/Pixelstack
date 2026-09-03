@@ -4,6 +4,7 @@
 
 import { logger } from '../../utils/logger.js';
 import { redisClient } from '../../config/redis-sentinel.js';
+import { getSecret } from '../secret-store.service.js';
 
 const API_URL = process.env.AMADAST_API_URL || 'https://api.amadast.com/api/v2.0/tool/shipping-calculator';
 const ORIGIN = process.env.AMADAST_ORIGIN || process.env.DOMAIN_NAME ? `https://${process.env.DOMAIN_NAME}` : 'https://pixelstack.cloud';
@@ -145,12 +146,14 @@ export async function fetchAmadastQuote(
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
+  const amadastToken = getSecret('AMADAST_API_TOKEN');
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'Accept': 'application/json',
     'User-Agent': 'PixelStack-Enterprise/1.0',
     'Origin': ORIGIN,
     'Referer': `${ORIGIN}/`,
+    ...(amadastToken ? { Authorization: `Bearer ${amadastToken}` } : {}),
   };
 
   try {
