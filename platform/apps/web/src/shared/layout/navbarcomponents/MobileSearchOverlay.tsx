@@ -8,7 +8,7 @@ import api from "@/services/api";
 import { productHref } from "@/shared/utils/product-url";
 import { categoryHref } from "@/shared/utils/category-url";
 import { useDebounce } from "@/shared/hooks/useDebounce";
-import { useTranslations, useLocale } from "next-intl";
+import { useTranslations } from "next-intl";
 
 function toCategoryGlobalId(raw: string | number): string {
   const s = String(raw);
@@ -98,7 +98,6 @@ SuggestionItem.displayName = "SuggestionItem";
 const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
   ({ searchOpen, setSearchOpen }) => {
     const router = useRouter();
-    const locale = useLocale();
     const inputRef = useRef<HTMLInputElement>(null);
     const t = useTranslations("nav");
 
@@ -176,15 +175,15 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
       (sugg: Suggestion) => {
         closeOverlay();
         if (sugg.type === "product") {
-          router.push(productHref(sugg as any, locale) || `/${locale}/product/${sugg.slug}`);
+          router.push(productHref(sugg as any) || `/product/${sugg.slug}`);
         } else {
           const rawId = (sugg as any).globalId ?? sugg.id;
           const catId = rawId != null ? toCategoryGlobalId(rawId) : null;
-          const href = catId ? categoryHref({ id: catId, name: sugg.name } as any, locale) : null;
+          const href = catId ? categoryHref({ id: catId, name: sugg.name } as any) : null;
           router.push(href || `/products?categories=${sugg.slug}`);
         }
       },
-      [router, locale, closeOverlay]
+      [router, closeOverlay]
     );
 
     const handleKeyDown = useCallback(

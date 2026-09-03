@@ -143,15 +143,16 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
       setSearchOpen(false);
       setSearchValue("");
       if (sugg.type === "product") {
-        router.push(productHref(sugg as any, locale) || `/${locale}/product/${sugg.slug}`);
+        // i18n router auto-prefixes locale — do not pass locale here
+        router.push(productHref(sugg as any) || `/product/${sugg.slug}`);
       } else {
         const rawId = (sugg as any).globalId ?? sugg.id;
         const catId = rawId != null ? toCategoryGlobalId(rawId) : null;
-        const href = catId ? categoryHref({ id: catId, name: sugg.name } as any, locale) : null;
+        const href = catId ? categoryHref({ id: catId, name: sugg.name } as any) : null;
         router.push(href || `/products?categories=${sugg.slug}`);
       }
     },
-    [router, locale],
+    [router],
   );
 
   const handleSearchSubmit = useCallback(
