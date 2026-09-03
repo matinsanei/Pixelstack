@@ -299,6 +299,14 @@ backups/
 *.7z
 
 # =======================
+# Supplier imports — never commit (moved to private/imports/)
+# =======================
+*.xlsx
+*.xls
+.~lock.*
+private/imports/
+
+# =======================
 # Media & Assets (Large Files)
 # =======================
 # Large media files that should be in external storage
