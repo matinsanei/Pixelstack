@@ -438,6 +438,16 @@ interface DeliveryMethodsProps {
 const DeliveryMethods: React.FC<DeliveryMethodsProps> = ({ checkout, onSelect, loading, deliveryNotes, setDeliveryNotes, customCarrierName, setCustomCarrierName }) => {
   const t = useTranslations('checkout');
   if (!checkout?.availableShippingMethods?.length) {
+    if (loading) {
+      return (
+        <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm rounded-2xl p-8 text-center">
+          <div className="flex flex-col items-center gap-3">
+            <Icon name="Loader2" className="w-6 h-6 text-purple-600 animate-spin" />
+            <p className="text-sm text-gray-500 dark:text-gray-400">در حال محاسبه هزینه ارسال با آمادست...</p>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 text-center">
         <p className="text-gray-500 dark:text-gray-400">{t('enterAddressFirst')}</p>
@@ -852,7 +862,9 @@ const CheckoutClient: React.FC = () => {
   const fetchCart = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch('/api/cart', {
+      // Enterprise: only payment page needs live Amadast quote (withShipping=true);
+      // cart-page stays instant. Delivery tab will show spinner while this resolves.
+      const response = await fetch('/api/cart?withShipping=true', {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -1259,7 +1271,7 @@ const CheckoutClient: React.FC = () => {
                 <DeliveryMethods
                   checkout={cart}
                   onSelect={handleSelectDeliveryMethod}
-                  loading={deliveryUpdating}
+                  loading={loading || deliveryUpdating}
                   deliveryNotes={deliveryNotes}
                   setDeliveryNotes={setDeliveryNotes}
                   customCarrierName={customCarrierName}

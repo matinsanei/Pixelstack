@@ -340,6 +340,9 @@ async function cartPayload(owner: CartOwner, message?: string, opts: { withShipp
 
 /**
  * GET /api/cart
+ * Query: ?withShipping=true — only when caller needs live Amadast quote (payment delivery tab).
+ * Without it, cart returns instantly with availableShippingMethods=[] so /cart page
+ * never blocks on 4s Amadast polling.
  */
 export async function getCart(
   req: Request,
@@ -348,7 +351,8 @@ export async function getCart(
 ): Promise<void> {
   try {
     const owner = getOwner(req);
-    res.json({ success: true, data: await cartPayload(owner) });
+    const withShipping = req.query.withShipping === 'true' || req.query.withShipping === '1';
+    res.json({ success: true, data: await cartPayload(owner, undefined, { withShipping }) });
   } catch (error) {
     next(error);
   }

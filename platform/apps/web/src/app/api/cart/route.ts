@@ -3,10 +3,14 @@ import { API_BASE_URL, forwardCookies, proxyHeaders } from './_helpers';
 
 export async function GET(request: NextRequest) {
   try {
+    const search = request.nextUrl.search || '';
+    // Payment delivery tab needs live quote; cart page must stay instant
+    const withShipping = search.includes('withShipping');
+    const timeoutMs = withShipping ? 10000 : 5000;
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 5000);
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
-    const response = await fetch(`${API_BASE_URL}/api/cart`, {
+    const response = await fetch(`${API_BASE_URL}/api/cart${search}`, {
       method: 'GET',
       headers: proxyHeaders(request),
       signal: controller.signal,
