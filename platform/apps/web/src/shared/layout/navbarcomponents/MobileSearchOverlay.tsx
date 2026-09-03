@@ -6,8 +6,18 @@ import Image from "next/image";
 import Icon from "@/shared/ui/AppIcon";
 import api from "@/services/api";
 import { productHref } from "@/shared/utils/product-url";
+import { categoryHref } from "@/shared/utils/category-url";
 import { useDebounce } from "@/shared/hooks/useDebounce";
-import { useTranslations } from "next-intl";
+import { useTranslations, useLocale } from "next-intl";
+
+function toCategoryGlobalId(raw: string | number): string {
+  const s = String(raw);
+  if (/^\d+$/.test(s)) {
+    if (typeof window !== "undefined" && typeof window.btoa === "function") return window.btoa(`Category:${s}`);
+    try { return Buffer.from(`Category:${s}`).toString("base64"); } catch { return s; }
+  }
+  return s;
+}
 
 interface Suggestion {
   id: string | number;
@@ -88,6 +98,7 @@ SuggestionItem.displayName = "SuggestionItem";
 const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
   ({ searchOpen, setSearchOpen }) => {
     const router = useRouter();
+    const locale = useLocale();
     const inputRef = useRef<HTMLInputElement>(null);
     const t = useTranslations("nav");
 
@@ -165,12 +176,15 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
       (sugg: Suggestion) => {
         closeOverlay();
         if (sugg.type === "product") {
-          router.push(productHref(sugg) || `/product/${sugg.slug}`);
+          router.push(productHref(sugg as any, locale) || `/${locale}/product/${sugg.slug}`);
         } else {
-          router.push(`/products?category=${sugg.slug}`);
+          const rawId = (sugg as any).globalId ?? sugg.id;
+          const catId = rawId != null ? toCategoryGlobalId(rawId) : null;
+          const href = catId ? categoryHref({ id: catId, name: sugg.name } as any, locale) : null;
+          router.push(href || `/products?categories=${sugg.slug}`);
         }
       },
-      [router, closeOverlay]
+      [router, locale, closeOverlay]
     );
 
     const handleKeyDown = useCallback(

@@ -7,11 +7,12 @@ import Icon from "@/shared/ui/AppIcon";
 import { categoryHref } from "@/shared/utils/category-url";
 import { useLocale } from "next-intl";
 
-// Saleor numeric id → Global ID (Category:5 → Q2F0ZWdvcnk6NQ==) for Digikala-style URL
 function toCategoryGlobalId(raw: string | number): string {
   const s = String(raw);
-  if (s.includes(":") || s.startsWith("Q2F0")) return s; // already Global ID
-  if (/^\d+$/.test(s)) return Buffer.from(`Category:${s}`).toString("base64");
+  if (/^\d+$/.test(s)) {
+    if (typeof window !== "undefined" && typeof window.btoa === "function") return window.btoa(`Category:${s}`);
+    try { return Buffer.from(`Category:${s}`).toString("base64"); } catch { return s; }
+  }
   return s;
 }
 

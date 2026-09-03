@@ -9,7 +9,17 @@ import { formatMoney } from "@/lib/format-money";
 import api from "@/services/api";
 import Icon from "@/shared/ui/AppIcon";
 import { productHref } from "@/shared/utils/product-url";
+import { categoryHref } from "@/shared/utils/category-url";
 import { useLocale, useTranslations } from "next-intl";
+
+function toCategoryGlobalId(raw: string | number): string {
+  const s = String(raw);
+  if (/^\d+$/.test(s)) {
+    if (typeof window !== "undefined" && typeof window.btoa === "function") return window.btoa(`Category:${s}`);
+    try { return Buffer.from(`Category:${s}`).toString("base64"); } catch { return s; }
+  }
+  return s;
+}
 
 interface Suggestion {
   id: string | number;
@@ -198,7 +208,12 @@ const SearchBar: React.FC<SearchBarProps> = ({ onSearch, initialQuery }) => {
                   item.type === "category" ? (
                     <li key={`category-${item.id}`}>
                       <Link
-                        href={`/products?category=${item.slug}`}
+                        href={
+                          categoryHref(
+                            { id: toCategoryGlobalId(item.globalId || item.id), name: item.name } as any,
+                            locale,
+                          ) || `/products?categories=${item.slug}`
+                        }
                         onClick={() => setIsOpen(false)}
                         className="flex items-center p-2 gap-3 rounded-lg hover:bg-gray-50 dark:hover:bg-white/5 transition-colors group"
                       >

@@ -6,7 +6,17 @@ import { useAuth } from "@/core/providers/AuthContext";
 import { useCart } from "@/core/providers/CartContext";
 import { formatMoney } from "@/lib/format-money";
 import { productHref } from "@/shared/utils/product-url";
+import { categoryHref } from "@/shared/utils/category-url";
 import Icon from "@/shared/ui/AppIcon";
+
+function toCategoryGlobalId(raw: string | number): string {
+  const s = String(raw);
+  if (/^\d+$/.test(s)) {
+    if (typeof window !== "undefined" && typeof window.btoa === "function") return window.btoa(`Category:${s}`);
+    try { return Buffer.from(`Category:${s}`).toString("base64"); } catch { return s; }
+  }
+  return s;
+}
 import Logo from "./navbarcomponents/Logo";
 import NavBar from "./navbarcomponents/navbar";
 import CartButton from "./navbarcomponents/CartButton";
@@ -133,8 +143,13 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
       setSearchOpen(false);
       setSearchValue("");
       if (sugg.type === "product") {
-        router.push(productHref(sugg) || `/product/${sugg.slug}`);
-      } else router.push(`/products?category=${sugg.slug}`);
+        router.push(productHref(sugg as any, locale) || `/${locale}/product/${sugg.slug}`);
+      } else {
+        const rawId = (sugg as any).globalId ?? sugg.id;
+        const catId = rawId != null ? toCategoryGlobalId(rawId) : null;
+        const href = catId ? categoryHref({ id: catId, name: sugg.name } as any, locale) : null;
+        router.push(href || `/products?categories=${sugg.slug}`);
+      }
     },
     [router, locale],
   );
