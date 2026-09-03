@@ -36,7 +36,7 @@ async function getCartId(owner: CartOwner): Promise<string | null> {
   return result.rows[0] ? String(result.rows[0].id) : null;
 }
 
-async function buildCartResponse(owner: CartOwner): Promise<any> {
+async function buildCartResponse(owner: CartOwner, opts: { withShipping?: boolean } = {}): Promise<any> {
   const enrichedItems = (await cartLocalService.getCartItemsEnriched(
     owner,
   )) as EnrichedCartItem[];
@@ -69,12 +69,12 @@ async function buildCartResponse(owner: CartOwner): Promise<any> {
     if (rate > 0) appliedTaxRate = Math.max(appliedTaxRate, rate);
   }
 
-  // Shipping (Node logistics) — LAZY: only when address.city is set (payment step)
-  // This keeps add-to-cart on product page fast (no Amadast network call) and
-  // defers the quote to checkout/payment where the user has entered destination.
+  // Shipping (Node logistics) — LAZY: only when address.city is set AND caller wants it
+  // Product-page add-to-cart passes withShipping:false so it never blocks on Amadast.
   const address = meta.shippingAddress || undefined;
   let availableShippingMethods: Array<{ id: string; name: string; price: { amount: number }; isPostPaid?: boolean }> = [];
-  if (address?.city) {
+  const withShipping = opts.withShipping !== false;
+  if (withShipping && address?.city) {
     const totalWeightGrams = enrichedItems.reduce((sum, item) => {
       const qty = item.quantity || 1;
       const weight = (item.product as any)?.weightGrams || (item.product as any)?.weight || 100;
@@ -328,8 +328,8 @@ async function updateCartMetadata(
 // Full cart payload (totals + discount + owner flags) shared by GET and every
 // mutation endpoint so the frontend always receives an internally-consistent
 // snapshot (total = subtotal - discount + shipping) after any cart change.
-async function cartPayload(owner: CartOwner, message?: string): Promise<any> {
-  const result = await buildCartResponse(owner);
+async function cartPayload(owner: CartOwner, message?: string, opts: { withShipping?: boolean } = {}): Promise<any> {
+  const result = await buildCartResponse(owner, opts);
   return {
     ...result.data,
     isGuest: owner.type === "guest",
@@ -374,7 +374,7 @@ export async function addItem(
 
     res.json({
       success: true,
-      data: await cartPayload(owner, "Item added to cart successfully"),
+      data: await cartPayload(owner, "Item added to cart successfully", { withShipping: false }),
     });
   } catch (error) {
     next(error);
@@ -402,7 +402,7 @@ export async function updateItem(
 
     res.json({
       success: true,
-      data: await cartPayload(owner, "Item quantity updated successfully"),
+      data: await cartPayload(owner, "Item quantity updated successfully", { withShipping: false }),
     });
   } catch (error) {
     next(error);
@@ -428,7 +428,7 @@ export async function removeItem(
 
     res.json({
       success: true,
-      data: await cartPayload(owner, "Item removed from cart successfully"),
+      data: await cartPayload(owner, "Item removed from cart successfully", { withShipping: false }),
     });
   } catch (error) {
     next(error);
