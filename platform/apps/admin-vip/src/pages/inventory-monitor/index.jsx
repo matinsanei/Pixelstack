@@ -7,10 +7,26 @@ import {
   Search, Package, AlertTriangle, Clock, RefreshCw, ChevronLeft, ChevronRight,
   ArrowUpDown, Warehouse, Banknote, TrendingDown, X, Eye, Layers, Timer, Filter,
   AlertCircle, CheckCircle, Boxes, Download, Printer, Calculator, FileSpreadsheet,
-  Hash, Tag, Calendar, ListOrdered, BarChart3,
+  Hash, Tag, Calendar, ListOrdered, BarChart3, ExternalLink,
 } from 'lucide-react';
 
 const API_URL = import.meta.env.VITE_ADMIN_API_URL || '';
+
+// Build Saleor Dashboard product URL — Saleor expects base64 global ID (e.g. UHJvZHVjdDoxMjM=)
+const getSaleorProductUrl = (productId) => {
+  if (!productId) return null;
+  const enc = encodeURIComponent(String(productId));
+  const envUrl = import.meta.env.VITE_SALEOR_DASHBOARD_URL;
+  if (envUrl) return `${String(envUrl).replace(/\/+$/, '')}/products/${enc}`;
+  const domain = import.meta.env.VITE_DOMAIN_NAME;
+  if (domain) return `https://dashboard.${domain}/products/${enc}`;
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname;
+    if (host.includes('admin.')) return `https://${host.replace('admin.', 'dashboard.')}/products/${enc}`;
+    if (host.startsWith('dashboard.')) return `https://${host}/products/${enc}`;
+  }
+  return `https://dashboard.ghaemplast.com/products/${enc}`;
+};
 
 // Rial-only formatters — locale aware
 const formatPriceRial = (amount, locale) => {
@@ -641,6 +657,33 @@ const InventoryMonitor = () => {
                   <p>ID: <span className="text-neutral-400">{selected.id}</span></p>
                   <p>Slug: <span className="text-neutral-400">{selected.slug}</span></p>
                 </div>
+
+                {/* ── Saleor action ── opens product in Saleor Dashboard for full management */}
+                <div className="flex flex-col sm:flex-row gap-2 pt-2">
+                  <a
+                    href={getSaleorProductUrl(selected.id) || '#'}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white rounded-xl text-sm font-medium transition-colors shadow-lg shadow-indigo-500/20"
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                    {t('inventory:openInSaleor')}
+                  </a>
+                  <button
+                    onClick={() => {
+                      const url = getSaleorProductUrl(selected.id);
+                      if (url) navigator.clipboard?.writeText(url);
+                    }}
+                    className="sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-3 bg-white/5 hover:bg-white/10 border border-white/10 text-neutral-300 hover:text-white rounded-xl text-sm font-medium transition-colors"
+                    title={t('inventory:copySaleorLink')}
+                  >
+                    <Hash className="w-4 h-4" />
+                    {t('inventory:copyLink')}
+                  </button>
+                </div>
+                <p className="text-xs text-neutral-600 text-center">
+                  {t('inventory:saleorHint')}
+                </p>
               </div>
             </div>
           </div>

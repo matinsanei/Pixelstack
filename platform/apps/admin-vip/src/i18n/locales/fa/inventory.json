@@ -110,5 +110,9 @@
   " Rial": " ریال",
   "outBadge": "ناموجود",
   "lowBadge": "کم (۱–۵)",
-  "inBadge": "موجود"
+  "inBadge": "موجود",
+  "openInSaleor": "ویرایش در Saleor",
+  "copyLink": "کپی لینک",
+  "copySaleorLink": "کپی لینک Saleor",
+  "saleorHint": "در تب جدید داشبورد Saleor باز می‌شود — قیمت، موجودی، تنوع‌ها و همه تنظیمات محصول را آنجا مدیریت کنید."
 }

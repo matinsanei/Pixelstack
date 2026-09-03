@@ -110,5 +110,9 @@
   " Rial": " IRR",
   "outBadge": "Out",
   "lowBadge": "Low 1–5",
-  "inBadge": "In stock"
+  "inBadge": "In stock",
+  "openInSaleor": "Edit in Saleor",
+  "copyLink": "Copy link",
+  "copySaleorLink": "Copy Saleor link",
+  "saleorHint": "Opens Saleor Dashboard in a new tab — manage price, stock, variants, and all product settings there."
 }
