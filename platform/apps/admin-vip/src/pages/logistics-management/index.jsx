@@ -146,11 +146,14 @@ const LogisticsManagement = () => {
     };
 
     const handleSave = async () => {
-        // client-side validation mirrors server
-        if (!settings.originCityId) { toast.error("Origin city is required"); return; }
-        if (!/^\d{10}$/.test(String(settings.postalCode).trim())) { toast.error("Postal code must be 10 digits"); return; }
-        if (!String(settings.addressLine1).trim() || String(settings.addressLine1).trim().length < 10) { toast.error("Address line 1 must be at least 10 characters"); return; }
-        if (settings.amadastAllowCouriers.length === 0) { toast.error("Select at least one Amadast courier"); return; }
+        console.log("[Logistics] handleSave clicked", settings);
+        // client-side validation mirrors server — show specific missing field
+        if (!settings.originCityId) { toast.error("لطفا استان و شهر مبدا را انتخاب کنید"); return; }
+        const pc = String(settings.postalCode || "").trim();
+        if (!/^\d{10}$/.test(pc)) { toast.error("کد پستی باید دقیقا 10 رقم باشد (مثال: 1234567890)"); return; }
+        const addr = String(settings.addressLine1 || "").trim();
+        if (!addr || addr.length < 10) { toast.error("آدرس کامل مبدا حداقل 10 کاراکتر لازم دارد"); return; }
+        if (!settings.amadastAllowCouriers || settings.amadastAllowCouriers.length === 0) { toast.error("حداقل یک سرویس آمادست را انتخاب کنید"); return; }
         try {
             setSaving(true);
             const payload = {
@@ -158,16 +161,20 @@ const LogisticsManagement = () => {
                 originCityId: Number(settings.originCityId),
                 originProvinceId: Number(settings.originProvinceId),
             };
+            console.log("[Logistics] POST /admin/logistics/settings payload", payload);
             const res = await AdminApi.post("/admin/logistics/settings", payload);
-            if (res.data?.success) {
-                toast.success("Origin & Amadast settings saved!");
-                // refresh to show canonical names
+            console.log("[Logistics] save response", res);
+            // apiCallFull returns {success, data} directly
+            if (res?.success) {
+                toast.success("مبدا و تنظیمات آمادست با موفقیت ذخیره شد!");
                 fetchSettings();
             } else {
-                toast.error(res.data?.error || "Failed to save rules.");
+                toast.error(res?.error || "Failed to save rules.");
             }
         } catch (err) {
-            const msg = err?.response?.data?.error || err.message || "Failed to save rules.";
+            console.error("[Logistics] save failed", err);
+            // apiCallFull throws with message from data.error
+            const msg = err?.message || "Failed to save rules.";
             toast.error(msg);
         } finally {
             setSaving(false);
@@ -187,11 +194,14 @@ const LogisticsManagement = () => {
                 value: 2000000,
                 packageType: 4,
             });
-            setTestResult(res.data);
-            if (res.data?.success && res.data?.data) toast.success("Amadast quote OK");
-            else toast("Amadast returned fallback (no live quote) — check circuit/fallback", { icon: "⚠️" });
+            // apiCallFull returns {success, data, circuit}
+            setTestResult(res);
+            if (res?.success && res?.data) toast.success("Amadast quote OK");
+            else if (res?.success && !res?.data) toast("آمادست قیمت زنده برنگرداند — fallback ثبت شد", { icon: "⚠️" });
+            else toast.error(res?.error || "Test quote failed");
         } catch (e) {
-            toast.error(e?.response?.data?.error || "Test quote failed");
+            console.error("[Logistics] test-quote failed", e);
+            toast.error(e?.message || "Test quote failed");
         } finally { setTesting(false); }
     };
 
@@ -219,9 +229,10 @@ const LogisticsManagement = () => {
                         </div>
                     </div>
                     <button
+                        type="button"
                         onClick={handleSave}
                         disabled={saving}
-                        className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2.5 rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
+                        className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2.5 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 cursor-pointer"
                     >
                         <Save size={16} />
                         {saving ? "Saving..." : "Save Origin & Gateways"}
