@@ -3,7 +3,6 @@
 import { IShippingProvider, CartInfo, AddressInfo } from './types.js';
 import { logger } from '../../utils/logger.js';
 import { TipaxProvider } from './providers/tipax.provider.js';
-import { PostProvider } from './providers/post.provider.js';
 import { PeykProvider } from './providers/peyk.provider.js';
 import { AmadastProvider } from './providers/amadast.provider.js';
 
@@ -13,7 +12,6 @@ export class ShippingEngine {
 
     private constructor() {
         this.registerProvider(new TipaxProvider());
-        this.registerProvider(new PostProvider());
         this.registerProvider(new PeykProvider());
         this.registerProvider(new AmadastProvider());
     }
