@@ -288,13 +288,17 @@
     "reviewsUnavailable": "امکان ثبت نظر برای این محصول وجود ندارد."
   },
   "trustBadges": {
-    "fastShipping": "ارسال سریع",
+    "fastShipping": "لجستیک سراسری B2B",
+    "logisticsSub": "پس‌کرایه سراسر کشور · پیک فوری اصفهان",
+    "authenticityGuarantee": "کنترل کیفیت + مرجوعی ۴۸ساعته",
+    "qualitySub": "بازرسی قبل ارسال · مهلت ۴۸ساعته اعلام خسارت",
+    "support247": "پشتیبانی اختصاصی B2B",
+    "b2bSub": "پاسخ ۲ساعته · مشاوره رایگان سفارش عمده",
+    "securePayment": "پرداخت امن سازمانی",
+    "paymentSub": "زرین‌پال · فاکتور رسمی · تسویه شفاف",
     "freeOver50": "رایگان بالای 50$",
-    "authenticityGuarantee": "ضمانت اصالت",
     "returnPolicy": "بازگشت 7 روزه",
-    "support247": "پشتیبانی 24/7",
     "liveChat": "چت زنده",
-    "securePayment": "پرداخت امن",
     "verifiedGateways": "درگاه‌های تأیید شده"
   },
   "cart": {

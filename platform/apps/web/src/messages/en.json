@@ -288,13 +288,17 @@
     "reviewsUnavailable": "Reviews cannot be submitted for this product."
   },
   "trustBadges": {
-    "fastShipping": "Fast Shipping",
+    "fastShipping": "Nationwide B2B Logistics",
+    "logisticsSub": "Post-paid nationwide · Same-day in Isfahan",
+    "authenticityGuarantee": "QC & 48h Returns",
+    "qualitySub": "Inspected before dispatch · 48h claim window",
+    "support247": "Dedicated B2B Support",
+    "b2bSub": "2h response · Free bulk consultation",
+    "securePayment": "Secure Enterprise Payment",
+    "paymentSub": "ZarinPal gateway · Official invoice · Transparent settlement",
     "freeOver50": "Free over $50",
-    "authenticityGuarantee": "Authenticity Guarantee",
     "returnPolicy": "7-day returns",
-    "support247": "24/7 Support",
     "liveChat": "Live chat",
-    "securePayment": "Secure Payment",
     "verifiedGateways": "Verified gateways"
   },
   "cart": {
