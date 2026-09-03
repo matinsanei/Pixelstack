@@ -167,6 +167,7 @@ services:
       - "traefik.http.routers.authelia.entrypoints=websecure"
       - "traefik.http.routers.authelia.tls=true" # ← فعال شود
       - "traefik.http.routers.authelia.service=authelia" # ← صریحاً سرویس را مشخص کن
+      - "traefik.http.routers.authelia.middlewares=auth-norobots@file"
       - "traefik.http.services.authelia.loadbalancer.server.port=9091"
       # middlewareها (برای سایر روترها) دست‌نخورده بمانند
       - "traefik.http.middlewares.authelia.forwardauth.address=http://authelia:9091/api/authz/forward-auth"
