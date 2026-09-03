@@ -5,6 +5,7 @@ import { logger } from '../../utils/logger.js';
 import { TipaxProvider } from './providers/tipax.provider.js';
 import { PostProvider } from './providers/post.provider.js';
 import { PeykProvider } from './providers/peyk.provider.js';
+import { AmadastProvider } from './providers/amadast.provider.js';
 
 export class ShippingEngine {
     private static instance: ShippingEngine;
@@ -14,6 +15,7 @@ export class ShippingEngine {
         this.registerProvider(new TipaxProvider());
         this.registerProvider(new PostProvider());
         this.registerProvider(new PeykProvider());
+        this.registerProvider(new AmadastProvider());
     }
 
     public static getInstance(): ShippingEngine {
@@ -34,21 +36,52 @@ export class ShippingEngine {
     /**
      * Get all available shipping methods for a specific cart and address.
      * Calls validate() on each provider, then calculates cost for the valid ones.
+     * If a provider exposes `calculateAllCosts` (Amadast), it expands into
+     * per-courier selectable methods: `amadast:13`, `amadast:4`, ...
      */
     public async getAvailableMethods(cart: CartInfo, address?: AddressInfo) {
-        const available = [];
+        const available: Array<{ id: string; name: string; price: any }> = [];
 
         for (const [slug, provider] of this.providers.entries()) {
             try {
                 const validation = await provider.validate(cart, address);
-                if (validation.isValid) {
-                    const cost = await provider.calculateCost(cart, address);
-                    available.push({
-                        id: slug,
-                        name: provider.displayName,
-                        price: cost,
-                    });
+                if (!validation.isValid) continue;
+
+                // Amadast expansion: per-courier selectable rates
+                const bulk = (provider as any).calculateAllCosts as
+                    | ((cart: CartInfo, address?: AddressInfo) => Promise<Array<{ courierId: number; name: string; price: number; isPostPaid?: boolean }>>)
+                    | undefined;
+                if (typeof bulk === 'function') {
+                    try {
+                        const all = await bulk.call(provider, cart, address);
+                        if (Array.isArray(all) && all.length > 0) {
+                            for (const row of all) {
+                                const cid = Number(row.courierId);
+                                const isPostPaid = Boolean((row as any).isPostPaid);
+                                available.push({
+                                    id: `${slug}:${cid}`,
+                                    name: row.name || provider.displayName,
+                                    price: {
+                                        price: Number(row.price),
+                                        isPostPaid,
+                                        estimatedDaysMin: 2,
+                                        estimatedDaysMax: 5,
+                                    },
+                                });
+                            }
+                            continue; // don't also push single cheapest
+                        }
+                    } catch (e: any) {
+                        logger.warn(`[ShippingEngine] bulk ${slug} failed, falling back to single: ${e.message}`);
+                    }
                 }
+
+                const cost = await provider.calculateCost(cart, address);
+                available.push({
+                    id: slug,
+                    name: provider.displayName,
+                    price: cost,
+                });
             } catch (error: any) {
                 logger.warn(`[ShippingEngine] Error evaluating provider ${slug}: ${error.message}`);
             }

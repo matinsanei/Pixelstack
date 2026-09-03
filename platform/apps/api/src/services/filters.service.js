@@ -18,9 +18,9 @@ export const fetchFiltersFromView = async (currentFilters = {}) => {
   const { channelSlug } = RequestContextStore.get();
   const filterCategoryIds = (() => {
     const rawCats = currentFilters?.categories || currentFilters?.categoryIds || [];
-    const ids: number[] = [];
+    const ids = [];
     for (const raw of rawCats) {
-      const idStr = typeof raw === 'string' ? raw : String((raw as any)?.id || raw);
+      const idStr = typeof raw === 'string' ? raw : String(raw?.id || raw);
       const numeric = fromGlobalId(idStr);
       if (numeric !== null) ids.push(numeric);
       else if (typeof raw === 'string' && raw) {

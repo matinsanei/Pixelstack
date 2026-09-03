@@ -733,6 +733,63 @@ export const appSettings = pgTable("app_settings", {
 });
 
 // ========================================
+// 🚚 LOGISTICS / SHIPPING SETTINGS (Enterprise)
+// ========================================
+
+export const logisticsOriginEnum = pgEnum("logistics_origin_type", [
+  "warehouse",
+  "store",
+  "dropship",
+]);
+
+export const shippingSettings = pgTable(
+  "shipping_settings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // Origin identification — single active row (isActive=true) is used by Amadast provider
+    label: varchar("label", { length: 100 }).default("Primary Origin"),
+    originType: logisticsOriginEnum("origin_type").default("warehouse"),
+    isActive: boolean("is_active").default(true),
+
+    // Geographic origin (Amadast city/province IDs + human names for display)
+    originCityId: integer("origin_city_id").notNull(),
+    originCityName: varchar("origin_city_name", { length: 100 }).notNull(),
+    originProvinceId: integer("origin_province_id").notNull(),
+    originProvinceName: varchar("origin_province_name", { length: 100 }).notNull(),
+
+    // Full postal address (required for waybill/printing + Amadast future)
+    postalCode: varchar("postal_code", { length: 20 }).notNull(),
+    addressLine1: text("address_line1").notNull(),
+    addressLine2: text("address_line2"),
+    phone: varchar("phone", { length: 20 }),
+
+    // Amadast engine config (stored alongside origin so one panel controls all)
+    amadastEnabled: boolean("amadast_enabled").default(true),
+    amadastTimeoutMs: integer("amadast_timeout_ms").default(4000),
+    amadastFallbackCost: integer("amadast_fallback_cost").default(500000),
+    amadastFallbackMode: varchar("amadast_fallback_mode", { length: 20 }).default("fixed"), // fixed | message
+    amadastAllowCouriers: jsonb("amadast_allow_couriers").default([13, 4, 18, 26]),
+    amadastExtraCost: integer("amadast_extra_cost").default(0),
+    amadastExtraCostPercent: integer("amadast_extra_cost_percent").default(0),
+    amadastCodEnabled: boolean("amadast_cod_enabled").default(false),
+
+    // Legacy flat-rate fallbacks (kept for hybrid mode while Amadast is rolling out)
+    freeShippingThreshold: integer("free_shipping_threshold").default(0),
+    postMaxWeight: integer("post_max_weight").default(30000),
+    postBasePrice: integer("post_base_price").default(500000),
+    peykPrice: integer("peyk_price").default(800000),
+    tipaxEnabled: boolean("tipax_enabled").default(true),
+
+    createdAt: timestamp("created_at").defaultNow(),
+    updatedAt: timestamp("updated_at").defaultNow(),
+  },
+  (table) => ({
+    isActiveIdx: index("idx_shipping_settings_is_active").on(table.isActive),
+    cityIdx: index("idx_shipping_settings_city").on(table.originCityId),
+  }),
+);
+
+// ========================================
 // 🛡️ ROLES & PERMISSIONS (Admin RBAC)
 // ========================================
 

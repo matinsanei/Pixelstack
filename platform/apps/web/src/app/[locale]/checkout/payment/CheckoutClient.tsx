@@ -109,6 +109,34 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
   const [errors, setErrors] = useState<Partial<AddressData>>({});
   const [savedAddresses, setSavedAddresses] = useState<any[]>([]);
   const [addressesLoading, setAddressesLoading] = useState(false);
+  // Amadast — province/city dropdown (public logistics API)
+  const [provinces, setProvinces] = useState<any[]>([]);
+  const [cities, setCities] = useState<any[]>([]);
+  const [selectedProvince, setSelectedProvince] = useState<string>("");
+  const [citiesLoading, setCitiesLoading] = useState(false);
+
+  // Load provinces for Amadast — public, no auth
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/logistics/provinces')
+      .then((r) => (r.ok ? r.json() : { data: [] }))
+      .then((res) => { if (!cancelled && res.data) setProvinces(res.data); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
+  // Load cities when province changes
+  useEffect(() => {
+    if (!selectedProvince) { setCities([]); return; }
+    let cancelled = false;
+    setCitiesLoading(true);
+    fetch(`/api/logistics/cities?provinceId=${encodeURIComponent(selectedProvince)}`)
+      .then((r) => (r.ok ? r.json() : { data: [] }))
+      .then((res) => { if (!cancelled) setCities(res.data || []); })
+      .catch(() => { if (!cancelled) setCities([]); })
+      .finally(() => { if (!cancelled) setCitiesLoading(false); });
+    return () => { cancelled = true; };
+  }, [selectedProvince]);
 
   // Load the user's saved addresses (from the dashboard) so they can pick one.
   useEffect(() => {
@@ -276,20 +304,60 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
           {errors.lastName && <p className="text-red-500 text-xs mt-1 font-medium">{errors.lastName}</p>}
         </div>
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-5">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mt-5">
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+            استان <span className="text-red-500">*</span>
+          </label>
+          <select
+            value={selectedProvince}
+            onChange={(e) => {
+              const v = e.target.value;
+              setSelectedProvince(v);
+              // reset city when province changes
+              setAddress((prev) => ({ ...prev, city: '' }));
+              setErrors((prev) => ({ ...prev, city: '' }));
+            }}
+            className={SHIPPING_INPUT_CLS}
+          >
+            <option value="">— استان را انتخاب کنید —</option>
+            {provinces.map((p: any) => (
+              <option key={p.id} value={String(p.id)}>{p.name}</option>
+            ))}
+          </select>
+        </div>
         <div>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
             {t('city')} <span className="text-red-500">*</span>
           </label>
-          <Input
-            type="text"
-            name="city"
-            value={address.city}
-            onChange={handleChange}
-            className={SHIPPING_INPUT_CLS}
-            required
-            placeholder={t('cityPlaceholder')}
-          />
+          {selectedProvince ? (
+            <select
+              name="city"
+              value={address.city}
+              onChange={(e) => {
+                setAddress({ ...address, city: e.target.value });
+                setErrors({ ...errors, city: '' });
+              }}
+              className={SHIPPING_INPUT_CLS}
+              required
+              disabled={citiesLoading}
+            >
+              <option value="">{citiesLoading ? 'در حال بارگذاری...' : '— شهر را انتخاب کنید —'}</option>
+              {cities.map((c: any) => (
+                <option key={c.id} value={c.name}>{c.name}</option>
+              ))}
+            </select>
+          ) : (
+            <Input
+              type="text"
+              name="city"
+              value={address.city}
+              onChange={handleChange}
+              className={SHIPPING_INPUT_CLS}
+              required
+              placeholder={t('cityPlaceholder')}
+            />
+          )}
           {errors.city && <p className="text-red-500 text-xs mt-1 font-medium">{errors.city}</p>}
         </div>
         <div>
@@ -353,7 +421,8 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
 interface DeliveryMethod {
   id: string;
   name: string;
-  price: { amount: number };
+  price: { amount: number; isPostPaid?: boolean; estimatedDaysMin?: number; estimatedDaysMax?: number };
+  isPostPaid?: boolean;
 }
 
 interface DeliveryMethodsProps {
@@ -419,11 +488,22 @@ const DeliveryMethods: React.FC<DeliveryMethodsProps> = ({ checkout, onSelect, l
                   aria-hidden="true"
                 />
                 <div className="flex flex-1 items-center justify-between gap-3 min-w-0">
-                  <span className={`text-sm font-medium truncate ${isSelected ? 'text-purple-900 dark:text-purple-100' : 'text-gray-700 dark:text-gray-300'}`}>
-                    {method.name}
-                  </span>
+                  <div className="min-w-0">
+                    <span className={`text-sm font-medium truncate block ${isSelected ? 'text-purple-900 dark:text-purple-100' : 'text-gray-700 dark:text-gray-300'}`}>
+                      {method.name}
+                    </span>
+                    {(method.price as any)?.isPostPaid || (method as any).isPostPaid ? (
+                      <span className="text-xs text-emerald-600 dark:text-emerald-400">پرداخت در محل (پس‌کرایه)</span>
+                    ) : (method.price as any)?.estimatedDaysMin ? (
+                      <span className="text-xs text-gray-500 dark:text-gray-400">
+                        {(method.price as any).estimatedDaysMin}-{(method.price as any).estimatedDaysMax} روز کاری
+                      </span>
+                    ) : null}
+                  </div>
                   <span className={`shrink-0 text-sm font-bold ${isSelected ? 'text-purple-700 dark:text-white' : 'text-gray-900 dark:text-white'}`}>
-                    {formatAmount(method.price.amount, checkout.currency)}
+                    {(method.price as any)?.isPostPaid || (method as any).isPostPaid
+                      ? `0 — پس‌کرایه`
+                      : formatAmount(method.price.amount, checkout.currency)}
                   </span>
                 </div>
                 {isSelected && (

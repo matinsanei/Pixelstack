@@ -85,6 +85,7 @@ import circuitBreakerRoutes from "./routes/circuit-breaker.routes.js";
 
 // --- Cache Monitoring Controller (mounted as router) ---
 import cacheMonitoringRouter from "./controllers/cache-monitoring.controller.js";
+import publicLogisticsRoutes from "./api/logistics.public.routes.js";
 
 import { ensureSaleorViews } from "./db/saleor-init.js";
 import { startMetricsLogging } from "./services/cache-monitoring.service.js";
@@ -266,6 +267,7 @@ export const createApp = (): Express => {
     bentoCategoriesRoutes,
   );
   apiRouter.use("/webhooks", webhookRoutes);
+  apiRouter.use("/logistics", publicLogisticsRoutes);
 
   // Authenticated user routes
   apiRouter.use("/cart", cartRoutes);

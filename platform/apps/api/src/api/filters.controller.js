@@ -6,7 +6,7 @@ export const getFiltersMetadata = async (req, res, next) => {
     // Normalize: frontend sends { categories: [{id, name}] } or { categories: ["Q..."] }
     const normalized = {
       categories: Array.isArray(currentFilters.categories)
-        ? currentFilters.categories.map((c: any) => (typeof c === 'string' ? c : c.id || c))
+        ? currentFilters.categories.map((c) => (typeof c === 'string' ? c : c.id || c))
         : [],
     };
     const result = await fetchFiltersFromView(normalized);

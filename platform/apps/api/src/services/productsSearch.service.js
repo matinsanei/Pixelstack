@@ -64,8 +64,8 @@ export async function searchProducts(params) {
   // Backward compat: if the value is not a valid Category Global ID, fall back to slug.
   const catIds = categories || (categorySlug ? [categorySlug] : null);
   if (catIds && catIds.length > 0) {
-    const numericIds: number[] = [];
-    const slugIds: string[] = [];
+    const numericIds = [];
+    const slugIds = [];
     for (const raw of catIds) {
       const numeric = fromGlobalId(raw);
       if (numeric !== null) numericIds.push(numeric);
@@ -73,7 +73,7 @@ export async function searchProducts(params) {
     }
     // Multi-select: product's category_id must be in the subtree of ANY selected category.
     // Use IN (SELECT ...) for correct OR semantics across different trees.
-    const conds: any[] = [];
+    const conds = [];
     if (numericIds.length > 0) {
       conds.push(sql`products_search_view.category_id IN (
         SELECT pc.id FROM public.product_category pc
