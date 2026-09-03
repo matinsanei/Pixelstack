@@ -57,7 +57,7 @@ const LogisticsManagement = () => {
     const fetchSettings = async () => {
         try {
             setLoading(true);
-            const res = await AdminApi.get("/logistics/settings");
+            const res = await AdminApi.get("/admin/logistics/settings");
             if (res.data?.success && res.data?.data) {
                 const d = res.data.data;
                 setSettings(prev => ({
@@ -73,7 +73,7 @@ const LogisticsManagement = () => {
                 if (d.originProvinceId) setProvinceFilter(String(d.originProvinceId));
             }
             // provinces
-            const provRes = await AdminApi.get("/logistics/amadast/provinces");
+            const provRes = await AdminApi.get("/admin/logistics/amadast/provinces");
             if (provRes.data?.success) setProvinces(provRes.data.data || []);
         } catch (err) {
             toast.error("Failed to load logistics settings.");
@@ -85,7 +85,7 @@ const LogisticsManagement = () => {
     const fetchCities = async (provinceId) => {
         if (!provinceId) { setCities([]); return; }
         try {
-            const res = await AdminApi.get(`/logistics/amadast/cities?provinceId=${provinceId}`);
+            const res = await AdminApi.get(`/admin/logistics/amadast/cities?provinceId=${provinceId}`);
             if (res.data?.success) setCities(res.data.data || []);
         } catch { toast.error("Failed to load cities"); }
     };
@@ -138,7 +138,7 @@ const LogisticsManagement = () => {
                 originCityId: Number(settings.originCityId),
                 originProvinceId: Number(settings.originProvinceId),
             };
-            const res = await AdminApi.post("/logistics/settings", payload);
+            const res = await AdminApi.post("/admin/logistics/settings", payload);
             if (res.data?.success) {
                 toast.success("Origin & Amadast settings saved!");
                 // refresh to show canonical names
@@ -161,7 +161,7 @@ const LogisticsManagement = () => {
         try {
             setTesting(true);
             setTestResult(null);
-            const res = await AdminApi.post("/logistics/amadast/test-quote", {
+            const res = await AdminApi.post("/admin/logistics/amadast/test-quote", {
                 toCityId: destId,
                 weight: 1500,
                 value: 2000000,
