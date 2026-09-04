@@ -131,7 +131,7 @@ const DatabaseInfrastructure = () => {
       case 'overview':
         return (
           <div className="space-y-8">
-            <div className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 rounded-2xl p-8">
+            <div className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 rounded-lg p-8">
               <h3 className="text-2xl font-bold text-slate-900 dark:text-white mb-4">
                 Enterprise Database Architecture
               </h3>
@@ -161,7 +161,7 @@ const DatabaseInfrastructure = () => {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {Object.entries(architecture).map(([key, service]) => (
-                <div key={key} className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-6">
+                <div key={key} className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-6">
                   <h4 className="text-xl font-semibold text-slate-900 dark:text-white mb-3">
                     {service.title}
                   </h4>
@@ -185,7 +185,7 @@ const DatabaseInfrastructure = () => {
       case 'postgresql':
         return (
           <div className="space-y-8">
-            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-8">
+            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-8">
               <div className="flex items-center gap-4 mb-6">
                 <Database className="w-12 h-12 text-blue-600" />
                 <div>
@@ -231,7 +231,7 @@ const DatabaseInfrastructure = () => {
               </div>
             </div>
 
-            <div className="bg-yellow-50 dark:bg-yellow-900/20 border-2 border-yellow-200 dark:border-yellow-800 rounded-2xl p-6">
+            <div className="bg-yellow-50 dark:bg-yellow-900/20 border-2 border-yellow-200 dark:border-yellow-800 rounded-lg p-6">
               <div className="flex items-start gap-3">
                 <AlertTriangle className="w-6 h-6 text-yellow-600 flex-shrink-0 mt-1" />
                 <div>
@@ -253,7 +253,7 @@ const DatabaseInfrastructure = () => {
       case 'redis':
         return (
           <div className="space-y-8">
-            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-8">
+            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-8">
               <div className="flex items-center gap-4 mb-6">
                 <Zap className="w-12 h-12 text-red-600" />
                 <div>
@@ -304,7 +304,7 @@ const DatabaseInfrastructure = () => {
       case 'clickhouse':
         return (
           <div className="space-y-8">
-            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-8">
+            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-8">
               <div className="flex items-center gap-4 mb-6">
                 <BarChart3 className="w-12 h-12 text-orange-600" />
                 <div>
@@ -349,7 +349,7 @@ const DatabaseInfrastructure = () => {
       case 'minio':
         return (
           <div className="space-y-8">
-            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-8">
+            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-8">
               <div className="flex items-center gap-4 mb-6">
                 <HardDrive className="w-12 h-12 text-purple-600" />
                 <div>
@@ -394,7 +394,7 @@ const DatabaseInfrastructure = () => {
       case 'monitoring':
         return (
           <div className="space-y-8">
-            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-8">
+            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-8">
               <h3 className="text-2xl font-bold text-slate-900 dark:text-white mb-6">
                 Management Interfaces
               </h3>
@@ -418,7 +418,7 @@ const DatabaseInfrastructure = () => {
               </div>
             </div>
 
-            <div className="bg-blue-50 dark:bg-blue-900/20 border-2 border-blue-200 dark:border-blue-800 rounded-2xl p-6">
+            <div className="bg-blue-50 dark:bg-blue-900/20 border-2 border-blue-200 dark:border-blue-800 rounded-lg p-6">
               <h4 className="text-lg font-semibold text-blue-800 dark:text-blue-200 mb-4">
                 Grafana Dashboard IDs
               </h4>
@@ -443,14 +443,14 @@ const DatabaseInfrastructure = () => {
       case 'operations':
         return (
           <div className="space-y-8">
-            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-8">
+            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-8">
               <h3 className="text-2xl font-bold text-slate-900 dark:text-white mb-6">
                 Quick Start Guide
               </h3>
               <div className="space-y-6">
                 {quickStart.map((step, index) => (
                   <div key={index} className="flex items-start gap-4">
-                    <div className="w-8 h-8 bg-blue-100 dark:bg-blue-900 rounded-full flex items-center justify-center flex-shrink-0 mt-1">
+                    <div className="w-8 h-8 bg-blue-100 dark:bg-blue-900 rounded flex items-center justify-center flex-shrink-0 mt-1">
                       <span className="text-blue-600 dark:text-blue-400 font-semibold">{step.step}</span>
                     </div>
                     <div className="flex-1">
@@ -476,7 +476,7 @@ const DatabaseInfrastructure = () => {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="bg-green-50 dark:bg-green-900/20 border-2 border-green-200 dark:border-green-800 rounded-2xl p-6">
+              <div className="bg-green-50 dark:bg-green-900/20 border-2 border-green-200 dark:border-green-800 rounded-lg p-6">
                 <h4 className="text-lg font-semibold text-green-800 dark:text-green-200 mb-4">
                   Backup Operations
                 </h4>
@@ -492,7 +492,7 @@ const DatabaseInfrastructure = () => {
                 </div>
               </div>
 
-              <div className="bg-red-50 dark:bg-red-900/20 border-2 border-red-200 dark:border-red-800 rounded-2xl p-6">
+              <div className="bg-red-50 dark:bg-red-900/20 border-2 border-red-200 dark:border-red-800 rounded-lg p-6">
                 <h4 className="text-lg font-semibold text-red-800 dark:text-red-200 mb-4">
                   Troubleshooting
                 </h4>
@@ -519,7 +519,7 @@ const DatabaseInfrastructure = () => {
   return (
     <div className="space-y-6">
       {/* Tab Navigation */}
-      <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-6">
+      <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-6">
         <div className="flex flex-wrap gap-2">
           {tabs.map((tab) => {
             const Icon = tab.icon;

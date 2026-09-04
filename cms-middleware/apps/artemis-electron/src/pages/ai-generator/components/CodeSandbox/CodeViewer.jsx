@@ -1,26 +1,32 @@
-// src/pages/ai-generator/components/CodeSandbox/CodeViewer.jsx
-import React, { useMemo } from 'react';
-import Prism from 'prismjs';
-// بارگذاری صریح زبان‌ها (حل مشکل عدم هایلایت)
-import 'prismjs/components/prism-jsx';
-import 'prismjs/components/prism-typescript';
-import 'prismjs/themes/prism-tomorrow.css'; // اگر در جای دیگر import شده، همین‌جا هم بگذارید
+import React from 'react';
+import Editor from '@monaco-editor/react';
 
 export default function CodeViewer({ code }) {
-  const highlightedHtml = useMemo(() => {
-    if (!code) return '';
-    const lang = Prism.languages.jsx || Prism.languages.typescript;
-    try {
-      return Prism.highlight(code, lang, 'jsx');
-    } catch {
-      // fallback ساده
-      return code.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    }
-  }, [code]);
-
   return (
-    <pre className="p-4 text-sm font-mono leading-relaxed !bg-transparent">
-      <code className="language-jsx" dangerouslySetInnerHTML={{ __html: highlightedHtml }} />
-    </pre>
+    <Editor
+      height="100%"
+      defaultLanguage="typescript"
+      theme="vs-dark"
+      value={code || ''}
+      options={{
+        fontSize: 13,
+        fontFamily: "'JetBrains Mono', 'Fira Code', monospace",
+        minimap: { enabled: false },
+        scrollBeyondLastLine: false,
+        lineNumbers: 'on',
+        readOnly: true,
+        cursorStyle: 'line-thin',
+        automaticLayout: true,
+        tabSize: 2,
+        wordWrap: 'on',
+        padding: { top: 12 },
+        renderLineHighlight: 'none',
+        bracketPairColorization: { enabled: true },
+        guides: { bracketPairs: true },
+        overviewRulerBorder: false,
+        hideCursorInOverviewRuler: true,
+        scrollbar: { vertical: 'hidden' },
+      }}
+    />
   );
 }

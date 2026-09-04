@@ -59,7 +59,7 @@ const GettingStarted = () => {
 
   return (
     <div className="space-y-8">
-      <div className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-950/20 dark:to-indigo-950/20 rounded-2xl p-6 border border-blue-200 dark:border-blue-800">
+      <div className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-950/20 dark:to-indigo-950/20 rounded-lg p-6 border border-blue-200 dark:border-blue-800">
         <h3 className="text-xl font-semibold text-slate-900 dark:text-white mb-4">
           System Requirements
         </h3>
@@ -80,10 +80,10 @@ const GettingStarted = () => {
         {steps.map((step, index) => {
           const Icon = step.icon;
           return (
-            <div key={index} className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6">
+            <div key={index} className="bg-white dark:bg-slate-800 rounded-lg border-2 border-slate-200 dark:border-slate-700 p-6">
               <div className="flex items-start gap-4">
                 <div className="flex-shrink-0">
-                  <div className="w-12 h-12 bg-blue-100 dark:bg-blue-900 rounded-xl flex items-center justify-center">
+                  <div className="w-12 h-12 bg-blue-100 dark:bg-blue-900 rounded-md flex items-center justify-center">
                     <span className="text-xl font-bold text-blue-600 dark:text-blue-400">{step.step}</span>
                   </div>
                 </div>
@@ -112,7 +112,7 @@ const GettingStarted = () => {
         })}
       </div>
 
-      <div className="bg-gradient-to-r from-green-600 to-emerald-600 rounded-2xl p-8 text-white">
+      <div className="bg-gradient-to-r from-green-600 to-emerald-600 rounded-lg p-8 text-white">
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-2xl font-bold mb-2">Ready to Launch?</h3>

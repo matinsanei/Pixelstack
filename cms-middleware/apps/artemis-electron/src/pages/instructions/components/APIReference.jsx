@@ -823,7 +823,7 @@ export default Button;`,
     };
 
     return (
-      <div key={`${endpoint.method}-${endpoint.path}`} className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6 hover:shadow-lg transition-all duration-300">
+      <div key={`${endpoint.method}-${endpoint.path}`} className="bg-white dark:bg-slate-800 rounded-lg border-2 border-slate-200 dark:border-slate-700 p-6 hover:shadow-lg transition-all duration-300">
         <div className="flex items-start gap-4 mb-4">
           <span className={`px-3 py-1 rounded-lg text-sm font-mono font-semibold ${getMethodColor(endpoint.method)}`}>
             {endpoint.method}
@@ -922,7 +922,7 @@ export default Button;`,
   };
 
   const renderWebhookCard = (webhook) => (
-    <div key={webhook.event} className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6">
+    <div key={webhook.event} className="bg-white dark:bg-slate-800 rounded-lg border-2 border-slate-200 dark:border-slate-700 p-6">
       <div className="flex items-start gap-4 mb-4">
         <div className="p-2 bg-indigo-100 dark:bg-indigo-900/20 rounded-lg">
           <Webhook className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
@@ -951,9 +951,9 @@ export default Button;`,
   return (
     <div className="space-y-8">
       {/* Header */}
-      <div className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-slate-950/20 dark:to-blue-950/20 rounded-2xl p-8 border border-blue-200 dark:border-blue-800">
+      <div className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-slate-950/20 dark:to-blue-950/20 rounded-lg p-8 border border-blue-200 dark:border-blue-800">
         <div className="flex items-center gap-4 mb-4">
-          <div className="p-3 bg-blue-100 dark:bg-blue-900/20 rounded-xl">
+          <div className="p-3 bg-blue-100 dark:bg-blue-900/20 rounded-md">
             <Server className="w-8 h-8 text-blue-600 dark:text-blue-400" />
           </div>
           <div>
@@ -972,7 +972,7 @@ export default Button;`,
       </div>
 
       {/* Category Tabs */}
-      <div className="flex flex-wrap gap-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
+      <div className="flex flex-wrap gap-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-md">
         {apiCategories.map(category => (
           <button
             key={category.id}
@@ -993,7 +993,7 @@ export default Button;`,
       <div className="space-y-8">
         {activeEndpoint === 'overview' && (
           <div className="space-y-6">
-            <div className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6">
+            <div className="bg-white dark:bg-slate-800 rounded-lg border-2 border-slate-200 dark:border-slate-700 p-6">
               <h3 className="text-2xl font-bold text-slate-900 dark:text-white mb-4">
                 API Architecture
               </h3>
@@ -1046,7 +1046,7 @@ export default Button;`,
               </div>
             </div>
 
-            <div className="bg-yellow-50 dark:bg-yellow-900/20 rounded-2xl p-6 border border-yellow-200 dark:border-yellow-800">
+            <div className="bg-yellow-50 dark:bg-yellow-900/20 rounded-lg p-6 border border-yellow-200 dark:border-yellow-800">
               <div className="flex items-start gap-3">
                 <Info className="w-6 h-6 text-yellow-600 dark:text-yellow-400 mt-0.5" />
                 <div>
@@ -1068,7 +1068,7 @@ export default Button;`,
 
         {activeEndpoint === 'custom-api' && (
           <div className="space-y-6">
-            <div className="bg-green-50 dark:bg-green-900/20 rounded-2xl p-6 border border-green-200 dark:border-green-800">
+            <div className="bg-green-50 dark:bg-green-900/20 rounded-lg p-6 border border-green-200 dark:border-green-800">
               <div className="flex items-center gap-3 mb-4">
                 <Code className="w-6 h-6 text-green-600 dark:text-green-400" />
                 <h3 className="text-xl font-bold text-green-900 dark:text-green-100">
@@ -1151,7 +1151,7 @@ export default Button;`,
 
         {activeEndpoint === 'artemis-api' && (
           <div className="space-y-6">
-            <div className="bg-purple-50 dark:bg-purple-900/20 rounded-2xl p-6 border border-purple-200 dark:border-purple-800">
+            <div className="bg-purple-50 dark:bg-purple-900/20 rounded-lg p-6 border border-purple-200 dark:border-purple-800">
               <div className="flex items-center gap-3 mb-4">
                 <Globe className="w-6 h-6 text-purple-600 dark:text-purple-400" />
                 <h3 className="text-xl font-bold text-purple-900 dark:text-purple-100">
@@ -1168,7 +1168,7 @@ export default Button;`,
               {artemisAPIEndpoints.map(renderEndpointCard)}
             </div>
 
-            <div className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6">
+            <div className="bg-white dark:bg-slate-800 rounded-lg border-2 border-slate-200 dark:border-slate-700 p-6">
               <h4 className="text-lg font-semibold text-slate-900 dark:text-white mb-4">
                 Code Generation Features
               </h4>
@@ -1200,7 +1200,7 @@ export default Button;`,
 
         {activeEndpoint === 'saleor-api' && (
           <div className="space-y-6">
-            <div className="bg-orange-50 dark:bg-orange-900/20 rounded-2xl p-6 border border-orange-200 dark:border-orange-800">
+            <div className="bg-orange-50 dark:bg-orange-900/20 rounded-lg p-6 border border-orange-200 dark:border-orange-800">
               <div className="flex items-center gap-3 mb-4">
                 <Database className="w-6 h-6 text-orange-600 dark:text-orange-400" />
                 <h3 className="text-xl font-bold text-orange-900 dark:text-orange-100">
@@ -1213,7 +1213,7 @@ export default Button;`,
               </p>
             </div>
 
-            <div className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6">
+            <div className="bg-white dark:bg-slate-800 rounded-lg border-2 border-slate-200 dark:border-slate-700 p-6">
               <h4 className="text-lg font-semibold text-slate-900 dark:text-white mb-4">
                 GraphQL Playground & Documentation
               </h4>
@@ -1268,7 +1268,7 @@ export default Button;`,
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6">
+              <div className="bg-white dark:bg-slate-800 rounded-lg border-2 border-slate-200 dark:border-slate-700 p-6">
                 <h4 className="text-lg font-semibold text-slate-900 dark:text-white mb-4">
                   Core Features
                 </h4>
@@ -1296,7 +1296,7 @@ export default Button;`,
                 </div>
               </div>
 
-              <div className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6">
+              <div className="bg-white dark:bg-slate-800 rounded-lg border-2 border-slate-200 dark:border-slate-700 p-6">
                 <h4 className="text-lg font-semibold text-slate-900 dark:text-white mb-4">
                   Key Endpoints
                 </h4>
@@ -1329,7 +1329,7 @@ export default Button;`,
 
         {activeEndpoint === 'authentication' && (
           <div className="space-y-6">
-            <div className="bg-red-50 dark:bg-red-900/20 rounded-2xl p-6 border border-red-200 dark:border-red-800">
+            <div className="bg-red-50 dark:bg-red-900/20 rounded-lg p-6 border border-red-200 dark:border-red-800">
               <div className="flex items-center gap-3 mb-4">
                 <Shield className="w-6 h-6 text-red-600 dark:text-red-400" />
                 <h3 className="text-xl font-bold text-red-900 dark:text-red-100">
@@ -1343,7 +1343,7 @@ export default Button;`,
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6">
+              <div className="bg-white dark:bg-slate-800 rounded-lg border-2 border-slate-200 dark:border-slate-700 p-6">
                 <h4 className="text-lg font-semibold text-slate-900 dark:text-white mb-4">
                   JWT Authentication
                 </h4>
@@ -1371,7 +1371,7 @@ export default Button;`,
                 </div>
               </div>
 
-              <div className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6">
+              <div className="bg-white dark:bg-slate-800 rounded-lg border-2 border-slate-200 dark:border-slate-700 p-6">
                 <h4 className="text-lg font-semibold text-slate-900 dark:text-white mb-4">
                   API Keys
                 </h4>
@@ -1400,7 +1400,7 @@ export default Button;`,
               </div>
             </div>
 
-            <div className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6">
+            <div className="bg-white dark:bg-slate-800 rounded-lg border-2 border-slate-200 dark:border-slate-700 p-6">
               <h4 className="text-lg font-semibold text-slate-900 dark:text-white mb-4">
                 Authentication Endpoints
               </h4>
@@ -1428,7 +1428,7 @@ export default Button;`,
 
         {activeEndpoint === 'webhooks' && (
           <div className="space-y-6">
-            <div className="bg-indigo-50 dark:bg-indigo-900/20 rounded-2xl p-6 border border-indigo-200 dark:border-indigo-800">
+            <div className="bg-indigo-50 dark:bg-indigo-900/20 rounded-lg p-6 border border-indigo-200 dark:border-indigo-800">
               <div className="flex items-center gap-3 mb-4">
                 <Webhook className="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
                 <h3 className="text-xl font-bold text-indigo-900 dark:text-indigo-100">
@@ -1441,13 +1441,13 @@ export default Button;`,
               </p>
             </div>
 
-            <div className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6">
+            <div className="bg-white dark:bg-slate-800 rounded-lg border-2 border-slate-200 dark:border-slate-700 p-6">
               <h4 className="text-lg font-semibold text-slate-900 dark:text-white mb-4">
                 How Webhooks Work
               </h4>
               <div className="space-y-4">
                 <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 bg-blue-100 dark:bg-blue-900/20 rounded-full flex items-center justify-center flex-shrink-0">
+                  <div className="w-8 h-8 bg-blue-100 dark:bg-blue-900/20 rounded flex items-center justify-center flex-shrink-0">
                     <span className="text-sm font-bold text-blue-600 dark:text-blue-400">1</span>
                   </div>
                   <div>
@@ -1456,7 +1456,7 @@ export default Button;`,
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 bg-blue-100 dark:bg-blue-900/20 rounded-full flex items-center justify-center flex-shrink-0">
+                  <div className="w-8 h-8 bg-blue-100 dark:bg-blue-900/20 rounded flex items-center justify-center flex-shrink-0">
                     <span className="text-sm font-bold text-blue-600 dark:text-blue-400">2</span>
                   </div>
                   <div>
@@ -1465,7 +1465,7 @@ export default Button;`,
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 bg-blue-100 dark:bg-blue-900/20 rounded-full flex items-center justify-center flex-shrink-0">
+                  <div className="w-8 h-8 bg-blue-100 dark:bg-blue-900/20 rounded flex items-center justify-center flex-shrink-0">
                     <span className="text-sm font-bold text-blue-600 dark:text-blue-400">3</span>
                   </div>
                   <div>
@@ -1485,7 +1485,7 @@ export default Button;`,
               </div>
             </div>
 
-            <div className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6">
+            <div className="bg-white dark:bg-slate-800 rounded-lg border-2 border-slate-200 dark:border-slate-700 p-6">
               <h4 className="text-lg font-semibold text-slate-900 dark:text-white mb-4">
                 Webhook Security
               </h4>
@@ -1513,7 +1513,7 @@ export default Button;`,
       </div>
 
       {/* Quick Reference */}
-      <div className="bg-slate-50 dark:bg-slate-800/50 rounded-2xl p-6 border border-slate-200 dark:border-slate-700">
+      <div className="bg-slate-50 dark:bg-slate-800/50 rounded-lg p-6 border border-slate-200 dark:border-slate-700">
         <h4 className="text-lg font-semibold text-slate-900 dark:text-white mb-4">
           API Endpoints Quick Reference
         </h4>

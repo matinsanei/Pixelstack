@@ -127,7 +127,7 @@ const Troubleshooting = () => {
 
   return (
     <div className="space-y-8">
-      <div className="bg-gradient-to-r from-red-50 to-orange-50 dark:from-red-950/20 dark:to-orange-950/20 rounded-2xl p-6 border border-red-200 dark:border-red-800">
+      <div className="bg-gradient-to-r from-red-50 to-orange-50 dark:from-red-950/20 dark:to-orange-950/20 rounded-lg p-6 border border-red-200 dark:border-red-800">
         <div className="flex items-center gap-3 mb-4">
           <AlertTriangle className="w-8 h-8 text-red-600 dark:text-red-400" />
           <h3 className="text-2xl font-bold text-slate-900 dark:text-white">
@@ -143,7 +143,7 @@ const Troubleshooting = () => {
         {commonIssues.map((issue, index) => {
           const Icon = issue.icon;
           return (
-            <div key={index} className={`rounded-2xl border-2 p-6 ${getSeverityBg(issue.severity)}`}>
+            <div key={index} className={`rounded-lg border-2 p-6 ${getSeverityBg(issue.severity)}`}>
               <div className="flex items-start gap-4">
                 <Icon className={`w-6 h-6 flex-shrink-0 mt-1 ${getSeverityColor(issue.severity)}`} />
                 <div className="flex-1">
@@ -151,7 +151,7 @@ const Troubleshooting = () => {
                     <h4 className="text-lg font-semibold text-slate-900 dark:text-white">
                       {issue.issue}
                     </h4>
-                    <span className={`text-xs px-2 py-1 rounded-full font-medium ${
+                    <span className={`text-xs px-2 py-1 rounded font-medium ${
                       issue.severity === 'high' ? 'bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300' :
                       issue.severity === 'medium' ? 'bg-orange-100 text-orange-700 dark:bg-orange-900 dark:text-orange-300' :
                       'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300'
@@ -184,7 +184,7 @@ const Troubleshooting = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {diagnosticCommands.map((category, index) => (
-          <div key={index} className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6">
+          <div key={index} className="bg-white dark:bg-slate-800 rounded-lg border-2 border-slate-200 dark:border-slate-700 p-6">
             <h4 className="text-lg font-semibold text-slate-900 dark:text-white mb-4">
               {category.category}
             </h4>
@@ -204,7 +204,7 @@ const Troubleshooting = () => {
         ))}
       </div>
 
-      <div className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6">
+      <div className="bg-white dark:bg-slate-800 rounded-lg border-2 border-slate-200 dark:border-slate-700 p-6">
         <h4 className="text-xl font-semibold text-slate-900 dark:text-white mb-6">
           Performance Optimization Tips
         </h4>
@@ -212,7 +212,7 @@ const Troubleshooting = () => {
           {performanceTips.map((tip, index) => {
             const Icon = tip.icon;
             return (
-              <div key={index} className="p-4 bg-slate-50 dark:bg-slate-700 rounded-xl border border-slate-200 dark:border-slate-600">
+              <div key={index} className="p-4 bg-slate-50 dark:bg-slate-700 rounded-md border border-slate-200 dark:border-slate-600">
                 <div className="flex items-center gap-3 mb-3">
                   <Icon className="w-5 h-5 text-blue-600 dark:text-blue-400" />
                   <h5 className="font-semibold text-slate-900 dark:text-white">
@@ -233,7 +233,7 @@ const Troubleshooting = () => {
         </div>
       </div>
 
-      <div className="bg-gradient-to-r from-blue-600 to-indigo-600 rounded-2xl p-8 text-white">
+      <div className="bg-gradient-to-r from-blue-600 to-indigo-600 rounded-lg p-8 text-white">
         <div className="text-center">
           <Info className="w-16 h-16 mx-auto mb-4 text-blue-200" />
           <h3 className="text-2xl font-bold mb-2">Need More Help?</h3>

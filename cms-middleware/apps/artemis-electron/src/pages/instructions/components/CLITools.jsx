@@ -159,7 +159,7 @@ const CLITools = () => {
       case 'overview':
         return (
           <div className="space-y-8">
-            <div className="bg-gradient-to-r from-blue-50 to-purple-50 dark:from-blue-900/20 dark:to-purple-900/20 rounded-2xl p-8">
+            <div className="bg-gradient-to-r from-blue-50 to-purple-50 dark:from-blue-900/20 dark:to-purple-900/20 rounded-lg p-8">
               <div className="flex items-center gap-4 mb-6">
                 <Terminal className="w-12 h-12 text-blue-600" />
                 <div>
@@ -179,7 +179,7 @@ const CLITools = () => {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {cliFeatures.map((feature, index) => (
-                <div key={index} className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-6">
+                <div key={index} className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-6">
                   <div className="flex items-center gap-3 mb-3">
                     <feature.icon className="w-6 h-6 text-blue-600 dark:text-blue-400" />
                     <h4 className="text-lg font-semibold text-slate-900 dark:text-white">
@@ -192,7 +192,7 @@ const CLITools = () => {
                   <ul className="space-y-2">
                     {feature.benefits.map((benefit, benefitIndex) => (
                       <li key={benefitIndex} className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
-                        <div className="w-1.5 h-1.5 bg-blue-500 rounded-full flex-shrink-0"></div>
+                        <div className="w-1.5 h-1.5 bg-blue-500 rounded flex-shrink-0"></div>
                         <span>{benefit}</span>
                       </li>
                     ))}
@@ -201,7 +201,7 @@ const CLITools = () => {
               ))}
             </div>
 
-            <div className="bg-green-50 dark:bg-green-900/20 border-2 border-green-200 dark:border-green-800 rounded-2xl p-6">
+            <div className="bg-green-50 dark:bg-green-900/20 border-2 border-green-200 dark:border-green-800 rounded-lg p-6">
               <h4 className="text-lg font-semibold text-green-800 dark:text-green-200 mb-4">
                 Quick Start Commands
               </h4>
@@ -227,7 +227,7 @@ const CLITools = () => {
       case 'summary':
         return (
           <div className="space-y-8">
-            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-8">
+            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-8">
               <h3 className="text-2xl font-bold text-slate-900 dark:text-white mb-6">
                 CLI Summary - Ultra Features
               </h3>
@@ -316,7 +316,7 @@ const CLITools = () => {
               </div>
             </div>
 
-            <div className="bg-blue-50 dark:bg-blue-900/20 border-2 border-blue-200 dark:border-blue-800 rounded-2xl p-6">
+            <div className="bg-blue-50 dark:bg-blue-900/20 border-2 border-blue-200 dark:border-blue-800 rounded-lg p-6">
               <h4 className="text-lg font-semibold text-blue-800 dark:text-blue-200 mb-4">
                 Statistics & Capabilities
               </h4>
@@ -345,7 +345,7 @@ const CLITools = () => {
       case 'changelog':
         return (
           <div className="space-y-8">
-            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-8">
+            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-8">
               <h3 className="text-2xl font-bold text-slate-900 dark:text-white mb-6">
                 CLI Changelog
               </h3>
@@ -388,7 +388,7 @@ const CLITools = () => {
               </div>
             </div>
 
-            <div className="bg-purple-50 dark:bg-purple-900/20 border-2 border-purple-200 dark:border-purple-800 rounded-2xl p-6">
+            <div className="bg-purple-50 dark:bg-purple-900/20 border-2 border-purple-200 dark:border-purple-800 rounded-lg p-6">
               <h4 className="text-lg font-semibold text-purple-800 dark:text-purple-200 mb-4">
                 Performance Improvements
               </h4>
@@ -423,7 +423,7 @@ const CLITools = () => {
       case 'scripts':
         return (
           <div className="space-y-8">
-            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-8">
+            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-8">
               <h3 className="text-2xl font-bold text-slate-900 dark:text-white mb-6">
                 Automation Scripts
               </h3>
@@ -453,7 +453,7 @@ const CLITools = () => {
                           </h5>
                           <div className="flex flex-wrap gap-2">
                             {script.features.map((feature, featureIndex) => (
-                              <span key={featureIndex} className="px-3 py-1 bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 rounded-full text-sm">
+                              <span key={featureIndex} className="px-3 py-1 bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 rounded text-sm">
                                 {feature}
                               </span>
                             ))}
@@ -466,7 +466,7 @@ const CLITools = () => {
               </div>
             </div>
 
-            <div className="bg-green-50 dark:bg-green-900/20 border-2 border-green-200 dark:border-green-800 rounded-2xl p-6">
+            <div className="bg-green-50 dark:bg-green-900/20 border-2 border-green-200 dark:border-green-800 rounded-lg p-6">
               <h4 className="text-lg font-semibold text-green-800 dark:text-green-200 mb-4">
                 Performance Script Features
               </h4>
@@ -502,7 +502,7 @@ const CLITools = () => {
       case 'installation':
         return (
           <div className="space-y-8">
-            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-8">
+            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-8">
               <h3 className="text-2xl font-bold text-slate-900 dark:text-white mb-6">
                 Installation & Setup Scripts
               </h3>
@@ -532,7 +532,7 @@ const CLITools = () => {
                           </h5>
                           <div className="flex flex-wrap gap-2">
                             {phase.features.map((feature, featureIndex) => (
-                              <span key={featureIndex} className="px-3 py-1 bg-purple-100 dark:bg-purple-900 text-purple-700 dark:text-purple-300 rounded-full text-sm">
+                              <span key={featureIndex} className="px-3 py-1 bg-purple-100 dark:bg-purple-900 text-purple-700 dark:text-purple-300 rounded text-sm">
                                 {feature}
                               </span>
                             ))}
@@ -545,7 +545,7 @@ const CLITools = () => {
               </div>
             </div>
 
-            <div className="bg-blue-50 dark:bg-blue-900/20 border-2 border-blue-200 dark:border-blue-800 rounded-2xl p-6">
+            <div className="bg-blue-50 dark:bg-blue-900/20 border-2 border-blue-200 dark:border-blue-800 rounded-lg p-6">
               <h4 className="text-lg font-semibold text-blue-800 dark:text-blue-200 mb-4">
                 Installation Methods
               </h4>
@@ -586,7 +586,7 @@ const CLITools = () => {
               </div>
             </div>
 
-            <div className="bg-orange-50 dark:bg-orange-900/20 border-2 border-orange-200 dark:border-orange-800 rounded-2xl p-6">
+            <div className="bg-orange-50 dark:bg-orange-900/20 border-2 border-orange-200 dark:border-orange-800 rounded-lg p-6">
               <h4 className="text-lg font-semibold text-orange-800 dark:text-orange-200 mb-4">
                 Quick Aliases Setup
               </h4>
@@ -622,7 +622,7 @@ const CLITools = () => {
   return (
     <div className="space-y-6">
       {/* Tab Navigation */}
-      <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-6">
+      <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-6">
         <div className="flex flex-wrap gap-2">
           {tabs.map((tab) => {
             const Icon = tab.icon;

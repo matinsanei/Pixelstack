@@ -40,19 +40,19 @@ export default function InputArea({
 
       <form onSubmit={onSubmit} className="flex items-end gap-2">
         <div className="flex-1 relative group">
-          <div className="relative flex items-start gap-2 bg-white/[0.02] border border-white/[0.06] rounded-lg px-3 py-2.5
-                          group-focus-within:border-purple-500/25 group-focus-within:bg-white/[0.03]
+          <div className="relative flex items-start gap-2 bg-white/[0.02] border border-white/[0.08] rounded-lg px-3 py-2.5
+                          group-focus-within:border-white/[0.15] group-focus-within:bg-white/[0.03]
                           transition-all duration-200">
             <div className="flex items-center gap-0.5 pt-0.5">
               <button
                 type="button"
                 onClick={onDrawingOpen}
-                className="p-1.5 rounded text-white/40 hover:text-purple-300 hover:bg-purple-500/10 transition-colors focus:outline-none"
+                className="p-1.5 rounded text-white/40 hover:text-white/70 hover:bg-white/[0.06] transition-colors focus:outline-none"
                 title="Draw on canvas"
               >
                 <PenTool className="w-4 h-4" />
               </button>
-              <label className="p-1.5 rounded cursor-pointer text-white/40 hover:text-purple-300 hover:bg-purple-500/10 transition-colors focus:outline-none">
+              <label className="p-1.5 rounded cursor-pointer text-white/40 hover:text-white/70 hover:bg-white/[0.06] transition-colors focus:outline-none">
                 <Image className="w-4 h-4" />
                 <input type="file" className="hidden" accept="image/*" onChange={onImageUpload} />
               </label>
@@ -86,10 +86,10 @@ export default function InputArea({
           whileTap={{ scale: 0.95 }}
           type="submit"
           disabled={!input.trim() || isTyping}
-          className="shrink-0 p-2.5 rounded-lg bg-purple-500/15 border border-purple-500/20 text-purple-400
-                     hover:bg-purple-500/25 hover:text-purple-300
+          className="shrink-0 p-2.5 rounded-lg bg-indigo-600 text-white
+                     hover:bg-indigo-500
                      transition-all disabled:opacity-30 disabled:cursor-not-allowed
-                     focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-400/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#050505]"
+                     focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#050505]"
         >
           <Send className="w-4 h-4" />
         </motion.button>

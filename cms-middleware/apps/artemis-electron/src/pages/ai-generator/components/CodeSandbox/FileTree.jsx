@@ -76,9 +76,9 @@ function TreeNode({ node, depth = 0, activeFile, onSelectFile, expandedFolders, 
           </span>
           <span className="shrink-0">
             {expandedFolders.has(node.name + depth) ? (
-              <FolderOpen className="w-4 h-4 text-purple-400" />
+              <FolderOpen className="w-4 h-4 text-white/40" />
             ) : (
-              <Folder className="w-4 h-4 text-purple-400" />
+              <Folder className="w-4 h-4 text-white/40" />
             )}
           </span>
           <span className="truncate">{node.name}</span>
@@ -111,12 +111,12 @@ function TreeNode({ node, depth = 0, activeFile, onSelectFile, expandedFolders, 
                 onClick={() => onSelectFile(file.path)}
                 className={`w-full flex items-center gap-2 px-3 py-1 text-xs transition-colors ${
                   isActive
-                    ? 'bg-purple-500/10 border-l-2 border-purple-400 text-white'
+                    ? 'bg-white/[0.06] border-l-2 border-indigo-500 text-white'
                     : 'text-white/60 hover:bg-white/[0.04] hover:text-white/80 border-l-2 border-transparent'
                 }`}
                 style={{ paddingLeft: `${12 + depth * 16}px` }} // indent files inside folders
               >
-                <Icon className="w-3.5 h-3.5 text-purple-400" />
+                <Icon className="w-3.5 h-3.5 text-white/40" />
                 <span className="truncate">{file.name}</span>
               </button>
             );
@@ -156,10 +156,10 @@ export default function FileTree({ files, activeFile, onSelectFile }) {
   };
 
   return (
-    <div className="bg-white/[0.02] backdrop-blur-2xl border border-purple-500/20 rounded-xl overflow-hidden h-full flex flex-col">
+    <div className="bg-white/[0.02] border border-white/[0.08] rounded-lg overflow-hidden h-full flex flex-col">
       {/* Header */}
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-purple-500/20 shrink-0">
-        <FolderOpen className="w-4 h-4 text-purple-400" />
+      <div className="flex items-center gap-2 px-3 py-2 border-b border-white/[0.08] shrink-0">
+        <FolderOpen className="w-4 h-4 text-white/40" />
         <span className="text-xs font-semibold text-white/70 uppercase tracking-wider">Project Files</span>
       </div>
 

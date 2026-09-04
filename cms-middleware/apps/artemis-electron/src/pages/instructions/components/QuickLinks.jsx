@@ -53,7 +53,7 @@ function QuickLinks() {
       {categories.map((cat) => (
         <div key={cat.title}>
           <h3 className="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-5 flex items-center gap-2">
-            <span className="w-1 h-4 bg-gradient-to-b from-purple-500 to-blue-500 rounded-full" />
+            <span className="w-1 h-4 bg-gradient-to-b from-purple-500 to-blue-500 rounded" />
             {cat.title}
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
@@ -63,12 +63,12 @@ function QuickLinks() {
                 href={item.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="group relative flex items-start gap-4 p-5 rounded-2xl bg-white/[0.03] border border-white/[0.06] hover:bg-white/[0.06] hover:border-purple-500/20 transition-all duration-300"
+                className="group relative flex items-start gap-4 p-5 rounded-lg bg-white/[0.03] border border-white/[0.06] hover:bg-white/[0.06] hover:border-purple-500/20 transition-all duration-300"
               >
                 {/* subtle gradient glow on hover */}
-                <div className="absolute inset-0 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none bg-gradient-to-br from-purple-500/5 to-blue-500/5" />
+                <div className="absolute inset-0 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none bg-gradient-to-br from-purple-500/5 to-blue-500/5" />
 
-                <div className="relative z-10 p-2.5 rounded-xl bg-purple-500/10 text-purple-400 group-hover:bg-purple-500/20 group-hover:text-purple-300 transition-all">
+                <div className="relative z-10 p-2.5 rounded-md bg-purple-500/10 text-purple-400 group-hover:bg-purple-500/20 group-hover:text-purple-300 transition-all">
                   <item.icon className="w-5 h-5" />
                 </div>
 

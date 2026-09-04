@@ -184,7 +184,7 @@ const StrapiManagement = () => {
       case 'overview':
         return (
           <div className="space-y-8">
-            <div className="bg-gradient-to-r from-purple-50 to-pink-50 dark:from-purple-900/20 dark:to-pink-900/20 rounded-2xl p-8">
+            <div className="bg-gradient-to-r from-purple-50 to-pink-50 dark:from-purple-900/20 dark:to-pink-900/20 rounded-lg p-8">
               <div className="flex items-center gap-4 mb-6">
                 <Server className="w-12 h-12 text-purple-600" />
                 <div>
@@ -204,7 +204,7 @@ const StrapiManagement = () => {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {features.map((feature, index) => (
-                <div key={index} className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-6">
+                <div key={index} className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-6">
                   <div className="flex items-center gap-3 mb-3">
                     <feature.icon className="w-6 h-6 text-purple-600 dark:text-purple-400" />
                     <h4 className="text-lg font-semibold text-slate-900 dark:text-white">
@@ -218,7 +218,7 @@ const StrapiManagement = () => {
               ))}
             </div>
 
-            <div className="bg-blue-50 dark:bg-blue-900/20 border-2 border-blue-200 dark:border-blue-800 rounded-2xl p-6">
+            <div className="bg-blue-50 dark:bg-blue-900/20 border-2 border-blue-200 dark:border-blue-800 rounded-lg p-6">
               <h4 className="text-lg font-semibold text-blue-800 dark:text-blue-200 mb-4">
                 Why Choose Strapi?
               </h4>
@@ -255,14 +255,14 @@ const StrapiManagement = () => {
       case 'quickstart':
         return (
           <div className="space-y-8">
-            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-8">
+            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-8">
               <h3 className="text-2xl font-bold text-slate-900 dark:text-white mb-6">
                 Quick Start Guide - 5 Minutes Setup
               </h3>
               <div className="space-y-6">
                 {quickStartSteps.map((step, index) => (
                   <div key={index} className="flex items-start gap-4">
-                    <div className="w-8 h-8 bg-purple-100 dark:bg-purple-900 rounded-full flex items-center justify-center flex-shrink-0 mt-1">
+                    <div className="w-8 h-8 bg-purple-100 dark:bg-purple-900 rounded flex items-center justify-center flex-shrink-0 mt-1">
                       <span className="text-purple-600 dark:text-purple-400 font-semibold">{step.step}</span>
                     </div>
                     <div className="flex-1">
@@ -287,7 +287,7 @@ const StrapiManagement = () => {
               </div>
             </div>
 
-            <div className="bg-green-50 dark:bg-green-900/20 border-2 border-green-200 dark:border-green-800 rounded-2xl p-6">
+            <div className="bg-green-50 dark:bg-green-900/20 border-2 border-green-200 dark:border-green-800 rounded-lg p-6">
               <div className="flex items-center gap-3 mb-4">
                 <Globe className="w-6 h-6 text-green-600" />
                 <h4 className="text-lg font-semibold text-green-800 dark:text-green-200">
@@ -312,7 +312,7 @@ const StrapiManagement = () => {
       case 'deployment':
         return (
           <div className="space-y-8">
-            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-8">
+            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-8">
               <h3 className="text-2xl font-bold text-slate-900 dark:text-white mb-6">
                 Deployment Management
               </h3>
@@ -378,7 +378,7 @@ const StrapiManagement = () => {
       case 'architecture':
         return (
           <div className="space-y-8">
-            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-8">
+            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-8">
               <h3 className="text-2xl font-bold text-slate-900 dark:text-white mb-6">
                 System Architecture
               </h3>
@@ -417,7 +417,7 @@ const StrapiManagement = () => {
                     <div className="space-y-3">
                       {architecture.dockerStages.map((stage, index) => (
                         <div key={index} className="flex items-center gap-3">
-                          <div className="w-8 h-8 bg-blue-100 dark:bg-blue-900 rounded-full flex items-center justify-center">
+                          <div className="w-8 h-8 bg-blue-100 dark:bg-blue-900 rounded flex items-center justify-center">
                             <span className="text-blue-600 dark:text-blue-400 font-semibold">{index + 1}</span>
                           </div>
                           <div>
@@ -432,7 +432,7 @@ const StrapiManagement = () => {
               </div>
             </div>
 
-            <div className="bg-purple-50 dark:bg-purple-900/20 border-2 border-purple-200 dark:border-purple-800 rounded-2xl p-6">
+            <div className="bg-purple-50 dark:bg-purple-900/20 border-2 border-purple-200 dark:border-purple-800 rounded-lg p-6">
               <h4 className="text-lg font-semibold text-purple-800 dark:text-purple-200 mb-4">
                 Data Flow Architecture
               </h4>
@@ -462,7 +462,7 @@ const StrapiManagement = () => {
       case 'management':
         return (
           <div className="space-y-8">
-            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-8">
+            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-8">
               <h3 className="text-2xl font-bold text-slate-900 dark:text-white mb-6">
                 Content Management
               </h3>
@@ -483,7 +483,7 @@ const StrapiManagement = () => {
               </div>
             </div>
 
-            <div className="bg-blue-50 dark:bg-blue-900/20 border-2 border-blue-200 dark:border-blue-800 rounded-2xl p-6">
+            <div className="bg-blue-50 dark:bg-blue-900/20 border-2 border-blue-200 dark:border-blue-800 rounded-lg p-6">
               <h4 className="text-lg font-semibold text-blue-800 dark:text-blue-200 mb-4">
                 Strapi Admin Features
               </h4>
@@ -527,7 +527,7 @@ const StrapiManagement = () => {
               </div>
             </div>
 
-            <div className="bg-green-50 dark:bg-green-900/20 border-2 border-green-200 dark:border-green-800 rounded-2xl p-6">
+            <div className="bg-green-50 dark:bg-green-900/20 border-2 border-green-200 dark:border-green-800 rounded-lg p-6">
               <h4 className="text-lg font-semibold text-green-800 dark:text-green-200 mb-4">
                 API Capabilities
               </h4>
@@ -552,7 +552,7 @@ const StrapiManagement = () => {
       case 'troubleshooting':
         return (
           <div className="space-y-8">
-            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-8">
+            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-8">
               <h3 className="text-2xl font-bold text-slate-900 dark:text-white mb-6">
                 Common Issues & Solutions
               </h3>
@@ -570,7 +570,7 @@ const StrapiManagement = () => {
                       <ul className="text-sm text-slate-600 dark:text-slate-400 space-y-1">
                         {item.symptoms.map((symptom, symIndex) => (
                           <li key={symIndex} className="flex items-center gap-2">
-                            <div className="w-1.5 h-1.5 bg-red-400 rounded-full"></div>
+                            <div className="w-1.5 h-1.5 bg-red-400 rounded"></div>
                             <span>{symptom}</span>
                           </li>
                         ))}
@@ -594,7 +594,7 @@ const StrapiManagement = () => {
               </div>
             </div>
 
-            <div className="bg-yellow-50 dark:bg-yellow-900/20 border-2 border-yellow-200 dark:border-yellow-800 rounded-2xl p-6">
+            <div className="bg-yellow-50 dark:bg-yellow-900/20 border-2 border-yellow-200 dark:border-yellow-800 rounded-lg p-6">
               <div className="flex items-center gap-3 mb-4">
                 <Monitor className="w-6 h-6 text-yellow-600" />
                 <h4 className="text-lg font-semibold text-yellow-800 dark:text-yellow-200">
@@ -639,7 +639,7 @@ const StrapiManagement = () => {
   return (
     <div className="space-y-6">
       {/* Tab Navigation */}
-      <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-6">
+      <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-6">
         <div className="flex flex-wrap gap-2">
           {tabs.map((tab) => {
             const Icon = tab.icon;

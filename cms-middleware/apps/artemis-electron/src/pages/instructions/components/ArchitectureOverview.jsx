@@ -83,7 +83,7 @@ const ArchitectureOverview = () => {
 
   return (
     <div className="space-y-8">
-      <div className="bg-gradient-to-r from-slate-50 to-blue-50 dark:from-slate-950/20 dark:to-blue-950/20 rounded-2xl p-6 border border-slate-200 dark:border-slate-700">
+      <div className="bg-gradient-to-r from-slate-50 to-blue-50 dark:from-slate-950/20 dark:to-blue-950/20 rounded-lg p-6 border border-slate-200 dark:border-slate-700">
         <h3 className="text-2xl font-bold text-slate-900 dark:text-white mb-4">
           High-Level Architecture
         </h3>
@@ -96,8 +96,8 @@ const ArchitectureOverview = () => {
         {architectureLayers.map((layer, index) => {
           const Icon = layer.icon;
           return (
-            <div key={index} className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6">
-              <div className={`w-12 h-12 bg-gradient-to-r ${layer.color} rounded-xl flex items-center justify-center mb-4`}>
+            <div key={index} className="bg-white dark:bg-slate-800 rounded-lg border-2 border-slate-200 dark:border-slate-700 p-6">
+              <div className={`w-12 h-12 bg-gradient-to-r ${layer.color} rounded-md flex items-center justify-center mb-4`}>
                 <Icon className="w-6 h-6 text-white" />
               </div>
               <h4 className="text-xl font-semibold text-slate-900 dark:text-white mb-2">
@@ -119,7 +119,7 @@ const ArchitectureOverview = () => {
         })}
       </div>
 
-      <div className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6">
+      <div className="bg-white dark:bg-slate-800 rounded-lg border-2 border-slate-200 dark:border-slate-700 p-6">
         <h4 className="text-xl font-semibold text-slate-900 dark:text-white mb-6">
           Key Capabilities & Technologies
         </h4>
@@ -127,7 +127,7 @@ const ArchitectureOverview = () => {
           {keyCapabilities.map((capability, index) => {
             const Icon = capability.icon;
             return (
-              <div key={index} className="p-4 bg-slate-50 dark:bg-slate-700 rounded-xl border border-slate-200 dark:border-slate-600">
+              <div key={index} className="p-4 bg-slate-50 dark:bg-slate-700 rounded-md border border-slate-200 dark:border-slate-600">
                 <div className="flex items-start gap-3">
                   <Icon className="w-6 h-6 text-blue-600 dark:text-blue-400 flex-shrink-0 mt-1" />
                   <div>
@@ -148,7 +148,7 @@ const ArchitectureOverview = () => {
         </div>
       </div>
 
-      <div className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6">
+      <div className="bg-white dark:bg-slate-800 rounded-lg border-2 border-slate-200 dark:border-slate-700 p-6">
         <h4 className="text-xl font-semibold text-slate-900 dark:text-white mb-6">
           Network Topology & Data Flow
         </h4>
@@ -178,7 +178,7 @@ const ArchitectureOverview = () => {
         </div>
       </div>
 
-      <div className="bg-gradient-to-r from-emerald-600 to-teal-600 rounded-2xl p-8 text-white">
+      <div className="bg-gradient-to-r from-emerald-600 to-teal-600 rounded-lg p-8 text-white">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-center">
           <div>
             <div className="text-3xl font-bold mb-2">45+</div>

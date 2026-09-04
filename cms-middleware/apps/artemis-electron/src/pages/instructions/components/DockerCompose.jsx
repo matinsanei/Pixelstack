@@ -228,9 +228,9 @@ const DockerCompose = () => {
   ];
 
   const renderServiceCard = (service) => (
-    <div key={service.name} className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6 hover:shadow-lg transition-all duration-300">
+    <div key={service.name} className="bg-white dark:bg-slate-800 rounded-lg border-2 border-slate-200 dark:border-slate-700 p-6 hover:shadow-lg transition-all duration-300">
       <div className="flex items-start gap-4 mb-4">
-        <div className={`p-3 rounded-xl ${
+        <div className={`p-3 rounded-md ${
           service.status === 'production' ? 'bg-green-100 dark:bg-green-900/20' : 'bg-blue-100 dark:bg-blue-900/20'
         }`}>
           <service.icon className={`w-6 h-6 ${
@@ -242,7 +242,7 @@ const DockerCompose = () => {
             {service.name}
           </h4>
           <div className="flex items-center gap-2 mb-2">
-            <span className={`px-2 py-1 rounded-full text-xs font-medium ${
+            <span className={`px-2 py-1 rounded text-xs font-medium ${
               service.status === 'production'
                 ? 'bg-green-100 text-green-800 dark:bg-green-900/20 dark:text-green-400'
                 : 'bg-blue-100 text-blue-800 dark:bg-blue-900/20 dark:text-blue-400'
@@ -296,9 +296,9 @@ const DockerCompose = () => {
   return (
     <div className="space-y-8">
       {/* Header */}
-      <div className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-slate-950/20 dark:to-blue-950/20 rounded-2xl p-8 border border-blue-200 dark:border-blue-800">
+      <div className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-slate-950/20 dark:to-blue-950/20 rounded-lg p-8 border border-blue-200 dark:border-blue-800">
         <div className="flex items-center gap-4 mb-4">
-          <div className="p-3 bg-blue-100 dark:bg-blue-900/20 rounded-xl">
+          <div className="p-3 bg-blue-100 dark:bg-blue-900/20 rounded-md">
             <Server className="w-8 h-8 text-blue-600 dark:text-blue-400" />
           </div>
           <div>
@@ -317,7 +317,7 @@ const DockerCompose = () => {
       </div>
 
       {/* Category Tabs */}
-      <div className="flex flex-wrap gap-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
+      <div className="flex flex-wrap gap-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-md">
         {serviceCategories.map(category => (
           <button
             key={category.id}
@@ -338,7 +338,7 @@ const DockerCompose = () => {
       <div className="space-y-8">
         {activeCategory === 'overview' && (
           <div className="space-y-6">
-            <div className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6">
+            <div className="bg-white dark:bg-slate-800 rounded-lg border-2 border-slate-200 dark:border-slate-700 p-6">
               <h3 className="text-2xl font-bold text-slate-900 dark:text-white mb-4">
                 Overall System Architecture
               </h3>
@@ -436,7 +436,7 @@ const DockerCompose = () => {
       </div>
 
       {/* Quick Commands */}
-      <div className="bg-slate-50 dark:bg-slate-800/50 rounded-2xl p-6 border border-slate-200 dark:border-slate-700">
+      <div className="bg-slate-50 dark:bg-slate-800/50 rounded-lg p-6 border border-slate-200 dark:border-slate-700">
         <h4 className="text-lg font-semibold text-slate-900 dark:text-white mb-4">
           Useful Commands
         </h4>

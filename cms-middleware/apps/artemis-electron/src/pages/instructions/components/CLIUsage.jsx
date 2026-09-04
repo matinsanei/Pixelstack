@@ -101,7 +101,7 @@ const CLIUsage = () => {
       case 'overview':
         return (
           <div className="space-y-8">
-            <div className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 rounded-2xl p-8">
+            <div className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 rounded-lg p-8">
               <h3 className="text-2xl font-bold text-slate-900 dark:text-white mb-4">
                 IgniteStack Ultra CLI
               </h3>
@@ -131,7 +131,7 @@ const CLIUsage = () => {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {features.map((feature, index) => (
-                <div key={index} className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-6">
+                <div key={index} className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-6">
                   <div className="flex items-center gap-3 mb-3">
                     <feature.icon className="w-6 h-6 text-blue-600 dark:text-blue-400" />
                     <h4 className="text-lg font-semibold text-slate-900 dark:text-white">
@@ -150,7 +150,7 @@ const CLIUsage = () => {
       case 'commands':
         return (
           <div className="space-y-8">
-            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-8">
+            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-8">
               <h3 className="text-2xl font-bold text-slate-900 dark:text-white mb-6">
                 CLI Command Reference
               </h3>
@@ -183,7 +183,7 @@ const CLIUsage = () => {
               </div>
             </div>
 
-            <div className="bg-yellow-50 dark:bg-yellow-900/20 border-2 border-yellow-200 dark:border-yellow-800 rounded-2xl p-6">
+            <div className="bg-yellow-50 dark:bg-yellow-900/20 border-2 border-yellow-200 dark:border-yellow-800 rounded-lg p-6">
               <h4 className="text-lg font-semibold text-yellow-800 dark:text-yellow-200 mb-4">
                 Quick Start Guide
               </h4>
@@ -212,7 +212,7 @@ const CLIUsage = () => {
       case 'interface':
         return (
           <div className="space-y-8">
-            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-8">
+            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-8">
               <h3 className="text-2xl font-bold text-slate-900 dark:text-white mb-6">
                 Interactive Menu Structure
               </h3>
@@ -234,7 +234,7 @@ const CLIUsage = () => {
               </div>
             </div>
 
-            <div className="bg-blue-50 dark:bg-blue-900/20 border-2 border-blue-200 dark:border-blue-800 rounded-2xl p-6">
+            <div className="bg-blue-50 dark:bg-blue-900/20 border-2 border-blue-200 dark:border-blue-800 rounded-lg p-6">
               <h4 className="text-lg font-semibold text-blue-800 dark:text-blue-200 mb-4">
                 UI Features & Symbols
               </h4>
@@ -267,7 +267,7 @@ const CLIUsage = () => {
       case 'services':
         return (
           <div className="space-y-8">
-            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-8">
+            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-8">
               <h3 className="text-2xl font-bold text-slate-900 dark:text-white mb-6">
                 Service Management
               </h3>
@@ -325,7 +325,7 @@ const CLIUsage = () => {
       case 'access':
         return (
           <div className="space-y-8">
-            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-8">
+            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-8">
               <h3 className="text-2xl font-bold text-slate-900 dark:text-white mb-6">
                 Service Access Points
               </h3>
@@ -349,7 +349,7 @@ const CLIUsage = () => {
               </div>
             </div>
 
-            <div className="bg-green-50 dark:bg-green-900/20 border-2 border-green-200 dark:border-green-800 rounded-2xl p-6">
+            <div className="bg-green-50 dark:bg-green-900/20 border-2 border-green-200 dark:border-green-800 rounded-lg p-6">
               <h4 className="text-lg font-semibold text-green-800 dark:text-green-200 mb-4">
                 System Requirements
               </h4>
@@ -385,7 +385,7 @@ const CLIUsage = () => {
   return (
     <div className="space-y-6">
       {/* Tab Navigation */}
-      <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-6">
+      <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-6">
         <div className="flex flex-wrap gap-2">
           {tabs.map((tab) => {
             const Icon = tab.icon;

@@ -1,10 +1,9 @@
-// src/pages/instructions/index.jsx
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   BookOpen, ChevronRight, Zap, Layers,
   Rocket, Terminal, Activity, Settings, Database,
-  Globe, Code, FileText, Server, ArrowRight, Sparkles
+  Globe, Code, FileText, Server, ArrowRight
 } from 'lucide-react';
 
 import GettingStarted from './components/GettingStarted';
@@ -19,115 +18,42 @@ import DockerCompose from './components/DockerCompose';
 import APIReference from './components/APIReference';
 import QuickLinks from './components/QuickLinks';
 
-// ==========================================
-// Animation Presets
-// ==========================================
 const spring = { type: 'spring', stiffness: 100, damping: 20 };
-const fadeInUp = {
-  hidden: { opacity: 0, y: 12 },
-  visible: (i = 0) => ({ opacity: 1, y: 0, transition: { ...spring, delay: i * 0.05 } })
-};
-const scaleIn = {
-  hidden: { opacity: 0, scale: 0.96 },
-  visible: { opacity: 1, scale: 1, transition: spring }
-};
 
-// ==========================================
-// Sidebar Navigation (با تغییرات جزئی پالت رنگی)
-// ==========================================
 function DocSidebar({ sections, activeSection, onSelect }) {
   return (
     <nav className="space-y-1">
-      {sections.map((section, i) => {
+      {sections.map((section) => {
         const Icon = section.icon;
         const isActive = activeSection === section.id;
         return (
-          <motion.button
+          <button
             key={section.id}
-            variants={fadeInUp}
-            custom={i}
-            initial="hidden"
-            animate="visible"
             onClick={() => onSelect(section.id)}
-            whileTap={{ scale: 0.97 }}
-            className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-left transition-all text-sm group relative overflow-hidden ${
+            className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-md text-left transition-all text-sm ${
               isActive
-                ? 'bg-white/10 text-white border border-white/15'
-                : 'text-white/70 hover:text-white/80 hover:bg-white/[0.04] border border-transparent'
+                ? 'bg-white/[0.08] text-white border border-white/[0.1]'
+                : 'text-white/60 hover:text-white/80 hover:bg-white/[0.04] border border-transparent'
             }`}
           >
-            {isActive && (
-              <motion.div
-                layoutId="sidebar-active"
-                className="absolute inset-0 bg-gradient-to-r from-purple-600/30 to-blue-600/20"
-                transition={spring}
-              />
-            )}
-            <Icon className={`w-4 h-4 relative z-10 ${isActive ? 'text-purple-400' : ''}`} />
-            <span className="font-medium relative z-10">{section.title}</span>
-            <motion.div
-              animate={{ rotate: isActive ? 90 : 0 }}
-              transition={{ duration: 0.2 }}
-              className="ml-auto relative z-10"
-            >
-              <ChevronRight className="w-3.5 h-3.5" />
-            </motion.div>
-          </motion.button>
+            <Icon className={`w-4 h-4 ${isActive ? 'text-purple-400' : ''}`} />
+            <span className="font-medium">{section.title}</span>
+            <ChevronRight className={`w-3.5 h-3.5 ml-auto transition-transform ${isActive ? 'rotate-90' : ''}`} />
+          </button>
         );
       })}
     </nav>
   );
 }
 
-// ==========================================
-// Bento Feature Card (Enterprise-Grade Glassmorphism 2.0)
-// ==========================================
-function BentoCard({ children, className = '', span = '', gradient = 'from-purple-500/10 to-blue-500/10', isLarge = false, showCircuit = true }) {
+function BentoCard({ children, className = '', span = '', isLarge = false }) {
   return (
-    <motion.div
-      variants={scaleIn}
-      whileHover={{ y: -4, scale: 1.01 }}
-      className={`relative overflow-hidden rounded-3xl border bg-white/[0.02] backdrop-blur-2xl p-6 group cursor-pointer ${span} ${className}`}
-      style={{ borderColor: 'rgba(147, 51, 234, 0.15)' }}
-    >
-      {/* پس‌زمینه هاله‌ای (Aurora Gradient) */}
-      <div className={`absolute inset-0 opacity-0 group-hover:opacity-100 transition-all duration-700 bg-gradient-to-br ${gradient}`} />
-      
-      {/* خطوط مدارگونه تزئینی (Circuit Style Graphics) */}
-      {showCircuit && (
-        <svg className="absolute inset-0 w-full h-full opacity-10 group-hover:opacity-30 transition-opacity duration-500 pointer-events-none" viewBox="0 0 400 200" fill="none">
-          <path d="M0 100 Q100 50, 200 100 T400 50" stroke="currentColor" strokeWidth="1" className="text-purple-500" />
-          <path d="M50 150 Q150 120, 250 150 T450 120" stroke="currentColor" strokeWidth="0.5" className="text-blue-400" />
-          {isLarge && (
-            <>
-              <circle cx="350" cy="30" r="20" stroke="currentColor" strokeWidth="0.5" className="text-purple-400" />
-              <circle cx="50" cy="170" r="15" stroke="currentColor" strokeWidth="0.5" className="text-blue-400" />
-            </>
-          )}
-        </svg>
-      )}
-
-      {/* هایلایت مرزی (Border Highlight) */}
-      <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-purple-500/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
-      <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-blue-500/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
-
-      {/* المان تزئینی رعد و برق (انرژی درونی) */}
-      <motion.div
-        className="absolute top-5 right-5 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
-        initial={{ scale: 0 }}
-        whileHover={{ scale: 1 }}
-      >
-        <Sparkles className="w-5 h-5 text-purple-400 drop-shadow-[0_0_8px_rgba(168,85,247,0.8)]" />
-      </motion.div>
-
-      <div className="relative z-10">{children}</div>
-    </motion.div>
+    <div className={`rounded-lg border border-white/[0.08] bg-white/[0.03] p-5 hover:bg-white/[0.05] transition-all ${span} ${className}`}>
+      {children}
+    </div>
   );
 }
 
-// ==========================================
-// Main Instructions Page
-// ==========================================
 const Instructions = () => {
   const [activeSection, setActiveSection] = useState('overview');
 
@@ -146,38 +72,10 @@ const Instructions = () => {
   ];
 
   const quickActions = [
-    { 
-      title: 'Quick Setup', 
-      description: 'Get your enterprise environment running in under 5 minutes with our streamlined configuration wizard.', 
-      icon: Rocket, 
-      gradient: 'from-purple-600/30 to-blue-600/20',
-      section: 'getting-started',
-      isLarge: true
-    },
-    { 
-      title: 'Database Guide', 
-      description: 'Deep dive into enterprise-grade infrastructure setup, replication, and optimization.', 
-      icon: Database, 
-      gradient: 'from-blue-600/30 to-purple-600/20',
-      section: 'database-infrastructure',
-      isLarge: false
-    },
-    { 
-      title: 'API Reference', 
-      description: 'Explore our complete REST and GraphQL API endpoints with interactive documentation.', 
-      icon: Code, 
-      gradient: 'from-purple-500/30 to-blue-500/20',
-      section: 'api-reference',
-      isLarge: false
-    },
-    { 
-      title: 'CLI Tools', 
-      description: 'Master the command line with powerful tools for automation, deployment, and management.', 
-      icon: Terminal, 
-      gradient: 'from-blue-500/30 to-purple-500/20',
-      section: 'cli-tools',
-      isLarge: false
-    }
+    { title: 'Quick Setup', description: 'Get your environment running in under 5 minutes.', icon: Rocket, section: 'getting-started', isLarge: true },
+    { title: 'Database Guide', description: 'Infrastructure setup, replication, and optimization.', icon: Database, section: 'database-infrastructure' },
+    { title: 'API Reference', description: 'REST and GraphQL API endpoints documentation.', icon: Code, section: 'api-reference' },
+    { title: 'CLI Tools', description: 'Command line tools for automation and management.', icon: Terminal, section: 'cli-tools' },
   ];
 
   const renderContent = () => {
@@ -195,138 +93,73 @@ const Instructions = () => {
     return null;
   };
 
-  const handleSectionChange = (id) => {
-    setActiveSection(id);
-  };
-
   return (
-    <div className="w-full min-h-screen bg-[#050505] relative">
-      {/* Ambient Background Orbs */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-0 left-0 w-[800px] h-[800px] bg-gradient-to-br from-purple-600/20 to-blue-600/20 rounded-full blur-3xl -translate-x-1/2 -translate-y-1/2" />
-        <div className="absolute bottom-0 right-0 w-[600px] h-[600px] bg-gradient-to-tl from-purple-500/20 to-blue-500/20 rounded-full blur-3xl translate-x-1/2 translate-y-1/2" />
-      </div>
+    <div className="w-full min-h-screen bg-[#050505]">
+      <div className="w-full max-w-8xl mx-auto p-4 sm:p-6 lg:p-8 mt-4">
+        {/* Header */}
+        <div className="flex items-center gap-3 mb-6">
+          <div className="w-10 h-10 bg-white/[0.04] border border-white/[0.08] rounded-lg flex items-center justify-center">
+            <BookOpen className="w-5 h-5 text-purple-400" />
+          </div>
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold text-white">Instructions</h1>
+            <p className="text-sm text-white/40 mt-0.5">Platform Documentation</p>
+          </div>
+        </div>
 
-      <div className="relative z-10">
-        <div className="w-full max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 mt-4">
-          {/* Header */}
-          <motion.div
-            initial={{ opacity: 0, y: -16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={spring}
-            className="flex items-center gap-4 mb-6 sm:mb-8"
-          >
-            <div className="w-12 h-12 sm:w-14 sm:h-14 bg-white/[0.03] border border-purple-500/30 rounded-2xl flex items-center justify-center backdrop-blur-md shadow-[0_0_20px_rgba(168,85,247,0.2)]">
-              <BookOpen className="w-6 h-6 sm:w-7 sm:h-7 text-purple-400" />
-            </div>
-            <div>
-              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-white tracking-tight flex items-center gap-2">
-                Instructions
-                <Sparkles className="w-5 h-5 text-purple-400" />
-              </h1>
-              <p className="text-xs sm:text-sm text-white/60 mt-1">
-                Enterprise Platform Documentation
-              </p>
-            </div>
-          </motion.div>
-
-          {/* Main Content with Sidebar */}
-          <div className="flex flex-col lg:flex-row gap-6">
-            {/* Sidebar - hidden on mobile */}
-            <div className="hidden lg:block lg:w-64 flex-shrink-0">
-              <div className="sticky top-8">
-                <motion.div
-                  initial={{ opacity: 0, x: -12 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.2, ...spring }}
-                  className="bg-white/[0.01] backdrop-blur-xl border border-purple-500/20 rounded-2xl p-5"
-                >
-                  <h3 className="text-xs font-semibold text-purple-400/60 uppercase tracking-wider mb-4">
-                    Documentation
-                  </h3>
-                  <DocSidebar
-                    sections={sections}
-                    activeSection={activeSection}
-                    onSelect={handleSectionChange}
-                  />
-                </motion.div>
+        {/* Main Content with Sidebar */}
+        <div className="flex flex-col lg:flex-row gap-6">
+          {/* Sidebar */}
+          <div className="hidden lg:block lg:w-56 flex-shrink-0">
+            <div className="sticky top-8">
+              <div className="bg-white/[0.03] border border-white/[0.08] rounded-lg p-4">
+                <h3 className="text-xs font-semibold text-white/40 uppercase tracking-wider mb-3">
+                  Documentation
+                </h3>
+                <DocSidebar sections={sections} activeSection={activeSection} onSelect={setActiveSection} />
               </div>
             </div>
+          </div>
 
-            {/* Main Content */}
-            <div className="flex-1 min-w-0">
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={activeSection}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  transition={spring}
-                >
-                  {/* Quick Actions (Bento Grid Layout) */}
-                  {activeSection === 'overview' && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
-                      {quickActions.map((action, i) => {
-                        const Icon = action.icon;
-                        const layoutClasses = action.isLarge
-                          ? 'sm:col-span-2'
-                          : '';
-
-                        return (
-                          <BentoCard
-                            key={i}
-                            gradient={action.gradient}
-                            isLarge={action.isLarge}
-                            span={layoutClasses}
-                          >
-                            <div
-                              onClick={() => handleSectionChange(action.section)}
-                              className="cursor-pointer h-full flex flex-col justify-between"
-                            >
-                              <div>
-                                <div className="flex items-center justify-between mb-4">
-                                  <div className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${action.gradient} flex items-center justify-center shadow-[0_0_15px_rgba(168,85,247,0.4)] backdrop-blur-sm border border-white/20`}>
-                                    <Icon className={`w-6 h-6 text-white drop-shadow-lg ${action.isLarge ? 'text-purple-200' : 'text-white'}`} />
-                                  </div>
-                                  <motion.div
-                                    whileHover={{ x: 4 }}
-                                    className="bg-white/10 rounded-full p-1.5 group-hover:bg-purple-500/20 transition-colors"
-                                  >
-                                    <ArrowRight className="w-4 h-4 text-white/70 group-hover:text-purple-300" />
-                                  </motion.div>
-                                </div>
-                                <h3 className={`font-bold text-white/95 mb-2 group-hover:text-transparent group-hover:bg-gradient-to-r group-hover:from-purple-300 group-hover:to-blue-300 group-hover:bg-clip-text transition-all ${action.isLarge ? 'text-xl' : 'text-lg'}`}>
-                                  {action.title}
-                                </h3>
-                                <p className="text-sm text-white/60 group-hover:text-white/80 transition-colors leading-relaxed">
-                                  {action.description}
-                                </p>
+          {/* Main Content */}
+          <div className="flex-1 min-w-0">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={activeSection}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={spring}
+              >
+                {/* Quick Actions */}
+                {activeSection === 'overview' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
+                    {quickActions.map((action, i) => {
+                      const Icon = action.icon;
+                      return (
+                        <BentoCard key={i} span={action.isLarge ? 'sm:col-span-2' : ''} isLarge={action.isLarge}>
+                          <div onClick={() => setActiveSection(action.section)} className="cursor-pointer">
+                            <div className="flex items-center justify-between mb-3">
+                              <div className="w-10 h-10 rounded-lg bg-white/[0.06] border border-white/[0.08] flex items-center justify-center">
+                                <Icon className="w-5 h-5 text-white/60" />
                               </div>
-                              {action.isLarge && (
-                                <div className="mt-4 flex items-center gap-2 text-xs text-purple-400/80 group-hover:text-purple-300 transition-colors">
-                                  <span>Explore documentation</span>
-                                  <motion.div
-                                    animate={{ x: [0, 4, 0] }}
-                                    transition={{ repeat: Infinity, duration: 1.5 }}
-                                  >
-                                    <ChevronRight className="w-3 h-3" />
-                                  </motion.div>
-                                </div>
-                              )}
+                              <ArrowRight className="w-4 h-4 text-white/30" />
                             </div>
-                          </BentoCard>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {/* Content Card */}
-                  <div className="bg-white/[0.01] backdrop-blur-xl border border-purple-500/20 rounded-2xl p-4 sm:p-6 lg:p-8 min-h-[400px] sm:min-h-[600px] mb-10">
-                    {renderContent()}
+                            <h3 className="font-semibold text-white/90 mb-1">{action.title}</h3>
+                            <p className="text-sm text-white/40 leading-relaxed">{action.description}</p>
+                          </div>
+                        </BentoCard>
+                      );
+                    })}
                   </div>
-                </motion.div>
-              </AnimatePresence>
-            </div>
+                )}
+
+                {/* Content Card */}
+                <div className="bg-white/[0.03] border border-white/[0.08] rounded-lg p-4 sm:p-6 lg:p-8 min-h-[400px] sm:min-h-[600px] mb-10">
+                  {renderContent()}
+                </div>
+              </motion.div>
+            </AnimatePresence>
           </div>
         </div>
       </div>

@@ -138,7 +138,7 @@ const ProjectStructure = () => {
 
   return (
     <div className="space-y-8">
-      <div className="bg-gradient-to-r from-slate-50 to-blue-50 dark:from-slate-950/20 dark:to-blue-950/20 rounded-2xl p-6 border border-slate-200 dark:border-slate-700">
+      <div className="bg-gradient-to-r from-slate-50 to-blue-50 dark:from-slate-950/20 dark:to-blue-950/20 rounded-lg p-6 border border-slate-200 dark:border-slate-700">
         <h3 className="text-2xl font-bold text-slate-900 dark:text-white mb-4">
           Project Structure
         </h3>
@@ -147,7 +147,7 @@ const ProjectStructure = () => {
         </p>
       </div>
 
-      <div className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6">
+      <div className="bg-white dark:bg-slate-800 rounded-lg border-2 border-slate-200 dark:border-slate-700 p-6">
         <h4 className="text-xl font-semibold text-slate-900 dark:text-white mb-6">
           Directory Layout
         </h4>
@@ -160,7 +160,7 @@ const ProjectStructure = () => {
         {serviceAccess.map((category, index) => {
           const Icon = category.icon;
           return (
-            <div key={index} className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6">
+            <div key={index} className="bg-white dark:bg-slate-800 rounded-lg border-2 border-slate-200 dark:border-slate-700 p-6">
               <div className="flex items-center gap-3 mb-4">
                 <Icon className="w-6 h-6 text-blue-600 dark:text-blue-400" />
                 <h4 className="text-lg font-semibold text-slate-900 dark:text-white">
@@ -194,7 +194,7 @@ const ProjectStructure = () => {
         })}
       </div>
 
-      <div className="bg-white dark:bg-slate-800 rounded-2xl border-2 border-slate-200 dark:border-slate-700 p-6">
+      <div className="bg-white dark:bg-slate-800 rounded-lg border-2 border-slate-200 dark:border-slate-700 p-6">
         <h4 className="text-xl font-semibold text-slate-900 dark:text-white mb-6">
           Default Credentials
         </h4>
@@ -239,7 +239,7 @@ const ProjectStructure = () => {
         </div>
       </div>
 
-      <div className="bg-gradient-to-r from-green-600 to-emerald-600 rounded-2xl p-8 text-white">
+      <div className="bg-gradient-to-r from-green-600 to-emerald-600 rounded-lg p-8 text-white">
         <div className="text-center">
           <Layers className="w-16 h-16 mx-auto mb-4 text-green-200" />
           <h3 className="text-2xl font-bold mb-2">Modular Architecture</h3>

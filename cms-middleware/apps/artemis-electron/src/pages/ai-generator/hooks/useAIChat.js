@@ -149,12 +149,12 @@ export function useAIChat() {
             if (event.type === 'status') {
               delta = event.message + '\n';
             } else if (event.type === 'file_start') {
-              delta = `📄 Creating ${event.path}...\n`;
+              delta = `Creating ${event.path}...\n`;
               onFileStart && onFileStart(event.path);
             } else if (event.type === 'file_delta') {
               onFileDelta && onFileDelta(event.path, event.content);
             } else if (event.type === 'file_end') {
-              delta = `✅ Completed ${event.path}\n`;
+              delta = `Completed ${event.path}\n`;
               onFileEnd && onFileEnd(event.path);
             } else if (event.type === 'complete') {
               finalFiles = event.files || [];
@@ -269,7 +269,7 @@ export function useAIChat() {
         updateActiveSessionMessages((prev) =>
           prev.map((m) =>
             m.id === assistantId
-              ? { ...m, content: `❌ Error: ${error.message}`, isStreaming: false }
+              ? { ...m, content: `Error: ${error.message}`, isStreaming: false }
               : m,
           ),
         );

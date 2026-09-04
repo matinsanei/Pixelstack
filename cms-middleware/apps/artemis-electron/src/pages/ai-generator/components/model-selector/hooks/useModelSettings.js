@@ -5,7 +5,11 @@ import {
   CUSTOM_MODELS_KEY,
   GLOBAL_API_KEY_KEY,
   SELECTED_MODEL_ID_KEY,
+  SYSTEM_PROMPT_KEY,
+  ADVANCED_SETTINGS_KEY,
   ICON_MAP,
+  DEFAULT_SYSTEM_PROMPT,
+  DEFAULT_ADVANCED_SETTINGS,
 } from '../constants.js';
 import { Settings } from 'lucide-react';
 
@@ -36,6 +40,18 @@ export function useModelSettings(selectedModel, setSelectedModel) {
   });
   const [editingModelIndex, setEditingModelIndex] = useState(null);
   const [showModelForm, setShowModelForm] = useState(false);
+
+  const [systemPrompt, setSystemPrompt] = useState(() => {
+    try { return localStorage.getItem(SYSTEM_PROMPT_KEY) || DEFAULT_SYSTEM_PROMPT; }
+    catch { return DEFAULT_SYSTEM_PROMPT; }
+  });
+
+  const [advancedSettings, setAdvancedSettings] = useState(() => {
+    try {
+      const saved = localStorage.getItem(ADVANCED_SETTINGS_KEY);
+      return saved ? { ...DEFAULT_ADVANCED_SETTINGS, ...JSON.parse(saved) } : DEFAULT_ADVANCED_SETTINGS;
+    } catch { return DEFAULT_ADVANCED_SETTINGS; }
+  });
 
   useEffect(() => {
     localStorage.setItem(CUSTOM_MODELS_KEY, JSON.stringify(customModels));
@@ -83,9 +99,7 @@ export function useModelSettings(selectedModel, setSelectedModel) {
     return IconComp || Settings;
   };
 
-  // ─── باز شدن پنل تنظیمات ──────────────────────────────────
   const openSettings = () => {
-    // همیشه با آخرین مقدار کلید ذخیره‌شده شروع کن
     const storedKey = localStorage.getItem(GLOBAL_API_KEY_KEY) || '';
     setApiKeyInput(storedKey);
     setApiKeyError(false);
@@ -95,31 +109,28 @@ export function useModelSettings(selectedModel, setSelectedModel) {
     setShowSettings(true);
   };
 
-  // ─── ذخیره‌سازی نهایی ────────────────────────────────────
   const handleSaveAllSettings = () => {
-    // اجباری بودن کلید API
     if (!apiKeyInput.trim()) {
       setApiKeyError(true);
       return;
     }
 
-    // 1. ذخیره‌سازی کلید API در localStorage و state
     const trimmedKey = apiKeyInput.trim();
     localStorage.setItem(GLOBAL_API_KEY_KEY, trimmedKey);
     setGlobalApiKey(trimmedKey);
     setApiKeySaved(true);
     setApiKeyError(false);
 
-    // 2. ذخیره‌سازی مدل انتخابی
     localStorage.setItem(SELECTED_MODEL_ID_KEY, selectedModelId);
     const fullModel = buildModelFromId(selectedModelId);
     setSelectedModel({ ...fullModel, apiKey: trimmedKey });
 
-    // 3. بستن پنل
+    localStorage.setItem(SYSTEM_PROMPT_KEY, systemPrompt);
+    localStorage.setItem(ADVANCED_SETTINGS_KEY, JSON.stringify(advancedSettings));
+
     setShowSettings(false);
   };
 
-  // ─── مدیریت مدل‌های سفارشی ────────────────────────────────
   const openAddModel = () => {
     setModelForm({ name: '', id: '', provider: '', endpoint: 'https://api.avalai.ir/v1' });
     setEditingModelIndex(null);
@@ -173,7 +184,6 @@ export function useModelSettings(selectedModel, setSelectedModel) {
   };
 
   return {
-    // state
     globalApiKey,
     customModels,
     showSettings,
@@ -190,19 +200,20 @@ export function useModelSettings(selectedModel, setSelectedModel) {
     setModelForm,
     editingModelIndex,
     showModelForm,
-    // computed
+    systemPrompt,
+    setSystemPrompt,
+    advancedSettings,
+    setAdvancedSettings,
     allModels,
     currentModelName: selectedModel?.name || 'Select Model',
     CurrentIcon: getIcon(selectedModel?.icon || 'Settings'),
     getIcon,
-    // handlers
     openSettings,
     handleSaveAllSettings,
     openAddModel,
     openEditModel,
     deleteModel,
     handleSaveModel,
-    // constants needed by modal
     PREDEFINED_MODELS,
   };
 }

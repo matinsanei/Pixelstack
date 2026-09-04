@@ -203,7 +203,7 @@ const PerformanceMonitoring = () => {
       case 'overview':
         return (
           <div className="space-y-8">
-            <div className="bg-gradient-to-r from-blue-50 to-purple-50 dark:from-blue-900/20 dark:to-purple-900/20 rounded-2xl p-8">
+            <div className="bg-gradient-to-r from-blue-50 to-purple-50 dark:from-blue-900/20 dark:to-purple-900/20 rounded-lg p-8">
               <div className="flex items-center gap-4 mb-6">
                 <Zap className="w-12 h-12 text-blue-600" />
                 <div>
@@ -223,8 +223,8 @@ const PerformanceMonitoring = () => {
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
               {performanceLayers.map((layer, index) => (
-                <div key={index} className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-6">
-                  <div className={`w-12 h-12 bg-gradient-to-r ${layer.color} rounded-xl flex items-center justify-center mb-4`}>
+                <div key={index} className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-6">
+                  <div className={`w-12 h-12 bg-gradient-to-r ${layer.color} rounded-md flex items-center justify-center mb-4`}>
                     <layer.icon className="w-6 h-6 text-white" />
                   </div>
                   <div className="text-sm font-medium text-slate-500 dark:text-slate-400 mb-2">
@@ -236,7 +236,7 @@ const PerformanceMonitoring = () => {
                   <ul className="space-y-1">
                     {layer.specs.slice(0, 3).map((spec, specIndex) => (
                       <li key={specIndex} className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400">
-                        <div className="w-1.5 h-1.5 bg-blue-500 rounded-full flex-shrink-0"></div>
+                        <div className="w-1.5 h-1.5 bg-blue-500 rounded flex-shrink-0"></div>
                         <span>{spec}</span>
                       </li>
                     ))}
@@ -245,7 +245,7 @@ const PerformanceMonitoring = () => {
               ))}
             </div>
 
-            <div className="bg-green-50 dark:bg-green-900/20 border-2 border-green-200 dark:border-green-800 rounded-2xl p-6">
+            <div className="bg-green-50 dark:bg-green-900/20 border-2 border-green-200 dark:border-green-800 rounded-lg p-6">
               <h4 className="text-lg font-semibold text-green-800 dark:text-green-200 mb-4">
                 Performance Achievements
               </h4>
@@ -274,7 +274,7 @@ const PerformanceMonitoring = () => {
       case 'architecture':
         return (
           <div className="space-y-8">
-            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-8">
+            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-8">
               <h3 className="text-2xl font-bold text-slate-900 dark:text-white mb-6">
                 System Architecture Overview
               </h3>
@@ -335,14 +335,14 @@ const PerformanceMonitoring = () => {
               </div>
             </div>
 
-            <div className="bg-blue-50 dark:bg-blue-900/20 border-2 border-blue-200 dark:border-blue-800 rounded-2xl p-6">
+            <div className="bg-blue-50 dark:bg-blue-900/20 border-2 border-blue-200 dark:border-blue-800 rounded-lg p-6">
               <h4 className="text-lg font-semibold text-blue-800 dark:text-blue-200 mb-4">
                 Quick Start Guide - 4 Steps
               </h4>
               <div className="space-y-4">
                 {quickStartSteps.map((step, index) => (
                   <div key={index} className="flex items-start gap-4">
-                    <div className="w-8 h-8 bg-blue-100 dark:bg-blue-900 rounded-full flex items-center justify-center flex-shrink-0 mt-1">
+                    <div className="w-8 h-8 bg-blue-100 dark:bg-blue-900 rounded flex items-center justify-center flex-shrink-0 mt-1">
                       <span className="text-blue-600 dark:text-blue-400 font-semibold">{step.step}</span>
                     </div>
                     <div className="flex-1">
@@ -372,7 +372,7 @@ const PerformanceMonitoring = () => {
       case 'monitoring':
         return (
           <div className="space-y-8">
-            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-8">
+            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-8">
               <h3 className="text-2xl font-bold text-slate-900 dark:text-white mb-6">
                 Monitoring & Observability
               </h3>
@@ -406,7 +406,7 @@ const PerformanceMonitoring = () => {
                         <ul className="space-y-1">
                           {tool.metrics.map((metric, metricIndex) => (
                             <li key={metricIndex} className="text-xs text-slate-600 dark:text-slate-400 flex items-center gap-2">
-                              <div className="w-1 h-1 bg-blue-500 rounded-full"></div>
+                              <div className="w-1 h-1 bg-blue-500 rounded"></div>
                               {metric}
                             </li>
                           ))}
@@ -421,7 +421,7 @@ const PerformanceMonitoring = () => {
                         <ul className="space-y-1">
                           {tool.dashboards.map((dashboard, dashIndex) => (
                             <li key={dashIndex} className="text-xs text-slate-600 dark:text-slate-400 flex items-center gap-2">
-                              <div className="w-1 h-1 bg-green-500 rounded-full"></div>
+                              <div className="w-1 h-1 bg-green-500 rounded"></div>
                               {dashboard}
                             </li>
                           ))}
@@ -433,7 +433,7 @@ const PerformanceMonitoring = () => {
               </div>
             </div>
 
-            <div className="bg-green-50 dark:bg-green-900/20 border-2 border-green-200 dark:border-green-800 rounded-2xl p-6">
+            <div className="bg-green-50 dark:bg-green-900/20 border-2 border-green-200 dark:border-green-800 rounded-lg p-6">
               <h4 className="text-lg font-semibold text-green-800 dark:text-green-200 mb-4">
                 Load Testing Scenarios
               </h4>
@@ -472,7 +472,7 @@ const PerformanceMonitoring = () => {
       case 'optimization':
         return (
           <div className="space-y-8">
-            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-8">
+            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-8">
               <h3 className="text-2xl font-bold text-slate-900 dark:text-white mb-6">
                 Performance Optimization
               </h3>
@@ -495,7 +495,7 @@ const PerformanceMonitoring = () => {
               </div>
             </div>
 
-            <div className="bg-purple-50 dark:bg-purple-900/20 border-2 border-purple-200 dark:border-purple-800 rounded-2xl p-6">
+            <div className="bg-purple-50 dark:bg-purple-900/20 border-2 border-purple-200 dark:border-purple-800 rounded-lg p-6">
               <h4 className="text-lg font-semibold text-purple-800 dark:text-purple-200 mb-4">
                 Cache Strategy Best Practices
               </h4>
@@ -526,7 +526,7 @@ const PerformanceMonitoring = () => {
               </div>
             </div>
 
-            <div className="bg-orange-50 dark:bg-orange-900/20 border-2 border-orange-200 dark:border-orange-800 rounded-2xl p-6">
+            <div className="bg-orange-50 dark:bg-orange-900/20 border-2 border-orange-200 dark:border-orange-800 rounded-lg p-6">
               <h4 className="text-lg font-semibold text-orange-800 dark:text-orange-200 mb-4">
                 Scaling Commands
               </h4>
@@ -555,7 +555,7 @@ const PerformanceMonitoring = () => {
       case 'troubleshooting':
         return (
           <div className="space-y-8">
-            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-8">
+            <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-8">
               <h3 className="text-2xl font-bold text-slate-900 dark:text-white mb-6">
                 Troubleshooting Guide
               </h3>
@@ -595,7 +595,7 @@ const PerformanceMonitoring = () => {
               </div>
             </div>
 
-            <div className="bg-blue-50 dark:bg-blue-900/20 border-2 border-blue-200 dark:border-blue-800 rounded-2xl p-6">
+            <div className="bg-blue-50 dark:bg-blue-900/20 border-2 border-blue-200 dark:border-blue-800 rounded-lg p-6">
               <h4 className="text-lg font-semibold text-blue-800 dark:text-blue-200 mb-4">
                 Real-time Monitoring Commands
               </h4>
@@ -645,7 +645,7 @@ const PerformanceMonitoring = () => {
   return (
     <div className="space-y-6">
       {/* Tab Navigation */}
-      <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-6">
+      <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-6">
         <div className="flex flex-wrap gap-2">
           {tabs.map((tab) => {
             const Icon = tab.icon;
