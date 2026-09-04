@@ -773,6 +773,20 @@ export const shippingSettings = pgTable(
     amadastExtraCostPercent: integer("amadast_extra_cost_percent").default(0),
     amadastCodEnabled: boolean("amadast_cod_enabled").default(false),
 
+    // Postex engine config (mirrors Amadast — separate toggle/couriers for hybrid)
+    postexEnabled: boolean("postex_enabled").default(false),
+    postexTimeoutMs: integer("postex_timeout_ms").default(5000),
+    postexFallbackCost: integer("postex_fallback_cost").default(500000),
+    postexFallbackMode: varchar("postex_fallback_mode", { length: 20 }).default("fixed"),
+    postexAllowCouriers: jsonb("postex_allow_couriers").default(["IR_POST", "CHAPAR", "POSTEX_EXPRESS"]),
+    postexExtraCost: integer("postex_extra_cost").default(0),
+    postexExtraCostPercent: integer("postex_extra_cost_percent").default(0),
+    postexBoxTypeId: integer("postex_box_type_id").default(0),
+    postexCollectType: varchar("postex_collect_type", { length: 20 }).default("PICKUP"),
+    postexPaymentType: varchar("postex_payment_type", { length: 20 }).default("SENDER"),
+    postexCouponCode: varchar("postex_coupon_code", { length: 100 }),
+    postexOriginCityId: integer("postex_origin_city_id"),
+
     // Legacy flat-rate fallbacks (kept for hybrid mode while Amadast is rolling out)
     freeShippingThreshold: integer("free_shipping_threshold").default(0),
     postMaxWeight: integer("post_max_weight").default(30000),

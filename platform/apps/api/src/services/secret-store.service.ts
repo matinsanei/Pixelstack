@@ -18,6 +18,7 @@ export const DB_SECRET_KEYS = [
   "SALEOR_WEBHOOK_SECRET",
   "STRAPI_API_TOKEN",
   "AMADAST_API_TOKEN",
+  "POSTEX_API_KEY",
 ] as const;
 
 const CHANNEL = "secret:updated";

@@ -7,13 +7,14 @@ const auth = () => ({
   'Content-Type': 'application/json'
 });
 
-const SECRET_KEYS = ['SALEOR_ADMIN_AUTH_TOKEN', 'SALEOR_WEBHOOK_SECRET', 'STRAPI_API_TOKEN', 'AMADAST_API_TOKEN'];
+const SECRET_KEYS = ['SALEOR_ADMIN_AUTH_TOKEN', 'SALEOR_WEBHOOK_SECRET', 'STRAPI_API_TOKEN', 'AMADAST_API_TOKEN', 'POSTEX_API_KEY'];
 
 const DESCRIPTIONS = {
   SALEOR_ADMIN_AUTH_TOKEN: 'Saleor admin authentication token for GraphQL API access',
   SALEOR_WEBHOOK_SECRET: 'Secret for Saleor webhook authentication',
   STRAPI_API_TOKEN: 'API token for Strapi CMS integration',
-  AMADAST_API_TOKEN: 'Amadast shipping calculator API token (optional — sent as Bearer if set; leave empty if Amadast uses Origin-only auth)'
+  AMADAST_API_TOKEN: 'Amadast shipping calculator API token (optional — sent as Bearer if set; leave empty if Amadast uses Origin-only auth)',
+  POSTEX_API_KEY: 'Postex x-api-key for shipping/quotes & parcels/bulk (api.postex.ir). Keep secret — used as x-api-key header.'
 };
 
 export default function EnvironmentTab() {

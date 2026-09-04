@@ -5,6 +5,7 @@ import { logger } from '../../utils/logger.js';
 import { TipaxProvider } from './providers/tipax.provider.js';
 import { PeykProvider } from './providers/peyk.provider.js';
 import { AmadastProvider } from './providers/amadast.provider.js';
+import { PostexProvider } from './providers/postex.provider.js';
 
 export class ShippingEngine {
     private static instance: ShippingEngine;
@@ -14,6 +15,7 @@ export class ShippingEngine {
         this.registerProvider(new TipaxProvider());
         this.registerProvider(new PeykProvider());
         this.registerProvider(new AmadastProvider());
+        this.registerProvider(new PostexProvider());
     }
 
     public static getInstance(): ShippingEngine {
@@ -34,8 +36,8 @@ export class ShippingEngine {
     /**
      * Get all available shipping methods for a specific cart and address.
      * Calls validate() on each provider, then calculates cost for the valid ones.
-     * If a provider exposes `calculateAllCosts` (Amadast), it expands into
-     * per-courier selectable methods: `amadast:13`, `amadast:4`, ...
+     * If a provider exposes `calculateAllCosts` (Amadast/Postex), it expands into
+     * per-courier selectable methods: `amadast:13`, `postex:IR_POST:STANDARD`, ...
      */
     public async getAvailableMethods(cart: CartInfo, address?: AddressInfo) {
         const available: Array<{ id: string; name: string; price: any }> = [];

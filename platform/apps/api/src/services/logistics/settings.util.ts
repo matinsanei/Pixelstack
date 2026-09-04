@@ -23,6 +23,19 @@ export interface LogisticsSettings {
     amadastExtraCost: number;
     amadastExtraCostPercent: number;
     amadastCodEnabled: boolean;
+    // Postex enterprise
+    postexEnabled: boolean;
+    postexTimeoutMs: number;
+    postexFallbackCost: number;
+    postexFallbackMode: string;
+    postexAllowCouriers: string[];
+    postexExtraCost: number;
+    postexExtraCostPercent: number;
+    postexBoxTypeId: number;
+    postexCollectType: string;
+    postexPaymentType: string;
+    postexCouponCode?: string | null;
+    postexOriginCityId?: number | null;
 }
 
 const DEFAULT_SETTINGS: LogisticsSettings = {
@@ -45,6 +58,18 @@ const DEFAULT_SETTINGS: LogisticsSettings = {
     amadastExtraCost: 0,
     amadastExtraCostPercent: 0,
     amadastCodEnabled: false,
+    postexEnabled: false,
+    postexTimeoutMs: 5000,
+    postexFallbackCost: 500000,
+    postexFallbackMode: 'fixed',
+    postexAllowCouriers: ["IR_POST", "CHAPAR", "POSTEX_EXPRESS"],
+    postexExtraCost: 0,
+    postexExtraCostPercent: 0,
+    postexBoxTypeId: 0,
+    postexCollectType: 'PICKUP',
+    postexPaymentType: 'SENDER',
+    postexCouponCode: null,
+    postexOriginCityId: null,
 };
 
 export async function getLogisticsSettings(): Promise<LogisticsSettings> {
@@ -76,6 +101,18 @@ export async function getLogisticsSettings(): Promise<LogisticsSettings> {
                 amadastExtraCost: Number(row.amadast_extra_cost ?? 0),
                 amadastExtraCostPercent: Number(row.amadast_extra_cost_percent ?? 0),
                 amadastCodEnabled: Boolean(row.amadast_cod_enabled ?? false),
+                postexEnabled: Boolean(row.postex_enabled ?? false),
+                postexTimeoutMs: Number(row.postex_timeout_ms ?? 5000),
+                postexFallbackCost: Number(row.postex_fallback_cost ?? 500000),
+                postexFallbackMode: String(row.postex_fallback_mode || 'fixed'),
+                postexAllowCouriers: Array.isArray(row.postex_allow_couriers) ? row.postex_allow_couriers.map(String) : DEFAULT_SETTINGS.postexAllowCouriers,
+                postexExtraCost: Number(row.postex_extra_cost ?? 0),
+                postexExtraCostPercent: Number(row.postex_extra_cost_percent ?? 0),
+                postexBoxTypeId: Number(row.postex_box_type_id ?? 0),
+                postexCollectType: String(row.postex_collect_type || 'PICKUP'),
+                postexPaymentType: String(row.postex_payment_type || 'SENDER'),
+                postexCouponCode: row.postex_coupon_code || null,
+                postexOriginCityId: row.postex_origin_city_id != null ? Number(row.postex_origin_city_id) : null,
             };
         }
     } catch (e: any) {
