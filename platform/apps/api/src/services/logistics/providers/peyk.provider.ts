@@ -6,8 +6,12 @@ export class PeykProvider implements IShippingProvider {
     public displayName = 'پیک موتوری (ویژه شهر تهران)';
 
     public async validate(_cart: CartInfo, address?: AddressInfo): Promise<GatewayValidationResult> {
+        const settings = await getLogisticsSettings();
+        if (!settings.peykEnabled) {
+            return { isValid: false, reason: 'Local courier is disabled.' };
+        }
         if (address?.city && address.city.trim() !== 'Tehran' && address.city.trim() !== 'تهران') {
-            return { isValid: false, reason: 'پیک موتوری فقط در شهر تهران در دسترس است' };
+            return { isValid: false, reason: 'Local courier is available only in Tehran.' };
         }
         return { isValid: true };
     }

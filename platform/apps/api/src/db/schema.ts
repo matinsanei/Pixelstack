@@ -793,6 +793,7 @@ export const shippingSettings = pgTable(
     postBasePrice: integer("post_base_price").default(500000),
     peykPrice: integer("peyk_price").default(800000),
     tipaxEnabled: boolean("tipax_enabled").default(true),
+    peykEnabled: boolean("peyk_enabled").default(false),
 
     createdAt: timestamp("created_at").defaultNow(),
     updatedAt: timestamp("updated_at").defaultNow(),

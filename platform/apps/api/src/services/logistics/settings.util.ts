@@ -4,6 +4,7 @@ import { sql } from 'drizzle-orm';
 export interface LogisticsSettings {
     freeShippingThreshold: number;
     tipaxEnabled: boolean;
+    peykEnabled: boolean;
     postMaxWeight: number;
     postBasePrice: number;
     peykPrice: number;
@@ -41,6 +42,7 @@ export interface LogisticsSettings {
 const DEFAULT_SETTINGS: LogisticsSettings = {
     freeShippingThreshold: 0,
     tipaxEnabled: true,
+    peykEnabled: false,
     postMaxWeight: 30000,
     postBasePrice: 500000,
     peykPrice: 800000,
@@ -87,6 +89,7 @@ export async function getLogisticsSettings(): Promise<LogisticsSettings> {
                 postBasePrice: Number(row.post_base_price ?? 500000),
                 peykPrice: Number(row.peyk_price ?? 800000),
                 tipaxEnabled: Boolean(row.tipax_enabled ?? true),
+                peykEnabled: Boolean(row.peyk_enabled ?? false),
                 originCityId: row.origin_city_id != null ? Number(row.origin_city_id) : null,
                 originCityName: row.origin_city_name || null,
                 originProvinceId: row.origin_province_id != null ? Number(row.origin_province_id) : null,

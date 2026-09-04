@@ -127,6 +127,13 @@
       "when": 1788523175186,
       "tag": "0017_heavy_black_widow",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1788534433271,
+      "tag": "0018_neat_grandmaster",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,1 @@
+ALTER TABLE "shipping_settings" ADD COLUMN "peyk_enabled" boolean DEFAULT false;

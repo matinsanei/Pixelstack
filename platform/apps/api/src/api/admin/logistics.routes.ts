@@ -56,6 +56,7 @@ router.get('/settings', async (_req: Request, res: Response) => {
                         postexOriginCityId: row.postex_origin_city_id ? Number(row.postex_origin_city_id) : null,
                         freeShippingThreshold: Number(row.free_shipping_threshold),
                         tipaxEnabled: Boolean(row.tipax_enabled),
+                        peykEnabled: Boolean(row.peyk_enabled ?? false),
                         postMaxWeight: Number(row.post_max_weight),
                         postBasePrice: Number(row.post_base_price),
                         peykPrice: Number(row.peyk_price),
@@ -69,7 +70,7 @@ router.get('/settings', async (_req: Request, res: Response) => {
         const result = await db.execute(sql`SELECT value FROM app_settings WHERE key = 'SHIPPING_RULES' LIMIT 1`);
         const settingsRaw = result.rows[0]?.value as string | undefined;
         let settings: any = {
-            freeShippingThreshold: 0, tipaxEnabled: true, postMaxWeight: 30000, postBasePrice: 500000, peykPrice: 800000,
+            freeShippingThreshold: 0, tipaxEnabled: true, peykEnabled: false, postMaxWeight: 30000, postBasePrice: 500000, peykPrice: 800000,
             amadastEnabled: true, amadastTimeoutMs: 4000, amadastFallbackCost: 500000, amadastFallbackMode: 'fixed', amadastAllowCouriers: [13, 4, 18, 26], amadastExtraCost: 0, amadastExtraCostPercent: 0, amadastCodEnabled: false,
             postexEnabled: false, postexTimeoutMs: 5000, postexFallbackCost: 500000, postexFallbackMode: 'fixed', postexAllowCouriers: ["IR_POST","CHAPAR","POSTEX_EXPRESS"], postexExtraCost: 0, postexExtraCostPercent: 0, postexBoxTypeId: 0, postexCollectType: 'PICKUP', postexPaymentType:'SENDER', postexCouponCode:'', postexOriginCityId: null,
             originCityId: null, originCityName: null, originProvinceId: null, originProvinceName: null, postalCode: null, addressLine1: null,
@@ -125,7 +126,8 @@ router.post('/settings', async (req: Request, res: Response) => {
         if (postexOriginCityId!=null && (!Number.isFinite(postexOriginCityId)||postexOriginCityId<=0)) postexOriginCityId=null;
         if (postexOriginCityId && !getPostexCityById(postexOriginCityId)) postexOriginCityId=null;
         const freeShippingThreshold = Math.max(0, Number(raw.freeShippingThreshold) || 0);
-        const tipaxEnabled = raw.tipaxEnabled === true || raw.tipaxEnabled === 'true' || raw.tipaxEnabled === undefined;
+        const tipaxEnabled = raw.tipaxEnabled === true || raw.tipaxEnabled === 'true';
+        const peykEnabled = raw.peykEnabled === true || raw.peykEnabled === 'true';
         const postMaxWeight = Math.max(0, Number(raw.postMaxWeight) || 0);
         const postBasePrice = Math.max(0, Number(raw.postBasePrice) || 0);
         const peykPrice = Math.max(0, Number(raw.peykPrice) || 0);
@@ -140,7 +142,7 @@ router.post('/settings', async (req: Request, res: Response) => {
                     postex_enabled, postex_timeout_ms, postex_fallback_cost, postex_fallback_mode,
                     postex_allow_couriers, postex_extra_cost, postex_extra_cost_percent, postex_box_type_id,
                     postex_collect_type, postex_payment_type, postex_coupon_code, postex_origin_city_id,
-                    free_shipping_threshold, tipax_enabled, post_max_weight, post_base_price, peyk_price,
+                    free_shipping_threshold, tipax_enabled, peyk_enabled, post_max_weight, post_base_price, peyk_price,
                     updated_at
                 ) VALUES (
                     ${label}, ${originType}::logistics_origin_type, true,
@@ -151,7 +153,7 @@ router.post('/settings', async (req: Request, res: Response) => {
                     ${postexEnabled}, ${postexTimeoutMs}, ${postexFallbackCost}, ${postexFallbackMode},
                     ${JSON.stringify(postexAllowCouriers)}::jsonb, ${postexExtraCost}, ${postexExtraCostPercent}, ${postexBoxTypeId},
                     ${postexCollectType}, ${postexPaymentType}, ${postexCouponCode}, ${postexOriginCityId},
-                    ${freeShippingThreshold}, ${tipaxEnabled}, ${postMaxWeight}, ${postBasePrice}, ${peykPrice},
+                    ${freeShippingThreshold}, ${tipaxEnabled}, ${peykEnabled}, ${postMaxWeight}, ${postBasePrice}, ${peykPrice},
                     NOW()
                 )
                 ON CONFLICT (id) DO NOTHING
@@ -194,6 +196,7 @@ router.post('/settings', async (req: Request, res: Response) => {
                         postex_origin_city_id = ${postexOriginCityId},
                         free_shipping_threshold = ${freeShippingThreshold},
                         tipax_enabled = ${tipaxEnabled},
+                        peyk_enabled = ${peykEnabled},
                         post_max_weight = ${postMaxWeight},
                         post_base_price = ${postBasePrice},
                         peyk_price = ${peykPrice},
@@ -207,7 +210,7 @@ router.post('/settings', async (req: Request, res: Response) => {
             } else { throw e; }
         }
         const legacySettings = {
-            freeShippingThreshold, tipaxEnabled, postMaxWeight, postBasePrice, peykPrice,
+            freeShippingThreshold, tipaxEnabled, peykEnabled, postMaxWeight, postBasePrice, peykPrice,
             originCityId, originCityName: city.name, originProvinceId: city.province_id, originProvinceName: province?.name || city.province_name,
             postalCode, addressLine1, addressLine2: String(raw.addressLine2 || '').trim(), phone: phone || null,
             amadastEnabled, amadastTimeoutMs, amadastFallbackCost, amadastFallbackMode, amadastAllowCouriers, amadastExtraCost, amadastExtraCostPercent, amadastCodEnabled,
