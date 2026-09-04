@@ -47,16 +47,16 @@ export class ShippingEngine {
                 const validation = await provider.validate(cart, address);
                 if (!validation.isValid) continue;
 
-                // Amadast expansion: per-courier selectable rates
+                // Per-courier expansion (Amadast numeric ids, Postex "IR_POST:STANDARD" strings)
                 const bulk = (provider as any).calculateAllCosts as
-                    | ((cart: CartInfo, address?: AddressInfo) => Promise<Array<{ courierId: number; name: string; price: number; isPostPaid?: boolean }>>)
+                    | ((cart: CartInfo, address?: AddressInfo) => Promise<Array<{ courierId: string | number; name: string; price: number; isPostPaid?: boolean }>>)
                     | undefined;
                 if (typeof bulk === 'function') {
                     try {
                         const all = await bulk.call(provider, cart, address);
                         if (Array.isArray(all) && all.length > 0) {
                             for (const row of all) {
-                                const cid = Number(row.courierId);
+                                const cid = String(row.courierId);
                                 const isPostPaid = Boolean((row as any).isPostPaid);
                                 available.push({
                                     id: `${slug}:${cid}`,
