@@ -49,33 +49,13 @@ export default defineConfig(({ mode }) => {
     sourcemap: process.env.NODE_ENV === 'development',
     rollupOptions: {
       output: {
-        // Fine-grained code splitting — keeps main bundle < 300kb
-        manualChunks(id) {
-          if (id.includes('node_modules')) {
-            if (id.includes('react-dom') || id.includes('react-router')) return 'react-vendor';
-            if (id.includes('react') && !id.includes('react-')) return 'react-vendor';
-            if (id.includes('monaco-editor') || id.includes('@monaco-editor')) return 'monaco';
-            if (id.includes('@codemirror') || id.includes('codemirror')) return 'codemirror';
-            if (id.includes('framer-motion')) return 'framer';
-            if (id.includes('tldraw') || id.includes('perfect-freehand') || id.includes('@artemis/canvas') || id.includes('@artemis/editor')) return 'canvas';
-            if (id.includes('three') || id.includes('@react-three')) return 'three';
-            if (id.includes('recharts') || id.includes('d3')) return 'charts';
-            if (id.includes('katex')) return 'katex';
-            if (id.includes('lucide')) return 'icons';
-            if (id.includes('reactflow') || id.includes('react-virtuoso') || id.includes('react-resizable')) return 'ui-heavy';
-            if (id.includes('@radix-ui') || id.includes('sonner') || id.includes('react-hot-toast')) return 'ui';
-            if (id.includes('zustand') || id.includes('redux') || id.includes('@reduxjs')) return 'state';
-            if (id.includes('artemis-core') || id.includes('@artemis/core')) return 'artemis-core';
-            if (id.includes('axios') || id.includes('socket.io')) return 'network';
-            return 'vendor';
-          }
-          // Split large local pages into own chunks via dynamic import (lazy)
-          if (id.includes('src/pages/ai-generator')) return 'ai-generator';
-          if (id.includes('src/pages/component-vault')) return 'vault';
-          if (id.includes('src/pages/plugin-dashboard')) return 'plugins';
-          if (id.includes('src/pages/instructions')) return 'docs';
-          if (id.includes('src/pages/project-dashboard')) return 'dashboard';
-          if (id.includes('src/pages/settings')) return 'settings';
+        // Conservative splitting — keep React together to avoid __SECRET_INTERNALS error
+        manualChunks: {
+          'react-vendor': ['react', 'react-dom', 'react-router-dom'],
+          'monaco': ['monaco-editor', '@monaco-editor/react'],
+          'katex': ['katex'],
+          'three': ['three'],
+          'codemirror': ['@codemirror/view', '@codemirror/state', '@codemirror/commands'],
         },
         // Optimize chunk file names
         chunkFileNames: 'assets/js/[name]-[hash].js',

@@ -1635,11 +1635,18 @@ services:
       - pixelstack-network
     labels:
       - "traefik.enable=true"
+      # Public assets without auth (PWA, favicon)
+      - "traefik.http.routers.artemis-frontend-manifest.rule=Host(`artemis.${DOMAIN_NAME}`) && Path(`/manifest.json`)"
+      - "traefik.http.routers.artemis-frontend-manifest.entrypoints=websecure"
+      - "traefik.http.routers.artemis-frontend-manifest.tls=true"
+      - "traefik.http.routers.artemis-frontend-manifest.priority=100"
+      - "traefik.http.routers.artemis-frontend-manifest.service=artemis-frontend"
+      # Main app (requires Authelia)
       - "traefik.http.routers.artemis-frontend.rule=Host(`artemis.${DOMAIN_NAME}`)"
       - "traefik.http.routers.artemis-frontend.entrypoints=websecure"
       - "traefik.http.routers.artemis-frontend.tls=true"
       - "traefik.http.routers.artemis-frontend.middlewares=authelia@docker"
-
+      - "traefik.http.routers.artemis-frontend.priority=10"
       - "traefik.http.services.artemis-frontend.loadbalancer.server.port=80"
     deploy:
       resources:
