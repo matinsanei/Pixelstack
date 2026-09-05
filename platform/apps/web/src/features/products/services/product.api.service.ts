@@ -332,6 +332,7 @@ async function fetchProductFromAPI(
         currency: data.currency ?? null,
         image: data.media?.[0]?.url,
         description: data.description,
+        descriptionRich: data.descriptionRich ?? null,
         rating: data.rating,
         reviewCount: data.reviewCount,
         externalReference: data.sku,

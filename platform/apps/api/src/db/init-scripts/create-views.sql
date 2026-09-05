@@ -96,6 +96,27 @@ BEGIN
 END $$;
 
 -- ════════════════════════════════════════════════════════════════════════════
+-- Schema evolution: drop product_details_view if the raw EditorJS rich-text
+-- column is absent (read-model predates rich description support:
+-- description_json). Without it the API can only serve the flattened
+-- description_plaintext and all formatting (headers/bold/lists) is lost.
+-- ════════════════════════════════════════════════════════════════════════════
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_matviews WHERE matviewname = 'product_details_view')
+     AND NOT EXISTS (
+       SELECT 1 FROM pg_attribute a
+       JOIN pg_class c ON c.oid = a.attrelid
+       WHERE c.relname = 'product_details_view'
+         AND a.attname = 'description_json'
+         AND a.attnum > 0
+         AND NOT a.attisdropped
+     ) THEN
+    DROP MATERIALIZED VIEW public.product_details_view;
+  END IF;
+END $$;
+
+-- ════════════════════════════════════════════════════════════════════════════
 -- Schema evolution: drop product_details_view if the discounted/base price
 -- columns are absent (read-model predates discount support:
 -- min_price_amount / max_price_amount). The view now carries BOTH the selling
@@ -121,8 +142,9 @@ END $$;
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_matviews WHERE matviewname = 'product_details_view') THEN
-    CREATE MATERIALIZED VIEW public.product_details_view AS
-     SELECT p.id, p.name, p.slug, p.description_plaintext AS description,
+     CREATE MATERIALIZED VIEW public.product_details_view AS
+      SELECT p.id, p.name, p.slug, p.description_plaintext AS description,
+        p.description AS description_json,
         p.seo_title, p.seo_description, p.rating, p.created_at, p.updated_at,
         cat.id AS category_id, cat.name AS category_name, cat.slug AS category_slug,
         ch.slug AS channel_slug,

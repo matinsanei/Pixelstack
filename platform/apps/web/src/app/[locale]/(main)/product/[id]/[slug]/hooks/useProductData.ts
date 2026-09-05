@@ -11,7 +11,7 @@ export interface ProductInfoForDisplay {
   name: string;
   slug: string;
   description: string;
-  fullDescription: string;
+  fullDescription: string | object;
   rating: number | null;
   reviewCount: number;
   sku: string;
@@ -155,7 +155,8 @@ export function useProductData(product: Product | null, productId: string) {
       name: product.name,
       slug: product.slug,
       description: product.description || "",
-      fullDescription: product.seoDescription || product.description || "",
+      // Rich EditorJS JSON first (headers/bold/lists), then SEO/plaintext fallbacks.
+      fullDescription: product.descriptionRich || product.seoDescription || product.description || "",
       rating: product.rating || null,
       reviewCount: product.reviewCount || 0,
       sku: product.externalReference || product.id,

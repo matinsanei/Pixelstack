@@ -121,6 +121,8 @@ export interface Product extends BaseProduct {
   quantityLimitPerCustomer?: number | null;
   cursor?: string;
   description?: string;
+  /** Raw EditorJS rich-text JSON from Saleor (preferred over flattened `description`) */
+  descriptionRich?: string | object | null;
   seoTitle?: string;
   seoDescription?: string;
   reviewCount?: number;

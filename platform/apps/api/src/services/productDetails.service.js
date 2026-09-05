@@ -204,6 +204,9 @@ const transformFromView = (row) => {
     name: row.name,
     slug: row.slug,
     description: row.description || '',
+    // Raw EditorJS rich-text JSON (may be NULL for products without formatting).
+    // The storefront prefers this over the flattened plaintext `description`.
+    descriptionRich: row.description_json || null,
     seoTitle: row.seo_title || '',
     seoDescription: row.seo_description || '',
     rating: row.rating,
@@ -255,7 +258,8 @@ const transformFromView = (row) => {
 export const fetchProductDetails = async (lookup, channel) => {
   const { channelSlug } = RequestContextStore.get();
   // Cache key is channel-scoped — different channels may expose different products.
-  const cacheKey = `product_details_v2_${channelSlug}_${lookup}`;
+  // Bumped to v3: payload now carries descriptionRich (raw EditorJS JSON).
+  const cacheKey = `product_details_v3_${channelSlug}_${lookup}`;
   const cached = await cacheService.get(cacheKey);
 
   if (cached) {
