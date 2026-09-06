@@ -18,11 +18,14 @@ interface MobileFooterProps {
   cartItemsCount?: number;
   glassMode?: GlassMode;
   tintColor?: string;
+  // وقتی true باشد فوتر همیشه در حالت docked (چسبیده و کوچک) می‌ماند —
+  // برای صفحات تراکنشی مثل سبد خرید و محصول که morph وسط اسکرول حواس‌پرتی است.
+  forceDocked?: boolean;
 }
 
 const MORPH_START = 500;
 
-const MobileFooter: React.FC<MobileFooterProps> = ({ cartItemsCount = 0 }) => {
+const MobileFooter: React.FC<MobileFooterProps> = ({ cartItemsCount = 0, forceDocked = false }) => {
   const pathname = usePathname();
   const router = useRouter();
   const footerRef = useRef<HTMLElement>(null);
@@ -77,8 +80,13 @@ const MobileFooter: React.FC<MobileFooterProps> = ({ cartItemsCount = 0 }) => {
     return () => observer.disconnect();
   }, []);
 
-  // اسکرول کاملا هماهنگ با فریم‌ریت (بدون فشار به پردازنده)
+  // اسکرول کاملا هماهنگ با فریم‌ریت (بدون فشار به پردازنده).
+  // در حالت forceDocked لیسنر اسکرول اصلا نصب نمی‌شود — همیشه docked.
   useEffect(() => {
+    if (forceDocked) {
+      setIsDocked(true);
+      return;
+    }
     let ticking = false;
     const handleScroll = () => {
       if (!ticking) {
@@ -93,7 +101,9 @@ const MobileFooter: React.FC<MobileFooterProps> = ({ cartItemsCount = 0 }) => {
     window.addEventListener("scroll", handleScroll, { passive: true });
     handleScroll();
     return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
+  }, [forceDocked]);
+
+  const docked = forceDocked || isDocked;
 
   const getGlassStyles = () => ({
     background: isDarkMode ? "rgba(23,24,31,0.82)" : "rgba(255,255,255,0.78)",
@@ -113,14 +123,14 @@ const MobileFooter: React.FC<MobileFooterProps> = ({ cartItemsCount = 0 }) => {
         flex items-center justify-evenly gap-2 overflow-hidden
         transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]
         ${
-          isDocked
+          docked
             ? "bottom-0 inset-x-0 rounded-none py-1.5 px-1 border-x-0 border-b-0 h-[60px]" // Docked state
             : "bottom-2 inset-x-3 rounded-[20px] py-2.5 px-3 h-[68px]" // Floating state
         }
       `}
       style={{
         ...getGlassStyles(),
-        paddingBottom: isDocked ? "calc(6px + env(safe-area-inset-bottom))" : "10px",
+        paddingBottom: docked ? "calc(6px + env(safe-area-inset-bottom))" : "10px",
       }}
     >
       {/* --- دکمه‌ها و آیکون‌ها --- */}
@@ -149,7 +159,7 @@ const MobileFooter: React.FC<MobileFooterProps> = ({ cartItemsCount = 0 }) => {
           >
             {/* سایز آیکون در DOM ثابت است (22)؛ وزن fill/regular حالت فعال را
                 متمایز می‌کند و از scale برای واکنش به حالت docked استفاده می‌کنیم. */}
-            <div className={`relative transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] origin-bottom ${isDocked ? "scale-[0.88] translate-y-[2px]" : "scale-100 translate-y-0"}`}>
+            <div className={`relative transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] origin-bottom ${docked ? "scale-[0.88] translate-y-[2px]" : "scale-100 translate-y-0"}`}>
               <Icon
                 name={link.icon}
                 size={22}
@@ -169,7 +179,7 @@ const MobileFooter: React.FC<MobileFooterProps> = ({ cartItemsCount = 0 }) => {
                 text-[11px] leading-tight
                 ${isActive ? "font-bold" : "font-medium"}
                 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] origin-top
-                ${isDocked ? "scale-90 opacity-80 -translate-y-[1px]" : "scale-100 opacity-100 translate-y-0"}
+                ${docked ? "scale-90 opacity-80 -translate-y-[1px]" : "scale-100 opacity-100 translate-y-0"}
               `}
             >
               {link.title}

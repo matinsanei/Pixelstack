@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useCallback } from 'react';
 import { useTranslations } from 'next-intl';
 import Icon from '@/shared/ui/AppIcon';
 import { useClickOutside } from '@/shared/hooks/useClickOutside';
@@ -33,6 +33,31 @@ const SortDropdown: React.FC<SortDropdownProps> = ({ currentSort, onSortChange }
   const t = useTranslations('common');
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const drag = useRef({ active: false, x: 0, left: 0, moved: false });
+
+  const onPointerDown = useCallback((e: React.PointerEvent) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    drag.current = { active: true, x: e.clientX, left: el.scrollLeft, moved: false };
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+  }, []);
+  const onPointerMove = useCallback((e: React.PointerEvent) => {
+    if (!drag.current.active) return;
+    const el = scrollRef.current;
+    if (!el) return;
+    const dx = e.clientX - drag.current.x;
+    if (Math.abs(dx) > 3) drag.current.moved = true;
+    el.scrollLeft = drag.current.left - dx;
+  }, []);
+  const onPointerUp = useCallback((e: React.PointerEvent) => {
+    drag.current.active = false;
+    (e.target as Element).releasePointerCapture?.(e.pointerId);
+  }, []);
+  const handleChipClick = useCallback((value: SortValue) => {
+    if (drag.current.moved) return;
+    onSortChange(value);
+  }, [onSortChange]);
 
   useClickOutside(dropdownRef, () => setIsOpen(false));
 
@@ -40,18 +65,26 @@ const SortDropdown: React.FC<SortDropdownProps> = ({ currentSort, onSortChange }
 
   return (
     <>
-      {/* DESKTOP — visible sort chips */}
-      <div className="hidden md:flex items-center gap-4 bg-gradient-to-r from-purple-50/50 via-white to-purple-50/50 dark:from-purple-500/[0.04] dark:via-white/[0.01] dark:to-purple-500/[0.04] p-1 rounded-xl ring-1 ring-purple-200/50 dark:ring-purple-500/10 overflow-x-auto max-w-full">
+      {/* DESKTOP — draggable sort chips (grab to scroll) */}
+      <div
+        ref={scrollRef}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerLeave={onPointerUp}
+        className="hidden md:flex items-center gap-2 bg-gradient-to-r from-purple-50/50 via-white to-purple-50/50 dark:from-purple-500/[0.04] dark:via-white/[0.01] dark:to-purple-500/[0.04] p-1 rounded-xl ring-1 ring-purple-200/50 dark:ring-purple-500/10 overflow-x-auto max-w-full scrollbar-hide select-none cursor-grab active:cursor-grabbing"
+        style={{ scrollbarWidth: 'none' } as React.CSSProperties}
+      >
         {sortOptions.map((option) => {
           const isActive = currentSort === option.value;
           return (
             <button
               key={option.value}
-              onClick={() => onSortChange(option.value)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-medium transition-all duration-200 whitespace-nowrap group ${
+              onClick={() => handleChipClick(option.value)}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-medium transition-all duration-200 whitespace-nowrap group shrink-0 ${
                 isActive
                   ? 'bg-gradient-to-br from-purple-600 to-purple-700 dark:from-purple-500 dark:to-purple-600 text-white shadow-md shadow-purple-300/40 dark:shadow-purple-900/40 ring-1 ring-purple-400/50 dark:ring-purple-400/30'
-                  : 'text-gray-800 dark:text-gray-200 hover:text-purple-700 dark:hover:text-purple-300 hover:bg-purple-50 hover:dark:bg-purple-500/[0.08] hover:ring-1 hover:ring-purple-200 dark:hover:ring-purple-500/20 hover:underline decoration-purple-300 dark:decoration-purple-500/50 underline-offset-4'
+                  : 'text-gray-700 dark:text-gray-300 bg-white dark:bg-white/[0.04] border border-gray-200/60 dark:border-white/10 hover:bg-purple-50 dark:hover:bg-purple-500/[0.08] hover:border-purple-200 dark:hover:border-purple-500/20 hover:text-purple-700 dark:hover:text-purple-300'
               }`}
             >
               <Icon

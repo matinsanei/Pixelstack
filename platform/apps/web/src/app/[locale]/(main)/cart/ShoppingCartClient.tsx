@@ -14,7 +14,7 @@ import { toast } from 'sonner';
 import CartRecommendations from './components/CartRecommendations';
 import CartBenefits from './components/CartBenefits';
 import CartExpandableSection from './components/CartExpandableSection';
-import StickyCheckoutBar from './components/StickyCheckoutBar';
+// import StickyCheckoutBar from './components/StickyCheckoutBar'; // DISABLED: با بلاک مصرف (پایین فایل) آنکامنت شود
 import InvoiceModal from './components/InvoiceModal';
 import VoucherInput from './components/VoucherInput';
 import { CartLine } from '@/shared/types';
@@ -133,7 +133,7 @@ export default function ShoppingCartClient() {
   const isCartEmpty = !cart || cart.lines.length === 0;
 
   return (
-    <div className={`min-h-screen bg-white dark:bg-[#0c0c0e]${!isCartEmpty ? ' pb-28 lg:pb-0' : ''}`}>
+    <div className={`min-h-screen bg-white dark:bg-[#0c0c0e] pb-20 lg:pb-0`}>
       <div className={`transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]${contentVisible ? ' opacity-100 translate-y-0' : ' opacity-0 translate-y-1.5'}`}>
       {/* HEADER */}
       <div className="bg-gray-50 dark:bg-[#101015] border-b border-gray-200 dark:border-white/10 pt-18 sm:pt-18 pb-4 sm:pb-4">
@@ -152,26 +152,24 @@ export default function ShoppingCartClient() {
                 </div>
 
                 {!isCartEmpty && (
-                  <div className="flex items-center gap-1.5 bg-purple-50 dark:bg-purple-500/10 px-2.5 py-1 rounded-full border border-purple-200 dark:border-white/5">
-                    <Icon name="Package" size={12} className="text-purple-600 dark:text-[#C084FC]" />
-                    <span className="text-xs font-bold text-purple-700 dark:text-[#C084FC]">
-                      {cart.lines.length}
-                    </span>
+                  <div className="flex items-center gap-1.5 flex-shrink-0">
+                    <div className="flex items-center gap-1.5 bg-purple-50 dark:bg-purple-500/10 px-2.5 py-1 rounded-full border border-purple-200 dark:border-white/5">
+                      <Icon name="Package" size={12} className="text-purple-600 dark:text-[#C084FC]" />
+                      <span className="text-xs font-bold text-purple-700 dark:text-[#C084FC]">
+                        {cart.lines.length}
+                      </span>
+                    </div>
+                    <button
+                      onClick={handleClearCart}
+                      aria-label={t('clearCart')}
+                      title={t('clearCart')}
+                      className="grid h-8 w-8 place-items-center rounded-full text-red-400 dark:text-red-400/80 hover:text-red-600 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-500/10 active:scale-95 transition-all"
+                    >
+                      <Icon name="Trash2" size={15} />
+                    </button>
                   </div>
                 )}
               </div>
-
-              {!isCartEmpty && (
-                <div className="mt-2.5">
-                  <button
-                    onClick={handleClearCart}
-                    className="flex items-center justify-center gap-2 w-full px-3 py-2 text-xs font-bold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-500/10 hover:bg-red-100 dark:hover:bg-red-500/20 rounded-xl transition-all border border-red-200 dark:border-red-500/20 active:scale-[0.98]"
-                  >
-                    <Icon name="Trash2" size={14} />
-                    {t('clearCart')}
-                  </button>
-                </div>
-              )}
             </div>
           </div>
 
@@ -209,7 +207,7 @@ export default function ShoppingCartClient() {
       </div>
 
       {/* MAIN CONTENT LAYOUT */}
-      <div className="container mx-auto px-4 py-10">
+      <div className="container mx-auto px-4 py-6">
         {!isCartEmpty ? (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
             {/* Cart Items List */}
@@ -421,7 +419,9 @@ export default function ShoppingCartClient() {
       <CartExpandableSection />
       </div>
 
-      {!isCartEmpty && (
+      {/* DISABLED: StickyCheckoutBar خاموش است (تصمیم محصول). برای روشن کردن
+          مجدد، ایمپورت خط ۱۷ و بلاک زیر را آنکامنت کنید. */}
+      {/* {!isCartEmpty && (
         <StickyCheckoutBar
           itemCount={cart.lines.length}
           total={cart.totalPrice.gross.amount}
@@ -429,7 +429,7 @@ export default function ShoppingCartClient() {
           isLoggedIn={!!user}
           onCheckout={handleCheckout}
         />
-      )}
+      )} */}
 
       {!isCartEmpty && cart && (
         <InvoiceModal

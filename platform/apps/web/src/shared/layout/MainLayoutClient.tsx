@@ -49,7 +49,14 @@ export default function MainLayoutClient({ children }: { children: React.ReactNo
       {!isDashboardPage && (
         <>
           <FooterVisibility />
-          {!isProductDetailPage && !isCartPage && <MobileFooter />}
+          {/* سبد خرید فوتر چسبیده و کوچک دارد تا مسیر داشبورد باز باشد.
+              صفحه محصول تمیز می‌ماند (StickyFooter خودش آنجاست) و خروج از
+              طریق Breadcrumb انجام می‌شود */}
+          {isCartPage ? (
+            <MobileFooter forceDocked />
+          ) : (
+            !isProductDetailPage && <MobileFooter />
+          )}
         </>
       )}
     </>

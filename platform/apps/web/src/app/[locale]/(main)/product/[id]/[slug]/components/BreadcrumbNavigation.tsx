@@ -91,8 +91,15 @@ const BreadcrumbNavigation: React.FC<BreadcrumbNavigationProps> = ({
           ) : (
             <button
               onClick={() => crumb.path && router.push(crumb.path)}
-              className="text-gray-400 dark:text-[#9CA3AF] hover:text-gray-600 dark:hover:text-[#E6E6E6] transition-colors whitespace-nowrap"
+              aria-label={crumb.name}
+              className={
+                idx === 0
+                  ? // خانه در موبایل قرص برجسته با آیکون — مسیر خروج همیشه پیداست
+                    "inline-flex items-center gap-1.5 rounded-full border border-purple-200 dark:border-purple-500/30 bg-purple-50 dark:bg-purple-500/10 px-2.5 py-1 text-purple-700 dark:text-[#C084FC] font-bold whitespace-nowrap transition-colors active:scale-95 sm:border-0 sm:bg-transparent sm:dark:bg-transparent sm:p-0 sm:font-medium sm:text-gray-400 sm:dark:text-[#9CA3AF]"
+                  : "text-gray-400 dark:text-[#9CA3AF] hover:text-gray-600 dark:hover:text-[#E6E6E6] transition-colors whitespace-nowrap"
+              }
             >
+              {idx === 0 && <Icon name="Home" size={14} className="flex-shrink-0" />}
               {crumb.name}
             </button>
           )}

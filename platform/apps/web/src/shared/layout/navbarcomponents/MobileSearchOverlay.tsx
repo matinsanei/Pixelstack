@@ -8,7 +8,7 @@ import api from "@/services/api";
 import { productHref } from "@/shared/utils/product-url";
 import { categoryHref } from "@/shared/utils/category-url";
 import { useDebounce } from "@/shared/hooks/useDebounce";
-import { useTranslations } from "next-intl";
+import { useTranslations, useLocale } from "next-intl";
 
 function toCategoryGlobalId(raw: string | number): string {
   const s = String(raw);
@@ -100,6 +100,8 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
     const router = useRouter();
     const inputRef = useRef<HTMLInputElement>(null);
     const t = useTranslations("nav");
+    const locale = useLocale();
+    const isRtl = locale === "fa";
 
     const [searchValue, setSearchValue] = useState("");
     const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
@@ -235,10 +237,10 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
       if (!searchValue) {
         return (
           <div className="text-center py-16 px-4">
-            <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
-              <Icon name="Search" size={28} className="text-gray-300 dark:text-gray-600" />
+            <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gray-100 dark:bg-white/[0.06] border border-gray-200/60 dark:border-white/10 flex items-center justify-center overflow-hidden p-2">
+              <img src="/1296902.png" alt="" width={40} height={40} className="object-contain opacity-70 dark:opacity-80 w-10 h-10" />
             </div>
-            <p className="text-sm text-gray-400 dark:text-gray-500">
+            <p className="text-sm font-medium text-gray-500 dark:text-white/50">
               {t("searchIdeas")}
             </p>
           </div>
@@ -248,13 +250,13 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
       if (!isLoading && suggestions.length === 0) {
         return (
           <div className="text-center py-16 px-4">
-            <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
-              <Icon name="SearchX" size={28} className="text-gray-300 dark:text-gray-600" />
+            <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gray-100 dark:bg-white/[0.06] border border-gray-200/60 dark:border-white/10 flex items-center justify-center">
+              <Icon name="SearchX" size={28} className="text-gray-300 dark:text-white/30" />
             </div>
-            <p className="text-sm font-semibold text-gray-600 dark:text-gray-300 mb-1">
+            <p className="text-sm font-semibold text-gray-700 dark:text-white/70 mb-1">
               {t("common.noResults")}
             </p>
-            <p className="text-xs text-gray-400 dark:text-gray-500">
+            <p className="text-xs text-gray-400 dark:text-white/40">
               {t("common.tryDifferentKeywords")}
             </p>
           </div>
@@ -268,31 +270,34 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
 
     return (
       <div
-        className="fixed inset-0 z-[9999] flex flex-col transition-all duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
+        dir={isRtl ? "rtl" : "ltr"}
+        className="fixed inset-0 z-[9999] flex flex-col bg-white dark:bg-[#0c0c0e] transition-all duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
         style={{
           touchAction: "none",
           opacity: visible ? 1 : 0,
           transform: visible ? "translateY(0)" : "translateY(100%)",
-          backgroundColor: "var(--search-bg, white)",
         }}
       >
-        <div className="flex-shrink-0 border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-950">
-          <div className="px-4 py-3">
-            <form onSubmit={handleSearchSubmit} className="flex items-center gap-2">
+        {/* ── Enterprise header: glass + premium search field ── */}
+        <div className="flex-shrink-0 bg-white/90 dark:bg-[#0c0c0e]/90 backdrop-blur-xl border-b border-gray-100 dark:border-white/10 supports-[backdrop-filter]:bg-white/80">
+          <div className="px-3 pt-[calc(10px+env(safe-area-inset-top))] pb-3">
+            <form onSubmit={handleSearchSubmit} className="flex items-center gap-2.5">
               <button
                 type="button"
-                className="flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors active:scale-95"
+                className="flex-shrink-0 w-11 h-11 rounded-2xl flex items-center justify-center bg-gray-100 dark:bg-white/[0.06] text-gray-700 dark:text-white/80 border border-gray-200/60 dark:border-white/10 hover:bg-gray-200 dark:hover:bg-white/10 transition-colors active:scale-95"
                 onClick={closeOverlay}
                 aria-label={t("common.close")}
               >
-                <Icon name="ArrowRight" size={24} />
+                <Icon name={isRtl ? "ArrowLeft" : "ArrowRight"} size={20} />
               </button>
 
               <div className="flex-1 relative">
-                <Icon
-                  name="Search"
-                  size={18}
-                  className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-500 pointer-events-none"
+                <img
+                  src="/1296902.png"
+                  alt=""
+                  width={18}
+                  height={18}
+                  className="absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none object-contain opacity-60 dark:opacity-70 w-[18px] h-[18px]"
                 />
 
                 <input
@@ -300,7 +305,7 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
                   type="text"
                   placeholder={t("searchPlaceholder")}
                   dir="auto"
-                  className="w-full h-11 bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 rounded-xl outline-none ps-11 pe-10 text-sm font-medium transition-colors focus:bg-gray-200 dark:focus:bg-gray-800 focus:ring-2 focus:ring-blue-500/20"
+                  className="w-full h-11 bg-gray-100 dark:bg-white/[0.06] text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-white/40 rounded-2xl border border-gray-200/70 dark:border-white/10 outline-none ps-11 pe-10 text-sm font-medium transition-all focus:bg-white dark:focus:bg-white/[0.08] focus:border-purple-400 dark:focus:border-purple-500/40 focus:ring-4 focus:ring-purple-500/10"
                   value={searchValue}
                   onChange={(e) => setSearchValue(e.target.value)}
                   onKeyDown={handleKeyDown}
@@ -313,11 +318,11 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
                 {searchValue && (
                   <button
                     type="button"
-                    className="absolute end-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full flex items-center justify-center hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors active:scale-95"
+                    className="absolute end-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full flex items-center justify-center bg-gray-200 dark:bg-white/10 hover:bg-gray-300 dark:hover:bg-white/15 transition-colors active:scale-95"
                     onClick={() => setSearchValue("")}
                     aria-label={t("common.clearSearch")}
                   >
-                    <Icon name="X" size={14} className="text-gray-500 dark:text-gray-400" />
+                    <Icon name="X" size={14} className="text-gray-600 dark:text-white/70" />
                   </button>
                 )}
               </div>

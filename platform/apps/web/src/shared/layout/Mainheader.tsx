@@ -381,10 +381,11 @@ const MobileHeader: React.FC = () => {
 
         <button
           onClick={() => setSearchOpen(true)}
-          className="flex-1 min-w-0 flex items-center h-10 px-3 gap-2 bg-gray-100 dark:bg-zinc-800 rounded-xl text-gray-500 dark:text-zinc-400 text-sm border border-gray-200/60 dark:border-zinc-700/60"
+          dir="rtl"
+          className="flex-1 min-w-0 flex items-center justify-start h-10 px-3 gap-2 bg-gray-100 dark:bg-zinc-800 rounded-xl text-gray-500 dark:text-zinc-400 text-xs border border-gray-200/60 dark:border-zinc-700/60 text-start"
         >
           <Icon name="Search" size={16} className="flex-shrink-0" />
-          <span className="truncate">{t('common.searchPlaceholder')}</span>
+          <span className="truncate text-start">{t('common.searchPlaceholder')}</span>
         </button>
 
         <div className="flex items-center gap-1.5 flex-shrink-0">

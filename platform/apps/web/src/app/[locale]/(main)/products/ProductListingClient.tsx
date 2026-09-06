@@ -491,7 +491,7 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
           )}
 
 {/* Toolbar */}
-<div className="relative z-10 flex items-center justify-between gap-1.5 sm:gap-3 mb-4 sm:mb-6 bg-white dark:bg-[#16161a] p-2 sm:p-3 rounded-xl border border-gray-100 dark:border-white/[0.04] shadow-sm max-w-full">
+<div className="relative z-10 flex items-center justify-between gap-1.5 sm:gap-3 mb-2 sm:mb-6 bg-white dark:bg-[#16161a] p-2 sm:p-3 rounded-xl border border-gray-100 dark:border-white/[0.04] shadow-sm max-w-full">
 
   {/* ========== SORT CHIPS ========== */}
   <SortDropdown currentSort={sort} onSortChange={handleSortChange} />
