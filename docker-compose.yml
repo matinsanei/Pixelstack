@@ -1722,7 +1722,12 @@ services:
         # Ensure Site record
         Site.objects.update_or_create(pk=getattr(settings, "SITE_ID", 1), defaults={"domain":"api.${DOMAIN_NAME}","name":"api.${DOMAIN_NAME}"});
         '
-        exec uvicorn saleor.asgi:application --host 0.0.0.0 --port 8000 --workers 4 --loop uvloop --http httptools --backlog 2048 --timeout-keep-alive 30 --proxy-headers
+        # Enterprise memory hygiene: recycle each worker after N requests so
+        # Python arena fragmentation from heavy bulk mutations can't grow RSS
+        # unbounded (workers never recycle by default). Graceful shutdown keeps
+        # in-flight GraphQL requests alive during recycle. Takes effect on next
+        # `docker compose up -d saleor-api` (no restart needed right now).
+        exec uvicorn saleor.asgi:application --host 0.0.0.0 --port 8000 --workers 4 --loop uvloop --http httptools --backlog 2048 --timeout-keep-alive 30 --proxy-headers --limit-max-requests 2000 --timeout-graceful-shutdown 30 --no-server-header --no-access-log
     restart: unless-stopped
     networks:
       - pixelstack-network
