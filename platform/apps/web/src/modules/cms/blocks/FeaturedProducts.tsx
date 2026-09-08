@@ -3,10 +3,10 @@
 import React, { useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
+import useEmblaCarousel from "embla-carousel-react";
 import Button from "@/shared/ui/Button";
-import Container from "@/shared/ui/Container";
 import { productHref } from "@/shared/utils/product-url";
-import { FiChevronLeft, FiChevronRight, FiShoppingCart } from "react-icons/fi";
+import { FiChevronLeft, FiChevronRight, FiEye } from "react-icons/fi";
 import { useTranslations, useLocale } from "next-intl";
 import { useProgressiveImage } from "@/shared/ui/ProgressiveImg";
 import type { StrapiMedia } from "@/lib/progressive-image";
@@ -55,7 +55,9 @@ interface FeaturedProductsProps {
   title: string;
   subtitle?: string;
   products?: Product[];
-  onAddToCart: (productId: string) => void;
+  // Kept for block-renderer compatibility (every block receives it);
+  // no longer used — the card has no variant context to add anything.
+  onAddToCart?: (productId: string) => void;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -78,8 +80,7 @@ const formatPrice = (amount: number, currency: string, locale?: string): string 
 const ProductCard: React.FC<{
   product: Product;
   onProductClick: (product: Product) => void;
-  onAddToCart: (productId: string) => void;
-}> = ({ product, onProductClick, onAddToCart }) => {
+}> = ({ product, onProductClick }) => {
   const { name, thumbnail, pricing } = product;
   const price = pricing?.priceRange?.start?.gross;
   const t = useTranslations("products");
@@ -88,15 +89,27 @@ const ProductCard: React.FC<{
   const media: StrapiMedia | null = thumbnail?.url
     ? { url: thumbnail.url, alternativeText: thumbnail.alt }
     : null;
-  const { src, isFullQuality, setRef, imgStyle } = useProgressiveImage(media, {
+  const { src, setRef, imgStyle } = useProgressiveImage(media, {
     priority: false,
     rootMargin: '300px',
   });
 
+  // Suppress the click when the pointer actually dragged (Embla moves the
+  // track under the cursor, so compare press vs release coordinates locally)
+  const pressPosRef = useRef<{ x: number; y: number } | null>(null);
+
   return (
     <div
-      onClick={() => onProductClick(product)}
-      className="group bg-white rounded-2xl shadow-md hover:shadow-xl transition-all duration-300 cursor-pointer flex flex-col hover:-translate-y-1"
+      onPointerDown={(e: React.PointerEvent) => {
+        pressPosRef.current = { x: e.clientX, y: e.clientY };
+      }}
+      onClick={(e: React.MouseEvent) => {
+        const p = pressPosRef.current;
+        pressPosRef.current = null;
+        if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 6) return;
+        onProductClick(product);
+      }}
+      className="group bg-white dark:bg-[#141419] rounded-2xl border border-gray-100 dark:border-white/5 shadow-md dark:shadow-none hover:shadow-xl dark:hover:shadow-lg transition-all duration-300 cursor-pointer flex flex-col hover:-translate-y-1 w-full h-full"
     >
       <div
         ref={setRef as React.RefCallback<HTMLDivElement>}
@@ -114,17 +127,17 @@ const ProductCard: React.FC<{
       </div>
 
       <div className="p-4 flex flex-col flex-grow">
-        <h3 className="text-lg font-semibold text-gray-800 mb-2 group-hover:text-blue-700 flex-grow">
+        <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100 mb-2 group-hover:text-purple-600 dark:group-hover:text-[#C084FC] flex-grow">
           {name}
         </h3>
 
         <div className="flex items-center justify-between my-3">
           {price ? (
-            <span className="text-lg font-bold text-gray-800">
+            <span className="text-lg font-bold text-gray-800 dark:text-gray-100">
               {formatPrice(price.amount, price.currency, locale)}
             </span>
           ) : (
-            <span className="text-lg font-bold text-gray-500">
+            <span className="text-lg font-bold text-gray-500 dark:text-gray-400">
               {t("noProducts")}
             </span>
           )}
@@ -136,11 +149,13 @@ const ProductCard: React.FC<{
           fullWidth
           onClick={(e: React.MouseEvent) => {
             e.stopPropagation();
-            onAddToCart(product.id);
+            // Go to the product page so the shopper picks the variant
+            // (e.g. color) there — the card has no variant context.
+            onProductClick(product);
           }}
         >
-          <span className="me-2">{t("addToCart")}</span>
-          <FiShoppingCart />
+          <span className="me-2">{t("viewProduct")}</span>
+          <FiEye />
         </Button>
       </div>
     </div>
@@ -155,56 +170,69 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
   title,
   subtitle,
   products = [],
-  onAddToCart,
 }) => {
   const ft = useTranslations("products");
   const router = useRouter();
   const locale = useLocale();
   const rtl = locale === 'fa' || locale === 'ar';
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const direction = rtl ? 'rtl' : 'ltr';
+
+  // Same battle-tested engine as YouMayAlsoLike / RelatedProducts:
+  // dragFree = free glide with internal physics (no snap fighting on release),
+  // trimSnaps = can't be dragged past the first/last card.
+  const [emblaRef, emblaApi] = useEmblaCarousel({
+    align: 'start',
+    direction,
+    slidesToScroll: 1,
+    dragFree: true,
+    containScroll: 'trimSnaps',
+    breakpoints: {
+      '(min-width: 768px)': { slidesToScroll: 2 },
+    },
+  });
 
   const handleProductClick = useCallback(
     (product: Product) => {
+      // Click-vs-drag is already filtered inside ProductCard
+      // (press/release coordinates), so this only fires for real taps.
       const href = productHref(product, locale);
       router.push(href || `/${locale}/product/${product.slug}`);
     },
     [router, locale]
   );
 
-  const scroll = useCallback((direction: "next" | "prev") => {
-    if (scrollContainerRef.current) {
-      const scrollAmount = scrollContainerRef.current.offsetWidth;
-      scrollContainerRef.current.scrollBy({
-        left: direction === "next" ? scrollAmount : -scrollAmount,
-        behavior: "smooth",
-      });
-    }
-  }, []);
+  const scrollPrev = useCallback(() => {
+    if (emblaApi) emblaApi.scrollPrev();
+  }, [emblaApi]);
+
+  const scrollNext = useCallback(() => {
+    if (emblaApi) emblaApi.scrollNext();
+  }, [emblaApi]);
 
   return (
-    <section className="py-12 bg-gray-50/50">
-      <Container>
+    <section className="py-12 bg-gray-50/50 dark:bg-transparent overflow-hidden">
+      <div className="w-full max-w-[2000px] mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between mb-8">
           <div>
-            <h2 className="text-3xl font-bold text-gray-800">{title}</h2>
+            <h2 className="text-3xl font-bold text-gray-800 dark:text-[#E6E6E6]">{title}</h2>
 
             {subtitle && (
-              <p className="text-base text-gray-600 mt-2">{subtitle}</p>
+              <p className="text-base text-gray-600 dark:text-gray-400 mt-2">{subtitle}</p>
             )}
           </div>
 
           <div className="hidden lg:flex items-center gap-2">
             <button
-              onClick={() => scroll("prev")}
-              className="w-10 h-10 bg-white hover:bg-gray-100 rounded-full flex items-center justify-center border"
+              onClick={scrollPrev}
+              className="w-10 h-10 bg-white dark:bg-[#141419] hover:bg-gray-100 dark:hover:bg-white/10 rounded-full flex items-center justify-center border border-gray-200 dark:border-white/10 text-gray-600 dark:text-gray-300"
               aria-label={ft("prevSlide")}
             >
               {rtl ? <FiChevronRight size={20} /> : <FiChevronLeft size={20} />}
             </button>
 
             <button
-              onClick={() => scroll("next")}
-              className="w-10 h-10 bg-white hover:bg-gray-100 rounded-full flex items-center justify-center border"
+              onClick={scrollNext}
+              className="w-10 h-10 bg-white dark:bg-[#141419] hover:bg-gray-100 dark:hover:bg-white/10 rounded-full flex items-center justify-center border border-gray-200 dark:border-white/10 text-gray-600 dark:text-gray-300"
               aria-label={ft("nextSlide")}
             >
               {rtl ? <FiChevronLeft size={20} /> : <FiChevronRight size={20} />}
@@ -212,24 +240,28 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
           </div>
         </div>
 
-        <div
-          ref={scrollContainerRef}
-          className="grid gap-6 overflow-x-auto scrollbar-hide lg:grid-cols-4"
-          style={{
-            gridAutoFlow: "column",
-            gridAutoColumns: "minmax(260px, 1fr)",
-          }}
-        >
-          {products.map((product) => (
-            <ProductCard
-              key={product.id}
-              product={product}
-              onProductClick={handleProductClick}
-              onAddToCart={onAddToCart}
-            />
-          ))}
+        {/* Embla viewport — hard-clipped at the max-w-7xl container bounds
+            (-mx-4 cancels the Container padding so the clip box is exactly
+            the container edge; inner px-4 keeps cards aligned + room for shadows) */}
+        <div className="embla overflow-hidden -mx-4" ref={emblaRef}>
+          <div
+            className="embla__container flex gap-4 sm:gap-6 px-4 pt-4 pb-6"
+            style={{ transform: 'translateZ(0)' }}
+          >
+            {products.map((product) => (
+              <div
+                key={product.id}
+                className="embla__slide flex-[0_0_240px] min-w-0 sm:flex-[0_0_260px] lg:flex-[0_0_280px] xl:flex-[0_0_300px]"
+              >
+                <ProductCard
+                  product={product}
+                  onProductClick={handleProductClick}
+                />
+              </div>
+            ))}
+          </div>
         </div>
-      </Container>
+      </div>
     </section>
   );
 };

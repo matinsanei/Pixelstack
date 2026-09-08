@@ -476,14 +476,14 @@ const MarqueeComponent: React.FC<MarqueeProps> = ({
       <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-black/10 dark:via-white/10 to-transparent pointer-events-none" />
       <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-black/10 dark:via-white/10 to-transparent pointer-events-none" />
 
-      {/* Fade edges — pointer-events-none so drag still works over them */}
-      <div className="absolute inset-y-0 left-0 w-12 sm:w-24 md:w-32 lg:w-48 bg-gradient-to-r from-white dark:from-[#0c0c0e] via-white/70 dark:via-[#0c0c0e]/80 to-transparent z-20 pointer-events-none" />
-      <div className="absolute inset-y-0 right-0 w-12 sm:w-24 md:w-32 lg:w-48 bg-gradient-to-l from-white dark:from-[#0c0c0e] via-white/70 dark:via-[#0c0c0e]/80 to-transparent z-20 pointer-events-none" />
-
+      {/* Bounded viewport — hard-clipped at max-w-2000px like FeaturedProducts */}
       <div
         ref={viewportRef}
-        className="relative z-10 max-w-[1920px] mx-auto"
+        className="relative z-10 max-w-[2000px] mx-auto overflow-hidden"
       >
+        {/* Fade edges — anchored to the viewport bounds, pointer-events-none so drag still works over them */}
+        <div className="absolute inset-y-0 left-0 w-4 sm:w-6 lg:w-10 bg-gradient-to-r from-white dark:from-[#0c0c0e] via-white/70 dark:via-[#0c0c0e]/80 to-transparent z-20 pointer-events-none" />
+        <div className="absolute inset-y-0 right-0 w-4 sm:w-6 lg:w-10 bg-gradient-to-l from-white dark:from-[#0c0c0e] via-white/70 dark:via-[#0c0c0e]/80 to-transparent z-20 pointer-events-none" />
         <div
           ref={trackRef}
           className="flex w-max items-center will-change-transform"

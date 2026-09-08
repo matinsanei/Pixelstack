@@ -4,7 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { productHref } from '@/shared/utils/product-url';
-import { ShoppingCart, Eye } from '@phosphor-icons/react';
+import { Eye } from '@phosphor-icons/react';
 import { useTranslations, useLocale } from 'next-intl';
 import { formatMoney } from '@/lib/format-money';
 import { useProgressiveImage } from '@/shared/ui/ProgressiveImg';
@@ -62,8 +62,7 @@ const formatPrice = (amount: number, currency?: string | null, locale?: string) 
 
 const ProductCard: React.FC<{
   product: ProductData;
-  onAddToCart?: (id: string | number) => void;
-}> = ({ product, onAddToCart }) => {
+}> = ({ product }) => {
   const pt = useTranslations();
   const locale = useLocale();
   const { name, slug, thumbnail, pricing } = product;
@@ -79,10 +78,10 @@ const ProductCard: React.FC<{
 
   return (
     <Link href={productHref(product, locale) || '#'} prefetch={false} className="h-full block group">
-      <article className="h-full bg-white rounded-2xl border border-gray-100 overflow-hidden relative transition-all duration-300 ease-out hover:shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:border-blue-100 hover:-translate-y-1">
+      <article className="h-full bg-white dark:bg-[#141419] rounded-2xl border border-gray-100 dark:border-white/5 overflow-hidden relative transition-all duration-300 ease-out shadow-sm dark:shadow-none hover:shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:hover:shadow-lg hover:border-purple-200 dark:hover:border-purple-500/30 hover:-translate-y-1">
         <div
           ref={setRef as React.RefCallback<HTMLDivElement>}
-          className="relative w-full aspect-[4/5] bg-gray-50 overflow-hidden"
+          className="relative w-full aspect-[4/5] bg-gray-50 dark:bg-white/5 overflow-hidden"
         >
           <Image
             src={src}
@@ -95,56 +94,52 @@ const ProductCard: React.FC<{
           />
 
           {/* Badge: New Product */}
-          <div className="absolute top-3 start-3 bg-blue-600 text-white text-[10px] font-bold px-2 py-1 rounded-full shadow-sm z-10">
+          <div className="absolute top-3 start-3 bg-purple-600 text-white text-[10px] font-bold px-2 py-1 rounded-full shadow-sm z-10">
 {pt('common.new')}
           </div>
 
-          {/* Action Overlay (visible on hover for desktop devices) */}
-          <div className="absolute inset-x-0 bottom-0 p-4 translate-y-full group-hover:translate-y-0 transition-transform duration-300 z-20 flex gap-2 justify-center pb-6 bg-gradient-to-t from-white/90 to-transparent pt-10">
-            <button
-              onClick={(e) => {
-                e.preventDefault();
-                if (onAddToCart) onAddToCart(product.id);
-              }}
+          {/* Action Overlay (visible on hover for desktop devices) —
+              single "view product" affordance; the whole card already links
+              to the product page where the shopper picks the variant */}
+          <div className="absolute inset-x-0 bottom-0 p-4 translate-y-full group-hover:translate-y-0 transition-transform duration-300 z-20 flex gap-2 justify-center pb-6 bg-gradient-to-t from-white/90 to-transparent dark:from-[#141419]/95 dark:to-transparent pt-10">
+            <span
               className="
-                bg-gray-900 text-white p-3 rounded-full
-                hover:bg-blue-600 transition-colors shadow-lg
-                flex items-center justify-center
+                bg-gray-900 dark:bg-white text-white dark:text-gray-900
+                ps-4 pe-5 py-2.5 rounded-full
+                hover:bg-purple-600 dark:hover:bg-purple-500 dark:hover:text-white
+                transition-colors shadow-lg
+                flex items-center gap-2 text-sm font-semibold
               "
-              title={pt('products.addToCart')}
             >
-              <ShoppingCart size={18} />
-            </button>
-
-            <div className="bg-white text-gray-700 border border-gray-200 p-3 rounded-full shadow-lg flex items-center justify-center">
               <Eye size={18} />
-            </div>
+              {pt('products.viewProduct')}
+            </span>
           </div>
         </div>
 
         {/* Product Information */}
         <div className="p-4 flex flex-col gap-2">
           {/* Product Title */}
-          <h3 className="text-gray-800 font-medium text-sm leading-6 line-clamp-2 min-h-[3rem] group-hover:text-blue-600 transition-colors">
+          <h3 className="text-gray-800 dark:text-gray-100 font-medium text-sm leading-6 line-clamp-2 min-h-[3rem] group-hover:text-purple-600 dark:group-hover:text-[#C084FC] transition-colors">
             {name}
           </h3>
 
           {/* Pricing Section */}
-          <div className="flex items-center justify-between mt-1 pt-3 border-t border-dashed border-gray-100">
+          <div className="flex items-center justify-between mt-1 pt-3 border-t border-dashed border-gray-100 dark:border-white/10">
             {priceObj ? (
               <div className="flex flex-col items-start">
-                <span className="text-gray-400 text-[10px] font-light">
+                <span className="text-gray-400 dark:text-gray-500 text-[10px] font-light">
                   {pt('common.price')}
                 </span>
 
-                <div className="flex items-center gap-1 text-gray-900">
+                <div className="flex items-center gap-1 text-gray-900 dark:text-gray-100">
                   <span className="text-lg font-bold">
                     {formatPrice(priceObj.amount, priceObj.currency, locale)}
                   </span>
                 </div>
               </div>
             ) : (
-              <span className="text-gray-400 text-xs">
+              <span className="text-gray-400 dark:text-gray-500 text-xs">
                 {pt('common.contactForPrice')}
               </span>
             )}
@@ -162,7 +157,6 @@ const ProductCard: React.FC<{
 const NewProducts: React.FC<NewProductsProps> = ({
   title,
   enrichedProducts,
-  onAddToCart,
   items,
   ...props
 }) => {
@@ -178,26 +172,26 @@ const NewProducts: React.FC<NewProductsProps> = ({
   }
 
   return (
-    <section className="w-full py-16 bg-white">
-      <div className="w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8">
+    <section className="w-full py-10 md:py-12 bg-white dark:bg-[#0c0c0e] transition-colors duration-300">
+      <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Section Header */}
-        <div className="flex items-end justify-between mb-8 pb-4 border-b border-gray-100">
+        <div className="flex items-end justify-between mb-8 pb-4 border-b border-gray-100 dark:border-white/5">
           <div>
-            <h2 className="text-2xl md:text-3xl font-black text-gray-900 tracking-tight mb-2 relative inline-block">
+            <h2 className="text-2xl md:text-3xl font-black text-gray-900 dark:text-[#E6E6E6] tracking-tight mb-2 relative inline-block">
               {title || t("products.title")}
 
               {/* Decorative accent dot */}
-              <span className="absolute -top-1 -start-2 w-2 h-2 bg-blue-500 rounded-full animate-pulse" />
+              <span className="absolute -top-1 -start-2 w-2 h-2 bg-purple-500 rounded-full animate-pulse" />
             </h2>
 
-            <p className="text-gray-500 text-sm hidden sm:block">
+            <p className="text-gray-500 dark:text-gray-400 text-sm hidden sm:block">
               {t("products.subtitle")}
             </p>
           </div>
 
           <Link
             href="/products"
-            className="text-blue-600 text-sm font-semibold hover:text-blue-800 transition-colors flex items-center gap-1"
+            className="text-purple-600 dark:text-[#C084FC] text-sm font-semibold hover:text-purple-800 dark:hover:text-purple-300 transition-colors flex items-center gap-1"
           >
             {t("products.viewAll")}
             <span>{rtl ? "\u2190" : "\u2192"}</span>
@@ -210,7 +204,6 @@ const NewProducts: React.FC<NewProductsProps> = ({
             <ProductCard
               key={product.id}
               product={product}
-              onAddToCart={onAddToCart}
             />
           ))}
         </div>
