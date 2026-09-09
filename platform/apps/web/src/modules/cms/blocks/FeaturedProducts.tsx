@@ -3,7 +3,6 @@
 import React, { useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import useEmblaCarousel from "embla-carousel-react";
 import Button from "@/shared/ui/Button";
 import { productHref } from "@/shared/utils/product-url";
 import { FiChevronLeft, FiChevronRight, FiEye } from "react-icons/fi";
@@ -179,19 +178,10 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
   const rtl = locale === 'fa' || locale === 'ar';
   const direction = rtl ? 'rtl' : 'ltr';
 
-  // Same battle-tested engine as YouMayAlsoLike / RelatedProducts:
-  // dragFree = free glide with internal physics (no snap fighting on release),
-  // trimSnaps = can't be dragged past the first/last card.
-  const [emblaRef, emblaApi] = useEmblaCarousel({
-    align: 'start',
-    direction,
-    slidesToScroll: 1,
-    dragFree: true,
-    containScroll: 'trimSnaps',
-    breakpoints: {
-      '(min-width: 768px)': { slidesToScroll: 2 },
-    },
-  });
+  // Native scroll strip (same pattern as HotDeals): the browser scrolls on the
+  // compositor thread with zero JS per frame — Embla's rAF physics loop was
+  // the source of the jank on low-end phones. Arrows just call scrollBy().
+  const scrollRef = useRef<HTMLDivElement>(null);
 
   const handleProductClick = useCallback(
     (product: Product) => {
@@ -204,12 +194,17 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
   );
 
   const scrollPrev = useCallback(() => {
-    if (emblaApi) emblaApi.scrollPrev();
-  }, [emblaApi]);
+    const el = scrollRef.current;
+    if (!el) return;
+    // In RTL scrollLeft runs negative, so flip the sign to move visually backward.
+    el.scrollBy({ left: (rtl ? 1 : -1) * el.clientWidth * 0.8, behavior: "smooth" });
+  }, [rtl]);
 
   const scrollNext = useCallback(() => {
-    if (emblaApi) emblaApi.scrollNext();
-  }, [emblaApi]);
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollBy({ left: (rtl ? -1 : 1) * el.clientWidth * 0.8, behavior: "smooth" });
+  }, [rtl]);
 
   return (
     <section className="py-12 bg-gray-50/50 dark:bg-transparent overflow-hidden">
@@ -242,18 +237,19 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
           </div>
         </div>
 
-        {/* Embla viewport — hard-clipped at the max-w-7xl container bounds
-            (-mx-4 cancels the Container padding so the clip box is exactly
-            the container edge; inner px-4 keeps cards aligned + room for shadows) */}
-        <div className="embla overflow-hidden -mx-4" ref={emblaRef}>
-          <div
-            className="embla__container flex gap-4 sm:gap-6 px-4 pt-4 pb-6"
-            style={{ transform: 'translateZ(0)' }}
-          >
+        {/* Native scroll strip — compositor-thread scrolling, no JS engine.
+            snap-proximity: gentle settle without fighting the user's finger.
+            overscroll-x-contain: the strip never hijacks page scroll. */}
+        <div
+          ref={scrollRef}
+          dir={direction}
+          className="overflow-x-auto overscroll-x-contain pb-6 -mx-4 px-4 pt-4 snap-x snap-proximity scroll-smooth scrollbar-hide"
+        >
+          <div className="flex gap-4 sm:gap-6 w-max">
             {products.map((product) => (
               <div
                 key={product.id}
-                className="embla__slide flex-[0_0_240px] min-w-0 sm:flex-[0_0_260px] lg:flex-[0_0_280px] xl:flex-[0_0_300px]"
+                className="snap-start flex-[0_0_240px] min-w-0 sm:flex-[0_0_260px] lg:flex-[0_0_280px] xl:flex-[0_0_300px]"
               >
                 <ProductCard
                   product={product}
@@ -264,6 +260,18 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Hide scrollbars for the horizontal strip */}
+      <style jsx>{`
+        .scrollbar-hide::-webkit-scrollbar {
+          display: none;
+        }
+
+        .scrollbar-hide {
+          -ms-overflow-style: none;
+          scrollbar-width: none;
+        }
+      `}</style>
     </section>
   );
 };
