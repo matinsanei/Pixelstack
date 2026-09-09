@@ -18,6 +18,7 @@ function toCategoryGlobalId(raw: string | number): string {
   return s;
 }
 import Logo from "./navbarcomponents/Logo";
+import useWeakDevice from "@/shared/hooks/useWeakDevice";
 import NavBar from "./navbarcomponents/navbar";
 import CartButton from "./navbarcomponents/CartButton";
 import MobileSearchOverlay from "./navbarcomponents/MobileSearchOverlay";
@@ -232,6 +233,13 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
     ? user.authMethods?.email?.email?.split("@")[0] || user.username || t("dashboard.overview.user")
     : null;
 
+  // Weak phones: backdrop-blur on a fixed header forces the GPU to re-blur
+  // the whole bar every scroll frame — solid background instead.
+  const weakDevice = useWeakDevice();
+  const headerBg = weakDevice
+    ? "bg-white dark:bg-[#0c0c0e]"
+    : "backdrop-blur-sm bg-white/80 dark:bg-[#0c0c0e]/95";
+
   const headerStyle: React.CSSProperties = variant === "dynamic"
     ? {
         top: `${top}px`,
@@ -248,7 +256,7 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
 
   return (
     <header
-      className="fixed z-50 backdrop-blur-sm bg-white/80 dark:bg-[#0c0c0e]/95 border-b border-white/10 dark:border-white/10 shadow-sm shadow-black/30 dark:shadow-black/50 transition-all duration-300"
+      className={`fixed z-50 ${headerBg} border-b border-white/10 dark:border-white/10 shadow-sm shadow-black/30 dark:shadow-black/50 transition-[transform,box-shadow,background-color] duration-300`}
       style={headerStyle}
       role="banner"
     >

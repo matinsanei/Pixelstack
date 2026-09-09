@@ -109,7 +109,7 @@ const ProductCard: React.FC<{
         if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 6) return;
         onProductClick(product);
       }}
-      className="group bg-white dark:bg-[#141419] rounded-2xl border border-gray-100 dark:border-white/5 shadow-md dark:shadow-none hover:shadow-xl dark:hover:shadow-lg transition-all duration-300 cursor-pointer flex flex-col hover:-translate-y-1 w-full h-full"
+      className="group bg-white dark:bg-[#141419] rounded-2xl border border-gray-100 dark:border-white/5 shadow-md dark:shadow-none hover:shadow-xl dark:hover:shadow-lg transition-[transform,box-shadow,border-color] duration-300 cursor-pointer flex flex-col hover:-translate-y-1 w-full h-full"
     >
       <div
         ref={setRef as React.RefCallback<HTMLDivElement>}
@@ -120,7 +120,9 @@ const ProductCard: React.FC<{
           alt={thumbnail?.alt || name}
           fill
           sizes="(max-width: 640px) 160px, (max-width: 768px) 180px, 240px"
-          className={`w-full h-full object-cover transition-all duration-700 group-hover:scale-105`}
+          quality={70}
+          decoding="async"
+          className={`w-full h-full object-cover transition-transform duration-700 group-hover:scale-105`}
           fetchPriority="low"
           style={imgStyle}
         />

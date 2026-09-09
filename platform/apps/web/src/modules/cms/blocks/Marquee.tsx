@@ -29,6 +29,7 @@ import React, {
 import Link from "next/link";
 import clsx from "clsx";
 import { useLocale } from "next-intl";
+import useWeakDevice from "@/shared/hooks/useWeakDevice";
 
 import {
   Sparkle as Sparkles,
@@ -119,7 +120,7 @@ const PremiumTag: React.FC<{ tag: TagData; index: number }> = ({
           border border-black/10 dark:border-white/10
           bg-white/40 dark:bg-white/5
           shadow-sm
-          transform transition-all duration-300
+          transform transition-[transform,box-shadow,border-color] duration-300
           group-hover:scale-[1.05] group-hover:shadow-xl
           group-hover:border-purple-500/40 dark:group-hover:border-purple-400/40
         "
@@ -188,6 +189,8 @@ const MarqueeComponent: React.FC<MarqueeProps> = ({
 
   const locale = useLocale();
   const rtl = locale === "fa" || locale === "ar";
+  // Weak phones: no constant auto-scroll (GPU killer) — manual drag still works.
+  const weakDevice = useWeakDevice();
 
   const sectionRef = useRef<HTMLElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -294,7 +297,7 @@ const MarqueeComponent: React.FC<MarqueeProps> = ({
           inertiaVelocityRef.current *= Math.pow(0.96, dt * 60);
           if (Math.abs(inertiaVelocityRef.current) < 1) inertiaVelocityRef.current = 0;
           applyTransform();
-        } else if (!reducedMotion && !hoverPaused) {
+        } else if (!reducedMotion && !weakDevice && !hoverPaused) {
           offsetRef.current += safeSpeed * dt;
           if (offsetRef.current >= loopWidth) offsetRef.current -= loopWidth;
           applyTransform();
@@ -335,7 +338,7 @@ const MarqueeComponent: React.FC<MarqueeProps> = ({
         section.removeEventListener("mouseleave", onLeave);
       }
     };
-  }, [loopWidth, safeSpeed, pauseOnHover, applyTransform]);
+  }, [loopWidth, safeSpeed, pauseOnHover, applyTransform, weakDevice]);
 
   // --------------------------------------------------------------------------
   // Pointer drag — pauses the loop and lets the user scrub back and forth.

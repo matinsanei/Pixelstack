@@ -78,7 +78,7 @@ const ProductCard: React.FC<{
 
   return (
     <Link href={productHref(product, locale) || '#'} prefetch={false} className="h-full block group">
-      <article className="h-full bg-white dark:bg-[#141419] rounded-2xl border border-gray-100 dark:border-white/5 overflow-hidden relative transition-all duration-300 ease-out shadow-sm dark:shadow-none hover:shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:hover:shadow-lg hover:border-purple-200 dark:hover:border-purple-500/30 hover:-translate-y-1">
+      <article className="h-full bg-white dark:bg-[#141419] rounded-2xl border border-gray-100 dark:border-white/5 overflow-hidden relative transition-[transform,box-shadow,border-color] duration-300 ease-out shadow-sm dark:shadow-none hover:shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:hover:shadow-lg hover:border-purple-200 dark:hover:border-purple-500/30 hover:-translate-y-1">
         <div
           ref={setRef as React.RefCallback<HTMLDivElement>}
           className="relative w-full aspect-[4/5] bg-gray-50 dark:bg-white/5 overflow-hidden"
@@ -86,9 +86,11 @@ const ProductCard: React.FC<{
           <Image
             src={src}
             alt={thumbnail?.alt || name}
-            className={`object-cover object-center transition-all duration-700 group-hover:scale-110`}
+            className={`object-cover object-center transition-transform duration-700 group-hover:scale-110`}
             fill
             sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, (max-width: 1280px) 25vw, (max-width: 1536px) 20vw, 17vw"
+            quality={70}
+            decoding="async"
             fetchPriority="low"
             style={imgStyle}
           />
