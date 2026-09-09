@@ -203,6 +203,13 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
   const suppressClickRef = useRef(false);
   const [dragging, setDragging] = useState(false);
 
+  const swallowNextClick = () => {
+    suppressClickRef.current = true;
+    window.setTimeout(() => {
+      suppressClickRef.current = false;
+    }, 0);
+  };
+
   // Inertial glide after a mouse flick: a tiny rAF loop that decays velocity
   // exponentially and writes scrollLeft. Same compositor-thread scrolling —
   // no physics engine, no transform hacks. Cancelled by any new gesture.
@@ -224,8 +231,60 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
     []
   );
 
+  // Magnetic settle: the "gravity". After the glide decays, ease scrollLeft
+  // into the nearest card snap point (easeOutCubic, ~240ms) instead of
+  // letting snap yank it. Snap stays off until this finishes.
+  const finishGlideIdle = () => {
+    setGliding(false);
+    glideRafRef.current = 0;
+  };
+
+  const settleToSnap = (el: HTMLDivElement) => {
+    const track = el.firstElementChild;
+    const slides = track?.children;
+    if (!slides || slides.length === 0) {
+      finishGlideIdle();
+      return;
+    }
+    const cRect = el.getBoundingClientRect();
+    const PAD = 16; // must match the strip's px-4: snap-start lands slides here
+    let best = 0;
+    for (const s of slides) {
+      const delta = (s as HTMLElement).getBoundingClientRect().left - cRect.left - PAD;
+      if (Math.abs(delta) < Math.abs(best)) best = delta;
+    }
+    if (Math.abs(best) < 2) {
+      finishGlideIdle();
+      return;
+    }
+    const from = el.scrollLeft;
+    const start = performance.now();
+    const DUR = 240;
+    setGliding(true);
+    const tick = (now: number) => {
+      const t = Math.min((now - start) / DUR, 1);
+      const eased = 1 - Math.pow(1 - t, 3); // easeOutCubic: fast pull, jelly landing
+      const target = scrollRef.current;
+      if (!target) {
+        finishGlideIdle();
+        return;
+      }
+      target.scrollLeft = from + best * eased;
+      if (t < 1) {
+        glideRafRef.current = requestAnimationFrame(tick);
+      } else {
+        finishGlideIdle();
+      }
+    };
+    glideRafRef.current = requestAnimationFrame(tick);
+  };
+
   const onStripPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    cancelGlide(); // a new gesture always kills an in-flight glide
+    if (glideRafRef.current) {
+      // Tapping mid-glide/mid-settle: stop the motion, don't navigate.
+      cancelGlide();
+      swallowNextClick();
+    }
     if (e.pointerType !== "mouse" || e.button !== 0) return;
     if (!scrollRef.current) return;
     // Armed but not engaged: no capture, no scroll writes, no re-render.
@@ -269,23 +328,33 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
     if (!d.engaged) return; // plain click — nothing to clean up
     setDragging(false);
     // A real drag just happened: swallow the click the browser is about to dispatch.
-    suppressClickRef.current = true;
-    window.setTimeout(() => {
-      suppressClickRef.current = false;
-    }, 0);
+    swallowNextClick();
     try {
       scrollRef.current?.releasePointerCapture(e.pointerId);
     } catch {
       /* noop */
     }
-    // Flick → glide. Scroll velocity is the opposite of pointer velocity,
-    // measured over the trailing window so a sharp flick keeps its peak.
+    // Flick → glide. Release velocity blends the trailing-window average with
+    // the fastest recent segment, so a sharp flick keeps its punch even if the
+    // pointer slowed in the final milliseconds before release. A pointer that
+    // already went idle (>90ms) means no flick — never ghost-glide.
     const s = d.samples;
-    const first = s[0];
-    const lastSample = s[s.length - 1];
-    const span = Math.max(lastSample.t - first.t, 1);
-    const v0 = -((lastSample.x - first.x) / span);
-    if (Math.abs(v0) < 0.12) return; // too slow — just settle via snap
+    const nowT = performance.now();
+    const lastS = s[s.length - 1];
+    if (s.length < 2 || nowT - lastS.t > 90) return;
+    const win = s.filter((p) => nowT - p.t <= 160);
+    const a = win[0];
+    const b = win[win.length - 1];
+    let peak = 0;
+    for (let i = 1; i < win.length; i++) {
+      const segV = Math.abs((win[i].x - win[i - 1].x) / Math.max(win[i].t - win[i - 1].t, 1));
+      if (segV > peak) peak = segV;
+    }
+    const span = Math.max(b.t - a.t, 1);
+    const avg = (b.x - a.x) / span;
+    const dir = Math.sign(avg) || Math.sign(b.x - a.x) || 1;
+    const v0 = -dir * Math.max(peak * 0.65, Math.abs(avg));
+    if (Math.abs(v0) < 0.08) return; // too slow — just settle via snap
     let v = v0;
     let last = performance.now();
     setGliding(true);
@@ -294,22 +363,19 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
       last = now;
       const el = scrollRef.current;
       if (!el) {
-        setGliding(false);
-        glideRafRef.current = 0;
+        finishGlideIdle();
         return;
       }
-      v *= Math.pow(0.975, dt / 16.7); // soft friction: long calm glide (~670ms time constant)
-      if (Math.abs(v) < 0.02) {
-        setGliding(false);
-        glideRafRef.current = 0;
+      v *= Math.pow(0.98, dt / 16.7); // soft friction: long calm glide (~830ms time constant)
+      if (Math.abs(v) < 0.015) {
+        settleToSnap(el); // decayed → magnetic jelly landing
         return;
       }
       const before = el.scrollLeft;
       el.scrollLeft = before + v * dt;
       if (el.scrollLeft === before) {
         // Hit a scroll boundary — stop instead of pushing against the wall.
-        setGliding(false);
-        glideRafRef.current = 0;
+        finishGlideIdle();
         return;
       }
       glideRafRef.current = requestAnimationFrame(step);
