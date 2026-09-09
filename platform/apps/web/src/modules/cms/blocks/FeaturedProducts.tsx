@@ -193,13 +193,21 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
   // dispatches click normally. Post-drag clicks are killed two ways:
   // container-level capture suppressor (below) + ProductCard's own guard.
   const DRAG_THRESHOLD_PX = 5;
+  const JELLY_LAG_MS = 80; // follow lag: content trails the pointer = jelly
+  const STRETCH_RATIO = 0.45; // edge rubber-band resistance (Swiper-like)
+  const STRETCH_MAX = 140; // px cap on the pull
   const dragRef = useRef<{
     startX: number;
     startLeft: number;
     pointerId: number;
     engaged: boolean;
+    target: number; // desired scrollLeft (finger position, unclamped)
+    curX: number; // latest pointer x
+    loopT: number; // last smoothing-loop timestamp
     samples: { x: number; t: number }[]; // trailing 120ms window for release velocity
   } | null>(null);
+  const dragLoopRef = useRef(0); // rAF id of the jelly follow-loop
+  const stretchRef = useRef({ v: 0 }); // current rubber-band offset (px, screen space)
   const suppressClickRef = useRef(false);
   const [dragging, setDragging] = useState(false);
 
@@ -216,17 +224,25 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
   const glideRafRef = useRef(0);
   const [gliding, setGliding] = useState(false);
 
+  const clearStretch = () => {
+    stretchRef.current.v = 0;
+    const track = scrollRef.current?.firstElementChild as HTMLElement | null;
+    if (track) track.style.transform = "";
+  };
+
   const cancelGlide = useCallback(() => {
     if (glideRafRef.current) {
       cancelAnimationFrame(glideRafRef.current);
       glideRafRef.current = 0;
       setGliding(false);
     }
+    clearStretch();
   }, []);
 
   useEffect(
     () => () => {
       if (glideRafRef.current) cancelAnimationFrame(glideRafRef.current);
+      if (dragLoopRef.current) cancelAnimationFrame(dragLoopRef.current);
     },
     []
   );
@@ -279,6 +295,72 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
     glideRafRef.current = requestAnimationFrame(tick);
   };
 
+  // Jelly follow-loop: while the mouse drags, ease the strip toward the finger
+  // instead of gluing it 1:1 — the content trails slightly, like Swiper's
+  // touch resistance. Past the edges the excess becomes rubber-band stretch
+  // on the inner track (scrollLeft itself always stays clamped).
+  const runDragLoop = () => {
+    const d = dragRef.current;
+    const el = scrollRef.current;
+    if (!d?.engaged || !el) {
+      dragLoopRef.current = 0;
+      return;
+    }
+    const now = performance.now();
+    const dt = Math.min(Math.max(now - (d.loopT || now), 1), 50);
+    d.loopT = now;
+    const max = Math.max(el.scrollWidth - el.clientWidth, 0);
+    const lo = rtl ? -max : 0;
+    const hi = rtl ? 0 : max;
+    const clamped = Math.min(hi, Math.max(lo, d.target));
+    const k = 1 - Math.exp(-dt / JELLY_LAG_MS);
+    el.scrollLeft += (clamped - el.scrollLeft) * k;
+    // Direction-agnostic deficit: desired content shift (screen px) minus what
+    // the clamped scroll actually delivered. Zero inside bounds by construction.
+    const deficit = d.curX - d.startX + (el.scrollLeft - d.startLeft);
+    let st = deficit * STRETCH_RATIO;
+    if (st > STRETCH_MAX) st = STRETCH_MAX;
+    else if (st < -STRETCH_MAX) st = -STRETCH_MAX;
+    if (Math.abs(st) < 0.5) st = 0;
+    stretchRef.current.v = st;
+    const track = el.firstElementChild as HTMLElement | null;
+    if (track) track.style.transform = st ? `translateX(${st}px)` : "";
+    dragLoopRef.current = requestAnimationFrame(runDragLoop);
+  };
+
+  // Bounce-back: released past the edge → pin scroll at the bound, ease the
+  // stretched track back to zero (easeOutCubic, ~280ms). Swiper's signature.
+  const bounceBack = (el: HTMLDivElement) => {
+    const max = Math.max(el.scrollWidth - el.clientWidth, 0);
+    const lo = rtl ? -max : 0;
+    const hi = rtl ? 0 : max;
+    el.scrollLeft = Math.min(hi, Math.max(lo, el.scrollLeft));
+    const from = stretchRef.current.v;
+    const start = performance.now();
+    const DUR = 280;
+    setGliding(true); // keeps snap off for the ride
+    const tick = (now: number) => {
+      const t = Math.min((now - start) / DUR, 1);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const target = scrollRef.current;
+      if (!target) {
+        finishGlideIdle();
+        return;
+      }
+      const v = from * (1 - eased);
+      stretchRef.current.v = v;
+      const track = target.firstElementChild as HTMLElement | null;
+      if (track) track.style.transform = Math.abs(v) < 0.5 ? "" : `translateX(${v}px)`;
+      if (t < 1) {
+        glideRafRef.current = requestAnimationFrame(tick);
+      } else {
+        clearStretch();
+        finishGlideIdle();
+      }
+    };
+    glideRafRef.current = requestAnimationFrame(tick);
+  };
+
   const onStripPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     if (glideRafRef.current) {
       // Tapping mid-glide/mid-settle: stop the motion, don't navigate.
@@ -293,6 +375,9 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
       startLeft: scrollRef.current.scrollLeft,
       pointerId: e.pointerId,
       engaged: false,
+      target: scrollRef.current.scrollLeft,
+      curX: e.clientX,
+      loopT: 0,
       samples: [{ x: e.clientX, t: performance.now() }],
     };
   }, [cancelGlide]);
@@ -305,26 +390,38 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
     if (!d.engaged) {
       if (Math.abs(dx) < DRAG_THRESHOLD_PX) return;
       d.engaged = true;
+      d.target = d.startLeft - dx;
+      d.curX = e.clientX;
+      d.loopT = 0;
       setDragging(true);
       try {
         el.setPointerCapture(d.pointerId);
       } catch {
         /* noop — capture unsupported */
       }
+      if (!dragLoopRef.current) dragLoopRef.current = requestAnimationFrame(runDragLoop);
+      return; // first engaged frame is handled by the loop (with jelly lag)
     }
+    // While engaged the loop owns scrollLeft; here we only steer the target
+    // and feed the velocity window.
+    d.curX = e.clientX;
+    d.target = d.startLeft - dx;
     // Keep a trailing ~120ms position window: release velocity then reflects
     // the flick's peak, not a diluted average of the whole gesture.
     const now = performance.now();
     d.samples.push({ x: e.clientX, t: now });
     while (d.samples.length > 2 && now - d.samples[0].t > 120) d.samples.shift();
-    // Relative delta math works in both LTR and RTL (scrollLeft sign-agnostic).
-    el.scrollLeft = d.startLeft - dx;
+    if (!dragLoopRef.current) dragLoopRef.current = requestAnimationFrame(runDragLoop);
   }, []);
 
   const endStripDrag = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     const d = dragRef.current;
     if (!d) return;
     dragRef.current = null;
+    if (dragLoopRef.current) {
+      cancelAnimationFrame(dragLoopRef.current);
+      dragLoopRef.current = 0;
+    }
     if (!d.engaged) return; // plain click — nothing to clean up
     setDragging(false);
     // A real drag just happened: swallow the click the browser is about to dispatch.
@@ -334,6 +431,14 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
     } catch {
       /* noop */
     }
+    const el = scrollRef.current;
+    if (!el) return;
+    // Released past the edge with visible stretch → bounce back, no glide.
+    if (Math.abs(stretchRef.current.v) > 2) {
+      bounceBack(el);
+      return;
+    }
+    clearStretch();
     // Flick → glide. Release velocity blends the trailing-window average with
     // the fastest recent segment, so a sharp flick keeps its punch even if the
     // pointer slowed in the final milliseconds before release. A pointer that
