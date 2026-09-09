@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useRef } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Button from "@/shared/ui/Button";
@@ -121,6 +121,7 @@ const ProductCard: React.FC<{
           sizes="(max-width: 640px) 160px, (max-width: 768px) 180px, 240px"
           quality={75}
           decoding="async"
+          draggable={false}
           className={`w-full h-full object-cover transition-transform duration-700 group-hover:scale-105`}
           fetchPriority="low"
           style={imgStyle}
@@ -183,6 +184,45 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
   // the source of the jank on low-end phones. Arrows just call scrollBy().
   const scrollRef = useRef<HTMLDivElement>(null);
 
+  // Mouse drag-to-scroll (desktop): native overflow strips only pan with
+  // touch/wheel, so emulate drag with pointer events for mouse only.
+  // Touch is left to the browser (early return) to keep native momentum.
+  // Click-vs-drag stays safe: ProductCard suppresses clicks moved > 6px.
+  const dragRef = useRef<{ startX: number; startLeft: number; active: boolean } | null>(null);
+  const [dragging, setDragging] = useState(false);
+
+  const onStripPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== "mouse" || e.button !== 0) return;
+    const el = scrollRef.current;
+    if (!el) return;
+    dragRef.current = { startX: e.clientX, startLeft: el.scrollLeft, active: true };
+    setDragging(true);
+    try {
+      el.setPointerCapture(e.pointerId);
+    } catch {
+      /* noop — capture unsupported */
+    }
+  }, []);
+
+  const onStripPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    const el = scrollRef.current;
+    if (!d?.active || !el) return;
+    // Relative delta math works in both LTR and RTL (scrollLeft sign-agnostic).
+    el.scrollLeft = d.startLeft - (e.clientX - d.startX);
+  }, []);
+
+  const endStripDrag = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragRef.current?.active) return;
+    dragRef.current.active = false;
+    setDragging(false);
+    try {
+      scrollRef.current?.releasePointerCapture(e.pointerId);
+    } catch {
+      /* noop */
+    }
+  }, []);
+
   const handleProductClick = useCallback(
     (product: Product) => {
       // Click-vs-drag is already filtered inside ProductCard
@@ -243,7 +283,16 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
         <div
           ref={scrollRef}
           dir={direction}
-          className="overflow-x-auto overscroll-x-contain pb-6 -mx-4 px-4 pt-4 snap-x snap-proximity scroll-smooth scrollbar-hide"
+          onPointerDown={onStripPointerDown}
+          onPointerMove={onStripPointerMove}
+          onPointerUp={endStripDrag}
+          onPointerCancel={endStripDrag}
+          // NOTE: no `scroll-smooth` class — it would animate every scrollLeft
+          // write during mouse-drag (rubber-banding). Arrows still pass
+          // behavior:"smooth" explicitly to scrollBy().
+          className={`overflow-x-auto overscroll-x-contain pb-6 -mx-4 px-4 pt-4 snap-x snap-proximity scrollbar-hide ${
+            dragging ? "cursor-grabbing select-none" : "cursor-grab"
+          }`}
         >
           <div className="flex gap-4 sm:gap-6 w-max">
             {products.map((product) => (
