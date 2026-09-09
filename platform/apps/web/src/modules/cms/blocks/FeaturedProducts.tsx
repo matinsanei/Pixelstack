@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Button from "@/shared/ui/Button";
@@ -198,16 +198,49 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
     startLeft: number;
     pointerId: number;
     engaged: boolean;
+    lastX: number;
+    lastT: number;
+    vel: number; // pointer-space velocity, px/ms (smoothed)
   } | null>(null);
   const suppressClickRef = useRef(false);
   const [dragging, setDragging] = useState(false);
 
+  // Inertial glide after a mouse flick: a tiny rAF loop that decays velocity
+  // exponentially and writes scrollLeft. Same compositor-thread scrolling —
+  // no physics engine, no transform hacks. Cancelled by any new gesture.
+  const glideRafRef = useRef(0);
+  const [gliding, setGliding] = useState(false);
+
+  const cancelGlide = useCallback(() => {
+    if (glideRafRef.current) {
+      cancelAnimationFrame(glideRafRef.current);
+      glideRafRef.current = 0;
+      setGliding(false);
+    }
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (glideRafRef.current) cancelAnimationFrame(glideRafRef.current);
+    },
+    []
+  );
+
   const onStripPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    cancelGlide(); // a new gesture always kills an in-flight glide
     if (e.pointerType !== "mouse" || e.button !== 0) return;
     if (!scrollRef.current) return;
     // Armed but not engaged: no capture, no scroll writes, no re-render.
-    dragRef.current = { startX: e.clientX, startLeft: scrollRef.current.scrollLeft, pointerId: e.pointerId, engaged: false };
-  }, []);
+    dragRef.current = {
+      startX: e.clientX,
+      startLeft: scrollRef.current.scrollLeft,
+      pointerId: e.pointerId,
+      engaged: false,
+      lastX: e.clientX,
+      lastT: performance.now(),
+      vel: 0,
+    };
+  }, [cancelGlide]);
 
   const onStripPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     const d = dragRef.current;
@@ -224,6 +257,12 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
         /* noop — capture unsupported */
       }
     }
+    // Track smoothed pointer velocity for the release glide.
+    const now = performance.now();
+    const dt = Math.max(now - d.lastT, 1);
+    d.vel = d.vel * 0.7 + ((e.clientX - d.lastX) / dt) * 0.3;
+    d.lastX = e.clientX;
+    d.lastT = now;
     // Relative delta math works in both LTR and RTL (scrollLeft sign-agnostic).
     el.scrollLeft = d.startLeft - dx;
   }, []);
@@ -244,6 +283,38 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
     } catch {
       /* noop */
     }
+    // Flick → glide. Scroll velocity is the opposite of pointer velocity.
+    const v0 = -d.vel;
+    if (Math.abs(v0) < 0.25) return; // too slow — just settle via snap
+    let v = v0;
+    let last = performance.now();
+    setGliding(true);
+    const step = (now: number) => {
+      const dt = Math.min(now - last, 50);
+      last = now;
+      const el = scrollRef.current;
+      if (!el) {
+        setGliding(false);
+        glideRafRef.current = 0;
+        return;
+      }
+      v *= Math.pow(0.95, dt / 16.7); // exponential friction (~0.95/frame)
+      if (Math.abs(v) < 0.05) {
+        setGliding(false);
+        glideRafRef.current = 0;
+        return;
+      }
+      const before = el.scrollLeft;
+      el.scrollLeft = before + v * dt;
+      if (el.scrollLeft === before) {
+        // Hit a scroll boundary — stop instead of pushing against the wall.
+        setGliding(false);
+        glideRafRef.current = 0;
+        return;
+      }
+      glideRafRef.current = requestAnimationFrame(step);
+    };
+    glideRafRef.current = requestAnimationFrame(step);
   }, []);
 
   const onStripClickCapture = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
@@ -264,17 +335,19 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
   );
 
   const scrollPrev = useCallback(() => {
+    cancelGlide();
     const el = scrollRef.current;
     if (!el) return;
     // In RTL scrollLeft runs negative, so flip the sign to move visually backward.
     el.scrollBy({ left: (rtl ? 1 : -1) * el.clientWidth * 0.8, behavior: "smooth" });
-  }, [rtl]);
+  }, [rtl, cancelGlide]);
 
   const scrollNext = useCallback(() => {
+    cancelGlide();
     const el = scrollRef.current;
     if (!el) return;
     el.scrollBy({ left: (rtl ? -1 : 1) * el.clientWidth * 0.8, behavior: "smooth" });
-  }, [rtl]);
+  }, [rtl, cancelGlide]);
 
   return (
     <section className="py-12 bg-gray-50/50 dark:bg-transparent overflow-hidden">
@@ -318,14 +391,15 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
           onPointerUp={endStripDrag}
           onPointerCancel={endStripDrag}
           onClickCapture={onStripClickCapture}
+          onWheel={cancelGlide}
           // NOTE: no `scroll-smooth` class — it would animate every scrollLeft
           // write during mouse-drag (rubber-banding). Arrows still pass
           // behavior:"smooth" explicitly to scrollBy().
-          // Snap is disabled mid-drag: scroll-snap recalculates between
-          // pointermove writes and yanks scrollLeft to the snap point
-          // (the jump). Restored on release for a gentle settle.
+          // Snap stays off while dragging OR gliding: both write scrollLeft
+          // programmatically and snap would yank it mid-motion (the jump).
+          // Restored when fully idle for a gentle settle.
           className={`overflow-x-auto overscroll-x-contain pb-6 -mx-4 px-4 pt-4 scrollbar-hide ${
-            dragging
+            dragging || gliding
               ? "snap-none cursor-grabbing select-none"
               : "snap-x snap-proximity cursor-grab"
           }`}
