@@ -187,39 +187,69 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
   // Mouse drag-to-scroll (desktop): native overflow strips only pan with
   // touch/wheel, so emulate drag with pointer events for mouse only.
   // Touch is left to the browser (early return) to keep native momentum.
-  // Click-vs-drag stays safe: ProductCard suppresses clicks moved > 6px.
-  const dragRef = useRef<{ startX: number; startLeft: number; active: boolean } | null>(null);
+  //
+  // Click safety: the drag only *engages* after 5px of movement. Plain clicks
+  // never touch scrollLeft and never capture the pointer, so the browser
+  // dispatches click normally. Post-drag clicks are killed two ways:
+  // container-level capture suppressor (below) + ProductCard's own guard.
+  const DRAG_THRESHOLD_PX = 5;
+  const dragRef = useRef<{
+    startX: number;
+    startLeft: number;
+    pointerId: number;
+    engaged: boolean;
+  } | null>(null);
+  const suppressClickRef = useRef(false);
   const [dragging, setDragging] = useState(false);
 
   const onStripPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType !== "mouse" || e.button !== 0) return;
-    const el = scrollRef.current;
-    if (!el) return;
-    dragRef.current = { startX: e.clientX, startLeft: el.scrollLeft, active: true };
-    setDragging(true);
-    try {
-      el.setPointerCapture(e.pointerId);
-    } catch {
-      /* noop — capture unsupported */
-    }
+    if (!scrollRef.current) return;
+    // Armed but not engaged: no capture, no scroll writes, no re-render.
+    dragRef.current = { startX: e.clientX, startLeft: scrollRef.current.scrollLeft, pointerId: e.pointerId, engaged: false };
   }, []);
 
   const onStripPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     const d = dragRef.current;
     const el = scrollRef.current;
-    if (!d?.active || !el) return;
+    if (!d || !el) return;
+    const dx = e.clientX - d.startX;
+    if (!d.engaged) {
+      if (Math.abs(dx) < DRAG_THRESHOLD_PX) return;
+      d.engaged = true;
+      setDragging(true);
+      try {
+        el.setPointerCapture(d.pointerId);
+      } catch {
+        /* noop — capture unsupported */
+      }
+    }
     // Relative delta math works in both LTR and RTL (scrollLeft sign-agnostic).
-    el.scrollLeft = d.startLeft - (e.clientX - d.startX);
+    el.scrollLeft = d.startLeft - dx;
   }, []);
 
   const endStripDrag = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragRef.current?.active) return;
-    dragRef.current.active = false;
+    const d = dragRef.current;
+    if (!d) return;
+    dragRef.current = null;
+    if (!d.engaged) return; // plain click — nothing to clean up
     setDragging(false);
+    // A real drag just happened: swallow the click the browser is about to dispatch.
+    suppressClickRef.current = true;
+    window.setTimeout(() => {
+      suppressClickRef.current = false;
+    }, 0);
     try {
       scrollRef.current?.releasePointerCapture(e.pointerId);
     } catch {
       /* noop */
+    }
+  }, []);
+
+  const onStripClickCapture = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    if (suppressClickRef.current) {
+      e.stopPropagation();
+      e.preventDefault();
     }
   }, []);
 
@@ -287,6 +317,7 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
           onPointerMove={onStripPointerMove}
           onPointerUp={endStripDrag}
           onPointerCancel={endStripDrag}
+          onClickCapture={onStripClickCapture}
           // NOTE: no `scroll-smooth` class — it would animate every scrollLeft
           // write during mouse-drag (rubber-banding). Arrows still pass
           // behavior:"smooth" explicitly to scrollBy().
