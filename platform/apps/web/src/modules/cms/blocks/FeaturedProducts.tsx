@@ -290,8 +290,13 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
           // NOTE: no `scroll-smooth` class — it would animate every scrollLeft
           // write during mouse-drag (rubber-banding). Arrows still pass
           // behavior:"smooth" explicitly to scrollBy().
-          className={`overflow-x-auto overscroll-x-contain pb-6 -mx-4 px-4 pt-4 snap-x snap-proximity scrollbar-hide ${
-            dragging ? "cursor-grabbing select-none" : "cursor-grab"
+          // Snap is disabled mid-drag: scroll-snap recalculates between
+          // pointermove writes and yanks scrollLeft to the snap point
+          // (the jump). Restored on release for a gentle settle.
+          className={`overflow-x-auto overscroll-x-contain pb-6 -mx-4 px-4 pt-4 scrollbar-hide ${
+            dragging
+              ? "snap-none cursor-grabbing select-none"
+              : "snap-x snap-proximity cursor-grab"
           }`}
         >
           <div className="flex gap-4 sm:gap-6 w-max">
