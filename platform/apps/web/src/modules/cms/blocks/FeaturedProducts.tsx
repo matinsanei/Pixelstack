@@ -120,7 +120,7 @@ const ProductCard: React.FC<{
           alt={thumbnail?.alt || name}
           fill
           sizes="(max-width: 640px) 160px, (max-width: 768px) 180px, 240px"
-          quality={70}
+          quality={75}
           decoding="async"
           className={`w-full h-full object-cover transition-transform duration-700 group-hover:scale-105`}
           fetchPriority="low"

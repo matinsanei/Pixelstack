@@ -89,7 +89,7 @@ const ProductCard: React.FC<{
             className={`object-cover object-center transition-transform duration-700 group-hover:scale-110`}
             fill
             sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, (max-width: 1280px) 25vw, (max-width: 1536px) 20vw, 17vw"
-            quality={70}
+            quality={75}
             decoding="async"
             fetchPriority="low"
             style={imgStyle}

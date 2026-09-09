@@ -7,6 +7,7 @@ import Image from 'next/image';
 import { useTranslations, useLocale } from 'next-intl';
 import { ArrowCircleRight as ArrowRightCircle, ArrowCircleLeft as ArrowLeftCircle } from '@phosphor-icons/react';
 import type { StrapiMedia } from '@/lib/progressive-image';
+import { getQualityUrl } from '@/lib/progressive-image';
 
 // ============================================================================
 // Types
@@ -151,7 +152,10 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
                 const isFirst = index === 0;
                 const mobileMedia = slide.image?.[0];
                 const desktopMedia = slide.desktopImage?.[0] ?? mobileMedia;
-                const imageUrl = desktopMedia?.url;
+                // Cap the optimizer source at the 'large' Strapi format —
+                // the raw original can be multi-MB and stalls first paint
+                // (and weak CPUs) on mobile networks.
+                const imageUrl = desktopMedia ? getQualityUrl(desktopMedia, 'large') : undefined;
                 const altText = desktopMedia?.alternativeText ?? slide.title ?? t('common.heroImage');
 
                 return (
