@@ -242,7 +242,7 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
           dir={direction}
           spaceBetween={16}
           slidesPerView="auto"
-          freeMode={{ enabled: true, momentum: true, sticky: true }}
+          freeMode={{ enabled: true, momentum: true, momentumRatio: 0.5, momentumVelocityRatio: 0.5, sticky: true }}
           passiveListeners={true}
           breakpoints={{
             640: { spaceBetween: 24 },
