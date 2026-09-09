@@ -106,6 +106,22 @@ Glide distance ≈ `v₀ × 16.7ms / (1 − friction)`:
   sharp flicks keep their peak, slow drags settle via snap instead.
 - Engage threshold **0.12 px/ms**; stop epsilon **0.02**; hard stop at scroll boundaries.
 
+## Prior art (researched Sep 2026 — the idea is validated, the gap is real)
+
+| Package | Native scroll? | Mouse momentum glide? | Notes |
+|---|---|---|---|
+| [Blossom Carousel](https://github.com/jespervos/blossom-carousel) | Yes + custom drag physics | Yes (all pointer types) | Closest vision match; Embla/Swiper migration guides; experimental loop |
+| [react-snap-carousel](https://www.npmjs.com/package/react-snap-carousel) | Yes, headless hook (~1 kB, 22K dl/wk) | No | State only (`useSnapCarousel`), no drag/momentum layer |
+| [@forgedevstack/rail](https://registry.npmjs.org/@forgedevstack/rail) | CSS-mode option | Yes (FreeMode) | Full Swiper-like modules, but a bigger abstraction again |
+| [n-carousel](https://github.com/radogado/n-carousel) | Yes (~12 KB, RTL, endless) | Basic | Vanilla, 2020-era, no framework API |
+| [swiffy-slider](https://www.swiffyslider.com/) | Yes (~3.5 KB, CSS-only mode) | No | Markup-driven, no momentum glide |
+| [snap-carousel.js](https://github.com/corentin-gautier/snap-carousel) | Yes (web component, loop, autoplay) | No | No mouse glide physics |
+| [@minusplusmultiply/axis](https://registry.npmjs.org/@minusplusmultiply/axis) | Yes, React-first | No | Layout-focused (edge-to-edge), no drag physics |
+
+**The gap snapstrip fills:** nobody combines *Swiper-calm mouse momentum glide* +
+*snap-fight/click arbitration rules* + *RTL-first* + *measured low-end proof* in one
+React-first package. That combination is the differentiator — not native scroll alone.
+
 ## Roadmap
 
 - [x] Core strip + mouse drag + momentum glide + RTL (proven in production)
