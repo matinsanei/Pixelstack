@@ -9,6 +9,11 @@ import { FiChevronLeft, FiChevronRight, FiShoppingCart } from "react-icons/fi";
 import { useTranslations } from "next-intl";
 import { useProgressiveImage } from "@/shared/ui/ProgressiveImg";
 import type { StrapiMedia } from "@/lib/progressive-image";
+import type { Swiper as SwiperType } from "swiper";
+import { Swiper, SwiperSlide } from "swiper/react";
+import { Navigation, A11y } from "swiper/modules";
+import "swiper/css";
+import "swiper/css/navigation";
 
 /**
  * =========================================================
@@ -157,7 +162,7 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
   onAddToCart,
 }) => {
   const router = useRouter();
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const [swiperInstance, setSwiperInstance] = React.useState<SwiperType | null>(null);
 
   /**
    * Navigates to the product detail page.
@@ -173,15 +178,13 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
    * Scrolls the horizontal product list.
    */
   const scroll = useCallback((direction: "next" | "prev") => {
-    if (scrollContainerRef.current) {
-      const scrollAmount = scrollContainerRef.current.offsetWidth;
-
-      scrollContainerRef.current.scrollBy({
-        left: direction === "next" ? scrollAmount : -scrollAmount,
-        behavior: "smooth",
-      });
+    if (!swiperInstance) return;
+    if (direction === "next") {
+      swiperInstance.slideNext();
+    } else {
+      swiperInstance.slidePrev();
     }
-  }, []);
+  }, [swiperInstance]);
 
   /**
    * Prevent rendering when no products exist.
@@ -221,23 +224,29 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
           </div>
         </div>
 
-        <div
-          ref={scrollContainerRef}
-          className="grid gap-6 overflow-x-auto scrollbar-hide lg:grid-cols-4"
-          style={{
-            gridAutoFlow: "column",
-            gridAutoColumns: "minmax(260px, 1fr)",
+        <Swiper
+          modules={[Navigation, A11y]}
+          onSwiper={setSwiperInstance}
+          spaceBetween={24}
+          slidesPerView={1.2}
+          breakpoints={{
+            480: { slidesPerView: 1.5 },
+            640: { slidesPerView: 2.2 },
+            768: { slidesPerView: 3.2 },
+            1024: { slidesPerView: 4 },
           }}
+          className="w-full !pb-4"
         >
           {products.map((product) => (
-            <ProductCard
-              key={product.id}
-              product={product}
-              onProductClick={handleProductClick}
-              onAddToCart={onAddToCart}
-            />
+            <SwiperSlide key={product.id} className="h-auto">
+              <ProductCard
+                product={product}
+                onProductClick={handleProductClick}
+                onAddToCart={onAddToCart}
+              />
+            </SwiperSlide>
           ))}
-        </div>
+        </Swiper>
       </Container>
     </section>
   );
