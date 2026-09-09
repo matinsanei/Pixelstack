@@ -6,7 +6,7 @@ import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
 import { productHref } from "@/shared/utils/product-url";
 import { formatMoney } from "@/lib/format-money";
-import { Clock } from "@phosphor-icons/react";
+import { Clock } from "@/generated-icons";
 
 /* -------------------------------------------------------------------------- */
 /*                             Type Definitions                               */

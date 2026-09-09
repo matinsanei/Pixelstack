@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { Cookie, GearSix as Settings, ChartBar as BarChart3, Shield } from '@phosphor-icons/react';
+import { Cookie, GearSix as Settings, ChartBar as BarChart3, Shield } from '@/generated-icons';
 import EnterprisePageLayout from '../_components/EnterprisePageLayout';
 
 const TYPE_ICONS = [Shield, Settings, BarChart3, Cookie];

@@ -16,7 +16,7 @@ import {
   Clock,
   Headset,
   ArrowUpRight,
-} from '@phosphor-icons/react';
+} from '@/generated-icons';
 
 interface AboutItem {
   name: string;

@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ArrowUpRight } from '@phosphor-icons/react';
+import { ArrowUpRight } from '@/generated-icons';
 import { useTranslations } from 'next-intl';
 
 interface EnterprisePageLayoutProps {

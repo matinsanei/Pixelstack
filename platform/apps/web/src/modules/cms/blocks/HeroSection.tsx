@@ -5,7 +5,7 @@ import useEmblaCarousel from 'embla-carousel-react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useTranslations, useLocale } from 'next-intl';
-import { ArrowCircleRight as ArrowRightCircle, ArrowCircleLeft as ArrowLeftCircle } from '@phosphor-icons/react';
+import { ArrowCircleRight as ArrowRightCircle, ArrowCircleLeft as ArrowLeftCircle } from '@/generated-icons';
 import type { StrapiMedia } from '@/lib/progressive-image';
 import { getQualityUrl } from '@/lib/progressive-image';
 

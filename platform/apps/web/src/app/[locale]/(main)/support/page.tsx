@@ -7,7 +7,7 @@ import {
   TelegramLogo,
   Clock,
   PaperPlaneTilt,
-} from '@phosphor-icons/react';
+} from '@/generated-icons';
 import EnterprisePageLayout from '../_components/EnterprisePageLayout';
 
 /**

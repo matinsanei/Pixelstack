@@ -1,4 +1,4 @@
-import { GitBranch } from "@phosphor-icons/react";
+import { GitBranch } from "@/generated-icons";
 
 interface IconProps {
   className?: string;

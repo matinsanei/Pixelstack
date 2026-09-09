@@ -4,7 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { productHref } from '@/shared/utils/product-url';
-import { Eye } from '@phosphor-icons/react';
+import { Eye } from '@/generated-icons';
 import { useTranslations, useLocale } from 'next-intl';
 import { formatMoney } from '@/lib/format-money';
 import { useProgressiveImage } from '@/shared/ui/ProgressiveImg';

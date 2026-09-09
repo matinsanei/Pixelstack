@@ -34,7 +34,7 @@ import {
   WarningCircle as SearchX,
   Spinner as LoaderCircle,
   Coffee,
-} from "@phosphor-icons/react";
+} from "@/generated-icons";
 import { getLazyIcon, type PhosphorIcon } from "@/icon-library";
 
 function strokeWidthToWeight(strokeWidth?: number): "thin" | "light" | "regular" | "bold" {

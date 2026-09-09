@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CaretDown as ChevronDown, Plus, User, SpeakerSimpleHigh as Volume2, Headphones } from "@phosphor-icons/react";
+import { CaretDown as ChevronDown, Plus, User, SpeakerSimpleHigh as Volume2, Headphones } from "@/generated-icons";
 
 const mockVoiceChannels = [
   { 

@@ -1,4 +1,4 @@
-import { Brain } from "@phosphor-icons/react";
+import { Brain } from "@/generated-icons";
 
 interface IconProps {
   className?: string;

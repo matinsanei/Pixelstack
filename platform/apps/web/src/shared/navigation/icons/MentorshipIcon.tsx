@@ -1,4 +1,4 @@
-import { GraduationCap } from "@phosphor-icons/react";
+import { GraduationCap } from "@/generated-icons";
 
 interface IconProps {
   className?: string;

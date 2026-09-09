@@ -19,7 +19,7 @@ import {
   ArrowUpRight,
   Info,
   UserPlus,
-} from '@phosphor-icons/react/dist/ssr';
+} from '@/generated-icons';
 import EnterprisePageLayout from '../_components/EnterprisePageLayout';
 
 export default async function HelpPage({ params }: { params: Promise<{ locale: string }> }) {

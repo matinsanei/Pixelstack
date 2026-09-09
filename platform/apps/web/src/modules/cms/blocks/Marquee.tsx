@@ -42,7 +42,7 @@ import {
   Rocket,
   Target,
   ShieldCheck as Shield,
-} from "@phosphor-icons/react";
+} from "@/generated-icons";
 
 // ============================================================================
 // Types

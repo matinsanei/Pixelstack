@@ -139,9 +139,22 @@ const nextConfig: NextConfig = {
   
   // Power by header را حذف کن (امنیت)
   poweredByHeader: false,
-  
+
+  // Strip console.* (except error/warn) from production client bundles —
+  // less code to parse/compile on low-end phones.
+  compiler: {
+    removeConsole: process.env.NODE_ENV === 'production'
+      ? { exclude: ['error', 'warn'] }
+      : false,
+  },
+
   // ===========================================================================
-  // OPTIMIZATION - WEBPACK CHUNK SPLITTING
+  // OPTIMIZATION - WEBPACK CHUNK SPLITTING (GRANULAR)
+  // A single "vendor" cacheGroup bundles ALL of node_modules into one ~1 MB
+  // chunk = one Long Task on low-end phones. Split into small per-area chunks
+  // (each ≤200 KB) so the browser can parse/compile them incrementally.
+  // NOTE: Turbopack (next dev/build default) ignores splitChunks; this applies
+  // to production webpack builds (`next build --webpack` / ANALYZE=true).
   // ===========================================================================
   webpack: (config, { isServer }) => {
     if (!isServer) {
@@ -149,22 +162,58 @@ const nextConfig: NextConfig = {
         ...config.optimization,
         splitChunks: {
           chunks: 'all',
+          maxInitialRequests: 25,
+          maxAsyncRequests: 25,
+          minSize: 20_000,
+          maxSize: 200_000, // Force chunks ≤200KB to prevent Long Tasks
           cacheGroups: {
-            default: false,
-            vendors: false,
-            // Vendor libs
-            vendor: {
-              filename: 'chunks/vendor-[hash].js',
-              test: /node_modules/,
-              priority: 10,
+            // Next.js runtime + React — always cached together
+            framework: {
+              name: 'framework',
+              test: /[\\/]node_modules[\\/](react|react-dom|next|scheduler|use-sync-external-store)[\\/]/,
+              priority: 50,
+              chunks: 'all',
+              enforce: true,
+            },
+            // Carousel & animation libs
+            uiLibs: {
+              name: 'ui-libs',
+              test: /[\\/]node_modules[\\/](embla-carousel|framer-motion|@radix-ui)[\\/]/,
+              priority: 35,
+              chunks: 'all',
+              enforce: true,
+            },
+            // i18n
+            i18n: {
+              name: 'i18n',
+              test: /[\\/]node_modules[\\/](next-intl|intl-messageformat|@formatjs)[\\/]/,
+              priority: 30,
+              chunks: 'all',
+              enforce: true,
+            },
+            // Remaining node_modules — one chunk per package (≤200KB each)
+            vendors: {
+              name: (module: { identifier: () => string }) => {
+                const match = module.identifier().match(/[\\/]node_modules[\\/](.*?)([\\/]|$)/);
+                if (!match) return 'vendors';
+                const packageName = match[1].replace('@', '').replace('/', '-');
+                return `vendor-${packageName}`;
+              },
+              test: /[\\/]node_modules[\\/]/,
+              priority: 20,
+              chunks: 'all',
+              minChunks: 1,
               reuseExistingChunk: true,
             },
-            // Shared code between chunks
-            common: {
+            // Shared app code used by ≥2 route chunks
+            commons: {
+              name: 'commons',
               minChunks: 2,
-              priority: 5,
+              priority: 10,
+              chunks: 'all',
               reuseExistingChunk: true,
             },
+            default: false,
           },
         },
       };

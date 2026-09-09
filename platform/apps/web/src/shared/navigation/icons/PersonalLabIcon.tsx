@@ -1,4 +1,4 @@
-import { Flask } from "@phosphor-icons/react";
+import { Flask } from "@/generated-icons";
 
 interface IconProps {
   className?: string;

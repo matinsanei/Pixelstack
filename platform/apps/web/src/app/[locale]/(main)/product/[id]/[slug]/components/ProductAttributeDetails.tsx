@@ -10,7 +10,7 @@ import {
   DownloadSimple,
   Check,
   X,
-} from "@phosphor-icons/react";
+} from "@/generated-icons";
 import type { ProductAttribute, AttributeValue } from "@/shared/types/product";
 
 /**

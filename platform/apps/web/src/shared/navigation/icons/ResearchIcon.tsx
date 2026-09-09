@@ -1,4 +1,4 @@
-import { MagnifyingGlass as Search } from "@phosphor-icons/react";
+import { MagnifyingGlass as Search } from "@/generated-icons";
 
 interface IconProps {
   className?: string;

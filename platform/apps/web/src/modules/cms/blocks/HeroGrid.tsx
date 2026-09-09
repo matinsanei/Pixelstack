@@ -4,7 +4,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowRight, Sparkle as Sparkles, TrendUp as TrendingUp } from "@phosphor-icons/react";
+import { ArrowRight, Sparkle as Sparkles, TrendUp as TrendingUp } from "@/generated-icons";
 import { useProgressiveImage } from "@/shared/ui/ProgressiveImg";
 import type { StrapiMedia } from "@/lib/progressive-image";
 

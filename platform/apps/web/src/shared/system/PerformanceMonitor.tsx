@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { Pulse as Activity, X, CaretUp as ChevronUp, CaretDown as ChevronDown, WarningCircle as AlertCircle } from '@phosphor-icons/react';
+import { Pulse as Activity, X, CaretUp as ChevronUp, CaretDown as ChevronDown, WarningCircle as AlertCircle } from '@/generated-icons';
 
 interface ResourceEntry extends PerformanceResourceTiming {
   name: string;

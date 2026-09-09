@@ -1,4 +1,4 @@
-import { Newspaper } from "@phosphor-icons/react";
+import { Newspaper } from "@/generated-icons";
 
 interface IconProps {
   className?: string;

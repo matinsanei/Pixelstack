@@ -1,4 +1,4 @@
-import { Chats } from "@phosphor-icons/react";
+import { Chats } from "@/generated-icons";
 
 interface IconProps {
   className?: string;
