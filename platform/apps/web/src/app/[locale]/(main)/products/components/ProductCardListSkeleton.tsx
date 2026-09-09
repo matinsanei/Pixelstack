@@ -4,7 +4,7 @@ const ProductCardListSkeleton: React.FC = () => {
   return (
     <div className="flex w-full bg-white dark:bg-[#16161a] rounded-2xl overflow-hidden border border-gray-100 dark:border-white/[0.04]">
       {/* Image Skeleton */}
-      <div className="relative w-1/3 sm:w-1/4 md:w-1/5 flex-shrink-0 aspect-square bg-gray-100 dark:bg-[#1a1a1f] overflow-hidden">
+      <div className="relative w-1/3 sm:w-1/4 md:w-1/5 flex-shrink-0 aspect-[1/1] bg-gray-100 dark:bg-[#1a1a1f] overflow-hidden">
         <div className="absolute inset-0 bg-gradient-to-r from-gray-100 via-gray-50 to-gray-100 dark:from-[#1a1a1f] dark:via-[#222228] dark:to-[#1a1a1f] animate-shimmer" />
         <div className="absolute top-2 left-2">
           <div className="h-4 w-10 bg-gray-200/60 dark:bg-white/[0.06] rounded-md" />

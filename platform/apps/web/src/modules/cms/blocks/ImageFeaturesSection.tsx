@@ -171,7 +171,7 @@ const ImageFeaturesSection: FC<ImageFeaturesProps> = ({ main_image, items }) => 
             {main_image && (
               <div className="flex-shrink-0 lg:w-1/2 p-6 sm:p-8 lg:p-10 flex items-center justify-center">
                 <div
-                  className="relative w-full max-w-[520px] aspect-[4/3] lg:aspect-square
+                  className="relative w-full max-w-[520px] aspect-[4/3] lg:aspect-[1/1]
                   rounded-2xl overflow-hidden
                   ring-1 ring-gray-200 dark:ring-neutral-800
                   shadow-lg dark:shadow-none

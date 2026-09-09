@@ -131,7 +131,7 @@ const EmptyCart: React.FC = () => {
               className="bg-surface border border-border rounded-lg overflow-hidden hover:shadow-elevation-2 transition-all duration-200 group cursor-pointer"
               onClick={() => router.push(`/product-detail-page/${product.id}`)}
             >
-              <div className="aspect-square relative overflow-hidden bg-secondary-50">
+              <div className="aspect-[1/1] relative overflow-hidden bg-secondary-50">
                 <Image
                   src={product.image}
                   alt={product.name}

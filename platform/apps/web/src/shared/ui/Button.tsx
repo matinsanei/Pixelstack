@@ -98,7 +98,7 @@ const Button = forwardRef(
       rounded: "rounded-xl",
       square: "rounded-none",
       pill: "rounded-full",
-      circle: "rounded-full aspect-square",
+      circle: "rounded-full aspect-[1/1]",
     };
 
     /**

@@ -61,7 +61,7 @@ function MobileCategoryCard({
       <Link
         href={href}
         className={[
-          "group relative flex aspect-square w-full flex-col items-center justify-center overflow-hidden rounded-2xl border p-2 text-center transition-all duration-300 ease-smooth",
+          "group relative flex aspect-[1/1] w-full flex-col items-center justify-center overflow-hidden rounded-2xl border p-2 text-center transition-all duration-300 ease-smooth",
           "hover:scale-[1.04] hover:shadow-md active:scale-[0.97]",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60",
           item.active

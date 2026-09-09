@@ -179,7 +179,7 @@ const CrossSellRecommendations: React.FC<CrossSellRecommendationsProps> = ({
             className="bg-surface border border-border rounded-lg overflow-hidden hover:shadow-elevation-2 transition-all duration-200 group"
           >
             {/* Product Image */}
-            <div className="relative aspect-square overflow-hidden bg-secondary-50">
+            <div className="relative aspect-[1/1] overflow-hidden bg-secondary-50">
               <Image
                 src={product.image}
                 alt={product.name}

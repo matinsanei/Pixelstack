@@ -64,7 +64,7 @@ function ProductImageGallery({
 
       {/* Main Image with click to open lightbox */}
       <div
-        className="order-1 lg:order-2 relative w-full aspect-square lg:flex-1 bg-gray-50 dark:bg-[#101015] rounded-3xl overflow-hidden cursor-pointer group"
+        className="order-1 lg:order-2 relative w-full aspect-[1/1] lg:flex-1 bg-gray-50 dark:bg-[#101015] rounded-3xl overflow-hidden cursor-pointer group"
         style={{ aspectRatio: '1 / 1' }}
         onClick={handleMainImageClick}
       >

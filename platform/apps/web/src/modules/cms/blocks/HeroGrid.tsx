@@ -67,7 +67,7 @@ const PromoCard: React.FC<{
   const alt = media?.alternativeText || card.title || pt('common.heroImage');
   
   // نسبت ابعاد داینامیک بر اساس جایگاه کارت
-  const aspect = variant === "side" ? "aspect-[4/3] sm:aspect-square lg:aspect-[4/3]" : "aspect-[4/3] md:aspect-[16/9] lg:aspect-[4/3]";
+  const aspect = variant === "side" ? "aspect-[4/3] sm:aspect-[1/1] lg:aspect-[4/3]" : "aspect-[4/3] md:aspect-[16/9] lg:aspect-[4/3]";
 
   const [isVisible, setIsVisible] = React.useState(false);
   const itemRef = React.useRef<HTMLDivElement>(null);

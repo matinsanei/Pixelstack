@@ -97,7 +97,7 @@ const MobileCategoryMenu: React.FC<MobileCategoryMenuProps> = ({ data }) => {
                               href={item.linkUrl}
                               className="block group"
                             >
-                              <div className="relative aspect-square rounded-lg overflow-hidden bg-gray-100">
+                              <div className="relative aspect-[1/1] rounded-lg overflow-hidden bg-gray-100">
                                 {/* Image with overlay (Next/Image) */}
                                 <Image
                                   src={item.imageUrl}
