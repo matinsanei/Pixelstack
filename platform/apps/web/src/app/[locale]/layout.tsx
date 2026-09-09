@@ -1,4 +1,5 @@
 import "../globals.css";
+import "swiper/css";
 import type { Viewport } from "next";
 import { Toaster } from "sonner";
 import { AuthProvider } from "@/core/providers/AuthContext";
