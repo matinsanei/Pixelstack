@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { Pulse as Activity, X, CaretUp as ChevronUp, CaretDown as ChevronDown, WarningCircle as AlertCircle } from '@phosphor-icons/react';
+import { ActivityIcon as Activity, XIcon as X, ChevronUpIcon as ChevronUp, ChevronDownIcon as ChevronDown, AlertCircleIcon as AlertCircle } from '@/shared/ui/Icons';
 
 interface ResourceEntry extends PerformanceResourceTiming {
   name: string;
@@ -42,7 +42,7 @@ const useWebVitals = (): WebVitalsMetrics => {
       if (PerformanceObserver.supportedEntryTypes.includes('event')) {
         supportedTypes.push('event');
       }
-    } catch {}
+    } catch { }
 
     if (supportedTypes.length === 0) return;
 
@@ -222,9 +222,8 @@ export const PerformanceMonitor: React.FC = () => {
                         <div key={label} className="flex items-center gap-2">
                           <span className="text-xs text-gray-400 w-8">{label}</span>
                           <span
-                            className={`font-mono text-sm font-bold ${
-                              isGood ? 'text-green-400' : 'text-red-400'
-                            }`}
+                            className={`font-mono text-sm font-bold ${isGood ? 'text-green-400' : 'text-red-400'
+                              }`}
                           >
                             {value !== null ? `${value}${unit}` : '—'}
                           </span>

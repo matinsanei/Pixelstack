@@ -1,6 +1,6 @@
 'use client';
 
-import { FileText, ArrowSquareOut as ExternalLink } from '@phosphor-icons/react';
+import { FileTextIcon as FileText, ExternalLinkIcon as ExternalLink } from '@/shared/ui/Icons';
 import EnterprisePageLayout from '../_components/EnterprisePageLayout';
 
 export default function LicensePage() {

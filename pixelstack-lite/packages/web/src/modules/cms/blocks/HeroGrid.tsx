@@ -3,7 +3,9 @@
 import React from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowRight, Sparkle as Sparkles, TrendUp as TrendingUp } from "@phosphor-icons/react";
+const ArrowRight = ({ className }: { className?: string }) => (<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor" className={className} aria-hidden><path d="M221.66,133.66l-72,72a8,8,0,0,1-11.32-11.32L196.69,136H40a8,8,0,0,1,0-16H196.69L138.34,61.66a8,8,0,0,1,11.32-11.32l72,72A8,8,0,0,1,221.66,133.66Z" /></svg>);
+const Sparkles = ({ className }: { className?: string }) => (<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor" className={className} aria-hidden><path d="M239,114.77l-47.51-16L175.46,51.27a16,16,0,0,0-30.2,0l-16,47.46-47.51,16a16,16,0,0,0,0,30.34l47.51,16,16,47.46a16,16,0,0,0,30.2,0l16-47.46,47.51-16A16,16,0,0,0,239,114.77ZM160.36,134a8,8,0,0,0-4.94,4.94l-11.35,33.68-15.09-44.75a8,8,0,0,0-4.94-4.94L79.29,107.8l44.75-15.09a8,8,0,0,0,4.94-4.94l11.35-33.68,15.09,44.75a8,8,0,0,0,4.94,4.94l44.75,15.09Z" /></svg>);
+const TrendingUp = ({ className }: { className?: string }) => (<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor" className={className} aria-hidden><path d="M232,56V112a8,8,0,0,1-16,0V75.31L139.31,152a8,8,0,0,1-11.32,0L96,120,29.66,186.34a8,8,0,0,1-11.32-11.32l72-72a8,8,0,0,1,11.32,0L133.66,135,204.69,64H168a8,8,0,0,1,0-16h56A8,8,0,0,1,232,56Z" /></svg>);
 import { useProgressiveImage } from "@/shared/ui/ProgressiveImg";
 import type { StrapiMedia } from "@/lib/progressive-image";
 
@@ -63,7 +65,7 @@ const PromoCard: React.FC<{
     maxQuality: 'medium',
   });
   const alt = media?.alternativeText || card.title || "Image";
-  
+
   // نسبت ابعاد داینامیک بر اساس جایگاه کارت
   const aspect = variant === "side" ? "aspect-[4/3] sm:aspect-square lg:aspect-[4/3]" : "aspect-[4/3] md:aspect-[16/9] lg:aspect-[4/3]";
 

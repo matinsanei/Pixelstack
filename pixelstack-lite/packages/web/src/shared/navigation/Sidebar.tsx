@@ -3,7 +3,7 @@
 import SidebarNav from "./SidebarNav";
 import SidebarBottomSection from "./SidebarBottomSection";
 import SidebarFooter from "./SidebarFooter";
-import { CaretLeft as ChevronLeft, CaretRight as ChevronRight } from "@phosphor-icons/react";
+import { ChevronLeftIcon as ChevronLeft, ChevronRightIcon as ChevronRight } from "@/shared/ui/Icons";
 
 interface SidebarProps {
   isMinimized: boolean;

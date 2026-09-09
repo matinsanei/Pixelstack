@@ -1,4 +1,3 @@
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -18,13 +17,34 @@ body {
 
 /* Shimmer skeleton */
 @keyframes shimmer {
-  0% { background-position: -500px 0; }
-  100% { background-position: 500px 0; }
+  0% {
+    background-position: -500px 0;
+  }
+
+  100% {
+    background-position: 500px 0;
+  }
+}
+
+/* Marquee scroll animation (CategoryShowcase) */
+@keyframes marquee {
+  0% {
+    transform: translateX(0);
+  }
+
+  100% {
+    transform: translateX(-50%);
+  }
 }
 
 .animate-shimmer {
   background-size: 1000px 100%;
   animation: shimmer 1.8s infinite linear;
+}
+
+.animate-marquee {
+  animation: marquee 8s linear infinite;
+  transform: translateZ(0);
 }
 
 /* Grid Pattern for Dashboard Background */
@@ -86,13 +106,19 @@ body {
     direction: ltr;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    text-rendering: optimizeLegibility;
+    /* text-rendering: optimizeLegibility intentionally removed —
+     * on low-end Android it triggers expensive glyph-level layout per render.
+     * antialiased is sufficient for Persian text on OLED screens. */
     overscroll-behavior-y: contain;
     -webkit-overflow-scrolling: touch;
   }
 
   html {
-    scroll-behavior: smooth;
+    /* scroll-behavior: smooth intentionally removed.
+     * On low-end Android phones this triggers unnecessary layout recalculations
+     * on every scroll event, wasting CPU. Smooth scroll is still enabled via
+     * the @media (prefers-reduced-motion: no-preference) block below.
+     */
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
   }
@@ -103,30 +129,73 @@ body {
     }
   }
 
-  h1, h2, h3, h4, h5, h6 {
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
     @apply font-semibold leading-tight;
   }
 
-  h1 { @apply text-2xl lg:text-3xl; }
-  h2 { @apply text-xl lg:text-2xl; }
-  h3 { @apply text-lg lg:text-xl; }
-  h4 { @apply text-base lg:text-lg; }
-  h5 { @apply text-sm lg:text-base; }
-  h6 { @apply text-xs lg:text-sm; }
+  h1 {
+    @apply text-2xl lg:text-3xl;
+  }
 
-  p { @apply leading-relaxed; }
+  h2 {
+    @apply text-xl lg:text-2xl;
+  }
 
-  *:focus { @apply outline-none; }
+  h3 {
+    @apply text-lg lg:text-xl;
+  }
 
-  ::-webkit-scrollbar { width: 6px; height: 6px; }
-  ::-webkit-scrollbar-track { @apply bg-background; }
-  ::-webkit-scrollbar-thumb { @apply bg-secondary-300 rounded-md; }
-  ::-webkit-scrollbar-thumb:hover { @apply bg-secondary-400; }
+  h4 {
+    @apply text-base lg:text-lg;
+  }
 
-  ::selection { @apply bg-primary-100 text-primary-900; }
+  h5 {
+    @apply text-sm lg:text-base;
+  }
+
+  h6 {
+    @apply text-xs lg:text-sm;
+  }
+
+  p {
+    @apply leading-relaxed;
+  }
+
+  *:focus {
+    @apply outline-none;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    @apply bg-background;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    @apply bg-secondary-300 rounded-md;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-secondary-400;
+  }
+
+  ::selection {
+    @apply bg-primary-100 text-primary-900;
+  }
 
   @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after {
+
+    *,
+    *::before,
+    *::after {
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
@@ -148,8 +217,13 @@ body {
 
 /* ===== UTILITIES ===== */
 @layer utilities {
-  .rtl { direction: rtl; }
-  .ltr { direction: ltr; }
+  .rtl {
+    direction: rtl;
+  }
+
+  .ltr {
+    direction: ltr;
+  }
 }
 
 /* ===== CARD REVEAL ===== */
@@ -189,11 +263,22 @@ body {
   scrollbar-color: #4B5563 #1F2937;
 }
 
-.dark .custom-scrollbar::-webkit-scrollbar { background: #1F2937; }
-.dark .custom-scrollbar::-webkit-scrollbar-thumb { background: #4B5563; }
-.dark .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #6B7280; }
+.dark .custom-scrollbar::-webkit-scrollbar {
+  background: #1F2937;
+}
 
-.no-scrollbar::-webkit-scrollbar { display: none; }
+.dark .custom-scrollbar::-webkit-scrollbar-thumb {
+  background: #4B5563;
+}
+
+.dark .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #6B7280;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 .no-scrollbar {
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -201,19 +286,24 @@ body {
 
 /* ===== TOUCH ===== */
 /* * { touch-action } حذف شد — روی همه DOM elements style recalc گران‌قیمتی ایجاد می‌کند */
-html, body {
+html,
+body {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 
-input, textarea, [contenteditable] {
+input,
+textarea,
+[contenteditable] {
   touch-action: auto;
   -webkit-user-select: text;
   -moz-user-select: text;
   user-select: text;
 }
 
-button, a, [role="button"] {
+button,
+a,
+[role="button"] {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   -moz-user-select: none;
@@ -235,25 +325,34 @@ button, a, [role="button"] {
     background-color: rgba(31, 41, 55, 0.8);
   }
 
-  .card-hidden, .card-visible {
+  .card-hidden,
+  .card-visible {
     transform: translateZ(0);
   }
 
-  body { scroll-behavior: auto !important; }
+  body {
+    scroll-behavior: auto !important;
+  }
 
-  img { image-rendering: -webkit-optimize-contrast; }
+  img {
+    image-rendering: -webkit-optimize-contrast;
+  }
 
-  svg { shape-rendering: geometricPrecision; }
+  svg {
+    shape-rendering: geometricPrecision;
+  }
 }
 
 /* ===== GPU ACCELERATION ===== */
-.card-hidden, .card-visible {
+.card-hidden,
+.card-visible {
   transform: translateZ(0);
 }
 
 /* ===== FIREFOX GPU LAYER PROMOTION ===== */
 /* AI suggestion — force GPU layers on Firefox for carousels/sliders */
 @supports (-moz-appearance: none) {
+
   .embla,
   .embla__container,
   .embla__slide {

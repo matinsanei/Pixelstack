@@ -33,7 +33,7 @@ import {
   MagnifyingGlass as Search,
   WarningCircle as SearchX,
   Spinner as LoaderCircle,
-} from "@phosphor-icons/react";
+} from "@/generated-icons";
 import { getLazyIcon, type PhosphorIcon } from "@/icon-library";
 
 function strokeWidthToWeight(strokeWidth?: number): "thin" | "light" | "regular" | "bold" {

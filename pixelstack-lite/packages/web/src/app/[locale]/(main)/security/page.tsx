@@ -1,6 +1,11 @@
 'use client';
 
-import { Shield, Lock, Eye, Bug, Key, HardDrive as Server } from '@phosphor-icons/react';
+import { ShieldIcon as Shield, EyeIcon as Eye, FileTextIcon } from '@/shared/ui/Icons';
+// Inline SVG for security page
+const Lock = ({ className }: { className?: string }) => (<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor" className={className} aria-hidden><path d="M208,80H176V56a48,48,0,0,0-96,0V80H48A16,16,0,0,0,32,96V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V96A16,16,0,0,0,208,80ZM96,56a32,32,0,0,1,64,0V80H96ZM208,208H48V96H208ZM128,140a12,12,0,1,1-12,12A12,12,0,0,1,128,140Z" /></svg>);
+const Bug = ({ className }: { className?: string }) => (<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor" className={className} aria-hidden><path d="M224,104h-29.81a80.07,80.07,0,0,0-10.19-24H224a8,8,0,0,0,0-16H168.77A79.56,79.56,0,0,0,128,48a79.56,79.56,0,0,0-40.77,16H32a8,8,0,0,0,0,16H71.93A80.08,80.08,0,0,0,61.81,104H32a8,8,0,0,0,0,16H60.4a80,80,0,0,0,4.41,20H32a8,8,0,0,0,0,16H73.17A80,80,0,0,0,224,144V136h-4A80,80,0,0,0,224,120V104Z" /></svg>);
+const Key = ({ className }: { className?: string }) => (<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor" className={className} aria-hidden><path d="M216.53,103.53l-96,96a8,8,0,0,1-11.06-11.06L116,182H104a8,8,0,0,1-8-8V160H80a8,8,0,0,1-8-8V138.06l-2.53,2.47A8,8,0,0,1,58.41,129.22l24-96A8,8,0,0,1,96,27.8l120,48a8,8,0,0,1,0.53,27.73Zm-23.15-3.65L88,56.33,68.37,133.25l9.36-9.17A8,8,0,0,1,88,122h16v16h16a8,8,0,0,1,8,8V160h16a8,8,0,0,1,5.65,2.34l10.34,10.35Z" /></svg>);
+const Server = ({ className }: { className?: string }) => (<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor" className={className} aria-hidden><path d="M208,80H48A24,24,0,0,0,24,104v16a24,24,0,0,0,24,24H208a24,24,0,0,0,24-24V104A24,24,0,0,0,208,80Zm8,40a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V104a8,8,0,0,1,8-8H208a8,8,0,0,1,8,8Zm0,96H48a24,24,0,0,1-24-24V176a24,24,0,0,1,24-24H208a24,24,0,0,1,24,24v16A24,24,0,0,1,216,216Zm8-40a8,8,0,0,0-8-8H48a8,8,0,0,0-8,8v16a8,8,0,0,0,8,8H208a8,8,0,0,0,8-8Z" /></svg>);
 import EnterprisePageLayout from '../_components/EnterprisePageLayout';
 
 export default function SecurityPage() {

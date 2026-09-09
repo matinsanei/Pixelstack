@@ -1,17 +1,26 @@
 "use client";
 
 import { useState } from "react";
-import { CaretDown as ChevronDown, Plus, User, SpeakerSimpleHigh as Volume2, Headphones } from "@phosphor-icons/react";
+
+const SVGIcon = ({ size, className, children }: { size?: number, className?: string, children: React.ReactNode }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" width={size || 24} height={size || 24} viewBox="0 0 256 256" fill="currentColor" className={className} aria-hidden>{children}</svg>
+);
+
+const ChevronDown = (p: any) => (<SVGIcon {...p}><path d="M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z" /></SVGIcon>);
+const Plus = (p: any) => (<SVGIcon {...p}><path d="M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z" /></SVGIcon>);
+const User = (p: any) => (<SVGIcon {...p}><path d="M230.92,212c-15.23-26.33-38.7-45.21-66.09-54.16a72,72,0,1,0-73.66,0C63.78,166.78,40.31,185.66,25.08,212a8,8,0,1,0,13.85,8c18.84-32.56,52.14-52,89.07-52s70.23,19.44,89.07,52a8,8,0,1,0,13.85-8ZM72,96a56,56,0,1,1,56,56A56.06,56.06,0,0,1,72,96Z" /></SVGIcon>);
+const Volume2 = (p: any) => (<SVGIcon {...p}><path d="M152,40V216a8,8,0,0,1-13.22,6.07L80,172H32a16,16,0,0,1-16-16V100A16,16,0,0,1,32,84H80l58.78-50.07A8,8,0,0,1,152,40Zm76.22,46.7A8,8,0,0,0,218,91.31,64,64,0,0,1,218,164.7a8,8,0,1,0,10.27,12.6A80,80,0,0,0,228.22,86.7Z" /></SVGIcon>);
+const Headphones = (p: any) => (<SVGIcon {...p}><path d="M201.89,54.66A103.43,103.43,0,0,0,128.79,24H128A104,104,0,0,0,24,128v56a24,24,0,0,0,24,24H64a24,24,0,0,0,24-24V144a24,24,0,0,0-24-24H40.36A88.12,88.12,0,0,1,128,40h.54A87.67,87.67,0,0,1,215.14,120H192a24,24,0,0,0-24,24v40a24,24,0,0,0,24,24h16a24,24,0,0,0,24-24V128A103.41,103.41,0,0,0,201.89,54.66Z" /></SVGIcon>);
 
 const mockVoiceChannels = [
-  { 
-    id: 1, 
-    name: "General", 
+  {
+    id: 1,
+    name: "General",
     users: [
       { id: 101, name: "Aria" },
       { id: 102, name: "Bahar" },
       { id: 103, name: "Kian" },
-    ] 
+    ]
   },
   { id: 2, name: "Brainstorming", users: [] },
   { id: 3, name: "Focus Session", users: [{ id: 104, name: "Sara" }] },

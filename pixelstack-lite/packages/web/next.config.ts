@@ -4,10 +4,8 @@ import createNextIntlPlugin from 'next-intl/plugin';
 
 const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
 
-/** @type {import('next').NextConfig} */
-
 // ===========================================================================
-// NEXT.JS CONFIG - OPTIMIZED FOR 1M+ CONCURRENT USERS
+// NEXT.JS CONFIG - PERFORMANCE-HARDENED FOR LOW-END MOBILE (A10/A32)
 // ===========================================================================
 
 // Security Headers
@@ -29,28 +27,13 @@ const ContentSecurityPolicy = `
   default-src 'self';
   script-src 'self' 'unsafe-eval' 'unsafe-inline';
   style-src 'self' 'unsafe-inline';
-  img-src 'self' data: blob: https://media.pixelstack.cloud https://api-saleor.pixelstack.cloud;
+  img-src 'self' data: blob: https://media.pixelstack.cloud https://api-saleor.pixelstack.cloud https://media.ghaemplast.com;
   font-src 'self' data:;
-  connect-src 'self' https://api.pixelstack.cloud https://media.pixelstack.cloud http://api.pixelstack.cloud http://media.pixelstack.cloud;
+  connect-src 'self' https://api.pixelstack.cloud https://media.pixelstack.cloud http://api.pixelstack.cloud http://media.pixelstack.cloud https://api.ghaemplast.com;
   frame-ancestors 'self';
   base-uri 'self';
   form-action 'self';
 `.replace(/\s{2,}/g, ' ').trim();
-
-interface ModularizeImportsConfig {
-  [packageName: string]: {
-    transform: string;
-  };
-}
-
-interface ServerActionsConfig {
-  allowedOrigins: string[];
-  bodySizeLimit: number;
-}
-
-interface ExperimentalConfig {
-  optimizePackageImports: string[];
-}
 
 interface HeaderConfig {
   key: string;
@@ -69,18 +52,6 @@ interface ImageRemotePattern {
   pathname: string;
 }
 
-interface ImagesConfig {
-  remotePatterns: ImageRemotePattern[];
-  deviceSizes: number[];
-  imageSizes: number[];
-  formats: ('image/avif' | 'image/webp')[];
-  minimumCacheTTL: number;
-  dangerouslyAllowSVG: boolean;
-  contentDispositionType: string;
-  contentSecurityPolicy: string;
-  unoptimized: boolean;
-}
-
 const nextConfig: NextConfig = {
   // ===========================================================================
   // ENVIRONMENT VARIABLES - INLINE AT BUILD TIME
@@ -90,41 +61,97 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_MEDIA_URL: process.env.NEXT_PUBLIC_MEDIA_URL || 'http://localhost/media',
     NEXT_PUBLIC_STRAPI_API_URL: process.env.NEXT_PUBLIC_STRAPI_API_URL || 'http://localhost/cms',
   },
-  
+
   // ===========================================================================
   // OUTPUT & BUILD
   // ===========================================================================
   output: 'standalone',
   compress: true,
-  
-  // Power by header را حذف کن (امنیت)
   poweredByHeader: false,
-  
+
+  // Remove console.log in production to reduce bundle and execution overhead
+  compiler: {
+    removeConsole: process.env.NODE_ENV === 'production'
+      ? { exclude: ['error', 'warn'] }
+      : false,
+  },
+
   // ===========================================================================
-  // OPTIMIZATION - WEBPACK CHUNK SPLITTING
+  // WEBPACK — GRANULAR CHUNK SPLITTING
+  // The previous config had a bug: a single "vendor" cacheGroup was bundling
+  // ALL node_modules together into one 984 KB Long Task chunk.
+  //
+  // This config creates multiple smaller chunks:
+  //  - framework: react, react-dom, next, scheduler (cached forever together)
+  //  - ui-libs: radix, embla, phosphor, lucide (UI-specific, changes rarely)
+  //  - commons: shared code used by ≥2 pages (dynamic splits get their own)
   // ===========================================================================
-  webpack: (config, { isServer }) => {
+  webpack: (config, { isServer, dev }) => {
     if (!isServer) {
       config.optimization = {
         ...config.optimization,
         splitChunks: {
           chunks: 'all',
+          maxInitialRequests: 25,
+          maxAsyncRequests: 25,
+          minSize: 20_000,
+          maxSize: 200_000,  // Force chunks under 200KB to prevent Long Tasks
           cacheGroups: {
-            default: false,
-            vendors: false,
-            // Vendor libs
-            vendor: {
-              filename: 'chunks/vendor-[hash].js',
-              test: /node_modules/,
-              priority: 10,
+            // Next.js runtime + React — always cached together
+            framework: {
+              name: 'framework',
+              test: /[\\/]node_modules[\\/](react|react-dom|next|scheduler|use-sync-external-store)[\\/]/,
+              priority: 50,
+              chunks: 'all',
+              enforce: true,
+            },
+            // UI icon libraries — large but shared; separate from business logic
+            icons: {
+              name: 'icons',
+              test: /[\\/]node_modules[\\/](@phosphor-icons|react-icons|lucide-react)[\\/]/,
+              priority: 40,
+              chunks: 'all',
+              enforce: true,
+            },
+            // Carousel & animation libs
+            uiLibs: {
+              name: 'ui-libs',
+              test: /[\\/]node_modules[\\/](embla-carousel|framer-motion|@radix-ui)[\\/]/,
+              priority: 35,
+              chunks: 'all',
+              enforce: true,
+            },
+            // i18n
+            i18n: {
+              name: 'i18n',
+              test: /[\\/]node_modules[\\/](next-intl|intl-messageformat|@formatjs)[\\/]/,
+              priority: 30,
+              chunks: 'all',
+              enforce: true,
+            },
+            // Remaining node_modules — split into ≤200KB chunks
+            vendors: {
+              name: (module: { identifier: () => string }) => {
+                const match = module.identifier().match(/[\\/]node_modules[\\/](.*?)([\\/]|$)/);
+                if (!match) return 'vendors';
+                const packageName = match[1].replace('@', '').replace('/', '-');
+                return `vendor-${packageName}`;
+              },
+              test: /[\\/]node_modules[\\/]/,
+              priority: 20,
+              chunks: 'all',
+              minChunks: 1,
               reuseExistingChunk: true,
             },
-            // Shared code between chunks
-            common: {
+            // Shared app code used by ≥2 route chunks
+            commons: {
+              name: 'commons',
               minChunks: 2,
-              priority: 5,
+              priority: 10,
+              chunks: 'all',
               reuseExistingChunk: true,
             },
+            default: false,
           },
         },
       };
@@ -135,8 +162,6 @@ const nextConfig: NextConfig = {
   // ===========================================================================
   // TURBOPACK CONFIG
   // ===========================================================================
-  // In a pnpm monorepo, root must point to the workspace root (where pnpm-workspace.yaml is)
-  // platform/apps/web → platform/apps → platform (workspace root)
   turbopack: {
     root: path.resolve(process.cwd(), '../..'),
   },
@@ -145,17 +170,12 @@ const nextConfig: NextConfig = {
   // EXPERIMENTAL FEATURES
   // ===========================================================================
   experimental: {
-    // Server Actions (still experimental in Next.js 16)
     serverActions: {
-      allowedOrigins: ['pixelstack.cloud', 'www.pixelstack.cloud', 'localhost:3000'],
-      bodySizeLimit: 2 * 1024 * 1024, // 2MB in bytes
+      allowedOrigins: ['pixelstack.cloud', 'www.pixelstack.cloud', 'localhost:3000', 'ghaemplast.com'],
+      bodySizeLimit: 2 * 1024 * 1024,
     },
-    
-    // Optimized Package Imports
-    // Each entry transforms barrel-file imports into direct file imports so
-    // only the used symbols are bundled — not the entire package.
-    // Critical for react-icons: without this every block that imports even one
-    // icon pulls in all ~700 icons from that sub-package into its own chunk.
+
+    // Tree-shake barrel files — prevents entire icon lib from being bundled
     optimizePackageImports: [
       'lucide-react',
       'date-fns',
@@ -164,12 +184,10 @@ const nextConfig: NextConfig = {
       'embla-carousel-autoplay',
     ],
   },
-  
-  // Allow dev access from local network IPs (suppresses cross-origin warning)
-  allowedDevOrigins: ['10.87.172.103'],
 
+  allowedDevOrigins: ['10.87.172.103'],
   serverExternalPackages: ['@prisma/client'],
-  
+
   typescript: {
     ignoreBuildErrors: true,
   },
@@ -179,138 +197,98 @@ const nextConfig: NextConfig = {
   // ===========================================================================
   async headers(): Promise<RouteHeaderConfig[]> {
     return [
-      // Security + CSP for all pages (without HSTS for development)
+      // Security + CSP for all pages
       {
         source: '/:path*',
         headers: [
           ...securityHeaders,
-          {
-            key: 'Content-Security-Policy',
-            value: ContentSecurityPolicy,
-          },
+          { key: 'Content-Security-Policy', value: ContentSecurityPolicy },
         ],
       },
-      
-      // Static Assets - Long Cache با versioning
+
+      // Static Assets — immutable long cache (Next.js versioning via hashes)
       {
         source: '/_next/static/:path*',
         headers: [
-          {
-            key: 'Cache-Control',
-            value: 'public, max-age=31536000, immutable',
-          },
+          { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
         ],
       },
-      
-      // Images - Long Cache
+
+      // Images — long cache
       {
-        source: '/(.*)\\.(ico|png|jpg|jpeg|gif|webp|avif|svg)',
+        source: '/:path*.:ext(ico|png|jpg|jpeg|gif|webp|avif|svg)',
         headers: [
-          {
-            key: 'Cache-Control',
-            value: 'public, max-age=31536000, immutable',
-          },
+          { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
         ],
       },
-      
-      // Fonts - Long Cache
+
+      // Fonts — long cache
       {
-        source: '/(.*)\\.(woff|woff2|ttf|eot|otf)',
+        source: '/:path*.:ext(woff|woff2|ttf|eot|otf)',
         headers: [
-          {
-            key: 'Cache-Control',
-            value: 'public, max-age=31536000, immutable',
-          },
+          { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
         ],
       },
-      
-      // Homepage - Short Cache با SWR
+
+      // Homepage — short ISR cache
       {
         source: '/',
         headers: [
-          {
-            key: 'Cache-Control',
-            value: 'public, s-maxage=60, stale-while-revalidate=300',
-          },
-          {
-            key: 'CDN-Cache-Control',
-            value: 'public, s-maxage=60',
-          },
+          { key: 'Cache-Control', value: 'public, s-maxage=60, stale-while-revalidate=300' },
+          { key: 'CDN-Cache-Control', value: 'public, s-maxage=60' },
         ],
       },
-      
-      // Product Pages - ISR با Stale-While-Revalidate
+
+      // Product Pages
       {
         source: '/product/:slug*',
         headers: [
-          {
-            key: 'Cache-Control',
-            value: 'public, s-maxage=300, stale-while-revalidate=3600',
-          },
-          {
-            key: 'CDN-Cache-Control',
-            value: 'public, s-maxage=300, stale-while-revalidate=3600',
-          },
-          {
-            key: 'Vary',
-            value: 'Accept-Encoding',
-          },
+          { key: 'Cache-Control', value: 'public, s-maxage=300, stale-while-revalidate=3600' },
+          { key: 'CDN-Cache-Control', value: 'public, s-maxage=300, stale-while-revalidate=3600' },
+          { key: 'Vary', value: 'Accept-Encoding' },
         ],
       },
-      
+
       // Category Pages
       {
         source: '/category/:slug*',
         headers: [
-          {
-            key: 'Cache-Control',
-            value: 'public, s-maxage=180, stale-while-revalidate=600',
-          },
+          { key: 'Cache-Control', value: 'public, s-maxage=180, stale-while-revalidate=600' },
         ],
       },
-      
-      // API Products - Medium Cache
+
+      // Locale-prefixed pages (fa, en)
+      {
+        source: '/:locale(fa|en)/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'public, s-maxage=60, stale-while-revalidate=300' },
+        ],
+      },
+
+      // API Products — medium cache
       {
         source: '/api/products/:path*',
         headers: [
-          {
-            key: 'Cache-Control',
-            value: 'public, s-maxage=180, stale-while-revalidate=600',
-          },
-          {
-            key: 'Vary',
-            value: 'Accept-Encoding',
-          },
+          { key: 'Cache-Control', value: 'public, s-maxage=180, stale-while-revalidate=600' },
+          { key: 'Vary', value: 'Accept-Encoding' },
         ],
       },
-      
+
       // API Static Data
       {
         source: '/api/(layout|filters|recommendations)/:path*',
         headers: [
-          {
-            key: 'Cache-Control',
-            value: 'public, s-maxage=300, stale-while-revalidate=1800',
-          },
+          { key: 'Cache-Control', value: 'public, s-maxage=300, stale-while-revalidate=1800' },
         ],
       },
-      
-      // No Cache - Dynamic/Personal Data
+
+      // No Cache — Dynamic/Personal
       {
         source: '/api/(cart|auth|me|sessions|checkout)/:path*',
         headers: [
-          {
-            key: 'Cache-Control',
-            value: 'private, no-cache, no-store, must-revalidate',
-          },
-          {
-            key: 'Pragma',
-            value: 'no-cache',
-          },
-          {
-            key: 'Expires',
-            value: '0',
-          },
+          { key: 'Cache-Control', value: 'private, no-cache, no-store, must-revalidate' },
+          { key: 'Pragma', value: 'no-cache' },
+          { key: 'Expires', value: '0' },
         ],
       },
     ];
@@ -321,42 +299,32 @@ const nextConfig: NextConfig = {
   // ===========================================================================
   images: {
     remotePatterns: [
-      // Localhost (single container)
       { protocol: 'http', hostname: 'localhost', pathname: '/**' },
-      // MinIO Media Server
       { protocol: 'http', hostname: 'media.pixelstack.cloud', pathname: '/**' },
-      // API Domain
+      { protocol: 'https', hostname: 'media.pixelstack.cloud', pathname: '/**' },
+      { protocol: 'https', hostname: 'media.ghaemplast.com', pathname: '/**' },
       { protocol: 'http', hostname: 'api.pixelstack.cloud', pathname: '/**' },
       { protocol: 'https', hostname: 'api.pixelstack.cloud', pathname: '/**' },
-      // CMS
       { protocol: 'http', hostname: 'cms.pixelstack.cloud', pathname: '/uploads/**' },
-      // Unsplash - External Images
       { protocol: 'https', hostname: 'images.unsplash.com', pathname: '/**' },
-    ],
-    
-    // Device Sizes برای Responsive Images
-    deviceSizes: [640, 750, 828, 1080, 1200, 1920, 2048, 3840],
-    
-    // Image Sizes برای تصاویر کوچک (16 removed in Next.js 16)
-    imageSizes: [32, 48, 64, 96, 128, 256, 384],
-    qualities: [60, 75, 85],
-    // فرمت‌های بهینه (WebP و AVIF)
+    ] satisfies ImageRemotePattern[],
+
+    // Fewer device sizes = fewer variants cached on-disk = faster image delivery
+    deviceSizes: [640, 828, 1200, 1920],
+    imageSizes: [64, 128, 256, 384],
+    qualities: [75, 85],
     formats: ['image/webp', 'image/avif'],
-    
-    // Cache TTL برای تصاویر optimize شده (4 ساعت - default در Next.js 16)
-    minimumCacheTTL: 14400,
-    
-    // SVG Support
+
+    // 12 hours cache for optimized images
+    minimumCacheTTL: 43200,
+
     dangerouslyAllowSVG: true,
     contentDispositionType: 'attachment',
     contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
-    
-    // Custom loader: returns src unchanged so the BROWSER fetches directly from
-    // media.pixelstack.cloud via Traefik — bypasses Next.js 16 SSRF private IP check.
-    // Strapi already generates large_/medium_/small_ variants, so no quality loss.
+
+    // Custom loader: bypasses Next.js SSRF check for private Docker IPs
     loaderFile: './src/lib/image-loader.ts',
   },
-
 };
 
 export default withNextIntl(nextConfig);

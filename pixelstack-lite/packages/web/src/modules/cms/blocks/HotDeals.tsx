@@ -55,15 +55,15 @@ interface HotDealsProps {
 const SectionLogo = () => (
   <div className="flex-shrink-0 w-8 h-8 md:w-10 md:h-10 relative">
     {/* Ensure the logo file exists inside /public/images/logo.png */}
-          <Image
-            src="/images/logo.png"
-            alt="Hot Deals"
-            fill
-            priority
-            fetchPriority="low"
-            sizes="40px"
-            className="object-contain"
-          />
+    <Image
+      src="/images/logo.png"
+      alt="Hot Deals"
+      fill
+      priority
+      fetchPriority="low"
+      sizes="40px"
+      className="object-contain"
+    />
   </div>
 );
 
@@ -191,17 +191,6 @@ const HotDeals: React.FC<HotDealsProps> = ({ title, deals = [] }) => {
         </div>
       </div>
 
-      {/* Hide scrollbars for horizontal mobile scrolling */}
-      <style jsx>{`
-        .scrollbar-hide::-webkit-scrollbar {
-          display: none;
-        }
-
-        .scrollbar-hide {
-          -ms-overflow-style: none;
-          scrollbar-width: none;
-        }
-      `}</style>
     </section>
   );
 };

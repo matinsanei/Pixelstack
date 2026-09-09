@@ -1,6 +1,12 @@
 'use client';
 
-import { Users, ChatCircle as MessageSquare, GithubLogo as Github, ArrowSquareOut as ExternalLink } from '@phosphor-icons/react';
+import { UsersIcon as Users, ExternalLinkIcon as ExternalLink } from '@/shared/ui/Icons';
+const MessageSquare = ({ className }: { className?: string }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor" className={className} aria-hidden><path d="M216,48H40A16,16,0,0,0,24,64V224a15.85,15.85,0,0,0,9.24,14.5A16.13,16.13,0,0,0,40,240a15.89,15.89,0,0,0,10.25-3.78.69.69,0,0,0,.13-.11L82.5,208H216a16,16,0,0,0,16-16V64A16,16,0,0,0,216,48ZM40,224ZM216,192H82.5a16,16,0,0,0-10.25,3.78.69.69,0,0,0-.13.11L40,224V64H216Z" /></svg>
+);
+const Github = ({ className }: { className?: string }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor" className={className} aria-hidden><path d="M128,24A104,104,0,0,0,95,226.54c5.2,1,7.11-2.25,7.11-5s-.09-10.7-.14-20c-29,6.3-35.08-12.87-35.08-12.87-4.73-12-11.55-15.22-11.55-15.22-9.44-6.45.71-6.32.71-6.32,10.45.74,15.95,10.74,15.95,10.74,9.28,15.92,24.36,11.32,30.3,8.66a22.28,22.28,0,0,1,6.6-14C85.55,169.86,60.82,160.05,60.82,118.81a42.06,42.06,0,0,1,11.21-29.21c-1.12-2.75-4.86-13.82,1.07-28.79,0,0,9.14-2.93,30,11.19a104.37,104.37,0,0,1,54.8,0c20.84-14.12,30-11.19,30-11.19,5.95,15,2.2,26,1.08,28.8A42.11,42.11,0,0,1,200.1,118.82c0,41.34-24.78,51-48.42,53.6,3.61,3.12,6.83,9.25,6.83,18.66,0,13.48-.12,24.33-.12,27.63,0,2.77,1.88,6,7.17,5A104,104,0,0,0,128,24Z" /></svg>
+);
 import EnterprisePageLayout from '../_components/EnterprisePageLayout';
 
 export default function CommunityPage() {

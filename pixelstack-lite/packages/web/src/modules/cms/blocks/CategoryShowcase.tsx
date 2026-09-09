@@ -3,7 +3,7 @@
 import React, { useRef, useState, useCallback, useEffect } from 'react';
 import Link from 'next/link';
 import useEmblaCarousel from 'embla-carousel-react';
-import { CaretLeft as ChevronLeft, CaretRight as ChevronRight } from '@phosphor-icons/react';
+import { ChevronLeftIcon as ChevronLeft, ChevronRightIcon as ChevronRight } from '@/shared/ui/Icons';
 
 // ============================================================================
 // Types
@@ -269,30 +269,30 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
           <div className="flex py-2" style={{ transform: 'translateZ(0)' }}>
             {isLoading
               ? Array.from({ length: Math.min(categories.length, 8) }).map((_, i) => (
-                  <SkeletonLoader key={i} />
-                ))
+                <SkeletonLoader key={i} />
+              ))
               : categories.map((category) => {
-                  let imageObj: StrapiImage | null = null;
-                  if (Array.isArray(category.image) && category.image.length > 0) {
-                    imageObj = category.image[0];
-                  } else if (category.image && !Array.isArray(category.image)) {
-                    imageObj = category.image as StrapiImage;
-                  }
+                let imageObj: StrapiImage | null = null;
+                if (Array.isArray(category.image) && category.image.length > 0) {
+                  imageObj = category.image[0];
+                } else if (category.image && !Array.isArray(category.image)) {
+                  imageObj = category.image as StrapiImage;
+                }
 
-                  const imageUrl = imageObj?.url || fallbackImage;
-                  if (!imageUrl) return null;
+                const imageUrl = imageObj?.url || fallbackImage;
+                if (!imageUrl) return null;
 
-                  const altText = imageObj?.alternativeText || category.title;
+                const altText = imageObj?.alternativeText || category.title;
 
-                  return (
-                    <CategoryShowcaseItem
-                      key={category.id}
-                      category={category}
-                      imageUrl={imageUrl}
-                      altText={altText}
-                    />
-                  );
-                })}
+                return (
+                  <CategoryShowcaseItem
+                    key={category.id}
+                    category={category}
+                    imageUrl={imageUrl}
+                    altText={altText}
+                  />
+                );
+              })}
           </div>
         </div>
 
@@ -303,11 +303,10 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
               <button
                 key={index}
                 onClick={() => scrollTo(index)}
-                className={`w-2 h-2 rounded-full transition-all ${
-                  index === selectedIndex
-                    ? 'bg-purple-600 dark:bg-purple-400 w-6'
-                    : 'bg-gray-300 dark:bg-gray-600 hover:bg-gray-400 dark:hover:bg-gray-500'
-                }`}
+                className={`w-2 h-2 rounded-full transition-all ${index === selectedIndex
+                  ? 'bg-purple-600 dark:bg-purple-400 w-6'
+                  : 'bg-gray-300 dark:bg-gray-600 hover:bg-gray-400 dark:hover:bg-gray-500'
+                  }`}
                 aria-label={`رفتن به اسلاید ${index + 1}`}
               />
             ))}
@@ -315,17 +314,6 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
         )}
       </div>
 
-      {/* استایل انیمیشن marquee */}
-      <style jsx>{`
-        @keyframes marquee {
-          0% { transform: translateX(0); }
-          100% { transform: translateX(-50%); }
-        }
-        .animate-marquee {
-          animation: marquee 8s linear infinite;
-          transform: translateZ(0);
-        }
-      `}</style>
     </section>
   );
 };

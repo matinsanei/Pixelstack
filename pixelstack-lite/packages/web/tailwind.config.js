@@ -11,11 +11,15 @@ module.exports = {
         'responsive-cards': 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))',
       },
       fontFamily: {
-        inter: ["var(--font-inter)"],
-        arad: ["var(--font-arad)"],
-        estedad: ["var(--font-estedad)"],
-        body: ["var(--font-arad)", "var(--font-inter)", "var(--font-estedad)", "sans-serif"],
-        heading: ["var(--font-arad)", "var(--font-inter)", "var(--font-estedad)", "sans-serif"],
+        // NOTE: InterVariable (344KB) was removed — this is a Persian storefront.
+        // The --font-inter fallback is now system-ui so existing `font-inter`
+        // Tailwind classes still work without loading a separate font file.
+        inter: ["system-ui", "Arial", "sans-serif"],
+        arad: ["var(--font-arad)", "Vazirmatn", "Tahoma", "sans-serif"],
+        estedad: ["var(--font-estedad)", "Vazirmatn", "Tahoma", "sans-serif"],
+        // body: AradVF first, then system Persian fonts, then system sans
+        body: ["var(--font-arad)", "var(--font-estedad)", "Vazirmatn", "Tahoma", "system-ui", "sans-serif"],
+        heading: ["var(--font-arad)", "var(--font-estedad)", "Vazirmatn", "Tahoma", "system-ui", "sans-serif"],
       },
       colors: {
         primary: '#1E40AF',
@@ -132,11 +136,11 @@ module.exports = {
           '100%': { transform: 'translateX(100%)' },
         },
         fadeInUp: {
-          '0%': { 
+          '0%': {
             opacity: '0',
             transform: 'translateY(20px)'
           },
-          '100%': { 
+          '100%': {
             opacity: '1',
             transform: 'translateY(0)'
           },
@@ -146,11 +150,11 @@ module.exports = {
           '100%': { opacity: '1' },
         },
         scaleIn: {
-          '0%': { 
+          '0%': {
             opacity: '0',
             transform: 'scale(0.8)'
           },
-          '100%': { 
+          '100%': {
             opacity: '1',
             transform: 'scale(1)'
           },
@@ -165,7 +169,7 @@ module.exports = {
     },
   },
   plugins: [
-   // require('@tailwindcss/typography'),
+    // require('@tailwindcss/typography'),
     require('@tailwindcss/forms'),
     require('@tailwindcss/aspect-ratio'),
   ],

@@ -1,7 +1,7 @@
 import React, { FC } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Clock } from "@phosphor-icons/react";
+import { ClockIcon as Clock } from "@/shared/ui/Icons";
 import { useTranslations } from "next-intl";
 
 /* -------------------------------------------------------------------------- */

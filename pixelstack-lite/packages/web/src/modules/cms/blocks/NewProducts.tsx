@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { ShoppingCart, Eye } from '@phosphor-icons/react';
+import { ShoppingCartIcon as ShoppingCart, EyeIcon as Eye } from '@/shared/ui/Icons';
 import { useTranslations } from 'next-intl';
 import { useProgressiveImage } from '@/shared/ui/ProgressiveImg';
 import type { StrapiMedia } from '@/lib/progressive-image';

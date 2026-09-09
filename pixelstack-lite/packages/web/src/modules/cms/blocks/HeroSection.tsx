@@ -4,14 +4,14 @@ import React, { useCallback, useEffect, useState, useRef } from 'react';
 import useEmblaCarousel from 'embla-carousel-react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { ArrowCircleRight as ArrowRightCircle, ArrowCircleLeft as ArrowLeftCircle } from '@phosphor-icons/react';
+import { ArrowRightCircleIcon as ArrowRightCircle, ArrowLeftCircleIcon as ArrowLeftCircle } from '@/shared/ui/Icons';
 import type { StrapiMedia } from '@/lib/progressive-image';
 
 // ============================================================================
 // Types
 // ============================================================================
 
-interface Media extends StrapiMedia {}
+interface Media extends StrapiMedia { }
 
 interface Slide {
   id?: string | number;
@@ -31,18 +31,25 @@ interface HeroSectionProps {
 // Lazy Slide Image — only loads when slide is visible
 // ============================================================================
 
+// LazySlideImage — only renders image when the slide container enters viewport.
+// Used for slide index ≥ 1 to avoid loading off-screen carousel images.
 const LazySlideImage: React.FC<{
   src: string;
   alt: string;
-  priority?: boolean;
   fetchPriority?: 'high' | 'low' | 'auto';
-}> = ({ src, alt, priority, fetchPriority }) => {
+}> = ({ src, alt, fetchPriority }) => {
   const [isVisible, setIsVisible] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+
+    // If IntersectionObserver is not available (very old browsers), load immediately
+    if (typeof IntersectionObserver === 'undefined') {
+      setIsVisible(true);
+      return;
+    }
 
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -51,7 +58,8 @@ const LazySlideImage: React.FC<{
           observer.disconnect();
         }
       },
-      { rootMargin: '200px', threshold: 0 }
+      // rootMargin 0px: load only when the slide is actually scrolled to
+      { rootMargin: '0px', threshold: 0 }
     );
 
     observer.observe(el);
@@ -65,9 +73,9 @@ const LazySlideImage: React.FC<{
           src={src}
           alt={alt}
           fill
-          priority={priority}
           fetchPriority={fetchPriority}
-          sizes="100vw"
+          // Mobile-first sizes: phone ~100vw, tablet ~100vw, desktop 1920px max
+          sizes="(max-width: 768px) 100vw, (max-width: 1200px) 100vw, 1920px"
           className="object-cover"
           draggable={false}
         />
@@ -140,7 +148,7 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
       <div className="w-full max-w-[2000px] mx-auto overflow-hidden">
         <div className="relative aspect-[16/9] md:aspect-[21/9] lg:aspect-[3/1] xl:aspect-[3.5/1] 2xl:aspect-[4/1] overflow-hidden">
           <div className="w-full h-full" ref={emblaRef}>
-            <div className="flex h-full" style={{ transform: 'translateZ(0)' }}>
+            <div className="flex h-full">
               {slides.map((slide, index) => {
                 const isFirst = index === 0;
                 const mobileMedia = slide.image?.[0];
@@ -152,7 +160,6 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
                   <div
                     key={slide.id ?? index}
                     className="relative flex-[0_0_100%] min-w-0 h-full"
-                    style={{ transform: 'translateZ(0)' }}
                   >
                     <Link
                       href={slide.link ?? '#'}
@@ -160,6 +167,9 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
                     >
                       {imageUrl && (
                         isFirst ? (
+                          // First slide: eager, high-priority, no placeholder
+                          // This is the LCP image — must start loading immediately.
+                          // sizes: mobile gets 828px (414pt @2x), desktop 1920px
                           <Image
                             src={imageUrl}
                             alt={altText}
@@ -167,11 +177,12 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
                             priority
                             fetchPriority="high"
                             loading="eager"
-                            sizes="(max-width: 768px) 100vw, (max-width: 1200px) 100vw, 1920px"
+                            sizes="(max-width: 640px) 100vw, (max-width: 1200px) 100vw, 1920px"
                             className="object-cover"
                             draggable={false}
                           />
                         ) : (
+                          // Non-first slides: lazy load when slide comes into view
                           <LazySlideImage
                             src={imageUrl}
                             alt={altText}
@@ -239,9 +250,8 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
           <button
             key={label}
             onClick={action}
-            className={`absolute top-1/2 -translate-y-1/2 ${pos} z-20 flex h-14 w-14 items-center justify-center bg-black/35 border border-white/25 text-white shadow-2xl transition-all duration-300 hover:bg-black/50 hover:scale-110 focus:outline-none focus:ring-2 focus:ring-white/50 rounded-full ${
-              showNav ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
-            }`}
+            className={`absolute top-1/2 -translate-y-1/2 ${pos} z-20 flex h-14 w-14 items-center justify-center bg-black/35 border border-white/25 text-white shadow-2xl transition-all duration-300 hover:bg-black/50 hover:scale-110 focus:outline-none focus:ring-2 focus:ring-white/50 rounded-full ${showNav ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+              }`}
             aria-label={label}
           >
             <Icon className="w-7 h-7 stroke-[2.5]" />
@@ -255,9 +265,8 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
           <button
             key={idx}
             onClick={() => emblaApi?.scrollTo(idx)}
-            className={`transition-all duration-300 ${
-              selectedIndex === idx ? 'w-8 h-2 bg-white' : 'w-2 h-2 bg-white/40 hover:bg-white/60'
-            } rounded-full`}
+            className={`transition-all duration-300 ${selectedIndex === idx ? 'w-8 h-2 bg-white' : 'w-2 h-2 bg-white/40 hover:bg-white/60'
+              } rounded-full`}
             aria-label={`Go to slide ${idx + 1}`}
           />
         ))}
