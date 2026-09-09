@@ -198,9 +198,7 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
     startLeft: number;
     pointerId: number;
     engaged: boolean;
-    lastX: number;
-    lastT: number;
-    vel: number; // pointer-space velocity, px/ms (smoothed)
+    samples: { x: number; t: number }[]; // trailing 120ms window for release velocity
   } | null>(null);
   const suppressClickRef = useRef(false);
   const [dragging, setDragging] = useState(false);
@@ -236,9 +234,7 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
       startLeft: scrollRef.current.scrollLeft,
       pointerId: e.pointerId,
       engaged: false,
-      lastX: e.clientX,
-      lastT: performance.now(),
-      vel: 0,
+      samples: [{ x: e.clientX, t: performance.now() }],
     };
   }, [cancelGlide]);
 
@@ -257,12 +253,11 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
         /* noop — capture unsupported */
       }
     }
-    // Track smoothed pointer velocity for the release glide.
+    // Keep a trailing ~120ms position window: release velocity then reflects
+    // the flick's peak, not a diluted average of the whole gesture.
     const now = performance.now();
-    const dt = Math.max(now - d.lastT, 1);
-    d.vel = d.vel * 0.7 + ((e.clientX - d.lastX) / dt) * 0.3;
-    d.lastX = e.clientX;
-    d.lastT = now;
+    d.samples.push({ x: e.clientX, t: now });
+    while (d.samples.length > 2 && now - d.samples[0].t > 120) d.samples.shift();
     // Relative delta math works in both LTR and RTL (scrollLeft sign-agnostic).
     el.scrollLeft = d.startLeft - dx;
   }, []);
@@ -283,9 +278,14 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
     } catch {
       /* noop */
     }
-    // Flick → glide. Scroll velocity is the opposite of pointer velocity.
-    const v0 = -d.vel;
-    if (Math.abs(v0) < 0.25) return; // too slow — just settle via snap
+    // Flick → glide. Scroll velocity is the opposite of pointer velocity,
+    // measured over the trailing window so a sharp flick keeps its peak.
+    const s = d.samples;
+    const first = s[0];
+    const lastSample = s[s.length - 1];
+    const span = Math.max(lastSample.t - first.t, 1);
+    const v0 = -((lastSample.x - first.x) / span);
+    if (Math.abs(v0) < 0.12) return; // too slow — just settle via snap
     let v = v0;
     let last = performance.now();
     setGliding(true);
@@ -298,8 +298,8 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
         glideRafRef.current = 0;
         return;
       }
-      v *= Math.pow(0.95, dt / 16.7); // exponential friction (~0.95/frame)
-      if (Math.abs(v) < 0.05) {
+      v *= Math.pow(0.975, dt / 16.7); // soft friction: long calm glide (~670ms time constant)
+      if (Math.abs(v) < 0.02) {
         setGliding(false);
         glideRafRef.current = 0;
         return;
