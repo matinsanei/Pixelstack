@@ -7,7 +7,6 @@ import Image from 'next/image';
 import { useTranslations, useLocale } from 'next-intl';
 import { ArrowCircleRight as ArrowRightCircle, ArrowCircleLeft as ArrowLeftCircle } from '@/generated-icons';
 import type { StrapiMedia } from '@/lib/progressive-image';
-import { getQualityUrl } from '@/lib/progressive-image';
 
 // ============================================================================
 // Types
@@ -38,7 +37,8 @@ const LazySlideImage: React.FC<{
   alt: string;
   priority?: boolean;
   fetchPriority?: 'high' | 'low' | 'auto';
-}> = ({ src, alt, priority, fetchPriority }) => {
+  quality?: number;
+}> = ({ src, alt, priority, fetchPriority, quality = 85 }) => {
   const [isVisible, setIsVisible] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -69,6 +69,7 @@ const LazySlideImage: React.FC<{
           fill
           priority={priority}
           fetchPriority={fetchPriority}
+          quality={quality}
           sizes="100vw"
           className="object-cover"
           draggable={false}
@@ -152,10 +153,12 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
                 const isFirst = index === 0;
                 const mobileMedia = slide.image?.[0];
                 const desktopMedia = slide.desktopImage?.[0] ?? mobileMedia;
-                // Cap the optimizer source at the 'large' Strapi format —
-                // the raw original can be multi-MB and stalls first paint
-                // (and weak CPUs) on mobile networks.
-                const imageUrl = desktopMedia ? getQualityUrl(desktopMedia, 'large') : undefined;
+                // Full-resolution original as optimizer source — the Next
+                // optimizer (/_next/image) resizes + converts to webp/avif
+                // server-side, so the browser never downloads the multi-MB
+                // original. Capping the source at Strapi 'large' (~1000px)
+                // forces a 1000→1920 upscale on desktop = blurry hero.
+                const imageUrl = desktopMedia?.url;
                 const altText = desktopMedia?.alternativeText ?? slide.title ?? t('common.heroImage');
 
                 return (
@@ -177,6 +180,7 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
                             priority
                             fetchPriority="high"
                             loading="eager"
+                            quality={90}
                             sizes="(max-width: 768px) 100vw, (max-width: 1200px) 100vw, 1920px"
                             className="object-cover"
                             draggable={false}

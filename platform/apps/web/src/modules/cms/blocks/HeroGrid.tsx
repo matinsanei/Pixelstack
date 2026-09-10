@@ -146,7 +146,7 @@ const MainHeroPanel: React.FC<{
 }> = ({ title, subtitle, buttonText, buttonLink, image }) => {
   const mt = useTranslations();
   const media = extractMedia(image);
-  const { src, setRef, imgStyle } = useProgressiveImage(media as StrapiMedia | null, { priority: true, maxQuality: 'large' });
+  const { src, setRef, imgStyle } = useProgressiveImage(media as StrapiMedia | null, { priority: true, maxQuality: 'original' });
   const alt = media?.alternativeText || title;
 
   return (

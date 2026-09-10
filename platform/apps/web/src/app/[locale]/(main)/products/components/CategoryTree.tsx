@@ -3,7 +3,6 @@
 import React, { useMemo, useState, useCallback } from "react";
 import Icon from "@/shared/ui/AppIcon";
 import { useLocale } from "next-intl";
-import { useRouter } from "next/navigation";
 import { Link } from "@/i18n/navigation";
 import { categoryHref } from "@/shared/utils/category-url";
 import type { FilterItem, ArrayFilterType } from "@/shared/types/filters";
@@ -89,11 +88,12 @@ const TreeNode: React.FC<{
   const isActive = activeFilters.some((f) => f.id === node.id);
   const isExpanded = expanded.has(key);
   const locale = useLocale();
-  const router = useRouter();
   const isRTL = locale === "fa";
 
   // Checkbox toggles multi-select filter (?categories=), name navigates to /category/{id}/{persianSlug}
-  const href = categoryHref({ id: node.id, name: node.name } as any, locale) || undefined;
+  // NOTE: Link is from @/i18n/navigation (locale-prefixed) — pass a locale-less
+  // path or next-intl will double-prefix to /fa/fa/category/...
+  const href = categoryHref({ id: node.id, name: node.name } as any) || undefined;
   const handleToggle = useCallback(() => {
     onFilterToggle("categories", node);
   }, [node, onFilterToggle]);
@@ -155,8 +155,9 @@ const TreeNode: React.FC<{
                 return;
               }
               // Fallback: soft pushState without server skeleton
+              // (raw history needs the explicit locale prefix)
               e.preventDefault();
-              window.history.pushState(null, '', href);
+              window.history.pushState(null, '', `/${locale}${href}`);
               onFilterToggle?.("categories", node);
             }}
             className={`flex-1 min-w-0 py-[2px] rounded-lg text-start transition-colors truncate text-[14px] leading-5 ${

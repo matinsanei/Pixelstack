@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect } from "react";
 import { useRouter } from "@/i18n/navigation";
-import { useLocale } from "next-intl";
 import api from "@/services/api";
 import { categoryHref } from "@/shared/utils/category-url";
 
@@ -67,7 +66,7 @@ const FALLBACK_CATEGORIES: Category[] = [
 
 let cachedCategories: Category[] | null = null;
 
-function buildGroupsFromApi(cats: Array<{ id: string; name: string; parentId: string | null }>, locale: string): Category[] {
+function buildGroupsFromApi(cats: Array<{ id: string; name: string; parentId: string | null }>): Category[] {
   const byParent = new Map<string | null, typeof cats>();
   cats.forEach((c) => {
     const key = c.parentId;
@@ -84,13 +83,15 @@ function buildGroupsFromApi(cats: Array<{ id: string; name: string; parentId: st
         title: root.name,
         items: (byParent.get(root.id) || []).slice(0, 8).map((child) => ({
           label: child.name,
-          href: categoryHref({ id: child.id, name: child.name } as any, locale) || `/category/${encodeURIComponent(child.id)}/${encodeURIComponent(child.name)}`,
+          // NOTE: router is from @/i18n/navigation (auto-prefixes locale) —
+          // pass locale-less path or it becomes /fa/fa/category/...
+          href: categoryHref({ id: child.id, name: child.name } as any) || `/category/${encodeURIComponent(child.id)}/${encodeURIComponent(child.name)}`,
         })),
       },
       // Root itself as first item
       ...((byParent.get(root.id)?.length ? [] : [{
         title: root.name,
-        items: [{ label: root.name, href: categoryHref({ id: root.id, name: root.name } as any, locale) || `/products` }],
+        items: [{ label: root.name, href: categoryHref({ id: root.id, name: root.name } as any) || `/products` }],
       } as any])),
     ].filter(Boolean) as any,
   }));
@@ -113,7 +114,6 @@ const MegaMenu: React.FC<MegaMenuProps> = ({
   trigger,
   contentClassName = "",
 }) => {
-  const locale = useLocale();
   const [dynamicCategories, setDynamicCategories] = useState<Category[]>(() => cachedCategories || FALLBACK_CATEGORIES);
   const [selectedCategory, setSelectedCategory] = useState(dynamicCategories[0]?.key || "paper");
   const catObj = dynamicCategories.find((c) => c.key === selectedCategory) || dynamicCategories[0];
@@ -125,7 +125,7 @@ const MegaMenu: React.FC<MegaMenuProps> = ({
       .then((res) => {
         const cats = res.data?.data?.categories || [];
         if (!cats.length) return;
-        const built = buildGroupsFromApi(cats, locale);
+        const built = buildGroupsFromApi(cats);
         if (built.length) {
           cachedCategories = built;
           setDynamicCategories(built);
@@ -133,7 +133,7 @@ const MegaMenu: React.FC<MegaMenuProps> = ({
         }
       })
       .catch(() => {});
-  }, [locale]);
+  }, []);
 
   return (
     <div className={`relative z-40 ${className}`}>
