@@ -35,9 +35,20 @@ export interface PlpSnapshot {
 }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
+//
+// TTL COHERENCE (three layers, deliberate — see next.config.ts `staleTimes`):
+//   L0 Router cache  — dynamic: 120s. Back/forward inside this window reuses
+//                      the RSC payload: zero flight requests, zero skeleton.
+//   L1/L2 Snapshot   — MAX_AGE_MS: 5min. Covers the 2–5min window where the
+//                      router cache is stale (RSC refetches in background)
+//                      while the client still restores the list + scroll
+//                      instantly from snapshot. Beyond 5min the listing refetches
+//                      fully — prices/availability must not go stale on a shop.
+// Keep MAX_AGE_MS > staleTimes.dynamic, or back-navigation loses its instant
+// path the moment the router payload expires.
 
 const MAX_ENTRIES = 10;
-const MAX_AGE_MS = 5 * 60 * 1_000; // 5 min
+const MAX_AGE_MS = 5 * 60 * 1_000; // 5 min — must stay > staleTimes.dynamic (120s)
 const SS_KEY = 'ps_plp_v2';    // sessionStorage key (different from old v1 to avoid collision)
 const SS_MAX = 5;              // max entries in sessionStorage
 const SS_DEBOUNCE = 400;            // ms — debounce sessionStorage writes

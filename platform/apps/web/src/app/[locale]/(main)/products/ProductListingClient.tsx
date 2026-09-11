@@ -11,6 +11,7 @@ import {
   savePlpSnapshot,
   loadPlpSnapshot,
   touchPlpScroll,
+  invalidatePlpSnapshot,
   type PlpSnapshot,
 } from './productListStore';
 import api from '@/services/api';
@@ -43,6 +44,30 @@ interface ProductListingClientProps {
 // ─── Back-navigation state is handled by productListStore.ts ─────────────────
 // (module-level Map — cross-browser, no JSON overhead, free of Firefox timing bugs)
 // touchPlpScroll is re-exported from the store and used in the scroll effect below.
+
+/**
+ * Single source of truth for the snapshot key. On the client the key is
+ * derived from window.location, which is synchronously correct at commit time
+ * on every browser — including Firefox popstate, where Next.js navigation
+ * hooks can lag one frame behind. Next.js hook values are the SSR fallback
+ * (no window on the server). Module-level so it is referentially stable and
+ * safe to call from useCallback([]) closures.
+ */
+function getPlpKey(path: string, search: string): string {
+  if (typeof window !== 'undefined') {
+    return getLivePlpKey();
+  }
+  return buildPlpCacheKey(path, search);
+}
+
+/**
+ * Live address-bar key for client-only contexts (event handlers, externally
+ * memoized callbacks). Reads window.location directly so it never captures
+ * stale closure values — safe inside useCallback([]).
+ */
+function getLivePlpKey(): string {
+  return buildPlpCacheKey(window.location.pathname, window.location.search);
+}
 
 // Category id → name map, shared across mounts. The metadata endpoint is
 // static per channel, so one request per tab is enough — without this every
@@ -91,45 +116,55 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
   const searchParams = useSearchParams();
   const [isPending, startTransition] = useTransition();
 
-  // ── Cache key ──────────────────────────────────────────────────────────────
-  // We compute a static key during render based on Next.js hooks.
-  // This is the key we save under.
-  const cacheKey = buildPlpCacheKey(pathname, searchParams.toString());
+  // ── Snapshot key ─────────────────────────────────────────────────────────
+  // Recomputed per render so writes always track the address bar — including
+  // after history.pushState filter edits (which do not update useSearchParams).
+  const cacheKey = getPlpKey(pathname, searchParams.toString());
 
-  // ── Cache read: useLayoutEffect (not render phase) ─────────────────────────
-  // We read the cache in useLayoutEffect so the browser URL is guaranteed to have
-  // settled. Firefox sometimes delays firing URL updates before the first React
-  // render after popstate.
-  const mountCacheRef = useRef<PlpSnapshot | null>(null);
-  const mountCacheResolvedRef = useRef(false);
+  // ── Render-phase snapshot read (weak-phone priority) ──────────────────────
+  // The snapshot is loaded during the FIRST RENDER — not in an effect — so the
+  // first paint already contains the full restored list: one commit, one
+  // paint, zero layout shift. This is safe: loadPlpSnapshot is a pure,
+  // side-effect-free lookup (StrictMode double-render returns the same
+  // snapshot), the useRef guard runs it exactly once per mount, and the key
+  // comes from window.location (settled synchronously, Firefox-safe).
+  const mountSnapRef = useRef<PlpSnapshot | null | undefined>(undefined);
+  if (mountSnapRef.current === undefined) {
+    mountSnapRef.current =
+      typeof window === 'undefined' ? null : loadPlpSnapshot(cacheKey);
+  }
+  const mountSnap = mountSnapRef.current;
+  const validSnap = mountSnap && mountSnap.products.length > 0 ? mountSnap : null;
 
   const initialCursor =
     initialProducts.length > 0
       ? ((initialProducts[initialProducts.length - 1] as any)?.cursor ?? null)
       : null;
 
-  // Products / pagination state — initialized lazily from cache or SSR data.
-  // The actual cache read happens in the useLayoutEffect below; we use
-  // functional initializers so the first render uses in-memory refs
-  // (populated synchronously in layoutEffect before commit).
-  const [products, setProducts] = useState<Product[]>(initialProducts);
+  // Products / pagination state — initialized from the snapshot when this
+  // mount is a back-navigation, otherwise from SSR props. Lazy initializers
+  // run once, so a restored mount never renders the 20-item SSR stub.
+  const [products, setProducts] = useState<Product[]>(validSnap?.products ?? initialProducts);
   const [filters, setFilters] = useState<ActiveFilters>(initialFilters);
   const [sort, setSort] = useState<SortValue>(initialSort);
   const [searchQuery, setSearchQuery] = useState<string>(initialSearchQuery);
-  const [page, setPage] = useState<number>(1);
-  const [hasMore, setHasMore] = useState<boolean>(initialHasMore);
-  const [_endCursor, setEndCursor] = useState<string | null>(initialCursor);
+  const [page, setPage] = useState<number>(validSnap?.page ?? 1);
+  const [hasMore, setHasMore] = useState<boolean>(validSnap?.hasMore ?? initialHasMore);
+  const [_endCursor, setEndCursor] = useState<string | null>(validSnap?.endCursor ?? initialCursor);
   const [isFetching, setIsFetching] = useState<boolean>(false);
   const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>(initialViewMode);
   const [isSidebarOpen, setSidebarOpen] = useState<boolean>(false);
-  // isRestored: true when back-navigation detected in layoutEffect → skip animations
-  const [isRestored, setIsRestored] = useState<boolean>(false);
+  // Animation/content flag: true only while showing a restored snapshot. Any
+  // fresh (non-append) fetch resets it — new filter results must behave like
+  // a fresh list, not a restored one. Deliberately NOT reset on load-more.
+  const [isRestored, setIsRestored] = useState<boolean>(validSnap !== null);
   const t = useTranslations('common');
   const [wishlistItems, setWishlistItems] = useState<string[]>([]);
   const [isClient, setIsClient] = useState(false);
-  const hasHydratedRef = useRef(false);
-  const lastQueryKeyRef = useRef<string | null>(null);
+  // Restored mounts skip the first-mount fetch (snapshot IS the data).
+  const hasHydratedRef = useRef(validSnap !== null);
+  const lastQueryKeyRef = useRef<string | null>(validSnap !== null ? cacheKey : null);
   const [categoryMap, setCategoryMap] = useState<Map<string, string>>(new Map());
 
   useEffect(() => {
@@ -156,52 +191,30 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
 
   const activeRequestIdRef = useRef<number>(0);
   const isAppendingRef = useRef<boolean>(false);
-  const pageRef = useRef<number>(1);
-  const endCursorRef = useRef<string | null>(initialCursor);
+  const pageRef = useRef<number>(validSnap?.page ?? 1);
+  const endCursorRef = useRef<string | null>(validSnap?.endCursor ?? initialCursor);
 
-  const scrollYRef = useRef<number>(0);
+  const scrollYRef = useRef<number>(validSnap?.scrollY ?? 0);
   // Latest-value mirrors for flush-on-unmount (setState in cleanup never runs).
-  const productsRef = useRef<Product[]>(initialProducts);
+  const productsRef = useRef<Product[]>(validSnap?.products ?? initialProducts);
   productsRef.current = products;
-  const hasMoreRef = useRef<boolean>(initialHasMore);
+  const hasMoreRef = useRef<boolean>(validSnap?.hasMore ?? initialHasMore);
   hasMoreRef.current = hasMore;
 
-  // ── useLayoutEffect: cache read + scroll restore (Firefox-safe) ────────────
+  // ── useLayoutEffect: scroll restore only (Firefox-safe) ────────────────────
+  // The snapshot itself was already applied during render (see above), so this
+  // effect only positions the viewport — no setState, no second content render.
+  // Runs pre-paint with scrollBehavior forced to 'auto': the page lands exactly
+  // where the user was, with no smooth sweep from the top.
   //
-  // WHY HERE (not render phase):
-  //   Firefox doesn't always update Next.js hooks immediately when popstate fires.
-  //   By the time useLayoutEffect runs, window.location IS unconditionally correct.
-  //
-  // SCROLL RESTORE:
-  //   The settle lock keeps scrollBehavior='auto' for up to 1s and re-asserts
-  //   the position. Any user wheel/touch cancels the lock immediately.
+  // SCROLL RESTORE SETTLE LOCK:
+  //   Keeps scrollBehavior='auto' for up to 1s and re-asserts the position.
+  //   Next's own popstate restoration or late image decoding can otherwise move
+  //   scroll afterwards with a visible smooth animation. Any user wheel/touch
+  //   cancels the lock immediately so we never fight the user.
   useLayoutEffect(() => {
-    if (mountCacheResolvedRef.current) return;
-    mountCacheResolvedRef.current = true;
-
-    // Use actual browser location to guarantee correct key in Firefox back-navigation
-    const truePath = window.location.pathname;
-    const trueSearch = window.location.search;
-    const readKey = buildPlpCacheKey(truePath, trueSearch);
-
-    const snap = loadPlpSnapshot(readKey);
-    mountCacheRef.current = snap;
-
-    if (snap && snap.products.length > 0) {
-      setProducts(snap.products);
-      setPage(snap.page);
-      setHasMore(snap.hasMore);
-      setEndCursor(snap.endCursor);
-      setIsRestored(true);
-      pageRef.current = snap.page;
-      endCursorRef.current = snap.endCursor;
-      scrollYRef.current = snap.scrollY;
-      hasHydratedRef.current = true; // skip the first-mount fetch
-      lastQueryKeyRef.current = `${pathname}|${searchParams.toString()}`;
-    }
-
     // Scroll restore (only when we had a cached position)
-    const targetY = snap?.scrollY || 0;
+    const targetY = mountSnapRef.current?.scrollY || 0;
     if (targetY <= 10) return;
 
     const html = document.documentElement;
@@ -319,6 +332,21 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
       if (append) isAppendingRef.current = true;
       pageRef.current = newPage;
 
+      if (!append) {
+        // Fresh result set (filter/sort/search/price/category change):
+        // 1. The restored snapshot no longer applies — re-enable normal list
+        //    behaviors (animations, etc.) for the incoming results.
+        // 2. Track the new URL so a subsequent browser-back popstate to the
+        //    previous URL is detected as a real change and refetches (otherwise
+        //    the effect below would mistake it for a no-op and show stale results).
+        // 3. Drop any snapshot under the new key so a mid-fetch navigate-away
+        //    + back cannot resurrect pre-filter products (persist rewrites on
+        //    success). Live key + refs only — safe inside useCallback([]).
+        lastQueryKeyRef.current = getLivePlpKey();
+        setIsRestored(false);
+        invalidatePlpSnapshot(getLivePlpKey());
+      }
+
       const filter: Record<string, unknown> = {};
       if (newFilters.priceRange?.min || newFilters.priceRange?.max)
         filter.price = { gte: newFilters.priceRange.min || undefined, lte: newFilters.priceRange.max || undefined };
@@ -371,10 +399,11 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
   );
 
   useEffect(() => {
-    // Key of the actual URL. The effect also re-runs when `categoryMap`
-    // resolves (names for IDs) — that must NOT refetch page 1, otherwise it
-    // wipes the restored back-navigation list and scrolls to top.
-    const queryKey = `${pathname}|${searchParams.toString()}`;
+    // Key of the actual URL — same normalized key the snapshot store and the
+    // mount guards use (window.location-based, Firefox-safe). The effect also
+    // re-runs when `categoryMap` resolves (names for IDs) — that must NOT
+    // refetch page 1, otherwise it wipes the restored back-navigation list.
+    const queryKey = getPlpKey(pathname, searchParams.toString());
     // Parse dynamic attribute filters from URL: ?attributes=<slug>:<valueName>
     const attributeFilters: Record<string, FilterItem[]> = {};
     for (const raw of searchParams.getAll('attributes')) {

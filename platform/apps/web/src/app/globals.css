@@ -97,25 +97,26 @@ body {
   }
 
   html {
-    /* scroll-behavior: smooth حذف شد.
-     * وجود این خاصیت روی html element باعث می‌شد هر scrollTo برنامه‌نویسی‌شده
-     * (از جمله restore موقعیت بعد از بک‌ناویگیشن) با انیمیشن sweep از Y=0
-     * تا موقعیت ذخیره‌شده اجرا شود.
-     * کد ProductListingClient قبل از هر scrollTo موقتاً scrollBehavior='auto'
-     * ست می‌کند — ولی وقتی CSS این رو override می‌کرد بی‌اثر می‌شد.
-     * اسکرول smooth برای anchor-linkها از طریق CSS کلاس .smooth-scroll
-     * و یا JavaScript inline style در دسترس است.
+    /* NOTE: no `scroll-behavior: smooth` here — deliberately.
+     * A global smooth behavior turns every programmatic scrollTo (notably the
+     * back-navigation scroll restore in ProductListingClient) into a visible
+     * sweep animation from the top of the page. Inline `scrollBehavior='auto'`
+     * does override the stylesheet, but only for scrolls issued while it is
+     * set — the browser's and Next.js' own restoration scrolls happen outside
+     * our window, so the only robust fix is to keep the default `auto`.
+     * Opt-in smooth scrolling is available per-element via `.smooth-scroll`
+     * below, or per-call via scrollIntoView({ behavior: 'smooth' }) /
+     * window.scrollTo({ behavior: 'smooth' }).
      */
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
   }
 
-  /*
-   * scroll-behavior smooth روی html element اعمال نمی‌شود.
-   * دلیل: هر scrollTo برنامه‌نویسی‌شده (restore اسکرول موقع بک) را
-   * به یک sweep انیمیشن‌دار از top تبدیل می‌کند حتی اگر behavior:'auto' تنظیم شده باشد.
-   * برای anchor-jump اسکرول smooth از کلاس .smooth-scroll استفاده کنید.
-   */
+  /* Opt-in smooth scrolling for containers that explicitly want it
+   * (anchor jumps, carousels). Apply the class to the scroll container. */
+  .smooth-scroll {
+    scroll-behavior: smooth;
+  }
 
   h1,
   h2,
