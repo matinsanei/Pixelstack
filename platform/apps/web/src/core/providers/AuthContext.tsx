@@ -31,15 +31,23 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialSes
   const [accessToken, setAccessToken] = useState<string | null>(initialTokenValid ? initialSession!.accessToken : null);
   const [isLoading, setIsLoading] = useState(true);
   const hydratedRef = useRef(false);
+  // Prevents a race where login() is still in-flight while a redirect fires,
+  // causing the dashboard SSR to see an unauthenticated request mid-flight.
+  const loginInProgressRef = useRef(false);
 
-  // If server sent an expired token, clear the stale session-token cookie immediately
+  // If server sent an expired token, clear the stale session-token cookie immediately.
+  // Run only once — avoids a re-render cascade from DELETE triggering a re-fetch.
   useEffect(() => {
     if (initialSession?.accessToken && isJwtExpired(initialSession.accessToken)) {
       logger.log(`%c[AuthProvider] Initial token expired — clearing stale session.`, logStyle);
-      fetch('/api/auth/session', { method: 'DELETE' }).catch(() => {});
+      fetch('/api/auth/session', { method: 'DELETE' }).catch(() => { });
     }
-  }, []); // run once
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Hydration effect: runs once on mount and whenever the server re-renders
+  // a new initialSession (locale change, hard refresh, etc.).
+  // IMPORTANT: setIsLoading(false) must be called unconditionally so the app
+  // never hangs in an endless loading state if the server session is null.
   useEffect(() => {
     if (!hydratedRef.current) {
       hydratedRef.current = true;
@@ -49,12 +57,17 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialSes
         logger.log(`%c[AuthProvider] Hydrated without an active session.`, logStyle);
       }
     } else if (initialSession?.user && !user && initialTokenValid) {
-      logger.log(`%c[AuthProvider] Server provided session upgrade (was logged out client-side).`, logStyle);
-      setUser(initialSession.user);
-      setAccessToken(initialSession.accessToken);
+      // Server managed to provide a session upgrade (e.g. cookie set between
+      // two SSR cycles). Accept it, but only if we don't already have a user
+      // (loginInProgress means the client just logged in — don't overwrite).
+      if (!loginInProgressRef.current) {
+        logger.log(`%c[AuthProvider] Server provided session upgrade (was logged out client-side).`, logStyle);
+        setUser(initialSession.user);
+        setAccessToken(initialSession.accessToken);
+      }
     }
     setIsLoading(false);
-  }, [initialSession, initialTokenValid]);
+  }, [initialSession, initialTokenValid]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (accessToken && !isJwtExpired(accessToken)) {
@@ -66,7 +79,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialSes
         // auto-clear expired token to break infinite redirect loop
         setAccessToken(null);
         setUser(null);
-        fetch('/api/auth/session', { method: 'DELETE' }).catch(() => {});
+        fetch('/api/auth/session', { method: 'DELETE' }).catch(() => { });
       } else {
         logger.log("%c[AuthProvider] Access Token cleared. Removing API authorization header.", logStyle);
       }
@@ -75,18 +88,22 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialSes
   }, [accessToken]);
 
   const login = useCallback(async (accessToken: string) => {
+    if (loginInProgressRef.current) {
+      logger.log("%c[AuthProvider] Login already in progress, skipping duplicate call.", logStyle);
+      return;
+    }
+
+    loginInProgressRef.current = true;
     logger.log("%c[AuthProvider] Login process started...", logStyle);
     clearLogoutInProgress();
     setIsLoading(true);
     try {
       setAccessToken(accessToken);
 
-      // Set session cookie on frontend domain for SSR
-      await fetch('/api/auth/session', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ accessToken }),
-      });
+      // We explicitly DO NOT call /api/auth/session here because both LoginForm
+      // and OtpForm already set the cookie before calling login(token).
+      // Double-calling it here during route transitions is one of the causes
+      // of the infinite loop (race condition on cookie setting).
 
       const apiUrl = typeof window !== 'undefined'
         ? (process.env.NEXT_PUBLIC_API_URL || '')
@@ -115,6 +132,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialSes
       throw error;
     } finally {
       setIsLoading(false);
+      // Give React enough time to flush state+render before unlocking
+      setTimeout(() => {
+        loginInProgressRef.current = false;
+      }, 100);
     }
   }, []);
 

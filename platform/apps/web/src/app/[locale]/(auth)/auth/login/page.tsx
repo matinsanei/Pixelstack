@@ -39,13 +39,51 @@ function LoginForm() {
 
   useEffect(() => {
     if (authLoading) return;
-    // Only redirect if token exists AND is not expired (prevents infinite loop with stale cookie)
-    if (accessToken && !isJwtExpired(accessToken)) {
+
+    // 🛡️ GUARANTEE 1: Stale Token check
+    if (accessToken && isJwtExpired(accessToken)) {
+      // Stale token — clear it so login form is shown
+      fetch('/api/auth/session', { method: 'DELETE' }).catch(() => { });
+      return;
+    }
+
+    // 🛡️ GUARANTEE 2: Server Bounce check
+    // If the server forced us to login (reason=unauthenticated), but the client
+    // STILL has a token, it means the token is syntactically active but rejected by the API
+    // (e.g., user deleted, token revoked, API restart). We must NEVER try to auto-redirect back.
+    const reason = searchParams.get('reason');
+    if (accessToken && (reason === 'unauthenticated' || reason === 'logout')) {
+      fetch('/api/auth/session', { method: 'DELETE' }).catch(() => { });
+      if (typeof window !== 'undefined') {
+        window.location.href = '/auth/login?cleared=true';
+      }
+      return;
+    }
+
+    // Auto-redirect valid, non-bounced sessions
+    if (accessToken) {
+      // 🛡️ GUARANTEE 3: Mathematical Loop Prevention (Circuit Breaker)
+      // The absolute ultimate failsafe. If any unforeseen combination causes
+      // >3 redirects in 10 seconds, it will forcefully shatter the loop.
+      try {
+        const now = Date.now();
+        const bounces = JSON.parse(sessionStorage.getItem('pixelstack_auth_bounces') || '[]');
+        const recentBounces = bounces.filter((t: number) => now - t < 10000);
+
+        if (recentBounces.length >= 3) {
+          console.error('🚨 [Auth Circuit Breaker] Infinite loop detected! Terminating loop.');
+          sessionStorage.removeItem('pixelstack_auth_bounces');
+          fetch('/api/auth/session', { method: 'DELETE' }).catch(() => { });
+          window.location.href = '/auth/login?error=loop_prevented';
+          return;
+        }
+        sessionStorage.setItem('pixelstack_auth_bounces', JSON.stringify([...recentBounces, now]));
+      } catch (e) {
+        console.error('Session storage check failed', e);
+      }
+
       const redirect = searchParams.get('redirect') || '/dashboard';
       router.replace(redirect);
-    } else if (accessToken && isJwtExpired(accessToken)) {
-      // Stale token — clear it so login form is shown
-      fetch('/api/auth/session', { method: 'DELETE' }).catch(() => {});
     }
   }, [accessToken, authLoading, router, searchParams]);
 

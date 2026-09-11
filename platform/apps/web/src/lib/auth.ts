@@ -33,10 +33,12 @@ const API_BASE_URL = process.env.API_BASE_URL || 'http://custom-api:3000';
 const REQUEST_TIMEOUT = 1500;
 const MAX_RETRIES = 0;
 
-// Short-lived cache to avoid calling /api/auth/refresh on every server render
-// during the same request cycle. TTL 60 seconds for auth pages.
-const sessionCache = new Map<string, { session: ServerSession | null; ts: number }>();
-const CACHE_TTL_MS = 60_000;
+// Short-lived cache to avoid calling /api/auth/me on every server render.
+// IMPORTANT: Only VALID sessions are cached. Null (unauthenticated) results are
+// NEVER cached — this prevents the infinite redirect loop where a missed
+// cookie request poisons the cache and blocks the user for 60 seconds.
+const sessionCache = new Map<string, { session: ServerSession; ts: number }>();
+const CACHE_TTL_MS = 30_000; // 30s is enough; avoids stale-session edge cases
 
 function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
@@ -109,10 +111,10 @@ export const getServerSession = async (): Promise<ServerSession | null> => {
       return null;
     }
 
-    // Fail fast if JWT is already expired locally — don't hit API and don't use cache
-    // This prevents the infinite loop where an expired token keeps being treated as valid for 60s
+    // Fail fast if JWT is already expired locally — don't hit API and don't use cache.
+    // Expired tokens are NOT cached: cache key is the token itself, so a new
+    // valid token would be a different key anyway.
     if (isJwtExpiredServer(sessionToken)) {
-      sessionCache.set(sessionToken, { session: null, ts: Date.now() });
       logger.warn('auth.session.expired_locally', { requestId });
       return null;
     }
@@ -137,14 +139,16 @@ export const getServerSession = async (): Promise<ServerSession | null> => {
     );
 
     if (!userResponse.ok) {
-      sessionCache.set(cacheKey, { session: null, ts: Date.now() });
+      // Do NOT cache failures — the token may be valid on the next request
+      // (e.g., right after login before the API warms up).
+      logger.warn('auth.session.api_rejected', { status: userResponse.status, requestId });
       return null;
     }
 
     const userData = await userResponse.json().catch(() => null);
 
     if (!userData?.user) {
-      sessionCache.set(cacheKey, { session: null, ts: Date.now() });
+      // Do NOT cache missing-user responses for the same reason.
       return null;
     }
 
@@ -155,7 +159,9 @@ export const getServerSession = async (): Promise<ServerSession | null> => {
       authMethod: 'token'
     };
 
+    // Only cache VALID sessions. Null results are never cached.
     sessionCache.set(cacheKey, { session, ts: Date.now() });
+    logger.log('auth.session.cached', { userId: userData.user._id, requestId });
     return session;
 
   } catch (error) {
