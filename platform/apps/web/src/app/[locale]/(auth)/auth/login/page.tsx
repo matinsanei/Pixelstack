@@ -37,6 +37,8 @@ function LoginForm() {
   const [error, setError] = useState('');
   const { seconds: cooldown, start: startCooldown, active: cooldownActive } = useCountdown(0);
 
+  const hasCheckedBounce = React.useRef(false);
+
   useEffect(() => {
     if (authLoading) return;
 
@@ -48,16 +50,18 @@ function LoginForm() {
     }
 
     // 🛡️ GUARANTEE 2: Server Bounce check
-    // If the server forced us to login (reason=unauthenticated), but the client
-    // STILL has a token, it means the token is syntactically active but rejected by the API
-    // (e.g., user deleted, token revoked, API restart). We must NEVER try to auto-redirect back.
-    const reason = searchParams.get('reason');
-    if (accessToken && (reason === 'unauthenticated' || reason === 'logout')) {
-      fetch('/api/auth/session', { method: 'DELETE' }).catch(() => { });
-      if (typeof window !== 'undefined') {
-        window.location.href = '/auth/login?cleared=true';
+    // Only perform this on initial page load (when user arrives with a token but server rejected it).
+    // If we do this after a fresh login, it will immediately delete the new token because the URL still has ?reason=unauthenticated.
+    if (!hasCheckedBounce.current) {
+      hasCheckedBounce.current = true;
+      const reason = searchParams.get('reason');
+      if (accessToken && (reason === 'unauthenticated' || reason === 'logout')) {
+        fetch('/api/auth/session', { method: 'DELETE' }).catch(() => { });
+        if (typeof window !== 'undefined') {
+          window.location.href = '/auth/login?cleared=true';
+        }
+        return;
       }
-      return;
     }
 
     // Auto-redirect valid, non-bounced sessions
