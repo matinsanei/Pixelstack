@@ -44,7 +44,10 @@ FROM node:20-alpine AS runner
 # mc → MinIO Client (bucket mirror backup/restore over TCP)
 # su-exec → drop from root entrypoint to nodejs (uid 1001) after self-healing permissions
 RUN apk add --no-cache curl docker-cli bash postgresql-client su-exec \
- && curl -sfL "https://dl.min.io/client/mc/release/linux-amd64/mc" -o /usr/local/bin/mc \
+ && TAG=$(curl -sI https://github.com/minio/mc/releases/latest | awk -v IGNORECASE=1 '/^location:/ {print $2}' | grep -o 'RELEASE\.[^[:space:]]*' | tr -d '\r') \
+ && MC_URL="https://github.com/minio/mc/releases/download/${TAG}/mc.linux-amd64.${TAG}" \
+ && echo "Downloading MinIO client from: $MC_URL" \
+ && curl -sfL "$MC_URL" -o /usr/local/bin/mc \
  && chmod +x /usr/local/bin/mc
 
 WORKDIR /app
