@@ -241,3 +241,4 @@ Before deploying, review:
 6. **Artemis API runs via `tsx`** — no type-checking at runtime. TS errors won't block unless syntax error.
 7. **Admin panel login** — Path is `/login`.
 8. **All Saleor fetch calls** must have timeout, circuit breaker, and retry logic. See `saleor-client.ts`.
+9. **Auth/Navigation Loops** — Never cache `null` or invalid server sessions in `getServerSession`. Be extremely careful with `useEffect` auto-redirects combined with `searchParams.get('reason')`; always use a `useRef` (e.g. `hasCheckedBounce`) to ensure server-bounce clearance only runs ONCE on mount, preventing destructive infinite refresh loops upon successful client-side login.
