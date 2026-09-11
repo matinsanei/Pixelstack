@@ -123,13 +123,11 @@ body {
     -webkit-tap-highlight-color: transparent;
   }
 
-  /*
-   * scroll-behavior: smooth intentionally NOT set on html element.
-   * Applying it globally caused a visible sweep from Y=0 to the
-   * restored scroll position on every PDP→PLP back-navigation.
-   * Smooth scroll for in-page anchors is handled via the
-   * .smooth-scroll utility class on specific containers.
-   */
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
 
   h1,
   h2,

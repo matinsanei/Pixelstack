@@ -17,10 +17,6 @@ import { Product } from "@/shared/types/filters";
  *  PixelStack Store — ProductGrid Component
  *  Purpose: Responsive adaptive grid/list product renderer
  *  Handles loading states, skeleton rendering, and wishlist logic
- *
- *  isRestored: when true (back-navigation from PDP), all cards
- *  skip their fade-in animation so they appear instantly without
- *  the distracting "fan-out" sweep.
  * ==========================================================
  */
 
@@ -33,8 +29,6 @@ interface ProductGridProps {
   hasMore: boolean;
   onLoadMore: () => void;
   viewMode: "grid" | "list";
-  /** When true, cards restored from the module-level cache skip entry animations. */
-  isRestored?: boolean;
 }
 
 const ProductGrid: React.FC<ProductGridProps> = ({
@@ -46,10 +40,8 @@ const ProductGrid: React.FC<ProductGridProps> = ({
   hasMore,
   onLoadMore,
   viewMode,
-  isRestored = false,
 }) => {
   const t = useTranslations('products');
-
   /** Check if a product exists in the wishlist */
   const isInWishlist = (productId: string): boolean =>
     wishlistItems.includes(productId);
@@ -65,18 +57,10 @@ const ProductGrid: React.FC<ProductGridProps> = ({
     "grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4 lg:gap-6 m-2";
   const listClasses = "flex flex-col gap-4 lg:gap-6";
 
-  /**
-   * Skip entry animations when:
-   *  a) User is on Firefox (perf), or
-   *  b) Products were restored from the module-level cache (back-navigation).
-   *
-   * Using `isRestored` prevents the distracting opacity-0 → opacity-100 sweep
-   * for 60+ cards after pressing Back.
-   */
-  const skipAnimation =
-    isRestored ||
-    (typeof window !== "undefined" &&
-      navigator.userAgent.toLowerCase().includes("firefox"));
+  /** Performance guard: disable scroll animations for Firefox */
+  const isFirefox =
+    typeof window !== "undefined" &&
+    navigator.userAgent.toLowerCase().includes("firefox");
 
   /** Initial load state (no products yet) */
   if (isLoading && products.length === 0) {
@@ -112,8 +96,8 @@ const ProductGrid: React.FC<ProductGridProps> = ({
         style={{ contain: "layout style paint" }}
       >
         {products.map((product) =>
-          skipAnimation ? (
-            // No animation: restored from cache or Firefox
+          isFirefox ? (
+            // Firefox: skip animation for smoother scrolling
             <div key={product.id}>
               <ProductCardComponent
                 product={product}
@@ -123,7 +107,7 @@ const ProductGrid: React.FC<ProductGridProps> = ({
               />
             </div>
           ) : (
-            // Full entry animation for freshly fetched products
+            // Chrome: full animation enabled
             <AnimateOnView key={product.id}>
               <ProductCardComponent
                 product={product}

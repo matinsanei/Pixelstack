@@ -183,19 +183,6 @@ const nextConfig: NextConfig = {
       'embla-carousel-react',
       'embla-carousel-autoplay',
     ],
-
-    // ===========================================================================
-    // ROUTER CACHE (Client-side RSC payload cache)
-    // ---------------------------------------------------------------------------
-    // `static` pages (no searchParams dependency) are cached for 5 minutes.
-    // `dynamic` pages (our products page uses searchParams) are cached for 30s.
-    // This prevents Next.js from firing a full RSC flight-request on back-nav.
-    // Without this, every PDP→PLP back fires: RSC flight + products query + skeleton.
-    // ===========================================================================
-    staleTimes: {
-      static: 300,   // 5 min — static RSC payloads (homepage, category pages)
-      dynamic: 30,   // 30 s  — dynamic RSC payloads (products page with searchParams)
-    },
   },
 
   allowedDevOrigins: ['10.87.172.103'],
@@ -328,18 +315,11 @@ const nextConfig: NextConfig = {
     qualities: [75, 85],
     formats: ['image/webp', 'image/avif'],
 
-    // 30 days — matches CDN Cache-Control: public, max-age=2592000
-    // A longer TTL means the optimizer skips re-processing on CDN hit;
-    // 30 days keeps cached variants on-disk so the browser never has to
-    // re-download an image it has already seen within the month.
-    minimumCacheTTL: 2592000,
+    // 12 hours cache for optimized images
+    minimumCacheTTL: 43200,
 
     dangerouslyAllowSVG: true,
-    // 'inline' (not 'attachment') — the Content-Disposition: attachment header
-    // was being passed through to the browser for <img> tags, causing some
-    // mobile browsers to treat the image as a download rather than a display
-    // resource.  'inline' is the correct value for image optimization.
-    contentDispositionType: 'inline',
+    contentDispositionType: 'attachment',
     contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
 
     // Custom loader: bypasses Next.js SSRF check for private Docker IPs
