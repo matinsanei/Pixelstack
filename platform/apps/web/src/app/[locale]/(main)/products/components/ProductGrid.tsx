@@ -30,6 +30,8 @@ interface ProductGridProps {
   hasMore: boolean;
   onLoadMore: () => void;
   viewMode: "grid" | "list";
+  // Back-navigation restore: render cards instantly with no fade/slide-in.
+  disableAnimations?: boolean;
 }
 
 const ProductGrid: React.FC<ProductGridProps> = ({
@@ -42,6 +44,7 @@ const ProductGrid: React.FC<ProductGridProps> = ({
   hasMore,
   onLoadMore,
   viewMode,
+  disableAnimations = false,
 }) => {
   const t = useTranslations('products');
   /** Check if a product exists in the wishlist */
@@ -97,8 +100,9 @@ const ProductGrid: React.FC<ProductGridProps> = ({
         style={{ contain: "layout style" }}
       >
         {products.map((product) =>
-          isFirefox ? (
-            // Firefox: skip animation for smoother scrolling
+          disableAnimations || isFirefox ? (
+            // Restored list (back-navigation) or Firefox: no scroll animation,
+            // cards appear instantly with zero visual effect.
             <div key={product.id}>
               <ProductCardComponent
                 product={product}

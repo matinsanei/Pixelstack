@@ -24,7 +24,7 @@ function getBaseDomain(): string {
         }
       }
       return hostname;
-    } catch {}
+    } catch { }
   }
   return '';
 }
@@ -128,15 +128,15 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_MEDIA_URL: process.env.NEXT_PUBLIC_MEDIA_URL || `https://media.${BASE_DOMAIN}`,
     NEXT_PUBLIC_STRAPI_API_URL: process.env.NEXT_PUBLIC_STRAPI_API_URL || `https://cms.${BASE_DOMAIN}`,
   },
-  
+
   // ===========================================================================
   // OUTPUT & BUILD
   // ===========================================================================
   output: 'standalone',
-  
+
   // Compression - فعال‌سازی compression برای production
   compress: true,
-  
+
   // Power by header را حذف کن (امنیت)
   poweredByHeader: false,
 
@@ -234,12 +234,22 @@ const nextConfig: NextConfig = {
   // EXPERIMENTAL FEATURES
   // ===========================================================================
   experimental: {
+    // Back/forward navigation reuses the RSC payload instead of refetching
+    // the server component. PLP <-> PDP round-trips land instantly with zero
+    // flight requests and zero skeleton flash (Digikala-style back).
+    // Safe: filter/sort interactions bypass the router (history.pushState +
+    // manual fetch), so this only affects popstate + prefetch reuse.
+    // Listing data itself stays fresh via the client session cache + API.
+    staleTimes: {
+      dynamic: 120,
+      static: 300,
+    },
     // Server Actions (still experimental in Next.js 16)
     serverActions: {
       allowedOrigins: [`${BASE_DOMAIN}`, `www.${BASE_DOMAIN}`, 'localhost:3000'],
       bodySizeLimit: 2 * 1024 * 1024, // 2MB in bytes
     },
-    
+
     // Optimized Package Imports
     // Each entry transforms barrel-file imports into direct file imports so
     // only the used symbols are bundled — not the entire package.
@@ -253,12 +263,12 @@ const nextConfig: NextConfig = {
       'embla-carousel-autoplay',
     ],
   },
-  
+
   // Allow dev access from local network IPs (suppresses cross-origin warning)
   allowedDevOrigins: ['10.87.172.103'],
 
   serverExternalPackages: ['@prisma/client'],
-  
+
   typescript: {
     ignoreBuildErrors: false, // در production باید false باشه
   },
@@ -279,22 +289,22 @@ const nextConfig: NextConfig = {
           },
         ],
       },
-      
+
       // Static Assets - Long Cache با versioning
       ...(IS_PRODUCTION
         ? [
-            {
-              source: '/_next/static/:path*',
-              headers: [
-                {
-                  key: 'Cache-Control',
-                  value: 'public, max-age=31536000, immutable',
-                },
-              ],
-            },
-          ]
+          {
+            source: '/_next/static/:path*',
+            headers: [
+              {
+                key: 'Cache-Control',
+                value: 'public, max-age=31536000, immutable',
+              },
+            ],
+          },
+        ]
         : []),
-      
+
       // Images - Long Cache
       {
         source: '/(.*)\\.(ico|png|jpg|jpeg|gif|webp|avif|svg)',
@@ -305,7 +315,7 @@ const nextConfig: NextConfig = {
           },
         ],
       },
-      
+
       // Fonts - Long Cache
       {
         source: '/(.*)\\.(woff|woff2|ttf|eot|otf)',
@@ -316,7 +326,7 @@ const nextConfig: NextConfig = {
           },
         ],
       },
-      
+
       // Homepage - Short Cache با SWR
       {
         source: '/',
@@ -331,7 +341,7 @@ const nextConfig: NextConfig = {
           },
         ],
       },
-      
+
       // Product Pages - ISR با Stale-While-Revalidate
       {
         source: '/product/:slug*',
@@ -350,7 +360,7 @@ const nextConfig: NextConfig = {
           },
         ],
       },
-      
+
       // Category Pages
       {
         source: '/category/:slug*',
@@ -361,7 +371,7 @@ const nextConfig: NextConfig = {
           },
         ],
       },
-      
+
       // API Products - Medium Cache
       {
         source: '/api/products/:path*',
@@ -376,7 +386,7 @@ const nextConfig: NextConfig = {
           },
         ],
       },
-      
+
       // API Static Data
       {
         source: '/api/(layout|filters|recommendations)/:path*',
@@ -387,7 +397,7 @@ const nextConfig: NextConfig = {
           },
         ],
       },
-      
+
       // No Cache - Dynamic/Personal Data
       {
         source: '/api/(cart|auth|me|sessions|checkout)/:path*',
@@ -415,69 +425,69 @@ const nextConfig: NextConfig = {
   images: {
     remotePatterns: [
       // MinIO Media Server - Production Domain
-      { 
-        protocol: 'http', 
-        hostname: `media.${BASE_DOMAIN}`, 
+      {
+        protocol: 'http',
+        hostname: `media.${BASE_DOMAIN}`,
         pathname: '/**'
       },
       // MinIO Load Balancer - Internal Direct Access
-      { 
-        protocol: 'http', 
-        hostname: 'minio-lb', 
+      {
+        protocol: 'http',
+        hostname: 'minio-lb',
         port: '9000',
         pathname: '/**'
       },
       // API Domain
-      { 
-        protocol: 'http', 
+      {
+        protocol: 'http',
         hostname: `api.${BASE_DOMAIN}`,
         pathname: '/**'
       },
-      { 
-        protocol: 'https', 
+      {
+        protocol: 'https',
         hostname: `api.${BASE_DOMAIN}`,
         pathname: '/**'
       },
       // Saleor API - accessible through Traefik
-      { 
-        protocol: 'http', 
+      {
+        protocol: 'http',
         hostname: `api-saleor.${BASE_DOMAIN}`,
         pathname: '/**'
       },
       // CMS
-      { 
-        protocol: 'http', 
-        hostname: `cms.${BASE_DOMAIN}`, 
-        pathname: '/uploads/**' 
+      {
+        protocol: 'http',
+        hostname: `cms.${BASE_DOMAIN}`,
+        pathname: '/uploads/**'
       },
-      { 
-        protocol: 'http', 
-        hostname: 'strapi', 
-        port: '1337', 
-        pathname: '/uploads/**' 
+      {
+        protocol: 'http',
+        hostname: 'strapi',
+        port: '1337',
+        pathname: '/uploads/**'
       },
       // Unsplash - External Images
-      { 
-        protocol: 'https', 
+      {
+        protocol: 'https',
         hostname: 'images.unsplash.com',
         pathname: '/**'
       },
       // Google User Avatar Images (OAuth profile pictures)
-      { 
-        protocol: 'https', 
+      {
+        protocol: 'https',
         hostname: 'lh3.googleusercontent.com',
         pathname: '/**'
       },
-      { 
-      protocol: 'https',              
-      hostname: `media.${BASE_DOMAIN}`,
-      pathname: '/**'
-    },
+      {
+        protocol: 'https',
+        hostname: `media.${BASE_DOMAIN}`,
+        pathname: '/**'
+      },
     ],
-    
+
     // Device Sizes برای Responsive Images
     deviceSizes: [640, 750, 828, 1080, 1200, 1920, 2048, 3840],
-    
+
     // Image Sizes برای تصاویر کوچک (16 removed in Next.js 16)
     imageSizes: [32, 48, 64, 96, 128, 256, 384],
 
@@ -487,13 +497,18 @@ const nextConfig: NextConfig = {
     qualities: [60, 75, 85, 90, 92, 95],
     // فرمت‌های بهینه (WebP و AVIF)
     formats: ['image/webp', 'image/avif'],
-    
-    // Cache TTL برای تصاویر optimize شده (4 ساعت - default در Next.js 16)
-    minimumCacheTTL: 14400,
-    
+
+    // 30 days — با CDN Cache-Control: public, max-age=2592000 هماهنگ شد.
+    // TTL بلندتر = اپتیمایزر تصویر رو دوباره پردازش نمی‌کند و بروزر هرگز
+    // مجبور نمی‌شود عکسی که توی ماه دیده رو دوباره دانلود کنه.
+    minimumCacheTTL: 2592000,
+
     // SVG Support
     dangerouslyAllowSVG: true,
-    contentDispositionType: 'attachment',
+    // 'inline' (نه 'attachment') — هدر Content-Disposition: attachment روی جواب
+    // اپتیمایزر عکس بصورت بعضی مرورگرهای موبایل رو گیج می‌کرد
+    // و تصویر را به‌جای نمایش، به‌عنوان دانلود تلقی می‌کرد.
+    contentDispositionType: 'inline',
     contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
 
     // The server-side optimizer (/_next/image) must fetch the upstream image.

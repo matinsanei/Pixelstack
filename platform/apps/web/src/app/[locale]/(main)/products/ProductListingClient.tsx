@@ -2,10 +2,17 @@
 
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo, useRef, useTransition } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, useTransition } from 'react';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Product, ActiveFilters, FilterItem, ArrayFilterType, SortValue, sortMap, FilterData } from '@/shared/types/filters';
+import {
+  buildPlpCacheKey,
+  savePlpSnapshot,
+  loadPlpSnapshot,
+  touchPlpScroll,
+  type PlpSnapshot,
+} from './productListStore';
 import api from '@/services/api';
 import { categoryHref } from '@/shared/utils/category-url';
 
@@ -33,6 +40,32 @@ interface ProductListingClientProps {
   initialFilterData?: FilterData | null;
 }
 
+// ─── Back-navigation state is handled by productListStore.ts ─────────────────
+// (module-level Map — cross-browser, no JSON overhead, free of Firefox timing bugs)
+// touchPlpScroll is re-exported from the store and used in the scroll effect below.
+
+// Category id → name map, shared across mounts. The metadata endpoint is
+// static per channel, so one request per tab is enough — without this every
+// PLP mount (including back-navigation) fires a redundant POST.
+let categoryMapCache: Map<string, string> | null = null;
+let categoryMapPromise: Promise<Map<string, string>> | null = null;
+function loadCategoryMap(): Promise<Map<string, string>> {
+  if (categoryMapCache) return Promise.resolve(categoryMapCache);
+  if (!categoryMapPromise) {
+    categoryMapPromise = api.post("/api/filters/metadata", { currentFilters: {} })
+      .then((res) => {
+        const cats = res.data?.data?.categories || [];
+        categoryMapCache = new Map(cats.map((c: any) => [c.id, c.name]));
+        return categoryMapCache;
+      })
+      .catch(() => new Map<string, string>())
+      .finally(() => {
+        categoryMapPromise = null;
+      });
+  }
+  return categoryMapPromise;
+}
+
 // Fun facts for loading state
 const filterFacts = [
   "Intelligently filtering for the best results...",
@@ -53,41 +86,69 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
   heroLayout,
   initialFilterData,
 }) => {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const [isPending, startTransition] = useTransition();
+
+  // ── Cache key ──────────────────────────────────────────────────────────────
+  // We compute a static key during render based on Next.js hooks.
+  // This is the key we save under.
+  const cacheKey = buildPlpCacheKey(pathname, searchParams.toString());
+
+  // ── Cache read: useLayoutEffect (not render phase) ─────────────────────────
+  // We read the cache in useLayoutEffect so the browser URL is guaranteed to have
+  // settled. Firefox sometimes delays firing URL updates before the first React
+  // render after popstate.
+  const mountCacheRef = useRef<PlpSnapshot | null>(null);
+  const mountCacheResolvedRef = useRef(false);
+
+  const initialCursor =
+    initialProducts.length > 0
+      ? ((initialProducts[initialProducts.length - 1] as any)?.cursor ?? null)
+      : null;
+
+  // Products / pagination state — initialized lazily from cache or SSR data.
+  // The actual cache read happens in the useLayoutEffect below; we use
+  // functional initializers so the first render uses in-memory refs
+  // (populated synchronously in layoutEffect before commit).
   const [products, setProducts] = useState<Product[]>(initialProducts);
   const [filters, setFilters] = useState<ActiveFilters>(initialFilters);
   const [sort, setSort] = useState<SortValue>(initialSort);
   const [searchQuery, setSearchQuery] = useState<string>(initialSearchQuery);
   const [page, setPage] = useState<number>(1);
   const [hasMore, setHasMore] = useState<boolean>(initialHasMore);
-  const initialCursor =
-    initialProducts.length > 0
-      ? ((initialProducts[initialProducts.length - 1] as any)?.cursor ?? null)
-      : null;
   const [_endCursor, setEndCursor] = useState<string | null>(initialCursor);
   const [isFetching, setIsFetching] = useState<boolean>(false);
   const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>(initialViewMode);
   const [isSidebarOpen, setSidebarOpen] = useState<boolean>(false);
+  // isRestored: true when back-navigation detected in layoutEffect → skip animations
+  const [isRestored, setIsRestored] = useState<boolean>(false);
   const t = useTranslations('common');
   const [wishlistItems, setWishlistItems] = useState<string[]>([]);
   const [isClient, setIsClient] = useState(false);
   const hasHydratedRef = useRef(false);
+  const lastQueryKeyRef = useRef<string | null>(null);
   const [categoryMap, setCategoryMap] = useState<Map<string, string>>(new Map());
 
   useEffect(() => {
     setIsClient(true);
   }, []);
 
-  // Frontend-only category name resolution (no backend change) — maps slug → real name
+  // Frontend-only category name resolution (no backend change) — maps slug → real name.
+  // Served from a tab-level cache: back-navigation mounts must not refetch.
   useEffect(() => {
     let cancelled = false;
-    api.post("/api/filters/metadata", { currentFilters: {} })
-      .then((res) => {
-        if (cancelled) return;
-        const cats = res.data?.data?.categories || [];
-        setCategoryMap(new Map(cats.map((c: any) => [c.id, c.name])));
+    if (categoryMapCache) {
+      setCategoryMap(categoryMapCache);
+      return;
+    }
+    loadCategoryMap()
+      .then((map) => {
+        if (!cancelled && map.size > 0) setCategoryMap(map);
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       cancelled = true;
     };
@@ -98,10 +159,143 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
   const pageRef = useRef<number>(1);
   const endCursorRef = useRef<string | null>(initialCursor);
 
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const [isPending, startTransition] = useTransition();
+  const scrollYRef = useRef<number>(0);
+  // Latest-value mirrors for flush-on-unmount (setState in cleanup never runs).
+  const productsRef = useRef<Product[]>(initialProducts);
+  productsRef.current = products;
+  const hasMoreRef = useRef<boolean>(initialHasMore);
+  hasMoreRef.current = hasMore;
+
+  // ── useLayoutEffect: cache read + scroll restore (Firefox-safe) ────────────
+  //
+  // WHY HERE (not render phase):
+  //   Firefox doesn't always update Next.js hooks immediately when popstate fires.
+  //   By the time useLayoutEffect runs, window.location IS unconditionally correct.
+  //
+  // SCROLL RESTORE:
+  //   The settle lock keeps scrollBehavior='auto' for up to 1s and re-asserts
+  //   the position. Any user wheel/touch cancels the lock immediately.
+  useLayoutEffect(() => {
+    if (mountCacheResolvedRef.current) return;
+    mountCacheResolvedRef.current = true;
+
+    // Use actual browser location to guarantee correct key in Firefox back-navigation
+    const truePath = window.location.pathname;
+    const trueSearch = window.location.search;
+    const readKey = buildPlpCacheKey(truePath, trueSearch);
+
+    const snap = loadPlpSnapshot(readKey);
+    mountCacheRef.current = snap;
+
+    if (snap && snap.products.length > 0) {
+      setProducts(snap.products);
+      setPage(snap.page);
+      setHasMore(snap.hasMore);
+      setEndCursor(snap.endCursor);
+      setIsRestored(true);
+      pageRef.current = snap.page;
+      endCursorRef.current = snap.endCursor;
+      scrollYRef.current = snap.scrollY;
+      hasHydratedRef.current = true; // skip the first-mount fetch
+      lastQueryKeyRef.current = `${pathname}|${searchParams.toString()}`;
+    }
+
+    // Scroll restore (only when we had a cached position)
+    const targetY = snap?.scrollY || 0;
+    if (targetY <= 10) return;
+
+    const html = document.documentElement;
+    const prevBehavior = html.style.scrollBehavior;
+    let cancelled = false;
+    let settleTimer = 0;
+    const cleanup = () => {
+      window.removeEventListener('wheel', cancelLock);
+      window.removeEventListener('touchmove', cancelLock);
+      window.clearTimeout(settleTimer);
+      html.style.scrollBehavior = prevBehavior;
+    };
+    const cancelLock = () => { cancelled = true; cleanup(); };
+    window.addEventListener('wheel', cancelLock, { passive: true });
+    window.addEventListener('touchmove', cancelLock, { passive: true });
+    html.style.scrollBehavior = 'auto';
+    window.scrollTo(0, targetY);
+    const startedAt = Date.now();
+    const settle = () => {
+      if (cancelled) return;
+      if (Math.abs(window.scrollY - targetY) > 2) {
+        html.style.scrollBehavior = 'auto';
+        window.scrollTo(0, targetY);
+      }
+      if (Date.now() - startedAt < 1000) {
+        settleTimer = window.setTimeout(settle, 100);
+      } else {
+        cleanup();
+      }
+    };
+    settleTimer = window.setTimeout(settle, 100);
+    return () => { cancelled = true; cleanup(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ── Persist to module-level Map on products/page change ───────────────────
+  // Skips the very first run: during a back-navigation mount the state was
+  // just restored from cache, so there's nothing new to write yet.
+  const persistSkipFirstRef = useRef(true);
+  useEffect(() => {
+    if (persistSkipFirstRef.current) {
+      persistSkipFirstRef.current = false;
+      return;
+    }
+    if (products.length === 0) return;
+    savePlpSnapshot(cacheKey, {
+      products,
+      hasMore,
+      endCursor: endCursorRef.current,
+      page: pageRef.current,
+      scrollY: scrollYRef.current || window.scrollY || 0,
+    }, false); // async save
+  }, [products, hasMore, page, cacheKey]);
+
+  // ── Scroll tracking + flush on unmount / pagehide ─────────────────────────
+  // touchPlpScroll is zero-copy (only updates scrollY in the existing Map entry).
+  // flush(sync: true) is called on pagehide (F5).
+  // flush(sync: false) is called on SPA unmount (clicking to PDP).
+  useEffect(() => {
+    let raf = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        scrollYRef.current = window.scrollY;
+        touchPlpScroll(cacheKey, window.scrollY);
+      });
+    };
+
+    const flush = (sync: boolean) => {
+      const prev = productsRef.current;
+      if (prev.length === 0) return;
+      savePlpSnapshot(cacheKey, {
+        products: prev,
+        hasMore: hasMoreRef.current,
+        endCursor: endCursorRef.current,
+        page: pageRef.current,
+        scrollY: window.scrollY || scrollYRef.current || 0,
+      }, sync); // sync save ONLY for pagehide/F5
+    };
+
+    const handlePageHide = () => flush(true);
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('pagehide', handlePageHide);
+    document.addEventListener('visibilitychange', handlePageHide);
+    return () => {
+      flush(false); // async flush on unmount prevents blocking the navigation UI thread!
+      cancelAnimationFrame(raf);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('pagehide', handlePageHide);
+      document.removeEventListener('visibilitychange', handlePageHide);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cacheKey]);
 
   useEffect(() => {
     if (isClient) {
@@ -177,6 +371,10 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
   );
 
   useEffect(() => {
+    // Key of the actual URL. The effect also re-runs when `categoryMap`
+    // resolves (names for IDs) — that must NOT refetch page 1, otherwise it
+    // wipes the restored back-navigation list and scrolls to top.
+    const queryKey = `${pathname}|${searchParams.toString()}`;
     // Parse dynamic attribute filters from URL: ?attributes=<slug>:<valueName>
     const attributeFilters: Record<string, FilterItem[]> = {};
     for (const raw of searchParams.getAll('attributes')) {
@@ -219,11 +417,18 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
     setViewMode(newViewMode);
 
     // Skip the first run — SSR already provided initialProducts
-    if (hasHydratedRef.current) {
-      fetchProducts(newFilters, newSort, newSearchQuery, 1);
+    // (or the session cache restored the full list during first render).
+    if (!hasHydratedRef.current) {
+      hasHydratedRef.current = true;
+      lastQueryKeyRef.current = queryKey;
+      return;
     }
-    hasHydratedRef.current = true;
-  }, [searchParams, fetchProducts, categoryMap]);
+    // Same URL as before (e.g. category names just resolved) — update labels
+    // only, no network fetch, no list reset, no scroll jump.
+    if (lastQueryKeyRef.current === queryKey) return;
+    lastQueryKeyRef.current = queryKey;
+    fetchProducts(newFilters, newSort, newSearchQuery, 1);
+  }, [searchParams, pathname, fetchProducts, categoryMap]);
 
   // Client-side filter — updates URL via history (no server re-render) and fetches via API.
   // This keeps the sidebar tick and product grid in place without a hard refresh.
@@ -490,58 +695,57 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
             </div>
           )}
 
-{/* Toolbar */}
-<div className="relative z-10 flex items-center justify-between gap-1.5 sm:gap-3 mb-2 sm:mb-6 bg-white dark:bg-[#16161a] p-2 sm:p-3 rounded-xl border border-gray-100 dark:border-white/[0.04] shadow-sm max-w-full">
+          {/* Toolbar — sticky so filters/sort stay reachable while scrolling */}
+          <div className="sticky top-14 lg:top-16 z-30 flex items-center justify-between gap-1.5 sm:gap-3 mb-2 sm:mb-6 bg-white/95 dark:bg-[#16161a]/95 backdrop-blur-md p-2 sm:p-3 rounded-xl border border-gray-100 dark:border-white/[0.04] shadow-sm max-w-full">
 
-  {/* ========== SORT CHIPS ========== */}
-  <SortDropdown currentSort={sort} onSortChange={handleSortChange} />
+            {/* ========== SORT CHIPS ========== */}
+            <SortDropdown currentSort={sort} onSortChange={handleSortChange} />
 
-  {/* ========== FILTER BUTTON — mobile only ========== */}
-  <Button
-    variant="primary"
-    size="sm"
-    onClick={() => setSidebarOpen(true)}
-    iconName="Filter"
-    iconPosition="right"
-    className="lg:hidden font-bold px-3 sm:px-4 h-9 sm:h-10 flex-shrink-0 text-sm"
-    aria-label={t('openFilters')}
-  >
-    <span>{t('filters')}</span>
-    {getActiveFiltersCount() > 0 && (
-      <span className="ml-2 bg-white text-purple-600 dark:bg-white dark:text-purple-600 text-xs font-bold px-2 py-0.5 rounded-full shadow-sm">
-        {getActiveFiltersCount()}
-      </span>
-    )}
-  </Button>
+            {/* ========== FILTER BUTTON — mobile only ========== */}
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => setSidebarOpen(true)}
+              iconName="Filter"
+              iconPosition="right"
+              className="lg:hidden font-bold px-3 sm:px-4 h-9 sm:h-10 flex-shrink-0 text-sm"
+              aria-label={t('openFilters')}
+            >
+              <span>{t('filters')}</span>
+              {getActiveFiltersCount() > 0 && (
+                <span className="ml-2 bg-white text-purple-600 dark:bg-white dark:text-purple-600 text-xs font-bold px-2 py-0.5 rounded-full shadow-sm">
+                  {getActiveFiltersCount()}
+                </span>
+              )}
+            </Button>
 
-  {/* ========== VIEW TOGGLE — desktop only ========== */}
-  <div className="hidden md:flex items-center gap-2 ml-6 bg-gradient-to-r from-purple-50/40 to-gray-50 dark:from-purple-500/[0.04] dark:to-white/[0.02] p-1 rounded-lg ring-1 ring-gray-200/50 dark:ring-white/[0.04]">
-    <button
-      onClick={() => handleViewModeChange('grid')}
-      className={`p-2 sm:p-2.5 rounded-md transition-all duration-200 ${
-        viewMode === 'grid'
-          ? 'bg-gradient-to-br from-purple-600 to-purple-700 dark:from-purple-500 dark:to-purple-600 text-white shadow-md shadow-purple-300/30 dark:shadow-purple-900/30'
-          : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 hover:bg-white/60 dark:hover:bg-white/[0.04]'
-      }`}
-      title={t('gridView')}
-    >
-      <Icon name="Grid3X3" size={18} />
-    </button>
-    <button
-      onClick={() => handleViewModeChange('list')}
-      className={`p-2 sm:p-2.5 rounded-md transition-all duration-200 ${
-        viewMode === 'list'
-          ? 'bg-gradient-to-br from-purple-600 to-purple-700 dark:from-purple-500 dark:to-purple-600 text-white shadow-md shadow-purple-300/30 dark:shadow-purple-900/30'
-          : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 hover:bg-white/60 dark:hover:bg-white/[0.04]'
-      }`}
-      title={t('listView')}
-    >
-      <Icon name="List" size={18} />
-    </button>
-  </div>
-</div>
+            {/* ========== VIEW TOGGLE — desktop only ========== */}
+            <div className="hidden md:flex items-center gap-2 ml-6 bg-gradient-to-r from-purple-50/40 to-gray-50 dark:from-purple-500/[0.04] dark:to-white/[0.02] p-1 rounded-lg ring-1 ring-gray-200/50 dark:ring-white/[0.04]">
+              <button
+                onClick={() => handleViewModeChange('grid')}
+                className={`p-2 sm:p-2.5 rounded-md transition-all duration-200 ${viewMode === 'grid'
+                  ? 'bg-gradient-to-br from-purple-600 to-purple-700 dark:from-purple-500 dark:to-purple-600 text-white shadow-md shadow-purple-300/30 dark:shadow-purple-900/30'
+                  : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 hover:bg-white/60 dark:hover:bg-white/[0.04]'
+                  }`}
+                title={t('gridView')}
+              >
+                <Icon name="Grid3X3" size={18} />
+              </button>
+              <button
+                onClick={() => handleViewModeChange('list')}
+                className={`p-2 sm:p-2.5 rounded-md transition-all duration-200 ${viewMode === 'list'
+                  ? 'bg-gradient-to-br from-purple-600 to-purple-700 dark:from-purple-500 dark:to-purple-600 text-white shadow-md shadow-purple-300/30 dark:shadow-purple-900/30'
+                  : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 hover:bg-white/60 dark:hover:bg-white/[0.04]'
+                  }`}
+                title={t('listView')}
+              >
+                <Icon name="List" size={18} />
+              </button>
+            </div>
+          </div>
 
-          {/* Product Grid / List */}
+          {/* Product Grid / List — animations off on back-navigation restore:
+              cards must appear instantly, exactly like Digikala (no fade/slide). */}
           <ProductGrid
             products={products}
             isLoading={isFetching}
@@ -552,6 +756,7 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
             hasMore={hasMore}
             onLoadMore={handleLoadMore}
             viewMode={viewMode}
+            disableAnimations={isRestored}
           />
 
           {/* Load More Indicator */}
@@ -565,6 +770,8 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
           )}
         </div>
       </div>
+
+
     </div>
   );
 };
