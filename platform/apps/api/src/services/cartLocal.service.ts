@@ -159,6 +159,15 @@ export async function addItem(
       ? (cart.items as SchemaCartItem[])
       : [];
 
+    // Defence-in-depth: enforce integer quantities at the service layer.
+    // Saleor's GraphQL rejects fractional quantities; a non-integer reaching
+    // the checkout controller would cause a partial mutation failure that can
+    // leave the cart metadata with a broken saleorCheckoutId ("cart lock").
+    const safeQty = Math.round(Number(quantity));
+    if (safeQty <= 0 || !Number.isFinite(safeQty)) {
+      throw new ConflictError('quantity must be a positive whole number');
+    }
+
     const idx = items.findIndex(
       (item) => String(item.variantId) === strVariantId,
     );
@@ -166,7 +175,7 @@ export async function addItem(
     // Enforce Saleor's per-checkout quantity limit (per variant) — never allow
     // the persisted cart to exceed it, even across repeated add-to-cart calls.
     const existingQty = idx >= 0 ? items[idx]!.quantity : 0;
-    if (quantityLimit != null && existingQty + quantity > quantityLimit) {
+    if (quantityLimit != null && existingQty + safeQty > quantityLimit) {
       throw new ConflictError(
         `Maximum quantity per checkout for this product is ${quantityLimit}`,
       );
@@ -179,13 +188,13 @@ export async function addItem(
     const finalBasePrice = (basePrice > finalPrice) ? basePrice : 0;
 
     if (idx >= 0) {
-      items[idx]!.quantity += quantity;
+      items[idx]!.quantity += safeQty;
       if (finalPrice) items[idx]!.price = finalPrice;
       if (finalBasePrice) (items[idx] as any).originalPrice = finalBasePrice;
     } else {
       items.push({
         variantId: strVariantId,
-        quantity,
+        quantity: safeQty,
         price: finalPrice,
         ...(finalBasePrice ? { originalPrice: finalBasePrice } : {}),
         addedAt: new Date().toISOString(),
@@ -198,7 +207,7 @@ export async function addItem(
       .where(eq(carts.id, cart.id));
 
     logger.info(
-      `[CartLocal] Added ${variantId} x${quantity} for ${owner.type} ${owner.id}`,
+      `[CartLocal] Added ${variantId} x${safeQty} for ${owner.type} ${owner.id}`,
     );
     return items;
   });
@@ -220,15 +229,21 @@ export async function updateItemQuantity(
       (item) => String(item.variantId) === strVariantId,
     );
     if (idx >= 0 && quantity > 0) {
+      // Defence-in-depth integer check (controller also validates, but guard
+      // here so internal callers are also protected).
+      const safeQty = Math.round(Number(quantity));
+      if (safeQty <= 0 || !Number.isFinite(safeQty)) {
+        throw new ConflictError('quantity must be a positive whole number');
+      }
       // Enforce Saleor's per-checkout quantity limit (per variant). Removals
       // (quantity <= 0) never hit the limit.
       const limit = await getVariantQuantityLimit(strVariantId);
-      if (limit != null && quantity > limit) {
+      if (limit != null && safeQty > limit) {
         throw new ConflictError(
           `Maximum quantity per checkout for this product is ${limit}`,
         );
       }
-      items[idx]!.quantity = quantity;
+      items[idx]!.quantity = safeQty;
     } else if (idx >= 0) {
       items.splice(idx, 1);
     }

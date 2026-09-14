@@ -5,6 +5,7 @@ import { redisClient } from '../cache.service.js';
 import { RequestContextStore } from '../../core/request-context.js';
 import { saleorGraphqlBreaker } from '../circuit-breaker.service.js';
 import { DOMAIN } from '../../api/payment/payment.constants.js';
+import { logFinancialEvent, safeAutoRefund } from './financial-audit.service.js';
 
 const MAX_RETRY_ATTEMPTS = 5;
 const RECONCILIATION_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
@@ -217,7 +218,7 @@ export async function reconcileOrder(order: StuckOrder): Promise<boolean> {
         // Pre-condition: Saleor only applies SHIPPING vouchers when the (recreated)
         // checkout has a delivery method. Ensure one is set (idempotent, symbolic).
         const { ensureDeliveryMethodOnCheckout } = await import('../cart-service/ensure-delivery-method.service.js');
-        await ensureDeliveryMethodOnCheckout(saleorResult.checkoutId).catch(() => {});
+        await ensureDeliveryMethodOnCheckout(saleorResult.checkoutId).catch(() => { });
         const { CHECKOUT_ADD_PROMO_CODE_MUTATION } = await import('../cart-service/queries.js');
         const vRes: any = await paymentExecuteGraphQL(
           CHECKOUT_ADD_PROMO_CODE_MUTATION,
@@ -278,28 +279,58 @@ export async function reconcileOrder(order: StuckOrder): Promise<boolean> {
       logger.info(`[Reconciliation] No available shipping methods for ${order.orderNumber} — proceeding without delivery method`);
     }
 
-    // Saleor transaction amount must match what was actually charged at the
-    // gateway (order.total_amount) minus Node-added shipping (which Saleor's
-    // own delivery method already accounts for) — same business rule as the old
-    // synchronous callback ("exclude Node shipping from the Saleor total").
-    const rawTotal = Number(order.totalAmount) || checkoutQuery.data?.checkout?.totalPrice?.gross?.amount || 0;
-    const shippingForSaleor = Number(orderData.shipping_cost || 0);
-    const saleorTotal = Math.round(rawTotal - shippingForSaleor);
-    const saleorCurrency =
-      checkoutQuery.data?.checkout?.totalPrice?.gross?.currency || order.currency;
-    logger.info(`[Reconciliation] Saleor checkout total (without shipping ${shippingForSaleor}): ${saleorTotal} ${saleorCurrency} (order total ${rawTotal})`);
-
-    // Resolve gateway display name from the payment transaction record so the
-    // Saleor transaction log accurately reflects the real gateway used.
-    const gatewayNameRow = await db.execute(sql`
-      SELECT g.name FROM orders o
-      JOIN payment_transactions t ON t.order_id = o.id
+    // ── Authoritative charged amount — from the gateway, not from Saleor checkout ──
+    // CRITICAL: the amount registered with ZarinPal at createTransaction time is
+    // stored verbatim in payment_transactions.amount. We MUST use this value for
+    // transactionCreate so Saleor records the exact amount that moved at the bank.
+    // Re-computing it from the freshly-built Saleor checkout would break if prices
+    // changed between order creation and reconciliation (e.g. admin updated pricing).
+    const gatewayTxRow = await db.execute(sql`
+      SELECT t.amount, t.currency, g.name as gateway_name
+      FROM payment_transactions t
       JOIN payment_gateways g ON t.gateway_id = g.id
-      WHERE o.id = ${order.orderId}::uuid
-      ORDER BY t.created_at DESC
+      WHERE t.order_id = ${order.orderId}::uuid
+        AND t.status = 'success'
+      ORDER BY t.paid_at DESC NULLS LAST, t.created_at DESC
       LIMIT 1
     `);
-    const reconcileGatewayName = String((gatewayNameRow.rows[0] as any)?.name || 'Payment');
+
+    const shippingForSaleor = Number(orderData.shipping_cost || 0);
+
+    let saleorTotal: number;
+    let saleorCurrency: string;
+    let reconcileGatewayName: string;
+
+    if (gatewayTxRow.rows.length > 0) {
+      const gtx = gatewayTxRow.rows[0] as any;
+      // The Saleor transaction records what was CHARGED. Node adds shipping on
+      // top of Saleor's subtotal, so we subtract it so Saleor's numbers balance.
+      saleorTotal = Math.round(Number(gtx.amount) - shippingForSaleor);
+      saleorCurrency = String(gtx.currency || order.currency || 'IRR');
+      reconcileGatewayName = String(gtx.gateway_name || 'Payment');
+
+      // Warn if the new Saleor checkout total differs from what was charged —
+      // expected when prices changed. We log it but proceed with the gateway
+      // amount (the only authoritative figure).
+      const checkoutNewTotal = Number(checkoutQuery.data?.checkout?.totalPrice?.gross?.amount || 0);
+      if (checkoutNewTotal > 0 && Math.abs((checkoutNewTotal - shippingForSaleor) - saleorTotal) > 1) {
+        logger.warn(
+          `[Reconciliation] Price drift detected for ${order.orderNumber}: ` +
+          `gateway charged ${saleorTotal} but new Saleor checkout shows ${Math.round(checkoutNewTotal - shippingForSaleor)}. ` +
+          `Using gateway amount (authoritative).`
+        );
+      }
+    } else {
+      // Fallback: no success tx found — use order.total_amount. This path should
+      // never be hit in normal flow (reconcile only runs after payment is 'paid').
+      const rawTotal = Number(order.totalAmount);
+      saleorTotal = Math.round(rawTotal - shippingForSaleor);
+      saleorCurrency = checkoutQuery.data?.checkout?.totalPrice?.gross?.currency || order.currency || 'IRR';
+      reconcileGatewayName = 'Payment';
+      logger.warn(`[Reconciliation] No success tx found for ${order.orderNumber} — falling back to order.total_amount=${rawTotal}`);
+    }
+
+    logger.info(`[Reconciliation] transactionCreate amount=${saleorTotal} ${saleorCurrency} for ${order.orderNumber} (shipping deducted: ${shippingForSaleor})`);
 
     const txResult: any = await paymentExecuteGraphQL(TRANSACTION_CREATE_MUTATION, {
       id: saleorResult.checkoutId,
@@ -386,9 +417,31 @@ export async function reconcileOrder(order: StuckOrder): Promise<boolean> {
     }
 
     logger.info(`[Reconciliation] SUCCESS: Order ${order.orderNumber} reconciled → Saleor order #${saleorOrder.number}`);
+
+    // Audit: finalization succeeded
+    await logFinancialEvent({
+      orderId: order.orderId,
+      orderNumber: order.orderNumber,
+      userId: userId ?? null,
+      eventType: 'saleor_order_created',
+      amount: Number(order.totalAmount),
+      currency: order.currency ?? 'IRR',
+      detail: { saleorOrderId: saleorOrder.id, saleorOrderNumber: saleorOrder.number },
+    });
+
     return true;
   } catch (error: any) {
     logger.error(`[Reconciliation] Failed for ${order.orderNumber}: ${error.message}`);
+
+    await logFinancialEvent({
+      orderId: order.orderId,
+      orderNumber: order.orderNumber,
+      eventType: 'saleor_finalization_failed',
+      amount: Number(order.totalAmount),
+      currency: order.currency ?? 'IRR',
+      detail: { error: error.message, retryCount: order.retryCount },
+    });
+
     // Release the claim back to 'pending' so a transient failure never strands
     // the order in 'reconciling' (which neither the finalizer nor reconciliation
     // would ever pick up again). Backoff in incrementRetryCount paces retries.
@@ -471,54 +524,28 @@ async function moveToDeadLetter(order: StuckOrder, reason: string): Promise<void
   }
 }
 
-// If finalization permanently failed, credit the wallet so the customer is made
-// whole: money must never vanish without EITHER a Saleor order OR a refund.
-// Idempotent — guarded by a metadata flag so it only runs once per order.
+// If finalization permanently failed, delegate to FinancialAuditService which
+// adds retry logic, handles guest orders, and writes an immutable audit record.
+// Financial integrity: money must never vanish without either a Saleor order
+// OR a refund trail that admin can see and act on.
 async function autoRefundFailedOrder(order: StuckOrder): Promise<void> {
+  const userId = order.orderId ? await getUserIdForOrder(order.orderId) : undefined;
+  await safeAutoRefund(
+    order.orderId,
+    order.orderNumber,
+    userId ?? null,
+    Number(order.totalAmount),
+    order.currency ?? 'IRR',
+  );
+}
+
+// Helper: look up user_id for an order (needed since StuckOrder doesn't carry it)
+async function getUserIdForOrder(orderId: string): Promise<string | null> {
   try {
-    const guard = await db.execute(sql`
-      UPDATE orders
-      SET metadata = jsonb_set(
-        COALESCE(metadata, '{}'),
-        '{refunded_after_finalize_failed}',
-        to_jsonb('true'::text)
-      )
-      WHERE id = ${order.orderId}::uuid
-        AND NOT COALESCE((metadata->>'refunded_after_finalize_failed')::bool, false)
-      RETURNING id, user_id, total_amount
-    `);
-
-    if (guard.rows.length === 0) {
-      logger.warn(`[Reconciliation] Refund already issued for dead-letter order ${order.orderNumber} — skipping`);
-      return;
-    }
-
-    const row = guard.rows[0] as any;
-    const userId = row.user_id ? String(row.user_id) : undefined;
-    if (!userId) {
-      logger.error(`[Reconciliation] Cannot auto-refund ${order.orderNumber}: no user_id on order`);
-      return;
-    }
-
-    const amount = Number(row.total_amount || 0);
-    if (amount <= 0) return;
-
-    const { WalletService } = await import('../../modules/wallet/wallet.service.js');
-    await new WalletService().credit(userId, {
-      amount,
-      category: 'refund',
-      description: 'Auto-refund: payment succeeded but Saleor order finalization permanently failed',
-      referenceId: order.orderId,
-    });
-
-    await db.execute(sql`
-      UPDATE orders SET payment_status = 'paid_but_saleor_failed'
-      WHERE id = ${order.orderId}::uuid
-    `);
-
-    logger.info(`[Reconciliation] AUTO-REFUNDED ${amount} to wallet for order ${order.orderNumber} (Saleor finalization permanently failed)`);
-  } catch (err: any) {
-    logger.error(`[Reconciliation] autoRefundFailedOrder failed for ${order.orderNumber}: ${err.message}`);
+    const r = await db.execute(sql`SELECT user_id FROM orders WHERE id = ${orderId}::uuid LIMIT 1`);
+    return r.rows[0] ? String((r.rows[0] as any).user_id ?? '') || null : null;
+  } catch {
+    return null;
   }
 }
 
@@ -644,6 +671,17 @@ export function startReconciliationCron(): void {
       } catch (sweepErr: any) {
         logger.warn(`[Reconciliation] unVerified sweep error (non-critical): ${sweepErr.message}`);
       }
+
+      // ── Pass 3: Extended Safety Sweep (Financial Audit) ────────────────
+      // Catches any paid orders >24h old that slipped through, alerting admins
+      // and triggering auto-refund retry logic so money never vanishes.
+      try {
+        const { runExtendedStuckOrderSweep } = await import('./financial-audit.service.js');
+        await runExtendedStuckOrderSweep();
+      } catch (auditErr: any) {
+        logger.warn(`[Reconciliation] Extended sweep error: ${auditErr.message}`);
+      }
+
     } catch (error: any) {
       logger.error(`[Reconciliation] Cron error: ${error.message || error}`, {
         code: error.code,

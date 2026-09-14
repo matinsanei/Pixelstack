@@ -15,6 +15,7 @@ import {
   decimal,
   pgEnum,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 void serial;
 // ========================================
 // 🔐 AUTHENTICATION & USERS
@@ -719,6 +720,42 @@ export const failedReconciliations = pgTable(
     createdAtIdx: index("idx_failed_reconciliations_created_at").on(
       table.createdAt,
     ),
+  }),
+);
+
+// ========================================
+// 📊 FINANCIAL EVENTS (Audit Log)
+// ========================================
+
+export const financialEvents = pgTable(
+  "financial_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    orderNumber: varchar("order_number", { length: 50 }).notNull(),
+    userId: uuid("user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    eventType: varchar("event_type", { length: 60 }).notNull(),
+    amount: decimal("amount", { precision: 15, scale: 2 }),
+    currency: varchar("currency", { length: 3 }).default("IRR"),
+    gatewayTxId: varchar("gateway_tx_id", { length: 255 }),
+    detail: jsonb("detail").default({}),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => ({
+    orderIdIdx: index("idx_financial_events_order_id").on(table.orderId),
+    userIdIdx: index("idx_financial_events_user_id").on(table.userId),
+    eventTypeIdx: index("idx_financial_events_event_type_created_at").on(
+      table.eventType,
+      table.createdAt,
+    ),
+    // Partial index for active alerts; since drizzle currently doesn't formally support .where() on indices inside pgTable schema seamlessly without specific raw SQL bypasses depending on version, we will let drizzle define the base index and if we need the partial filter we can keep our raw SQL one. Actually, Drizzle ORM supports `.where()` on index! Let's use it.
+    alertsIdx: index("idx_financial_events_alerts")
+      .on(table.createdAt)
+      .where(sql`${table.eventType} IN ('auto_refund_failed', 'manual_refund_required', 'stuck_order_detected')`),
   }),
 );
 

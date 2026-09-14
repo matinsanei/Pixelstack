@@ -456,6 +456,41 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
         return { error: 'Cart total must be greater than zero', status: 400 };
       }
 
+      // ── Price-drift audit: detect if pricing changed since last attempt ──────
+      // If a previous (abandoned) payment_transaction exists for this user with a
+      // different amount, we log a WARNING. This is purely an audit trail — the
+      // payment proceeds with the new Saleor-authoritative finalAmount. This log
+      // entry is invaluable for reconciling "user thinks they paid X but Saleor
+      // charged Y" support tickets caused by admin price updates mid-session.
+      if (userId) {
+        try {
+          const prevTx = await tx.execute(sql`
+            SELECT t.amount FROM payment_transactions t
+            JOIN orders o ON t.order_id = o.id
+            WHERE o.user_id = ${userId}::uuid
+              AND t.status IN ('pending', 'processing', 'failed')
+              AND t.created_at > now() - interval '2 hours'
+            ORDER BY t.created_at DESC
+            LIMIT 1
+          `);
+          if (prevTx.rows.length > 0) {
+            const prevAmount = Math.round(Number((prevTx.rows[0] as any).amount));
+            const roundedFinal = Math.round(finalAmount);
+            if (Math.abs(prevAmount - roundedFinal) > 100) {
+              logger.warn(
+                `[PaymentCheckout] ⚠️  PRICE DRIFT for user=${userId}: ` +
+                `previously registered ${prevAmount} IRR, now Saleor prices at ${roundedFinal} IRR ` +
+                `(diff=${roundedFinal - prevAmount}). Admin likely updated product pricing. ` +
+                `Proceeding with Saleor-authoritative amount ${roundedFinal}.`
+              );
+            }
+          }
+        } catch (driftErr: any) {
+          // Non-critical audit — never block payment
+          logger.debug(`[PaymentCheckout] Price-drift audit non-critical: ${driftErr.message}`);
+        }
+      }
+
       const timestamp = Date.now().toString(36).toUpperCase();
       const random = randomUUID().replace(/-/g, '').substring(0, 8).toUpperCase();
       const orderNumber = `ORD-${timestamp}-${random}`;

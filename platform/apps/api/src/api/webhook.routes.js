@@ -6,6 +6,8 @@ import { clearLayoutCache } from '../services/layout.service.js';
 import { cacheService } from '../services/cache.service.js';
 import { logger } from '../utils/logger.js';
 import { getSecret } from '../services/secret-store.service.js';
+import { db } from '../config/drizzle.js';
+import { sql } from 'drizzle-orm';
 
 const router = express.Router();
 
@@ -30,7 +32,7 @@ function verifyWebhookSignature(req, res, next) {
   if (!signature) {
     return res.status(401).json({ error: 'Missing signature' });
   }
-  
+
   // HMAC signature verification
   // Saleor signs raw HTTP body bytes, not JSON.stringify(req.body)
   const rawBody = req.body; // express.raw middleware attaches raw body to req.body
@@ -70,6 +72,98 @@ router.post('/refresh-products-view', verifyWebhookSignature, async (req, res) =
 // Work: heal stale discounted rows → REFRESH CONCURRENTLY views → purge
 // L1/L2 + Varnish + Next.js ISR. The 5-min cron (saleor-views-refresh) is the
 // last-resort safety net even if the webhook is missed.
+
+// ── Enterprise Cart Staleness Invalidation ─────────────────────────────────
+// When Saleor fires a price-change event, ALL active carts that have a cached
+// saleorCheckoutId must have their fingerprint cleared. This ensures the next
+// POST /payments/checkout call rebuilds the Saleor checkout from scratch with
+// current prices — preventing any amount mismatch between gateway charge and
+// what Saleor expects at checkoutComplete.
+//
+// SCALE DESIGN (works correctly at 1M+ carts):
+//
+//  1. INDEXES (see migration 20260914-cart-checkout-indexes.sql):
+//     - GIN index on metadata:   fast `metadata ? 'saleorCheckoutId'` check
+//     - Partial B-tree on last_activity WHERE metadata ? 'saleorCheckoutId':
+//       narrows the scan to only "hot" carts (few % of table at any time)
+//
+//  2. DEBOUNCE (Redis, 10 seconds):
+//     Multiple webhooks fired by bulk price updates (e.g. 200-product import)
+//     collapse into a single UPDATE instead of hammering the DB 200× in one
+//     second. First webhook runs immediately; subsequent ones within the window
+//     are no-ops (the first already cleared the checkouts).
+//     10 s window: safe for our checkout flow (user has to click "Pay" anyway).
+//
+//  3. SCOPE: only carts active in the last 24 h with a cached checkout.
+//     At steady state this is a tiny fraction of total carts (typically <1%).
+//     Old/abandoned carts are never touched.
+//
+//  4. SAFETY: carts of users who just paid are excluded to prevent their
+//     order-confirmation page from appearing broken.
+
+const INVALIDATION_DEBOUNCE_KEY = 'cart:checkout:invalidating';
+const INVALIDATION_DEBOUNCE_TTL = 10; // seconds
+
+async function invalidateStaleCheckouts(source) {
+  try {
+    // Debounce: if another invalidation ran in the last 10 s, skip.
+    // NX = only set if key does NOT exist (atomic test-and-set).
+    const { redisClient } = await import('../services/cache.service.js');
+    const acquired = await redisClient.set(
+      INVALIDATION_DEBOUNCE_KEY, source, 'EX', INVALIDATION_DEBOUNCE_TTL, 'NX'
+    ).catch(() => '1'); // Redis down → proceed (fail-open, never block payment)
+
+    if (!acquired) {
+      logger.info(`[Saleor Webhook:${source}] Cart invalidation debounced — already ran within last ${INVALIDATION_DEBOUNCE_TTL}s`);
+      return 0;
+    }
+
+    // Use rowCount instead of RETURNING id — no need to transfer row IDs,
+    // and skips building the result set server-side (cheaper at scale).
+    const result = await db.execute(sql`
+      UPDATE carts
+      SET
+        -- Remove cached checkout keys so the next payment/checkout call
+        -- creates a fresh Saleor checkout at current (post-change) prices.
+        metadata = metadata
+          - 'saleorCheckoutId'
+          - 'saleorCheckoutFingerprint',
+        updated_at = now()
+      WHERE
+        -- Hits idx_carts_has_saleor_checkout (partial index, tiny % of table)
+        metadata ? 'saleorCheckoutId'
+        -- Only carts active in the last 24 h (index predicate already applies;
+        -- this clause further trims the scan, is always fast on the partial index).
+        AND last_activity > now() - interval '24 hours'
+        -- Safety guard: never touch a cart belonging to a user whose paid/
+        -- in-flight order was created in the last 2 hours. This prevents the
+        -- order-success page from losing its cart context if the admin happens
+        -- to update a product price right after a purchase.
+        AND NOT EXISTS (
+          SELECT 1 FROM orders o
+          WHERE o.user_id = carts.user_id
+            AND o.payment_status IN ('paid', 'processing')
+            AND o.created_at > now() - interval '2 hours'
+        )
+    `);
+
+    // pg driver exposes affected rows as rowCount (number), not rows array
+    const count = result.rowCount ?? result.rows?.length ?? 0;
+    if (count > 0) {
+      logger.warn(`[Saleor Webhook:${source}] 🛒 Invalidated Saleor checkout cache for ${count} active cart(s) — price change detected`);
+    } else {
+      logger.info(`[Saleor Webhook:${source}] No active carts with cached checkouts to invalidate`);
+    }
+    return count;
+  } catch (err) {
+    // Non-critical — log and continue. The checkout controller's fingerprint
+    // check is the second line of defence: it detects stale checkouts even if
+    // this invalidation failed.
+    logger.error(`[Saleor Webhook:${source}] Cart invalidation error (non-critical): ${err.message}`);
+    return 0;
+  }
+}
+
 
 // Shared handler for product + promotion events (price correctness is critical)
 async function handleSaleorPriceInvalidation(req, res, source) {
@@ -127,6 +221,11 @@ async function handleSaleorPriceInvalidation(req, res, source) {
         logger.error('❌ Failed to refresh products_search_view:', e2.message);
       }
     }
+
+    // 1b. ── ENTERPRISE: Invalidate all active carts with stale Saleor checkouts ──
+    // Must run BEFORE Next.js revalidation so by the time the frontend re-renders,
+    // any subsequent checkout attempt will use fresh Saleor pricing.
+    await invalidateStaleCheckouts(source);
 
     // 2. Clear layout cache (Redis) for the specific product or all
     if (productSlug) {
@@ -257,6 +356,27 @@ router.post('/saleor/promotion', verifyWebhookSignature, async (req, res) => {
 // Unified alias — ONE webhook can point here with ALL events if you prefer
 router.post('/saleor', verifyWebhookSignature, async (req, res) => {
   return handleSaleorPriceInvalidation(req, res, 'unified');
+});
+
+// ── Internal admin endpoint: manual cart checkout invalidation ──────────────
+// Use this endpoint when pricing changes happen OUTSIDE Saleor webhooks
+// (e.g. bulk product imports via CSV, direct DB edits, or Saleor CLI operations).
+// Protected by the same SALEOR_WEBHOOK_SECRET so it cannot be triggered by
+// unauthenticated clients.
+//
+// Usage: POST /api/webhooks/internal/invalidate-carts
+//        Header: saleor-signature: <HMAC-SHA256 of empty body using SALEOR_WEBHOOK_SECRET>
+//
+// Returns: { success: true, invalidated: <count> }
+router.post('/internal/invalidate-carts', verifyWebhookSignature, async (req, res) => {
+  try {
+    const count = await invalidateStaleCheckouts('manual-admin');
+    logger.warn(`[WebhookAdmin] Manual cart invalidation triggered — ${count} cart(s) cleared`);
+    res.json({ success: true, invalidated: count });
+  } catch (err) {
+    logger.error('[WebhookAdmin] Manual invalidation error:', err);
+    res.status(500).json({ error: err.message });
+  }
 });
 
 export default router;

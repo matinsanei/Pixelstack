@@ -372,9 +372,15 @@ export async function addItem(
     if (!variantId || !quantity)
       throw new ApiError(400, "variantId and quantity are required");
     if (quantity <= 0) throw new ApiError(400, "quantity must be positive");
+    // Saleor requires whole-number quantities. Fractional values (0.1, 1.5…)
+    // cause the Saleor checkout mutation to fail, which can leave the cart
+    // metadata with a broken saleorCheckoutId, effectively locking the cart.
+    if (!Number.isInteger(Number(quantity))) {
+      throw new ApiError(400, "quantity must be a whole number (e.g. 1, 2, 3)");
+    }
 
     const owner = getOwner(req);
-    await cartLocalService.addItem(owner, variantId, quantity);
+    await cartLocalService.addItem(owner, variantId, Math.floor(Number(quantity)));
 
     res.json({
       success: true,
@@ -400,9 +406,18 @@ export async function updateItem(
     if (quantity === undefined) throw new ApiError(400, "quantity is required");
     if (typeof variantId !== "string")
       throw new ApiError(400, "Invalid variantId parameter");
+    // Saleor requires whole-number quantities — reject fractional values
+    // before they can corrupt the Saleor checkout state stored in cart metadata.
+    if (Number(quantity) > 0 && !Number.isInteger(Number(quantity))) {
+      throw new ApiError(400, "quantity must be a whole number (e.g. 1, 2, 3)");
+    }
 
     const owner = getOwner(req);
-    await cartLocalService.updateItemQuantity(owner, variantId, quantity);
+    await cartLocalService.updateItemQuantity(
+      owner,
+      variantId,
+      Number(quantity) > 0 ? Math.floor(Number(quantity)) : Number(quantity),
+    );
 
     res.json({
       success: true,
