@@ -28,7 +28,8 @@ interface Suggestion {
   slug: string;
   globalId?: string;
   image?: string;
-  price?: number;
+  price?: number | null;
+  currency?: string | null;
 }
 
 interface SearchBarProps {
@@ -125,9 +126,9 @@ const SearchBar: React.FC<SearchBarProps> = ({ onSearch, initialQuery }) => {
     fetchSuggestions();
   }, [fetchSuggestions]);
 
-  const formatPrice = useCallback((price?: number) => {
+  const formatPrice = useCallback((price?: number | null, currency?: string | null) => {
     if (typeof price !== "number") return "";
-    return formatMoney(price, undefined, locale);
+    return formatMoney(price, currency, locale);
   }, [locale]);
 
   const handleSearchSubmit = useCallback(
@@ -246,8 +247,8 @@ const SearchBar: React.FC<SearchBarProps> = ({ onSearch, initialQuery }) => {
                           </p>
                         </div>
                         <div className="flex-shrink-0">
-                          <p className="text-sm font-semibold text-gray-900 dark:text-white">
-                            {formatPrice(item.price)}
+                          <p className="font-body text-sm font-semibold text-gray-900 dark:text-white">
+                            {formatPrice(item.price, item.currency)}
                           </p>
                         </div>
                       </Link>

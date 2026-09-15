@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import Image from "next/image";
 import { useRouter } from "@/i18n/navigation";
 import { useAuth } from "@/core/providers/AuthContext";
 import { useCart } from "@/core/providers/CartContext";
@@ -86,6 +87,10 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
   const menuRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
   const debouncedSearch = useDebounce(searchValue, 300);
+
+  // Split once per render so the dropdown can stagger rows (categories first).
+  const categorySuggestions = useMemo(() => suggestions.filter(s => s.type === "category"), [suggestions]);
+  const productSuggestions = useMemo(() => suggestions.filter(s => s.type === "product"), [suggestions]);
 
   const [scrollY, setScrollY] = useState(0);
   const [isHidden, setIsHidden] = useState(false);
@@ -292,7 +297,7 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
             </div>
 
             {searchOpen && (searchLoading || suggestions.length > 0) && (
-              <div className="absolute top-full inset-x-0 mt-2 py-2 bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 shadow-xl z-50 max-h-80 overflow-y-auto">
+              <div className="search-dropdown-in absolute top-full inset-x-0 mt-2 py-2 bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 shadow-xl z-50 max-h-[26rem] overflow-y-auto">
                 {searchLoading ? (
                   <div className="flex items-center justify-center gap-2 py-4 text-gray-500 dark:text-gray-400">
                     <Icon name="LoaderCircle" size={16} className="animate-spin" />
@@ -300,36 +305,51 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
                   </div>
                 ) : (
                   <>
-                    {suggestions.filter(s => s.type === "category").length > 0 && (
+                    {categorySuggestions.length > 0 && (
                       <div className="px-3 pt-2 pb-1">
                         <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">{t('common.categories')}</span>
                       </div>
                     )}
-                    {suggestions.filter(s => s.type === "category").map((sugg, idx) => (
+                    {categorySuggestions.map((sugg, idx) => (
                       <div key={`cat-${sugg.id}`} onClick={() => handleSuggestionClick(sugg)}
-                        className={`flex items-center gap-3 px-4 py-2.5 cursor-pointer transition-colors ${selectedIndex === idx ? "bg-blue-50 dark:bg-blue-900/20" : "hover:bg-gray-50 dark:hover:bg-gray-800/50"}`}>
+                        style={{ animationDelay: `${Math.min(idx * 35, 175)}ms` }}
+                        className={`search-item-in flex items-center gap-3 px-4 py-2.5 cursor-pointer transition-colors ${selectedIndex === idx ? "bg-blue-50 dark:bg-blue-900/20" : "hover:bg-gray-50 dark:hover:bg-gray-800/50"}`}>
                         <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-900/20">
                           <Icon name="Folder" size={16} className="text-blue-500 dark:text-blue-400" />
                         </div>
                         <span className="text-sm font-medium text-gray-900 dark:text-gray-100">{sugg.name}</span>
                       </div>
                     ))}
-                    {suggestions.filter(s => s.type === "product").length > 0 && (
+                    {productSuggestions.length > 0 && (
                       <div className="px-3 pt-2 pb-1 border-t border-gray-100 dark:border-gray-800 mt-1">
                         <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">{t('common.products')}</span>
                       </div>
                     )}
-                    {suggestions.filter(s => s.type === "product").map((sugg, idx) => (
+                    {productSuggestions.map((sugg, idx) => (
                       <div key={`prod-${sugg.id}`} onClick={() => handleSuggestionClick(sugg)}
-                        className={`flex items-center gap-3 px-4 py-2.5 cursor-pointer transition-colors ${selectedIndex === idx ? "bg-blue-50 dark:bg-blue-900/20" : "hover:bg-gray-50 dark:hover:bg-gray-800/50"}`}>
-                        <div className="w-10 h-10 rounded-lg bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
-                          <Icon name="Package" size={16} className="text-gray-400" />
-                        </div>
+                        style={{ animationDelay: `${Math.min((categorySuggestions.length + idx) * 35, 280)}ms` }}
+                        className={`search-item-in flex items-center gap-3 px-4 py-2.5 cursor-pointer transition-colors ${selectedIndex === idx ? "bg-blue-50 dark:bg-blue-900/20" : "hover:bg-gray-50 dark:hover:bg-gray-800/50"}`}>
+                        {sugg.image ? (
+                          <div className="relative w-10 h-10 flex-shrink-0 rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-800">
+                            <Image
+                              src={sugg.image}
+                              alt={sugg.name}
+                              fill
+                              className="object-cover"
+                              sizes="40px"
+                              unoptimized
+                            />
+                          </div>
+                        ) : (
+                          <div className="w-10 h-10 flex-shrink-0 rounded-lg bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
+                            <Icon name="Package" size={16} className="text-gray-400" />
+                          </div>
+                        )}
                         <div className="flex-grow min-w-0">
                           <div className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{sugg.name}</div>
                         </div>
                         {sugg.price != null && (
-                          <span className="text-sm font-bold text-primary-600 dark:text-primary-400">
+                          <span className="font-body text-sm font-bold text-primary-600 dark:text-primary-400 flex-shrink-0">
                             {formatMoney(sugg.price, sugg.currency, locale)}
                           </span>
                         )}

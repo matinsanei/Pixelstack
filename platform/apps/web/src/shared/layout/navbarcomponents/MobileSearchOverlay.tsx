@@ -5,6 +5,7 @@ import { useRouter } from "@/i18n/navigation";
 import Image from "next/image";
 import Icon from "@/shared/ui/AppIcon";
 import api from "@/services/api";
+import { formatMoney } from "@/lib/format-money";
 import { productHref } from "@/shared/utils/product-url";
 import { categoryHref } from "@/shared/utils/category-url";
 import { useDebounce } from "@/shared/hooks/useDebounce";
@@ -26,7 +27,8 @@ interface Suggestion {
   slug: string;
   globalId?: string;
   image?: string;
-  price?: number;
+  price?: number | null;
+  currency?: string | null;
 }
 
 interface MobileSearchOverlayProps {
@@ -40,7 +42,14 @@ const SuggestionItem = memo<{
   onClick: () => void;
   onMouseEnter: () => void;
   typeLabel: string;
-}>(({ suggestion, isSelected, onClick, onMouseEnter, typeLabel }) => (
+  locale: string;
+}>(({ suggestion, isSelected, onClick, onMouseEnter, typeLabel, locale }) => {
+  // Categories never show a price — only products do (central Toman formatter).
+  const formattedPrice =
+    suggestion.type === "product" && typeof suggestion.price === "number"
+      ? formatMoney(suggestion.price, suggestion.currency, locale)
+      : "";
+  return (
   <li
     className={`flex items-center gap-3 p-3 rounded-xl cursor-pointer transition-all duration-200 ${
       isSelected
@@ -80,9 +89,9 @@ const SuggestionItem = memo<{
       </p>
     </div>
 
-    {suggestion.price != null && (
-      <span className="text-sm font-bold text-primary-600 dark:text-primary-400 flex-shrink-0">
-        ${suggestion.price}
+    {formattedPrice && (
+      <span className="font-body text-sm font-bold text-primary-600 dark:text-primary-400 flex-shrink-0">
+        {formattedPrice}
       </span>
     )}
 
@@ -92,7 +101,8 @@ const SuggestionItem = memo<{
       className="text-gray-300 dark:text-gray-600 flex-shrink-0"
     />
   </li>
-));
+  );
+});
 SuggestionItem.displayName = "SuggestionItem";
 
 const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
@@ -350,6 +360,7 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
                         onClick={() => handleSuggestionClick(sugg)}
                         onMouseEnter={() => setSelectedIndex(idx)}
                         typeLabel={t("common.categories")}
+                        locale={locale}
                       />
                     ))}
                   </ul>
@@ -367,6 +378,7 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
                         onClick={() => handleSuggestionClick(sugg)}
                         onMouseEnter={() => setSelectedIndex(categoryResults.length + idx)}
                         typeLabel={t("common.products")}
+                        locale={locale}
                       />
                     ))}
                   </ul>

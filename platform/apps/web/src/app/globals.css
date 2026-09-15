@@ -366,3 +366,43 @@ a,
 .font-headings-ganjnameh h3 {
   font-family: var(--font-ganjnameh), "GanjNamehSans", system-ui, sans-serif;
 }
+
+/* ===== DESKTOP SEARCH DROPDOWN ENTRANCE =====
+   Pure-CSS delight when the large-display search overlay opens: the panel
+   springs from the search field (fade + rise + settle-scale) and rows
+   cascade in with a stagger. transform+opacity only (compositor thread —
+   no layout/paint), so it stays smooth even on weak machines.
+   Disabled automatically by the global prefers-reduced-motion rule above. */
+@keyframes search-dropdown-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.97);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.search-dropdown-in {
+  transform-origin: top center;
+  animation: search-dropdown-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  will-change: transform, opacity;
+}
+
+@keyframes search-item-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.search-item-in {
+  animation: search-item-in 0.3s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}

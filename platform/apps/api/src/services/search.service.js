@@ -54,12 +54,14 @@ export const fetchSearchSuggestions = async (query) => {
     `);
 
     // 2. Category search — ILIKE + trigram fuzzy. GIN trigram index added via view-ddl.ts.
+    // NOTE: categories carry no price — NULL (never 0) so storefronts can't
+    // render a bogus "0 Toman / $0" next to a category suggestion.
     const categoryResults = await saleorDb.execute(sql`
       SELECT
         id,
         name,
         slug,
-        0 AS price,
+        NULL AS price,
         NULL AS currency,
         NULL AS image,
         'category' AS type,
@@ -86,7 +88,9 @@ export const fetchSearchSuggestions = async (query) => {
         name: row.name,
         slug: row.slug,
         seoTitle: row.seo_title || null,
-        price: parseFloat(row.price) || 0,
+        price: row.price != null && row.price !== '' && Number.isFinite(parseFloat(row.price))
+          ? parseFloat(row.price)
+          : null,
         currency: row.currency || null,
         image: row.image ? `${MEDIA_BASE_URL}/${MEDIA_BUCKET}/${row.image}` : null,
         type: row.type,
@@ -95,7 +99,7 @@ export const fetchSearchSuggestions = async (query) => {
         id: row.id,
         name: row.name,
         slug: row.slug,
-        price: 0,
+        price: null,
         currency: null,
         image: null,
         type: row.type,
