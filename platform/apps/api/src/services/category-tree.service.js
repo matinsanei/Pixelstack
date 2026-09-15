@@ -33,6 +33,8 @@ import { saleorDb } from "../config/saleor-db.js";
 import { sql } from "drizzle-orm";
 import { toGlobalId } from "../utils/saleor-id.js";
 import { fetchProductsFromSaleor } from "./layout.service.js";
+import { searchProducts } from "./productsSearch.service.js";
+import { RequestContextStore } from "../core/request-context.js";
 
 const redisClient = sharedRedisClient;
 const DEFAULT_SALEOR_CHANNEL = CHANNEL || "default-channel";
@@ -170,6 +172,102 @@ async function getSaleorCategoryMap() {
 }
 
 // ============================================================================
+// Saleor product counts (subtree-aware) + node products
+// ============================================================================
+
+let productCountsCache = null;
+let productCountsCacheAt = 0;
+const COUNTS_TTL_MS = 5 * 60 * 1000;
+
+function activeChannelSlug() {
+  try {
+    return RequestContextStore.get()?.channelSlug || DEFAULT_SALEOR_CHANNEL;
+  } catch {
+    // No request scope (e.g. cache warming) → default channel.
+    return DEFAULT_SALEOR_CHANNEL;
+  }
+}
+
+/**
+ * Map Saleor category numeric id → product count INCLUDING descendants.
+ * Single light query (id + path per product); path root→leaf already
+ * contains every ancestor id (see view-ddl category_path).
+ */
+async function getCategoryProductCounts() {
+  const now = Date.now();
+  if (productCountsCache && now - productCountsCacheAt < COUNTS_TTL_MS) {
+    return productCountsCache;
+  }
+  const empty = new Map();
+  try {
+    const channel = activeChannelSlug();
+    const result = await saleorDb.execute(
+      sql`SELECT category_id, category_path FROM products_search_view WHERE channel_slug = ${channel}`,
+    );
+    const counts = new Map();
+    for (const row of result.rows || []) {
+      let path = row.category_path;
+      if (typeof path === "string") {
+        try { path = JSON.parse(path); } catch { path = []; }
+      }
+      const ids = new Set();
+      if (Array.isArray(path)) {
+        for (const n of path) {
+          if (n?.id != null) ids.add(Number(n.id));
+        }
+      }
+      if (row.category_id != null) ids.add(Number(row.category_id));
+      for (const id of ids) counts.set(id, (counts.get(id) || 0) + 1);
+    }
+    productCountsCache = counts;
+    productCountsCacheAt = now;
+    return counts;
+  } catch (error) {
+    logger.warn("[CategoryTree] Product counts unavailable", {
+      error: error.message,
+    });
+    return empty;
+  }
+}
+
+function countFor(node, saleorMap, counts) {
+  const ref = node?.slug ? saleorMap.get(String(node.slug).toLowerCase()) : null;
+  if (!ref) return 0;
+  return counts.get(Number(ref.id)) || 0;
+}
+
+/**
+ * First N enriched products of a Saleor category (subtree-aware, same
+ * engine as the listing pages). Cached upstream with the node detail.
+ */
+async function fetchNodeProducts(saleorGlobalId) {
+  try {
+    const result = await searchProducts({
+      categories: [saleorGlobalId],
+      first: 12,
+      sortBy: "created_at",
+      sortDir: "DESC",
+    });
+    const products = (result?.data?.products || []).map((p) => ({
+      id: p.id,
+      globalId: p.globalId || null,
+      name: p.name,
+      slug: p.slug,
+      price: p.price,
+      originalPrice: p.originalPrice ?? null,
+      currency: p.currency ?? null,
+      image: p.image || null,
+    }));
+    return { products, total: result?.data?.total ?? products.length };
+  } catch (error) {
+    logger.warn("[CategoryTree] Node products unavailable", {
+      error: error.message,
+    });
+    return { products: [], total: 0 };
+  }
+}
+
+// ============================================================================
 // Shaping
 // ============================================================================
 
@@ -192,7 +290,7 @@ function shapeLeaf(node) {
 }
 
 /** L1 node: leaf fields + icon + L2 chips + optional Saleor link. */
-function shapeL1(node, saleorMap) {
+function shapeL1(node, saleorMap, counts) {
   // Sort raw nodes (they carry `order`) before shaping strips it.
   const rawChildren = Array.isArray(node.children)
     ? [...node.children].sort(byOrderTitle)
@@ -200,6 +298,7 @@ function shapeL1(node, saleorMap) {
   const l2 = rawChildren.map((c) => ({
     ...shapeLeaf(c),
     saleor: matchSaleor(c, saleorMap),
+    productCount: counts ? countFor(c, saleorMap, counts) : 0,
   }));
   return {
     id: node.id,
@@ -208,6 +307,7 @@ function shapeL1(node, saleorMap) {
     link: node.link || null,
     icon: mediaUrl(node.icon_image),
     saleor: matchSaleor(node, saleorMap),
+    productCount: counts ? countFor(node, saleorMap, counts) : 0,
     children: l2,
   };
 }
@@ -239,7 +339,7 @@ function shapePage(page) {
  * child id. Survives missing/incomplete parent links (Strapi self-relation
  * only guarantees the children side).
  */
-export function buildTree(flatNodes, saleorMap) {
+export function buildTree(flatNodes, saleorMap, counts) {
   const byId = new Map(flatNodes.map((n) => [n.id, n]));
   const childIds = new Set();
   for (const node of flatNodes) {
@@ -259,9 +359,10 @@ export function buildTree(flatNodes, saleorMap) {
     link: root.link || null,
     icon: mediaUrl(root.icon_image),
     saleor: matchSaleor(root, saleorMap),
+    productCount: counts ? countFor(root, saleorMap, counts) : 0,
     children: ([...(root.children || [])].sort(byOrderTitle)).map((c) => {
       const full = c?.id != null && byId.has(c.id) ? byId.get(c.id) : c;
-      return shapeL1(full || {}, saleorMap);
+      return shapeL1(full || {}, saleorMap, counts);
     }),
   }));
 }
@@ -341,8 +442,9 @@ export async function fetchCategoryTree() {
   }
 
   const saleorMap = await getSaleorCategoryMap();
+  const counts = await getCategoryProductCounts();
   const overview = await fetchCategoryOverview();
-  const tree = { data: buildTree(flat, saleorMap), overview };
+  const tree = { data: buildTree(flat, saleorMap, counts), overview };
 
   try {
     await redisClient.setex(TREE_CACHE_KEY, CACHE_TTL, JSON.stringify(tree));
@@ -380,6 +482,7 @@ export async function fetchCategoryNode(slug) {
   if (!node) return null;
 
   const saleorMap = await getSaleorCategoryMap();
+  const counts = await getCategoryProductCounts();
   const page = shapePage(node.category_page);
 
   // Enrich featured saleor_ids (single Saleor batch — same as layout.service)
@@ -407,18 +510,33 @@ export async function fetchCategoryNode(slug) {
     }
   }
 
+  const nodeSaleor = matchSaleor(node, saleorMap);
+
+  // Category products (same engine as the listing pages — enriched,
+  // subtree-aware, cached with the node; layout.service philosophy).
+  let nodeProducts = [];
+  let nodeTotal = 0;
+  if (nodeSaleor?.globalId) {
+    ({ products: nodeProducts, total: nodeTotal } = await fetchNodeProducts(
+      nodeSaleor.globalId,
+    ));
+  }
+
   const detail = {
     id: node.id,
     title: node.title || "",
     slug: node.slug || "",
     link: node.link || null,
     icon: mediaUrl(node.icon_image),
-    saleor: matchSaleor(node, saleorMap),
+    saleor: nodeSaleor,
+    productCount: counts ? countFor(node, saleorMap, counts) : nodeTotal,
     breadcrumb: buildBreadcrumb(node),
     page,
+    products: nodeProducts,
+    totalProducts: nodeTotal,
     children: [...(node.children || [])]
       .sort(byOrderTitle)
-      .map((c) => shapeL1(c, saleorMap)),
+      .map((c) => shapeL1(c, saleorMap, counts)),
   };
 
   try {
