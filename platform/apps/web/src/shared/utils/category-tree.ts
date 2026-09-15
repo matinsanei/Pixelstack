@@ -10,6 +10,7 @@ import type {
   CategoryTreeResponse,
 } from "@/shared/types/category";
 import { categoryHref } from "@/shared/utils/category-url";
+import { STRAPI_API_URL } from "@/config/domains";
 
 const IS_SERVER = typeof window === "undefined";
 const API_BASE_URL = IS_SERVER
@@ -28,10 +29,11 @@ async function getJson<T>(path: string, revalidateSeconds: number): Promise<T | 
   }
 }
 
-/** Full L0 tree (rail + overview). Null when backend/Strapi unavailable. */
-export async function getCategoryTree(): Promise<CategoryL0[]> {
+/** Full L0 tree + overview hero. Null when backend/Strapi unavailable. */
+export async function getCategoryTree(): Promise<CategoryTreeResponse> {
   const json = await getJson<CategoryTreeResponse>("/api/category-tree", 300);
-  return Array.isArray(json?.data) ? json.data : [];
+  if (!json || !Array.isArray(json.data)) return { data: [], overview: null };
+  return { data: json.data, overview: json.overview ?? null };
 }
 
 /** Hub detail for one Strapi slug. Null when missing/unavailable. */
@@ -53,14 +55,27 @@ export function hubHref(slug: string, locale?: string): string {
   return `${prefix}/category/${encodeURIComponent(slug)}`;
 }
 
+/** Resolve a Strapi media URL (relative /uploads/* in dev) to absolute. */
+export function strapiMediaUrl(url?: string | null): string | null {
+  if (!url) return null;
+  if (url.startsWith("http")) return url;
+  const base = process.env.NEXT_PUBLIC_CMS_URL || STRAPI_API_URL || "";
+  return url.startsWith("/") ? `${base}${url}` : `${base}/${url}`;
+}
+
 /**
- * Best link for a tree node: Saleor commerce listing when the Strapi
- * category is slug-matched to a Saleor category, hub page otherwise.
+ * Best link for a tree node:
+ *   1. explicit editor `link` (absolute URL or site path) wins,
+ *   2. Saleor-matched nodes deep-link to the commerce listing,
+ *   3. otherwise the Strapi hub page.
  */
 export function commerceHref(
-  node: { slug: string; name?: string; title?: string; saleor?: { globalId?: string } | null },
+  node: { slug: string; name?: string; title?: string; link?: string | null; saleor?: { globalId?: string } | null },
   locale?: string,
 ): string {
+  if (node.link && (node.link.startsWith("/") || node.link.startsWith("http"))) {
+    return node.link;
+  }
   const label = node.name ?? node.title ?? node.slug;
   if (node.saleor?.globalId) {
     return (
@@ -69,4 +84,9 @@ export function commerceHref(
     );
   }
   return hubHref(node.slug, locale);
+}
+
+/** True for absolute http(s) destinations (render with target=_blank). */
+export function isExternalUrl(href: string): boolean {
+  return href.startsWith("http://") || href.startsWith("https://");
 }

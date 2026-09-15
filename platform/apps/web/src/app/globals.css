@@ -406,3 +406,22 @@ a,
 .search-item-in {
   animation: search-item-in 0.3s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
+
+/* ===== CATEGORY FOCUS VIEW ENTRANCE =====
+   Explorer fades out, focused grid fades/slides in (key-driven remount).
+   transform+opacity only. Disabled by prefers-reduced-motion above. */
+@keyframes view-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.view-enter {
+  animation: view-enter 0.28s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}

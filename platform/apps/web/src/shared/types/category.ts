@@ -19,7 +19,11 @@ interface TreeNodeBase {
   id: number | string;
   title: string;
   slug: string;
+  /** Explicit editor-set destination (absolute URL or site path). Null → derived. */
+  link: string | null;
   saleor: SaleorRef | null;
+  /** Products in this node's Saleor subtree (0 when unmatched/unavailable). */
+  productCount: number;
 }
 
 /** L2 — leaf chip, no children. */
@@ -39,6 +43,12 @@ export interface CategoryL0 extends TreeNodeBase {
 
 export interface CategoryTreeResponse {
   data: CategoryL0[];
+  /** Global /categories hero (Single Type). Null → translated fallback copy. */
+  overview: {
+    heroTitle: string;
+    heroSubtitle: string;
+    heroImage: TreeMedia | null;
+  } | null;
 }
 
 export interface CategoryFeaturedProduct {
@@ -70,10 +80,25 @@ export interface CategoryCrumb {
   slug: string;
 }
 
+/** Minimal enriched product for focus grids (backend-shaped, cached). */
+export interface NodeProduct {
+  id: number | string;
+  globalId?: string | null;
+  name: string;
+  slug: string;
+  price: number;
+  originalPrice?: number | null;
+  currency?: string | null;
+  image?: string | null;
+}
+
 /** Full hub node: GET /api/category-tree/:slug */
 export interface CategoryNodeDetail extends TreeNodeBase {
   icon: TreeMedia | null;
   breadcrumb: CategoryCrumb[];
   page: CategoryPageData | null;
+  /** First products of the node's Saleor subtree (backend-enriched). */
+  products: NodeProduct[];
+  totalProducts: number;
   children: CategoryL1[];
 }
