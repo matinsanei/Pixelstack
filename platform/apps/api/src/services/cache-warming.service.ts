@@ -7,7 +7,7 @@ import { multiTierSet } from "./multi-tier-cache.service.js";
 import { readDb } from "../config/drizzle.js";
 import { logger } from "../utils/logger.js";
 import { sql } from "drizzle-orm";
-import { fetchBentoCategories } from "./bento-categories.service.js";
+import { fetchCategoryTree } from "./category-tree.service.js";
 import { fetchFiltersFromView } from "./filters.service.js";
 import { fetchProductDetails } from "./productDetails.service.js";
 import { searchProducts } from "./productsSearch.service.js";
@@ -133,15 +133,16 @@ export async function warmCategoryCache(): Promise<number> {
   logger.info("🔥 Warming category cache...");
 
   try {
-    const [bentoCategories, filters, suggestions] = await Promise.all([
-      fetchBentoCategories(),
+    const [categoryTree, filters, suggestions] = await Promise.all([
+      // Best-effort: Strapi "category" collection may not exist yet.
+      fetchCategoryTree().catch(() => ({ data: [] })),
       fetchFiltersFromView(),
       fetchSearchSuggestions("product"),
     ]);
 
     await multiTierSet(
-      "bento:categories:/api/bento-categories",
-      bentoCategories,
+      "category:tree:/api/category-tree",
+      categoryTree,
       {
         l1TTL: 600,
         l2TTL: 600,
@@ -164,8 +165,8 @@ export async function warmCategoryCache(): Promise<number> {
     );
 
     logger.info("✅ Warmed category/search cache");
-    return Array.isArray(bentoCategories?.data)
-      ? bentoCategories.data.length
+    return Array.isArray((categoryTree as any)?.data)
+      ? (categoryTree as any).data.length
       : 0;
   } catch (err) {
     if (shouldLogError(err, getInitConfig())) {

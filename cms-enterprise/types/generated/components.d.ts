@@ -1,5 +1,21 @@
 import type { Schema, Struct } from '@strapi/strapi';
 
+export interface BentoCategoryItem extends Struct.ComponentSchema {
+  collectionName: 'components_bento_category_items';
+  info: {
+    displayName: 'CategoryItem';
+  };
+  attributes: {
+    icon: Schema.Attribute.String;
+    image: Schema.Attribute.Media<'images' | 'files' | 'videos' | 'audios'> &
+      Schema.Attribute.Required;
+    link: Schema.Attribute.String;
+    order: Schema.Attribute.Integer;
+    subtitle: Schema.Attribute.String;
+    title: Schema.Attribute.String & Schema.Attribute.Required;
+  };
+}
+
 export interface BlocksArtemisBlock extends Struct.ComponentSchema {
   collectionName: 'components_blocks_artemis_blocks';
   info: {
@@ -353,6 +369,7 @@ export interface ProductListingSearchbar extends Struct.ComponentSchema {
 declare module '@strapi/strapi' {
   export module Public {
     export interface ComponentSchemas {
+      'bento.category-item': BentoCategoryItem;
       'blocks.artemis-block': BlocksArtemisBlock;
       'blocks.brand-logo': BlocksBrandLogo;
       'blocks.brand-slider': BlocksBrandSlider;

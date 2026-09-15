@@ -1,16 +1,22 @@
 {
   "kind": "collectionType",
-  "collectionName": "bento_categories",
+  "collectionName": "category_pages",
   "info": {
-    "singularName": "bento-category",
-    "pluralName": "bento-categories",
-    "displayName": "BentoCategory"
+    "singularName": "category-page",
+    "pluralName": "category-pages",
+    "displayName": "CategoryPage"
   },
   "options": {
     "draftAndPublish": true
   },
   "pluginOptions": {},
   "attributes": {
+    "category": {
+      "type": "relation",
+      "relation": "oneToOne",
+      "target": "api::category.category",
+      "inversedBy": "category_page"
+    },
     "hero_title": {
       "type": "string"
     },
@@ -27,10 +33,10 @@
         "audios"
       ]
     },
-    "items": {
+    "featured_products": {
       "type": "component",
-      "component": "bento.category-item",
-      "repeatable": true
+      "component": "blocks.featured-products",
+      "repeatable": false
     }
   }
 }

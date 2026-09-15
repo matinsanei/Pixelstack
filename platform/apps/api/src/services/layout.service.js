@@ -201,11 +201,12 @@ async function fetchLayoutFromStrapi(slug) {
   return layout;
 }
 
-async function fetchProductsFromSaleor(
+// Exported for reuse by category-tree.service.js (featured_products enrichment).
+// Same batch Saleor products-by-IDs fetch with ID normalization + retry.
+export async function fetchProductsFromSaleor(
   productIds,
   channel = DEFAULT_SALEOR_CHANNEL,
-) {
-  if (!productIds || productIds.length === 0) {
+) {  if (!productIds || productIds.length === 0) {
     return {};
   }
 

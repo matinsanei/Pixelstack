@@ -48,7 +48,7 @@ import productMetadataRoutes from "./api/productMetadata.routes.js";
 import webhookRoutes from "./api/webhook.routes.js";
 import dockerRoutes from "./api/docker.routes.js";
 import paymentRoutes from "./api/payment.routes.js";
-import bentoCategoriesRoutes from "./api/bento-categories.routes.js";
+import categoryTreeRoutes from "./api/category-tree.routes.js";
 
 // --- Module Routes ---
 import addressRoutes from "./modules/addresses/addresses.routes.js";
@@ -261,10 +261,11 @@ export const createApp = (): Express => {
   apiRouter.use("/seo", browsingRateLimit.middleware(), seoRoutes);
   apiRouter.use("/suggestions", browsingRateLimit.middleware(), suggestionsRoutes);
   apiRouter.use("/product-metadata", browsingRateLimit.middleware(), smallBodyLimit, productMetadataRoutes);
+  // Real Strapi category tree (replaced bento-categories).
   apiRouter.use(
-    "/bento-categories",
+    "/category-tree",
     browsingRateLimit.middleware(),
-    bentoCategoriesRoutes,
+    categoryTreeRoutes,
   );
   apiRouter.use("/webhooks", webhookRoutes);
   apiRouter.use("/logistics", publicLogisticsRoutes);

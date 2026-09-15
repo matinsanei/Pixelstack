@@ -18,6 +18,7 @@ import { Request, Response, NextFunction } from "express";
 import { logger } from "../utils/logger.js";
 import { multiTierInvalidate } from "../services/multi-tier-cache.service.js";
 import { clearLayoutCache } from "../services/layout.service.js";
+import { clearCategoryCache } from "../services/category-tree.service.js";
 
 const NEXTJS_URL =
   process.env.NEXTJS_INTERNAL_URL || "http://web-frontend:3000";
@@ -94,6 +95,10 @@ export const purgeCache = async (
     // 2. Direct Redis keys written by layout.service.js  (layout:base:*, etc.)
     await clearLayoutCache(slug);
     results.layoutServiceCache = "cleared";
+
+    // 2b. Category-tree keys (category:tree:*) — real Strapi categories.
+    await clearCategoryCache(slug);
+    results.categoryTreeCache = "cleared";
 
     // 3. Next.js ISR invalidation
     const pathsToRevalidate = slug ? [`/${slug}`, "/"] : ["/"];
