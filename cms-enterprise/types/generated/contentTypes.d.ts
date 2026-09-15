@@ -505,6 +505,39 @@ export interface ApiAuthorAuthor extends Struct.CollectionTypeSchema {
   };
 }
 
+export interface ApiCategoryOverviewCategoryOverview
+  extends Struct.SingleTypeSchema {
+  collectionName: 'category_overviews';
+  info: {
+    displayName: 'CategoryOverview';
+    pluralName: 'category-overviews';
+    singularName: 'category-overview';
+  };
+  options: {
+    draftAndPublish: true;
+  };
+  attributes: {
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    hero_image: Schema.Attribute.Media<
+      'images' | 'files' | 'videos' | 'audios'
+    >;
+    hero_subtitle: Schema.Attribute.String;
+    hero_title: Schema.Attribute.String;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::category-overview.category-overview'
+    > &
+      Schema.Attribute.Private;
+    publishedAt: Schema.Attribute.DateTime;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
 export interface ApiCategoryPageCategoryPage
   extends Struct.CollectionTypeSchema {
   collectionName: 'category_pages';
@@ -565,12 +598,14 @@ export interface ApiCategoryCategory extends Struct.CollectionTypeSchema {
     icon_image: Schema.Attribute.Media<
       'images' | 'files' | 'videos' | 'audios'
     >;
+    link: Schema.Attribute.String;
     locale: Schema.Attribute.String & Schema.Attribute.Private;
     localizations: Schema.Attribute.Relation<
       'oneToMany',
       'api::category.category'
     > &
       Schema.Attribute.Private;
+    order: Schema.Attribute.Integer;
     parent: Schema.Attribute.Relation<'manyToOne', 'api::category.category'>;
     publishedAt: Schema.Attribute.DateTime;
     slug: Schema.Attribute.UID<'title'>;
@@ -1258,6 +1293,7 @@ declare module '@strapi/strapi' {
       'admin::user': AdminUser;
       'api::animated-badge.animated-badge': ApiAnimatedBadgeAnimatedBadge;
       'api::author.author': ApiAuthorAuthor;
+      'api::category-overview.category-overview': ApiCategoryOverviewCategoryOverview;
       'api::category-page.category-page': ApiCategoryPageCategoryPage;
       'api::category.category': ApiCategoryCategory;
       'api::information-page.information-page': ApiInformationPageInformationPage;

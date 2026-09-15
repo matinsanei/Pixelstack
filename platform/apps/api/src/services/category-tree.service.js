@@ -62,10 +62,10 @@ function treePopulate() {
   return {
     icon_image: IMAGE_FIELDS,
     children: {
-      fields: ["title", "slug"],
+      fields: ["title", "slug", "link", "order"],
       populate: {
         icon_image: IMAGE_FIELDS,
-        children: { fields: ["title", "slug"] },
+        children: { fields: ["title", "slug", "link", "order"] },
       },
     },
   };
@@ -77,10 +77,10 @@ function nodePopulate() {
     icon_image: IMAGE_FIELDS,
     parent: { fields: ["title", "slug"] },
     children: {
-      fields: ["title", "slug"],
+      fields: ["title", "slug", "link", "order"],
       populate: {
         icon_image: IMAGE_FIELDS,
-        children: { fields: ["title", "slug"] },
+        children: { fields: ["title", "slug", "link", "order"] },
       },
     },
     category_page: {
@@ -93,14 +93,23 @@ function nodePopulate() {
   };
 }
 
+/** Manual order first (empty last), title second — deterministic rail. */
+function byOrderTitle(a, b) {
+  const ao = Number.isFinite(a?.order) ? a.order : Number.MAX_SAFE_INTEGER;
+  const bo = Number.isFinite(b?.order) ? b.order : Number.MAX_SAFE_INTEGER;
+  if (ao !== bo) return ao - bo;
+  return String(a?.title || "").localeCompare(String(b?.title || ""));
+}
+
 async function fetchAllStrapiCategories(light) {
   const response = await strapiCircuitBreaker.execute(() =>
     strapiClient.get("/api/categories", {
       params: {
-        fields: ["title", "slug"],
+        fields: ["title", "slug", "link", "order"],
         populate: light ? treePopulate() : nodePopulate(),
         "pagination[pageSize]": 200,
-        "sort[0]": "title:asc",
+        "sort[0]": "order:asc",
+        "sort[1]": "title:asc",
       },
     }),
   );
@@ -178,21 +187,25 @@ function shapeLeaf(node) {
     id: node.id,
     title: node.title || "",
     slug: node.slug || "",
+    link: node.link || null,
   };
 }
 
 /** L1 node: leaf fields + icon + L2 chips + optional Saleor link. */
 function shapeL1(node, saleorMap) {
-  const l2 = Array.isArray(node.children)
-    ? node.children.map((c) => ({
-        ...shapeLeaf(c),
-        saleor: matchSaleor(c, saleorMap),
-      }))
+  // Sort raw nodes (they carry `order`) before shaping strips it.
+  const rawChildren = Array.isArray(node.children)
+    ? [...node.children].sort(byOrderTitle)
     : [];
+  const l2 = rawChildren.map((c) => ({
+    ...shapeLeaf(c),
+    saleor: matchSaleor(c, saleorMap),
+  }));
   return {
     id: node.id,
     title: node.title || "",
     slug: node.slug || "",
+    link: node.link || null,
     icon: mediaUrl(node.icon_image),
     saleor: matchSaleor(node, saleorMap),
     children: l2,
@@ -238,14 +251,15 @@ export function buildTree(flatNodes, saleorMap) {
   }
   const roots = flatNodes.filter((n) => !childIds.has(n.id));
   // Fallback: pure cycle / every node is someone's child → return all as roots
-  const effective = roots.length > 0 ? roots : flatNodes;
+  const effective = (roots.length > 0 ? roots : flatNodes).sort(byOrderTitle);
   return effective.map((root) => ({
     id: root.id,
     title: root.title || "",
     slug: root.slug || "",
+    link: root.link || null,
     icon: mediaUrl(root.icon_image),
     saleor: matchSaleor(root, saleorMap),
-    children: (root.children || []).map((c) => {
+    children: ([...(root.children || [])].sort(byOrderTitle)).map((c) => {
       const full = c?.id != null && byId.has(c.id) ? byId.get(c.id) : c;
       return shapeL1(full || {}, saleorMap);
     }),
@@ -271,7 +285,36 @@ function buildBreadcrumb(node) {
 // Public API
 // ============================================================================
 
-const EMPTY_TREE = { data: [] };
+const EMPTY_TREE = { data: [], overview: null };
+
+/**
+ * Global /categories overview hero (Single Type `category-overview`).
+ * Missing/unpublished → null (frontend falls back to translated copy).
+ */
+async function fetchCategoryOverview() {
+  try {
+    const response = await strapiCircuitBreaker.execute(() =>
+      strapiClient.get("/api/category-overview", {
+        params: { populate: { hero_image: IMAGE_FIELDS } },
+      }),
+    );
+    const entry = response.data?.data || null;
+    if (!entry || (!entry.hero_title && !entry.hero_subtitle && !entry.hero_image)) {
+      return null;
+    }
+    return {
+      heroTitle: entry.hero_title || "",
+      heroSubtitle: entry.hero_subtitle || "",
+      heroImage: mediaUrl(entry.hero_image),
+    };
+  } catch (error) {
+    if (isStrapiContentTypeMissing(error)) return null;
+    logger.warn("[CategoryTree] Overview fetch failed — continuing without it", {
+      error: error.message,
+    });
+    return null;
+  }
+}
 
 export async function fetchCategoryTree() {
   try {
@@ -298,7 +341,8 @@ export async function fetchCategoryTree() {
   }
 
   const saleorMap = await getSaleorCategoryMap();
-  const tree = { data: buildTree(flat, saleorMap) };
+  const overview = await fetchCategoryOverview();
+  const tree = { data: buildTree(flat, saleorMap), overview };
 
   try {
     await redisClient.setex(TREE_CACHE_KEY, CACHE_TTL, JSON.stringify(tree));
@@ -367,11 +411,14 @@ export async function fetchCategoryNode(slug) {
     id: node.id,
     title: node.title || "",
     slug: node.slug || "",
+    link: node.link || null,
     icon: mediaUrl(node.icon_image),
     saleor: matchSaleor(node, saleorMap),
     breadcrumb: buildBreadcrumb(node),
     page,
-    children: (node.children || []).map((c) => shapeL1(c, saleorMap)),
+    children: [...(node.children || [])]
+      .sort(byOrderTitle)
+      .map((c) => shapeL1(c, saleorMap)),
   };
 
   try {

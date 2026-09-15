@@ -45,6 +45,12 @@
       "relation": "manyToOne",
       "target": "api::category.category",
       "inversedBy": "children"
+    },
+    "link": {
+      "type": "string"
+    },
+    "order": {
+      "type": "integer"
     }
   }
 }

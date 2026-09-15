@@ -135,7 +135,7 @@ export async function warmCategoryCache(): Promise<number> {
   try {
     const [categoryTree, filters, suggestions] = await Promise.all([
       // Best-effort: Strapi "category" collection may not exist yet.
-      fetchCategoryTree().catch(() => ({ data: [] })),
+      fetchCategoryTree().catch(() => ({ data: [], overview: null })),
       fetchFiltersFromView(),
       fetchSearchSuggestions("product"),
     ]);
