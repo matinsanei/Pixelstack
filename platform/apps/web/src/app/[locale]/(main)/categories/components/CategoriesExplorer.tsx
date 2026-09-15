@@ -207,7 +207,19 @@ export default function CategoriesExplorer({
             )}
 
             {gridProducts.length > 0 && (
-              <HubProductGrid products={gridProducts} locale={locale} />
+              <div className="flex flex-col gap-3">
+                <div className="flex items-center justify-between px-1">
+                  <h3 className="text-sm sm:text-base font-extrabold text-gray-900 dark:text-white">
+                    {t("products")}
+                  </h3>
+                  {(node?.totalProducts ?? 0) > 0 && (
+                    <span className="text-[11px] sm:text-xs font-bold text-[#7c3aed] dark:text-purple-300 bg-[#7c3aed]/10 dark:bg-[#7c3aed]/20 rounded-full px-2.5 py-1">
+                      {faNum(node!.totalProducts, locale)} {t("viewProducts")}
+                    </span>
+                  )}
+                </div>
+                <HubProductGrid products={gridProducts} locale={locale} />
+              </div>
             )}
 
             {node.saleor && (
