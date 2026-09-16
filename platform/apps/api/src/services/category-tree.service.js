@@ -61,15 +61,19 @@ strapiClient.interceptors.request.use((config) => {
 // ============================================================================
 
 const IMAGE_FIELDS = { fields: ["url", "alternativeText"] };
+// Full media object (includes Strapi responsive `formats`: thumbnail/small/
+// medium/large) so the frontend can serve tiny files to small boxes instead
+// of decoding multi-MB originals on weak phones. Additive — url stays.
+const IMAGE_WITH_FORMATS = { populate: "*" };
 
 /** Populate for the LIGHT tree call (rail/nav — no page bodies). */
 function treePopulate() {
   return {
-    icon_image: IMAGE_FIELDS,
+    icon_image: IMAGE_WITH_FORMATS,
     children: {
       fields: ["title", "slug", "link", "order"],
       populate: {
-        icon_image: IMAGE_FIELDS,
+        icon_image: IMAGE_WITH_FORMATS,
         children: { fields: ["title", "slug", "link", "order"] },
       },
     },
@@ -79,19 +83,19 @@ function treePopulate() {
 /** Populate for the FULL node-detail call (hero + featured + 2 levels). */
 function nodePopulate() {
   return {
-    icon_image: IMAGE_FIELDS,
+    icon_image: IMAGE_WITH_FORMATS,
     parent: { fields: ["title", "slug"] },
     children: {
       fields: ["title", "slug", "link", "order"],
       populate: {
-        icon_image: IMAGE_FIELDS,
+        icon_image: IMAGE_WITH_FORMATS,
         children: { fields: ["title", "slug", "link", "order"] },
       },
     },
     category_page: {
       fields: ["hero_title", "hero_subtitle"],
       populate: {
-        hero_image: IMAGE_FIELDS,
+        hero_image: IMAGE_WITH_FORMATS,
         featured_products: { populate: { prod_id: true } },
       },
     },
@@ -337,9 +341,15 @@ async function fetchNodeProducts(saleorGlobalId) {
 
 function mediaUrl(media) {
   if (!media?.url) return null;
+  // Pass through responsive formats (url + width only — keeps payload lean).
+  const formats = {};
+  for (const [key, f] of Object.entries(media.formats || {})) {
+    if (f?.url) formats[key] = { url: f.url, width: f.width || null };
+  }
   return {
     url: media.url,
     alternativeText: media.alternativeText || null,
+    formats,
   };
 }
 
@@ -460,7 +470,7 @@ async function fetchCategoryOverview() {
   try {
     const response = await strapiCircuitBreaker.execute(() =>
       strapiClient.get("/api/category-overview", {
-        params: { populate: { hero_image: IMAGE_FIELDS } },
+        params: { populate: { hero_image: IMAGE_WITH_FORMATS } },
       }),
     );
     const entry = response.data?.data || null;

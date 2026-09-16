@@ -64,6 +64,26 @@ export function strapiMediaUrl(url?: string | null): string | null {
 }
 
 /**
+ * Pick the smallest Strapi format that still covers `needPx` CSS pixels
+ * (pass display size × ~2 for retina). Falls back to the original URL.
+ * This is THE weak-phone fix: a 52px rail icon must not decode a 3904px
+ * original — the 245px `thumbnail` format is 50× cheaper.
+ */
+export function pickMedia(
+  media?: { url: string; formats?: Record<string, { url: string; width?: number | null }> } | null,
+  needPx = 400,
+): string | null {
+  if (!media?.url) return null;
+  const formats = Object.values(media.formats || {}).filter((f) => f?.url);
+  if (formats.length === 0) return strapiMediaUrl(media.url);
+  const covering = formats
+    .filter((f) => (f.width || 0) >= needPx)
+    .sort((a, b) => (a.width || 0) - (b.width || 0));
+  const best = covering[0] ?? formats.sort((a, b) => (b.width || 0) - (a.width || 0))[0];
+  return strapiMediaUrl(best.url);
+}
+
+/**
  * Best link for a tree node:
  *   1. explicit editor `link` (absolute URL or site path) wins,
  *   2. Saleor-matched nodes deep-link to the commerce listing,

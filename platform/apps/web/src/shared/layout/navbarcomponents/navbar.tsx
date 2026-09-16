@@ -4,6 +4,7 @@ import React, { memo, useCallback, useMemo } from "react";
 import { usePathname, Link } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import Icon from "@/shared/ui/AppIcon";
+import CategoryMegaMenu from "./CategoryMegaMenu";
 
 interface NavLink {
   title: string;
@@ -31,11 +32,8 @@ const NavBar: React.FC<NavBarProps> = () => {
 
   return (
     <nav className="flex items-center gap-2">
-      {navLinks.map((link, index) => (
-        <Link
-          key={link.title}
-          href={link.path}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-medium text-sm
+      {navLinks.map((link, index) => {
+        const linkClassName = `flex items-center gap-2 px-3.5 py-2 rounded-xl font-medium text-sm
                     transition-all duration-200 animate-fade-in
                     ${
                       link.featured
@@ -43,13 +41,32 @@ const NavBar: React.FC<NavBarProps> = () => {
                         : isActivePage(link.path)
                           ? "bg-gray-900 dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-sm border border-gray-800 dark:border-zinc-300"
                           : "bg-gray-100/80 dark:bg-zinc-800/80 text-gray-700 dark:text-zinc-300 hover:bg-gray-200 dark:hover:bg-zinc-700 border border-gray-300/60 dark:border-zinc-600/60"
-                    }`}
-          style={{ animationDelay: `${index * 50}ms` }}
-        >
-          <Icon name={link.icon} size={17} />
-          {link.title}
-        </Link>
-      ))}
+                    }`;
+        // Categories entry owns the desktop hover mega menu (data-rich);
+        // the /categories island page stays for mobile + direct visits.
+        if (link.path === "/categories") {
+          return (
+            <CategoryMegaMenu
+              key={link.title}
+              label={link.title}
+              icon={link.icon}
+              active={isActivePage(link.path)}
+              linkClassName={linkClassName}
+            />
+          );
+        }
+        return (
+          <Link
+            key={link.title}
+            href={link.path}
+            className={linkClassName}
+            style={{ animationDelay: `${index * 50}ms` }}
+          >
+            <Icon name={link.icon} size={17} />
+            {link.title}
+          </Link>
+        );
+      })}
     </nav>
   );
 };

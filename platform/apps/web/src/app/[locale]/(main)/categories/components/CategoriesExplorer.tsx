@@ -24,7 +24,7 @@ import type {
 import CategoryAccordionIsland from "@/shared/ui/CategoryAccordionIsland";
 import {
   commerceHref,
-  strapiMediaUrl,
+  pickMedia,
 } from "@/shared/utils/category-tree";
 
 const faNum = (n: number, locale: string) => n.toLocaleString(locale);
@@ -191,12 +191,12 @@ export default function CategoriesExplorer({
       <aside aria-label="categories">
         <div
           data-rail
-          className="sticky top-16 lg:top-24 max-h-[calc(100vh-6rem)] lg:max-h-[calc(100vh-8rem)] overflow-y-auto no-scrollbar pb-6"
+          className="sticky top-16 lg:top-24 max-h-[calc(100vh-6rem)] lg:max-h-[calc(100vh-8rem)] overflow-y-auto no-scrollbar pb-[30vh] lg:pb-6"
         >
           <div className="flex flex-col gap-1.5">
             {tree.map((l0) => {
               const active = l0.slug === activeSlug;
-              const iconUrl = strapiMediaUrl(l0.icon?.url);
+              const iconUrl = pickMedia(l0.icon, 156);
               return (
                 <a
                   key={l0.id}

@@ -6,6 +6,8 @@
 export interface TreeMedia {
   url: string;
   alternativeText?: string | null;
+  /** Strapi responsive formats (thumbnail/small/medium/large), when populated. */
+  formats?: Record<string, { url: string; width?: number | null }>;
 }
 
 export interface SaleorRef {

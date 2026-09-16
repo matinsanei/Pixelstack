@@ -1,12 +1,14 @@
-import { notFound } from "next/navigation";
+import { headers } from "next/headers";
+import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import CategoriesHeroIsland from "./components/CategoriesHeroIsland";
 import CategoriesExplorer from "./components/CategoriesExplorer";
-import { getCategoryTree } from "@/shared/utils/category-tree";
+import { getCategoryTree, pickMedia } from "@/shared/utils/category-tree";
 
-// ISR: cache categories for 5 minutes (backend caches 10 min in Redis)
-export const revalidate = 300;
+// UA-dependent (mobile island page vs desktop redirect) — never cache a
+// single variant at the edge. Backend still caches the tree 10 min in Redis.
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({
   params,
@@ -21,12 +23,26 @@ export async function generateMetadata({
   };
 }
 
+/** Phones/tablets keep the island page; desktop owns the hover mega menu. */
+function isMobileDevice(ua: string | null): boolean {
+  if (!ua) return false;
+  return /android|iphone|ipad|ipod|mobile|tablet|phone/i.test(ua);
+}
+
 export default async function CategoriesPage({
   params,
 }: {
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
+
+  // Desktop (and any manual URL visit from desktop): land on the homepage
+  // with ?menu=categories, which auto-opens the mega menu.
+  const ua = (await headers()).get("user-agent");
+  if (!isMobileDevice(ua)) {
+    redirect(`/${locale}/?menu=categories`);
+  }
+
   const t = await getTranslations({ locale, namespace: "categories" });
   const { data: tree, overview } = await getCategoryTree();
 
@@ -47,7 +63,7 @@ export default async function CategoriesPage({
         <CategoriesHeroIsland
           title={overview?.heroTitle || t("browseCategories")}
           subtitle={overview?.heroSubtitle || t("exploreDesc")}
-          imageUrl={overview?.heroImage?.url ?? null}
+          imageUrl={pickMedia(overview?.heroImage, 1000)}
           imageAlt={overview?.heroImage?.alternativeText ?? undefined}
           l0={tree.length}
           l1={l1Count}
