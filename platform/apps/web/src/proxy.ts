@@ -213,7 +213,7 @@ export async function proxy(request: NextRequest) {
     // connect-src/img-src (those allowed arbitrary exfil + http downgrade).
     // 'unsafe-eval' is required by Artemis (new Function() server-driven UI);
     // 'unsafe-inline' is retained for now — nonce migration is a follow-up task.
-    `default-src 'self'; img-src 'self' data: blob: https://media.${DOMAIN} https://api-saleor.${DOMAIN} https://*.googleusercontent.com; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' https://api.${DOMAIN} https://media.${DOMAIN} https://api-saleor.${DOMAIN}; frame-ancestors 'self' https://cms.${DOMAIN} http://cms.${DOMAIN}; base-uri 'self'; form-action 'self'`
+    `default-src 'self'; img-src 'self' data: blob: https://api.${DOMAIN} https://media.${DOMAIN} https://api-saleor.${DOMAIN} https://*.googleusercontent.com; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' https://api.${DOMAIN} https://media.${DOMAIN} https://api-saleor.${DOMAIN}; frame-ancestors 'self' https://cms.${DOMAIN} http://cms.${DOMAIN}; base-uri 'self'; form-action 'self'`
   );
 
   response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');

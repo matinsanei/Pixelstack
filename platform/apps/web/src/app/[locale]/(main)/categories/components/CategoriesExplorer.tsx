@@ -12,9 +12,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Swiper, SwiperSlide } from "swiper/react";
-import { FreeMode } from "swiper/modules";
-import type { Swiper as SwiperType } from "swiper";
 import Icon from "@/shared/ui/AppIcon";
 import api from "@/services/api";
 import { formatMoney } from "@/lib/format-money";
@@ -57,7 +54,9 @@ export default function CategoriesExplorer({
   const [expandedSlug, setExpandedSlug] = useState<string | null>(
     tree[0]?.slug ?? null,
   );
-  const swiperRef = useRef<SwiperType | null>(null);
+  // Native rail scroll (no Swiper): wheel over the rail scrolls the rail
+  // first, the page chains at the edges — the natural nested-scroll feel.
+  const pillRefs = useRef(new Map<string, HTMLAnchorElement>());
   // While a programmatic scroll is in flight, the spy must stay quiet —
   // otherwise observer callbacks ↔ scrolls chase each other (jitter).
   const spyLockedUntil = useRef(0);
@@ -111,12 +110,19 @@ export default function CategoriesExplorer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ── Keep the active rail slide visible (Swiper-owned, no page fight) ──
+  // ── Keep the active rail pill visible ──
+  // rail.scrollTo (NOT scrollIntoView, which would yank the PAGE) —
+  // centers the pill inside the rail only.
   useEffect(() => {
-    const swiper = swiperRef.current;
-    if (!swiper || !activeSlug) return;
-    const idx = tree.findIndex((l0) => l0.slug === activeSlug);
-    if (idx >= 0 && idx !== swiper.activeIndex) swiper.slideTo(idx, 300);
+    if (!activeSlug) return;
+    const rail = document.querySelector<HTMLElement>("[data-rail]");
+    const pill = pillRefs.current.get(activeSlug);
+    if (rail && pill && rail.contains(pill)) {
+      rail.scrollTo({
+        top: pill.offsetTop - rail.clientHeight / 2 + pill.clientHeight / 2,
+        behavior: "smooth",
+      });
+    }
   }, [activeSlug, tree]);
 
   // ── Deep-link robustness ──
@@ -181,37 +187,32 @@ export default function CategoriesExplorer({
 
   return (
     <div className="grid grid-cols-[76px_1fr] lg:grid-cols-[104px_1fr] gap-3 lg:gap-6">
-      {/* ── Rail (Swiper-owned vertical scroll — no manual math, no fights) ── */}
+      {/* ── Rail: native nested scroll (rail first, page chains at edges) ── */}
       <aside aria-label="categories">
-        <div className="sticky top-16 lg:top-24 h-[calc(100vh-6rem)] lg:h-[calc(100vh-8rem)] pb-6">
-          <Swiper
-            direction="vertical"
-            slidesPerView="auto"
-            spaceBetween={6}
-            freeMode={{ enabled: true, momentumBounce: false }}
-            touchReleaseOnEdges
-            resistanceRatio={0.6}
-            modules={[FreeMode]}
-            onSwiper={(sw) => {
-              swiperRef.current = sw;
-            }}
-            className="h-full"
-          >
+        <div
+          data-rail
+          className="sticky top-16 lg:top-24 max-h-[calc(100vh-6rem)] lg:max-h-[calc(100vh-8rem)] overflow-y-auto no-scrollbar pb-6"
+        >
+          <div className="flex flex-col gap-1.5">
             {tree.map((l0) => {
               const active = l0.slug === activeSlug;
               const iconUrl = strapiMediaUrl(l0.icon?.url);
               return (
-                <SwiperSlide key={l0.id} style={{ height: "auto" }}>
-                  <a
-                    href={`#l0-${l0.slug}`}
-                    onClick={(e) => {
-                      // Own the scroll (native anchor jump would race it).
-                      e.preventDefault();
-                      history.replaceState(null, "", `#l0-${l0.slug}`);
-                      toggleExpand(l0.slug);
-                    }}
-                    aria-current={active ? "true" : undefined}
-                    className={`group relative flex flex-col items-center gap-1.5 rounded-2xl px-1 lg:px-2 py-2 lg:py-3 transition-colors duration-200 m-1 ${
+                <a
+                  key={l0.id}
+                  href={`#l0-${l0.slug}`}
+                  ref={(el) => {
+                    if (el) pillRefs.current.set(l0.slug, el);
+                    else pillRefs.current.delete(l0.slug);
+                  }}
+                  onClick={(e) => {
+                    // Own the scroll (native anchor jump would race it).
+                    e.preventDefault();
+                    history.replaceState(null, "", `#l0-${l0.slug}`);
+                    toggleExpand(l0.slug);
+                  }}
+                  aria-current={active ? "true" : undefined}
+                  className={`group relative flex flex-col items-center gap-1.5 rounded-2xl px-1 lg:px-2 py-2 lg:py-3 transition-colors duration-200 m-1 ${
                       active
                         ? "bg-violet-50 dark:bg-violet-500/10 ring-1 ring-violet-300/60 dark:ring-violet-500/30"
                         : "hover:bg-gray-100/60 dark:hover:bg-white/5"
@@ -248,10 +249,9 @@ export default function CategoriesExplorer({
                       {l0.title}
                     </span>
                   </a>
-                </SwiperSlide>
               );
             })}
-          </Swiper>
+          </div>
         </div>
       </aside>
 
