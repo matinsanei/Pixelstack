@@ -35,10 +35,12 @@ export interface CategoryL1 extends TreeNodeBase {
   children: CategoryL2[];
 }
 
-/** L0 — rail entry: icon + L1 islands. */
+/** L0 — rail entry: icon + L1 islands + product preview strip. */
 export interface CategoryL0 extends TreeNodeBase {
   icon: TreeMedia | null;
   children: CategoryL1[];
+  /** First products of the L0 subtree (backend-computed, cached). */
+  preview: NodeProduct[];
 }
 
 export interface CategoryTreeResponse {

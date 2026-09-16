@@ -40,6 +40,9 @@ const redisClient = sharedRedisClient;
 const DEFAULT_SALEOR_CHANNEL = CHANNEL || "default-channel";
 const CACHE_TTL = 600; // 10 minutes — same as layout + bento caches
 const TREE_CACHE_KEY = "category:tree:all";
+
+const MEDIA_BASE_URL = process.env.NEXT_PUBLIC_MEDIA_URL || (process.env.DOMAIN_NAME ? `https://media.` : '');
+const MEDIA_BUCKET = 'saleor-media';
 const nodeCacheKey = (slug) => `category:tree:${slug}`;
 
 const strapiClient = axios.create({
@@ -234,6 +237,67 @@ function countFor(node, saleorMap, counts) {
   const ref = node?.slug ? saleorMap.get(String(node.slug).toLowerCase()) : null;
   if (!ref) return 0;
   return counts.get(Number(ref.id)) || 0;
+}
+
+/**
+ * Preview products per L0 root (for section strips) — ONE query, grouped
+ * in JS by deepest matching Saleor category rolled up to its L0.
+ * Cached with the tree; failures yield empty previews (never fatal).
+ */
+const PREVIEW_PER_L0 = 6;
+async function getL0Previews(shapedRoots) {
+  const out = new Map(shapedRoots.map((r) => [r.slug, []]));
+  try {
+    // saleorId → strapi slug for every matched node in the tree
+    const saleorToSlug = new Map();
+    const slugToL0 = new Map();
+    const walk = (node, l0slug) => {
+      slugToL0.set(node.slug, l0slug);
+      if (node.saleor?.id != null) saleorToSlug.set(Number(node.saleor.id), node.slug);
+      for (const c of node.children || []) walk(c, l0slug);
+    };
+    for (const r of shapedRoots) walk(r, r.slug);
+
+    const channel = activeChannelSlug();
+    const result = await saleorDb.execute(
+      sql`SELECT id, name, slug, min_price, currency, thumbnail_url, category_path
+          FROM products_search_view WHERE channel_slug = ${channel}
+          ORDER BY created_at DESC LIMIT 800`,
+    );
+    for (const row of result.rows || []) {
+      let path = row.category_path;
+      if (typeof path === "string") {
+        try { path = JSON.parse(path); } catch { path = []; }
+      }
+      const ids = [];
+      if (Array.isArray(path)) {
+        for (let i = path.length - 1; i >= 0; i--) {
+          if (path[i]?.id != null) ids.push(Number(path[i].id));
+        }
+      }
+      if (row.category_id != null) ids.unshift(Number(row.category_id));
+      let l0slug = null;
+      for (const id of ids) {
+        const s = saleorToSlug.get(id);
+        if (s && slugToL0.has(s)) { l0slug = slugToL0.get(s); break; }
+      }
+      if (!l0slug || (out.get(l0slug) || []).length >= PREVIEW_PER_L0) continue;
+      const price = parseFloat(row.min_price) || 0;
+      out.get(l0slug).push({
+        id: row.id,
+        name: row.name,
+        slug: row.slug,
+        price,
+        currency: row.currency || null,
+        image: row.thumbnail_url ? `${MEDIA_BASE_URL}/${MEDIA_BUCKET}/${row.thumbnail_url}` : null,
+      });
+    }
+  } catch (error) {
+    logger.warn("[CategoryTree] Preview products unavailable", {
+      error: error.message,
+    });
+  }
+  return out;
 }
 
 /**
@@ -444,7 +508,10 @@ export async function fetchCategoryTree() {
   const saleorMap = await getSaleorCategoryMap();
   const counts = await getCategoryProductCounts();
   const overview = await fetchCategoryOverview();
-  const tree = { data: buildTree(flat, saleorMap, counts), overview };
+  const roots = buildTree(flat, saleorMap, counts);
+  const previews = await getL0Previews(roots);
+  for (const r of roots) r.preview = previews.get(r.slug) || [];
+  const tree = { data: roots, overview };
 
   try {
     await redisClient.setex(TREE_CACHE_KEY, CACHE_TTL, JSON.stringify(tree));

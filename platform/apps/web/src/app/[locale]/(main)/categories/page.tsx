@@ -43,7 +43,7 @@ export default async function CategoriesPage({
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-[#0b0c10]">
-      <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-6 pt-20 pb-10 flex flex-col gap-5 sm:gap-7">
+      <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-6 pt-16 pb-10 flex flex-col gap-5 sm:gap-7">
         <CategoriesHeroIsland
           title={overview?.heroTitle || t("browseCategories")}
           subtitle={overview?.heroSubtitle || t("exploreDesc")}
