@@ -177,6 +177,8 @@ export const CHECKOUT_CREATE_MUTATION = `
       errors {
         field
         message
+        code
+        variants
       }
     }
   }

@@ -11,4 +11,8 @@ export {
   updateCartAddresses,
   setCartDeliveryMethod,
   initializeSaleorTransaction,
+  CheckoutConflictError,
+  InsufficientStockError,
+  ensureGlobalVariantId,
+  normalizeSaleorId,
 } from './cart-service/index.js';

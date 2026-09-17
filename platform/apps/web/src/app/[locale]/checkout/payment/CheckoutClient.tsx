@@ -1114,6 +1114,47 @@ const CheckoutClient: React.FC = () => {
       });
       const result = await response.json();
       if (!response.ok || !result.success) {
+        // Enterprise conflict UX: the API already synced the cart — show
+        // per-line detail and refresh local cart instead of a dead end.
+        if (
+          (result.code === 'INSUFFICIENT_STOCK' ||
+            result.code === 'PRODUCT_UNAVAILABLE' ||
+            result.code === 'QUANTITY_LIMIT') &&
+          Array.isArray(result.lines) &&
+          result.lines.length > 0
+        ) {
+          const base =
+            result.code === 'PRODUCT_UNAVAILABLE'
+              ? t('productUnavailable')
+              : result.code === 'QUANTITY_LIMIT'
+                ? t('quantityLimit')
+                : t('stockConflict');
+          const detail = result.lines
+            .map((l: any) => {
+              if (l.action === 'review') return t('stockReview', { name: l.productName });
+              return Number(l.available) > 0
+                ? t('stockAdjusted', { name: l.productName, count: l.available })
+                : t('stockRemoved', { name: l.productName });
+            })
+            .join('؛ ');
+          fetchCart();
+          throw new Error(`${base} — ${detail}`);
+        }
+        if (
+          result.code === 'INSUFFICIENT_STOCK' ||
+          result.code === 'PRODUCT_UNAVAILABLE' ||
+          result.code === 'QUANTITY_LIMIT'
+        ) {
+          // No per-line detail — still show localized copy, never raw codes.
+          fetchCart();
+          throw new Error(
+            result.code === 'PRODUCT_UNAVAILABLE'
+              ? t('productUnavailable')
+              : result.code === 'QUANTITY_LIMIT'
+                ? t('quantityLimit')
+                : t('stockConflict')
+          );
+        }
         throw new Error(result.error || t('errorStarting'));
       }
 

@@ -33,8 +33,176 @@ interface CheckoutFlowResult {
   data?: CheckoutFlowData;
   error?: string;
   status?: number;
+  code?: string;
+  lines?: StockLine[];
 }
 
+// Per-line conflict outcome returned to the storefront on 409 conflicts.
+interface StockLine {
+  productName: string;
+  requested: number;
+  available: number;
+  action: 'adjusted' | 'removed' | 'review' | 'unknown';
+  reason: string;
+}
+
+// Top-level conflict codes (mirrors CheckoutConflictError codes).
+const CONFLICT_CODES = ['INSUFFICIENT_STOCK', 'PRODUCT_UNAVAILABLE', 'QUANTITY_LIMIT'];
+
+// Saleor codes meaning "this line can never be ordered" → remove from cart.
+const UNAVAILABLE_SALEOR_CODES = new Set([
+  'UNAVAILABLE_VARIANT_IN_CHANNEL',
+  'PRODUCT_NOT_PUBLISHED',
+  'PRODUCT_UNAVAILABLE_FOR_PURCHASE',
+  'ZERO_QUANTITY',
+]);
+
+const normName = (s: any) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+
+/**
+ * Sync the local cart to Saleor-reported conflicts. Runs INSIDE the caller's
+ * transaction (which already holds FOR UPDATE on the carts row):
+ *  - INSUFFICIENT_STOCK → clamp quantity to availability (remove at zero)
+ *  - unavailable codes → remove the line
+ *  - QUANTITY_GREATER_THAN_LIMIT → flag for review (no auto-change)
+ * Lines are matched by Saleor variant global ID first, product-name second.
+ * Also clears the stale Saleor checkout pointer so retry starts fresh.
+ *
+ * @returns per-line outcomes + whether the cart actually changed.
+ */
+async function syncCartToAvailableStock(
+  tx: any,
+  sql: any,
+  idMapper: { toGlobal: (id: string) => string; normalize: (id: string) => string },
+  ownerType: 'user' | 'guest',
+  ownerVal: string,
+  conflictItems: Array<{ message: string; code: string; variantIds: string[]; productName: string; available: number }>,
+  enrichedItems: any[],
+): Promise<{ lines: StockLine[]; changed: boolean }> {
+  const idCol = sql.identifier(ownerType === 'user' ? 'user_id' : 'guest_id');
+  const cartRow: any = (await tx.execute(
+    sql`SELECT items FROM carts WHERE ${idCol} = ${ownerVal} LIMIT 1`,
+  )).rows[0];
+  const items: any[] = Array.isArray(cartRow?.items) ? [...cartRow.items] : [];
+
+  // Exact map: Saleor global variant ID → enriched cart line.
+  const byGlobal = new Map<string, any>();
+  for (const e of enrichedItems) {
+    try {
+      const g = idMapper.normalize(idMapper.toGlobal(String(e?.variantId)));
+      if (g) byGlobal.set(g, e);
+    } catch { /* skip unmappable lines */ }
+  }
+  const matchByName = (target: string) => enrichedItems.find((e: any) => {
+    const n = normName(e?.product?.name || e?.productName);
+    return !!target && !!n && (n.includes(target) || target.includes(n));
+  });
+
+  const lines: StockLine[] = [];
+  let changed = false;
+  const claimed = new Set<string>();
+
+  const applyToLine = (match: any, si: any, action: StockLine['action'], available: number) => {
+    const requested = Number(match.quantity || 1);
+    const productName = (match?.product?.name || match?.productName || si.productName || '') as string;
+    const vid = String(match.variantId);
+    const idx = items.findIndex((it: any) => String(it?.variantId) === vid);
+    if (action === 'removed') {
+      if (idx >= 0 && !claimed.has(vid)) {
+        items.splice(idx, 1);
+        claimed.add(vid);
+        changed = true;
+      }
+    } else if (action === 'adjusted') {
+      if (idx >= 0) {
+        items[idx] = { ...items[idx], quantity: available };
+        changed = true;
+      }
+    }
+    lines.push({ productName, requested, available, action, reason: si.code });
+  };
+
+  for (const si of conflictItems) {
+    const reason = String(si.code || '');
+    // 1) exact match by variant global IDs
+    const exactMatches = (si.variantIds || [])
+      .map((v) => byGlobal.get(idMapper.normalize(v)))
+      .filter(Boolean);
+
+    if (UNAVAILABLE_SALEOR_CODES.has(reason)) {
+      if (exactMatches.length > 0) {
+        for (const m of exactMatches) applyToLine(m, si, 'removed', 0);
+      } else {
+        const m = matchByName(normName(si.productName));
+        if (m) applyToLine(m, si, 'removed', 0);
+        else lines.push({ productName: si.productName || '', requested: 0, available: 0, action: 'unknown', reason });
+      }
+      continue;
+    }
+
+    if (reason === 'QUANTITY_GREATER_THAN_LIMIT') {
+      if (exactMatches.length > 0) {
+        for (const m of exactMatches) {
+          const productName = (m?.product?.name || m?.productName || si.productName || '') as string;
+          lines.push({ productName, requested: Number(m.quantity || 1), available: si.available, action: 'review', reason });
+        }
+      } else {
+        const m = matchByName(normName(si.productName));
+        if (m) {
+          const productName = (m?.product?.name || m?.productName || si.productName || '') as string;
+          lines.push({ productName, requested: Number(m.quantity || 1), available: si.available, action: 'review', reason });
+        } else {
+          lines.push({ productName: si.productName || '', requested: 0, available: si.available, action: 'unknown', reason });
+        }
+      }
+      continue;
+    }
+
+    // 2) INSUFFICIENT_STOCK (default): clamp or remove.
+    if (exactMatches.length > 0) {
+      for (const m of exactMatches) {
+        const requested = Number(m.quantity || 1);
+        if (si.available >= requested) continue; // spurious — leave alone
+        applyToLine(m, si, si.available <= 0 ? 'removed' : 'adjusted', Math.max(0, si.available));
+      }
+      continue;
+    }
+    const m = matchByName(normName(si.productName));
+    if (!m) {
+      lines.push({ productName: si.productName || '', requested: 0, available: si.available, action: 'unknown', reason });
+      continue;
+    }
+    const requested = Number(m.quantity || 1);
+    if (si.available >= requested) continue;
+    applyToLine(m, si, si.available <= 0 ? 'removed' : 'adjusted', Math.max(0, si.available));
+  }
+
+  if (changed) {
+    await tx.execute(sql`
+      UPDATE carts SET
+        items = ${JSON.stringify(items)}::jsonb,
+        metadata = CASE
+          WHEN jsonb_typeof(metadata) = 'array' THEN '{}'::jsonb
+          ELSE COALESCE(metadata, '{}'::jsonb)
+        END - 'saleorCheckoutId' - 'saleorCheckoutFingerprint'
+      WHERE ${idCol} = ${ownerVal}
+    `);
+  }
+
+  return { lines, changed };
+}
+
+function stockConflictResponse(code: string, lines: StockLine[]): { error: string; status: number; code: string; lines: StockLine[] } {
+  // No human-readable message here by design: the storefront renders the
+  // localized copy from `code` + `lines` (see checkout.* conflict keys).
+  return {
+    error: code,
+    status: 409,
+    code,
+    lines,
+  };
+}
 
 export async function handleCheckout(req: Request, res: Response): Promise<void> {
   try {
@@ -45,7 +213,6 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
       locale?: string;
     };
     const locale = req.body?.locale === 'en' ? 'en' : 'fa';
-
     const userId = (req as any).user?.userId;
     const guestId = (req as any).guestId;
     const ownerVal = userId || guestId;
@@ -193,10 +360,22 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
           checkoutResult = await cartService.createCheckoutWithLines(lines, channel, userId);
           await tx.execute(sql`UPDATE carts SET metadata = CASE WHEN jsonb_typeof(metadata) = 'array' THEN '{}'::jsonb ELSE COALESCE(metadata, '{}'::jsonb) END || ${JSON.stringify({ saleorCheckoutId: checkoutResult.checkoutId, saleorCheckoutFingerprint: currentFingerprint })}::jsonb WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal}`);
         } catch (checkoutErr: any) {
+          // Structured path: sync the cart to real availability, then 409.
+          if (CONFLICT_CODES.includes(checkoutErr?.code) && Array.isArray(checkoutErr?.items)) {
+            const synced = await syncCartToAvailableStock(
+              tx, sql,
+              { toGlobal: cartService.ensureGlobalVariantId, normalize: cartService.normalizeSaleorId },
+              owner.type, ownerVal, checkoutErr.items, enrichedItems,
+            );
+            if (synced.changed) {
+              logger.warn(`[PaymentCheckout] Stock conflict (${checkoutErr.code}) — synced ${synced.lines.length} cart line(s), returning 409.`);
+              return { ...stockConflictResponse(checkoutErr.code, synced.lines) };
+            }
+          }
           const msg = String(checkoutErr?.message || '');
-          if (/insufficient|INSUFFICIENT_STOCK|not enough stock/i.test(msg)) {
-            logger.warn(`[PaymentCheckout] Stock mismatch during checkout creation. Correcting cart.`);
-            return { error: 'موجودی یا قیمت یک یا چند کالا تغییر کرده است. سبد دوباره همگام شد. لطفا صفحه را رفرش کنید.', status: 409 };
+          if (/insufficient|INSUFFICIENT_STOCK|not enough stock|remaining in stock/i.test(msg)) {
+            logger.warn(`[PaymentCheckout] Stock mismatch during checkout creation (unmatched lines).`);
+            return { ...stockConflictResponse('INSUFFICIENT_STOCK', []) };
           }
           throw checkoutErr;
         }
@@ -222,9 +401,26 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
         }
         if (isStale) {
           try {
-            await paymentExecuteGraphQL(`mutation DeleteCheckout($id: ID!){ checkoutDelete(id: $id){ errors{ message } } }`, { id: checkoutResult.checkoutId }).catch(() => { });
+            await paymentExecuteGraphQL(`mutation DeleteCheckout($id: ID!){ checkoutDelete(id: $id){ errors { message } } }`, { id: checkoutResult.checkoutId }).catch(() => { });
           } catch { }
-          const newRes: any = await cartService.createCheckoutWithLines(lines as any, channel, userId);
+          let newRes: any;
+          try {
+            newRes = await cartService.createCheckoutWithLines(lines as any, channel, userId);
+          } catch (recreateErr: any) {
+            // Same conflict handling as the fresh path.
+            if (CONFLICT_CODES.includes(recreateErr?.code) && Array.isArray(recreateErr?.items)) {
+              const synced = await syncCartToAvailableStock(
+                tx, sql,
+                { toGlobal: cartService.ensureGlobalVariantId, normalize: cartService.normalizeSaleorId },
+                owner.type, ownerVal, recreateErr.items, enrichedItems,
+              );
+              if (synced.changed) {
+                logger.warn(`[PaymentCheckout] Stock conflict (${recreateErr.code}) on stale-checkout recreate — synced cart, returning 409.`);
+                return { ...stockConflictResponse(recreateErr.code, synced.lines) };
+              }
+            }
+            throw recreateErr;
+          }
           checkoutResult.checkoutId = newRes.checkoutId;
           await tx.execute(sql`UPDATE carts SET metadata = CASE WHEN jsonb_typeof(metadata) = 'array' THEN '{}'::jsonb ELSE COALESCE(metadata, '{}'::jsonb) END || ${JSON.stringify({ saleorCheckoutId: newRes.checkoutId, saleorCheckoutFingerprint: currentFingerprint })}::jsonb WHERE ${sql.identifier(owner.type === 'user' ? 'user_id' : 'guest_id')} = ${ownerVal}`);
 
@@ -585,7 +781,10 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
     });
 
     if (checkoutFlow.error || !checkoutFlow.data) {
-      res.status(checkoutFlow.status || 400).json({ error: checkoutFlow.error || 'Checkout failed' });
+      const payload: any = { error: checkoutFlow.error || 'Checkout failed' };
+      if (checkoutFlow.code) payload.code = checkoutFlow.code;
+      if (checkoutFlow.lines) payload.lines = checkoutFlow.lines;
+      res.status(checkoutFlow.status || 400).json(payload);
       return;
     }
 

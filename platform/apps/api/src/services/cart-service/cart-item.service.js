@@ -30,7 +30,7 @@ const CHECKOUT_CUSTOMER_ATTACH_MUTATION = `
  * If a plain numeric ID is passed (e.g. 399), it is converted to
  * "UHJvZHVjdFZhcmlhbnQ6Mzk5".  Already‑formatted strings are returned as‑is.
  */
-function ensureGlobalVariantId(id) {
+export function ensureGlobalVariantId(id) {
   if (typeof id === 'number' || !String(id).includes(':')) {
     return toGlobalId('ProductVariant', String(id));
   }
@@ -216,6 +216,120 @@ export async function removeFromCart(checkoutId, lineId) {
 
 
 /**
+ * Structured checkout-line conflicts — thrown when Saleor reports business
+ * errors for one or more lines (stock, availability, quantity limits).
+ * Carries per-line details (Saleor code, variant IDs, parsed availability)
+ * so callers can sync the local cart and return a precise, localizable
+ * error instead of a generic message.
+ *
+ * Top-level `code` is one of INSUFFICIENT_STOCK | PRODUCT_UNAVAILABLE |
+ * QUANTITY_LIMIT (dominant conflict wins, stock first).
+ */
+export class CheckoutConflictError extends Error {
+  constructor(code, items) {
+    super(code);
+    this.name = 'CheckoutConflictError';
+    this.code = code;
+    // [{ message, code, variantIds, productName, available }]
+    this.items = items;
+  }
+}
+
+// Back-compat alias (was thrown by the first version of this handler).
+export const InsufficientStockError = CheckoutConflictError;
+
+// Saleor: "Could not add items <name>. Only <N> remaining in stock."
+const STOCK_RE = /Could not add items (.+?)\.\s*Only (\d+) remaining in stock/i;
+const STOCK_FALLBACK_RE = /Only (\d+) remaining in stock/i;
+
+export function parseStockError(message) {
+  if (typeof message !== 'string') return null;
+  let m = STOCK_RE.exec(message);
+  if (m) return { message, productName: m[1].trim(), available: Number(m[2]) };
+  m = STOCK_FALLBACK_RE.exec(message);
+  if (m) return { message, productName: '', available: Number(m[1]) };
+  if (/insufficient.?stock|not enough stock/i.test(message)) {
+    return { message, productName: '', available: 0 };
+  }
+  return null;
+}
+
+// Saleor codes that mean "this line can never be ordered" → remove from cart.
+const UNAVAILABLE_CODES = new Set([
+  'UNAVAILABLE_VARIANT_IN_CHANNEL',
+  'PRODUCT_NOT_PUBLISHED',
+  'PRODUCT_UNAVAILABLE_FOR_PURCHASE',
+]);
+
+// Saleor codes that mean "ordered too many" → flag for review, no auto-change.
+const LIMIT_CODES = new Set(['QUANTITY_GREATER_THAN_LIMIT']);
+
+/**
+ * Normalize a Saleor global ID for comparison: strips dashboard URLs,
+ * URL-decodes, and repairs base64 padding. Mirrors the layout service logic.
+ */
+export function normalizeSaleorId(id) {
+  if (!id) return '';
+  let out = String(id);
+  if (out.includes('://') || out.startsWith('/')) {
+    try {
+      const url = new URL(out.includes('://') ? out : `http://x${out}`);
+      const segments = url.pathname.split('/').filter(Boolean);
+      out = segments[segments.length - 1] || out;
+    } catch {
+      // not a valid URL — keep as-is
+    }
+  }
+  try {
+    out = decodeURIComponent(out);
+  } catch {
+    /* already decoded */
+  }
+  const remainder = out.length % 4;
+  if (remainder !== 0) out = out + '='.repeat(4 - remainder);
+  return out;
+}
+
+/**
+ * Classify raw Saleor checkout errors into structured conflict items.
+ * Prefers the machine-readable `code` + `variants`; falls back to message
+ * parsing for stock errors (older payloads without codes).
+ */
+export function classifyCheckoutErrors(businessErrors) {
+  const items = [];
+  for (const e of businessErrors || []) {
+    const message = e?.message || '';
+    const code = String(e?.code || '').toUpperCase();
+    const variantIds = Array.isArray(e?.variants) ? e.variants.map(normalizeSaleorId).filter(Boolean) : [];
+
+    if (code === 'INSUFFICIENT_STOCK' || (!code && parseStockError(message))) {
+      const parsed = parseStockError(message) || {};
+      items.push({
+        message,
+        code: 'INSUFFICIENT_STOCK',
+        variantIds,
+        productName: parsed.productName || '',
+        available: typeof parsed.available === 'number' ? parsed.available : 0,
+      });
+    } else if (UNAVAILABLE_CODES.has(code)) {
+      items.push({ message, code, variantIds, productName: '', available: 0 });
+    } else if (LIMIT_CODES.has(code)) {
+      items.push({ message, code, variantIds, productName: '', available: -1 });
+    } else if (code === 'ZERO_QUANTITY') {
+      items.push({ message, code, variantIds, productName: '', available: 0 });
+    }
+  }
+  return items;
+}
+
+function dominantConflictCode(items) {
+  if (items.some((i) => i.code === 'INSUFFICIENT_STOCK')) return 'INSUFFICIENT_STOCK';
+  if (items.some((i) => UNAVAILABLE_CODES.has(i.code) || i.code === 'ZERO_QUANTITY')) return 'PRODUCT_UNAVAILABLE';
+  if (items.some((i) => LIMIT_CODES.has(i.code))) return 'QUANTITY_LIMIT';
+  return null;
+}
+
+/**
  * Create a new checkout with multiple lines at once (optimized for bulk creation).
  * This is more efficient than calling addItemToCart multiple times.
  * 
@@ -261,6 +375,12 @@ export async function createCheckoutWithLines(lines, channel, userId) {
         gqlErrors: response.errors,
         businessErrors: checkoutBusinessErrors,
       });
+      // Structured path: collect ALL classifiable line conflicts so the caller
+      // can sync the local cart line-by-line instead of failing generically.
+      const conflictItems = classifyCheckoutErrors(checkoutBusinessErrors);
+      if (conflictItems.length > 0) {
+        throw new CheckoutConflictError(dominantConflictCode(conflictItems), conflictItems);
+      }
       throw new Error(businessMsg || gqlMsg || 'Failed to create checkout');
     }
 
