@@ -34,6 +34,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialSes
   // Prevents a race where login() is still in-flight while a redirect fires,
   // causing the dashboard SSR to see an unauthenticated request mid-flight.
   const loginInProgressRef = useRef(false);
+  const lastPersistedTokenRef = useRef<string | null>(null);
+  // Tracks the last token persisted to the SSR session cookie. login() is the
+  // SINGLE owner of session-cookie writes — no caller may POST
+  // /api/auth/session directly (forgotten writes caused the OTP/profile
+  // bounce loops). The ref makes repeat calls with the same token idempotent.
 
   // If server sent an expired token, clear the stale session-token cookie immediately.
   // Run only once — avoids a re-render cascade from DELETE triggering a re-fetch.
@@ -79,6 +84,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialSes
         // auto-clear expired token to break infinite redirect loop
         setAccessToken(null);
         setUser(null);
+        lastPersistedTokenRef.current = null;
         fetch('/api/auth/session', { method: 'DELETE' }).catch(() => { });
       } else {
         logger.log("%c[AuthProvider] Access Token cleared. Removing API authorization header.", logStyle);
@@ -100,10 +106,22 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialSes
     try {
       setAccessToken(accessToken);
 
-      // We explicitly DO NOT call /api/auth/session here because both LoginForm
-      // and OtpForm already set the cookie before calling login(token).
-      // Double-calling it here during route transitions is one of the causes
-      // of the infinite loop (race condition on cookie setting).
+      // SINGLE OWNERSHIP: the SSR session cookie (`session-token`, read by
+      // getServerSession) is written ONLY here. Every auth flow (password,
+      // OTP, complete-profile, Google) funnels through login(), so no flow
+      // can forget it — that forgotten write was the dashboard bounce loop.
+      // Idempotent per token: StrictMode double-effects and retries are safe.
+      if (lastPersistedTokenRef.current !== accessToken) {
+        const sessionRes = await fetch('/api/auth/session', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ accessToken }),
+        });
+        if (!sessionRes.ok) {
+          throw new Error('Failed to persist session');
+        }
+        lastPersistedTokenRef.current = accessToken;
+      }
 
       const apiUrl = typeof window !== 'undefined'
         ? (process.env.NEXT_PUBLIC_API_URL || '')
@@ -144,6 +162,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, initialSes
     markLogoutInProgress();
     setUser(null);
     setAccessToken(null);
+    lastPersistedTokenRef.current = null;
     try {
       await fetch("/api/auth/logout", {
         method: "POST",

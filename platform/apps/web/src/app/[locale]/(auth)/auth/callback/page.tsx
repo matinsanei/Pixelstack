@@ -51,20 +51,8 @@ export default function GoogleAuthCallbackPage() {
           return;
         }
 
-        // Mirror the token: a failed session write must abort login instead
-        // of landing on the dashboard with a half-built session.
-        const sessionRes = await fetch('/api/auth/session', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ accessToken }),
-        });
-        if (!sessionRes.ok) {
-          fail();
-          return;
-        }
-
-        // Populate client auth state (user, API headers) like the other
-        // flows. Throws if the token is rejected — treat as failed login.
+        // login() owns SSR session-cookie persistence (single ownership)
+        // and populates client auth state. Throws if the token is rejected.
         await login(accessToken);
 
         // Hard navigation (not router.replace): forces full SSR rehydration

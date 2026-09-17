@@ -55,6 +55,7 @@ const CompleteProfileFormContent: React.FC = () => {
       );
 
       await login(response.data.accessToken);
+      // login() owns SSR session-cookie persistence (single ownership).
       toast.success(t('success'));
       router.replace('/dashboard');
     } catch (error: unknown) {
