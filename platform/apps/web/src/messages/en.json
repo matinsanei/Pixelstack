@@ -289,14 +289,14 @@
     "reviewsUnavailable": "Reviews cannot be submitted for this product."
   },
   "trustBadges": {
-    "fastShipping": "Nationwide B2B Logistics",
-    "logisticsSub": "Post-paid nationwide · Same-day in Isfahan",
-    "authenticityGuarantee": "QC & 48h Returns",
-    "qualitySub": "Inspected before dispatch · 48h claim window",
-    "support247": "Dedicated B2B Support",
-    "b2bSub": "2h response · Free bulk consultation",
-    "securePayment": "Secure Enterprise Payment",
-    "paymentSub": "ZarinPal gateway · Official invoice · Transparent settlement",
+    "fastShipping": "Fast Delivery",
+    "logisticsSub": "Nationwide + Isfahan courier",
+    "authenticityGuarantee": "Quality Guaranteed",
+    "qualitySub": "48-hour returns",
+    "support247": "Real Support",
+    "b2bSub": "2-hour response",
+    "securePayment": "Secure Payment",
+    "paymentSub": "ZarinPal + official invoice",
     "freeOver50": "Free over $50",
     "returnPolicy": "7-day returns",
     "liveChat": "Live chat",
@@ -310,8 +310,8 @@
     "unknownProduct": "Unknown Product",
     "whyShopWithUs": "Why Shop With Us",
     "shoppingExperience": "Experience the best online shopping experience",
-    "fastShipping": "Free Shipping",
-    "freeOver50": "On orders over $50",
+    "fastShipping": "Fast Delivery for Isfahan",
+    "freeOver50": "Quick courier delivery across Isfahan",
     "returnPolicy": "Easy Returns",
     "returnsDesc": "30-day return policy",
     "support247": "24/7 Support",
@@ -1226,20 +1226,16 @@
     "shippingSubtitle": "Flexible delivery options so your order reaches you however is easiest.",
     "shipping": [
       {
-        "name": "In-Person Pickup",
-        "desc": "Collect your order directly from our warehouse in Isfahan and inspect it on the spot."
+        "name": "Express Courier",
+        "desc": "Order today, receive today; Isfahan orders arrive by courier in the fastest possible time."
       },
       {
-        "name": "Cash on Delivery",
-        "desc": "For eligible orders, pay when the goods arrive at your door."
+        "name": "In-Store Pickup",
+        "desc": "Order online and pick up in store; free, no queues, no shipping wait."
       },
       {
-        "name": "Fast Delivery in Isfahan",
-        "desc": "Same-day or next-day delivery within Isfahan by courier."
-      },
-      {
-        "name": "Nationwide via Carriers",
-        "desc": "Scheduled delivery to all provinces through corporate freight companies (Tipax and others)."
+        "name": "Nationwide Delivery",
+        "desc": "To all provinces via trusted carriers in the shortest possible time; wholesale and retail, safe and on time."
       }
     ],
     "whyTitle": "Why Ghaem Plastic",

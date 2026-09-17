@@ -5,8 +5,8 @@ import { useTranslations } from "next-intl";
 import Icon from "@/shared/ui/AppIcon";
 import { branding } from "@/config/branding";
 
-// White-label support number (NEXT_PUBLIC_SUPPORT_PHONE). Placeholder until set in .env.
-const SUPPORT_PHONE = branding.supportPhone || "+98 21 12345678";
+// White-label support number (NEXT_PUBLIC_SUPPORT_PHONE). Falls back to the warehouse line.
+const SUPPORT_PHONE = branding.supportPhone || "03132285053";
 const TEL_HREF = `tel:${SUPPORT_PHONE.replace(/[^+\d]/g, "")}`;
 
 // After this many ms the pill collapses to an icon-only chip.

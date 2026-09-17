@@ -68,6 +68,7 @@ jobs:
               NEXT_PUBLIC_MEDIA_URL=https://media.${{ vars.DOMAIN_NAME || 'ghaemplast.com' }}
               NEXT_PUBLIC_STRAPI_API_URL=https://cms.${{ vars.DOMAIN_NAME || 'ghaemplast.com' }}
               NEXT_PUBLIC_DOMAIN_NAME=${{ vars.DOMAIN_NAME || 'ghaemplast.com' }}
+              NEXT_PUBLIC_SUPPORT_PHONE=${{ vars.SUPPORT_PHONE || '03132285053' }}
           - name: custom-api
             path: ./platform/apps/api
             dockerfile: Dockerfile

@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations, useLocale } from 'next-intl';
+import { useAuth } from '@/core/providers/AuthContext';
 
 const API_URL =
   typeof window !== 'undefined'
@@ -27,6 +28,7 @@ export default function GoogleAuthCallbackPage() {
   const router = useRouter();
   const locale = useLocale();
   const t = useTranslations('auth.callback');
+  const { login } = useAuth();
   const handled = useRef(false);
 
   useEffect(() => {
@@ -49,18 +51,31 @@ export default function GoogleAuthCallbackPage() {
           return;
         }
 
-        await fetch('/api/auth/session', {
+        // Mirror the token: a failed session write must abort login instead
+        // of landing on the dashboard with a half-built session.
+        const sessionRes = await fetch('/api/auth/session', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ accessToken }),
         });
+        if (!sessionRes.ok) {
+          fail();
+          return;
+        }
 
-        router.replace(`/${locale}/dashboard`);
+        // Populate client auth state (user, API headers) like the other
+        // flows. Throws if the token is rejected — treat as failed login.
+        await login(accessToken);
+
+        // Hard navigation (not router.replace): forces full SSR rehydration
+        // so navbar, username and guards all agree on the new session.
+        // Client-side transitions alone leave stale logged-out UI behind.
+        window.location.assign(`/${locale}/dashboard`);
       } catch {
         fail();
       }
     })();
-  }, [router, locale]);
+  }, [router, locale, login]);
 
   return (
     <main

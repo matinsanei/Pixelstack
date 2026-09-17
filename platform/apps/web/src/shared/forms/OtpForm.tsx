@@ -145,6 +145,14 @@ const OtpForm: React.FC<OtpFormProps> = ({ identifier, initialRetryAfter = 0 }) 
       if (nextStep === 'complete-profile' && token) {
         router.push(`/complete-profile?token=${token}`);
       } else if (accessToken) {
+        // Mirror the password flow: persist the SSR session cookie BEFORE
+        // navigating. Without it getServerSession finds nothing and the
+        // dashboard guard bounces back with ?reason=unauthenticated.
+        await fetch('/api/auth/session', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ accessToken }),
+        });
         await login(accessToken);
         toast.success(t('success'));
         router.replace('/dashboard');
