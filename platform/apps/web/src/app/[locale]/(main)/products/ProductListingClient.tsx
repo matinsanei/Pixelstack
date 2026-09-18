@@ -599,10 +599,14 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
     if (!href) return;
     const params = new URLSearchParams(searchParams.toString());
     params.delete('categories');
+    // Price bounds belong to the previous category scope — drop them so the
+    // new category starts with its own range instead of an empty result set.
+    params.delete('minPrice');
+    params.delete('maxPrice');
     const qs = params.toString();
     const url = qs ? `${href}?${qs}` : href;
     window.history.pushState(null, '', url);
-    const next: ActiveFilters = { ...filters, categories: [item] };
+    const next: ActiveFilters = { ...filters, categories: [item], priceRange: { min: null, max: null } };
     startTransition(() => {
       setFilters(next);
       fetchProducts(next, sort, searchQuery, 1);

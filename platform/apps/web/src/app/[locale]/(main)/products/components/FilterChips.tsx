@@ -4,7 +4,8 @@
 import React from "react";
 import { useTranslations, useLocale } from 'next-intl';
 import Icon from "@/shared/ui/AppIcon";
-import { formatNumber } from "@/lib/format-money";
+import { formatMoney } from "@/lib/format-money";
+import { CURRENCY } from "@/config/currency";
 import type { ActiveFilters, FilterItem } from "@/shared/types/filters";
 
 type Chip = {
@@ -27,9 +28,9 @@ const FilterChips: React.FC<FilterChipsProps> = ({ activeFilters, onRemoveFilter
   const getFilterChips = (): Chip[] => {
     const chips: Chip[] = [];
 
-    // Price range is currency-neutral here (no currency source on a filter chip),
-    // so it is formatted as a plain locale-aware number.
-    const formatPrice = (price: number) => formatNumber(price, locale);
+    // Price range values are stored in the SOURCE currency (Rial) — render
+    // through the standard formatter so chips show Toman like everywhere else.
+    const formatPrice = (price: number) => formatMoney(price, CURRENCY.sourceCode, locale);
 
     if (
       activeFilters.priceRange &&

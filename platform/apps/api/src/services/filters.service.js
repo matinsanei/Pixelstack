@@ -58,13 +58,23 @@ export const fetchFiltersFromView = async (currentFilters = {}) => {
       ORDER BY c.tree_id, c.lft
     `);
 
-    // 2. محدوده قیمت — channel-scoped
+    // 2. محدوده قیمت — channel-scoped AND category-scoped when a category
+    //    is selected. Without the category scope the slider max stays at the
+    //    global max (one expensive product ruins low-price selection).
+    const categoryFilterForPrice = filterCategoryIds.length > 0
+      ? sql`AND category_id IN (
+        SELECT pc2.id FROM public.product_category pc2
+        JOIN public.product_category sel2 ON pc2.tree_id = sel2.tree_id AND pc2.lft >= sel2.lft AND pc2.rght <= sel2.rght
+        WHERE sel2.id = ANY(ARRAY[${sql.raw(filterCategoryIds.join(','))}]::int[])
+      )`
+      : sql``;
     const priceRangeQuery = await saleorDb.execute(sql`
       SELECT
         MIN(min_price) AS min_price,
         MAX(max_price) AS max_price
       FROM products_search_view
       WHERE channel_slug = ${channelSlug}
+      ${categoryFilterForPrice}
     `);
     const minPrice = parseFloat(priceRangeQuery.rows[0]?.min_price || 0);
     const maxPrice = parseFloat(priceRangeQuery.rows[0]?.max_price || 10000000);
