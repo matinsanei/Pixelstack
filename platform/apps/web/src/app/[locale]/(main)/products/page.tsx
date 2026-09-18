@@ -59,15 +59,35 @@ const API_BASE_URL = IS_SERVER
   : process.env.NEXT_PUBLIC_API_URL || ''; // Browser → public API gateway
 
 /**
+ * Server-side fetch with a hard timeout. Plain fetch() without a signal can
+ * hang forever on a stalled connection — inside a Suspense boundary that
+ * means eternal skeletons (in dark mode they look like transparent cards).
+ * A timeout converts the hang into the normal error path (fallback UI).
+ */
+async function fetchWithTimeout(
+  url: string,
+  options: RequestInit = {},
+  timeoutMs = 12000,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
  * Fetch page layout definition from the backend layout service.
  * (Same as homepage)
  */
 async function getPageLayout(slug: string) {
   logger.log("Fetching layout for slug:", slug);
   try {
-    const response = await fetch(`${API_BASE_URL}/api/layout/${slug}`, {
+    const response = await fetchWithTimeout(`${API_BASE_URL}/api/layout/${slug}`, {
       next: { revalidate: 60 },
-    });
+    }, 8000);
     logger.log("Response status:", response.status);
     if (!response.ok) {
       throw new Error(
@@ -270,13 +290,14 @@ async function ProductListDataContainer({
       /**
        * Fetch from API — no ISR cache. Cache invalidation is handled
        * by the Saleor webhook → Custom API → Next.js revalidatePath.
+       * 15s timeout: Saleor-backed, slower than layout calls.
        */
-      const response = await fetch(url, {
+      const response = await fetchWithTimeout(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body,
         cache: "no-store",
-      });
+      }, 15000);
 
     if (!response.ok) {
       const errorText = await response.text();
