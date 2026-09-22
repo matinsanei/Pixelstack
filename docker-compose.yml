@@ -1668,7 +1668,7 @@ services:
   # ═══════════════════════════════════════════════════════════════════════════════
 
   saleor-api:
-    image: ghcr.io/saleor/saleor:3.23.20
+    image: ghcr.io/saleor/saleor:3.23.33
     container_name: pixelstack_saleor_api
     entrypoint: ["/bin/sh", "-c"]
     command:
@@ -1857,7 +1857,7 @@ services:
 
 
   saleor-dashboard:
-    image: ghcr.io/saleor/saleor-dashboard:3.23.18
+    image: ghcr.io/saleor/saleor-dashboard:3.23.33
     container_name: pixelstack_saleor_dashboard
     ports:
       # Bind to localhost only (audit: public HTTP admin panel on :9000).
@@ -1948,7 +1948,7 @@ services:
       retries: 5
 
   saleor-worker:
-    image: ghcr.io/saleor/saleor:3.23.20
+    image: ghcr.io/saleor/saleor:3.23.33
     container_name: pixelstack_saleor_worker
     entrypoint: ["/bin/sh", "-c"]
     command:
@@ -2013,7 +2013,7 @@ services:
       - HTTP_IP_FILTER_ENABLED=false
 
   saleor-beat:
-    image: ghcr.io/saleor/saleor:3.23.20
+    image: ghcr.io/saleor/saleor:3.23.33
     container_name: pixelstack_saleor_beat
     entrypoint: ["/bin/sh", "-c"]
     command:
