@@ -1857,7 +1857,9 @@ services:
 
 
   saleor-dashboard:
-    image: ghcr.io/saleor/saleor-dashboard:3.23.33
+    # PixelStack fork: full Persian (fa) locale + Vazirmatn font.
+    # Built from matinsanei/saleor-dashboard@fa-complete-3.23.33.
+    image: ghcr.io/matinsanei/saleor-dashboard:fa-3.23.33
     container_name: pixelstack_saleor_dashboard
     ports:
       # Bind to localhost only (audit: public HTTP admin panel on :9000).
