@@ -46,8 +46,11 @@ export async function getOrCreateCart(owner: CartOwner, lock = false, txClient: 
       ? { userId: owner.id, items: [] as SchemaCartItem[] }
       : { guestId: owner.id, items: [] as SchemaCartItem[] };
 
+  // Fleet: stamp the owning shop so background jobs route to its engine.
+  const shopId = RequestContextStore.get().shopId || 'default';
+
   try {
-    const [newCart] = await txClient.insert(carts).values(values).returning();
+    const [newCart] = await txClient.insert(carts).values({ ...values, shopId }).returning();
     if (!newCart) throw new Error("Failed to create cart");
     logger.info(`[CartLocal] Created cart for ${owner.type} ${owner.id}`);
     return newCart;
@@ -540,8 +543,8 @@ export async function mergeGuestCartToUser(
       `);
     } else {
       await tx.execute(sql`
-        INSERT INTO carts (user_id, items, metadata, updated_at)
-        VALUES (${userId}::uuid, ${JSON.stringify(userItems)}, ${mergedMetaJson}::jsonb, NOW())
+        INSERT INTO carts (user_id, items, metadata, updated_at, shop_id)
+        VALUES (${userId}::uuid, ${JSON.stringify(userItems)}, ${mergedMetaJson}::jsonb, NOW(), ${RequestContextStore.get().shopId || 'default'})
       `);
     }
 

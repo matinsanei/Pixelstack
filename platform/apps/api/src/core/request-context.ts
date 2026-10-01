@@ -14,6 +14,8 @@ import { AsyncLocalStorage } from 'async_hooks';
 export interface RequestContext {
   channelSlug: string;
   locale: string;
+  /** Fleet shop owning this request (resolves to "default" pre-fleet). */
+  shopId: string;
 }
 
 const _storage = new AsyncLocalStorage<RequestContext>();
@@ -24,6 +26,7 @@ const DEFAULT_LOCALE  = process.env.LOCALE  || 'en';
 const FALLBACK_CONTEXT: RequestContext = {
   channelSlug: DEFAULT_CHANNEL,
   locale:      DEFAULT_LOCALE,
+  shopId:      'default',
 };
 
 export const RequestContextStore = {

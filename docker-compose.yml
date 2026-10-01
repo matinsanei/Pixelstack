@@ -1856,6 +1856,142 @@ services:
       - "traefik.http.middlewares.cors-headers.headers.accesscontrolmaxage=3600"
 
 
+  # ═══════════════════════════════════════════════════════════════════════
+  # 8b. Rust Engine Fleet (saleor-rustify) — one service set PER SHOP.
+  # Copy this whole block per shop (shop2 shown); only the names, DB,
+  # bucket, Traefik host, channel and secrets change. The Python slice
+  # (saleor-api/worker/beat above) keeps serving shop1 until cutover.
+  #
+  # Bootstrap order for a new shop (shop2 example):
+  #   1. `docker compose up -d saleor-rust-init`  (creates DB + Django migrate)
+  #   2. MinIO bucket `saleor-media-shop2` (minio-setup job below)
+  #   3. Register Saleor webhooks in shop2's dashboard → custom-api with
+  #      `?shop=shop2` target URLs + SALEOR_WEBHOOK_SECRET_SHOP2
+  #   4. `docker compose up -d --build saleor-rust saleor-rust-worker saleor-rust-beat`
+  #   5. Shadow-compare vs Python, then cut the shop's traffic over.
+  # ═══════════════════════════════════════════════════════════════════════
+
+  saleor-rust-init:
+    image: ghcr.io/saleor/saleor:3.23.33
+    container_name: pixelstack_saleor_rust_init
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        export RSA_PRIVATE_KEY="$$(cat /app/private_key.pem)"
+        # New shop database (shared saleor-db cluster — a DATABASE is cheap,
+        # a cluster is not; never run one Postgres per shop).
+        PGPASSWORD="$${SALEOR_DB_PASSWORD:-strongSaleorPassword123}" psql -h saleor-db -U saleor -d postgres -tc "SELECT 1 FROM pg_database WHERE datname = '$${SHOP2_DB_NAME:-saleor_shop2}'" | grep -q 1 || PGPASSWORD="$${SALEOR_DB_PASSWORD:-strongSaleorPassword123}" psql -h saleor-db -U saleor -d postgres -c "CREATE DATABASE $${SHOP2_DB_NAME:-saleor_shop2}";
+        # Schema comes from Django's own migration history (the Rust engine
+        # is schema-faithful by design; `migrate` shells out to this).
+        DATABASE_URL="postgres://saleor:$${SALEOR_DB_PASSWORD:-strongSaleorPassword123}@saleor-db:5432/$${SHOP2_DB_NAME:-saleor_shop2}" python /app/manage.py migrate --no-input;
+        echo 'shop2 DB ready';
+    environment:
+      - SALEOR_DB_PASSWORD=${SALEOR_DB_PASSWORD:-strongSaleorPassword123}
+      - SHOP2_DB_NAME=${SHOP2_DB_NAME:-saleor_shop2}
+    networks:
+      - pixelstack-network
+    depends_on:
+      - saleor-db
+
+  saleor-rust:
+    # Built by CI from rustygod-saleor (multi-stage, ~25MB runtime).
+    # Local build instead: build: { context: ../../rustygod-saleor }.
+    image: ghcr.io/soroosh-assa/pixel-cicd/saleor-rustify:latest
+    container_name: pixelstack_saleor_rust
+    environment:
+      - RUSTIFY_DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-strongSaleorPassword123}@saleor-db:5432/${SHOP2_DB_NAME:-saleor_shop2}
+      - RUSTIFY_GRAPHQL_ADDR=0.0.0.0:8000
+      - RUST_LOG=${RUST_LOG:-info}
+      # Staff JWT signing (per-shop keypair — NEVER reuse shop1's key).
+      - RSA_PRIVATE_KEY=${SHOP2_RSA_PRIVATE_KEY:-}
+      # Media → MinIO (same conventions as the Python containers).
+      - AWS_ACCESS_KEY_ID=${MINIO_ROOT_USER:-minioadmin}
+      - AWS_SECRET_ACCESS_KEY=${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
+      - AWS_MEDIA_BUCKET_NAME=${SHOP2_MEDIA_BUCKET:-saleor-media-shop2}
+      - AWS_STORAGE_BUCKET_NAME=${SHOP2_MEDIA_BUCKET:-saleor-media-shop2}
+      - AWS_MEDIA_CUSTOM_DOMAIN=media.${DOMAIN_NAME}/${SHOP2_MEDIA_BUCKET:-saleor-media-shop2}
+      - AWS_S3_ENDPOINT_URL=http://minio-lb:9000
+      - AWS_S3_REGION_NAME=us-east-1
+      # Mail relay (order notifications; plain relay like Django EMAIL_HOST).
+      - RUSTIFY_SMTP_HOST=${SMTP_RELAY_HOST:-mailpit}
+      - RUSTIFY_SMTP_PORT=${SMTP_RELAY_PORT:-1025}
+      - RUSTIFY_MAIL_FROM=${EMAIL_FROM}
+    restart: unless-stopped
+    networks:
+      - pixelstack-network
+    depends_on:
+      saleor-db:
+        condition: service_started
+      saleor-rust-init:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits:
+          cpus: "${SALEOR_RUST_CPU_LIMIT:-0.5}"
+          memory: ${SALEOR_RUST_MEM_LIMIT:-256M}
+        reservations:
+          cpus: "${SALEOR_RUST_CPU_RESERVE:-0.1}"
+          memory: ${SALEOR_RUST_MEM_RESERVE:-64M}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:8000/health | grep -q '\"db\":true'"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.saleor-rust.rule=Host(`api-rust.${DOMAIN_NAME}`) && (PathPrefix(`/graphql`) || PathPrefix(`/thumbnail`) || PathPrefix(`/image`) || PathPrefix(`/media`) || PathPrefix(`/health`))"
+      - "traefik.http.routers.saleor-rust.entrypoints=websecure"
+      - "traefik.http.routers.saleor-rust.tls=true"
+      - "traefik.http.routers.saleor-rust.middlewares=api-security@docker"
+      - "traefik.http.routers.saleor-rust.service=saleor-rust"
+      - "traefik.http.services.saleor-rust.loadbalancer.server.port=8000"
+
+  saleor-rust-worker:
+    image: ghcr.io/soroosh-assa/pixel-cicd/saleor-rustify:latest
+    container_name: pixelstack_saleor_rust_worker
+    command: ["worker"]
+    environment:
+      - RUSTIFY_DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-strongSaleorPassword123}@saleor-db:5432/${SHOP2_DB_NAME:-saleor_shop2}
+      - RUST_LOG=${RUST_LOG:-info}
+      - RUSTIFY_WORKER_SECS=10
+      - RSA_PRIVATE_KEY=${SHOP2_RSA_PRIVATE_KEY:-}
+    restart: unless-stopped
+    networks:
+      - pixelstack-network
+    depends_on:
+      - saleor-rust-init
+    deploy:
+      resources:
+        limits:
+          cpus: "${SALEOR_RUST_WORKER_CPU_LIMIT:-0.25}"
+          memory: ${SALEOR_RUST_WORKER_MEM_LIMIT:-128M}
+        reservations:
+          cpus: "${SALEOR_RUST_WORKER_CPU_RESERVE:-0.05}"
+          memory: ${SALEOR_RUST_WORKER_MEM_RESERVE:-32M}
+
+  saleor-rust-beat:
+    image: ghcr.io/soroosh-assa/pixel-cicd/saleor-rustify:latest
+    container_name: pixelstack_saleor_rust_beat
+    command: ["beat"]
+    environment:
+      - RUSTIFY_DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-strongSaleorPassword123}@saleor-db:5432/${SHOP2_DB_NAME:-saleor_shop2}
+      - RUST_LOG=${RUST_LOG:-info}
+      - RSA_PRIVATE_KEY=${SHOP2_RSA_PRIVATE_KEY:-}
+    restart: unless-stopped
+    networks:
+      - pixelstack-network
+    depends_on:
+      - saleor-rust-init
+    deploy:
+      resources:
+        limits:
+          cpus: "${SALEOR_RUST_BEAT_CPU_LIMIT:-0.25}"
+          memory: ${SALEOR_RUST_BEAT_MEM_LIMIT:-128M}
+        reservations:
+          cpus: "${SALEOR_RUST_BEAT_CPU_RESERVE:-0.05}"
+          memory: ${SALEOR_RUST_BEAT_MEM_RESERVE:-32M}
+
   saleor-dashboard:
     # PixelStack fork: full Persian (fa) locale + Vazirmatn font.
     # Built from matinsanei/saleor-dashboard@fa-complete-3.23.33.
@@ -2066,6 +2202,8 @@ services:
       mc alias set mycluster http://minio-lb:9000 ${MINIO_ROOT_USER:-minioadmin} ${MINIO_ROOT_PASSWORD:-minio_secure_password_2025};
       mc mb mycluster/saleor-media --ignore-existing;
       mc anonymous set download mycluster/saleor-media;
+      mc mb mycluster/saleor-media-shop2 --ignore-existing;
+      mc anonymous set download mycluster/saleor-media-shop2;
       mc mb mycluster/strapi-uploads --ignore-existing;
       mc anonymous set download mycluster/strapi-uploads;
       exit 0;

@@ -232,17 +232,11 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
     const cartService = await import('../../services/cart.service.js');
     const { ensureSaleorCustomer } = await import('../../services/saleor-user.service.js');
     const { GET_CART_QUERY } = await import('../../services/cart-service/queries.js');
-    const { saleorGraphQLWithRetry } = await import('../../services/payment/saleor-client.js');
+    const { saleorGraphQLForShop } = await import('../../services/payment/saleor-client.js');
     const { channelSlug: channel } = RequestContextStore.get();
 
-    const SALEOR_API_URL = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
-    const { getSecret } = await import('../../services/secret-store.service.js');
-    const PAYMENT_APP_TOKEN = getSecret('SALEOR_ADMIN_AUTH_TOKEN');
-    if (!PAYMENT_APP_TOKEN) {
-      throw new Error('SALEOR_ADMIN_AUTH_TOKEN not configured — set it via Admin Panel → Settings → Environment');
-    }
     const paymentExecuteGraphQL = (query: string, variables: any) =>
-      saleorGraphQLWithRetry(query, variables, SALEOR_API_URL, PAYMENT_APP_TOKEN);
+      saleorGraphQLForShop(query, variables);
 
     const owner: CartOwner = userId
       ? { type: 'user', id: userId }
@@ -711,7 +705,7 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
       // orders.discount_amount = saleorDiscountAmount (from checkout.discount.amount)
       // orders.total_amount = finalAmount (what the gateway actually charges)
       const orderResult = await tx.execute(sql`
-        INSERT INTO orders (user_id, order_number, client_reference_id, currency, subtotal, tax_amount, shipping_cost, discount_amount, voucher_code, total_amount, saleor_checkout_id, notes, shipping_address_id, metadata)
+        INSERT INTO orders (user_id, order_number, client_reference_id, currency, subtotal, tax_amount, shipping_cost, discount_amount, voucher_code, total_amount, saleor_checkout_id, notes, shipping_address_id, metadata, shop_id)
         VALUES (
           ${userId || null}::uuid,
           ${orderNumber},
@@ -726,7 +720,8 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
           ${checkoutId},
           ${JSON.stringify(transparentMetadata)},
           NULL,
-          ${JSON.stringify({ cart_fingerprint: fingerprint })}::jsonb
+          ${JSON.stringify({ cart_fingerprint: fingerprint })}::jsonb,
+          ${RequestContextStore.get().shopId || 'default'}
         )
         RETURNING id, order_number
       `);

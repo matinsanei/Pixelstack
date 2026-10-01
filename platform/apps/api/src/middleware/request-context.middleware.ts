@@ -7,9 +7,11 @@
 
 import { Request, Response, NextFunction } from 'express';
 import { RequestContextStore } from '../core/request-context.js';
+import { resolveShop } from '../config/shops.js';
 
 const HEADER_CHANNEL = 'x-pixelstack-channel';
 const HEADER_LOCALE  = 'x-pixelstack-locale';
+const HEADER_SHOP    = 'x-pixelstack-shop';
 
 const DEFAULT_CHANNEL = process.env.CHANNEL || 'default-channel';
 const DEFAULT_LOCALE  = process.env.LOCALE  || 'en';
@@ -23,8 +25,15 @@ export function requestContextMiddleware(
     ((req.headers[HEADER_CHANNEL] as string | undefined) || DEFAULT_CHANNEL).trim();
   const locale =
     ((req.headers[HEADER_LOCALE] as string | undefined) || DEFAULT_LOCALE).trim();
+  // Fleet: explicit shop header wins, else channel/domain mapping, else the
+  // default shop (== pre-fleet behavior when SHOPS_JSON is unset).
+  const shop = resolveShop({
+    shopId: req.headers[HEADER_SHOP] as string | undefined,
+    channelSlug,
+    host: req.headers.host as string | undefined,
+  });
 
   // Run the rest of the middleware chain inside the async context so all
   // downstream handlers (auth, route handlers, services) inherit it.
-  RequestContextStore.run({ channelSlug, locale }, () => next());
+  RequestContextStore.run({ channelSlug, locale, shopId: shop.id }, () => next());
 }

@@ -322,6 +322,9 @@ export const orders = pgTable(
     userId: uuid("user_id")
       .references(() => users.id, { onDelete: "cascade" }),
     orderNumber: varchar("order_number", { length: 50 }).notNull().unique(),
+    // Fleet: owning shop (resolves engine/DB/secrets). Defaults to the
+    // single-shop id; background jobs set it explicitly per row.
+    shopId: varchar("shop_id", { length: 64 }).notNull().default("default"),
     clientReferenceId: varchar("client_reference_id", { length: 100 }).unique(),
     saleorOrderId: varchar("saleor_order_id", { length: 255 }),
     saleorCheckoutId: varchar("saleor_checkout_id", { length: 255 }),
@@ -367,6 +370,7 @@ export const orders = pgTable(
     orderNumberIdx: index("idx_orders_order_number").on(table.orderNumber),
     createdAtIdx: index("idx_orders_created_at").on(table.createdAt),
     printStatusIdx: index("idx_orders_print_status").on(table.printStatus),
+    shopIdIdx: index("idx_orders_shop_id").on(table.shopId),
   }),
 );
 
@@ -577,6 +581,8 @@ export const carts = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     guestId: varchar("guest_id", { length: 36 }).unique(),
     items: jsonb("items").default([]).notNull(), // [{ variantId, quantity, addedAt, price?, originalPrice? }]
+    // Fleet: owning shop (see orders.shopId).
+    shopId: varchar("shop_id", { length: 64 }).notNull().default("default"),
     metadata: jsonb("metadata").default({}), // { email, shippingAddress, deliveryMethod, saleorCheckoutId, ... }
     // Voucher/promo-code applied to this cart (synced from Saleor checkout)
     voucherCode: varchar("voucher_code", { length: 100 }),
@@ -591,6 +597,7 @@ export const carts = pgTable(
     guestIdIdx: index("idx_carts_guest_id").on(table.guestId),
     lastActivityIdx: index("idx_carts_last_activity").on(table.lastActivity),
     voucherCodeIdx: index("idx_carts_voucher_code").on(table.voucherCode),
+    shopIdIdx: index("idx_carts_shop_id").on(table.shopId),
   }),
 );
 

@@ -276,16 +276,15 @@ async function ensureViews(): Promise<{
  * managed through the admin panel / app_settings.
  */
 function checkEnv(): ReadinessReport["env"] {
+  // Fleet: SHOPS_JSON replaces the single-shop SALEOR_* env when set.
+  const fleetMode = !!(process.env.SHOPS_JSON && process.env.SHOPS_JSON.trim());
   const REQUIRED = [
     "JWT_ACCESS_SECRET",
     "JWT_REFRESH_SECRET",
-    "SALEOR_API_URL",
+    ...(fleetMode ? ["SHOPS_JSON"] : ["SALEOR_API_URL"]),
     "POSTGRES_PASSWORD",
     "STRAPI_API_URL",
-    "SALEOR_DB_PASSWORD",
-    "SALEOR_DB_HOST",
-    "SALEOR_DB_USER",
-    "SALEOR_DB_NAME",
+    ...(fleetMode ? [] : ["SALEOR_DB_PASSWORD", "SALEOR_DB_HOST", "SALEOR_DB_USER", "SALEOR_DB_NAME"]),
     "MINIO_ROOT_USER",
     "MINIO_ROOT_PASSWORD",
     "REDIS_URL",

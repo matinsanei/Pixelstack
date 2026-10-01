@@ -19,7 +19,7 @@
 
 import { logger } from '../../utils/logger.js';
 
-const DEFAULT_URL = 'http://saleor-api:8000/graphql/';
+const DEFAULT_URL = 'http://saleor-api:8000/graphql/'; // legacy fallback note (see shops registry)
 
 // A symbolic address that resolves to the IR shipping methods in production.
 // Using first/last/city matching the country so checkoutShippingAddressUpdate passes.
@@ -33,16 +33,12 @@ const SYMBOLIC_ADDRESS = {
 };
 
 async function getExecutor() {
-  const [{ saleorGraphQLWithRetry }, { getSecret }, queries] = await Promise.all([
+  const [{ saleorGraphQLForShop }, queries] = await Promise.all([
     import('../payment/saleor-client.js'),
-    import('../secret-store.service.js'),
     import('./queries.js'),
   ]);
-  const url = process.env.SALEOR_API_URL || DEFAULT_URL;
-  const token = getSecret('SALEOR_ADMIN_AUTH_TOKEN');
-  if (!token) return null;
   return {
-    query: (q, v) => saleorGraphQLWithRetry(q, v, url, token),
+    query: (q, v) => saleorGraphQLForShop(q, v),
     GET_CART_QUERY: queries.GET_CART_QUERY,
     CHECKOUT_DELIVERY_METHOD_UPDATE_MUTATION: queries.CHECKOUT_DELIVERY_METHOD_UPDATE_MUTATION,
     CHECKOUT_SHIPPING_ADDRESS_UPDATE_MUTATION: queries.CHECKOUT_SHIPPING_ADDRESS_UPDATE_MUTATION,

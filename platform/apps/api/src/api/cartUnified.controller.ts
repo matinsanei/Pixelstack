@@ -114,13 +114,9 @@ async function buildCartResponse(owner: CartOwner, opts: { withShipping?: boolea
 
   // Helper to fetch Saleor checkout
   const fetchSaleorCheckout = async (id: string) => {
-    const { saleorGraphQLWithRetry } = await import('../services/payment/saleor-client.js');
-    const { getSecret } = await import('../services/secret-store.service.js');
+    const { saleorGraphQLForShop } = await import('../services/payment/saleor-client.js');
     const { GET_CART_QUERY } = await import('../services/cart-service/queries.js');
-    const url = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
-    const tok = getSecret('SALEOR_ADMIN_AUTH_TOKEN');
-    if (!tok) return null;
-    const res: any = await saleorGraphQLWithRetry(GET_CART_QUERY, { id }, url, tok);
+    const res: any = await saleorGraphQLForShop(GET_CART_QUERY, { id }).catch(() => null);
     return res?.data?.checkout ?? null;
   };
 
@@ -166,13 +162,8 @@ async function buildCartResponse(owner: CartOwner, opts: { withShipping?: boolea
     // Recreate if stale and we have a voucher (login required, so user exists)
     if (needsRecreate && voucherCode && cartRowId) {
       try {
-        const { saleorGraphQLWithRetry } = await import('../services/payment/saleor-client.js');
-        const { getSecret } = await import('../services/secret-store.service.js');
-        const url = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
-        const tok = getSecret('SALEOR_ADMIN_AUTH_TOKEN');
-        if (tok) {
-          await saleorGraphQLWithRetry(`mutation DeleteCheckout($id: ID!){ checkoutDelete(id: $id){ errors{ message } } }`, { id: saleorCheckoutId }, url, tok).catch(() => { });
-        }
+        const { saleorGraphQLForShop } = await import('../services/payment/saleor-client.js');
+        await saleorGraphQLForShop(`mutation DeleteCheckout($id: ID!){ checkoutDelete(id: $id){ errors{ message } } }`, { id: saleorCheckoutId }).catch(() => { });
       } catch { }
       try {
         const cartService = await import('../services/cart.service.js');
@@ -183,18 +174,15 @@ async function buildCartResponse(owner: CartOwner, opts: { withShipping?: boolea
         const newId = newRes.checkoutId;
         // Re-apply voucher (Saleor SSOT)
         const { CHECKOUT_ADD_PROMO_CODE_MUTATION } = await import('../services/cart-service/queries.js');
-        const { saleorGraphQLWithRetry } = await import('../services/payment/saleor-client.js');
-        const { getSecret } = await import('../services/secret-store.service.js');
-        const url = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
-        const tok = getSecret('SALEOR_ADMIN_AUTH_TOKEN');
-        if (tok) {
-          // Recreated checkout has no delivery method — ensure one before re-applying
-          // so SHIPPING vouchers don't hit VOUCHER_NOT_APPLICABLE.
-          const { ensureDeliveryMethodOnCheckout } = await import('../services/cart-service/ensure-delivery-method.service.js');
-          await ensureDeliveryMethodOnCheckout(newId).catch((e: any) =>
-            logger.warn(`[Cart] ensureDeliveryMethod after recreate non-critical: ${e.message}`),
-          );
-          const vRes: any = await saleorGraphQLWithRetry(CHECKOUT_ADD_PROMO_CODE_MUTATION, { checkoutId: newId, promoCode: voucherCode }, url, tok);
+        const { saleorGraphQLForShop } = await import('../services/payment/saleor-client.js');
+        // Recreated checkout has no delivery method — ensure one before re-applying
+        // so SHIPPING vouchers don't hit VOUCHER_NOT_APPLICABLE.
+        const { ensureDeliveryMethodOnCheckout } = await import('../services/cart-service/ensure-delivery-method.service.js');
+        await ensureDeliveryMethodOnCheckout(newId).catch((e: any) =>
+          logger.warn(`[Cart] ensureDeliveryMethod after recreate non-critical: ${e.message}`),
+        );
+        const vRes: any = await saleorGraphQLForShop(CHECKOUT_ADD_PROMO_CODE_MUTATION, { checkoutId: newId, promoCode: voucherCode });
+        {
           const checkout = vRes?.data?.checkoutAddPromoCode?.checkout;
           const vErrors = vRes?.data?.checkoutAddPromoCode?.errors;
           if (!vErrors || vErrors.length === 0) {
@@ -926,11 +914,12 @@ export async function applyVoucher(
         } else {
           // Legacy checkout without fingerprint — fallback to Saleor line fetch
           const { GET_CART_QUERY: _GET } = await import('../services/cart-service/queries.js');
-          const { getSecret: _getSecret } = await import('../services/secret-store.service.js');
-          const _saleorUrl = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
-          const _token = _getSecret('SALEOR_ADMIN_AUTH_TOKEN');
-          if (_token && currentItems.length > 0) {
-            const chkRes: any = await (await import('../services/payment/saleor-client.js')).saleorGraphQLWithRetry(_GET, { id: checkoutId }, _saleorUrl, _token);
+          if (currentItems.length > 0) {
+            const { saleorGraphQLForShop: _forShop } = await import('../services/payment/saleor-client.js');
+            // Fetch failure (engine down/auth) → treat as stale: the recreate
+            // path below rebuilds a fresh checkout, which is the safe side.
+            const chkRes: any = await _forShop(_GET, { id: checkoutId }).catch(() => null);
+            if (!chkRes?.data?.checkout) { isStale = true; }
             const saleorLines: any[] = chkRes?.data?.checkout?.lines || [];
             const expectedLines = currentItems.map((it) => ({ variantId: it.variantId, quantity: it.quantity }));
             isStale = saleorLines.length !== expectedLines.length || saleorLines.some((sl: any, idx: number) => {
@@ -982,19 +971,13 @@ export async function applyVoucher(
     );
 
     // ── Call Saleor ─────────────────────────────────────────────────────────
-    const { saleorGraphQLWithRetry } = await import('../services/payment/saleor-client.js');
-    const { getSecret } = await import('../services/secret-store.service.js');
     const { CHECKOUT_ADD_PROMO_CODE_MUTATION } = await import('../services/cart-service/queries.js');
 
-    const SALEOR_API_URL = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
-    const token = getSecret('SALEOR_ADMIN_AUTH_TOKEN');
-    if (!token) throw new ApiError(503, 'Saleor is not configured');
+    const { saleorGraphQLForShop } = await import('../services/payment/saleor-client.js');
 
-    const gqlRes = await saleorGraphQLWithRetry(
+    const gqlRes = await saleorGraphQLForShop(
       CHECKOUT_ADD_PROMO_CODE_MUTATION,
       { checkoutId, promoCode: code },
-      SALEOR_API_URL,
-      token,
     );
 
     // GraphQL-level errors (HTTP 200 but Saleor returned errors array)
@@ -1100,19 +1083,12 @@ export async function removeVoucher(
     // Remove from Saleor checkout (best-effort — don't fail if checkout gone)
     if (checkoutId && voucherCode) {
       try {
-        const { saleorGraphQLWithRetry } = await import('../services/payment/saleor-client.js');
-        const { getSecret } = await import('../services/secret-store.service.js');
         const { CHECKOUT_REMOVE_PROMO_CODE_MUTATION } = await import('../services/cart-service/queries.js');
-        const SALEOR_API_URL = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
-        const token = getSecret('SALEOR_ADMIN_AUTH_TOKEN');
-        if (token) {
-          await saleorGraphQLWithRetry(
-            CHECKOUT_REMOVE_PROMO_CODE_MUTATION,
-            { checkoutId, promoCode: voucherCode },
-            SALEOR_API_URL,
-            token,
-          ).catch((e: any) => logger.warn(`[CartVoucher] Saleor remove promo non-critical: ${e.message}`));
-        }
+        const { saleorGraphQLForShop } = await import('../services/payment/saleor-client.js');
+        await saleorGraphQLForShop(
+          CHECKOUT_REMOVE_PROMO_CODE_MUTATION,
+          { checkoutId, promoCode: voucherCode },
+        ).catch((e: any) => logger.warn(`[CartVoucher] Saleor remove promo non-critical: ${e.message}`));
       } catch (e: any) {
         logger.warn(`[CartVoucher] Remove promo call failed (non-critical): ${e.message}`);
       }

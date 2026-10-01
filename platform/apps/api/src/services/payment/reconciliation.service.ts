@@ -3,7 +3,6 @@ import { sql } from 'drizzle-orm';
 import { logger } from '../../utils/logger.js';
 import { redisClient } from '../cache.service.js';
 import { RequestContextStore } from '../../core/request-context.js';
-import { saleorGraphqlBreaker } from '../circuit-breaker.service.js';
 import { DOMAIN } from '../../api/payment/payment.constants.js';
 import { logFinancialEvent, safeAutoRefund } from './financial-audit.service.js';
 
@@ -134,31 +133,9 @@ export async function reconcileOrder(order: StuckOrder): Promise<boolean> {
     const { channelSlug: reconcileChannel } = RequestContextStore.get();
     const saleorResult = await cartService.createCheckoutWithLines(lines, reconcileChannel, userId);
 
-    const { getSecret } = await import('../secret-store.service.js');
-    const PAYMENT_APP_TOKEN = getSecret('SALEOR_ADMIN_AUTH_TOKEN');
-    if (!PAYMENT_APP_TOKEN) {
-      logger.warn(`[Reconciliation] SALEOR_ADMIN_AUTH_TOKEN not set for ${order.orderNumber} — configure via Admin Panel → Settings → Environment`);
-      return false;
-    }
-
+    const { saleorGraphQLForShop } = await import('./saleor-client.js');
     const paymentExecuteGraphQL = async (query: string, variables: any): Promise<any> => {
-      const fetch = (await import('node-fetch')).default;
-      const SALEOR_API_URL = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 10000);
-      try {
-        return await saleorGraphqlBreaker.execute(async () => {
-          const response = await fetch(SALEOR_API_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${PAYMENT_APP_TOKEN}` },
-            body: JSON.stringify({ query, variables }),
-            signal: controller.signal,
-          });
-          return response.json() as Promise<any>;
-        });
-      } finally {
-        clearTimeout(timeout);
-      }
+      return saleorGraphQLForShop(query, variables);
     };
 
     const orderDataParsed = (() => {
@@ -404,7 +381,7 @@ export async function reconcileOrder(order: StuckOrder): Promise<boolean> {
         const serializedMeta = JSON.stringify(customMeta);
         await paymentExecuteGraphQL(`
           mutation OrderUpdatePrivateMetadata($id: ID!, $metaValue: String!) {
-            orderUpdateMetadata(id: $id, input: [
+            updatePrivateMetadata(id: $id, input: [
               { key: "pixelstack_context", value: $metaValue }
             ]) {
             errors { field message }

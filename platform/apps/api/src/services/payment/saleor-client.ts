@@ -1,37 +1,56 @@
 import { logger } from '../../utils/logger.js';
+import { RequestContextStore } from '../../core/request-context.js';
+import { getShop, resolveShop } from '../../config/shops.js';
+import { getSecret } from '../secret-store.service.js';
 
 const SALEOR_TIMEOUT_MS = 10_000;
 const MAX_RETRIES = 3;
 const CIRCUIT_BREAKER_THRESHOLD = 5;
 const CIRCUIT_BREAKER_RESET_MS = 60_000;
 
-let consecutiveFailures = 0;
-let lastFailureTime = 0;
-let circuitOpen = false;
+// Fleet: breaker state is per engine URL (one deaf engine must not silence
+// the others). Single-shop deployments have exactly one key — identical
+// behavior to the old global breaker.
+interface BreakerState {
+  consecutiveFailures: number;
+  lastFailureTime: number;
+  circuitOpen: boolean;
+}
 
-function isCircuitOpen(): boolean {
-  if (!circuitOpen) return false;
-  if (Date.now() - lastFailureTime > CIRCUIT_BREAKER_RESET_MS) {
-    circuitOpen = false;
-    consecutiveFailures = 0;
+const breakers = new Map<string, BreakerState>();
+
+function breakerFor(key: string): BreakerState {
+  let b = breakers.get(key);
+  if (!b) {
+    b = { consecutiveFailures: 0, lastFailureTime: 0, circuitOpen: false };
+    breakers.set(key, b);
+  }
+  return b;
+}
+
+function isCircuitOpen(b: BreakerState): boolean {
+  if (!b.circuitOpen) return false;
+  if (Date.now() - b.lastFailureTime > CIRCUIT_BREAKER_RESET_MS) {
+    b.circuitOpen = false;
+    b.consecutiveFailures = 0;
     logger.info('[CircuitBreaker] Circuit reset — allowing requests');
     return false;
   }
   return true;
 }
 
-function recordFailure(): void {
-  consecutiveFailures++;
-  lastFailureTime = Date.now();
-  if (consecutiveFailures >= CIRCUIT_BREAKER_THRESHOLD) {
-    circuitOpen = true;
-    logger.error(`[CircuitBreaker] OPEN after ${consecutiveFailures} consecutive failures`);
+function recordFailure(b: BreakerState): void {
+  b.consecutiveFailures++;
+  b.lastFailureTime = Date.now();
+  if (b.consecutiveFailures >= CIRCUIT_BREAKER_THRESHOLD) {
+    b.circuitOpen = true;
+    logger.error(`[CircuitBreaker] OPEN after ${b.consecutiveFailures} consecutive failures`);
   }
 }
 
-function recordSuccess(): void {
-  consecutiveFailures = 0;
-  circuitOpen = false;
+function recordSuccess(b: BreakerState): void {
+  b.consecutiveFailures = 0;
+  b.circuitOpen = false;
 }
 
 export async function saleorGraphQLWithRetry(
@@ -40,7 +59,8 @@ export async function saleorGraphQLWithRetry(
   saleorApiUrl: string,
   authToken: string,
 ): Promise<any> {
-  if (isCircuitOpen()) {
+  const breaker = breakerFor(saleorApiUrl || 'default');
+  if (isCircuitOpen(breaker)) {
     throw new Error('Saleor API circuit breaker is OPEN — request blocked');
   }
 
@@ -71,14 +91,14 @@ export async function saleorGraphQLWithRetry(
           // (server-side transient failures) and network errors.
           const is4xx = response.status >= 400 && response.status < 500;
           if (is4xx) {
-            recordFailure();
+            recordFailure(breaker);
             throw new Error(`Saleor HTTP ${response.status}: ${response.statusText}`);
           }
           throw new Error(`Saleor HTTP ${response.status}: ${response.statusText}`);
         }
 
         const result = await response.json();
-        recordSuccess();
+        recordSuccess(breaker);
         return result;
       } finally {
         clearTimeout(timeout);
@@ -88,7 +108,7 @@ export async function saleorGraphQLWithRetry(
 
       // 4xx = bad request/auth — don't retry, don't burn circuit breaker slots
       const is4xx = /HTTP 4\d\d/.test(error.message);
-      if (!is4xx) recordFailure();
+      if (!is4xx) recordFailure(breaker);
 
       if (error.name === 'AbortError') {
         logger.warn(`[SaleorRetry] Timeout on attempt ${attempt + 1}/${MAX_RETRIES}`);
@@ -107,6 +127,29 @@ export async function saleorGraphQLWithRetry(
   }
 
   throw lastError || new Error('Saleor request failed after all retries');
+}
+
+/**
+ * Fleet-aware variant: resolves engine URL + token from the request's shop
+ * (or an explicit shopId for background jobs) instead of taking them as
+ * arguments. `tokenKey` selects which secret to use: 'admin' (default) or
+ * 'app' (PAYMENT_APP_TOKEN[_<SHOP>]).
+ */
+export async function saleorGraphQLForShop(
+  query: string,
+  variables: any,
+  opts: { shopId?: string; tokenKey?: 'admin' | 'app' } = {},
+): Promise<any> {
+  const shop = opts.shopId
+    ? (getShop(opts.shopId) ?? resolveShop({}))
+    : resolveShop({ channelSlug: RequestContextStore.get().channelSlug });
+  // Admin tokens live in the secret store (DB + env); app tokens are
+  // env-only today. Per-shop keys fall back to the legacy single values.
+  const token =
+    opts.tokenKey === 'app'
+      ? (process.env[shop.appTokenKey || ''] || process.env.PAYMENT_APP_TOKEN || '')
+      : (getSecret(shop.adminTokenKey) || '');
+  return saleorGraphQLWithRetry(query, variables, shop.engineUrl, token);
 }
 
 export async function saleorGraphQLPublic(
@@ -138,14 +181,15 @@ export async function saleorGraphQLPublic(
   }
 }
 
-export function getCircuitBreakerStatus(): {
+export function getCircuitBreakerStatus(shopUrl?: string): {
   isOpen: boolean;
   consecutiveFailures: number;
   lastFailureTime: number;
 } {
+  const b = shopUrl ? (breakers.get(shopUrl) ?? { consecutiveFailures: 0, lastFailureTime: 0, circuitOpen: false }) : { consecutiveFailures: 0, lastFailureTime: 0, circuitOpen: false };
   return {
-    isOpen: circuitOpen,
-    consecutiveFailures,
-    lastFailureTime,
+    isOpen: b.circuitOpen,
+    consecutiveFailures: b.consecutiveFailures,
+    lastFailureTime: b.lastFailureTime,
   };
 }

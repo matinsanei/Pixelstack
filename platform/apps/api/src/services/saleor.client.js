@@ -1,8 +1,10 @@
-  import fetch from 'node-fetch';
-  import { SALEOR_API_URL } from '../config/index.js';
-  import { logger } from '../utils/logger.js';
-  import { getSecret } from './secret-store.service.js';
-  import { saleorGraphqlBreaker } from './circuit-breaker.service.js';
+import fetch from 'node-fetch';
+import { SALEOR_API_URL } from '../config/index.js';
+import { logger } from '../utils/logger.js';
+import { getSecret } from './secret-store.service.js';
+import { saleorGraphqlBreaker } from './circuit-breaker.service.js';
+import { RequestContextStore } from '../core/request-context.js';
+import { getShop } from '../config/shops.js';
 
   const SALEOR_TIMEOUT_MS = 10000;
 
@@ -14,10 +16,16 @@
    * @returns {Promise<object>} پاسخ JSON از API Saleor.
    */
   export const executeGraphQL = async (query, variables) => {
-    const saleorToken = getSecret('SALEOR_ADMIN_AUTH_TOKEN');
+    // Fleet: engine URL + admin token resolve from the request's shop.
+    // Single-shop deployments get the legacy values (identical behavior).
+    const shopId = RequestContextStore.get().shopId;
+    const shop = getShop(shopId);
+    const engineUrl = shop?.engineUrl || SALEOR_API_URL;
+    const tokenKey = shop?.adminTokenKey || 'SALEOR_ADMIN_AUTH_TOKEN';
+    const saleorToken = getSecret(tokenKey);
     // چک می‌کنیم که توکن تنظیم شده باشد (از .env یا دیتابیس)
     if (!saleorToken) {
-      logger.error('SALEOR_ADMIN_AUTH_TOKEN is not defined. The application cannot communicate with Saleor.');
+      logger.error(`${tokenKey} is not defined. The application cannot communicate with Saleor.`);
       throw new Error('Saleor admin token is not configured.');
     }
 
@@ -29,7 +37,7 @@
 
     try {
       return await saleorGraphqlBreaker.execute(async () => {
-        const response = await fetch(SALEOR_API_URL, {
+        const response = await fetch(engineUrl, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',

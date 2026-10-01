@@ -41,9 +41,11 @@ export class OrdersRepository {
   }
 
   async create(userId: string, data: Omit<CreateOrderDto, 'items'> & { orderNumber: string; subtotal: number; taxAmount: number; totalAmount: number }) {
+    const { RequestContextStore } = await import('../../core/request-context.js');
     const result = await db.insert(orders).values({
       userId,
       orderNumber: data.orderNumber,
+      shopId: RequestContextStore.get().shopId || 'default',
       saleorOrderId: data.saleorOrderId ?? null,
       shippingAddressId: data.shippingAddressId ?? null,
       billingAddressId: data.billingAddressId ?? null,

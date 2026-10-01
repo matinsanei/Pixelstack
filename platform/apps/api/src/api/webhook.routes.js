@@ -1,7 +1,8 @@
 // src/api/webhook.routes.js
 import express from 'express';
 import crypto from 'crypto';
-import { saleorDb } from '../config/saleor-db.js';
+import { saleorDbFor } from '../config/saleor-db.js';
+import { listShops } from '../config/shops.js';
 import { clearLayoutCache } from '../services/layout.service.js';
 import { cacheService } from '../services/cache.service.js';
 import { logger } from '../utils/logger.js';
@@ -24,10 +25,15 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 5000) {
 }
 
 function verifyWebhookSignature(req, res, next) {
-  const secret = getSecret('SALEOR_WEBHOOK_SECRET');
-  if (!secret) {
-    return res.status(500).json({ error: 'Webhook secret not configured' });
-  }
+  // Fleet: each shop's engine signs with its own secret. Try every
+  // configured shop (timing-safe per candidate); the match identifies the
+  // shop — unknown senders are rejected, never default-routed.
+  // `?shop=<id>` short-circuits the loop when the engine is configured
+  // with the query-param target URL.
+  const hinted = typeof req.query.shop === 'string' ? req.query.shop : null;
+  const shops = hinted
+    ? listShops().filter((s) => s.id === hinted)
+    : listShops();
   const signature = req.headers['saleor-signature'] || req.headers['x-saleor-signature'];
   if (!signature) {
     return res.status(401).json({ error: 'Missing signature' });
@@ -36,19 +42,30 @@ function verifyWebhookSignature(req, res, next) {
   // HMAC signature verification
   // Saleor signs raw HTTP body bytes, not JSON.stringify(req.body)
   const rawBody = req.body; // express.raw middleware attaches raw body to req.body
-  const expected = crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
-  if (signature.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) {
-    return res.status(401).json({ error: 'Invalid signature' });
+  for (const shop of shops.length ? shops : listShops()) {
+    const secret = getSecret(shop.webhookSecretKey);
+    if (!secret) continue;
+    const expected = crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
+    if (signature.length === expected.length && crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) {
+      req.shopId = shop.id;
+      return next();
+    }
   }
-  next();
+  const anyConfigured = listShops().some((s) => getSecret(s.webhookSecretKey));
+  if (!anyConfigured) {
+    return res.status(500).json({ error: 'Webhook secret not configured' });
+  }
+  return res.status(401).json({ error: 'Invalid signature' });
 }
 
 router.post('/refresh-products-view', verifyWebhookSignature, async (req, res) => {
   try {
-    await saleorDb.execute(
+    // Fleet: refresh the FIRING shop's views (identified by webhook HMAC),
+    // never the default pool blindly.
+    await saleorDbFor(req.shopId).execute(
       `REFRESH MATERIALIZED VIEW CONCURRENTLY products_search_view`
     );
-    logger.info('✅ Materialized view refreshed via webhook');
+    logger.info(`✅ Materialized view refreshed via webhook [${req.shopId}]`);
     res.sendStatus(200);
   } catch (error) {
     logger.error('❌ Failed to refresh view', error);
@@ -185,7 +202,7 @@ async function handleSaleorPriceInvalidation(req, res, source) {
     // If all promotions were deleted but Celery left discounted rows, fix them now
     // so the next REFRESH actually clears the discount instead of re-materializing it.
     try {
-      const healed = await saleorDb.execute(`
+      const healed = await saleorDbFor(req.shopId).execute(`
         UPDATE product_productvariantchannellisting
         SET discounted_price_amount = price_amount
         WHERE discounted_price_amount IS DISTINCT FROM price_amount
@@ -200,22 +217,22 @@ async function handleSaleorPriceInvalidation(req, res, source) {
 
     // 1. Refresh both materialized views (with proper error handling)
     try {
-      await saleorDb.execute(`REFRESH MATERIALIZED VIEW CONCURRENTLY product_details_view`);
+      await saleorDbFor(req.shopId).execute(`REFRESH MATERIALIZED VIEW CONCURRENTLY product_details_view`);
       logger.info('✅ product_details_view refreshed');
     } catch (err) {
       try {
-        await saleorDb.execute(`REFRESH MATERIALIZED VIEW product_details_view`);
+        await saleorDbFor(req.shopId).execute(`REFRESH MATERIALIZED VIEW product_details_view`);
         logger.info('✅ product_details_view refreshed (fallback)');
       } catch (e2) {
         logger.error('❌ Failed to refresh product_details_view:', e2.message);
       }
     }
     try {
-      await saleorDb.execute(`REFRESH MATERIALIZED VIEW CONCURRENTLY products_search_view`);
+      await saleorDbFor(req.shopId).execute(`REFRESH MATERIALIZED VIEW CONCURRENTLY products_search_view`);
       logger.info('✅ products_search_view refreshed');
     } catch (err) {
       try {
-        await saleorDb.execute(`REFRESH MATERIALIZED VIEW products_search_view`);
+        await saleorDbFor(req.shopId).execute(`REFRESH MATERIALIZED VIEW products_search_view`);
         logger.info('✅ products_search_view refreshed (fallback)');
       } catch (e2) {
         logger.error('❌ Failed to refresh products_search_view:', e2.message);
@@ -272,7 +289,7 @@ async function handleSaleorPriceInvalidation(req, res, source) {
       } else {
         // Fetch all product slugs from the materialized view
         try {
-          const slugResult = await saleorDb.execute(
+          const slugResult = await saleorDbFor(req.shopId).execute(
             `SELECT slug FROM product_details_view LIMIT 200`
           );
           const slugs = slugResult.rows?.map((r) => r.slug) || [];

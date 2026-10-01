@@ -1,12 +1,8 @@
 import { db } from '../config/drizzle.js';
 import { sql } from 'drizzle-orm';
 import { logger } from '../utils/logger.js';
-import { saleorGraphQLWithRetry } from './payment/saleor-client.js';
+import { saleorGraphQLForShop } from './payment/saleor-client.js';
 
-
-import { getSecret } from './secret-store.service.js';
-
-const SALEOR_API_URL = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
 
 function generateSyntheticEmail(userId: string): string {
   const shortId = userId.replace(/-/g, '').slice(0, 12);
@@ -15,11 +11,7 @@ function generateSyntheticEmail(userId: string): string {
 }
 
 async function executeSaleorGraphQL(query: string, variables: any): Promise<any> {
-  const token = getSecret('SALEOR_ADMIN_AUTH_TOKEN');
-  if (!token) {
-    throw new Error('SALEOR_ADMIN_AUTH_TOKEN not configured in secret store');
-  }
-  return saleorGraphQLWithRetry(query, variables, SALEOR_API_URL, token);
+  return saleorGraphQLForShop(query, variables);
 }
 
 

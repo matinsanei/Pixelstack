@@ -47,9 +47,11 @@ export class OrdersService {
     const orderNumber = generateOrderNumber();
 
 const order = await db.transaction(async (tx) => {
+  const { RequestContextStore } = await import('../../core/request-context.js');
   const inserted = await tx.insert(orders).values({
     userId,
     orderNumber,
+    shopId: RequestContextStore.get().shopId || 'default',
     saleorOrderId: dto.saleorOrderId ?? null,
     shippingAddressId: dto.shippingAddressId ?? null,
     billingAddressId: dto.billingAddressId ?? null,

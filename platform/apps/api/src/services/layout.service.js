@@ -12,6 +12,8 @@ import {
   CHANNEL,
 } from "../config/index.js";
 import { getSecret } from "./secret-store.service.js";
+import { RequestContextStore } from "../core/request-context.js";
+import { getShop, resolveShop } from "../config/shops.js";
 import { strapiCircuitBreaker } from "./circuit-breaker.service.js";
 import { redisClient as sharedRedisClient } from "../services/cache.service.js";
 import { StrapiSchemaResolver } from "../utils/strapi-schema-resolver.js";
@@ -62,9 +64,17 @@ const saleorClient = axios.create({
 });
 
 saleorClient.interceptors.request.use((config) => {
-  const token = getSecret("SALEOR_ADMIN_AUTH_TOKEN");
+  // Fleet: engine URL + token + channel resolve per request from the shop
+  // (single-shop deployments get the legacy values — identical behavior).
+  const ctx = RequestContextStore.get();
+  const shop = getShop(ctx.shopId) || resolveShop({ channelSlug: ctx.channelSlug });
+  config.baseURL = shop.engineUrl;
+  config.headers["Saleor-Channel"] = ctx.channelSlug || shop.channelSlug;
+  const token = getSecret(shop.adminTokenKey);
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
+  } else {
+    delete config.headers.Authorization;
   }
   return config;
 });
