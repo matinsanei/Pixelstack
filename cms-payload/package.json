@@ -1,0 +1,41 @@
+{
+    "name": "pixelstack-cms-payload",
+    "version": "1.0.0",
+    "description": "PixelStack Enterprise CMS - Powered by Payload CMS 3 with Multi-Tenancy",
+    "license": "MIT",
+    "private": true,
+    "scripts": {
+        "dev": "next dev --turbo",
+        "build": "next build",
+        "start": "next start",
+        "payload": "payload",
+        "generate:types": "payload generate:types",
+        "generate:graphQLSchema": "payload generate:graphQLSchema",
+        "generate:importMap": "payload generate:importMap"
+    },
+    "dependencies": {
+        "@payloadcms/db-postgres": "^3.30.0",
+        "@payloadcms/email-nodemailer": "^3.30.0",
+        "@payloadcms/live-preview-react": "^3.30.0",
+        "@payloadcms/next": "^3.30.0",
+        "@payloadcms/payload-cloud": "^3.30.0",
+        "@payloadcms/plugin-multi-tenant": "^3.30.0",
+        "@payloadcms/richtext-lexical": "^3.30.0",
+        "@payloadcms/storage-s3": "^3.30.0",
+        "graphql": "^16.8.1",
+        "next": "^15.1.0",
+        "payload": "^3.30.0",
+        "react": "^19.0.0",
+        "react-dom": "^19.0.0",
+        "sharp": "^0.32.6"
+    },
+    "devDependencies": {
+        "@types/node": "^20.11.5",
+        "@types/react": "^19.0.0",
+        "@types/react-dom": "^19.0.0",
+        "typescript": "^5.7.2"
+    },
+    "engines": {
+        "node": ">=20.9.0"
+    }
+}

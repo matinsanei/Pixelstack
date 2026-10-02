@@ -383,3 +383,6 @@ private_key.pem
 .amadest-plugin/
 deploy.sh
 deploy-web.sh
+
+# Scraped Ghaem Plast catalog data (local working files — never commit)
+ghaemplast.com/

@@ -358,7 +358,7 @@ services:
       - ./database-infrastructure/postgres/config/postgresql.primary.conf:/etc/postgresql/postgresql.conf
       - ./database-infrastructure/postgres/config/pg_hba.conf:/etc/postgresql/pg_hba.conf
       - ./database-infrastructure/postgres/init:/docker-entrypoint-initdb.d
-      - ./database-infrastructure/postgres/init-strapi-db.sh:/docker-entrypoint-initdb.d/02-init-strapi-db.sh
+      - ./database-infrastructure/postgres/init-payload-db.sh:/docker-entrypoint-initdb.d/02-init-payload-db.sh
     command: >
       postgres
       -c config_file=/etc/postgresql/postgresql.conf
@@ -1081,12 +1081,9 @@ services:
       - REDIS_HOST=redis-master
       - REDIS_PORT=6379
       - SALEOR_DB_URL_WRITE=postgres://saleor:${SALEOR_DB_PASSWORD}@saleor-db:5432/saleor
-      # Saleor & Strapi
+      # Saleor & Payload CMS
       - SALEOR_API_URL=http://saleor-api:8000/graphql/
-      - STRAPI_API_URL=http://strapi-enterprise:1337
-      # Note: SALEOR_ADMIN_AUTH_TOKEN, SALEOR_WEBHOOK_SECRET and STRAPI_API_TOKEN
-      # are intentionally absent here — they are DB-backed and entered only via
-      # the admin panel (Settings → Environment). The process env never carries them.
+      - PAYLOAD_CMS_URL=http://payload-cms:3000
       # ✅ Postgres write: route through PgBouncer (transaction pooling)
       - DB_HOST=pgbouncer
       - DB_PORT=5432
@@ -1120,8 +1117,12 @@ services:
       - NEXTJS_INTERNAL_URL=http://web-frontend:3000
       - VARNISH_INTERNAL_URL=http://varnish-cache:80
       - REVALIDATE_SECRET=${REVALIDATE_SECRET:-pixelstack_revalidate_secret_2025}
-      # ✅ Strapi preview secret (must match PREVIEW_SECRET in .env)
+      # ✅ Payload CMS preview secret (must match PREVIEW_SECRET in .env)
       - PREVIEW_SECRET=${PREVIEW_SECRET}
+      # ✅ Payload CMS draft source (storefront preview of Payload drafts)
+      - PAYLOAD_CMS_URL=http://payload-cms:3000
+      - PAYLOAD_SERVICE_EMAIL=${PAYLOAD_SERVICE_EMAIL:-svc-preview@${DOMAIN_NAME}}
+      - PAYLOAD_SERVICE_PASSWORD=${PAYLOAD_SERVICE_PASSWORD:-change-me}
 
         # ✅ اتصال Read-Only به دیتابیس Saleor
       - SALEOR_DB_HOST=saleor-db
@@ -1153,7 +1154,7 @@ services:
         condition: service_healthy
       saleor-api:
         condition: service_healthy
-      strapi-enterprise:
+      payload-cms:
         condition: service_healthy
     deploy:
       resources:
@@ -1202,7 +1203,7 @@ services:
       args:
         - NEXT_PUBLIC_API_URL=https://api.${DOMAIN_NAME} # این کلید ماجراست
         - NEXT_PUBLIC_MEDIA_URL=https://media.${DOMAIN_NAME}
-        - NEXT_PUBLIC_STRAPI_API_URL=https://cms.${DOMAIN_NAME}
+        - NEXT_PUBLIC_CMS_API_URL=https://cms.${DOMAIN_NAME}
         - NEXT_PUBLIC_DOMAIN_NAME=${DOMAIN_NAME}
         - NEXT_PUBLIC_COMPANY_NAME=${NEXT_PUBLIC_COMPANY_NAME:-Ghaemplast}
         - NEXT_PUBLIC_COMPANY_NAME_FA=${NEXT_PUBLIC_COMPANY_NAME_FA:-قائم پلاست}
@@ -1241,8 +1242,8 @@ services:
       # 1. Your dedicated backend address (Custom API)
       - NEXT_PUBLIC_API_URL=https://api.${DOMAIN_NAME}
 
-      # 2. Public Strapi address (for loading images in browser)
-      - NEXT_PUBLIC_STRAPI_API_URL=https://cms.${DOMAIN_NAME}
+      # 2. Public Payload CMS address (for loading images in browser)
+      - NEXT_PUBLIC_CMS_API_URL=https://cms.${DOMAIN_NAME}
 
       # Domain name for dynamic configuration
       - NEXT_PUBLIC_DOMAIN_NAME=${DOMAIN_NAME}
@@ -1266,9 +1267,9 @@ services:
       # 4. Internal connection to Saleor (be sure to pay attention to the trailing slash)
       - SALEOR_API_URL=https://saleor-api:8000/graphql/
 
-      # 5. Internal connection to Strapi (very important for SSR)
-      # Direct reference to the Strapi container name
-      - STRAPI_API_URL=https://strapi-enterprise:1337
+      # 5. Internal connection to Payload CMS (very important for SSR)
+      # Direct reference to the Payload CMS container name
+      - CMS_API_URL=http://payload-cms:3000
 
       # 6. MinIO Media Server URLs
       # Public URL (for client-side image requests)
@@ -1406,63 +1407,52 @@ services:
   #     - "traefik.http.services.serverfrontend.loadbalancer.server.port=5173"
 
   # ═══════════════════════════════════════════════════════════════════════════════
-  # 7. Strapi CMS (Enterprise)
+  # 7. Payload CMS (Enterprise) - Multi-Tenant
   # ═══════════════════════════════════════════════════════════════════════════════
 
-  strapi-enterprise:
-    image: ghcr.io/soroosh-assa/pixel-cicd/strapi:latest
-    container_name: pixelstack_cms
-    hostname: strapi
+  payload-cms:
+    image: ghcr.io/soroosh-assa/pixel-cicd/payload-cms:latest
     build:
-      context: ./cms-enterprise
-      dockerfile: Dockerfile
+      context: ./platform
+      dockerfile: apps/payload-cms/Dockerfile
       args:
         - NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY:-https://registry.npmjs.org/}
-    # Important note: network host removed. Now it's in pixelstack network
+    container_name: pixelstack_cms
+    hostname: payload-cms
     ports:
-      - "127.0.0.1:1337:1337"
-      - "127.0.0.1:5173:5173"
+      - "127.0.0.1:3010:3000"
     restart: unless-stopped
     environment:
-      - DATABASE_CLIENT=postgres
-      # Reference to the main database cluster
-      - DATABASE_HOST=postgres-primary
-      - DATABASE_PORT=5432
-      - DATABASE_NAME=strapi_core_db
-      - DATABASE_USERNAME=${POSTGRES_USER:-pixelstack}
-      - DATABASE_PASSWORD=${POSTGRES_PASSWORD}
-      - DATABASE_SSL=false
-      # Production Mode Control (set STRAPI_PRODUCTION_MODE=true for production)
-      # This variable is used by docker-entrypoint.sh to decide which mode to run
-      - STRAPI_PRODUCTION_MODE=${STRAPI_PRODUCTION_MODE:-false}
-      - PUBLIC_URL=https://cms.${DOMAIN_NAME}
-      - PROXY_ENABLED=true
-      - COOKIE_DOMAIN=cms.${DOMAIN_NAME}
-      - COOKIE_SECURE=true
-      - APP_KEYS=${STRAPI_APP_KEYS}
-      - API_TOKEN_SALT=${STRAPI_API_TOKEN_SALT}
-      - ADMIN_JWT_SECRET=${STRAPI_ADMIN_JWT_SECRET}
-      - TRANSFER_TOKEN_SALT=${STRAPI_TRANSFER_TOKEN_SALT}
-      - JWT_SECRET=${STRAPI_JWT_SECRET}
-      # MinIO S3 Upload Configuration
-      - MINIO_ACCESS_KEY=${MINIO_ROOT_USER:-minioadmin}
-      - MINIO_SECRET_KEY=${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
-      - MINIO_BUCKET=strapi-uploads
-      - MINIO_ENDPOINT=http://minio-lb:9000
-      - MINIO_PUBLIC_URL=https://media.${DOMAIN_NAME}/strapi-uploads
-      # Preview
-      - CLIENT_URL=${CLIENT_URL:-https://${DOMAIN_NAME}}
-      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-https://${DOMAIN_NAME},https://www.${DOMAIN_NAME}}
+      - NODE_ENV=production
+      - PORT=3000
+      # Database
+      - DATABASE_URI=postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD}@postgres-primary:5432/payload_cms_db
+      # Payload Secret
+      - PAYLOAD_SECRET=${PAYLOAD_SECRET:-pixelstack-payload-secret-change-in-production}
+      # MinIO S3 Storage
+      - S3_BUCKET=payload-uploads
+      - S3_ENDPOINT=http://minio-lb:9000
+      - S3_ACCESS_KEY=${MINIO_ROOT_USER:-minioadmin}
+      - S3_SECRET_KEY=${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
+      - S3_REGION=us-east-1
+      - S3_PUBLIC_URL=https://media.${DOMAIN_NAME}/payload-uploads
+      # CORS
+      - CORS_ORIGINS=https://${DOMAIN_NAME},https://www.${DOMAIN_NAME},https://cms.${DOMAIN_NAME}
+      # Email
+      - SMTP_HOST=${SMTP_HOST:-localhost}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASS=${SMTP_PASS:-}
+      - EMAIL_FROM=${EMAIL_FROM:-cms@${DOMAIN_NAME}}
+      # Public URL
+      - NEXT_PUBLIC_SERVER_URL=https://cms.${DOMAIN_NAME}
+      # Preview (Live Preview iframe → web storefront, shared secret with web + custom-api)
       - PREVIEW_SECRET=${PREVIEW_SECRET}
+      - PREVIEW_FRONTEND_URL=https://${DOMAIN_NAME}
     networks:
       - pixelstack-network
     volumes:
-      # Runtime data — named volumes, never bind-mounted from host.
-      # Docker initialises an empty named volume from the image layer,
-      # so ownership (node:node) is inherited automatically.
-      - strapi_config:/opt/app/.strapi
-      - strapi_data:/opt/app/public/uploads
-      - strapi_db:/opt/app/database/migrations
+      - payload_media:/app/media
     depends_on:
       postgres-primary:
         condition: service_healthy
@@ -1473,13 +1463,13 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "${STRAPI_CPU_LIMIT:-2.0}"
-          memory: ${STRAPI_MEM_LIMIT:-1G}
+          cpus: "${PAYLOAD_CMS_CPU_LIMIT:-2.0}"
+          memory: ${PAYLOAD_CMS_MEM_LIMIT:-1G}
         reservations:
-          cpus: "${STRAPI_CPU_RESERVE:-0.5}"
-          memory: ${STRAPI_MEM_RESERVE:-256M}
+          cpus: "${PAYLOAD_CMS_CPU_RESERVE:-0.5}"
+          memory: ${PAYLOAD_CMS_MEM_RESERVE:-256M}
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:1337/"]
+      test: ["CMD", "curl", "-f", "http://localhost:3000/api/health"]
       interval: 30s
       timeout: 10s
       retries: 5
@@ -1488,8 +1478,7 @@ services:
       - "traefik.enable=true"
 
       # ── سرویس‌ها ─────────────────────────────────
-      - "traefik.http.services.cms-production.loadbalancer.server.port=1337"
-      - "traefik.http.services.cms-development.loadbalancer.server.port=5173"
+      - "traefik.http.services.cms-production.loadbalancer.server.port=3000"
 
       # ── Production (cms.${DOMAIN_NAME}) ────────
       # HTTP
@@ -1510,18 +1499,6 @@ services:
       - "traefik.http.routers.cms-admin-https.tls=true"
       - "traefik.http.routers.cms-admin-https.service=cms-production"
       - "traefik.http.routers.cms-admin-https.middlewares=authelia@docker"
-
-      # ── Development (dev-cms.${DOMAIN_NAME}) ───
-      # HTTP
-      - "traefik.http.routers.cms-dev-http.rule=Host(`dev-cms.${DOMAIN_NAME}`)"
-      - "traefik.http.routers.cms-dev-http.entrypoints=web"
-      - "traefik.http.routers.cms-dev-http.service=cms-development"
-      #//FIXME: Add and fix vite setting for dev mode !
-      # HTTPS (HTTP/2)
-      - "traefik.http.routers.cms-dev-https.rule=Host(`dev-cms.${DOMAIN_NAME}`)"
-      - "traefik.http.routers.cms-dev-https.entrypoints=websecure"
-      - "traefik.http.routers.cms-dev-https.tls=true"
-      - "traefik.http.routers.cms-dev-https.service=cms-development"
 
   # ═══════════════════════════════════════════════════════════════════════════════
   # 7.5. Artemis API (Dynamic Component Engine)
@@ -2204,8 +2181,8 @@ services:
       mc anonymous set download mycluster/saleor-media;
       mc mb mycluster/saleor-media-shop2 --ignore-existing;
       mc anonymous set download mycluster/saleor-media-shop2;
-      mc mb mycluster/strapi-uploads --ignore-existing;
-      mc anonymous set download mycluster/strapi-uploads;
+      mc mb mycluster/payload-uploads --ignore-existing;
+      mc anonymous set download mycluster/payload-uploads;
       exit 0;
       "
     networks:
@@ -2681,7 +2658,7 @@ services:
       - PGHOST=postgres-primary
       - PGPORT=5432
       - PGUSER=pixelstack
-      - DB_NAMES=pixelstack_db strapi_core_db
+      - DB_NAMES=pixelstack_db payload_cms_db
       # Saleor PostgreSQL
       - SALEOR_HOST=saleor-db
       - SALEOR_PORT=5432
@@ -2923,9 +2900,7 @@ volumes:
   saleor_redis_data:
   saleor-media:
   minio_data:
-  strapi_data:
-  strapi_config:
-  strapi_db:
+  payload_media:
   custom_redis_data:
   # serverfrontend_node_modules:
   plugins-shared: # Artemis Plugins Hot-Sync Volume
