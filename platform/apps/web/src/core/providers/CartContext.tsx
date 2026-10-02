@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { CartData } from '@/shared/types';
 import { useAuth } from './AuthContext';
+import { useShop } from './ShopContext';
 
 interface CartContextType {
   cart: CartData | null;
@@ -312,8 +313,13 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
     }
   }, [authHeaders]);
 
-  // Initial cart load
+  // Initial cart load (skipped for catalog-mode shops — no commerce backend).
+  const { mode: shopMode } = useShop();
   useEffect(() => {
+    if (shopMode === 'catalog') {
+      setIsCartLoaded(true);
+      return;
+    }
     if (initialCart) {
       setCart(initialCart);
       setIsCartLoaded(true);
@@ -321,7 +327,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
       refreshCart().finally(() => setIsCartLoaded(true));
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [shopMode]);
 
   // On login: migrate guest cart into user cart, then refresh.
   // On logout: refresh to get clean guest state.

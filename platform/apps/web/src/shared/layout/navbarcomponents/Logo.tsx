@@ -5,6 +5,7 @@ import { useRouter } from "@/i18n/navigation";
 import Image from "next/image";
 import { useLocale } from "next-intl";
 import { branding } from "@/config/branding";
+import { useShop } from "@/core/providers/ShopContext";
 
 interface LogoProps {
   showText?: boolean;
@@ -14,7 +15,13 @@ interface LogoProps {
 const Logo: React.FC<LogoProps> = ({ showText = true, size = 36 }) => {
   const router = useRouter();
   const locale = useLocale();
-  const displayName = locale === "fa" ? branding.companyNameFa : branding.companyName;
+  // Fleet: per-shop brand overrides the build-time branding (single-shop
+  // deployments see identical output — brand fields are empty there).
+  const shop = useShop();
+  const displayName =
+    shop.brand.name ||
+    (locale === "fa" ? branding.companyNameFa : branding.companyName);
+  const logoSrc = shop.brand.logoUrl || "/images/1logo.webp";
 
   return (
     <button
@@ -27,7 +34,7 @@ const Logo: React.FC<LogoProps> = ({ showText = true, size = 36 }) => {
         style={{ width: size, height: size }}
       >
         <Image
-          src="/images/1logo.webp"
+          src={logoSrc}
           alt={`${displayName} Logo`}
           width={size}
           height={size}

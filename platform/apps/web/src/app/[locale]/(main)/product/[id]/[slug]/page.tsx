@@ -12,6 +12,7 @@ import { CURRENCY } from '@/config/currency';
 import { enrichLayoutWithArtemisCode } from "@/modules/artemis/orchestration/layout-enricher";
 import { fetchProductLayoutForPreview } from "@/lib/draft-helpers";
 import { logger } from "@/lib/logger";
+import { getShopProfile } from "@/lib/shop";
 import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
 
 // ============================================================================
@@ -36,9 +37,30 @@ const API_BASE_URL = IS_SERVER
 export async function generateMetadata({
   params,
 }: {
-  params: Promise<{ id: string; locale: string }>;
+  params: Promise<{ id: string; slug?: string; locale: string }>;
 }): Promise<Metadata> {
-  const { id, locale } = await params;
+  const { id, slug: slugParam, locale } = await params;
+
+  // Catalog-mode shops: metadata from the catalog item (no Saleor).
+  const shop = await getShopProfile().catch(() => null);
+  if (shop?.mode === 'catalog') {
+    const { fetchCatalogItem } = await import('@/features/catalog/catalog.api.service');
+    const item = await fetchCatalogItem(decodeURIComponent(slugParam || id), {
+      locale,
+      channelSlug: shop.channelSlug,
+    }).catch(() => null);
+    if (!item) return { title: 'Not Found' };
+    return {
+      title: item.name,
+      description: item.description || item.name,
+      openGraph: {
+        title: item.name,
+        description: item.description || '',
+        images: item.image ? [{ url: item.image }] : [],
+        type: 'website',
+      },
+    };
+  }
 
   // The product is resolved ONLY by the immutable Saleor Global ID.
   const product = await fetchProductByGlobalId(id, 'default-channel');
@@ -87,6 +109,33 @@ export default async function ProductDetailPage({
   const channelSlug = 'default-channel';
   const { id, slug: urlSlug, locale } = await params;
   const t = await getTranslations('product');
+
+  // Catalog-mode shops: showcase detail without commerce (no Saleor).
+  const shop = await getShopProfile().catch(() => null);
+  if (shop?.mode === 'catalog') {
+    const { fetchCatalogItem } = await import('@/features/catalog/catalog.api.service');
+    const { CatalogDetail } = await import('@/features/catalog/components');
+    let itemSlug = urlSlug;
+    try {
+      itemSlug = decodeURIComponent(urlSlug);
+    } catch {
+      /* compare raw */
+    }
+    const item = await fetchCatalogItem(itemSlug, {
+      locale,
+      channelSlug: shop.channelSlug,
+    }).catch(() => null);
+    if (!item) {
+      notFound();
+    }
+    return (
+      <div className="min-h-screen bg-white dark:bg-gray-950">
+        <div className="mx-auto max-w-6xl px-4 py-8">
+          <CatalogDetail item={item} brandName={shop.brand.name} />
+        </div>
+      </div>
+    );
+  }
 
   // Fetch product using the platform service layer (with caching).
   // [id] (Saleor Global ID) is the single source of truth.

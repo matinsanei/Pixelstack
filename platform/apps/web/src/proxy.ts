@@ -7,6 +7,17 @@ import {routing} from './i18n/routing';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { DOMAIN_NAME } from './config/domains';
+import { resolveShop } from './config/shops';
+import type { ShopProfile } from './config/shops';
+
+const FALLBACK_SHOP: ShopProfile = {
+  id: 'default',
+  mode: 'full',
+  locales: ['fa', 'en'],
+  channelSlug: 'default-channel',
+  domains: [],
+  brand: {},
+};
 
 const DOMAIN = DOMAIN_NAME;
 
@@ -164,18 +175,90 @@ export async function proxy(request: NextRequest) {
   }
 
   // ------------------------------
+  // Non-API: resolve shop, stamp headers, locale + mode guards
+  // ------------------------------
+  const host = request.headers.get('host') || '';
+  const shop: ShopProfile = await resolveShop(host).catch(() => FALLBACK_SHOP);
+
+  // Request headers for downstream RSC (`headers()` in server components).
+  const shopHeaders = new Headers(request.headers);
+  shopHeaders.set('x-shop-id', shop.id);
+  shopHeaders.set('x-shop-mode', shop.mode);
+  shopHeaders.set('x-shop-locales', shop.locales.join(','));
+  shopHeaders.set('x-shop-channel', shop.channelSlug);
+  if (shop.brand.name) shopHeaders.set('x-shop-brand', shop.brand.name);
+
+  const withShopHeaders = (res: NextResponse): NextResponse => {
+    // Propagate to the client where useful (branding CSS var).
+    if (shop.brand.primaryColor) {
+      res.headers.set('x-shop-primary-color', shop.brand.primaryColor);
+    }
+    return res;
+  };
+
+  // Commerce guards for catalog-mode shops (no Saleor accounts/checkout).
+  // /cart + /checkout render catalog branches internally; order-success
+  // polls the generic payment status (shared tables) so it works too.
+  // Only the account dashboard (Saleor-backed) redirects home.
+  const barePath = pathname.replace(/^\/(fa|en)(?=\/|$)/, '') || '/';
+  if (shop.mode === 'catalog') {
+    const first = barePath.split('/')[1] || '';
+    if (['dashboard'].includes(first)) {
+      const url = request.nextUrl.clone();
+      url.pathname = '/';
+      url.search = '';
+      return withShopHeaders(NextResponse.redirect(url));
+    }
+  }
+
+  // Single-locale shops: canonical URLs carry NO prefix. Rewrite internally
+  // to the prefixed route (next-intl keeps working, URL stays clean); foreign
+  // prefixes redirect to the clean form.
+  if (shop.locales.length === 1) {
+    const only = shop.locales[0]!;
+    const m = pathname.match(/^\/(fa|en)(?=\/|$)/);
+    if (m && m[1] !== only) {
+      // Wrong locale → clean URL (which rewrites to the right locale below).
+      const url = request.nextUrl.clone();
+      url.pathname = barePath;
+      url.search = request.nextUrl.search;
+      return withShopHeaders(NextResponse.redirect(url));
+    }
+    if (m && m[1] === only) {
+      // Correct prefix typed/bookmarked → canonical clean URL.
+      const url = request.nextUrl.clone();
+      url.pathname = barePath;
+      url.search = request.nextUrl.search;
+      return withShopHeaders(NextResponse.redirect(url));
+    }
+    const url = request.nextUrl.clone();
+    url.pathname = `/${only}${pathname === '/' ? '' : pathname}`;
+    const rewritten = NextResponse.rewrite(url, { request: { headers: shopHeaders } });
+    // Edge caching must see the EFFECTIVE (prefixed) path — otherwise the
+    // shared-cache rules below (which match /fa|en prefixes) never fire and
+    // single-locale shops silently lose Varnish/ISR caching.
+    for (const rule of CACHE_POLICY) {
+      if (rule.pattern.test(url.pathname)) {
+        rewritten.headers.set('Cache-Control', rule.value);
+        break;
+      }
+    }
+    return withShopHeaders(rewritten);
+  }
+
+  // ------------------------------
   // Non-API: run i18n routing first
   // ------------------------------
   const i18nResponse = await handleI18nRouting(request);
 
   // If i18n middleware returned a redirect/rewrite, forward it
   if (i18nResponse.status >= 300 && i18nResponse.status < 400) {
-    return i18nResponse;
+    return withShopHeaders(i18nResponse);
   }
 
   // Merge i18n cookies into the response
   const response = NextResponse.next({
-    request: { headers: request.headers },
+    request: { headers: shopHeaders },
   });
 
   // Copy Set-Cookie from i18n response, hardening NEXT_LOCALE with the flags

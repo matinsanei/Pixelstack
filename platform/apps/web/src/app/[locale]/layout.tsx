@@ -1,9 +1,13 @@
 import "../globals.css";
 import "swiper/css";
+import type { CSSProperties } from "react";
 import type { Viewport } from "next";
 import { Toaster } from "sonner";
 import { AuthProvider } from "@/core/providers/AuthContext";
 import { CartProvider } from "@/core/providers/CartContext";
+import { CatalogCartProvider } from "@/features/catalog/CatalogCartContext";
+import { ShopProvider } from "@/core/providers/ShopContext";
+import { getShopProfile } from "@/lib/shop";
 import ErrorBoundary from "@/shared/system/ErrorBoundary";
 import { CacheBuster } from "@/shared/system/CacheBuster";
 import { PerformanceMonitor } from "@/shared/system/PerformanceMonitor";
@@ -81,6 +85,10 @@ export default async function LocaleLayout({
   const direction = locale === "fa" ? "rtl" : "ltr";
   const theme = "light";
 
+  // Fleet: shop profile for catalog/commerce UI + branding (middleware-set
+  // headers; falls back to full-commerce legacy when absent).
+  const shopProfile = await getShopProfile().catch(() => null);
+
   return (
     <html
       lang={locale}
@@ -94,7 +102,16 @@ export default async function LocaleLayout({
       <link rel="preconnect" href={MEDIA_URL || ''} />
       <link rel="preconnect" href={PUBLIC_API_URL || ''} />
       <link rel="dns-prefetch" href={STRAPI_API_URL || ''} />
-      <body className="font-body bg-background text-text-primary">
+      <body
+        className="font-body bg-background text-text-primary"
+        // Fleet: per-shop primary color for themed components (single-shop
+        // deployments omit it — identical rendering to before).
+        style={
+          shopProfile?.brand?.primaryColor
+            ? ({ '--shop-primary': shopProfile.brand.primaryColor } as CSSProperties)
+            : undefined
+        }
+      >
         <script
           dangerouslySetInnerHTML={{
             __html: `
@@ -162,8 +179,10 @@ export default async function LocaleLayout({
         <ErrorBoundary>
           <NextIntlClientProvider messages={messages}>
             <SplashScreen />
+            <ShopProvider profile={shopProfile}>
             <AuthProvider initialSession={initialSession}>
               <CartProvider>
+                <CatalogCartProvider>
                 <Toaster position={direction === "rtl" ? "bottom-left" : "bottom-right"} richColors duration={3000} />
                 {children}
                 {/* Dev/diagnostic Web-Vitals + resource panel — only when explicitly
@@ -173,8 +192,10 @@ export default async function LocaleLayout({
                 {process.env.NEXT_PUBLIC_ENABLE_PERF_MONITOR === "true" && (
                   <PerformanceMonitor />
                 )}
+                </CatalogCartProvider>
               </CartProvider>
             </AuthProvider>
+            </ShopProvider>
           </NextIntlClientProvider>
         </ErrorBoundary>
       </body>

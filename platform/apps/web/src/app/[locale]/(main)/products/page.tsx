@@ -19,6 +19,7 @@ import {
 import { ErrorBoundary } from "@/shared/utils/ErrorBoundary";
 import ProductErrorFallback from "@/shared/system/ProductErrorFallback";
 import { getCachedFilterMetadata } from "@/lib/filters-cache";
+import { getShopProfile } from "@/lib/shop";
 
 // =========================================================================
 // +++ ARTEMIS INTEGRATION +++
@@ -369,12 +370,37 @@ async function ProductListDataContainer({
 
 /**
  * Main product listing page.
+ *
+ * Catalog-mode shops bypass the commerce pipeline entirely: items come from
+ * the shop's `catalog_items` (no Saleor, no filters, no cart).
  */
 export default async function ProductListingPage({
   searchParams,
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
+  const shop = await getShopProfile().catch(() => null);
+  if (shop?.mode === 'catalog') {
+    const params = await searchParams;
+    const q = params.search;
+    const search = Array.isArray(q) ? q[0] : q;
+    const { fetchCatalogItems } = await import('@/features/catalog/catalog.api.service');
+    const { CatalogGrid } = await import('@/features/catalog/components');
+    const locale = shop.locales[0] ?? 'fa';
+    const { items } = await fetchCatalogItems({
+      search,
+      limit: 48,
+      locale,
+      channelSlug: shop.channelSlug,
+    }).catch(() => ({ items: [] }));
+    return (
+      <div className="pt-[5px] lg:pt-[4px] min-h-screen bg-white dark:bg-gray-950">
+        <div className="m-3 p-4">
+          <CatalogGrid items={items} locale={locale} />
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="pt-[5px] lg:pt-[4px] min-h-screen bg-white dark:bg-gray-950">
       <ErrorBoundary fallback={<ProductErrorFallback />}>

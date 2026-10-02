@@ -26,6 +26,8 @@ import MobileSearchOverlay from "./navbarcomponents/MobileSearchOverlay";
 import UserMenu from "./navbarcomponents/UserMenu";
 import ThemeSwitcher from "@/shared/ui/ThemeSwitcher";
 import LanguageSwitcher from "./navbarcomponents/LanguageSwitcher";
+import { useShop } from "@/core/providers/ShopContext";
+import { useCatalogCart } from "@/features/catalog/CatalogCartContext";
 import api from "@/services/api";
 import { useDebounce } from "@/shared/hooks/useDebounce";
 import { useTranslations, useLocale } from "next-intl";
@@ -73,6 +75,10 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
   const t = useTranslations();
   const locale = useLocale();
   const cartBump = useCartBump();
+  // Catalog-mode shops: no cart, no accounts, no language switcher (single locale).
+  const shop = useShop();
+  const isCatalog = shop.mode === 'catalog';
+  const singleLocale = shop.locales.length < 2;
 
   const { cart } = useCart();
   const cartItemsCount = cart?.lines?.reduce((s, l) => s + (l.quantity || 0), 0) ?? 0;
@@ -361,11 +367,12 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
             )}
           </div>
 
-          <CartButton cartBump={cartBump} cartItemsCount={cartItemsCount} />
-          <LanguageSwitcher />
+          {!isCatalog && <CartButton cartBump={cartBump} cartItemsCount={cartItemsCount} />}
+          {isCatalog && <CatalogCartLink />}
+          {!singleLocale && <LanguageSwitcher />}
           <ThemeSwitcher />
 
-          {user && userName ? (
+          {!isCatalog && (user && userName ? (
             <div className="relative" ref={menuRef}>
               <button onClick={() => setMenuOpen(!menuOpen)}
                 className="flex items-center gap-2 px-3.5 py-2 bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 hover:bg-gray-800 dark:hover:bg-gray-200 rounded-xl transition-all duration-200 font-medium text-sm shadow-sm border border-gray-800 dark:border-gray-200"
@@ -381,21 +388,43 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
               <Icon name="User" size={16} />
               <span>{t('common.login')}</span>
             </button>
-          )}
+          ))}
         </div>
       </div>
     </header>
   );
 };
 
+// ─── Catalog cart shortcut (catalog-mode shops): plain link with count ───
+const CatalogCartLink: React.FC = () => {
+  const { count } = useCatalogCart();
+  return (
+    <a
+      href="/cart"
+      className="relative flex items-center gap-2 px-3 py-2 rounded-xl border border-gray-200 dark:border-zinc-700 text-sm font-medium"
+      aria-label="سبد سفارش"
+    >
+      <Icon name="ShoppingBag" size={16} />
+      {count > 0 && (
+        <span className="absolute -top-1.5 -left-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-gray-900 px-1 text-[10px] font-bold text-white dark:bg-zinc-100 dark:text-gray-900">
+          {count}
+        </span>
+      )}
+    </a>
+  );
+};
+
 // ─── Mobile Header (simple sticky, no transforms, no lag) ───
 const MobileHeader: React.FC = () => {
   const cartBump = useCartBump();
-  
+
   const { cart } = useCart();
   const cartItemsCount = cart?.lines?.reduce((s, l) => s + (l.quantity || 0), 0) ?? 0;
   const [searchOpen, setSearchOpen] = useState(false);
   const t = useTranslations();
+  const shop = useShop();
+  const isCatalog = shop.mode === 'catalog';
+  const singleLocale = shop.locales.length < 2;
 
   return (
     <header
@@ -417,9 +446,10 @@ const MobileHeader: React.FC = () => {
         </button>
 
         <div className="flex items-center gap-1.5 flex-shrink-0">
-          <LanguageSwitcher />
+          {!singleLocale && <LanguageSwitcher />}
           <ThemeSwitcher />
-          <CartButton cartBump={cartBump} cartItemsCount={cartItemsCount} />
+          {!isCatalog && <CartButton cartBump={cartBump} cartItemsCount={cartItemsCount} />}
+          {isCatalog && <CatalogCartLink />}
         </div>
       </div>
 
