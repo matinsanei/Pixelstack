@@ -5,7 +5,7 @@ import ScrollToTop from "components/ScrollToTop";
 import ErrorBoundary from "components/ErrorBoundary";
 import AuthGate from "components/AuthGate";
 import LanguageSwitcher from "components/LanguageSwitcher";
-import { MessageSquare, Ticket, Users, ShoppingCart, Settings, Activity, ShieldCheck, Package, Printer, Truck, Warehouse } from "lucide-react";
+import { MessageSquare, Ticket, Users, ShoppingCart, Settings, Activity, ShieldCheck, Package, Printer, Truck, Warehouse, Palette, LayoutGrid, ImageIcon } from "lucide-react";
 
 // -- Vital Pages (keep) --
 import CommentManagement from "pages/comment-management";
@@ -14,6 +14,9 @@ import Members from "pages/members";
 import Carts from "pages/carts";
 import ApiTest from "pages/ApiTest";
 import AdminSettings from "pages/admin-settings";
+import WhiteLabel from "pages/white-label";
+import CatalogManagement from "pages/catalog-management";
+import MediaLibrary from "pages/media-library";
 import RoleManagement from "pages/role-management";
 import OrdersManagement from "pages/orders-management";
 import PrintAgent from "pages/print-agent";
@@ -103,6 +106,30 @@ const AdminDashboard = () => {
             <p className="text-neutral-500 text-sm">{t('launcher:settingsDesc')}</p>
           </Link>
 
+          <Link to="/white-label"
+            className="group bg-white/[0.03] border border-white/10 rounded-xl p-6 backdrop-blur-sm hover:bg-white/[0.06] hover:border-indigo-500/30 transition-all"
+          >
+            <Palette className="w-8 h-8 text-pink-400 mb-4" />
+            <h2 className="text-white font-medium mb-1">White-label</h2>
+            <p className="text-neutral-500 text-sm">Per-shop branding, mode & secrets</p>
+          </Link>
+
+          <Link to="/catalog"
+            className="group bg-white/[0.03] border border-white/10 rounded-xl p-6 backdrop-blur-sm hover:bg-white/[0.06] hover:border-indigo-500/30 transition-all"
+          >
+            <LayoutGrid className="w-8 h-8 text-emerald-400 mb-4" />
+            <h2 className="text-white font-medium mb-1">Catalog items</h2>
+            <p className="text-neutral-500 text-sm">Showcase content for catalog-mode shops</p>
+          </Link>
+
+          <Link to="/media"
+            className="group bg-white/[0.03] border border-white/10 rounded-xl p-6 backdrop-blur-sm hover:bg-white/[0.06] hover:border-indigo-500/30 transition-all"
+          >
+            <ImageIcon className="w-8 h-8 text-sky-400 mb-4" />
+            <h2 className="text-white font-medium mb-1">Media library</h2>
+            <p className="text-neutral-500 text-sm">Per-shop uploads, no Strapi needed</p>
+          </Link>
+
           <Link to="/role-management"
             className="group bg-white/[0.03] border border-white/10 rounded-xl p-6 backdrop-blur-sm hover:bg-white/[0.06] hover:border-indigo-500/30 transition-all"
           >
@@ -180,6 +207,9 @@ const Routes = () => {
           <Route path="/carts" element={<AuthGate><Carts /></AuthGate>} />
 
           <Route path="/admin-settings" element={<AuthGate><AdminSettings /></AuthGate>} />
+          <Route path="/white-label" element={<AuthGate><WhiteLabel /></AuthGate>} />
+          <Route path="/catalog" element={<AuthGate><CatalogManagement /></AuthGate>} />
+          <Route path="/media" element={<AuthGate><MediaLibrary /></AuthGate>} />
           <Route path="/role-management" element={<AuthGate><RoleManagement /></AuthGate>} />
           <Route path="/orders" element={<AuthGate><OrdersManagement /></AuthGate>} />
           <Route path="/printers" element={<AuthGate><PrintAgent /></AuthGate>} />
