@@ -306,7 +306,7 @@ export async function fetchProductsFromSaleor(
 // DELETED: The loadArtemisBlocks function has been completely removed from this file.
 // Its logic belongs in the higher-level service that consumes the output of this service.
 
-function collectProductIds(layout) {
+export function collectProductIds(layout) {
   const productIds = new Set();
 
   layout.forEach((block) => {
@@ -320,7 +320,7 @@ function collectProductIds(layout) {
   return Array.from(productIds);
 }
 
-function enrichLayout(layout, productsMap) {
+export function enrichLayout(layout, productsMap) {
   return layout.map((block) => {
     const processor = componentProcessors[block.__component];
     return processor?.enrich ? processor.enrich(block, productsMap) : block;

@@ -2,6 +2,7 @@
 
 // Note: Ensure `layout.service.js` is available and exported correctly
 import { fetchPageLayout, fetchProductLayout, fetchAnimatedBadge, fetchDraftPageLayout, fetchDraftProductLayout, fetchPageMeta, listPageSlugs } from '../services/layout.service.js';
+import { fetchPayloadDraftLayout } from '../services/payload-cms.service.js';
 import { logger } from '../utils/logger.js';
 
 export const getPageLayout = async (req, res, next) => {
@@ -67,6 +68,20 @@ export const getDraftProductLayout = async (req, res, next) => {
     res.status(200).json(layout);
   } catch (error) {
     logger.error(`Error in getDraftProductLayout for productSlug: ${req.params.productSlug}`, {
+      message: error.message,
+      stack: error.stack,
+    });
+    next(error);
+  }
+};
+
+export const getDraftPayloadLayout = async (req, res, next) => {
+  try {
+    const { collection, slug } = req.params;
+    const layout = await fetchPayloadDraftLayout(collection, slug);
+    res.status(200).json(layout);
+  } catch (error) {
+    logger.error(`Error in getDraftPayloadLayout for ${req.params.collection}/${req.params.slug}`, {
       message: error.message,
       stack: error.stack,
     });
