@@ -1,5 +1,13 @@
 # PixelStack Enterprise
 
+> **2026-10 — CMS migration: Payload CMS 3 replaced Strapi Enterprise.**
+> All Strapi content types (pages, product-pages, categories, posts, authors,
+> banners, animated-badges, 17 layout blocks) were mirrored 1:1 into
+> `platform/apps/payload-cms` with a bilingual (en/fa) admin, full tenant
+> isolation, and the same Strapi-style storefront Live Preview flow.
+> Remaining `Strapi` mentions below are legacy and being retired along with
+> `cms-enterprise/` and the Strapi containers/services.
+
 ## ✅ Project Progress — COMPLETE (2026-08-18)
 
 | Component | Progress |
@@ -67,7 +75,7 @@ It unifies the flexibility of **Headless Architecture** with the robustness of a
 
 This platform was built to solve specific enterprise challenges: **Scale, Observability, and Agility**.
 
-*   **Orchestration over Integration:** Instead of point-to-point connections, a central **Node.js Orchestrator** manages data flow between the CMS (Strapi) and the Commerce Engine (Saleor).
+*   **Orchestration over Integration:** Instead of point-to-point connections, a central **Node.js Orchestrator** manages data flow between the CMS (Payload CMS 3, migrated from Strapi 2026-10) and the Commerce Engine (Saleor / Rust engine per shop).
 *   **Zero Single Point of Failure (SPoF):** The data layer implements redundancy via **PostgreSQL Clustering** and **Redis Sentinels** to ensure continuous operation during component failures.
 *   **Server-Driven UI:** The frontend architecture delegates layout logic to the CMS, allowing marketing teams to recompose pages without developer intervention.
 
