@@ -1,0 +1,47 @@
+{
+    "name": "payload-cms",
+    "version": "1.0.0",
+    "description": "PixelStack Enterprise CMS - Payload CMS 3 with Multi-Tenancy",
+    "license": "MIT",
+    "private": true,
+    "scripts": {
+        "dev": "next dev --turbo",
+        "build": "next build",
+        "start": "next start",
+        "payload": "cross-env PAYLOAD_CONFIG_PATH=src/payload.config.ts payload",
+        "generate:types": "cross-env PAYLOAD_CONFIG_PATH=src/payload.config.ts payload generate:types",
+        "generate:graphQLSchema": "cross-env PAYLOAD_CONFIG_PATH=src/payload.config.ts payload generate:graphQLSchema",
+        "generate:importMap": "cross-env PAYLOAD_CONFIG_PATH=src/payload.config.ts payload generate:importMap",
+        "seed:preview-user": "esbuild src/scripts/seed-preview-user.mts --bundle --platform=node --format=esm --outfile=.seed-run.mjs --external:payload --external:sharp --external:@payloadcms/* --external:graphql && node .seed-run.mjs; rm -f .seed-run.mjs"
+    },
+    "dependencies": {
+        "@fontsource/vazirmatn": "^5.3.0",
+        "@payloadcms/db-postgres": "^3.30.0",
+        "@payloadcms/email-nodemailer": "^3.30.0",
+        "@payloadcms/live-preview-react": "^3.30.0",
+        "@payloadcms/next": "^3.30.0",
+        "@payloadcms/payload-cloud": "^3.30.0",
+        "@payloadcms/plugin-multi-tenant": "^3.30.0",
+        "@payloadcms/richtext-lexical": "^3.30.0",
+        "@payloadcms/storage-s3": "^3.30.0",
+        "@payloadcms/translations": "3.90.2",
+        "cross-env": "^7.0.3",
+        "graphql": "^16.8.1",
+        "next": "^15.1.0",
+        "payload": "^3.30.0",
+        "react": "^19.0.0",
+        "react-dom": "^19.0.0",
+        "sharp": "0.33.5"
+    },
+    "devDependencies": {
+        "@types/node": "^20.11.5",
+        "@types/react": "^19.0.0",
+        "@types/react-dom": "^19.0.0",
+        "esbuild": "^0.28.2",
+        "tsx": "^4.20.6",
+        "typescript": "^5.7.2"
+    },
+    "engines": {
+        "node": ">=20.9.0"
+    }
+}

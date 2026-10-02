@@ -1,0 +1,11 @@
+/* PixelStack CMS admin custom styles (Vazirmatn is imported in layout.tsx).
+   Applied ONLY when the admin UI language is Persian.
+   Text direction follows Payload defaults per language. */
+
+html[lang='fa'] {
+    --font-body: 'Vazirmatn', Tahoma, Arial, sans-serif;
+}
+
+html[lang='fa'] body {
+    font-family: 'Vazirmatn', Tahoma, Arial, sans-serif;
+}
