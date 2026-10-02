@@ -1,37 +1,45 @@
 import nodemailer from 'nodemailer';
-import { EMAIL_HOST, EMAIL_PORT, EMAIL_USER, EMAIL_PASS, EMAIL_FROM } from '../config/index.js';
 import { logger } from '../utils/logger.js';
 import { emailCircuitBreaker } from './circuit-breaker.service.js';
+import { emailConfig, companyInfo, paymentUrls } from '../config/shop-settings.js';
+import { RequestContextStore } from '../core/request-context.js';
 
-// Browser-visible base URLs for building email links. API_BASE_URL inside the
-// container is the internal docker hostname (custom-api:3000) and MUST NOT be
-// used in a link the browser has to open. NEXT_PUBLIC_API_URL is the public
-// API domain (https://api.ghaemplast.com).
-const PUBLIC_API_URL =
-  process.env.PUBLIC_API_URL ||
-  process.env.NEXT_PUBLIC_API_URL ||
-  'https://api.ghaemplast.com';
-const FRONTEND_URL = process.env.FRONTEND_URL || 'https://ghaemplast.com';
+// Fleet: one SMTP transporter per shop (host/user differ per seller).
+// Cached by shop+credential hash; single-shop deployments get exactly one.
+const transporters = new Map();
 
-const transporter = nodemailer.createTransport({
-  host: EMAIL_HOST,
-  port: Number(EMAIL_PORT),
-  secure: Number(EMAIL_PORT) === 465, // true for 465 (SSL), false for 587 (STARTTLS)
-  auth: {
-    user: EMAIL_USER,
-    pass: EMAIL_PASS,
-  },
-});
-
-const BRAND = 'قائم پلاست';
-const BRAND_TAG = 'ظروف گیاهی · لیوان کاغذی · ظروف آلومینیومی · بسته‌بندی فوم';
+function shopMail() {
+  const shopId = RequestContextStore.get().shopId || 'default';
+  const cfg = emailConfig(shopId);
+  const key = `${shopId}|${cfg.host}|${cfg.user}`;
+  let t = transporters.get(key);
+  if (!t) {
+    t = nodemailer.createTransport({
+      host: cfg.host,
+      port: Number(cfg.port),
+      secure: Number(cfg.port) === 465,
+      auth: { user: cfg.user, pass: cfg.pass },
+    });
+    transporters.set(key, t);
+  }
+  const company = companyInfo(shopId);
+  const urls = paymentUrls(shopId);
+  return {
+    transporter: t,
+    from: cfg.from,
+    brand: company.name || 'فروشگاه',
+    brandTag: company.description || '',
+    frontendUrl: urls.frontendUrl || process.env.FRONTEND_URL || '',
+    publicApiUrl: process.env.PUBLIC_API_URL || process.env.NEXT_PUBLIC_API_URL || '',
+  };
+}
 
 /**
  * Shared Ghaem Plastic email layout — flat B2B design, Vazirmatn, RTL.
  * No gradients, minimal rounding, restrained single accent color.
  * @param {{title: string, message: string, ctaText?: string, ctaUrl?: string, code?: string, note?: string}} opts
  */
-function renderEmail({ title, message, ctaText, ctaUrl, code, note }) {
+function renderEmail({ title, message, ctaText, ctaUrl, code, note }, brand, brandTag) {
   const ctaHtml = ctaText && ctaUrl
     ? `<div class="btn-wrap"><a class="btn" href="${ctaUrl}">${ctaText}</a></div>`
     : '';
@@ -78,8 +86,8 @@ function renderEmail({ title, message, ctaText, ctaUrl, code, note }) {
         <div class="card">
           <div class="topbar"></div>
           <div class="header">
-            <div class="brand">${BRAND}</div>
-            <div class="tag">${BRAND_TAG}</div>
+            <div class="brand">${brand}</div>
+            <div class="tag">${brandTag}</div>
           </div>
           <div class="content">
             <h1 class="title">${title}</h1>
@@ -89,8 +97,8 @@ function renderEmail({ title, message, ctaText, ctaUrl, code, note }) {
             <p class="note">${note || ''}</p>
           </div>
           <div class="footer">
-            <div class="brand-sm">${BRAND} (Ghaem Plastic)</div>
-            <div class="sub">اصفهان، ایران — پیگیری سفارش و پشتیبانی در وب‌سایت قائم پلاست</div>
+            <div class="brand-sm">${brand}</div>
+            <div class="sub">${brandTag}</div>
           </div>
         </div>
       </div>
@@ -100,20 +108,21 @@ function renderEmail({ title, message, ctaText, ctaUrl, code, note }) {
 }
 
 export const sendVerificationEmail = async (to, token) => {
-  const verificationLink = `${FRONTEND_URL}/auth/verify-email?token=${token}`;
+  const { transporter, from, brand, brandTag, frontendUrl } = shopMail();
+  const verificationLink = `${frontendUrl}/auth/verify-email?token=${token}`;
 
   const emailHtml = renderEmail({
     title: 'فعال‌سازی حساب شما',
-    message: 'فقط یک قدم تا فعال‌سازی حساب شما در قائم پلاست مانده است. برای فعال‌سازی، روی دکمهٔ زیر کلیک کنید.',
+    message: `فقط یک قدم تا فعال‌سازی حساب شما در ${brand} مانده است. برای فعال‌سازی، روی دکمهٔ زیر کلیک کنید.`,
     ctaText: 'تایید و فعال‌سازی حساب',
     ctaUrl: verificationLink,
     note: 'این لینک تا ۱ ساعت معتبر است. اگر شما این درخواست را نداده‌اید، می‌توانید این ایمیل را نادیده بگیرید.',
-  });
+  }, brand, brandTag);
 
   const mailOptions = {
-    from: EMAIL_FROM,
+    from,
     to,
-    subject: `حساب کاربری خود را در ${BRAND} تایید کنید`,
+    subject: `حساب کاربری خود را در ${brand} تایید کنید`,
     html: emailHtml,
   };
 
@@ -127,20 +136,21 @@ export const sendVerificationEmail = async (to, token) => {
 };
 
 export const sendMagicLinkEmail = async (to, token) => {
-  const loginLink = `${PUBLIC_API_URL}/api/auth/magic-link/verify?token=${token}`;
+  const { transporter, from, brand, brandTag, publicApiUrl } = shopMail();
+  const loginLink = `${publicApiUrl}/api/auth/magic-link/verify?token=${token}`;
 
   const emailHtml = renderEmail({
     title: 'ورود به حساب کاربری',
-    message: `شما درخواست ورود بدون رمز عبور به حساب خود در ${BRAND} را داده‌اید. برای ورود، روی دکمهٔ زیر کلیک کنید.`,
+    message: `شما درخواست ورود بدون رمز عبور به حساب خود در ${brand} را داده‌اید. برای ورود، روی دکمهٔ زیر کلیک کنید.`,
     ctaText: 'ورود به حساب',
     ctaUrl: loginLink,
     note: 'این لینک یک‌بارمصرف است و تا ۱۵ دقیقه معتبر است. آن را با کسی به اشتراک نگذارید.',
-  });
+  }, brand, brandTag);
 
   const mailOptions = {
-    from: EMAIL_FROM,
+    from,
     to,
-    subject: `لینک ورود به ${BRAND}`,
+    subject: `لینک ورود به ${brand}`,
     html: emailHtml,
   };
 
@@ -160,17 +170,18 @@ export const sendMagicLinkEmail = async (to, token) => {
  * @param {string} code - The 6-digit verification code.
  */
 export const sendVerificationCode = async (to, code) => {
+  const { transporter, from, brand, brandTag } = shopMail();
   const emailHtml = renderEmail({
     title: 'کد ورود به حساب',
-    message: `برای ورود به حساب خود در ${BRAND}، از کد زیر استفاده کنید.`,
+    message: `برای ورود به حساب خود در ${brand}، از کد زیر استفاده کنید.`,
     code,
     note: 'این کد تا ۱۰ دقیقه معتبر است. اگر شما این درخواست را نداده‌اید، این ایمیل را نادیده بگیرید.',
-  });
+  }, brand, brandTag);
 
   const mailOptions = {
-    from: EMAIL_FROM,
+    from,
     to,
-    subject: `کد ورود به ${BRAND}`,
+    subject: `کد ورود به ${brand}`,
     html: emailHtml,
   };
 

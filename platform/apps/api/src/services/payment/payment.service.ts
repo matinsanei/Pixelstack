@@ -8,7 +8,8 @@ import type { PaymentStatus } from './payment.interface.js';
 const DOMAIN = process.env.DOMAIN_NAME || '';
 // PUBLIC_API_URL / PAYMENT_CALLBACK_URL are the browser-visible base URLs for
 // building gateway callback links. API_BASE_URL is internal (docker service
-// name) and must NOT be used here.
+// name) and must NOT be used here. Fleet: resolved per request below (the
+// module constants stay as legacy fallbacks for background jobs).
 const API_BASE_URL =
   process.env.PAYMENT_CALLBACK_URL ||
   process.env.PUBLIC_API_URL ||
@@ -103,8 +104,12 @@ export const paymentService = {
 
     const transactionId = String(txResult.rows[0]!.id);
 
-    const callbackUrl = buildCallbackUrl(API_BASE_URL, gatewaySlug, transactionId);
-    const returnUrl = buildReturnUrl(FRONTEND_URL, transactionId);
+    // Fleet: callback/return URLs resolve per request's shop (fallbacks keep
+    // background-job behavior identical to before).
+    const { paymentUrls: shopPaymentUrls } = await import('../../config/shop-settings.js');
+    const urls = shopPaymentUrls();
+    const callbackUrl = buildCallbackUrl(urls.callbackUrl || API_BASE_URL, gatewaySlug, transactionId);
+    const returnUrl = buildReturnUrl(urls.frontendUrl || FRONTEND_URL, transactionId);
 
     const result = await gateway.adapter.createTransaction(
       {

@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { logger } from '../../utils/logger.js';
+import { paymentUrls } from '../../config/shop-settings.js';
 
 /**
  * Generate a unique transaction reference for a gateway.
@@ -16,8 +17,11 @@ export function generateTxRef(prefix = 'pxs'): string {
  * Enforces HTTPS in production.
  */
 export function buildCallbackUrl(_baseUrl: string, gatewaySlug: string, txId: string): string {
+  // Fleet: per-shop callback base (request context); falls back to the
+  // legacy explicit env, then the DOMAIN derivation.
+  const configured = paymentUrls().callbackUrl;
   const DOMAIN = process.env.DOMAIN_NAME || '';
-  let publicUrl = process.env.PAYMENT_CALLBACK_URL || (DOMAIN ? `https://api.${DOMAIN}` : '');
+  let publicUrl = configured || process.env.PAYMENT_CALLBACK_URL || (DOMAIN ? `https://api.${DOMAIN}` : '');
 
   // Enforce HTTPS in production
   if (process.env.NODE_ENV === 'production' && publicUrl.startsWith('http://')) {

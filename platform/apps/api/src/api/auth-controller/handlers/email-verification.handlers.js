@@ -1,11 +1,14 @@
 // apps/api/src/api/auth-controller/handlers/email-verification.handlers.js
 import jwt from "jsonwebtoken";
+import { paymentUrls } from '../../../config/shop-settings.js';
 import * as userService from "../../../services/auth-orchestrator.service.js";
 import { JWT_EMAIL_VERIFICATION_SECRET } from "../config.js";
 import { redisClient } from "../../../services/cache.service.js";
 import { logger } from "../../../utils/logger.js";
 
-const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:3001';
+const LEGACY_FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:3001';
+// Fleet: per-shop storefront base for redirects.
+const frontendUrl = () => paymentUrls().frontendUrl || LEGACY_FRONTEND_URL;
 const USED_TOKEN_KEY = 'email-verify:used:';
 const USED_TOKEN_TTL = 3600;
 

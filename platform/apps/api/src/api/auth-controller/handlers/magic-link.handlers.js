@@ -1,12 +1,15 @@
 // apps/api/src/api/auth-controller/handlers/magic-link.handlers.js
 import jwt from "jsonwebtoken";
+import { paymentUrls } from '../../../config/shop-settings.js';
 import { randomUUID } from "crypto";
 import * as userService from "../../../services/auth-orchestrator.service.js";
 import { injectedServices, JWT_MAGIC_LINK_SECRET, JWT_EMAIL_VERIFICATION_SECRET } from "../config.js";
 import { createSessionAndSetCookie, getSessionInfo } from "../helpers.js";
 import { logger } from "../../../utils/logger.js";
 
-const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:4029';
+const LEGACY_FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:4029';
+// Fleet: per-shop storefront base for redirects.
+const frontendUrl = () => paymentUrls().frontendUrl || LEGACY_FRONTEND_URL;
 
 export const handleMagicLinkRequest = async (req, res, next) => {
   try {
@@ -71,7 +74,7 @@ export const handleMagicLinkVerify = async (req, res, next) => {
         { expiresIn: "1h" }
       );
 
-      return res.redirect(`${FRONTEND_URL}/complete-profile?token=${completeProfileToken}`);
+      return res.redirect(`${frontendUrl()}/complete-profile?token=${completeProfileToken}`);
     } else {
       const user = await userService.findUserById(decoded.userId);
       if (!user || user.status !== "active") {
@@ -81,7 +84,7 @@ export const handleMagicLinkVerify = async (req, res, next) => {
       const sessionInfo = getSessionInfo(req);
       await createSessionAndSetCookie(res, user, sessionInfo, null, "magic-link");
 
-      return res.redirect(`${FRONTEND_URL}/auth/callback`);
+      return res.redirect(`${frontendUrl()}/auth/callback`);
     }
   } catch (error) {
     const err = new Error("Invalid or expired magic link.");

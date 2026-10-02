@@ -535,6 +535,59 @@ export const ticketAttachments = pgTable(
 );
 
 // ========================================
+// ========================================
+// ⭐ CATALOG ITEMS (Saleor-free showcase for catalog-mode shops)
+// One row per item per shop; images are URL lists (MinIO or external).
+// Names/descriptions are per-locale maps: { fa: "...", en: "..." }.
+// ========================================
+
+export const catalogItems = pgTable(
+  "catalog_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shopId: varchar("shop_id", { length: 64 }).notNull().default("default"),
+    slug: varchar("slug", { length: 255 }).notNull(),
+    names: jsonb("names").default({}).notNull(),
+    descriptions: jsonb("descriptions").default({}).notNull(),
+    price: decimal("price", { precision: 15, scale: 2 }),
+    currency: varchar("currency", { length: 3 }).default("IRT"),
+    images: jsonb("images").default([]).notNull(),
+    category: varchar("category", { length: 255 }),
+    sortOrder: integer("sort_order").default(0),
+    active: boolean("active").default(true),
+    createdAt: timestamp("created_at").defaultNow(),
+    updatedAt: timestamp("updated_at").defaultNow(),
+  },
+  (table) => ({
+    shopSlugIdx: uniqueIndex("idx_catalog_items_shop_slug").on(table.shopId, table.slug),
+    shopActiveIdx: index("idx_catalog_items_shop_active").on(table.shopId, table.active),
+    shopCategoryIdx: index("idx_catalog_items_shop_category").on(table.shopId, table.category),
+  }),
+);
+
+// ========================================
+// ⭐ MEDIA ASSETS (tenant media library — sellers never touch Strapi)
+// One row per object per shop; bytes live in the shop's MinIO bucket.
+// ========================================
+
+export const mediaAssets = pgTable(
+  "media_assets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shopId: varchar("shop_id", { length: 64 }).notNull().default("default"),
+    key: varchar("key", { length: 512 }).notNull(),
+    url: text("url").notNull(),
+    mime: varchar("mime", { length: 127 }),
+    size: integer("size").default(0),
+    alt: varchar("alt", { length: 255 }),
+    createdAt: timestamp("created_at").defaultNow(),
+  },
+  (table) => ({
+    shopKeyIdx: uniqueIndex("idx_media_assets_shop_key").on(table.shopId, table.key),
+    shopCreatedIdx: index("idx_media_assets_shop_created").on(table.shopId, table.createdAt),
+  }),
+);
+
 // ⭐ REVIEWS
 // ========================================
 

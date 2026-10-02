@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { PREVIEW_SECRET } from '../config/index.js';
+import { cmsConfig } from '../config/shop-settings.js';
 import { logger } from '../utils/logger.js';
 
 /**
@@ -13,6 +13,8 @@ export function previewAuthMiddleware(req: Request, res: Response, next: NextFun
   const token = (req.headers['x-preview-token'] as string)
     || (req.query.preview_token as string);
 
+  // Fleet: preview secret is per-shop (draft CMS per seller).
+  const PREVIEW_SECRET = cmsConfig().previewSecret || process.env.PREVIEW_SECRET || '';
   if (!PREVIEW_SECRET) {
     logger.warn('PREVIEW_SECRET not configured — rejecting preview request');
     return res.status(503).json({ error: 'Preview not configured' });

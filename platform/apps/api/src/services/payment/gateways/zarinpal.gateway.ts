@@ -64,6 +64,7 @@ import type {
 } from '../payment.interface.js';
 import { logger } from '../../../utils/logger.js';
 import { paymentCircuitBreaker } from '../../circuit-breaker.service.js';
+import { zarinpalConfig } from '../../../config/shop-settings.js';
 
 // ─── Config shape ─────────────────────────────────────────────────────────────
 
@@ -89,18 +90,22 @@ interface ZarinPalConfig extends PaymentGatewayConfig {
 //   ZARINPAL_ACCESS_TOKEN → DB overrides env
 //
 function resolveConfig(raw: PaymentGatewayConfig): ZarinPalConfig {
+  // Fleet tiers: explicit DB row > shop override (<BASE>_<SHOP>) > legacy env.
+  // (The DB row wins because it is the seller's own saved credential; the
+  // shop override covers sellers without a gateway row yet.)
+  const shop = zarinpalConfig();
   // ZARINPAL_SANDBOX=true in .env → always sandbox regardless of DB config.
   // Not set in env → fall back to DB config value → default false (production).
   const envSandbox = process.env.ZARINPAL_SANDBOX;
   const sandbox = envSandbox !== undefined
     ? envSandbox.toLowerCase() === 'true'
-    : Boolean(raw.sandbox ?? false);
+    : Boolean(raw.sandbox ?? shop.sandbox ?? false);
 
-  // merchantId: DB config first, then env fallback
-  const merchantId = String(raw.merchantId || process.env.ZARINPAL_MERCHANT_ID || '');
+  // merchantId: DB config first, then shop override, then env fallback
+  const merchantId = String(raw.merchantId || shop.merchantId || process.env.ZARINPAL_MERCHANT_ID || '');
 
-  // accessToken: DB config first (may contain per-merchant token), then env fallback
-  const accessToken = String(raw.accessToken || process.env.ZARINPAL_ACCESS_TOKEN || '');
+  // accessToken: DB config first (may contain per-merchant token), then shop override, then env fallback
+  const accessToken = String(raw.accessToken || shop.accessToken || process.env.ZARINPAL_ACCESS_TOKEN || '');
 
   return { merchantId, sandbox, accessToken };
 }

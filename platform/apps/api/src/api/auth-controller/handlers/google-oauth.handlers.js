@@ -1,5 +1,6 @@
 // apps/api/src/api/auth-controller/handlers/google-oauth.handlers.js
 import * as userService from "../../../services/auth-orchestrator.service.js";
+import { paymentUrls } from '../../../config/shop-settings.js';
 import * as tokenService from "../../../services/token.service.js";
 import { injectedServices, jwtSecrets } from "../config.js";
 import { createSessionAndSetCookie, getSessionInfo } from "../helpers.js";
@@ -9,7 +10,9 @@ import {
   getGoogleUserInfo,
 } from "../../../services/oauth.service.js";
 
-const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:4029';
+const LEGACY_FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:4029';
+// Fleet: per-shop storefront base for redirects.
+const frontendUrl = () => paymentUrls().frontendUrl || LEGACY_FRONTEND_URL;
 
 export const handleGoogleAuthRedirect = (req, res) => {
   const url = getGoogleAuthUrl(res);
@@ -23,14 +26,14 @@ export const handleGoogleCallback = async (req, res, next) => {
     const state = req.query.state;
     const savedState = req.cookies?.oauth_state;
     if (!state || !savedState || state !== savedState) {
-      return res.redirect(`${FRONTEND_URL}/auth?error=google-failed-invalid-state`);
+      return res.redirect(`${frontendUrl()}/auth?error=google-failed-invalid-state`);
     }
     res.clearCookie('oauth_state');
 
     const code = req.query.code;
     if (!code) {
       logger.error("Google callback: Authorization code is missing.");
-      return res.redirect(`${FRONTEND_URL}/auth?error=google-failed-no-code`);
+      return res.redirect(`${frontendUrl()}/auth?error=google-failed-no-code`);
     }
 
     logger.info(`Google callback: Code received: ${code.substring(0, 10)}...`);
@@ -44,9 +47,9 @@ export const handleGoogleCallback = async (req, res, next) => {
     const { accessToken } = await createSessionAndSetCookie(res, user, sessionInfo, null, "google");
 
     logger.info("Google callback: Refresh Token cookie set.");
-    res.redirect(`${FRONTEND_URL}/auth/callback`);
+    res.redirect(`${frontendUrl()}/auth/callback`);
   } catch (error) {
     logger.error("Error during Google callback:", error);
-    res.redirect(`${FRONTEND_URL}/auth?error=google-failed`);
+    res.redirect(`${frontendUrl()}/auth?error=google-failed`);
   }
 };

@@ -128,7 +128,10 @@ export async function regenerateAgentToken(id: string): Promise<string> {
  */
 export async function findAgentByToken(raw: string): Promise<PrinterAgentRow | null> {
   if (!raw) return null;
-  if (process.env.PRINT_TOKEN && safeTokenCompare(raw, process.env.PRINT_TOKEN)) {
+  // Fleet: per-shop master token override, then legacy global env.
+  const { logisticsConfig } = await import('../config/shop-settings.js');
+  const shopToken = logisticsConfig().printToken || process.env.PRINT_TOKEN;
+  if (shopToken && safeTokenCompare(raw, shopToken)) {
     return {
       id: 'master',
       name: 'master',

@@ -14,6 +14,7 @@ import {
 import { getSecret } from "./secret-store.service.js";
 import { RequestContextStore } from "../core/request-context.js";
 import { getShop, resolveShop } from "../config/shops.js";
+import { cmsConfig } from "../config/shop-settings.js";
 import { strapiCircuitBreaker } from "./circuit-breaker.service.js";
 import { redisClient as sharedRedisClient } from "../services/cache.service.js";
 import { StrapiSchemaResolver } from "../utils/strapi-schema-resolver.js";
@@ -33,7 +34,8 @@ const schemaResolver = new StrapiSchemaResolver(schemasDir);
 schemaResolver.init();
 
 const DEFAULT_SALEOR_CHANNEL = CHANNEL || "default-channel";
-const CACHE_TTL = parseInt(process.env.LAYOUT_CACHE_TTL) || 600; // 10 minutes default
+const CACHE_TTL = parseInt(process.env.LAYOUT_CACHE_TTL) || 600; // legacy default (per-shop: cmsConfig().layoutCacheTtl)
+const shopCacheTtl = () => cmsConfig().layoutCacheTtl || CACHE_TTL;
 
 // =================================================================================
 // REDIS — uses shared ioredis client from cache.service (no separate connection)
@@ -51,6 +53,9 @@ const strapiClient = axios.create({
 // Tokens are DB-backed (secret-store) — resolve per request so updates apply live.
 strapiClient.interceptors.request.use((config) => {
   config.headers.Authorization = `Bearer ${getSecret("STRAPI_API_TOKEN")}`;
+  // Fleet: per-shop CMS base (single-Strapi deployments keep the legacy URL).
+  const strapiBase = cmsConfig().strapiApiUrl;
+  if (strapiBase) config.baseURL = strapiBase;
   return config;
 });
 
@@ -191,18 +196,30 @@ async function fetchLayoutFromStrapi(slug) {
     },
   };
 
-  const requestParams = {
-    "filters[slug][$eq]": slug,
-    populate: dynamicPopulate,
-  };
+  // Fleet: per-shop pages without Strapi schema changes — convention
+  // `<shopId>--<slug>`, falling back to the bare slug (single-shop content
+  // keeps working untouched). When Strapi gains a native `shop` field, add
+  // `filters[shop][$eq]` here instead.
+  const shopId = RequestContextStore.get().shopId || 'default';
+  const slugCandidates =
+    shopId && shopId !== 'default' ? [`${shopId}--${slug}`, slug] : [slug];
 
-  const response = await withRetry(
-    () => strapiCircuitBreaker.execute(() => strapiClient.get("/api/pages", { params: requestParams })),
-    3,
-    1000,
-    context,
-  );
-  const layout = response.data?.data?.[0]?.layout || [];
+  let layout = [];
+  for (const candidate of slugCandidates) {
+    const requestParams = {
+      "filters[slug][$eq]": candidate,
+      populate: dynamicPopulate,
+    };
+
+    const response = await withRetry(
+      () => strapiCircuitBreaker.execute(() => strapiClient.get("/api/pages", { params: requestParams })),
+      3,
+      1000,
+      context,
+    );
+    layout = response.data?.data?.[0]?.layout || [];
+    if (layout.length) break;
+  }
 
   if (layout.length === 0) {
     logger.warn("No layout components found in Strapi", { slug });
@@ -355,7 +372,8 @@ export async function fetchPageLayout(pageSlug) {
     throw new Error("Invalid page slug provided");
   }
 
-  const baseCacheKey = `layout:base:${pageSlug}`;
+  const shopPrefix = (RequestContextStore.get().shopId || 'default');
+  const baseCacheKey = `layout:base:${shopPrefix}:${pageSlug}`;
   let baseLayout = null;
 
   // Check cache
@@ -391,7 +409,7 @@ export async function fetchPageLayout(pageSlug) {
     // Cache result
     await redisClient.setex(
       baseCacheKey,
-      CACHE_TTL,
+      shopCacheTtl(),
       JSON.stringify(baseLayout),
     );
 
@@ -420,7 +438,8 @@ export async function fetchProductLayout(productSlug) {
     throw new Error("Invalid product slug provided");
   }
 
-  const cacheKey = `layout:product:${productSlug}`;
+  const productShopPrefix = (RequestContextStore.get().shopId || 'default');
+  const cacheKey = `layout:product:${productShopPrefix}:${productSlug}`;
 
   // Check cache
   try {
@@ -483,7 +502,7 @@ export async function fetchProductLayout(productSlug) {
     // Cache result
     await redisClient.setex(
       cacheKey,
-      CACHE_TTL,
+      shopCacheTtl(),
       JSON.stringify(enrichedLayout),
     );
 
@@ -504,7 +523,8 @@ export async function fetchProductLayout(productSlug) {
 export async function fetchAnimatedBadge(cardSlug) {
   const context = { cardSlug, function: "fetchAnimatedBadge" };
 
-  const cacheKey = `layout:badge:${cardSlug}`;
+  const badgeShopPrefix = (RequestContextStore.get().shopId || 'default');
+  const cacheKey = `layout:badge:${badgeShopPrefix}:${cardSlug}`;
   try {
     const cached = await redisClient.get(cacheKey);
     if (cached) {
@@ -541,7 +561,7 @@ export async function fetchAnimatedBadge(cardSlug) {
       return null;
     }
 
-    await redisClient.setex(cacheKey, CACHE_TTL, JSON.stringify(badge));
+    await redisClient.setex(cacheKey, shopCacheTtl(), JSON.stringify(badge));
     return badge;
   } catch (error) {
     logger.error("Failed to fetch animated badge", {
@@ -557,7 +577,8 @@ export async function fetchAnimatedBadge(cardSlug) {
  * Fetches all animated-badges from Strapi and returns a slug→badge map.
  */
 export async function fetchAnimatedBadgesMap() {
-  const cacheKey = "layout:badges:all";
+  const allBadgesShop = (RequestContextStore.get().shopId || 'default');
+  const cacheKey = `layout:badges:all:${allBadgesShop}`;
   try {
     const cached = await redisClient.get(cacheKey);
     if (cached) return JSON.parse(cached);
@@ -594,7 +615,7 @@ export async function fetchAnimatedBadgesMap() {
       }
     }
 
-    await redisClient.setex(cacheKey, CACHE_TTL, JSON.stringify(map));
+    await redisClient.setex(cacheKey, shopCacheTtl(), JSON.stringify(map));
     return map;
   } catch (error) {
     logger.error("Failed to fetch animated badges map", {
@@ -757,17 +778,57 @@ export async function fetchPageMeta(pageSlug) {
  * layout:product:*, layout:badge:*). The route-level multi-tier cache keys
  * are cleared separately via multiTierInvalidate.
  */
-export async function clearLayoutCache(slug) {
+export async function clearLayoutCache(slug, shopId) {
   try {
+    // Fleet: keys are shop-scoped; clear the calling shop plus legacy
+    // unscoped keys. Pass shopId='*' to clear every shop (bulk purge).
+    const shop = shopId || RequestContextStore.get().shopId || 'default';
     if (slug) {
-      const deleted = await redisClient.del(
-        `layout:base:${slug}`,
-        `layout:product:${slug}`,
-        `layout:badge:${slug}`,
-      );
-      logger.info(
-        `[CACHE PURGE] Deleted ${deleted} Redis keys for slug: ${slug}`,
-      );
+      const keys =
+        shop === '*'
+          ? null // resolved via scan below
+          : [
+              `layout:base:${shop}:${slug}`,
+              `layout:product:${shop}:${slug}`,
+              `layout:badge:${shop}:${slug}`,
+              // Legacy pre-fleet keys (no shop segment).
+              `layout:base:${slug}`,
+              `layout:product:${slug}`,
+              `layout:badge:${slug}`,
+            ];
+      if (keys) {
+        const deleted = await redisClient.del(...keys);
+        logger.info(
+          `[CACHE PURGE] Deleted ${deleted} Redis keys for slug: ${slug}`,
+        );
+      } else {
+        // shop '*' — scan this slug across every shop segment.
+        const patterns = [
+          `layout:base:*:${slug}`,
+          `layout:product:*:${slug}`,
+          `layout:badge:*:${slug}`,
+        ];
+        let total = 0;
+        for (const pattern of patterns) {
+          let cursor = "0";
+          do {
+            const [nextCursor, found] = await redisClient.scan(
+              cursor,
+              "MATCH",
+              pattern,
+              "COUNT",
+              100,
+            );
+            cursor = nextCursor;
+            if (found.length > 0) {
+              total += await redisClient.del(...found);
+            }
+          } while (cursor !== "0");
+        }
+        logger.info(
+          `[CACHE PURGE] Deleted ${total} Redis keys for slug across shops: ${slug}`,
+        );
+      }
     } else {
       const patterns = ["layout:base:*", "layout:product:*", "layout:badge:*"];
       let total = 0;

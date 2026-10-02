@@ -1,14 +1,30 @@
 // src/services/sms.service.js
 import { Smsir } from 'smsir-js';
 import { logger } from '../utils/logger.js';
-import { SMS_API_KEY, SMS_SENDER_NUMBER, SMS_TEMPLATE_ID, OTP_DEBUG_MODE } from '../config/index.js';
+import { OTP_DEBUG_MODE } from '../config/index.js';
+import { smsConfig } from '../config/shop-settings.js';
+import { RequestContextStore } from '../core/request-context.js';
 import { smsCircuitBreaker } from './circuit-breaker.service.js';
 
-if (!SMS_API_KEY || !SMS_SENDER_NUMBER) {
-  logger.error('SMS_API_KEY or SMS_SENDER_NUMBER is not defined in your .env file.');
-}
+// Fleet: one sms.ir client per shop (API key + sender line differ per
+// seller). Cached by shop id; single-shop deployments get exactly one.
+const clients = new Map();
 
-const smsir = new Smsir(SMS_API_KEY, SMS_SENDER_NUMBER);
+function clientForShop() {
+  const shopId = RequestContextStore.get().shopId || 'default';
+  const cfg = smsConfig(shopId);
+  let entry = clients.get(shopId);
+  // Recreate when credentials rotated (cheap — constructor only).
+  if (!entry || entry.key !== cfg.apiKey || entry.sender !== cfg.senderNumber) {
+    if (!cfg.apiKey || !cfg.senderNumber) {
+      logger.error(`[SMS:${shopId}] SMS_API_KEY or SMS_SENDER_NUMBER is not configured.`);
+      return null;
+    }
+    entry = { key: cfg.apiKey, sender: cfg.senderNumber, client: new Smsir(cfg.apiKey, cfg.senderNumber) };
+    clients.set(shopId, entry);
+  }
+  return { entry, templateId: cfg.templateId };
+}
 
 /**
  * Sends a verification code using the sms.ir VERIFY service and handles the response.
@@ -19,10 +35,16 @@ const smsir = new Smsir(SMS_API_KEY, SMS_SENDER_NUMBER);
  */
 export const sendVerificationCode = async (phone, code) => {
   // The VERIFY template must be created in the sms.ir panel (Send Verify
-  // section) and its numeric ID set as SMS_TEMPLATE_ID in .env. A missing/
-  // invalid ID surfaces as sms.ir status 113 "قالب یافت نشد".
+  // section) and its numeric ID set per shop. A missing/invalid ID surfaces
+  // as sms.ir status 113 "قالب یافت نشد".
+  const exec = clientForShop();
+  if (!exec) {
+    throw new Error('SMS is not configured for this shop.');
+  }
+  const { entry, templateId: SMS_TEMPLATE_ID } = exec;
+  const smsir = entry.client;
   if (!Number.isInteger(SMS_TEMPLATE_ID) || SMS_TEMPLATE_ID <= 0) {
-    throw new Error('SMS_TEMPLATE_ID is not configured in .env — create the VERIFY template in the sms.ir panel first.');
+    throw new Error('SMS_TEMPLATE_ID is not configured — create the VERIFY template in the sms.ir panel first.');
   }
 
   // Debug mode: log OTP to console so it can be used during development

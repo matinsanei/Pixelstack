@@ -1,5 +1,6 @@
 // src/services/productDetails.service.js
 import { saleorDb } from '../config/saleor-db.js';
+import { mediaBaseUrl } from '../config/shop-settings.js';
 import { sql } from 'drizzle-orm';
 import { cacheService } from './cache.service.js';
 import { logger } from '../utils/logger.js';
@@ -9,7 +10,7 @@ import { computeLinePricing } from './tax.util.js';
 
 import { fromGlobalId, toGlobalId } from '../utils/saleor-id.js';
 
-const MEDIA_BASE_URL = process.env.NEXT_PUBLIC_MEDIA_URL || (process.env.DOMAIN_NAME ? `https://media.` : '');
+const mediaBase = () => mediaBaseUrl();
 const MEDIA_BUCKET = 'saleor-media';
 
 // Detect whether a lookup value is a Saleor product Global ID (base64 of
@@ -30,7 +31,7 @@ const parseGlobalId = (value) => {
 const buildFileUrl = (path) => {
   if (!path) return null;
   if (path.startsWith('http://') || path.startsWith('https://')) return path;
-  return `${MEDIA_BASE_URL}/${MEDIA_BUCKET}/${path}`;
+  return `${mediaBase()}/${MEDIA_BUCKET}/${path}`;
 };
 
 // تبدیل value های هر attribute — fileUrl نسبی → URL کامل
@@ -101,12 +102,12 @@ const transformFromView = (row) => {
   // استخراج thumbnail (اولین تصویر)
   const firstImage = mediaArray.find(m => m.type === 'IMAGE') || mediaArray[0];
   const thumbnailUrl = firstImage
-    ? `${MEDIA_BASE_URL}/${MEDIA_BUCKET}/${firstImage.url}`
+    ? `${mediaBase()}/${MEDIA_BUCKET}/${firstImage.url}`
     : null;
 
   // تبدیل media به فرمت API
   const media = mediaArray.map(m => ({
-    url: `${MEDIA_BASE_URL}/${MEDIA_BUCKET}/${m.url}`,
+    url: `${mediaBase()}/${MEDIA_BUCKET}/${m.url}`,
     alt: m.alt || '',
     type: m.type,
   }));
@@ -326,7 +327,7 @@ export const fetchProductsByVariantIds = async (variantIds) => {
     const map = {};
     for (const row of result.rows) {
       const thumbUrl = row.thumbnail_url
-        ? `${MEDIA_BASE_URL}/${MEDIA_BUCKET}/${row.thumbnail_url}`
+        ? `${mediaBase()}/${MEDIA_BUCKET}/${row.thumbnail_url}`
         : null;
 
       map[String(row.variant_id)] = {

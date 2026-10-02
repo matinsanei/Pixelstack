@@ -1,5 +1,6 @@
 // src/services/productsSearch.service.js
 import { saleorDb } from '../config/saleor-db.js';
+import { mediaBaseUrl } from '../config/shop-settings.js';
 import { sql } from 'drizzle-orm';
 import { logger } from '../utils/logger.js';
 import { RequestContextStore } from '../core/request-context.js';
@@ -7,7 +8,7 @@ import parseCategoryPath from '../utils/category-path.js';
 import { toGlobalId, fromGlobalId } from '../utils/saleor-id.js';
 import { computeLinePricing } from './tax.util.js';
 
-const MEDIA_BASE_URL = process.env.NEXT_PUBLIC_MEDIA_URL || (process.env.DOMAIN_NAME ? `https://media.` : '');
+const mediaBase = () => mediaBaseUrl();
 const MEDIA_BUCKET = 'saleor-media';
 
 /**
@@ -172,7 +173,7 @@ export async function searchProducts(params) {
   const products = result.rows.map((row) => {
     const imagePath = row.thumbnail_url;
     const fullImageUrl = imagePath
-      ? `${MEDIA_BASE_URL}/${MEDIA_BUCKET}/${imagePath}`
+      ? `${mediaBase()}/${MEDIA_BUCKET}/${imagePath}`
       : null;
 
     // Selling price = discounted_price_amount (fallback price_amount); the

@@ -19,10 +19,13 @@ import { logger } from "../utils/logger.js";
 import { multiTierInvalidate } from "../services/multi-tier-cache.service.js";
 import { clearLayoutCache } from "../services/layout.service.js";
 import { clearCategoryCache } from "../services/category-tree.service.js";
+import { cmsConfig } from "../config/shop-settings.js";
 
 const NEXTJS_URL =
   process.env.NEXTJS_INTERNAL_URL || "http://web-frontend:3000";
-const REVALIDATE_SECRET = process.env.REVALIDATE_SECRET || "";
+// Fleet: revalidate secret is per-shop (CMS/ISR per seller).
+const shopRevalidateSecret = () =>
+  cmsConfig().revalidateSecret || process.env.REVALIDATE_SECRET || "";
 const VARNISH_URL = process.env.VARNISH_INTERNAL_URL || "http://varnish:80";
 const PURGE_TIMEOUT_MS = 5000;
 
@@ -45,6 +48,7 @@ async function fetchWithTimeout(
 }
 
 async function revalidateNextjs(path: string): Promise<void> {
+  const REVALIDATE_SECRET = shopRevalidateSecret();
   if (!REVALIDATE_SECRET) {
     logger.warn(
       "[CACHE PURGE] REVALIDATE_SECRET not set — skipping Next.js revalidation",

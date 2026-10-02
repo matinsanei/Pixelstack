@@ -6,8 +6,17 @@ import { logger } from '../../utils/logger.js';
 import { redisClient } from '../../config/redis-sentinel.js';
 import { getSecret } from '../secret-store.service.js';
 
-const API_URL = process.env.AMADAST_API_URL || 'https://api.amadast.com/api/v2.0/tool/shipping-calculator';
-const ORIGIN = process.env.AMADAST_ORIGIN || process.env.DOMAIN_NAME ? `https://${process.env.DOMAIN_NAME}` : 'https://pixelstack.cloud';
+import { logisticsConfig } from '../../config/shop-settings.js';
+import { paymentUrls } from '../../config/shop-settings.js';
+
+function apiUrl(): string {
+  return logisticsConfig().amadastUrl || process.env.AMADAST_API_URL || 'https://api.amadast.com/api/v2.0/tool/shipping-calculator';
+}
+function origin(): string {
+  return logisticsConfig().amadastOrigin
+    || paymentUrls().frontendUrl
+    || (process.env.AMADAST_ORIGIN || (process.env.DOMAIN_NAME ? `https://${process.env.DOMAIN_NAME}` : 'https://pixelstack.cloud'));
+}
 
 export interface AmadastQuoteRequest {
   from_city: number;
@@ -151,8 +160,8 @@ export async function fetchAmadastQuote(
     'Content-Type': 'application/json',
     'Accept': 'application/json',
     'User-Agent': 'PixelStack-Enterprise/1.0',
-    'Origin': ORIGIN,
-    'Referer': `${ORIGIN}/`,
+    'Origin': origin(),
+    'Referer': `${origin()}/`,
     ...(amadastToken ? { Authorization: `Bearer ${amadastToken}` } : {}),
   };
 
@@ -167,10 +176,10 @@ export async function fetchAmadastQuote(
       package_type: req.package_type,
       value: Math.round(req.value),
       couriers: req.couriers,
-      meta_data: req.meta_data || { plugin_version: '3.3.1-enterprise', site_url: ORIGIN },
+      meta_data: req.meta_data || { plugin_version: '3.3.1-enterprise', site_url: origin() },
     });
 
-    const res = await fetch(API_URL, {
+    const res = await fetch(apiUrl(), {
       method: 'POST',
       headers,
       body,
@@ -208,7 +217,7 @@ export async function fetchAmadastQuote(
     }
 
     // Poll GET /{request_id} until percent==100 or items present, respecting overall deadline
-    const fetchUrl = `${API_URL}/${data.request_id}`;
+    const fetchUrl = `${apiUrl()}/${data.request_id}`;
     const deadline = Date.now() + timeoutMs;
     const pollInterval = 250;
 

@@ -1,19 +1,33 @@
 import { OAuth2Client } from 'google-auth-library';
 import crypto from 'crypto';
-import { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } from '../config/index.js';
+import { googleOAuthConfig } from '../config/shop-settings.js';
+import { RequestContextStore } from '../core/request-context.js';
 import { googleOAuthBreaker } from './circuit-breaker.service.js';
 
 const API_BASE_URL =
   process.env.PUBLIC_API_URL ||
   process.env.API_BASE_URL ||
   'http://localhost:3000';
-const GOOGLE_REDIRECT_URI = `${API_BASE_URL}/api/auth/google/callback`;
 
-const oAuth2Client = new OAuth2Client(
-  GOOGLE_CLIENT_ID,
-  GOOGLE_CLIENT_SECRET,
-  GOOGLE_REDIRECT_URI
-);
+// Fleet: one Google OAuth client per shop (client id/secret differ per
+// seller). Cached by shop; single-shop deployments get exactly one.
+const oauthClients = new Map();
+
+function oauthForShop() {
+  const shopId = RequestContextStore.get().shopId || 'default';
+  const cfg = googleOAuthConfig(shopId);
+  const redirectUri = `${API_BASE_URL}/api/auth/google/callback`;
+  const key = `${shopId}|${cfg.clientId}|${redirectUri}`;
+  let client = oauthClients.get(key);
+  if (!client) {
+    client = new OAuth2Client(cfg.clientId, cfg.clientSecret, redirectUri);
+    oauthClients.set(key, client);
+  }
+  return { client, clientId: cfg.clientId };
+}
+
+// Legacy module-level client removed — all paths go through oauthForShop()
+// (per-shop credentials; single-shop behavior unchanged).
 
 // ========== کش برای tokeninfo ==========
 const tokenInfoCache = new Map();
@@ -34,7 +48,7 @@ export const getGoogleAuthUrl = (res) => {
     maxAge: 10 * 60 * 1000,
   });
 
-  return oAuth2Client.generateAuthUrl({
+  return oauthForShop().client.generateAuthUrl({
     access_type: 'offline',
     scope: scopes,
     prompt: 'consent',
@@ -43,7 +57,8 @@ export const getGoogleAuthUrl = (res) => {
 };
 
 export const getGoogleUserInfo = async (code) => {
-  const { tokens } = await oAuth2Client.getToken(code);
+  const { client } = oauthForShop();
+  const { tokens } = await client.getToken(code);
   if (!tokens.id_token) {
     throw new Error('Google OAuth: No id_token in token response');
   }
@@ -53,10 +68,11 @@ export const getGoogleUserInfo = async (code) => {
 // ========== تابع اصلی اعتبارسنجی با Fallback ==========
 
 const verifyGoogleIdTokenWithFallback = async (idToken) => {
+  const { client, clientId } = oauthForShop();
   try {
-    const ticket = await oAuth2Client.verifyIdToken({
+    const ticket = await client.verifyIdToken({
       idToken,
-      audience: GOOGLE_CLIENT_ID,
+      audience: clientId,
     });
     const payload = ticket.getPayload();
     validateGooglePayload(payload);
@@ -127,10 +143,11 @@ const verifyWithTokenInfo = async (idToken) => {
 // ========== اعتبارسنجی یکپارچه payload ==========
 
 const validateGooglePayload = (payload) => {
+  const expectedAud = oauthForShop().clientId;
   // aud
   const audMatches = Array.isArray(payload.aud)
-    ? payload.aud.includes(GOOGLE_CLIENT_ID)
-    : payload.aud === GOOGLE_CLIENT_ID;
+    ? payload.aud.includes(expectedAud)
+    : payload.aud === expectedAud;
   if (!audMatches) {
     throw new Error('Google auth: audience mismatch');
   }

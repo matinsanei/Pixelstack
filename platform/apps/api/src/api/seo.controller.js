@@ -3,6 +3,12 @@ import { getProductForSeo } from '../services/seo.service.js'; // جایگزین
 import { logger } from '../utils/logger.js';
 import redisClient from '../config/redis.js';
 import { NotFoundError, BadRequestError } from '../utils/ApiError.js';
+import { paymentUrls, companyInfo } from '../config/shop-settings.js';
+
+// Fleet: brand + storefront base resolve per request's shop.
+const shopFrontend = () =>
+  paymentUrls().frontendUrl || `https://${process.env.DOMAIN_NAME || ''}`;
+const shopCompany = () => companyInfo();
 
 export const handleGetStructuredData = async (req, res, next) => {
   try {
@@ -33,7 +39,7 @@ export const handleGetStructuredData = async (req, res, next) => {
           brand: { '@type': 'Brand', name: 'PixelStack' },
           offers: item.price ? {
             '@type': 'Offer',
-            url: `https://${process.env.DOMAIN_NAME || ''}/product/${item.slug}`,
+            url: `${shopFrontend()}/product/${item.slug}`,
             priceCurrency: item.currency,
             price: item.price,
             availability: 'https://schema.org/InStock',
@@ -46,10 +52,10 @@ export const handleGetStructuredData = async (req, res, next) => {
         structuredData = {
           '@context': 'https://schema.org/',
           '@type': 'Organization',
-          name: process.env.COMPANY_NAME || 'PixelStack',
-          url: process.env.COMPANY_URL || (process.env.DOMAIN_NAME ? `https://${process.env.DOMAIN_NAME}` : ''),
-          logo: process.env.COMPANY_LOGO_URL || (process.env.DOMAIN_NAME ? `https://${process.env.DOMAIN_NAME}/logo.png` : ''),
-          description: process.env.COMPANY_DESCRIPTION || 'PixelStack Enterprise DXP Platform',
+          name: shopCompany().name || 'PixelStack',
+          url: shopCompany().url || `${shopFrontend()}`,
+          logo: shopCompany().logoUrl || `${shopFrontend()}/logo.png`,
+          description: shopCompany().description || 'PixelStack Enterprise DXP Platform',
           contactPoint: {
             '@type': 'ContactPoint',
             contactType: 'customer service',

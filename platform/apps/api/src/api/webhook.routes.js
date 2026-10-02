@@ -268,7 +268,9 @@ async function handleSaleorPriceInvalidation(req, res, source) {
 
     // 4. Revalidate Next.js ISR pages
     const NEXTJS_URL = process.env.NEXTJS_INTERNAL_URL || 'http://web-frontend:3000';
-    const REVALIDATE_SECRET = process.env.REVALIDATE_SECRET || '';
+    // Fleet: revalidate secret is per-shop (the firing shop's CMS).
+    const { cmsConfig: shopCms } = await import('../config/shop-settings.js');
+    const REVALIDATE_SECRET = shopCms(req.shopId).revalidateSecret || process.env.REVALIDATE_SECRET || '';
 
     if (REVALIDATE_SECRET) {
       // Revalidate ALL product-related pages

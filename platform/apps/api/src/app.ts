@@ -34,6 +34,9 @@ import userRoutes from "./api/user.routes.js";
 import layoutRoutes from "./api/layout.routes.js";
 import filterRoutes from "./api/filters.routes.js";
 import productRoutes from "./api/products.routes.js";
+import catalogRoutes from "./api/catalog.routes.js";
+import catalogCheckoutRoutes from "./api/catalog-checkout.routes.js";
+import mediaRoutes from "./api/media.routes.js";
 import searchRoutes from "./api/search.routes.js";
 import reviewRoutes from "./api/review.routes.js";
 import recommendationRoutes from "./api/recommendations.routes.js";
@@ -43,6 +46,7 @@ import authConfirmRoutes from "./api/auth-confirm.routes.js";
 import authSetupRoutes from "./api/auth-setup.routes.js";
 import analyticsRoutes from "./api/analytics.routes.js";
 import seoRoutes from "./api/seo.routes.js";
+import shopsRoutes from "./api/shops.routes.js";
 import suggestionsRoutes from "./api/suggestions.routes.js";
 import productMetadataRoutes from "./api/productMetadata.routes.js";
 import webhookRoutes from "./api/webhook.routes.js";
@@ -72,6 +76,7 @@ import adminRolesRoutes from "./routes/admin/roles.routes.js";
 import adminLdapRoutes from "./routes/admin/lldap.routes.js";
 import adminPrintRoutes from "./routes/admin/print.routes.js";
 import adminInventoryRoutes from "./routes/admin/inventory.routes.js";
+import adminCatalogRoutes from "./routes/admin/catalog.routes.js";
 import adminLogisticsRoutes from "./api/admin/logistics.routes.js";
 import printAgentRoutes from "./routes/print-agent.routes.js";
 
@@ -254,8 +259,13 @@ export const createApp = (): Express => {
   apiRouter.use("/layout", browsingRateLimit.middleware(), layoutRoutes);
   apiRouter.use("/filters", browsingRateLimit.middleware(), smallBodyLimit, filterRoutes);
   apiRouter.use("/products", browsingRateLimit.middleware(), smallBodyLimit, productRoutes);
+  apiRouter.use("/catalog", browsingRateLimit.middleware(), smallBodyLimit, catalogRoutes);
+  apiRouter.use("/catalog", browsingRateLimit.middleware(), smallBodyLimit, catalogCheckoutRoutes);
+  // Tenant media library (authenticated; shop from request context, never params).
+  apiRouter.use("/media", authMiddleware, smallBodyLimit, mediaRoutes);
   apiRouter.use("/search", searchRateLimit.middleware(), searchRoutes);
   apiRouter.use("/reviews", smallBodyLimit, reviewRoutes);
+  apiRouter.use("/shops", browsingRateLimit.middleware(), smallBodyLimit, shopsRoutes);
   apiRouter.use("/recommendations", browsingRateLimit.middleware(), recommendationRoutes);
   apiRouter.use("/blog", browsingRateLimit.middleware(), blogRoutes);
   apiRouter.use("/seo", browsingRateLimit.middleware(), seoRoutes);
@@ -308,7 +318,7 @@ export const createApp = (): Express => {
   adminRouter.use("/logistics", adminLogisticsRoutes);
   adminRouter.use("/print", adminPrintRoutes);
   adminRouter.use("/inventory", adminInventoryRoutes);
-
+  adminRouter.use("/catalog", adminCatalogRoutes);
   apiRouter.use("/admin", authMiddleware, adminAuthMiddleware, adminRouter);
 
   app.use("/api", apiRouter);

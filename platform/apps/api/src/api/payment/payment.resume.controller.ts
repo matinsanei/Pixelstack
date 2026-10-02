@@ -49,9 +49,12 @@ import { logger } from '../../utils/logger.js';
 import { safeErrorMessage } from './payment.constants.js';
 import { db } from '../../config/drizzle.js';
 import { sql } from 'drizzle-orm';
+import { shopSettingInt } from '../../config/shop-settings.js';
 
 // ─── Config ──────────────────────────────────────────────────────────────────
-const EXPIRY_DAYS = () => Number(process.env.ORDER_PAYMENT_EXPIRY_DAYS ?? 1);
+// Fleet: per-shop payment expiry (request context), default 1 day.
+const EXPIRY_DAYS = () =>
+  shopSettingInt('ORDER_PAYMENT_EXPIRY_DAYS', Number(process.env.ORDER_PAYMENT_EXPIRY_DAYS ?? 1));
 const ACTIVE_INTENT_WINDOW_MIN = 15;
 // Maximum number of fresh payment intents per unpaid order (T-10 abuse guard)
 const MAX_INTENTS_PER_ORDER = Number(process.env.RESUME_MAX_INTENTS_PER_ORDER ?? 10);

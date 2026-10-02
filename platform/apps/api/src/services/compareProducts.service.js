@@ -1,5 +1,6 @@
 // src/services/compareProducts.service.js
 import pg from 'pg';
+import { mediaBaseUrl } from '../config/shop-settings.js';
 import { logger } from '../utils/logger.js';
 import { fromGlobalId, toGlobalId } from '../utils/saleor-id.js';
 import { cacheService } from './cache.service.js';
@@ -17,7 +18,7 @@ const saleorPool = new pg.Pool({
   connectionTimeoutMillis: 10000,
 });
 
-const MEDIA_BASE_URL = process.env.NEXT_PUBLIC_MEDIA_URL || (process.env.DOMAIN_NAME ? `https://media.` : '');
+const mediaBase = () => mediaBaseUrl();
 const MEDIA_BUCKET = 'saleor-media';
 
 export async function compareProductsService(ids) {
@@ -99,7 +100,7 @@ export async function compareProductsService(ids) {
       }
 
       const imageUrl = row.thumbnail_url
-        ? `${MEDIA_BASE_URL}/${MEDIA_BUCKET}/${row.thumbnail_url}`
+        ? `${mediaBase()}/${MEDIA_BUCKET}/${row.thumbnail_url}`
         : null;
 
       // Selling price (discounted) + undiscounted base as the compare-at —

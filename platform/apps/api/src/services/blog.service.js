@@ -1,6 +1,7 @@
 // src/api/services/blog.service.js
 
 import { createClient } from 'redis';
+import { mediaBaseUrl } from '../config/shop-settings.js';
 import axios from 'axios';
 import sanitizeHtml from 'sanitize-html';
 import { logger } from '../utils/logger.js';
@@ -38,8 +39,7 @@ strapiClient.interceptors.request.use((config) => {
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
-const MEDIA_BASE_URL =
-  process.env.NEXT_PUBLIC_MEDIA_URL || (process.env.DOMAIN_NAME ? `https://media.` : '');
+const mediaBase = () => mediaBaseUrl();
 
 const SANITIZE_OPTIONS = {
   allowedTags: sanitizeHtml.defaults.allowedTags.concat(['img', 'style']),
@@ -109,7 +109,7 @@ const normalizeMedia = (raw) => {
  */
 const absolutizeUrl = (url) => {
   if (!url) return url;
-  return url.startsWith('/') ? `${MEDIA_BASE_URL}${url}` : url;
+  return url.startsWith('/') ? `${mediaBase()}${url}` : url;
 };
 
 /**
@@ -150,7 +150,7 @@ const enrichPost = (rawPost) => {
   if (typeof post.content === 'string') {
     const withAbsoluteImages = post.content.replace(
       /(<img[^>]+src=["'])(\/[^"']+)(["'][^>]*>)/gi,
-      (match, p1, p2, p3) => `${p1}${MEDIA_BASE_URL}${p2}${p3}`
+      (match, p1, p2, p3) => `${p1}${mediaBase()}${p2}${p3}`
     );
     post.content = sanitizeHtml(withAbsoluteImages, SANITIZE_OPTIONS);
   }

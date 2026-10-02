@@ -11,6 +11,8 @@ import {
   getSecretStatus,
   setSecret,
 } from '../../services/secret-store.service.js';
+import { getShop, listShops } from '../../config/shops.js';
+import { TENANT_SECRET_BASES, parseShopSecretKey, shopProfile } from '../../config/shop-settings.js';
 
 const router = express.Router();
 
@@ -939,7 +941,8 @@ router.get('/environment', (_req, res) => {
 
 router.put('/environment/:key', async (req, res) => {
   const key = req.params.key;
-  if (!(DB_SECRET_KEYS as readonly string[]).includes(key)) {
+  const shopScoped = parseShopSecretKey(key);
+  if (!(DB_SECRET_KEYS as readonly string[]).includes(key) && !shopScoped) {
     return res.status(400).json({ error: `Unknown or disallowed key: ${key}` });
   }
   const { value } = req.body || {};
@@ -953,6 +956,23 @@ router.put('/environment/:key', async (req, res) => {
   } catch (error: any) {
     return res.status(500).json({ error: error.message });
   }
+});
+
+// =========================================================================
+// FLEET SHOP SETTINGS (per-seller overrides, masked)
+// =========================================================================
+
+router.get('/shops', (_req, res) => {
+  return res.json(listShops().map((s) => shopProfile(s.id)));
+});
+
+router.get('/shops/:id/settings', (req, res) => {
+  const shop = getShop(req.params.id);
+  if (!shop) return res.status(404).json({ error: 'Unknown shop' });
+  // Masked — status only, never values (same contract as /environment).
+  return res.json(
+    TENANT_SECRET_BASES.map((base) => getSecretStatus(`${base}_${shop.id.toUpperCase()}`)),
+  );
 });
 
 // =========================================================================

@@ -6,7 +6,11 @@ import { logger } from '../../utils/logger.js';
 import { redisClient } from '../../config/redis-sentinel.js';
 import { getSecret } from '../secret-store.service.js';
 
-const API_BASE = process.env.POSTEX_API_BASE || 'https://api.postex.ir/api/v1';
+import { logisticsConfig } from '../../config/shop-settings.js';
+
+function apiBase(): string {
+  return logisticsConfig().postexBase || process.env.POSTEX_API_BASE || 'https://api.postex.ir/api/v1';
+}
 const QUOTES_PATH = '/shipping/quotes';
 
 export interface PostexQuoteRequest {
@@ -101,7 +105,7 @@ export async function fetchPostexQuote(req: PostexQuoteRequest, opts:{ timeoutMs
   const ctrl=new AbortController(); const t=setTimeout(()=>ctrl.abort(), timeoutMs);
   try{
     logger.info('[Postex] POST quotes', { from: req.from_city_code, to: req.to_city_code, weight: req.total_weight, value: req.total_value });
-    const res=await fetch(`${API_BASE}${QUOTES_PATH}`, { method:'POST', headers:{ 'x-api-key': apiKey, 'Accept':'application/json','Content-Type':'application/json' }, body:JSON.stringify(body), signal: ctrl.signal });
+    const res=await fetch(`${apiBase()}${QUOTES_PATH}`, { method:'POST', headers:{ 'x-api-key': apiKey, 'Accept':'application/json','Content-Type':'application/json' }, body:JSON.stringify(body), signal: ctrl.signal });
     if(!res.ok){ const txt=await res.text().catch(()=> ''); logger.error(`[Postex] HTTP ${res.status} ${txt.slice(0,500)}`); fail(); return null; }
     const json:any=await res.json().catch(()=>null);
     if(!json){ logger.error('[Postex] invalid JSON'); fail(); return null; }
@@ -119,5 +123,5 @@ export function getPostexCircuitStatus(){ return { open: isOpen(), failures, ope
 export async function validatePostexKey(key?: string): Promise<boolean>{
   const k = key || getSecret('POSTEX_API_KEY');
   if(!k) return false;
-  try{ const r=await fetch(`${API_BASE}/user/whoami`, { headers:{ 'x-api-key': k, 'Accept':'application/json' }}); if(!r.ok) return false; const j:any=await r.json().catch(()=>null); if(j?.IsSuccess===false) return false; return true; }catch{ return false; }
+  try{ const r=await fetch(`${apiBase()}/user/whoami`, { headers:{ 'x-api-key': k, 'Accept':'application/json' }}); if(!r.ok) return false; const j:any=await r.json().catch(()=>null); if(j?.IsSuccess===false) return false; return true; }catch{ return false; }
 }

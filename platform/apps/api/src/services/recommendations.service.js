@@ -1,11 +1,12 @@
 // src/services/recommendations.service.js
 import { saleorDb } from '../config/saleor-db.js';
+import { mediaBaseUrl } from '../config/shop-settings.js';
 import { sql } from 'drizzle-orm';
 import { logger } from '../utils/logger.js';
 import { fromGlobalId, toGlobalId } from '../utils/saleor-id.js';
 import { computeLinePricing } from './tax.util.js';
 
-const MEDIA_BASE_URL = process.env.NEXT_PUBLIC_MEDIA_URL || (process.env.DOMAIN_NAME ? `https://media.` : '');
+const mediaBase = () => mediaBaseUrl();
 const MEDIA_BUCKET = 'saleor-media';
 
 /**
@@ -39,7 +40,7 @@ const transformFromView = (row) => {
     tax,
     originalPrice: compareAtPrice,
     originalPriceGross: compareAt ? compareAt.gross : 0,
-    image: row.thumbnail_url ? `${MEDIA_BASE_URL}/${MEDIA_BUCKET}/${row.thumbnail_url}` : null,
+    image: row.thumbnail_url ? `${mediaBase()}/${MEDIA_BUCKET}/${row.thumbnail_url}` : null,
     stock: row.total_stock,
     isAvailable: row.is_available,
     category: row.category_name || '',

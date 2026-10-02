@@ -29,6 +29,16 @@ export interface ShopSaleorDb {
   database: string;
 }
 
+export type ShopMode = 'full' | 'catalog';
+export type ShopLocale = 'fa' | 'en';
+
+export interface ShopBrand {
+  name?: string;
+  tagline?: string;
+  logoUrl?: string;
+  primaryColor?: string;
+}
+
 export interface ShopConfig {
   id: string;
   engineUrl: string;
@@ -38,11 +48,19 @@ export interface ShopConfig {
   channelSlug: string;
   domains: string[];
   saleorDb: ShopSaleorDb;
+  /** 'full' = commerce via engine; 'catalog' = showcase, no Saleor needed. */
+  mode: ShopMode;
+  /** Enabled storefront locales in preference order (first = default). */
+  locales: ShopLocale[];
+  brand: ShopBrand;
 }
 
-interface RawShop extends Partial<Omit<ShopConfig, 'saleorDb'>> {
+interface RawShop extends Partial<Omit<ShopConfig, 'saleorDb' | 'mode' | 'locales' | 'brand'>> {
   id?: string;
   saleorDb?: Partial<ShopSaleorDb>;
+  mode?: string;
+  locales?: string[] | string;
+  brand?: ShopBrand;
 }
 
 function legacyShop(): ShopConfig {
@@ -61,7 +79,22 @@ function legacyShop(): ShopConfig {
       password: process.env.SALEOR_DB_PASSWORD,
       database: process.env.SALEOR_DB_NAME || 'saleor',
     },
+    mode: (process.env.SHOP_MODE === 'catalog' ? 'catalog' : 'full') as ShopMode,
+    locales: parseLocales(process.env.SHOP_LOCALES),
+    brand: {
+      name: process.env.COMPANY_NAME,
+      tagline: process.env.COMPANY_DESCRIPTION,
+      logoUrl: process.env.COMPANY_LOGO_URL,
+    },
   };
+}
+
+function parseLocales(raw: string | undefined): ShopLocale[] {
+  const list = (raw || 'fa,en')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter((s): s is ShopLocale => s === 'fa' || s === 'en');
+  return list.length ? list : ['fa', 'en'];
 }
 
 function parseShops(): ShopConfig[] {
@@ -79,6 +112,11 @@ function parseShops(): ShopConfig[] {
       appTokenKey: s.appTokenKey,
       channelSlug: s.channelSlug || base.channelSlug,
       domains: s.domains || [],
+      mode: (s.mode === 'catalog' ? 'catalog' : 'full') as ShopMode,
+      locales: parseLocales(
+        Array.isArray(s.locales) ? s.locales.join(',') : s.locales,
+      ),
+      brand: s.brand || {},
       saleorDb: {
         host: s.saleorDb?.host || base.saleorDb.host,
         port: s.saleorDb?.port || base.saleorDb.port,
