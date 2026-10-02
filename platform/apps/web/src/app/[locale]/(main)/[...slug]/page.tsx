@@ -111,14 +111,16 @@ export async function generateMetadata({ params }: DynamicSlugPageProps): Promis
 // ------------------------------------------------------------------
 interface DynamicSlugPageProps {
   params: Promise<{ locale: string; slug: string[] }>;
+  searchParams: Promise<{ cms?: string; collection?: string }>;
 }
 
-export default async function DynamicSlugPage({ params }: DynamicSlugPageProps) {
+export default async function DynamicSlugPage({ params, searchParams }: DynamicSlugPageProps) {
   const { slug: slugArray } = await params;
   const slug = slugArray.join("/");
+  const { cms, collection } = await searchParams;
 
-  // 1. Fetch raw layout from CMS (preview-aware)
-  const previewLayout = await fetchLayoutForPreview(slug);
+  // 1. Fetch raw layout from CMS (preview-aware; Payload drafts via ?cms=payload&collection=)
+  const previewLayout = await fetchLayoutForPreview(slug, { cms, collection });
   const rawLayout = previewLayout || await fetchLayout(slug);
   if (!rawLayout || rawLayout.length === 0) {
     notFound();

@@ -26,21 +26,28 @@ function normalizeToArray(data: any): any[] | null {
   return null;
 }
 
-export async function fetchLayoutForPreview(slug: string): Promise<any[] | null> {
+export async function fetchLayoutForPreview(
+  slug: string,
+  opts?: { cms?: string; collection?: string },
+): Promise<any[] | null> {
   const token = await getPreviewToken();
   if (!token) return null;
 
+  // Payload CMS drafts (Live Preview from payload-cms admin) use the
+  // Custom API Payload preview endpoint; everything else stays on Strapi.
+  const endpoint =
+    opts?.cms === 'payload' && opts?.collection
+      ? `${API_BASE_URL}/api/layout/payload/preview/${opts.collection}/${slug}`
+      : `${API_BASE_URL}/api/layout/preview/page/${slug}`;
+
   try {
-    const response = await fetch(
-      `${API_BASE_URL}/api/layout/preview/page/${slug}`,
-      {
-        cache: 'no-store',
-        headers: {
-          'X-Preview-Token': token,
-          Accept: 'application/json',
-        },
-      }
-    );
+    const response = await fetch(endpoint, {
+      cache: 'no-store',
+      headers: {
+        'X-Preview-Token': token,
+        Accept: 'application/json',
+      },
+    });
 
     if (!response.ok) return null;
     const data = await response.json();
