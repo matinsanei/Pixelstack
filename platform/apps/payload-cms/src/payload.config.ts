@@ -27,6 +27,15 @@ import { Menus } from './collections/Menus'
 import { Tenants } from './collections/Tenants'
 import { CategoryOverview } from './collections/CategoryOverview'
 
+// Embedded operations views (admin-vip pages running inside /admin).
+// Components resolve through the admin importMap (see admin/importMap.js).
+import type { PayloadComponent } from 'payload'
+
+const opsView = (key: string, path: `/${string}`): { Component: PayloadComponent; path: `/${string}` } => ({
+    Component: `@/admin-views/views#${key}`,
+    path,
+})
+
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
 
@@ -38,6 +47,24 @@ export default buildConfig({
         },
         importMap: {
             baseDir: path.resolve(dirname),
+        },
+        components: {
+            views: {
+                opsMembers: opsView('MembersView', '/ops/members'),
+                opsOrders: opsView('OrdersView', '/ops/orders'),
+                opsWhiteLabel: opsView('WhiteLabelView', '/ops/white-label'),
+                opsComments: opsView('CommentsView', '/ops/comments'),
+                opsTickets: opsView('TicketsView', '/ops/tickets'),
+                opsCarts: opsView('CartsView', '/ops/carts'),
+                opsSettings: opsView('SettingsView', '/ops/settings'),
+                opsCatalog: opsView('CatalogView', '/ops/catalog'),
+                opsMedia: opsView('MediaView', '/ops/media'),
+                opsRoles: opsView('RolesView', '/ops/roles'),
+                opsPrinters: opsView('PrintersView', '/ops/printers'),
+                opsLogistics: opsView('LogisticsView', '/ops/logistics'),
+                opsInventory: opsView('InventoryView', '/ops/inventory'),
+                opsApiTest: opsView('ApiTestView', '/ops/api-test'),
+            },
         },
     },
 

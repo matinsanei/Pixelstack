@@ -27,6 +27,20 @@ import { ItalicFeatureClient as ItalicFeatureClient_e70f5e05f09f93e00b997edb1ef0
 import { GlobalViewRedirect as GlobalViewRedirect_d6d5f193a167989e2ee7d14202901e62 } from '@payloadcms/plugin-multi-tenant/rsc'
 import { TenantSelector as TenantSelector_d6d5f193a167989e2ee7d14202901e62 } from '@payloadcms/plugin-multi-tenant/rsc'
 import { TenantSelectionProvider as TenantSelectionProvider_d6d5f193a167989e2ee7d14202901e62 } from '@payloadcms/plugin-multi-tenant/rsc'
+import { MembersView as MembersView_e695a35ee5aae926aad7d00755c788d2 } from '@/admin-views/views'
+import { OrdersView as OrdersView_e695a35ee5aae926aad7d00755c788d2 } from '@/admin-views/views'
+import { WhiteLabelView as WhiteLabelView_e695a35ee5aae926aad7d00755c788d2 } from '@/admin-views/views'
+import { CommentsView as CommentsView_e695a35ee5aae926aad7d00755c788d2 } from '@/admin-views/views'
+import { TicketsView as TicketsView_e695a35ee5aae926aad7d00755c788d2 } from '@/admin-views/views'
+import { CartsView as CartsView_e695a35ee5aae926aad7d00755c788d2 } from '@/admin-views/views'
+import { SettingsView as SettingsView_e695a35ee5aae926aad7d00755c788d2 } from '@/admin-views/views'
+import { CatalogView as CatalogView_e695a35ee5aae926aad7d00755c788d2 } from '@/admin-views/views'
+import { MediaView as MediaView_e695a35ee5aae926aad7d00755c788d2 } from '@/admin-views/views'
+import { RolesView as RolesView_e695a35ee5aae926aad7d00755c788d2 } from '@/admin-views/views'
+import { PrintersView as PrintersView_e695a35ee5aae926aad7d00755c788d2 } from '@/admin-views/views'
+import { LogisticsView as LogisticsView_e695a35ee5aae926aad7d00755c788d2 } from '@/admin-views/views'
+import { InventoryView as InventoryView_e695a35ee5aae926aad7d00755c788d2 } from '@/admin-views/views'
+import { ApiTestView as ApiTestView_e695a35ee5aae926aad7d00755c788d2 } from '@/admin-views/views'
 import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
 import { S3ClientUploadHandler as S3ClientUploadHandler_f97aa6c64367fa259c5bc0567239ef24 } from '@payloadcms/storage-s3/client'
 
@@ -61,6 +75,20 @@ export const importMap = {
   "@payloadcms/plugin-multi-tenant/rsc#GlobalViewRedirect": GlobalViewRedirect_d6d5f193a167989e2ee7d14202901e62,
   "@payloadcms/plugin-multi-tenant/rsc#TenantSelector": TenantSelector_d6d5f193a167989e2ee7d14202901e62,
   "@payloadcms/plugin-multi-tenant/rsc#TenantSelectionProvider": TenantSelectionProvider_d6d5f193a167989e2ee7d14202901e62,
+  "@/admin-views/views#MembersView": MembersView_e695a35ee5aae926aad7d00755c788d2,
+  "@/admin-views/views#OrdersView": OrdersView_e695a35ee5aae926aad7d00755c788d2,
+  "@/admin-views/views#WhiteLabelView": WhiteLabelView_e695a35ee5aae926aad7d00755c788d2,
+  "@/admin-views/views#CommentsView": CommentsView_e695a35ee5aae926aad7d00755c788d2,
+  "@/admin-views/views#TicketsView": TicketsView_e695a35ee5aae926aad7d00755c788d2,
+  "@/admin-views/views#CartsView": CartsView_e695a35ee5aae926aad7d00755c788d2,
+  "@/admin-views/views#SettingsView": SettingsView_e695a35ee5aae926aad7d00755c788d2,
+  "@/admin-views/views#CatalogView": CatalogView_e695a35ee5aae926aad7d00755c788d2,
+  "@/admin-views/views#MediaView": MediaView_e695a35ee5aae926aad7d00755c788d2,
+  "@/admin-views/views#RolesView": RolesView_e695a35ee5aae926aad7d00755c788d2,
+  "@/admin-views/views#PrintersView": PrintersView_e695a35ee5aae926aad7d00755c788d2,
+  "@/admin-views/views#LogisticsView": LogisticsView_e695a35ee5aae926aad7d00755c788d2,
+  "@/admin-views/views#InventoryView": InventoryView_e695a35ee5aae926aad7d00755c788d2,
+  "@/admin-views/views#ApiTestView": ApiTestView_e695a35ee5aae926aad7d00755c788d2,
   "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1,
   "@payloadcms/storage-s3/client#S3ClientUploadHandler": S3ClientUploadHandler_f97aa6c64367fa259c5bc0567239ef24
 }

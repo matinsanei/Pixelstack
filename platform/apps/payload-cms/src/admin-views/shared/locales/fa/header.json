@@ -1,0 +1,14 @@
+{
+  "dashboard": "داشبورد",
+  "comments": "دیدگاه‌ها",
+  "tickets": "تیکت‌ها",
+  "members": "اعضا",
+  "roles": "نقش‌ها",
+  "orders": "سفارش‌ها",
+  "inventory": "موجودی",
+  "printers": "چاپگرها",
+  "carts": "سبدهای خرید",
+  "settings": "تنظیمات",
+  "openMenu": "باز کردن منو",
+  "closeMenu": "بستن منو"
+}
