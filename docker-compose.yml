@@ -1051,7 +1051,7 @@ services:
         condition: service_healthy
       pgbouncer:
         condition: service_started
-      saleor-api:
+      saleor-rust:
         condition: service_healthy
     restart: "no"
     deploy:
@@ -1871,9 +1871,12 @@ services:
       - saleor-db
 
   saleor-rust:
-    # Built by CI from rustygod-saleor (multi-stage, ~25MB runtime).
-    # Local build instead: build: { context: ../../rustygod-saleor }.
+    # Rust engine (vendored at ./saleor-rust). Always built locally —
+    # never the Django image. CI tags the same Dockerfile.
     image: ghcr.io/soroosh-assa/pixel-cicd/saleor-rustify:latest
+    build:
+      context: ./saleor-rust
+      dockerfile: Dockerfile
     container_name: pixelstack_saleor_rust
     environment:
       - RUSTIFY_DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-strongSaleorPassword123}@saleor-db:5432/${SHOP2_DB_NAME:-saleor_shop2}
