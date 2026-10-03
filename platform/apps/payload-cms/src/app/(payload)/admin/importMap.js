@@ -27,6 +27,7 @@ import { ItalicFeatureClient as ItalicFeatureClient_e70f5e05f09f93e00b997edb1ef0
 import { GlobalViewRedirect as GlobalViewRedirect_d6d5f193a167989e2ee7d14202901e62 } from '@payloadcms/plugin-multi-tenant/rsc'
 import { TenantSelector as TenantSelector_d6d5f193a167989e2ee7d14202901e62 } from '@payloadcms/plugin-multi-tenant/rsc'
 import { TenantSelectionProvider as TenantSelectionProvider_d6d5f193a167989e2ee7d14202901e62 } from '@payloadcms/plugin-multi-tenant/rsc'
+import { DashboardView as DashboardView_babea32a950b635fe97ccc50dd6d73fd } from '@/admin-views/DashboardView'
 import { MembersView as MembersView_e695a35ee5aae926aad7d00755c788d2 } from '@/admin-views/views'
 import { OrdersView as OrdersView_e695a35ee5aae926aad7d00755c788d2 } from '@/admin-views/views'
 import { WhiteLabelView as WhiteLabelView_e695a35ee5aae926aad7d00755c788d2 } from '@/admin-views/views'
@@ -41,6 +42,9 @@ import { PrintersView as PrintersView_e695a35ee5aae926aad7d00755c788d2 } from '@
 import { LogisticsView as LogisticsView_e695a35ee5aae926aad7d00755c788d2 } from '@/admin-views/views'
 import { InventoryView as InventoryView_e695a35ee5aae926aad7d00755c788d2 } from '@/admin-views/views'
 import { ApiTestView as ApiTestView_e695a35ee5aae926aad7d00755c788d2 } from '@/admin-views/views'
+import { ArtemisHubView as ArtemisHubView_e695a35ee5aae926aad7d00755c788d2 } from '@/admin-views/views'
+import { ArtemisInstallView as ArtemisInstallView_e695a35ee5aae926aad7d00755c788d2 } from '@/admin-views/views'
+import { ArtemisVaultView as ArtemisVaultView_e695a35ee5aae926aad7d00755c788d2 } from '@/admin-views/views'
 import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
 import { S3ClientUploadHandler as S3ClientUploadHandler_f97aa6c64367fa259c5bc0567239ef24 } from '@payloadcms/storage-s3/client'
 
@@ -75,6 +79,7 @@ export const importMap = {
   "@payloadcms/plugin-multi-tenant/rsc#GlobalViewRedirect": GlobalViewRedirect_d6d5f193a167989e2ee7d14202901e62,
   "@payloadcms/plugin-multi-tenant/rsc#TenantSelector": TenantSelector_d6d5f193a167989e2ee7d14202901e62,
   "@payloadcms/plugin-multi-tenant/rsc#TenantSelectionProvider": TenantSelectionProvider_d6d5f193a167989e2ee7d14202901e62,
+  "@/admin-views/DashboardView#DashboardView": DashboardView_babea32a950b635fe97ccc50dd6d73fd,
   "@/admin-views/views#MembersView": MembersView_e695a35ee5aae926aad7d00755c788d2,
   "@/admin-views/views#OrdersView": OrdersView_e695a35ee5aae926aad7d00755c788d2,
   "@/admin-views/views#WhiteLabelView": WhiteLabelView_e695a35ee5aae926aad7d00755c788d2,
@@ -89,6 +94,9 @@ export const importMap = {
   "@/admin-views/views#LogisticsView": LogisticsView_e695a35ee5aae926aad7d00755c788d2,
   "@/admin-views/views#InventoryView": InventoryView_e695a35ee5aae926aad7d00755c788d2,
   "@/admin-views/views#ApiTestView": ApiTestView_e695a35ee5aae926aad7d00755c788d2,
+  "@/admin-views/views#ArtemisHubView": ArtemisHubView_e695a35ee5aae926aad7d00755c788d2,
+  "@/admin-views/views#ArtemisInstallView": ArtemisInstallView_e695a35ee5aae926aad7d00755c788d2,
+  "@/admin-views/views#ArtemisVaultView": ArtemisVaultView_e695a35ee5aae926aad7d00755c788d2,
   "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1,
   "@payloadcms/storage-s3/client#S3ClientUploadHandler": S3ClientUploadHandler_f97aa6c64367fa259c5bc0567239ef24
 }

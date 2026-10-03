@@ -1,3 +1,119 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer components {
+  /* Workspace Layout Components */
+  
+  .workspace-sidebar {
+    @apply fixed top-0 left-0 bottom-0 w-80 bg-workspace-panel border-r border-workspace-border z-40;
+    @apply flex flex-col overflow-hidden;
+  }
+  
+  .workspace-panel {
+    @apply bg-workspace-surface border border-workspace-border rounded-lg;
+    box-shadow: var(--shadow-base);
+  }
+  
+  /* Interactive Elements */
+  .workspace-button {
+    @apply inline-flex items-center justify-center rounded-md text-sm font-medium;
+    @apply transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring;
+    @apply disabled:pointer-events-none disabled:opacity-50;
+  }
+.workspace-button-primary  {
+    @apply bg-primary text-primary-foreground;
+  }
+.workspace-button-secondary  {
+    @apply bg-secondary text-secondary-foreground;
+  }
+  
+  .workspace-button-ghost {
+    @apply hover:bg-workspace-hover hover:text-accent-foreground;
+  }
+  
+  /* Panel Transitions */
+  .panel-slide-enter {
+    @apply transform translate-x-full;
+  }
+  
+  .panel-slide-enter-active {
+    @apply transform translate-x-0 transition-transform duration-300 ease-out;
+  }
+  
+  .panel-slide-exit {
+    @apply transform translate-x-0;
+  }
+  
+  .panel-slide-exit-active {
+    @apply transform translate-x-full transition-transform duration-300 ease-in;
+  }
+}
+
+@layer utilities {
+  /* Workspace Padding for fixed headers */
+  .workspace-content {
+    padding-top: 6rem; /* 32px title bar + 64px header = 96px = 6rem */
+  }
+  
+  /* Electron Window Controls */
+  .drag-region {
+    -webkit-app-region: drag;
+    app-region: drag;
+  }
+  
+  .no-drag {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+  
+  /* Custom Shadows */
+  .shadow-floating {
+    box-shadow: var(--shadow-floating);
+  }
+  
+  .shadow-workspace {
+    box-shadow: var(--shadow-base);
+  }
+  
+  /* Animation Utilities */
+  .animate-fade-in {
+    animation: fadeIn var(--transition-base) ease-out;
+  }
+  
+  .animate-slide-up {
+    animation: slideUp var(--transition-base) ease-out;
+  }
+  
+  .animate-scale-in {
+    animation: scaleIn var(--transition-fast) ease-out;
+  }
+  
+  /* Responsive Workspace Utilities */
+  .workspace-responsive {
+    @apply lg:mt-16;
+  }
+  
+  .sidebar-responsive {
+    @apply lg:fixed lg:top-16 lg:left-0 lg:bottom-0 lg:w-80;
+  }
+  
+  /* Text Utilities */
+  .text-workspace-primary {
+    color: var(--color-foreground);
+  }
+  
+  .text-workspace-secondary {
+    color: var(--color-muted-foreground);
+  }
+  
+  /* Background Utilities */
+  .bg-workspace-surface {
+    background-color: var(--color-workspace-surface);
+  }
+  
+  .bg-workspace-panel {
+    background-color: var(--color-workspace-panel);
+  }
+}
+

@@ -7,6 +7,8 @@ import './custom.css'
 // Scoped Tailwind for embedded admin-vip views (preflight off, utilities
 // namespaced under #admin-vip-embed — no effect on Payload admin styles).
 import '../../admin-views/tailwind.css'
+import '../../artemis-views/styles/fonts.css'
+import '../../artemis-views/styles/artemis-theme.css'
 import type { ServerFunctionClient } from 'payload'
 import { handleServerFunctions, RootLayout } from '@payloadcms/next/layouts'
 import React from 'react'

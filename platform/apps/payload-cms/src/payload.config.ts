@@ -50,7 +50,10 @@ export default buildConfig({
         },
         components: {
             views: {
-                opsMembers: opsView('MembersView', '/ops/members'),
+                dashboard: {
+                    Component: '@/admin-views/DashboardView#DashboardView',
+                    path: '/dashboard',
+                },                opsMembers: opsView('MembersView', '/ops/members'),
                 opsOrders: opsView('OrdersView', '/ops/orders'),
                 opsWhiteLabel: opsView('WhiteLabelView', '/ops/white-label'),
                 opsComments: opsView('CommentsView', '/ops/comments'),
@@ -64,6 +67,9 @@ export default buildConfig({
                 opsLogistics: opsView('LogisticsView', '/ops/logistics'),
                 opsInventory: opsView('InventoryView', '/ops/inventory'),
                 opsApiTest: opsView('ApiTestView', '/ops/api-test'),
+                artemisHub: opsView('ArtemisHubView', '/artemis/hub'),
+                artemisInstall: opsView('ArtemisInstallView', '/artemis/install'),
+                artemisVault: opsView('ArtemisVaultView', '/artemis/vault'),
             },
         },
     },

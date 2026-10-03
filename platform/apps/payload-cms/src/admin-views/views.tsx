@@ -76,3 +76,8 @@ export function InventoryView() {
 export function ApiTestView() {
     return wrap(<ApiTest />)
 }
+
+// Re-exported here (rather than referenced from @/artemis-views/views) so
+// Payload's runtime importMap sync resolves them to this module instead of
+// guessing a wrong path on every boot.
+export { ArtemisHubView, ArtemisInstallView, ArtemisVaultView } from '../artemis-views/views'
