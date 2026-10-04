@@ -1765,9 +1765,23 @@ services:
         Site.objects.update_or_create(pk=getattr(settings, "SITE_ID", 1), defaults={"domain":"api.${DOMAIN_NAME}","name":"api.${DOMAIN_NAME}"});
         ';
         # ── shop2 (new tenant DB; a DATABASE is cheap, a cluster is not) ──
-        # New shop database (shared saleor-db cluster — a DATABASE is cheap,
-        # a cluster is not; never run one Postgres per shop).
-        PGPASSWORD="$${SALEOR_DB_PASSWORD:-strongSaleorPassword123}" psql -h saleor-db -U saleor -d postgres -tc "SELECT 1 FROM pg_database WHERE datname = '$${SHOP2_DB_NAME:-saleor_shop2}'" | grep -q 1 || PGPASSWORD="$${SALEOR_DB_PASSWORD:-strongSaleorPassword123}" psql -h saleor-db -U saleor -d postgres -c "CREATE DATABASE $${SHOP2_DB_NAME:-saleor_shop2}";
+        # NOTE: the Saleor image ships no `psql` client, so the database
+        # is created with psycopg (already a Saleor dependency).
+        python - <<'PYEOF'
+        import os
+        import psycopg
+        admin_dsn = "postgres://saleor:{}@saleor-db:5432/postgres".format(
+            os.environ.get("SALEOR_DB_PASSWORD", "strongSaleorPassword123"))
+        db = os.environ.get("SHOP2_DB_NAME", "saleor_shop2")
+        conn = psycopg.connect(admin_dsn, autocommit=True)
+        row = conn.execute(
+            "SELECT 1 FROM pg_database WHERE datname = %s", (db,)).fetchone()
+        if row:
+            print("database {} exists, skipping".format(db))
+        else:
+            conn.execute('CREATE DATABASE "{}"'.format(db))
+            print("database {} created".format(db))
+        PYEOF
         # Schema comes from Django's own migration history (the Rust engine
         # is schema-faithful by design; `migrate` shells out to this).
         DATABASE_URL="postgres://saleor:$${SALEOR_DB_PASSWORD:-strongSaleorPassword123}@saleor-db:5432/$${SHOP2_DB_NAME:-saleor_shop2}" python /app/manage.py migrate --no-input;
