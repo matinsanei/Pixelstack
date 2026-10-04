@@ -15,7 +15,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     make \
     g++ \
     && rm -rf /var/lib/apt/lists/* \
-    && npm install -g pnpm@9
+    && corepack enable && corepack prepare pnpm@10.20.0 --activate
 
 WORKDIR /app
 
@@ -28,7 +28,7 @@ RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
     && pnpm config set fetch-retry-mintimeout 300000 \
     && pnpm config set fetch-retry-maxtimeout 300000 \
     && pnpm config set strict-ssl false \
-    && pnpm install --frozen-lockfile
+    && pnpm install --no-frozen-lockfile
 
 # ── Stage 2: Builder ──────────────────────────────────────────────
 FROM node:22-slim AS builder
@@ -41,7 +41,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     make \
     g++ \
     && rm -rf /var/lib/apt/lists/*  \
-    && npm install -g pnpm@9
+    && corepack enable && corepack prepare pnpm@10.20.0 --activate
 
 WORKDIR /app
 
