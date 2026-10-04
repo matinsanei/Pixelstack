@@ -4,12 +4,13 @@
 
 # ===== STAGE 1: Builder =====
 FROM node:20-alpine AS builder
+ARG APK_MIRROR=https://dl-cdn.alpinelinux.org
 
 # 🔥 حذف کامل ArvanCloud و تنظیم مستقیم Nexus registry
 ARG NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
 ENV NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY}
 
-RUN apk add --no-cache python3 make g++ libc6-compat curl
+RUN sed -i "s|https://dl-cdn.alpinelinux.org|${APK_MIRROR}|g" /etc/apk/repositories && apk add --no-cache python3 make g++ libc6-compat curl
 
 WORKDIR /app
 
@@ -38,12 +39,13 @@ RUN pnpm --filter api build 2>/dev/null || echo "No build script found, continui
 
 # ===== STAGE 2: Runner =====
 FROM node:20-alpine AS runner
+ARG APK_MIRROR=https://dl-cdn.alpinelinux.org
 
 # 🔥 حذف کامل ArvanCloud (استفاده از آینه پیش‌فرض alpine)
 # postgresql-client → pg_dump/pg_restore/psql (backup/restore over TCP, no docker socket needed)
 # mc → MinIO Client (bucket mirror backup/restore over TCP)
 # su-exec → drop from root entrypoint to nodejs (uid 1001) after self-healing permissions
-RUN apk add --no-cache curl docker-cli bash postgresql-client su-exec \
+RUN sed -i "s|https://dl-cdn.alpinelinux.org|${APK_MIRROR}|g" /etc/apk/repositories && apk add --no-cache curl docker-cli bash postgresql-client su-exec \
  && TAG=$(curl -sI https://github.com/minio/mc/releases/latest | awk -v IGNORECASE=1 '/^location:/ {print $2}' | grep -o 'RELEASE\.[^[:space:]]*' | tr -d '\r') \
  && MC_URL="https://github.com/minio/mc/releases/download/${TAG}/mc.linux-amd64.${TAG}" \
  && echo "Downloading MinIO client from: $MC_URL" \

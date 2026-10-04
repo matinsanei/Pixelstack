@@ -2,6 +2,7 @@
 # Stage 1: Builder
 ############################################
 FROM node:20-alpine AS builder
+ARG APK_MIRROR=https://dl-cdn.alpinelinux.org
 
 WORKDIR /app
 
@@ -14,7 +15,7 @@ ARG NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
 ENV NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY}
 
 # Install git (required by electron-builder dependencies)
-RUN apk add --no-cache git
+RUN sed -i "s|https://dl-cdn.alpinelinux.org|${APK_MIRROR}|g" /etc/apk/repositories && apk add --no-cache git
 
 # Install PNPM
 RUN npm install -g pnpm@9

@@ -1020,6 +1020,12 @@ services:
   # Database migration init container
   custom-api-init:
     image: pixelstack/custom-api:local
+    build:
+      context: .
+      dockerfile: ./platform/apps/api/Dockerfile
+      args:
+        - NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY:-https://registry.npmjs.org/}
+        - APK_MIRROR=${APK_MIRROR:-https://dl-cdn.alpinelinux.org}
     container_name: pixelstack_custom_api_init
     command: ["sh", "-c", "node /app/dist/db/migrate.js || node /app/dist/db/init.js || echo 'Migrations completed or skipped'"]
     env_file:
@@ -1929,6 +1935,9 @@ services:
 
   saleor-rust-worker:
     image: pixelstack/saleor-rustify:local
+    build:
+      context: ./saleor-rust
+      dockerfile: Dockerfile
     container_name: pixelstack_saleor_rust_worker
     command: ["worker"]
     environment:
@@ -1952,6 +1961,9 @@ services:
 
   saleor-rust-beat:
     image: pixelstack/saleor-rustify:local
+    build:
+      context: ./saleor-rust
+      dockerfile: Dockerfile
     container_name: pixelstack_saleor_rust_beat
     command: ["beat"]
     environment:
