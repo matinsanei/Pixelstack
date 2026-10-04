@@ -1019,7 +1019,7 @@ services:
 
   # Database migration init container
   custom-api-init:
-    image: ghcr.io/soroosh-assa/pixel-cicd/custom-api:latest
+    image: pixelstack/custom-api:local
     container_name: pixelstack_custom_api_init
     command: ["sh", "-c", "node /app/dist/db/migrate.js || node /app/dist/db/init.js || echo 'Migrations completed or skipped'"]
     env_file:
@@ -1061,7 +1061,7 @@ services:
           memory: 256M
 
   custom-api:
-    image: ghcr.io/soroosh-assa/pixel-cicd/custom-api:latest
+    image: pixelstack/custom-api:local
     build:
       context: .
       dockerfile: ./platform/apps/api/Dockerfile
@@ -1196,7 +1196,7 @@ services:
       - "traefik.http.services.custom-api.loadbalancer.server.port=3000"
 
   web-frontend:
-    image: ghcr.io/soroosh-assa/pixel-cicd/web-frontend:latest
+    image: pixelstack/web-frontend:local
     build:
       context: .
       dockerfile: ./platform/apps/web/Dockerfile
@@ -1326,7 +1326,7 @@ services:
       - pixelstack-network
 
   admin-frontend:
-    image: ghcr.io/soroosh-assa/pixel-cicd/admin-frontend:latest
+    image: pixelstack/admin-vip:local
     build:
       context: ./platform
       dockerfile: apps/admin-vip/Dockerfile
@@ -1411,7 +1411,7 @@ services:
   # ═══════════════════════════════════════════════════════════════════════════════
 
   payload-cms:
-    image: ghcr.io/soroosh-assa/pixel-cicd/payload-cms:latest
+    image: pixelstack/payload-cms:local
     build:
       context: ./platform
       dockerfile: apps/payload-cms/Dockerfile
@@ -1505,7 +1505,7 @@ services:
   # ═══════════════════════════════════════════════════════════════════════════════
 
   artemis-api:
-    image: ghcr.io/soroosh-assa/pixel-cicd/artemis-api:latest
+    image: pixelstack/artemis-api:local
     container_name: pixelstack_artemis_api
     hostname: artemis-api
     build:
@@ -1585,7 +1585,7 @@ services:
       - "traefik.http.services.artemis-api.loadbalancer.server.port=3100"
 
   artemis-frontend:
-    image: ghcr.io/soroosh-assa/pixel-cicd/artemis-frontend:latest
+    image: pixelstack/artemis-frontend:local
     container_name: pixelstack_artemis_frontend
     hostname: artemis-frontend
     build:
@@ -1873,7 +1873,7 @@ services:
   saleor-rust:
     # Rust engine (vendored at ./saleor-rust). Always built locally —
     # never the Django image. CI tags the same Dockerfile.
-    image: ghcr.io/soroosh-assa/pixel-cicd/saleor-rustify:latest
+    image: pixelstack/saleor-rustify:local
     build:
       context: ./saleor-rust
       dockerfile: Dockerfile
@@ -1928,7 +1928,7 @@ services:
       - "traefik.http.services.saleor-rust.loadbalancer.server.port=8000"
 
   saleor-rust-worker:
-    image: ghcr.io/soroosh-assa/pixel-cicd/saleor-rustify:latest
+    image: pixelstack/saleor-rustify:local
     container_name: pixelstack_saleor_rust_worker
     command: ["worker"]
     environment:
@@ -1951,7 +1951,7 @@ services:
           memory: ${SALEOR_RUST_WORKER_MEM_RESERVE:-32M}
 
   saleor-rust-beat:
-    image: ghcr.io/soroosh-assa/pixel-cicd/saleor-rustify:latest
+    image: pixelstack/saleor-rustify:local
     container_name: pixelstack_saleor_rust_beat
     command: ["beat"]
     environment:
