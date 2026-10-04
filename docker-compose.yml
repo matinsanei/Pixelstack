@@ -1744,6 +1744,7 @@ services:
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
+        set -e
         # ── shop1 (existing tenant DB; auto-created as POSTGRES_DB) ──
         DATABASE_URL="postgres://saleor:$${SALEOR_DB_PASSWORD:-strongSaleorPassword123}@saleor-db:5432/saleor" python /app/manage.py migrate --no-input;
         DATABASE_URL="postgres://saleor:$${SALEOR_DB_PASSWORD:-strongSaleorPassword123}@saleor-db:5432/saleor" python /app/manage.py shell --no-imports -c '
@@ -1779,7 +1780,8 @@ services:
     networks:
       - pixelstack-network
     depends_on:
-      - saleor-db
+      saleor-db:
+        condition: service_healthy # never race the database (shop2 CREATE fails otherwise)
 
   saleor-rust:
     # Rust engine — public image from matinsanei/saleor-rustify (own repo CI).
