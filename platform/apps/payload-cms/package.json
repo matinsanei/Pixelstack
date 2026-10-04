@@ -25,6 +25,7 @@
         "@payloadcms/richtext-lexical": "^3.30.0",
         "@payloadcms/storage-s3": "^3.30.0",
         "@payloadcms/translations": "3.90.2",
+        "@payloadcms/ui": "3.90.2",
         "cross-env": "^7.0.3",
         "framer-motion": "^10.16.4",
         "graphql": "^16.8.1",
