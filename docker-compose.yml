@@ -829,7 +829,7 @@ services:
   # ═══════════════════════════════════════════════════════════════════════════════
 
   minio-1:
-    image: minio/minio:latest
+    image: ${MINIO_IMAGE:-ghcr.io/pixelstack-labs/pixelstack-platform/minio:RELEASE.2025-09-07T16-13-09Z}
     container_name: pixelstack_minio_1
     #    hostname: minio-1
     command: server --console-address ":9001" http://minio-{1...4}/data{1...2}
@@ -862,7 +862,7 @@ services:
       start_period: 30s
 
   minio-2:
-    image: minio/minio:latest
+    image: ${MINIO_IMAGE:-ghcr.io/pixelstack-labs/pixelstack-platform/minio:RELEASE.2025-09-07T16-13-09Z}
     container_name: pixelstack_minio_2
     #    hostname: minio-2
     command: server --console-address ":9001" http://minio-{1...4}/data{1...2}
@@ -895,7 +895,7 @@ services:
       start_period: 30s
 
   minio-3:
-    image: minio/minio:latest
+    image: ${MINIO_IMAGE:-ghcr.io/pixelstack-labs/pixelstack-platform/minio:RELEASE.2025-09-07T16-13-09Z}
     container_name: pixelstack_minio_3
     #   hostname: minio-3
     command: server --console-address ":9001" http://minio-{1...4}/data{1...2}
@@ -928,7 +928,7 @@ services:
       start_period: 30s
 
   minio-4:
-    image: minio/minio:latest
+    image: ${MINIO_IMAGE:-ghcr.io/pixelstack-labs/pixelstack-platform/minio:RELEASE.2025-09-07T16-13-09Z}
     container_name: pixelstack_minio_4
     #    hostname: minio-4
     command: server --console-address ":9001" http://minio-{1...4}/data{1...2}
@@ -2064,7 +2064,7 @@ services:
       - RUST_LOG=${RUST_LOG:-info}
 
   createbuckets:
-    image: minio/mc:latest
+    image: ${MC_IMAGE:-ghcr.io/pixelstack-labs/pixelstack-platform/mc:latest}
     container_name: pixelstack_minio_setup
     depends_on:
       - minio-lb
