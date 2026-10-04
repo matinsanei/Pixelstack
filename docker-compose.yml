@@ -1021,7 +1021,6 @@ services:
   # Pull-only: image is built by GitHub Actions, never built on the server.
   custom-api-init:
     image: ghcr.io/pixelstack-labs/pixelstack-platform/custom-api:${IMAGE_TAG:-latest}
-    pull_policy: always
     container_name: pixelstack_custom_api_init
     command: ["sh", "-c", "node /app/dist/db/migrate.js || node /app/dist/db/init.js || echo 'Migrations completed or skipped'"]
     env_file:
@@ -1065,7 +1064,6 @@ services:
   custom-api:
     # Pull-only: image is built by GitHub Actions, never built on the server.
     image: ghcr.io/pixelstack-labs/pixelstack-platform/custom-api:${IMAGE_TAG:-latest}
-    pull_policy: always
     container_name: pixelstack_custom_api
     restart: unless-stopped
     dns:
@@ -1197,7 +1195,6 @@ services:
   web-frontend:
     # Pull-only: image is built by GitHub Actions, never built on the server.
     image: ghcr.io/pixelstack-labs/pixelstack-platform/web-frontend:${IMAGE_TAG:-latest}
-    pull_policy: always
     container_name: pixelstack_web_frontend
     volumes:
       - plugins-shared:/app/src/components/plugins:ro
@@ -1315,7 +1312,6 @@ services:
   admin-frontend:
     # Pull-only: image is built by GitHub Actions, never built on the server.
     image: ghcr.io/pixelstack-labs/pixelstack-platform/admin-vip:${IMAGE_TAG:-latest}
-    pull_policy: always
     container_name: pixelstack_admin_frontend
     dns:
       - 8.8.8.8
@@ -1394,7 +1390,6 @@ services:
   payload-cms:
     # Pull-only: image is built by GitHub Actions, never built on the server.
     image: ghcr.io/pixelstack-labs/pixelstack-platform/payload-cms:${IMAGE_TAG:-latest}
-    pull_policy: always
     container_name: pixelstack_cms
     hostname: payload-cms
     ports:
@@ -1485,7 +1480,6 @@ services:
   artemis-api:
     # Pull-only: image is built by GitHub Actions, never built on the server.
     image: ghcr.io/pixelstack-labs/pixelstack-platform/artemis-api:${IMAGE_TAG:-latest}
-    pull_policy: always
     container_name: pixelstack_artemis_api
     hostname: artemis-api
     ports:
@@ -1562,7 +1556,6 @@ services:
   artemis-frontend:
     # Pull-only: image is built by GitHub Actions, never built on the server.
     image: ghcr.io/pixelstack-labs/pixelstack-platform/artemis-frontend:${IMAGE_TAG:-latest}
-    pull_policy: always
     container_name: pixelstack_artemis_frontend
     hostname: artemis-frontend
     expose:
@@ -1620,7 +1613,6 @@ services:
   # dashboard and web keep working untouched.
   saleor-api:
     image: ghcr.io/matinsanei/saleor-rustify:${RUSTIFY_TAG:-latest}
-    pull_policy: always
     container_name: pixelstack_saleor_api
     entrypoint: ["/bin/sh", "-c"]
     command:
@@ -1739,7 +1731,6 @@ services:
   # public Python image. Pull-only (no build), runs once, then exits.
   saleor-rust-init:
     image: ghcr.io/saleor/saleor:3.23.33
-    pull_policy: always
     container_name: pixelstack_saleor_rust_init
     entrypoint: ["/bin/sh", "-c"]
     command:
@@ -1801,7 +1792,6 @@ services:
     # Rust engine — public image from matinsanei/saleor-rustify (own repo CI).
     # Pull-only, never built on the server.
     image: ghcr.io/matinsanei/saleor-rustify:${RUSTIFY_TAG:-latest}
-    pull_policy: always
     container_name: pixelstack_saleor_rust
     environment:
       - RUSTIFY_DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-strongSaleorPassword123}@saleor-db:5432/${SHOP2_DB_NAME:-saleor_shop2}
@@ -1855,7 +1845,6 @@ services:
   saleor-rust-worker:
     # Pull-only public Rust image (see saleor-rust).
     image: ghcr.io/matinsanei/saleor-rustify:${RUSTIFY_TAG:-latest}
-    pull_policy: always
     container_name: pixelstack_saleor_rust_worker
     command: ["worker"]
     environment:
@@ -1880,7 +1869,6 @@ services:
   saleor-rust-beat:
     # Pull-only public Rust image (see saleor-rust).
     image: ghcr.io/matinsanei/saleor-rustify:${RUSTIFY_TAG:-latest}
-    pull_policy: always
     container_name: pixelstack_saleor_rust_beat
     command: ["beat"]
     environment:
@@ -1997,7 +1985,6 @@ services:
   # ── shop1 worker (CUTOVER): Rust worker mode, was Django celery. ──
   saleor-worker:
     image: ghcr.io/matinsanei/saleor-rustify:${RUSTIFY_TAG:-latest}
-    pull_policy: always
     container_name: pixelstack_saleor_worker
     entrypoint: ["/bin/sh", "-c"]
     command:
@@ -2045,7 +2032,6 @@ services:
   # ── shop1 beat (CUTOVER): Rust scheduler mode, was Django celery beat. ──
   saleor-beat:
     image: ghcr.io/matinsanei/saleor-rustify:${RUSTIFY_TAG:-latest}
-    pull_policy: always
     container_name: pixelstack_saleor_beat
     entrypoint: ["/bin/sh", "-c"]
     command:
