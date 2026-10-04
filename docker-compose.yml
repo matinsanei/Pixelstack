@@ -1018,14 +1018,10 @@ services:
   # ═══════════════════════════════════════════════════════════════════════════════
 
   # Database migration init container
+  # Pull-only: image is built by GitHub Actions, never built on the server.
   custom-api-init:
-    image: pixelstack/custom-api:local
-    build:
-      context: .
-      dockerfile: ./platform/apps/api/Dockerfile
-      args:
-        - NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY:-https://registry.npmjs.org/}
-        - APK_MIRROR=${APK_MIRROR:-https://dl-cdn.alpinelinux.org}
+    image: ghcr.io/pixelstack-labs/pixelstack-platform/custom-api:${IMAGE_TAG:-latest}
+    pull_policy: always
     container_name: pixelstack_custom_api_init
     command: ["sh", "-c", "node /app/dist/db/migrate.js || node /app/dist/db/init.js || echo 'Migrations completed or skipped'"]
     env_file:
@@ -1067,12 +1063,9 @@ services:
           memory: 256M
 
   custom-api:
-    image: pixelstack/custom-api:local
-    build:
-      context: .
-      dockerfile: ./platform/apps/api/Dockerfile
-      args:
-        - NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY:-https://registry.npmjs.org/}
+    # Pull-only: image is built by GitHub Actions, never built on the server.
+    image: ghcr.io/pixelstack-labs/pixelstack-platform/custom-api:${IMAGE_TAG:-latest}
+    pull_policy: always
     container_name: pixelstack_custom_api
     restart: unless-stopped
     dns:
@@ -1202,21 +1195,9 @@ services:
       - "traefik.http.services.custom-api.loadbalancer.server.port=3000"
 
   web-frontend:
-    image: pixelstack/web-frontend:local
-    build:
-      context: .
-      dockerfile: ./platform/apps/web/Dockerfile
-      args:
-        - NEXT_PUBLIC_API_URL=https://api.${DOMAIN_NAME} # این کلید ماجراست
-        - NEXT_PUBLIC_MEDIA_URL=https://media.${DOMAIN_NAME}
-        - NEXT_PUBLIC_CMS_API_URL=https://cms.${DOMAIN_NAME}
-        - NEXT_PUBLIC_DOMAIN_NAME=${DOMAIN_NAME}
-        - NEXT_PUBLIC_COMPANY_NAME=${NEXT_PUBLIC_COMPANY_NAME:-Ghaemplast}
-        - NEXT_PUBLIC_COMPANY_NAME_FA=${NEXT_PUBLIC_COMPANY_NAME_FA:-قائم پلاست}
-        - NEXT_PUBLIC_SUPPORT_PHONE=${NEXT_PUBLIC_SUPPORT_PHONE:-03132285053}
-        - NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY:-https://registry.npmjs.org/}
-        - NPM_REGISTRY=http://${DOMAIN_NAME}:4873/repository/npm-proxy/
-
+    # Pull-only: image is built by GitHub Actions, never built on the server.
+    image: ghcr.io/pixelstack-labs/pixelstack-platform/web-frontend:${IMAGE_TAG:-latest}
+    pull_policy: always
     container_name: pixelstack_web_frontend
     volumes:
       - plugins-shared:/app/src/components/plugins:ro
@@ -1332,15 +1313,9 @@ services:
       - pixelstack-network
 
   admin-frontend:
-    image: pixelstack/admin-vip:local
-    build:
-      context: ./platform
-      dockerfile: apps/admin-vip/Dockerfile
-      args:
-        - VITE_API_URL=https://api-saleor.${DOMAIN_NAME}/graphql/
-        - VITE_ADMIN_API_URL=https://api.${DOMAIN_NAME}
-        - VITE_DOMAIN_NAME=${DOMAIN_NAME}
-        - NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY:-https://registry.npmjs.org/}
+    # Pull-only: image is built by GitHub Actions, never built on the server.
+    image: ghcr.io/pixelstack-labs/pixelstack-platform/admin-vip:${IMAGE_TAG:-latest}
+    pull_policy: always
     container_name: pixelstack_admin_frontend
     dns:
       - 8.8.8.8
@@ -1417,12 +1392,9 @@ services:
   # ═══════════════════════════════════════════════════════════════════════════════
 
   payload-cms:
-    image: pixelstack/payload-cms:local
-    build:
-      context: ./platform
-      dockerfile: apps/payload-cms/Dockerfile
-      args:
-        - NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY:-https://registry.npmjs.org/}
+    # Pull-only: image is built by GitHub Actions, never built on the server.
+    image: ghcr.io/pixelstack-labs/pixelstack-platform/payload-cms:${IMAGE_TAG:-latest}
+    pull_policy: always
     container_name: pixelstack_cms
     hostname: payload-cms
     ports:
@@ -1511,14 +1483,11 @@ services:
   # ═══════════════════════════════════════════════════════════════════════════════
 
   artemis-api:
-    image: pixelstack/artemis-api:local
+    # Pull-only: image is built by GitHub Actions, never built on the server.
+    image: ghcr.io/pixelstack-labs/pixelstack-platform/artemis-api:${IMAGE_TAG:-latest}
+    pull_policy: always
     container_name: pixelstack_artemis_api
     hostname: artemis-api
-    build:
-      context: ./cms-middleware
-      dockerfile: apps/artemis-api/Dockerfile
-      args:
-        - NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY:-https://registry.npmjs.org/}
     ports:
       - "127.0.0.1:3100:3100"
     restart: unless-stopped
@@ -1591,15 +1560,11 @@ services:
       - "traefik.http.services.artemis-api.loadbalancer.server.port=3100"
 
   artemis-frontend:
-    image: pixelstack/artemis-frontend:local
+    # Pull-only: image is built by GitHub Actions, never built on the server.
+    image: ghcr.io/pixelstack-labs/pixelstack-platform/artemis-frontend:${IMAGE_TAG:-latest}
+    pull_policy: always
     container_name: pixelstack_artemis_frontend
     hostname: artemis-frontend
-    build:
-      context: ./cms-middleware
-      dockerfile: apps/artemis-electron/Dockerfile
-      args:
-        - NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY:-https://registry.npmjs.org/}
-        - VITE_CUSTOM_API_URL=${VITE_CUSTOM_API_URL:-https://api.${DOMAIN_NAME}}
     expose:
       - "80"
     volumes:
@@ -1877,12 +1842,10 @@ services:
       - saleor-db
 
   saleor-rust:
-    # Rust engine (vendored at ./saleor-rust). Always built locally —
-    # never the Django image. CI tags the same Dockerfile.
-    image: pixelstack/saleor-rustify:local
-    build:
-      context: ./saleor-rust
-      dockerfile: Dockerfile
+    # Rust engine — public image from matinsanei/saleor-rustify (own repo CI).
+    # Pull-only, never built on the server.
+    image: ghcr.io/matinsanei/saleor-rustify:${RUSTIFY_TAG:-latest}
+    pull_policy: always
     container_name: pixelstack_saleor_rust
     environment:
       - RUSTIFY_DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-strongSaleorPassword123}@saleor-db:5432/${SHOP2_DB_NAME:-saleor_shop2}
@@ -1934,10 +1897,9 @@ services:
       - "traefik.http.services.saleor-rust.loadbalancer.server.port=8000"
 
   saleor-rust-worker:
-    image: pixelstack/saleor-rustify:local
-    build:
-      context: ./saleor-rust
-      dockerfile: Dockerfile
+    # Pull-only public Rust image (see saleor-rust).
+    image: ghcr.io/matinsanei/saleor-rustify:${RUSTIFY_TAG:-latest}
+    pull_policy: always
     container_name: pixelstack_saleor_rust_worker
     command: ["worker"]
     environment:
@@ -1960,10 +1922,9 @@ services:
           memory: ${SALEOR_RUST_WORKER_MEM_RESERVE:-32M}
 
   saleor-rust-beat:
-    image: pixelstack/saleor-rustify:local
-    build:
-      context: ./saleor-rust
-      dockerfile: Dockerfile
+    # Pull-only public Rust image (see saleor-rust).
+    image: ghcr.io/matinsanei/saleor-rustify:${RUSTIFY_TAG:-latest}
+    pull_policy: always
     container_name: pixelstack_saleor_rust_beat
     command: ["beat"]
     environment:
