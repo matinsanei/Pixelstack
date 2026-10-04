@@ -1416,9 +1416,9 @@ services:
       - S3_PUBLIC_URL=https://media.${DOMAIN_NAME}/payload-uploads
       # CORS
       - CORS_ORIGINS=https://${DOMAIN_NAME},https://www.${DOMAIN_NAME},https://cms.${DOMAIN_NAME}
-      # Email
-      - SMTP_HOST=${SMTP_HOST:-localhost}
-      - SMTP_PORT=${SMTP_PORT:-587}
+      # Email (Mailpit relay inside the stack; NOT localhost)
+      - SMTP_HOST=${SMTP_HOST:-mailpit}
+      - SMTP_PORT=${SMTP_PORT:-1025}
       - SMTP_USER=${SMTP_USER:-}
       - SMTP_PASS=${SMTP_PASS:-}
       - EMAIL_FROM=${EMAIL_FROM:-cms@${DOMAIN_NAME}}
