@@ -66,6 +66,8 @@ ENV NODE_OPTIONS="--max-old-space-size=2048"
 # the app lives at apps/payload-cms, NOT at /app)
 RUN pnpm --filter payload-cms generate:types || true
 RUN pnpm --filter payload-cms build
+# Show the standalone layout (outputFileTracingRoot nests it in monorepos)
+RUN find /app/apps/payload-cms/.next/standalone -maxdepth 3 | head -30
 
 # ── Stage 3: Production Runner ─────────────────────────────────────
 FROM node:22-slim AS runner
@@ -86,10 +88,13 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN addgroup --system --gid 1001 nodejs \
     && adduser --system --uid 1001 nextjs
 
-# Copy Next.js standalone build (app lives at apps/payload-cms in the image)
-COPY --from=builder --chown=nextjs:nodejs /app/apps/payload-cms/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/apps/payload-cms/.next/static ./.next/static
-COPY --from=builder --chown=nextjs:nodejs /app/apps/payload-cms/public ./public
+# Copy the whole standalone tree intact (server.js may be nested at
+# apps/<name>/server.js when outputFileTracingRoot is set — never assume
+# it sits at the standalone root). Static + public go beside the tree
+# root, resolved relative to WORKDIR at runtime.
+COPY --from=builder --chown=nextjs:nodejs /app/apps/payload-cms/.next/standalone /standalone
+COPY --from=builder --chown=nextjs:nodejs /app/apps/payload-cms/.next/static /standalone/.next/static
+COPY --from=builder --chown=nextjs:nodejs /app/apps/payload-cms/public /standalone/public
 
 # Create media upload directory
 RUN mkdir -p /app/media && chown -R nextjs:nodejs /app/media
@@ -98,10 +103,12 @@ USER nextjs
 
 EXPOSE 3000
 
+WORKDIR /standalone
 ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=90s --retries=3 \
   CMD curl -f http://localhost:3000/api/health || exit 1
 
-CMD ["node", "server.js"]
+# Locate server.js at runtime (nested in monorepo standalone layouts)
+CMD ["/bin/sh", "-c", "SRV=$(find /standalone -maxdepth 3 -name server.js | head -1) && echo \"starting $SRV\" && exec node \"$SRV\""]
