@@ -19,7 +19,8 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 
 WORKDIR /app
 
-COPY package.json pnpm-lock.yaml* ./
+COPY package.json pnpm-lock.yaml* pnpm-workspace.yaml ./
+COPY apps/payload-cms/package.json ./apps/payload-cms/package.json
 
 ARG NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
@@ -28,7 +29,7 @@ RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
     && pnpm config set fetch-retry-mintimeout 300000 \
     && pnpm config set fetch-retry-maxtimeout 300000 \
     && pnpm config set strict-ssl false \
-    && pnpm install --no-frozen-lockfile
+    && pnpm install --filter payload-cms... --no-frozen-lockfile
 
 # ── Stage 2: Builder ──────────────────────────────────────────────
 FROM node:22-slim AS builder
@@ -46,6 +47,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 WORKDIR /app
 
 COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app/apps/payload-cms/node_modules ./apps/payload-cms/node_modules
 COPY . .
 
 # Build args for Next.js
@@ -60,9 +62,10 @@ ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_OPTIONS="--max-old-space-size=2048"
 
-# Generate Payload types and build Next.js
-RUN pnpm run generate:types || true
-RUN pnpm run build
+# Generate Payload types and build Next.js (from workspace root via filter —
+# the app lives at apps/payload-cms, NOT at /app)
+RUN pnpm --filter payload-cms generate:types || true
+RUN pnpm --filter payload-cms build
 
 # ── Stage 3: Production Runner ─────────────────────────────────────
 FROM node:22-slim AS runner
@@ -83,10 +86,10 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN addgroup --system --gid 1001 nodejs \
     && adduser --system --uid 1001 nextjs
 
-# Copy Next.js standalone build
-COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
-COPY --from=builder --chown=nextjs:nodejs /app/public ./public
+# Copy Next.js standalone build (app lives at apps/payload-cms in the image)
+COPY --from=builder --chown=nextjs:nodejs /app/apps/payload-cms/.next/standalone ./
+COPY --from=builder --chown=nextjs:nodejs /app/apps/payload-cms/.next/static ./.next/static
+COPY --from=builder --chown=nextjs:nodejs /app/apps/payload-cms/public ./public
 
 # Create media upload directory
 RUN mkdir -p /app/media && chown -R nextjs:nodejs /app/media
