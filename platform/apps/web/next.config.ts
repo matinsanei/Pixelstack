@@ -526,4 +526,13 @@ const nextConfig: NextConfig = {
 
 };
 
-export default withBundleAnalyzer(withNextIntl(nextConfig));
+// Workspace dual-version drift: @next/bundle-analyzer's .d.ts resolves the
+// hoisted workspace-root next@15 types while web runs next@16 (runtime is
+// compatible — next-intl already binds v16; the mismatch is types-only, on
+// headers' sync/async shape). Cast at this single boundary instead of
+// weakening the whole config's types. Revisit when the workspace hoists
+// a single Next major.
+type BundleAnalyzerConfig = Parameters<typeof withBundleAnalyzer>[0];
+export default withBundleAnalyzer(
+  withNextIntl(nextConfig) as unknown as BundleAnalyzerConfig,
+);
