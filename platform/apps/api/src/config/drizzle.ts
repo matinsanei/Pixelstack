@@ -18,6 +18,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import pkg from "pg";
 import { logger } from "../utils/logger.js";
 import * as schema from "../db/schema.js";
+import { wrapPoolWithTenant } from "../db/tenant-pool.js";
 
 const { Pool } = pkg;
 
@@ -194,6 +195,11 @@ withConnectRetry(pool, {
   },
 });
 
+// Multi-tenancy: stamp app.current_shop (SET LOCAL) on every checkout.
+// Applied AFTER withConnectRetry so tenant wrapping sees the final client.
+// Covers db AND readDb fallback (readDb degrades to this pool).
+wrapPoolWithTenant(pool);
+
 // ==============================
 //  PRIMARY POOL EVENTS
 // ==============================
@@ -273,6 +279,9 @@ const replicaPools = replicaHosts.map((host, index) => {
     onFailure: (error) => markReplicaUnhealthy(index, error),
     onSuccess: () => markReplicaHealthy(index),
   });
+
+  // Multi-tenancy: reads need the same RLS context as writes.
+  wrapPoolWithTenant(replicaPool);
 
   return replicaPool;
 });

@@ -7,6 +7,7 @@ import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { logger } from "../utils/logger.js";
 import * as schema from "../db/schema.js";
+import { wrapPoolWithTenant } from "../db/tenant-pool.js";
 import { updateDbPoolMetrics } from "../services/metrics.service.js";
 import { 
   getReplicaHealthMonitor 
@@ -152,6 +153,13 @@ export function getReplicaPool(): Pool {
 
     return getReplicaByLeastConnections();
   }
+}
+
+// Multi-tenancy: every checkout carries app.current_shop (SET LOCAL).
+// Same choke-point as config/drizzle.ts — both pool systems covered.
+wrapPoolWithTenant(primaryPool);
+for (const pool of replicaPools) {
+  wrapPoolWithTenant(pool);
 }
 
 // ✅ Drizzle instances
