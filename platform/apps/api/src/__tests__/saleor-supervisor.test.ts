@@ -8,6 +8,7 @@ import {
   workerEngineUrl,
   assertCapacity,
   workerCapacity,
+  reconcileRows,
 } from "../services/saleor-supervisor.service.js";
 import { DockerClient } from "../services/docker-client.js";
 import { setNodeProvider } from "../config/shops.js";
@@ -53,6 +54,64 @@ describe("admission control", () => {
     const { max } = workerCapacity();
     const client = runningWorkers(max - 1);
     await expect(assertCapacity(client, "newshop")).resolves.toBeUndefined();
+  });
+});
+
+describe("reconcileRows (self-healing)", () => {
+  const healthyFetch = async () =>
+    ({ ok: true, json: async () => ({ db: true }) }) as Response;
+
+  function mockClient(state: "running" | "stopped" | "missing") {
+    const started: string[] = [];
+    const client = new DockerClient(async (method, path) => {
+      if (method === "GET" && path.includes("/json") && !path.includes("containers/json")) {
+        if (state === "missing") return { status: 404, json: null, text: "" };
+        return {
+          status: 200,
+          json: { State: { Running: state === "running" } },
+          text: "",
+        };
+      }
+      if (method === "POST" && path.endsWith("/start")) {
+        started.push(path);
+        return { status: 204, json: null, text: "" };
+      }
+      return { status: 404, json: null, text: "" };
+    });
+    return { client, started };
+  }
+
+  const row = {
+    shopId: "shopB",
+    containerName: "saleor-shopb",
+    engineUrl: "http://saleor-shopb:8000/graphql/",
+  };
+
+  it("healthy running worker: checked, untouched", async () => {
+    vi.stubGlobal("fetch", healthyFetch);
+    const { client, started } = mockClient("running");
+    const res = await reconcileRows([row], client);
+    expect(res).toEqual({ checked: 1, restarted: 0, failed: [] });
+    expect(started).toEqual([]);
+    vi.unstubAllGlobals();
+  });
+
+  it("stopped worker: restarted + health-gated", async () => {
+    vi.stubGlobal("fetch", healthyFetch);
+    const { client, started } = mockClient("stopped");
+    const res = await reconcileRows([row], client);
+    expect(res.restarted).toBe(1);
+    expect(res.failed).toEqual([]);
+    expect(started.length).toBe(1);
+    vi.unstubAllGlobals();
+  });
+
+  it("missing container: failed (never auto-deletes state)", async () => {
+    vi.stubGlobal("fetch", healthyFetch);
+    const { client } = mockClient("missing");
+    const res = await reconcileRows([row], client);
+    expect(res.failed).toEqual(["shopB"]);
+    vi.unstubAllGlobals();
   });
 });
 
