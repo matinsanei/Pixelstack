@@ -2,6 +2,7 @@ import { db } from '../../config/drizzle.js';
 import { sql } from 'drizzle-orm';
 import { logger } from '../../utils/logger.js';
 import { redisClient } from '../cache.service.js';
+import { runAcrossShops } from '../../core/tenant-scope.js';
 
 // Fast async order finalizer.
 //
@@ -123,7 +124,13 @@ export function startOrderFinalizer(): void {
     }
 
     try {
-      await runFinalizerCycle();
+      // Phase-1 multi-tenancy: one cycle per shop under explicit tenant
+      // context (see reconciliation.service for why — RLS hides contextless
+      // rows as app_user). Sequential shops; the lock above forbids overlap.
+      await runAcrossShops(async (shopId) => {
+        logger.info(`[OrderFinalizer] Cycle for shop '${shopId}'`);
+        await runFinalizerCycle();
+      });
     } catch (error: any) {
       logger.error(`[OrderFinalizer] Cycle error: ${error.message || error}`, {
         code: error.code,

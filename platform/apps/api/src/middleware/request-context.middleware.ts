@@ -25,10 +25,18 @@ export function requestContextMiddleware(
     ((req.headers[HEADER_CHANNEL] as string | undefined) || DEFAULT_CHANNEL).trim();
   const locale =
     ((req.headers[HEADER_LOCALE] as string | undefined) || DEFAULT_LOCALE).trim();
-  // Fleet: explicit shop header wins, else channel/domain mapping, else the
-  // default shop (== pre-fleet behavior when SHOPS_JSON is unset).
+  // Fleet: explicit shop header wins, then ?shop= query (server-rendered
+  // pages and browser fetches that cannot set headers), else
+  // channel/domain mapping, else the default shop (== pre-fleet behavior
+  // when SHOPS_JSON is unset). Selecting a tenant is safe: authorization
+  // (JWT shop claim, RLS) is enforced independently downstream.
+  const queryShop =
+    typeof req.query?.shop === "string" && req.query.shop.trim()
+      ? req.query.shop
+      : undefined;
   const shop = resolveShop({
-    shopId: req.headers[HEADER_SHOP] as string | undefined,
+    shopId:
+      (req.headers[HEADER_SHOP] as string | undefined) || queryShop,
     channelSlug,
     host: req.headers.host as string | undefined,
   });

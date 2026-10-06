@@ -9,6 +9,7 @@ import { logger } from '../utils/logger.js';
 import { getSecret } from '../services/secret-store.service.js';
 import { db } from '../config/drizzle.js';
 import { sql } from 'drizzle-orm';
+import { runAsShop } from '../core/tenant-scope.js';
 
 const router = express.Router();
 
@@ -48,7 +49,11 @@ function verifyWebhookSignature(req, res, next) {
     const expected = crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
     if (signature.length === expected.length && crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) {
       req.shopId = shop.id;
-      return next();
+      // Phase-1 multi-tenancy: webhooks run outside HTTP tenant context.
+      // Establish the shop in AsyncLocalStorage so downstream queries
+      // (carts sweep, layout purge) hit the RIGHT shop under RLS —
+      // without this they would silently see zero rows as app_user.
+      return runAsShop(shop.id, () => next());
     }
   }
   const anyConfigured = listShops().some((s) => getSecret(s.webhookSecretKey));
@@ -118,16 +123,22 @@ router.post('/refresh-products-view', verifyWebhookSignature, async (req, res) =
 //  4. SAFETY: carts of users who just paid are excluded to prevent their
 //     order-confirmation page from appearing broken.
 
-const INVALIDATION_DEBOUNCE_KEY = 'cart:checkout:invalidating';
 const INVALIDATION_DEBOUNCE_TTL = 10; // seconds
 
-async function invalidateStaleCheckouts(source) {
+// Phase-1 multi-tenancy: the debounce is PER SHOP. A global key would let
+// one shop's price-burst suppress another shop's invalidation for 10s.
+export function invalidationDebounceKey(shopId) {
+  return `cart:checkout:invalidating:${shopId || 'global'}`;
+}
+
+async function invalidateStaleCheckouts(source, shopId) {
+  const key = invalidationDebounceKey(shopId);
   try {
     // Debounce: if another invalidation ran in the last 10 s, skip.
     // NX = only set if key does NOT exist (atomic test-and-set).
     const { redisClient } = await import('../services/cache.service.js');
     const acquired = await redisClient.set(
-      INVALIDATION_DEBOUNCE_KEY, source, 'EX', INVALIDATION_DEBOUNCE_TTL, 'NX'
+      key, source, 'EX', INVALIDATION_DEBOUNCE_TTL, 'NX'
     ).catch(() => '1'); // Redis down → proceed (fail-open, never block payment)
 
     if (!acquired) {
@@ -242,20 +253,33 @@ async function handleSaleorPriceInvalidation(req, res, source) {
     // 1b. ── ENTERPRISE: Invalidate all active carts with stale Saleor checkouts ──
     // Must run BEFORE Next.js revalidation so by the time the frontend re-renders,
     // any subsequent checkout attempt will use fresh Saleor pricing.
-    await invalidateStaleCheckouts(source);
+    // req.shopId is set by verifyWebhookSignature (per-shop HMAC); the ALS
+    // context wraps the whole chain, so the RLS-scoped sweep hits this shop.
+    await invalidateStaleCheckouts(source, req.shopId);
 
-    // 2. Clear layout cache (Redis) for the specific product or all
+    // 2. Clear layout cache (Redis) for the specific product or all —
+    // scoped to THIS shop (clearLayoutCache without shopId would fall back
+    // to the ALS default and purge the wrong shop).
     if (productSlug) {
-      await clearLayoutCache(productSlug);
+      await clearLayoutCache(productSlug, req.shopId);
     } else {
-      await clearLayoutCache();
+      await clearLayoutCache(undefined, req.shopId);
     }
     logger.info('✅ Layout cache cleared');
 
-    // 3. Clear multi-tier cache (L1 + L2) — include product_details patterns
+    // 3. Clear multi-tier cache (L1 + L2) — scoped to this shop's channel so
+    // one shop's product webhook doesn't nuke every shop's product cache.
+    // (Route-cache keys carry :s:<shop>: — purged via clearLayoutCache.)
+    const { getShop } = await import('../config/shops.js');
+    const channel = getShop(req.shopId)?.channelSlug;
     await cacheService.invalidatePattern('product*');
-    await cacheService.invalidatePattern('product_details*');
-    await cacheService.invalidatePattern('products:detail*');
+    if (channel) {
+      await cacheService.invalidatePattern(`product_details_v3_${channel}*`);
+      await cacheService.invalidatePattern(`saleor:products:${channel}*`);
+    } else {
+      await cacheService.invalidatePattern('product_details*');
+      await cacheService.invalidatePattern('products:detail*');
+    }
     await cacheService.invalidatePattern('layout*');
     try {
       const { multiTierInvalidate } = await import('../services/multi-tier-cache.service.js');
@@ -389,7 +413,7 @@ router.post('/saleor', verifyWebhookSignature, async (req, res) => {
 // Returns: { success: true, invalidated: <count> }
 router.post('/internal/invalidate-carts', verifyWebhookSignature, async (req, res) => {
   try {
-    const count = await invalidateStaleCheckouts('manual-admin');
+    const count = await invalidateStaleCheckouts('manual-admin', req.shopId);
     logger.warn(`[WebhookAdmin] Manual cart invalidation triggered — ${count} cart(s) cleared`);
     res.json({ success: true, invalidated: count });
   } catch (err) {

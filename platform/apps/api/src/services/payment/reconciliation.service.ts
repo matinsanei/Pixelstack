@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import { logger } from '../../utils/logger.js';
 import { redisClient } from '../cache.service.js';
 import { RequestContextStore } from '../../core/request-context.js';
+import { runAcrossShops } from '../../core/tenant-scope.js';
 import { DOMAIN } from '../../api/payment/payment.constants.js';
 import { logFinancialEvent, safeAutoRefund } from './financial-audit.service.js';
 
@@ -558,6 +559,13 @@ export function startReconciliationCron(): void {
     }
 
     try {
+      // Phase-1 multi-tenancy: the whole cycle runs once PER SHOP under an
+      // explicit tenant context (shop + channel). Without this, RLS as
+      // app_user hides every non-default shop's rows and multi-shop
+      // reconciliation silently stops working. Sequential shops (never
+      // parallel): the global cron lock above forbids overlap.
+      await runAcrossShops(async (shopId) => {
+      logger.info(`[Reconciliation] Cycle for shop '${shopId}'`);
       // ── Pass 1: Local stuck-order reconciliation ────────────────────────
       // Customers who PAID and are waiting for their order always come
       // first. The unVerified sweep below must never delay them.
@@ -658,6 +666,7 @@ export function startReconciliationCron(): void {
       } catch (auditErr: any) {
         logger.warn(`[Reconciliation] Extended sweep error: ${auditErr.message}`);
       }
+      }); // end runAcrossShops per-shop cycle
 
     } catch (error: any) {
       logger.error(`[Reconciliation] Cron error: ${error.message || error}`, {
