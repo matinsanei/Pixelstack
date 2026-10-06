@@ -13,7 +13,7 @@ import {
 } from "../config/index.js";
 import { getSecret } from "./secret-store.service.js";
 import { RequestContextStore } from "../core/request-context.js";
-import { getShop, resolveShop } from "../config/shops.js";
+import { getShop, resolveShop, requireShopNode } from "../config/shops.js";
 import { cmsConfig } from "../config/shop-settings.js";
 import { strapiCircuitBreaker } from "./circuit-breaker.service.js";
 import { redisClient as sharedRedisClient } from "../services/cache.service.js";
@@ -71,9 +71,11 @@ const saleorClient = axios.create({
 saleorClient.interceptors.request.use((config) => {
   // Fleet: engine URL + token + channel resolve per request from the shop
   // (single-shop deployments get the legacy values — identical behavior).
+  // Fail-closed via requireShopNode: unprovisioned shops throw instead of
+  // enriching with another shop's catalog.
   const ctx = RequestContextStore.get();
   const shop = getShop(ctx.shopId) || resolveShop({ channelSlug: ctx.channelSlug });
-  config.baseURL = shop.engineUrl;
+  config.baseURL = requireShopNode(shop.id).engineUrl;
   config.headers["Saleor-Channel"] = ctx.channelSlug || shop.channelSlug;
   const token = getSecret(shop.adminTokenKey);
   if (token) {

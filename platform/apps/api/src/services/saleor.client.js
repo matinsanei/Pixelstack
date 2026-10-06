@@ -1,10 +1,9 @@
 import fetch from 'node-fetch';
-import { SALEOR_API_URL } from '../config/index.js';
 import { logger } from '../utils/logger.js';
 import { getSecret } from './secret-store.service.js';
 import { saleorGraphqlBreaker } from './circuit-breaker.service.js';
 import { RequestContextStore } from '../core/request-context.js';
-import { getShop } from '../config/shops.js';
+import { getShop, requireShopNode } from '../config/shops.js';
 
   const SALEOR_TIMEOUT_MS = 10000;
 
@@ -18,9 +17,10 @@ import { getShop } from '../config/shops.js';
   export const executeGraphQL = async (query, variables) => {
     // Fleet: engine URL + admin token resolve from the request's shop.
     // Single-shop deployments get the legacy values (identical behavior).
+    // Fail-closed: unprovisioned shops throw instead of sharing an engine.
     const shopId = RequestContextStore.get().shopId;
     const shop = getShop(shopId);
-    const engineUrl = shop?.engineUrl || SALEOR_API_URL;
+    const engineUrl = requireShopNode(shop?.id || shopId).engineUrl;
     const tokenKey = shop?.adminTokenKey || 'SALEOR_ADMIN_AUTH_TOKEN';
     const saleorToken = getSecret(tokenKey);
     // چک می‌کنیم که توکن تنظیم شده باشد (از .env یا دیتابیس)

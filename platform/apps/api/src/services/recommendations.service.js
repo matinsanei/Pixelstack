@@ -1,5 +1,6 @@
 // src/services/recommendations.service.js
-import { saleorDb } from '../config/saleor-db.js';
+// Per-shop engine (never the default singleton). See saleorDbForContext.
+import { saleorDbForContext } from '../config/saleor-db.js';
 import { mediaBaseUrl } from '../config/shop-settings.js';
 import { sql } from 'drizzle-orm';
 import { logger } from '../utils/logger.js';
@@ -60,7 +61,7 @@ export const fetchRelatedProducts = async (productId) => {
   }
 
   // ۱. پیدا کردن category_slug از product_details_view
-  const categoryResult = await saleorDb.execute(sql`
+  const categoryResult = await saleorDbForContext().execute(sql`
     SELECT category_slug FROM product_details_view WHERE id = ${numericId}
   `);
 
@@ -71,7 +72,7 @@ export const fetchRelatedProducts = async (productId) => {
   }
 
   // ۲. گرفتن ۱۰ محصول دیگر از همان دسته (به‌جز خود محصول)
-  const result = await saleorDb.execute(sql`
+  const result = await saleorDbForContext().execute(sql`
     SELECT * FROM products_search_view
     WHERE category_slug = ${categorySlug} AND id != ${numericId}
     ORDER BY created_at DESC
@@ -86,7 +87,7 @@ export const fetchRelatedProducts = async (productId) => {
  * دریافت ۱۰ محصول جدید (پیشنهاد عمومی)
  */
 export const fetchSuggestedProducts = async () => {
-  const result = await saleorDb.execute(sql`
+  const result = await saleorDbForContext().execute(sql`
     SELECT * FROM products_search_view
     ORDER BY created_at DESC
     LIMIT 10

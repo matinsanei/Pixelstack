@@ -936,13 +936,10 @@ export async function applyVoucher(
           // Prefer checkoutLinesUpdate (1 mutation) but fallback to delete+create is simpler and
           // guarantees voucher state is clean. Use delete+create as suggested.
           try {
-            const { saleorGraphQLWithRetry: _sgr2 } = await import('../services/payment/saleor-client.js');
-            const { getSecret: _gs2 } = await import('../services/secret-store.service.js');
-            const _url2 = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
-            const _tok2 = _gs2('SALEOR_ADMIN_AUTH_TOKEN');
-            if (_tok2) {
-              await _sgr2(`mutation DeleteCheckout($id: ID!){ checkoutDelete(id: $id){ errors{ message } } }`, { id: checkoutId }, _url2, _tok2).catch(() => { });
-            }
+            // Per-shop engine + token via ALS context (never the singleton
+            // default URL — that would delete checkouts on the wrong engine).
+            const { saleorGraphQLForShop: _forShop2 } = await import('../services/payment/saleor-client.js');
+            await _forShop2(`mutation DeleteCheckout($id: ID!){ checkoutDelete(id: $id){ errors{ message } } }`, { id: checkoutId }).catch(() => { });
           } catch { }
           const cartSvc2 = await import('../services/cart.service.js');
           const expectedLines = currentItems.map((it) => ({ variantId: it.variantId, quantity: it.quantity }));

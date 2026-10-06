@@ -53,6 +53,16 @@ export interface ShopConfig {
   /** Enabled storefront locales in preference order (first = default). */
   locales: ShopLocale[];
   brand: ShopBrand;
+  /**
+   * HARD ISOLATION bookkeeping. True when the operator explicitly
+   * provisioned this shop's Saleor (own engineUrl and/or own saleorDb in
+   * SHOPS_JSON). The default/legacy shop is always true (env-configured).
+   * Non-default shops with false here are NOT provisioned — engine/DB
+   * resolution FAILS CLOSED for them instead of silently sharing the
+   * default shop's engine (which would leak products across shops).
+   */
+  hasOwnEngine: boolean;
+  hasOwnSaleorDb: boolean;
 }
 
 interface RawShop extends Partial<Omit<ShopConfig, 'saleorDb' | 'mode' | 'locales' | 'brand'>> {
@@ -86,6 +96,9 @@ function legacyShop(): ShopConfig {
       tagline: process.env.COMPANY_DESCRIPTION,
       logoUrl: process.env.COMPANY_LOGO_URL,
     },
+    // Legacy single shop is env-provisioned by definition.
+    hasOwnEngine: true,
+    hasOwnSaleorDb: true,
   };
 }
 
@@ -99,13 +112,25 @@ function parseLocales(raw: string | undefined): ShopLocale[] {
 
 function parseShops(): ShopConfig[] {
   const raw = process.env.SHOPS_JSON;
-  if (!raw || !raw.trim()) return [legacyShop()];
+  if (!raw || !raw.trim()) {
+    return [legacyShop()];
+  }
   try {
     const arr = JSON.parse(raw) as RawShop[];
-    if (!Array.isArray(arr) || arr.length === 0) return [legacyShop()];
+    if (!Array.isArray(arr) || arr.length === 0) {
+      return [legacyShop()];
+    }
     const base = legacyShop();
     return arr.map((s, i) => ({
       id: (s.id || `shop${i}`).trim(),
+      // Explicit provisioning markers: only what the operator wrote in
+      // SHOPS_JSON counts. Everything else falls back for backward compat
+      // BUT is flagged unprovisioned so resolution can fail closed.
+      hasOwnEngine: typeof s.engineUrl === "string" && !!s.engineUrl.trim(),
+      hasOwnSaleorDb:
+        typeof s.saleorDb === "object" &&
+        s.saleorDb !== null &&
+        Object.keys(s.saleorDb).length > 0,
       engineUrl: s.engineUrl || base.engineUrl,
       adminTokenKey: s.adminTokenKey || `SALEOR_ADMIN_AUTH_TOKEN_${(s.id || `shop${i}`).toUpperCase()}`,
       webhookSecretKey: s.webhookSecretKey || `SALEOR_WEBHOOK_SECRET_${(s.id || `shop${i}`).toUpperCase()}`,
@@ -144,6 +169,95 @@ export function defaultShop(): ShopConfig {
 
 export function getShop(id: string): ShopConfig | undefined {
   return BY_ID.get(id);
+}
+
+/**
+ * HARD ISOLATION: resolve the Saleor node for a shop, fail-closed.
+ *
+ * A non-default shop WITHOUT an explicitly provisioned engine must NEVER
+ * silently share the default shop's engine (that would serve shop A's
+ * products to shop B — channels are an in-app feature, not isolation).
+ * Instead this throws ShopNotProvisionedError, telling ops exactly what
+ * to provision (POST /api/admin/saleor/nodes). The default shop always
+ * resolves (legacy single-shop boot).
+ */
+export class ShopNotProvisionedError extends Error {
+  readonly shopId: string;
+  constructor(shopId: string, missing: string) {
+    super(
+      `Shop '${shopId}' has no dedicated Saleor ${missing}. ` +
+        `Provision it first: POST /api/admin/saleor/nodes { shopId: '${shopId}' }. ` +
+        `Refusing to share the default engine (cross-shop leak).`,
+    );
+    this.name = "ShopNotProvisionedError";
+    this.shopId = shopId;
+  }
+}
+
+export interface ShopNode {
+  shopId: string;
+  engineUrl: string;
+  dbName: string;
+}
+
+/**
+ * Runtime node overlay (mini-K8s registry). The Saleor supervisor registers
+ * a provider that maps shopId → live worker (engine URL + database) for
+ * shops provisioned AFTER boot — SHOPS_JSON is static and cannot cover
+ * them. Null = no runtime nodes (pure static mode). Injectable for tests.
+ */
+export interface NodeOverride {
+  engineUrl: string;
+  dbName: string;
+}
+
+let nodeProvider: ((shopId: string) => NodeOverride | undefined) | null = null;
+
+export function setNodeProvider(
+  fn: ((shopId: string) => NodeOverride | undefined) | null,
+): void {
+  nodeProvider = fn;
+}
+
+export function getNodeOverride(shopId: string): NodeOverride | undefined {
+  if (!nodeProvider) return undefined;
+  try {
+    return nodeProvider((shopId || "").trim());
+  } catch {
+    return undefined;
+  }
+}
+
+export function requireShopNode(shopId: string): ShopNode {
+  const id = (shopId || "").trim();
+  // Live supervisor nodes win over static config (provisioned after boot).
+  const override = getNodeOverride(id);
+  if (override) {
+    return { shopId: id, engineUrl: override.engineUrl, dbName: override.dbName };
+  }
+  const shop = BY_ID.get(id) ?? defaultShop();
+  if (shop.id === defaultShop().id || shop.hasOwnEngine) {
+    return {
+      shopId: shop.id,
+      engineUrl: shop.engineUrl,
+      dbName: shop.saleorDb.database,
+    };
+  }
+  throw new ShopNotProvisionedError(shop.id, "engine (engineUrl)");
+}
+
+export function requireShopSaleorDb(shopId: string): ShopSaleorDb {
+  const id = (shopId || "").trim();
+  const override = getNodeOverride(id);
+  const shop = BY_ID.get(id) ?? defaultShop();
+  const base =
+    shop.id === defaultShop().id || shop.hasOwnSaleorDb
+      ? shop.saleorDb
+      : null;
+  if (!base && !override) {
+    throw new ShopNotProvisionedError(shop.id, "database (saleorDb)");
+  }
+  return { ...(base ?? defaultShop().saleorDb), ...(override ? { database: override.dbName } : {}) };
 }
 
 /**

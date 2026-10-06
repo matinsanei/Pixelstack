@@ -2,7 +2,8 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { logger } from '../utils/logger.js';
-import { defaultShop, getShop, listShops, type ShopConfig } from './shops.js';
+import { defaultShop, getShop, listShops, requireShopSaleorDb, type ShopConfig } from './shops.js';
+import { RequestContextStore } from '../core/request-context.js';
 
 function makePool(s: ShopConfig): Pool {
   const pool = new Pool({
@@ -30,19 +31,44 @@ const dbs = new Map<string, ReturnType<typeof drizzle>>();
 function poolFor(shopId: string): Pool {
   let p = pools.get(shopId);
   if (!p) {
+    // Fail-closed: unprovisioned shops throw instead of sharing a DB.
+    const cfg = requireShopSaleorDb(shopId);
     const shop = getShop(shopId) ?? defaultShop();
-    p = makePool(shop);
+    p = makePool({ ...shop, saleorDb: cfg });
     pools.set(shop.id, p);
   }
   return p;
 }
 
+/**
+ * Drop cached pools for a shop (supervisor calls this after re-provisioning
+ * a node with a new database — otherwise the old pool keeps serving).
+ */
+export async function dropSaleorPools(shopId: string): Promise<void> {
+  const id = (shopId || "").trim();
+  for (const key of [...dbs.keys()]) {
+    if (key === id || key.startsWith(`${id}:`)) dbs.delete(key);
+  }
+  const pool = pools.get(id);
+  if (pool) {
+    pools.delete(id);
+    try {
+      await pool.end();
+    } catch {
+      // Best-effort; a half-closed pool is still unreferenced afterwards.
+    }
+  }
+}
+
 export function saleorDbFor(shopId?: string): ReturnType<typeof drizzle> {
+  // Fail-closed: unprovisioned shops throw instead of sharing a DB.
+  const cfg = requireShopSaleorDb(shopId || 'default');
   const shop = (shopId && getShop(shopId)) || defaultShop();
-  let db = dbs.get(shop.id);
+  const key = `${shop.id}:${cfg.database}`;
+  let db = dbs.get(key);
   if (!db) {
     db = drizzle(poolFor(shop.id));
-    dbs.set(shop.id, db);
+    dbs.set(key, db);
   }
   return db;
 }
@@ -59,6 +85,23 @@ process.on('SIGTERM', () => {
 });
 
 export const saleorDb = saleorDbFor();
+
+/**
+ * Request-scoped Saleor DB: resolves the shop from AsyncLocalStorage.
+ * Drop-in replacement for the `saleorDb` singleton in request paths —
+ * readers always hit their OWN shop's engine database, never default's.
+ * Outside a request (warmers, boot) it IS the legacy default (identical).
+ * Unprovisioned shops throw (ShopNotProvisionedError) instead of leaking.
+ */
+export function saleorDbForContext(): ReturnType<typeof drizzle> {
+  let shopId = 'default';
+  try {
+    shopId = RequestContextStore.get()?.shopId || 'default';
+  } catch {
+    // No ALS (scripts, early boot) → legacy default engine.
+  }
+  return saleorDbFor(shopId);
+}
 
 /** All shop pools (views-refresh / bootstrapper loops over these). */
 export function allSaleorDbs(): Array<{ shopId: string; db: ReturnType<typeof drizzle> }> {

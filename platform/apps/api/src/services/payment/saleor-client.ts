@@ -1,6 +1,6 @@
 import { logger } from '../../utils/logger.js';
 import { RequestContextStore } from '../../core/request-context.js';
-import { getShop, resolveShop } from '../../config/shops.js';
+import { getShop, resolveShop, requireShopNode } from '../../config/shops.js';
 import { getSecret } from '../secret-store.service.js';
 
 const SALEOR_TIMEOUT_MS = 10_000;
@@ -149,7 +149,10 @@ export async function saleorGraphQLForShop(
     opts.tokenKey === 'app'
       ? (process.env[shop.appTokenKey || ''] || process.env.PAYMENT_APP_TOKEN || '')
       : (getSecret(shop.adminTokenKey) || '');
-  return saleorGraphQLWithRetry(query, variables, shop.engineUrl, token);
+  // Fail-closed: unprovisioned shops throw instead of hitting the default
+  // engine (cross-shop product leak). Default shop always resolves.
+  const { engineUrl } = requireShopNode(shop.id);
+  return saleorGraphQLWithRetry(query, variables, engineUrl, token);
 }
 
 export async function saleorGraphQLPublic(

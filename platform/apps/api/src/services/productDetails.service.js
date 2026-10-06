@@ -1,5 +1,7 @@
 // src/services/productDetails.service.js
-import { saleorDb } from '../config/saleor-db.js';
+// Per-shop engine (never the default singleton): request context decides
+// which Saleor database is read. See saleorDbForContext.
+import { saleorDbForContext } from '../config/saleor-db.js';
 import { mediaBaseUrl } from '../config/shop-settings.js';
 import { sql } from 'drizzle-orm';
 import { cacheService } from './cache.service.js';
@@ -274,7 +276,7 @@ export const fetchProductDetails = async (lookup, channel) => {
     // routing key; the slug is never used to resolve the product.
     const productId = parseGlobalId(lookup);
 
-    const result = await saleorDb.execute(sql`
+    const result = await saleorDbForContext().execute(sql`
       SELECT * FROM product_details_view
       WHERE ${productId !== null ? sql`id = ${productId}` : sql`slug = ${lookup}`}
         AND channel_slug = ${channelSlug}
@@ -308,7 +310,7 @@ export const fetchProductsByVariantIds = async (variantIds) => {
   if (cached) return cached;
 
   try {
-    const result = await saleorDb.execute(sql`
+    const result = await saleorDbForContext().execute(sql`
       SELECT p.name AS product_name, p.slug AS product_slug,
              cat.name AS category_name,
              v->>'id' AS variant_id, v->>'name' AS variant_name,

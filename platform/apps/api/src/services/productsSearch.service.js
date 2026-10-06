@@ -1,5 +1,6 @@
 // src/services/productsSearch.service.js
-import { saleorDb } from '../config/saleor-db.js';
+// Per-shop engine (never the default singleton). See saleorDbForContext.
+import { saleorDbForContext } from '../config/saleor-db.js';
 import { mediaBaseUrl } from '../config/shop-settings.js';
 import { sql } from 'drizzle-orm';
 import { logger } from '../utils/logger.js';
@@ -168,7 +169,7 @@ export async function searchProducts(params) {
   `;
 
   logger.debug('Products query:', query);
-  const result = await saleorDb.execute(query);
+  const result = await saleorDbForContext().execute(query);
 
   const products = result.rows.map((row) => {
     const imagePath = row.thumbnail_url;
@@ -235,7 +236,7 @@ export async function searchProducts(params) {
   const countQuery = sql`
     SELECT COUNT(*) as total FROM products_search_view ${whereClause}
   `;
-  const countResult = await saleorDb.execute(countQuery);
+  const countResult = await saleorDbForContext().execute(countQuery);
   const total = parseInt(countResult.rows[0]?.total || '0');
 
   const pageInfo = {
