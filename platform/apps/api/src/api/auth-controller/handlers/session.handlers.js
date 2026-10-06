@@ -3,6 +3,8 @@ import * as tokenService from "../../../services/token.service.js";
 import * as userService from "../../../services/auth-orchestrator.service.js";
 import { jwtSecrets, cookieOptions } from "../config.js";
 import { setRefreshTokenCookie } from "../helpers.js";
+import { RequestContextStore } from "../../../core/request-context.js";
+import { isTokenRevoked, revokeTokenByJti, ttlUntilExp } from "../../../services/token-revocation.service.js";
 import { logger } from "../../../utils/logger.js";
 import { db } from '../../../config/drizzle.js';
 import { sessions, users } from '../../../db/schema.js';
@@ -55,6 +57,24 @@ export const handleRefreshToken = async (req, res, next) => {
       return res.status(401).json({ success: false, message: "Invalid or expired refresh token." });
     }
 
+    // A revoked refresh token must never mint a new pair, even though its
+    // signature is still valid (logout-everywhere / stolen-token kill).
+    if (await isTokenRevoked(payload.jti)) {
+      res.clearCookie("refreshToken", cookieOptions);
+      return res.status(401).json({ success: false, message: "Session has been revoked. Please sign in again." });
+    }
+
+    // Phase-1 multi-tenancy: a refresh token minted for shop A can never be
+    // redeemed on shop B's host (blocks shop-swapping via refresh flow).
+    // Legacy refresh tokens (no shop claim) are pinned to 'default'.
+    const tokenShop = (typeof payload.shop === "string" && payload.shop) || "default";
+    const requestShop = RequestContextStore.get().shopId || "default";
+    if (tokenShop !== requestShop) {
+      logger.warn(`[Auth] Cross-shop refresh attempt: token=${tokenShop} request=${requestShop} user=${payload.userId}`);
+      res.clearCookie("refreshToken", cookieOptions);
+      return res.status(403).json({ success: false, message: "Session belongs to a different shop. Please sign in again." });
+    }
+
     const user = await userService.findUserByValidSession(payload.userId, payload.sid, refreshToken);
 
     if (!user) {
@@ -92,6 +112,22 @@ export const handleRefreshToken = async (req, res, next) => {
 
 export const handleLogout = async (req, res) => {
   try {
+    // Best-effort jti revocation for BOTH cookies: the refresh token's jti
+    // AND the access token's jti (15-min window otherwise stays valid after
+    // logout). Logout itself never fails because of revocation trouble —
+    // session-row deletion below remains the primary control.
+    for (const [cookieName, isRefresh] of [["refreshToken", true], ["accessToken", false]]) {
+      const raw = req.cookies?.[cookieName];
+      if (!raw) continue;
+      try {
+        const decoded = tokenService.verifyToken(raw, isRefresh, jwtSecrets);
+        if (decoded?.jti) {
+          await revokeTokenByJti(decoded.jti, ttlUntilExp(decoded.exp));
+        }
+      } catch {
+        // Expired/tampered token on the way out — nothing to revoke.
+      }
+    }
     const refreshToken = req.cookies.refreshToken;
     if (refreshToken) {
       try {
