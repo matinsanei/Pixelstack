@@ -1,0 +1,127 @@
+# Tenant Ops Runbook — Phase-1 Multi-Tenancy Deployment
+
+> Target: the production server (`45.139.10.75` stack). All commands run on the
+> server unless marked LOCAL. Never run these against the Lite project.
+
+## 0. Principles (read once)
+
+1. **Migrations/DDL run as the owner** (`pixelstack`). **The API runtime connects
+   as `app_user`** (least privilege). RLS is bypassed unconditionally by
+   superusers and `BYPASSRLS` roles — running the API as owner makes every
+   `tenant_isolation` policy decorative. This split is permanent.
+2. **Order matters:** roles → grants → migrate → restart API. Never restart the
+   API on new code before the migration is applied (new columns are `NOT NULL`
+   with defaults — old code tolerates them, but RLS `FORCE` without the
+   tenant interceptor would return empty tables).
+3. **PgBouncer stays in transaction mode.** The tenant interceptor uses
+   `SET LOCAL` inside transactions — the only pooling-safe primitive. Never
+   add bare `SET` session defaults for tenancy.
+
+## 1. Create the runtime role (once per cluster)
+
+Roles and grants replicate from primary to replica automatically — run once,
+on the primary, as owner:
+
+```bash
+# Generate a strong password OUTSIDE git, store it in the server .env as APP_DB_PASSWORD
+openssl rand -base64 32
+
+# Apply (psql available on the server / postgres container)
+psql -h postgres-primary -U pixelstack -d pixelstack_db \
+  -v app_password="$APP_DB_PASSWORD" \
+  -f platform/apps/api/src/db/init-scripts/tenant-roles.sql
+```
+
+Verify:
+
+```sql
+SELECT rolname, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'app_user';
+-- expect: false | false
+```
+
+## 2. PgBouncer — allow `app_user`
+
+- Add `app_user` + `APP_DB_PASSWORD` to the PgBouncer auth source
+  (`userlist.txt` or `auth_query`, whichever the deployment uses).
+- No pool-mode change: transaction mode stays. No `server_reset_query`
+  change needed (`SET LOCAL` is transaction-scoped by definition).
+- Reload (not restart) PgBouncer, then test a pooled login:
+  `psql -h pgbouncer -U app_user -d pixelstack_db -c 'SELECT current_user;'`
+
+## 3. Apply migration 0024 (as owner)
+
+```bash
+# From platform/apps/api on the server:
+pnpm db:migrate   # applies drizzle/0024_* (shop_id columns + RLS FORCE + policies)
+```
+
+Verify RLS (as owner — catalog checks work for any role):
+
+```sql
+SELECT count(*) FROM pg_policies WHERE policyname = 'tenant_isolation';
+-- expect: 26
+SELECT tablename FROM pg_tables t JOIN pg_class c
+  ON c.relname = t.tablename AND c.relnamespace = 'public'::regnamespace
+WHERE t.schemaname='public' AND t.rowsecurity AND NOT c.relforcerowsecurity
+  AND t.tablename NOT IN ('spatial_ref_sys');
+-- expect: only platform-global tables (app_settings, payment_gateways, roles, ...)
+```
+
+Spot-check enforcement as the runtime role (must return ZERO rows without context):
+
+```bash
+psql -h pgbouncer -U app_user -d pixelstack_db \
+  -c "SELECT count(*) FROM users;"   # expect: 0 (fail-closed, RLS active)
+```
+
+## 4. Switch the API runtime to `app_user`
+
+Server `.env` (all API containers/workers):
+
+```env
+POSTGRES_USER=app_user
+POSTGRES_PASSWORD=<APP_DB_PASSWORD>   # same value as step 1
+```
+
+Rolling restart: `docker compose up -d custom-api` (workers pick up together;
+15-min access tokens stay valid across the restart — secret unchanged).
+
+Verify:
+
+```bash
+curl -s http://127.0.0.1:3000/health | head -c 200
+curl -s "http://127.0.0.1:3000/api/shops/resolve?host=typo.artemify.cloud"
+# expect: { ..., "known": false }
+curl -s -o /dev/null -w "%{http_code}\n" -X OPTIONS \
+  -H "Origin: https://shop1.artemify.cloud" \
+  -H "Access-Control-Request-Method: GET" \
+  http://127.0.0.1:3000/api/shops/resolve
+# expect: 204 with Access-Control-Allow-Origin echoed
+```
+
+Then: log in via the panel, open a shop page, log out, and confirm a replayed
+access token is rejected after logout (revocation needs Redis — see §6).
+
+## 5. Rollback (if anything misbehaves)
+
+Rollback is code+env together (one `docker compose up -d` with the previous
+image + `POSTGRES_USER=pixelstack`). Notes:
+
+- RLS policies stay in place — harmless: the owner bypasses them, behavior is
+  exactly pre-Phase-1.
+- Do NOT drop the `shop_id` columns on rollback (data loss risk + old code
+  ignores unknown columns). Forward-fix instead.
+- Revoked jtis in Redis expire on their own (TTL = token remainder).
+
+## 6. Redis dependency map (for incidents)
+
+| Feature | Without Redis | Effect |
+|---|---|---|
+| Token revocation check | fail-open (`false`) | revoked tokens accepted until expiry; session-row deletion still enforced on refresh/logout paths that touch the DB |
+| Rate limiting (`eval` fails) | fail-open (`next()`) | no limiting (pre-existing behavior) |
+| Revoke-on-logout write | returns `false`, logged | access token valid until its 15-min expiry; refresh killed via session-row delete |
+
+## 7. JWT secret rotation
+
+See `docs/JWT-SECRET-ROTATION-RUNBOOK.md`. TL;DR: set `*_PREVIOUS`, swap to new
+secret, wait 30 days (max refresh life), unset `*_PREVIOUS`.
