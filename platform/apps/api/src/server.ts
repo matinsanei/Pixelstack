@@ -170,16 +170,30 @@ if (cluster.isPrimary && IS_PRODUCTION && WORKERS > 1) {
       server.listen(PORT, () => {
         logger.info(`API running on port ${PORT} [${process.env.NODE_ENV}]`);
 
+        const startNodeHealing = () => {
+          // Mini-K8s self-healing (worker-1 only). Non-fatal if Docker is
+          // unavailable — resolution falls back to static SHOPS_JSON.
+          try {
+            void import("./services/saleor-supervisor.service.js").then(
+              ({ startNodeReconciler }) => startNodeReconciler(),
+              () => {},
+            );
+          } catch {
+            // Import-time failure must never block boot.
+          }
+        };
         if (IS_PRODUCTION && WORKERS > 1) {
           if (cluster.worker?.id === 1) {
             startReconciliationCron();
             startViewsRefreshCron();
             startOrderFinalizer();
+            startNodeHealing();
           }
         } else {
           startReconciliationCron();
           startViewsRefreshCron();
           startOrderFinalizer();
+          startNodeHealing();
         }
 
         const shouldRunStartupTasks =

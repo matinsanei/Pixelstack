@@ -370,6 +370,113 @@ export async function stopSaleorNode(
   logger.info(`[Supervisor] Node stopped: ${id} (database kept)`);
 }
 
+/**
+ * Self-healing reconcile loop (K8s-style control loop, single-node).
+ * Every interval: for each ACTIVE node, verify its container exists and
+ * runs; restart stopped ones (cheap, safe — DB + migrations already done);
+ * mark failed + alert when a running container stays unhealthy (needs ops
+ * judgment — never auto-delete data-bearing state).
+ * Runs on worker-1 only (same pattern as the other crons). Skips silently
+ * when the Docker socket is unavailable (logs once).
+ */
+let reconcileTimer: NodeJS.Timeout | null = null;
+let socketWarned = false;
+
+export interface NodeRow {
+  shopId: string;
+  containerName: string;
+  engineUrl: string;
+}
+
+export async function reconcileRows(
+  rows: NodeRow[],
+  client: DockerClient = dockerClient,
+): Promise<{ checked: number; restarted: number; failed: string[] }> {
+  const result = { checked: 0, restarted: 0, failed: [] as string[] };
+  for (const row of rows) {
+    result.checked += 1;
+    let container;
+    try {
+      container = await client.inspect(row.containerName);
+    } catch (error) {
+      if (!socketWarned) {
+        logger.warn(`[Supervisor] Docker unreachable — reconcile degraded: ${error instanceof Error ? error.message : String(error)}`);
+        socketWarned = true;
+      }
+      return result;
+    }
+    if (!container) {
+      logger.error(`[Supervisor] Worker container missing for '${row.shopId}' — marking failed (re-run ensure to recreate)`);
+      await markNode(row.shopId, { status: "failed", lastError: `container ${row.containerName} missing` }).catch(() => {});
+      result.failed.push(row.shopId);
+      continue;
+    }
+    if (!container.State.Running) {
+      try {
+        await client.start(row.containerName);
+        await waitEngineHealthy(row.engineUrl, 60000);
+        await dropSaleorPools(row.shopId);
+        result.restarted += 1;
+        logger.info(`[Supervisor] Worker restarted: ${row.shopId}`);
+      } catch (error) {
+        await markNode(row.shopId, {
+          status: "failed",
+          lastError: `restart failed: ${error instanceof Error ? error.message : String(error)}`.slice(0, 2000),
+        }).catch(() => {});
+        result.failed.push(row.shopId);
+      }
+      continue;
+    }
+    try {
+      await waitEngineHealthy(row.engineUrl, 15000);
+    } catch {
+      await markNode(row.shopId, { status: "failed", lastError: "running but unhealthy" }).catch(() => {});
+      result.failed.push(row.shopId);
+    }
+  }
+  return result;
+}
+
+export async function reconcileSaleorNodes(client: DockerClient = dockerClient): Promise<{
+  checked: number;
+  restarted: number;
+  failed: string[];
+}> {
+  const empty = { checked: 0, restarted: 0, failed: [] as string[] };
+  let rows;
+  try {
+    rows = await db.select().from(saleorNodes).where(eq(saleorNodes.status, "active"));
+  } catch (error) {
+    logger.warn(`[Supervisor] Reconcile skipped (registry unreadable): ${error instanceof Error ? error.message : String(error)}`);
+    return empty;
+  }
+  return reconcileRows(
+    rows.map((r) => ({ shopId: r.shopId, containerName: r.containerName, engineUrl: r.engineUrl })),
+    client,
+  );
+}
+
+export function startNodeReconciler(intervalMs?: number): void {
+  if (reconcileTimer) return;
+  const every = Math.max(
+    60000,
+    intervalMs ?? (parseInt(process.env.SALEOR_RECONCILE_MS || "300000", 10) || 300000),
+  );
+  logger.info(`[Supervisor] Self-healing reconcile every ${every / 1000}s`);
+  reconcileTimer = setInterval(() => {
+    reconcileSaleorNodes().catch((error) => {
+      logger.error(`[Supervisor] Reconcile cycle error: ${error instanceof Error ? error.message : String(error)}`);
+    });
+  }, every);
+}
+
+export function stopNodeReconciler(): void {
+  if (reconcileTimer) {
+    clearInterval(reconcileTimer);
+    reconcileTimer = null;
+  }
+}
+
 export async function saleorNodeStatus(shopId: string, client: DockerClient = dockerClient) {
   const id = getShop(shopId)?.id ?? sanitizeShopHandle(shopId);
   const rows = await db
