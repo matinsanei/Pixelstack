@@ -1,7 +1,7 @@
 // src/api/services/blog.service.js
 
 import { createClient } from 'redis';
-import { mediaBaseUrl } from '../config/shop-settings.js';
+import { mediaBaseUrl, strapiToken } from '../config/shop-settings.js';
 import axios from 'axios';
 import sanitizeHtml from 'sanitize-html';
 import { logger } from '../utils/logger.js';
@@ -32,7 +32,7 @@ const strapiClient = axios.create({
 // Token is read at request time from the DB-backed secret store, so a panel
 // update takes effect on the very next request — no process restart needed.
 strapiClient.interceptors.request.use((config) => {
-  config.headers.Authorization = `Bearer ${getSecret('STRAPI_API_TOKEN')}`;
+  config.headers.Authorization = `Bearer ${strapiToken()}`;
   return config;
 });
 

@@ -14,7 +14,7 @@ import {
 import { getSecret } from "./secret-store.service.js";
 import { RequestContextStore } from "../core/request-context.js";
 import { getShop, resolveShop, requireShopNode } from "../config/shops.js";
-import { cmsConfig } from "../config/shop-settings.js";
+import { cmsConfig, strapiToken } from "../config/shop-settings.js";
 import { strapiCircuitBreaker } from "./circuit-breaker.service.js";
 import { redisClient as sharedRedisClient } from "../services/cache.service.js";
 import { StrapiSchemaResolver } from "../utils/strapi-schema-resolver.js";
@@ -52,7 +52,7 @@ const strapiClient = axios.create({
 
 // Tokens are DB-backed (secret-store) — resolve per request so updates apply live.
 strapiClient.interceptors.request.use((config) => {
-  config.headers.Authorization = `Bearer ${getSecret("STRAPI_API_TOKEN")}`;
+  config.headers.Authorization = `Bearer ${strapiToken()}`;
   // Fleet: per-shop CMS base (single-Strapi deployments keep the legacy URL).
   const strapiBase = cmsConfig().strapiApiUrl;
   if (strapiBase) config.baseURL = strapiBase;

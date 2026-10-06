@@ -54,6 +54,7 @@ export const TENANT_SECRET_BASES = [
   'AMADAST_ORIGIN',
   'PRINT_TOKEN',
   'STRAPI_API_URL',
+  'STRAPI_API_TOKEN',
   'REVALIDATE_SECRET',
   'PREVIEW_SECRET',
   'LAYOUT_CACHE_TTL',
@@ -227,6 +228,15 @@ export function cmsConfig(shopId?: string): CmsConfig {
     previewSecret: shopSetting('PREVIEW_SECRET', '', shopId),
     layoutCacheTtl: shopSettingInt('LAYOUT_CACHE_TTL', 600, shopId),
   };
+}
+
+/**
+ * Per-shop Strapi API token (STRAPI_API_TOKEN_<SHOPID> wins, else global).
+ * Use this instead of getSecret('STRAPI_API_TOKEN') in every request path —
+ * a shared CMS token would let one shop's key read another shop's CMS.
+ */
+export function strapiToken(shopId?: string): string {
+  return shopSetting('STRAPI_API_TOKEN', '', shopId);
 }
 
 export interface GoogleOAuthConfig {

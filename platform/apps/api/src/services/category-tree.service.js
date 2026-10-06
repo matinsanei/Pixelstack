@@ -35,6 +35,7 @@ import { toGlobalId } from "../utils/saleor-id.js";
 import { fetchProductsFromSaleor } from "./layout.service.js";
 import { searchProducts } from "./productsSearch.service.js";
 import { RequestContextStore } from "../core/request-context.js";
+import { strapiToken } from "../config/shop-settings.js";
 
 const redisClient = sharedRedisClient;
 const DEFAULT_SALEOR_CHANNEL = CHANNEL || "default-channel";
@@ -64,7 +65,7 @@ const strapiClient = axios.create({
 
 // Token is DB-backed (secret-store) — resolved per request, no restart needed.
 strapiClient.interceptors.request.use((config) => {
-  config.headers.Authorization = `Bearer ${getSecret("STRAPI_API_TOKEN")}`;
+  config.headers.Authorization = `Bearer ${strapiToken()}`;
   return config;
 });
 

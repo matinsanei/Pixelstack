@@ -1,7 +1,7 @@
 import axios, { AxiosInstance, AxiosRequestConfig, AxiosResponse, AxiosError } from 'axios';
 import http from 'http';
 import https from 'https';
-import { getSecret } from './secret-store.service.js';
+import { strapiToken } from '../config/shop-settings.js';
 
 // ===============================================
 // Circuit Breaker Pattern Implementation
@@ -337,7 +337,7 @@ export const strapiClient = new ResilientHttpClient({
     timeout: 30000, // 30 seconds
   },
   headersProvider: () => ({
-    'Authorization': `Bearer ${getSecret('STRAPI_API_TOKEN')}`,
+    'Authorization': `Bearer ${strapiToken()}`,
   }),
 });
 
