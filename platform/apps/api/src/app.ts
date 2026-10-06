@@ -82,6 +82,7 @@ import adminPrintRoutes from "./routes/admin/print.routes.js";
 import adminInventoryRoutes from "./routes/admin/inventory.routes.js";
 import adminCatalogRoutes from "./routes/admin/catalog.routes.js";
 import adminShopMembersRoutes from "./routes/admin/shop-members.routes.js";
+import adminSaleorNodesRoutes from "./routes/admin/saleor-nodes.routes.js";
 import adminLogisticsRoutes from "./api/admin/logistics.routes.js";
 import printAgentRoutes from "./routes/print-agent.routes.js";
 
@@ -289,6 +290,7 @@ export const createApp = (): Express => {
   adminRouter.use("/inventory", adminInventoryRoutes);
   adminRouter.use("/catalog", adminCatalogRoutes);
   adminRouter.use("/shop-members", adminShopMembersRoutes);
+  adminRouter.use("/saleor-nodes", adminSaleorNodesRoutes);
   apiRouter.use("/admin", authMiddleware, adminAuthMiddleware, adminRouter);
 
   app.use("/api", apiRouter);

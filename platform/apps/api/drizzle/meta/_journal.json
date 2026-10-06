@@ -176,6 +176,13 @@
       "when": 1791300651358,
       "tag": "0024_lovely_mikhail_rasputin",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1791310439016,
+      "tag": "0025_equal_ironclad",
+      "breakpoints": true
     }
   ]
 }

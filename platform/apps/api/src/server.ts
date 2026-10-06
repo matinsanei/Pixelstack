@@ -186,6 +186,23 @@ if (cluster.isPrimary && IS_PRODUCTION && WORKERS > 1) {
           !cluster.isWorker || cluster.worker?.id === 1;
 
         if (shouldRunStartupTasks) {
+          // Mini-K8s: wire the Saleor node overlay (runtime workers
+          // provisioned after boot). Never fatal — static SHOPS_JSON
+          // resolution keeps working if the registry table is missing.
+          try {
+            void import("./services/saleor-supervisor.service.js").then(
+              ({ initNodeProvider }) => initNodeProvider(),
+              (error: unknown) => {
+                logger.warn(
+                  `[Supervisor] Node overlay disabled: ${error instanceof Error ? error.message : String(error)}`,
+                );
+              },
+            );
+          } catch (error) {
+            logger.warn(
+              `[Supervisor] Node overlay disabled: ${error instanceof Error ? error.message : String(error)}`,
+            );
+          }
           // Initialize replica health monitoring
           try {
             const healthMonitor = initializeReplicaHealthMonitor(primaryPool);

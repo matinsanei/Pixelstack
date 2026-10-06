@@ -1033,6 +1033,40 @@ export const shopMembers = pgTable(
   }),
 );
 
+// ========================================
+// 🖥️ SALEOR NODES (supervisor registry — INFRASTRUCTURE state)
+// One row per provisioned Saleor worker. Deliberately WITHOUT RLS:
+// this table holds platform infrastructure state (not shop customer data)
+// and the supervisor must read ALL rows outside any tenant context.
+// Access control lives at the API layer (platform_admin only).
+// ========================================
+
+export const saleorNodeStatusEnum = pgEnum("saleor_node_status", [
+  "pending",
+  "provisioning",
+  "active",
+  "stopped",
+  "failed",
+]);
+
+export const saleorNodes = pgTable(
+  "saleor_nodes",
+  {
+    shopId: varchar("shop_id", { length: 64 }).primaryKey(),
+    containerName: varchar("container_name", { length: 128 }).notNull(),
+    engineUrl: varchar("engine_url", { length: 500 }).notNull(),
+    dbName: varchar("db_name", { length: 128 }).notNull(),
+    image: varchar("image", { length: 255 }).notNull(),
+    status: saleorNodeStatusEnum("status").notNull().default("pending"),
+    lastError: text("last_error"),
+    createdAt: timestamp("created_at").defaultNow(),
+    updatedAt: timestamp("updated_at").defaultNow(),
+  },
+  (table) => ({
+    statusIdx: index("idx_saleor_nodes_status").on(table.status),
+  }),
+);
+
 // TypeScript types for type safety
 export type CartItem = {
   variantId: string;
