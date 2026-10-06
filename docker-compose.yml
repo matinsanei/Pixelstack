@@ -1142,10 +1142,25 @@ services:
       - SALEOR_DB_HOST=saleor-db
       - SALEOR_DB_PORT=5432
       - MINIO_ENDPOINT=${MINIO_ENDPOINT:-http://minio-lb:9000}
+      # ── Mini-K8s supervisor (per-shop Saleor workers) ──────────────────
+      # SHOPS_JSON seeds the static registry; runtime nodes overlay it.
+      - SHOPS_JSON=${SHOPS_JSON:-}
+      - DOCKER_NETWORK=${DOCKER_NETWORK:-pixelstack-network}
+      - RUSTIFY_IMAGE=ghcr.io/matinsanei/saleor-rustify:${RUSTIFY_TAG:-latest}
+      - SALEOR_MIGRATE_IMAGE=${SALEOR_MIGRATE_IMAGE:-ghcr.io/saleor/saleor:3.23.33}
+      - SALEOR_WORKER_MEM_MB=${SALEOR_WORKER_MEM_MB:-512}
+      - SALEOR_WORKER_CPUS=${SALEOR_WORKER_CPUS:-0.5}
+      - SALEOR_RSA_KEY_PATH=/app/private_key.pem
     volumes:
       - ${BACKUP_DIR:-/opt/pixelstack/backups}:/opt/pixelstack/backups
       - ./platform/apps/api/src:/app/src:rw
       - ./cms-enterprise/src/components:/app/strapi-components:ro
+      # Supervisor needs the Docker API (RW: create/start/stop workers) and
+      # the staff RSA key (passed as env into worker containers, same as
+      # saleor-api). Scope note: a custom-api compromise reaches the Docker
+      # daemon — accepted, documented in TENANT-OPS-RUNBOOK.md.
+      - "/var/run/docker.sock:/var/run/docker.sock:rw"
+      - ./private_key.pem:/app/private_key.pem:ro
     networks:
       - pixelstack-network
     depends_on:

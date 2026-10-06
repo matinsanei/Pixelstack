@@ -65,7 +65,7 @@ Codebase review as of this writing:
 | Request context | `src/core/request-context.ts` + AsyncLocalStorage middleware | Exists (`shopId/channel/locale`) but not wired to schema |
 | Wildcard TLS | `traefik/certs/artemify-*.pem` + `traefik/dynamic/tls.yml` | Installed (`*.artemify.cloud` + apex) |
 | Reconciliation cron pattern | Payment reconciliation (every 5 min + dead-letter) | Reusable for provisioning |
-| Optimized Saleor (Rust) | `saleor-rust/` submodule | Capacity for more instances, but "separate channel" strategy is preferred (section 10) |
+| Optimized Saleor (Rust) | `saleor-rust/` submodule | One worker per shop via the supervisor (section 3.2 revised); channels are in-app, not tenancy |
 
 **Gaps (verified by grep):**
 
@@ -97,12 +97,31 @@ Postgres primary (16) + replica
 - **Why schema instead of row-level only?** Because each shop may install its own Artemis plugins/config and must have no growth ceiling; a separate schema means one shop's queries never see another shop's rows (even with a code bug), indexes stay small, and deleting a shop = one `DROP SCHEMA` (GDPR-friendly).
 - **Mandatory defense in depth:** on top of separate schemas, every table carries a `shop_id` column + **Row-Level Security (RLS)**. If a bug ever skips `search_path`, RLS catches the leak. "Unhackable" means two independent locks, not one.
 
-### 3.2. Saleor: One Shared Engine + Separate Channel per Shop
+### 3.2. Saleor: Dedicated Worker + Database per Shop (REVISED 2026-10-06)
 
-- Each shop = one **channel** on the same Saleor (separate currency, warehouse, pricing).
-- Each shop = **separate credentials** for its channel.
-- A dedicated Saleor instance is reserved for contractual VIPs in the future (section 13), not the normal path.
-- Rationale: spinning up hundreds of Saleor instances (even Rust ones) means hundreds of deployments, migrations, Celery workers — operational hell. Separate channels deliver the same logical catalog/order isolation.
+> **Decision change:** the original "shared engine + separate channel" default
+> is REJECTED. Channels are an in-app feature (one seller may own many) and
+> are NOT tenancy — sharing one engine/DB is a band-aid, not isolation.
+
+- Each shop = one **dedicated Saleor worker** (Rust, ~8MB idle) + one
+  **dedicated database** (`saleor_<shop>`) on the shared Saleor PG cluster
+  (a DATABASE is cheap, a cluster is not).
+- **One custom-api** (RAM is scarce — N replicas are not an option). It IS
+  the orchestrator: resolves every request's shop and routes it to that
+  shop's worker (`shop → node URL + credentials`), with per-node circuit
+  breakers. Same pattern applies inside custom-api's own flows.
+- **Mini-K8s on a single node:** the supervisor (`saleor-supervisor.service`,
+  Docker Engine API) provisions/starts/stops/health-checks workers;
+  `saleor_nodes` table is the registry; resolution overlays it at runtime
+  (`setNodeProvider`). Migrating to real K8s later changes only the
+  execution backend, not the routing logic.
+- **Fail-closed:** unprovisioned shops throw `ShopNotProvisionedError`
+  instead of silently sharing the default engine/DB. All legacy singleton
+  paths (`saleorDb`, `SALEOR_API_URL` fetches) now resolve per-shop
+  (`saleorDbForContext`, `requireShopNode`).
+- Provisioning a shop: register id in `SHOPS_JSON` → `POST
+  /api/admin/saleor-nodes/:shopId/ensure` (creates DB + migrates + starts
+  worker + health-gates + marks active). See `TENANT-OPS-RUNBOOK.md`.
 
 ### 3.3. Domains
 
@@ -307,7 +326,7 @@ DELETE /api/admin/tenants/:id        → soft delete (grace period) → hard del
 | 3 | Record versions | Copy `tenant_migrations` rows of the template version | With step 2 |
 | 4 | DNS (automatic) | No domain: **Cloudflare API** → `CNAME <slug>.artemify.cloud` (code, not hands). Own domain: move to `awaiting_dns` + TXT instructions to customer | Delete record |
 | 5 | TLS | artemify subdomain: nothing (wildcard). Own domain: verify → per-domain Traefik router with separate certresolver | Remove router/cert |
-| 6 | Saleor | Create channel + per-shop credentials on the shared engine | Deactivate channel |
+| 6 | Saleor | Supervisor: CREATE DATABASE + Django migrate + start `saleor-<shop>` worker + health-gate + mark node active | Stop container (database kept) |
 | 7 | Artemis | Per-shop config + plugins (isolated per shop) | Delete config |
 | 8 | Secrets | Webhook secret, Saleor token in secret-store (not env, not git) | Revoke |
 | 9 | Smoke test | Synthetic request to the new shop's frontend + API + isolation assert (reading another shop's data = 403) | — |
