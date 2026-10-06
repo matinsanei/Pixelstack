@@ -51,6 +51,7 @@ import authSetupRoutes from "./api/auth-setup.routes.js";
 import analyticsRoutes from "./api/analytics.routes.js";
 import seoRoutes from "./api/seo.routes.js";
 import shopsRoutes from "./api/shops.routes.js";
+import hubRoutes from "./api/hub.routes.js";
 import suggestionsRoutes from "./api/suggestions.routes.js";
 import productMetadataRoutes from "./api/productMetadata.routes.js";
 import webhookRoutes from "./api/webhook.routes.js";
@@ -82,6 +83,7 @@ import adminPrintRoutes from "./routes/admin/print.routes.js";
 import adminInventoryRoutes from "./routes/admin/inventory.routes.js";
 import adminCatalogRoutes from "./routes/admin/catalog.routes.js";
 import adminShopMembersRoutes from "./routes/admin/shop-members.routes.js";
+import adminHubApplicationsRoutes from "./routes/admin/hub-applications.routes.js";
 import adminSaleorNodesRoutes from "./routes/admin/saleor-nodes.routes.js";
 import adminLogisticsRoutes from "./api/admin/logistics.routes.js";
 import printAgentRoutes from "./routes/print-agent.routes.js";
@@ -236,6 +238,8 @@ export const createApp = (): Express => {
   apiRouter.use("/search", searchRateLimit.middleware(), searchRoutes);
   apiRouter.use("/reviews", smallBodyLimit, reviewRoutes);
   apiRouter.use("/shops", browsingRateLimit.middleware(), smallBodyLimit, shopsRoutes);
+  // Hub storefront API — isolated public surface (own rate limits inside).
+  apiRouter.use("/hub", smallBodyLimit, hubRoutes);
   apiRouter.use("/recommendations", browsingRateLimit.middleware(), recommendationRoutes);
   apiRouter.use("/blog", browsingRateLimit.middleware(), blogRoutes);
   apiRouter.use("/seo", browsingRateLimit.middleware(), seoRoutes);
@@ -290,6 +294,7 @@ export const createApp = (): Express => {
   adminRouter.use("/inventory", adminInventoryRoutes);
   adminRouter.use("/catalog", adminCatalogRoutes);
   adminRouter.use("/shop-members", adminShopMembersRoutes);
+  adminRouter.use("/hub-applications", adminHubApplicationsRoutes);
   adminRouter.use("/saleor-nodes", adminSaleorNodesRoutes);
   apiRouter.use("/admin", authMiddleware, adminAuthMiddleware, adminRouter);
 
