@@ -5,6 +5,17 @@
 import { logger } from '../../utils/logger.js';
 import { redisClient } from '../../config/redis-sentinel.js';
 import { getSecret } from '../secret-store.service.js';
+import { RequestContextStore } from '../../core/request-context.js';
+
+// Phase-1 multi-tenancy: see postex.client.ts — identical routes quote
+// differently per shop config.
+function shopPrefix(): string {
+  try {
+    return RequestContextStore.get()?.shopId || 'default';
+  } catch {
+    return 'default';
+  }
+}
 
 import { logisticsConfig } from '../../config/shop-settings.js';
 import { paymentUrls } from '../../config/shop-settings.js';
@@ -75,7 +86,7 @@ function recordFailure() {
 // ---------- cache ----------
 function cacheKey(req: AmadastQuoteRequest): string {
   const couriers = [...req.couriers].sort((a, b) => a - b).join(',');
-  return `amadast:quote:${req.from_city}:${req.to_city}:${req.weight}:${req.package_type}:${req.value}:${couriers}`;
+  return `amadast:quote:${shopPrefix()}:${req.from_city}:${req.to_city}:${req.weight}:${req.package_type}:${req.value}:${couriers}`;
 }
 
 async function getCached(key: string): Promise<AmadastQuoteResult | null> {

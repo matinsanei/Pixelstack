@@ -39,11 +39,23 @@ import { RequestContextStore } from "../core/request-context.js";
 const redisClient = sharedRedisClient;
 const DEFAULT_SALEOR_CHANNEL = CHANNEL || "default-channel";
 const CACHE_TTL = 600; // 10 minutes — same as layout + bento caches
-const TREE_CACHE_KEY = "category:tree:all";
+// Phase-1 multi-tenancy: every category-tree key is shop-partitioned.
+// Shape: category:tree:s:<shop>:all and category:tree:s:<shop>:<slug>.
+// (Different shops have different Saleor channels/engines — an unscoped key
+// would serve shop A's tree to shop B.)
+const treeShop = () => {
+  try {
+    return RequestContextStore.get()?.shopId || 'default';
+  } catch {
+    return 'default';
+  }
+};
+const TREE_CACHE_KEY = () => `category:tree:s:${treeShop()}:all`;
 
 const MEDIA_BASE_URL = process.env.NEXT_PUBLIC_MEDIA_URL || (process.env.DOMAIN_NAME ? `https://media.` : '');
 const MEDIA_BUCKET = 'saleor-media';
-const nodeCacheKey = (slug) => `category:tree:${slug}`;
+const nodeCacheKey = (slug, shop) =>
+  `category:tree:s:${shop || treeShop()}:${slug}`;
 
 const strapiClient = axios.create({
   baseURL: STRAPI_API_URL,
@@ -493,7 +505,7 @@ async function fetchCategoryOverview() {
 
 export async function fetchCategoryTree() {
   try {
-    const cached = await redisClient.get(TREE_CACHE_KEY);
+    const cached = await redisClient.get(TREE_CACHE_KEY());
     if (cached) return JSON.parse(cached);
   } catch {
     /* cache miss is fine */
@@ -524,7 +536,7 @@ export async function fetchCategoryTree() {
   const tree = { data: roots, overview };
 
   try {
-    await redisClient.setex(TREE_CACHE_KEY, CACHE_TTL, JSON.stringify(tree));
+    await redisClient.setex(TREE_CACHE_KEY(), CACHE_TTL, JSON.stringify(tree));
   } catch {
     /* caching is best-effort */
   }
@@ -565,10 +577,8 @@ export async function fetchCategoryNode(slug) {
   // Enrich featured saleor_ids (single Saleor batch — same as layout.service)
   if (page && page.featuredIds.length > 0) {
     try {
-      const productsMap = await fetchProductsFromSaleor(
-        page.featuredIds,
-        DEFAULT_SALEOR_CHANNEL,
-      );
+      // No explicit channel → resolves from the request context (tenant-safe).
+      const productsMap = await fetchProductsFromSaleor(page.featuredIds);
       page.featured = page.featuredIds
         .map((id) => {
           // productsMap is keyed by exact Saleor id; normalize like layout does
@@ -628,11 +638,29 @@ export async function fetchCategoryNode(slug) {
  * Clear category-tree Redis keys (all, or one slug). Called by the
  * cache-purge controller alongside clearLayoutCache.
  */
-export async function clearCategoryCache(slug) {
+// shopId='*' (default) purges across shops — the admin purge panel is
+// platform-global by design. Pass an explicit shop to scope the purge.
+export async function clearCategoryCache(slug, shopId = '*') {
   try {
     if (slug) {
-      const deleted = await redisClient.del(nodeCacheKey(slug));
-      logger.info(`[CACHE PURGE] Deleted ${deleted} category keys for slug: ${slug}`);
+      if (shopId === '*') {
+        // Cross-shop slug purge: scan every shop segment for this slug.
+        let total = 0;
+        let cursor = "0";
+        do {
+          const [nextCursor, keys] = await redisClient.scan(
+            cursor, "MATCH", `category:tree:s:*:${slug}`, "COUNT", 100,
+          );
+          cursor = nextCursor;
+          if (keys.length > 0) total += await redisClient.del(...keys);
+        } while (cursor !== "0");
+        // Legacy unscoped key (pre-fleet).
+        total += await redisClient.del(`category:tree:${slug}`);
+        logger.info(`[CACHE PURGE] Deleted ${total} category keys for slug across shops: ${slug}`);
+      } else {
+        const deleted = await redisClient.del(nodeCacheKey(slug, shopId));
+        logger.info(`[CACHE PURGE] Deleted ${deleted} category keys for slug: ${slug}`);
+      }
     } else {
       let cursor = "0";
       let total = 0;

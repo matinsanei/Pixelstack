@@ -4,25 +4,45 @@
  */
 
 import { sql } from 'drizzle-orm';
-import { saleorDb } from '../config/saleor-db.js';
+import { saleorDb, saleorDbFor } from '../config/saleor-db.js';
+import { resolveShop } from '../config/shops.js';
+import { RequestContextStore } from '../core/request-context.js';
 import { saleorCircuitBreaker } from './circuit-breaker.service.js';
 import { multiTierGet, multiTierSet } from './multi-tier-cache.service.js';
 import { logger } from '../utils/logger.js';
 import { getSecret } from './secret-store.service.js';
 
 /**
+ * Phase-1 multi-tenancy: Saleor ENGINE (not just cache) resolves per shop.
+ * Fleet shops run separate engines/DBs — variant id X in shop A's engine is
+ * a DIFFERENT product than variant id X in shop B's. Both the connection
+ * and the cache key are shop-scoped; an unscoped key would serve shop A's
+ * prices to shop B.
+ */
+function shopScope() {
+  let shopId = 'default';
+  try {
+    shopId = RequestContextStore.get()?.shopId || 'default';
+  } catch {
+    // No ALS (warmers, CLIs) → default engine (legacy behavior).
+  }
+  return { shopId, engine: saleorDbFor(shopId) };
+}
+
+/**
  * Get product variant price with circuit breaker + cache
  */
 export async function getVariantPrice(variantId: number): Promise<number> {
-  const cacheKey = `saleor:price:${variantId}`;
-  
+  const { shopId, engine } = shopScope();
+  const cacheKey = `saleor:price:${shopId}:${variantId}`;
+
   try {
     return await multiTierGet(
       cacheKey,
       async () => {
         // Wrap with circuit breaker
         return saleorCircuitBreaker.execute(async () => {
-          const result = await saleorDb.execute(
+          const result = await engine.execute(
             sql`SELECT min_price FROM product_productvariant WHERE id = ${variantId}`
           );
           
@@ -53,16 +73,19 @@ export async function getEnrichedProducts(
   channelSlug?: string,
 ) {
   if (variantIds.length === 0) return [];
-  
+
   const channel = channelSlug || 'default-channel';
+  // Engine follows the channel's shop (fleet), not the singleton default —
+  // channels are unique per shop (resolveShop maps channel → shop).
+  const engine = saleorDbFor(resolveShop({ channelSlug: channel }).id);
   const cacheKey = `saleor:products:${channel}:${variantIds.sort().join(',')}`;
-  
+
   try {
     return await multiTierGet(
       cacheKey,
       async () => {
         return saleorCircuitBreaker.execute(async () => {
-          const result = await saleorDb.execute(sql`
+          const result = await engine.execute(sql`
             SELECT
               pv.id AS variant_id,
               pv.name AS variant_name,
@@ -168,11 +191,22 @@ export async function executeSaleorGraphQL<T = any>(
 }
 
 /**
- * Invalidate Saleor cache for a specific product/variant
+ * Invalidate Saleor cache for a specific product/variant.
+ * Scoped to the calling shop (legacy unscoped keys included for the
+ * deploy-transition window; they expire by TTL afterwards).
  */
-export async function invalidateSaleorCache(type: 'product' | 'variant', id: number | string): Promise<void> {
+export async function invalidateSaleorCache(type: 'product' | 'variant', id: number | string, shopId?: string): Promise<void> {
+  let shop = shopId;
+  if (!shop) {
+    try {
+      shop = RequestContextStore.get()?.shopId || 'default';
+    } catch {
+      shop = 'default';
+    }
+  }
   const patterns = [
-    `saleor:price:${id}`,
+    `saleor:price:${shop}:${id}`,
+    `saleor:price:${id}`, // legacy unscoped (transition window)
     `saleor:products:*${id}*`,
     `saleor:${type}:${id}:*`,
   ];
@@ -193,21 +227,22 @@ export async function invalidateSaleorCache(type: 'product' | 'variant', id: num
  */
 export async function warmPriceCache(variantIds: number[]): Promise<void> {
   logger.info(`[Saleor] Warming price cache for ${variantIds.length} variants`);
-  
+
+  // Engine AND keys follow the same shop scope — never read one engine and
+  // write another shop's keys (that would poison the cache with wrong prices).
+  const { shopId, engine } = shopScope();
   try {
     const result = await saleorCircuitBreaker.execute(async () => {
-      return await saleorDb.execute(sql`
-        SELECT id, min_price 
-        FROM product_productvariant 
+      return await engine.execute(sql`
+        SELECT id, min_price
+        FROM product_productvariant
         WHERE id = ANY(ARRAY[${sql.raw(variantIds.join(','))}]::int[])
       `);
     });
-    
-    // Cache each price
     for (const row of result.rows) {
       const variantId = (row as any).id;
       const price = parseFloat((row as any).min_price) || 0;
-      await multiTierSet(`saleor:price:${variantId}`, price, { l1TTL: 300, l2TTL: 600 });
+      await multiTierSet(`saleor:price:${shopId}:${variantId}`, price, { l1TTL: 300, l2TTL: 600 });
     }
     
     logger.info(`[Saleor] Warmed ${result.rows.length} prices`);

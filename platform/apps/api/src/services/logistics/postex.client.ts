@@ -5,6 +5,17 @@
 import { logger } from '../../utils/logger.js';
 import { redisClient } from '../../config/redis-sentinel.js';
 import { getSecret } from '../secret-store.service.js';
+import { RequestContextStore } from '../../core/request-context.js';
+
+// Phase-1 multi-tenancy: shipping config (couriers, margins, COD) is
+// per-shop, so identical route quotes differ per shop. Shop-prefix the key.
+function shopPrefix(): string {
+  try {
+    return RequestContextStore.get()?.shopId || 'default';
+  } catch {
+    return 'default';
+  }
+}
 
 import { logisticsConfig } from '../../config/shop-settings.js';
 
@@ -55,7 +66,7 @@ function cacheKey(req: PostexQuoteRequest): string {
   const bt = req.box_type_id ?? 0;
   const pt = req.payment_type ?? 'SENDER';
   const ct = req.collect_type ?? 'PICKUP';
-  return `postex:quote:${req.from_city_code}:${req.to_city_code}:${req.total_weight}:${req.total_value}:${req.height||0}x${req.width||0}x${req.length||0}:${bt}:${pt}:${ct}`;
+  return `postex:quote:${shopPrefix()}:${req.from_city_code}:${req.to_city_code}:${req.total_weight}:${req.total_value}:${req.height||0}x${req.width||0}x${req.length||0}:${bt}:${pt}:${ct}`;
 }
 async function getCached(k:string): Promise<PostexQuoteResult|null>{ try{ const r=await redisClient.get(k); if(!r) return null; return JSON.parse(r);}catch{ return null; } }
 async function setCached(k:string,v:PostexQuoteResult,ttl=600){ try{ await redisClient.set(k, JSON.stringify(v), 'EX', ttl);}catch{} }

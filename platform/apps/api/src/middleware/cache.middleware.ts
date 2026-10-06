@@ -8,6 +8,7 @@ import { multiTierGet, multiTierSet } from '../services/multi-tier-cache.service
 import { swrGet } from '../services/swr-cache.service.js';
 import { trackResponseTime, trackCacheError } from '../services/cache-monitoring.service.js';
 import { getSmartTTL } from '../services/cache-invalidation.service.js';
+import { RequestContextStore } from '../core/request-context.js';
 import { logger } from '../utils/logger.js';
 
 /**
@@ -23,42 +24,70 @@ export interface CacheOptions {
 }
 
 /**
- * Generate cache key از request
+ * Generate cache key از request — ALWAYS shop-partitioned (Phase-1
+ * multi-tenancy). Two shops requesting the same path MUST NOT share a cache
+ * entry: `<prefix>:s:<shop>:<path>[:vary…]`. Entries cached under the old
+ * unscoped shape are simply never read again (TTL expiry cleans them up;
+ * expect a one-time miss storm on deploy, not incorrect data).
+ *
+ * Pure (of Express/ALS) and exported for unit tests.
  */
-function generateCacheKey(
-  req: Request,
+export function buildRouteCacheKey(
+  path: string,
+  query: Record<string, unknown>,
+  headers: Record<string, unknown>,
   prefix: string = '',
-  varyBy: string[] = []
+  varyBy: string[] = [],
+  shopId: string = 'default',
 ): string {
-  const baseKey = `${prefix}:${req.path}`;
-  
+  const shop = String(shopId || 'default');
+  const baseKey = `${prefix}:s:${shop}:${path}`;
+
   // اگر varyBy تعریف شده، از query params/headers استفاده کن
   if (varyBy.length > 0) {
     const params = varyBy
       .map(param => {
         // چک کردن query params
-        if (req.query[param]) {
-          return `${param}=${req.query[param]}`;
+        if (query[param] !== undefined) {
+          return `${param}=${query[param]}`;
         }
         // چک کردن headers
-        if (req.headers[param]) {
-          return `${param}=${req.headers[param]}`;
+        const headerKey = Object.keys(headers).find(
+          h => h.toLowerCase() === param.toLowerCase(),
+        );
+        if (headerKey && headers[headerKey] !== undefined) {
+          return `${param}=${headers[headerKey]}`;
         }
         return null;
       })
       .filter(Boolean)
       .join(':');
-    
+
     return params ? `${baseKey}:${params}` : baseKey;
   }
-  
+
   // Default: استفاده از تمام query params
-  const queryString = Object.keys(req.query)
+  const queryString = Object.keys(query)
     .sort()
-    .map(key => `${key}=${req.query[key]}`)
+    .map(key => `${key}=${query[key]}`)
     .join(':');
-  
+
   return queryString ? `${baseKey}:${queryString}` : baseKey;
+}
+
+function generateCacheKey(
+  req: Request,
+  prefix: string = '',
+  varyBy: string[] = []
+): string {
+  return buildRouteCacheKey(
+    req.path,
+    req.query as Record<string, unknown>,
+    req.headers as Record<string, unknown>,
+    prefix,
+    varyBy,
+    RequestContextStore.get().shopId || 'default',
+  );
 }
 
 /**

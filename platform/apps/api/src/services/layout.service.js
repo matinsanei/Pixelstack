@@ -230,10 +230,19 @@ async function fetchLayoutFromStrapi(slug) {
 
 // Exported for reuse by category-tree.service.js (featured_products enrichment).
 // Same batch Saleor products-by-IDs fetch with ID normalization + retry.
+//
+// Phase-1 multi-tenancy: the channel resolves from the request context
+// (AsyncLocalStorage) unless explicitly passed. Passing nothing is the
+// correct default — a hardcoded channel would enrich shop B's layout with
+// shop A's prices. DEFAULT_SALEOR_CHANNEL remains only as the last-resort
+// fallback for background jobs outside any request.
 export async function fetchProductsFromSaleor(
   productIds,
-  channel = DEFAULT_SALEOR_CHANNEL,
-) {  if (!productIds || productIds.length === 0) {
+  channel,
+) {
+  const effectiveChannel =
+    channel || RequestContextStore.get().channelSlug || DEFAULT_SALEOR_CHANNEL;
+  if (!productIds || productIds.length === 0) {
     return {};
   }
 
@@ -268,7 +277,7 @@ export async function fetchProductsFromSaleor(
 
   const context = {
     productIdsCount: normalizedIds.length,
-    channel,
+    channel: effectiveChannel,
     function: "fetchProductsFromSaleor",
   };
 
@@ -292,8 +301,8 @@ export async function fetchProductsFromSaleor(
   }`;
 
   const variables = { ids: normalizedIds };
-  if (channel) {
-    variables.channel = channel;
+  if (effectiveChannel) {
+    variables.channel = effectiveChannel;
   }
 
   const response = await withRetry(
@@ -400,10 +409,8 @@ export async function fetchPageLayout(pageSlug) {
     }
 
     const productIds = collectProductIds(strapiLayout);
-    const productsMap = await fetchProductsFromSaleor(
-      productIds,
-      DEFAULT_SALEOR_CHANNEL,
-    );
+    // No explicit channel → resolves from the request context (tenant-safe).
+    const productsMap = await fetchProductsFromSaleor(productIds);
     baseLayout = enrichLayout(strapiLayout, productsMap);
 
     // Cache result
@@ -493,10 +500,8 @@ export async function fetchProductLayout(productSlug) {
 
     // Enrich with Saleor products (reuses same logic)
     const productIds = collectProductIds(strapiLayout);
-    const productsMap = await fetchProductsFromSaleor(
-      productIds,
-      DEFAULT_SALEOR_CHANNEL,
-    );
+    // No explicit channel → resolves from the request context (tenant-safe).
+    const productsMap = await fetchProductsFromSaleor(productIds);
     const enrichedLayout = enrichLayout(strapiLayout, productsMap);
 
     // Cache result
@@ -653,10 +658,8 @@ export async function fetchDraftPageLayout(pageSlug) {
   const layout = response.data?.data?.[0]?.layout || [];
 
   const productIds = collectProductIds(layout);
-  const productsMap = await fetchProductsFromSaleor(
-    productIds,
-    DEFAULT_SALEOR_CHANNEL,
-  );
+  // No explicit channel → resolves from the request context (tenant-safe).
+  const productsMap = await fetchProductsFromSaleor(productIds);
 
   return enrichLayout(layout, productsMap);
 }
@@ -685,10 +688,8 @@ export async function fetchDraftProductLayout(productSlug) {
   const strapiLayout = response.data?.data?.[0]?.layout || [];
 
   const productIds = collectProductIds(strapiLayout);
-  const productsMap = await fetchProductsFromSaleor(
-    productIds,
-    DEFAULT_SALEOR_CHANNEL,
-  );
+  // No explicit channel → request context, else default (preview has no shop).
+  const productsMap = await fetchProductsFromSaleor(productIds);
 
   return enrichLayout(strapiLayout, productsMap);
 }
@@ -703,7 +704,9 @@ process.on("SIGTERM", async () => {
  * @returns {Promise<Array<{slug: string, updatedAt: string|null}>>}
  */
 export async function listPageSlugs() {
-  const cacheKey = "layout:page-slugs";
+  // Phase-1 multi-tenancy: Strapi base URL is per-shop, so slug lists differ.
+  const slugShop = RequestContextStore.get().shopId || 'default';
+  const cacheKey = `layout:page-slugs:${slugShop}`;
   try {
     const cached = await redisClient.get(cacheKey);
     if (cached) return JSON.parse(cached);
@@ -830,7 +833,10 @@ export async function clearLayoutCache(slug, shopId) {
         );
       }
     } else {
-      const patterns = ["layout:base:*", "layout:product:*", "layout:badge:*"];
+      // Phase-1 multi-tenancy: no-slug purge stays scoped to the calling
+      // shop (shop '*' = every shop, explicit opt-in for bulk operations).
+      const scope = shop === '*' ? '*' : shop;
+      const patterns = [`layout:base:${scope}:*`, `layout:product:${scope}:*`, `layout:badge:${scope}:*`];
       let total = 0;
       for (const pattern of patterns) {
         let cursor = "0";

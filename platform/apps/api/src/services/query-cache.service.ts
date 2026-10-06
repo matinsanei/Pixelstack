@@ -9,6 +9,7 @@
 
 import { redisClient } from '../config/redis-sentinel.js';
 import { logger } from '../utils/logger.js';
+import { RequestContextStore } from '../core/request-context.js';
 import crypto from 'crypto';
 
 interface CacheOptions {
@@ -27,10 +28,21 @@ interface CacheMetadata {
 }
 
 /**
- * Generate cache key from query and params
+ * Generate cache key from query and params — ALWAYS shop-partitioned
+ * (Phase-1 multi-tenancy). The shop is folded into the hashed params so
+ * every current and future caller is isolated without code changes.
+ * Invalidation tags stay global (a tag purge clears all shops — wasteful
+ * but correct; per-shop tags are a Phase-2 optimization).
  */
 function generateCacheKey(namespace: string, params: any): string {
-  const paramStr = JSON.stringify(params, Object.keys(params).sort());
+  let shop = 'default';
+  try {
+    shop = RequestContextStore.get()?.shopId || 'default';
+  } catch {
+    // No ALS (scripts, early boot) → default partition (legacy behavior).
+  }
+  const scoped = { ...(params || {}), __shop: shop };
+  const paramStr = JSON.stringify(scoped, Object.keys(scoped).sort());
   const hash = crypto.createHash('md5').update(paramStr).digest('hex');
   return `qcache:${namespace}:${hash}`;
 }
