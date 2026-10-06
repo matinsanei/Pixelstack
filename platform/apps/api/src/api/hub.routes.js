@@ -1,0 +1,169 @@
+// src/api/hub.routes.js
+//
+// PUBLIC Hub API — fully isolated from shop tenant paths by design:
+//   - reads only platform data (registry + saleor_nodes statuses),
+//   - never touches shop tables, never depends on request shop context,
+//   - strict per-IP rate limits (abuse-oriented → intentionally global),
+//   - validated inputs, no secrets in responses.
+//
+// Mounted WITHOUT authMiddleware: res.json({ success, shops }) shapes only.
+
+import express from 'express';
+import { listShops, getShop } from '../config/shops.js';
+import { shopProfile } from '../config/shop-settings.js';
+import { db } from '../config/drizzle.js';
+import { saleorNodes } from '../db/schema.js';
+import { inArray } from 'drizzle-orm';
+import { RateLimiter } from '../middleware/rate-limiter.middleware.js';
+import { BadRequestError } from '../utils/ApiError.js';
+import { logger } from '../utils/logger.js';
+
+const router = express.Router();
+
+// Public listing: generous but bounded (hub homepage hits this constantly).
+const listLimiter = new RateLimiter({
+  windowMs: 60 * 1000,
+  max: 120,
+  message: 'Too many requests, please slow down.',
+  keyGenerator: (req) => {
+    const fwd = req.headers['x-forwarded-for'];
+    const first = Array.isArray(fwd) ? fwd[0] : String(fwd || '').split(',')[0].trim();
+    const ip = req.ip && req.ip !== '::1' && req.ip !== '127.0.0.1'
+      ? req.ip
+      : first || req.socket?.remoteAddress || 'unknown';
+    return `ratelimit:hub:list:${ip}`;
+  },
+});
+
+// Applications: very strict (spam/abuse target).
+const applyLimiter = new RateLimiter({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  message: 'Too many applications from this address. Try again later.',
+  keyGenerator: (req) => {
+    const fwd = req.headers['x-forwarded-for'];
+    const first = Array.isArray(fwd) ? fwd[0] : String(fwd || '').split(',')[0].trim();
+    const ip = req.ip && req.ip !== '::1' && req.ip !== '127.0.0.1'
+      ? req.ip
+      : first || req.socket?.remoteAddress || 'unknown';
+    return `ratelimit:hub:apply:${ip}`;
+  },
+});
+
+const RESERVED_SLUGS = new Set([
+  'admin', 'api', 'www', 'mail', 'ftp', 'shops', 'hub', 'support',
+  'help', 'status', 'blog', 'docs', 'cdn', 'static', 'media', 'auth',
+  'login', 'signup', 'dashboard', 'default', 'test', 'staging', 'dev',
+]);
+
+export function validateSlug(raw) {
+  const slug = String(raw || '').trim().toLowerCase();
+  if (!/^[a-z0-9-]{3,40}$/.test(slug)) {
+    throw new BadRequestError('Slug must be 3-40 chars: a-z, 0-9, hyphen.');
+  }
+  if (slug.startsWith('-') || slug.endsWith('-') || slug.includes('--')) {
+    throw new BadRequestError('Slug cannot start/end with hyphen or contain double hyphens.');
+  }
+  if (RESERVED_SLUGS.has(slug)) {
+    throw new BadRequestError(`Slug '${slug}' is reserved.`);
+  }
+  return slug;
+}
+
+export function validateDomain(raw) {
+  if (raw === undefined || raw === null || String(raw).trim() === '') return null;
+  const domain = String(raw).trim().toLowerCase().replace(/\.$/, '');
+  if (domain.length > 253 || !/^(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))*\.[a-z]{2,}$/.test(domain)) {
+    throw new BadRequestError('Domain is not a valid FQDN.');
+  }
+  const base = (process.env.HUB_BASE_DOMAIN || 'artemify.cloud').toLowerCase();
+  if (domain === base || domain.endsWith(`.${base}`)) {
+    throw new BadRequestError(
+      `Domains under ${base} are auto-assigned — leave the domain empty to receive <slug>.${base}.`,
+    );
+  }
+  return domain;
+}
+
+export function validateEmail(raw) {
+  const email = String(raw || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 255) {
+    throw new BadRequestError('Contact email is invalid.');
+  }
+  return email;
+}
+
+// GET /api/hub/shops — cards for the hub storefront (active shops only).
+router.get('/shops', listLimiter.middleware(), async (req, res, next) => {
+  try {
+    const shops = listShops();
+    let active = new Set();
+    try {
+      const rows = await db
+        .select({ shopId: saleorNodes.shopId })
+        .from(saleorNodes)
+        .where(inArray(saleorNodes.status, ['active']));
+      active = new Set(rows.map((r) => r.shopId));
+    } catch {
+      // Registry unreadable (pre-migration) → fall back to static list.
+    }
+    const cards = shops
+      .filter((s) => s.id === 'default' || active.has(s.id))
+      .map((s) => {
+        const profile = shopProfile(s.id);
+        const domain = (s.domains && s.domains[0]) || null;
+        return {
+          slug: s.id,
+          name: (profile.brand && profile.brand.name) || s.id,
+          tagline: (profile.brand && profile.brand.tagline) || null,
+          logoUrl: (profile.brand && profile.brand.logoUrl) || null,
+          locales: profile.locales,
+          // No custom domain yet → served on auto-subdomain → NOINDEX.
+          domain,
+          address: domain || `<slug>.${(process.env.HUB_BASE_DOMAIN || 'artemify.cloud').toLowerCase()}`,
+          indexable: !!domain,
+        };
+      });
+    return res.json({ success: true, shops: cards });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// POST /api/hub/apply — submit a shop application.
+router.post('/apply', applyLimiter.middleware(), async (req, res, next) => {
+  try {
+    const slug = validateSlug(req.body?.slug);
+    const name = String(req.body?.name || '').trim().slice(0, 200);
+    if (!name) throw new BadRequestError('Shop name is required.');
+    const domain = validateDomain(req.body?.domain);
+    const contactEmail = validateEmail(req.body?.contactEmail);
+    const contactPhone = String(req.body?.contactPhone || '').trim().slice(0, 20) || null;
+
+    if (getShop(slug)) {
+      throw new BadRequestError(`Slug '${slug}' is already registered.`);
+    }
+
+    const { hubApplications } = await import('../db/schema.js');
+    const { eq, or } = await import('drizzle-orm');
+    const existing = await db
+      .select({ id: hubApplications.id })
+      .from(hubApplications)
+      .where(or(eq(hubApplications.slug, slug), ...(domain ? [eq(hubApplications.domain, domain)] : [])))
+      .limit(1);
+    if (existing.length > 0) {
+      throw new BadRequestError('An application with this slug or domain already exists.');
+    }
+
+    const [row] = await db
+      .insert(hubApplications)
+      .values({ slug, name, domain, contactEmail, contactPhone, status: 'pending' })
+      .returning({ id: hubApplications.id, slug: hubApplications.slug, status: hubApplications.status });
+    logger.info(`[Hub] Application received: ${slug} (domain=${domain || 'auto-subdomain'})`);
+    return res.status(201).json({ success: true, application: row });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+export default router;
