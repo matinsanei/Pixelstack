@@ -26,6 +26,10 @@ import {
 } from "./middleware/rate-limiter.middleware.js";
 import { performanceMiddleware } from "./services/performance-monitor.service.js";
 import { requestContextMiddleware } from "./middleware/request-context.middleware.js";
+import {
+  CORS_ALLOWED_HEADERS,
+  corsOriginHandler,
+} from "./middleware/cors.middleware.js";
 
 // --- Core Routes ---
 import authRoutes from "./api/auth.routes.js";
@@ -77,6 +81,7 @@ import adminLdapRoutes from "./routes/admin/lldap.routes.js";
 import adminPrintRoutes from "./routes/admin/print.routes.js";
 import adminInventoryRoutes from "./routes/admin/inventory.routes.js";
 import adminCatalogRoutes from "./routes/admin/catalog.routes.js";
+import adminShopMembersRoutes from "./routes/admin/shop-members.routes.js";
 import adminLogisticsRoutes from "./api/admin/logistics.routes.js";
 import printAgentRoutes from "./routes/print-agent.routes.js";
 
@@ -95,29 +100,6 @@ import publicLogisticsRoutes from "./api/logistics.public.routes.js";
 import { ensureSaleorViews } from "./db/saleor-init.js";
 import { startMetricsLogging } from "./services/cache-monitoring.service.js";
 
-const ALLOWED_ORIGINS = [
-  `http://${process.env.DOMAIN_NAME || ''}`,
-  `http://www.${process.env.DOMAIN_NAME || ''}`,
-  `https://${process.env.DOMAIN_NAME || ''}`,
-  `https://www.${process.env.DOMAIN_NAME || ''}`,
-  `http://admin.${process.env.DOMAIN_NAME || ''}`,
-  `https://admin.${process.env.DOMAIN_NAME || ''}`,
-  `http://artemis.${process.env.DOMAIN_NAME || ''}`,
-  `https://artemis.${process.env.DOMAIN_NAME || ''}`,
-  "http://localhost:3000",
-  "http://localhost:3001",
-  "http://localhost:4028",
-  "http://localhost:5173",
-  "http://localhost:5174",
-  "http://127.0.0.1:3000",
-  "http://127.0.0.1:3001",
-  "http://127.0.0.1:4028",
-  "http://127.0.0.1:5173",
-  "http://127.0.0.1:5174",
-  "http://pixelstack.local:3000",
-  "http://pixelstack.local:3001",
-];
-
 export const createApp = (): Express => {
   const app = express();
 
@@ -128,23 +110,10 @@ export const createApp = (): Express => {
   app.use(helmet({ xXssProtection: true }));
   app.use(
     cors({
-      origin: process.env.NODE_ENV === "production" ? ALLOWED_ORIGINS : true,
+      origin: corsOriginHandler,
       credentials: true,
       methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
-      allowedHeaders: [
-        "Content-Type",
-        "Authorization",
-        "X-Requested-With",
-        "Accept",
-        "Origin",
-        "x-device-id",
-        "x-preview-token",
-        "x-pixelstack-channel",
-        "x-pixelstack-locale",
-        "Cache-Control",
-        "Pragma",
-        "Expires",
-      ],
+      allowedHeaders: CORS_ALLOWED_HEADERS,
       exposedHeaders: [
         "X-Total-Count",
         "X-Page-Count",
@@ -319,6 +288,7 @@ export const createApp = (): Express => {
   adminRouter.use("/print", adminPrintRoutes);
   adminRouter.use("/inventory", adminInventoryRoutes);
   adminRouter.use("/catalog", adminCatalogRoutes);
+  adminRouter.use("/shop-members", adminShopMembersRoutes);
   apiRouter.use("/admin", authMiddleware, adminAuthMiddleware, adminRouter);
 
   app.use("/api", apiRouter);

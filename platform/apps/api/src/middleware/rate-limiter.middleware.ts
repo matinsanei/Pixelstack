@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction, RequestHandler } from 'express';
 import { redisClient } from '../services/cache.service.js';
 import { logger } from '../utils/logger.js';
+import { RequestContextStore } from '../core/request-context.js';
 
 // ===============================================
 // Advanced Rate Limiter with Redis Sentinel
@@ -24,6 +25,49 @@ export interface RateLimitConfig {
   handler?: (req: Request, res: Response) => void; // Custom handler when limit exceeded
 }
 
+/**
+ * Phase-1 multi-tenancy: every budget is per-shop so one busy shop can
+ * never DoS the rest (noisy-neighbor isolation). Falls back to 'default'
+ * when the limiter runs before requestContextMiddleware. Exported pure
+ * (of Redis) for unit tests.
+ */
+/**
+ * Shop segment for custom key generators. High-frequency limiters (search,
+ * browsing, payment, refresh) MUST use this so one busy shop can never DoS
+ * the rest. Abuse-oriented limiters (OTP per-target, auth per-email/ip,
+ * gateway callbacks, api keys) INTENTIONALLY stay global: their threat is
+ * per-target/per-account, and shop-scoping would multiply an attacker's
+ * budget by the shop count.
+ */
+export function shopSegment(): string {
+  let shop = "default";
+  try {
+    shop = RequestContextStore.get().shopId || "default";
+  } catch {
+    // No ALS → default partition (legacy behavior).
+  }
+  return shop;
+}
+
+export function buildRateLimitKey(req: Request): string {
+  const shop = RequestContextStore.get().shopId || "default";
+  // Use user ID if authenticated, otherwise real client IP
+  const userId = (req as { user?: { id?: string } }).user?.id;
+  if (userId) {
+    return `ratelimit:shop:${shop}:user:${userId}`;
+  }
+  // req.ip is correct when trust proxy is configured — use ipOf helper for consistency
+  const fwd = req.headers["x-forwarded-for"];
+  const first = Array.isArray(fwd)
+    ? fwd[0]!
+    : String(fwd || "").split(",")[0]!.trim();
+  const ip =
+    req.ip && req.ip !== "::1" && req.ip !== "127.0.0.1"
+      ? req.ip
+      : first || req.socket?.remoteAddress || "unknown";
+  return `ratelimit:shop:${shop}:ip:${ip}`;
+}
+
 export class RateLimiter {
   private config: Required<RateLimitConfig>;
 
@@ -41,18 +85,7 @@ export class RateLimiter {
   }
 
   private defaultKeyGenerator(req: Request): string {
-    // Use user ID if authenticated, otherwise real client IP
-    const userId = (req as any).user?.id;
-    if (userId) {
-      return `ratelimit:user:${userId}`;
-    }
-    // req.ip is correct when trust proxy is configured — use ipOf helper for consistency
-    const fwd = req.headers['x-forwarded-for'];
-    const first = Array.isArray(fwd) ? fwd[0]! : (String(fwd || '')).split(',')[0]!.trim();
-    const ip = (req.ip && req.ip !== '::1' && req.ip !== '127.0.0.1')
-      ? req.ip
-      : first || req.socket?.remoteAddress || 'unknown';
-    return `ratelimit:ip:${ip}`;
+    return buildRateLimitKey(req);
   }
 
   private defaultHandler = (_req: Request, res: Response): void => {
@@ -285,8 +318,8 @@ export const refreshRateLimit = new RateLimiter({
     const ip = req.ip || req.socket.remoteAddress || 'unknown';
     const userId = (req as any).user?.userId;
     return userId
-      ? `ratelimit:refresh:${userId}:${ip}`
-      : `ratelimit:refresh:${ip}`;
+      ? `ratelimit:shop:${shopSegment()}:refresh:${userId}:${ip}`
+      : `ratelimit:shop:${shopSegment()}:refresh:${ip}`;
   },
 });
 
@@ -308,7 +341,7 @@ export const searchRateLimit = new RateLimiter({
   message: 'Too many search requests, please slow down.',
   keyGenerator: (req) => {
     const userId = (req as any).user?.id;
-    return `ratelimit:search:${userId || req.ip}`;
+    return `ratelimit:shop:${shopSegment()}:search:${userId || req.ip}`;
   },
 });
 
@@ -322,7 +355,7 @@ export const browsingRateLimit = new RateLimiter({
   message: 'Too many requests, please slow down.',
   keyGenerator: (req) => {
     const userId = (req as any).user?.id;
-    return `ratelimit:browsing:${userId || req.ip}`;
+    return `ratelimit:shop:${shopSegment()}:browsing:${userId || req.ip}`;
   },
 });
 
@@ -348,7 +381,7 @@ export const paymentCheckoutRateLimit = new RateLimiter({
   keyGenerator: (req) => {
     const userId = (req as any).user?.userId;
     const guestId = (req as any).guestId;
-    return `ratelimit:payment:${userId || guestId || req.ip}`;
+    return `ratelimit:shop:${shopSegment()}:payment:${userId || guestId || req.ip}`;
   },
 });
 
