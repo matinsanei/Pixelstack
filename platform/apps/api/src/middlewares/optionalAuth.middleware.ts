@@ -3,16 +3,23 @@ import { randomUUID } from "crypto";
 import { logger } from "../utils/logger.js";
 import { verifyTokenWithCache } from "../services/jwt-verification-cache.service.js";
 
+import { isTokenRevoked } from "../services/token-revocation.service.js";
+
 /**
  * Tries to authenticate if a Bearer token is present.
  * If missing/invalid, the request continues as guest — no error thrown.
+ * Revoked tokens are ALSO downgraded to guest (revoked means revoked
+ * everywhere, not just on protected routes).
  * Always ensures req.guestId is set (from cookie or freshly generated).
+ *
+ * NOTE (Express 4): async, but fully wrapped in try/catch — rejections
+ * never escape; worst case the request proceeds as guest.
  */
-export const optionalAuthMiddleware = (
+export const optionalAuthMiddleware = async (
   req: Request,
   res: Response,
   next: NextFunction,
-): void => {
+): Promise<void> => {
   try {
     const authHeader = req.headers.authorization;
 
@@ -31,19 +38,25 @@ export const optionalAuthMiddleware = (
             secrets as unknown as { access: string; refresh: string },
           );
           if (payload && payload.userId) {
-            req.user = payload;
-            // Preserve the existing guest session id (if any) even for
-            // authenticated requests. Cart migration after login depends on
-            // this: the migrate call arrives with a Bearer token AND the
-            // guestSessionId cookie, and must still see req.guestId to find
-            // the guest cart. Do NOT mint a new guest id here.
-            if (req.cookies?.guestSessionId) {
-              req.guestId = req.cookies.guestSessionId as string;
+            if (await isTokenRevoked(payload.jti)) {
+              logger.warn(
+                `[OptionalAuth] Revoked token for ${payload.userId} – proceeding as guest`,
+              );
+            } else {
+              req.user = payload;
+              // Preserve the existing guest session id (if any) even for
+              // authenticated requests. Cart migration after login depends on
+              // this: the migrate call arrives with a Bearer token AND the
+              // guestSessionId cookie, and must still see req.guestId to find
+              // the guest cart. Do NOT mint a new guest id here.
+              if (req.cookies?.guestSessionId) {
+                req.guestId = req.cookies.guestSessionId as string;
+              }
+              logger.debug(
+                `[OptionalAuth] Authenticated user: ${payload.userId}`,
+              );
+              return next();
             }
-            logger.debug(
-              `[OptionalAuth] Authenticated user: ${payload.userId}`,
-            );
-            return next();
           }
         } catch {
           logger.warn("[OptionalAuth] Invalid token – proceeding as guest");
