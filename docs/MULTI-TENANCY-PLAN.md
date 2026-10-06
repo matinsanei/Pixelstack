@@ -492,6 +492,15 @@ Rule per phase: no green "output" checklist → next phase does not start.
 > Phase-1 exit (all need staging/server, NOT local): live-replica read test,
 > Redis-backed revocation e2e, k6 execution (`docs/load-tests/06-*`).
 >
+> **Progress (2026-10-06, round 5 — Hub flow):** Hub API isolated in
+> custom-api (`/api/hub` public + `/api/admin/hub-applications` review);
+> `hub_applications` table (migration 0026, no RLS — platform data);
+> approval chain DNS (Cloudflare auto-subdomain / BYOD CNAME verify) →
+> node ensure → active; SEO policy enforced in 3 layers (API `indexable`
+> flag, `X-Robots-Tag` in proxy, per-host robots.txt + empty sitemap);
+> 208 tests green (+13 hub). Found+fixed by test: malformed `decided_by`
+> UUID would 500 approvals at the finish line.
+>
 > **Progress (2026-10-06, round 4 — cache/layout/Redis audit + fixes):**
 > full key audit (12 cache families) found 9 unscoped families — all fixed at
 > choke-points: route-cache keys now `<prefix>:s:<shop>:<path>`
