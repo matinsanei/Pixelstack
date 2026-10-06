@@ -82,7 +82,6 @@ services:
       - "./traefik/middlewares.yml:/etc/traefik/dynamic/middlewares.yml:ro"
       - "./traefik/tcp-routers.yml:/etc/traefik/dynamic/tcp-routers.yml:ro"
       - "./traefik/certs:/certs:ro"
-      - "./traefik/letsencrypt:/letsencrypt"
       - "./traefik/dynamic/tls.yml:/etc/traefik/dynamic/tls.yml:ro"
     networks:
       - pixelstack-network
