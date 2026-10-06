@@ -18,6 +18,17 @@ import {
 import { sql } from "drizzle-orm";
 void serial;
 // ========================================
+// 🏢 MULTI-TENANCY (Phase 1 — shared schema + RLS)
+// Owning shop of every domain row. 'default' = the original single shop.
+// Enforced in Postgres by the tenant_isolation RLS policy (see drizzle
+// migration) with app.current_shop set per transaction (SET LOCAL).
+// Spread ...tenantColumns right after the id column of each domain table.
+// Platform-wide tables (payment_gateways, app_settings, roles) stay global.
+// ========================================
+const tenantColumns = {
+  shopId: varchar("shop_id", { length: 64 }).notNull().default("default"),
+};
+// ========================================
 // 🔐 AUTHENTICATION & USERS
 // ========================================
 
@@ -26,6 +37,7 @@ export const users = pgTable(
   "users",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    ...tenantColumns,
     email: varchar("email", { length: 255 }).unique(), // Nullable for phone-only users
     phone: varchar("phone", { length: 20 }).unique(), // Nullable for email-only users
     passwordHash: varchar("password_hash", { length: 255 }), // Nullable for OAuth users
@@ -51,6 +63,7 @@ export const users = pgTable(
       phoneIdx: index("idx_users_phone").on(table.phone),
       createdAtIdx: index("idx_users_created_at").on(table.createdAt),
       roleIdx: index("idx_users_role").on(table.role),
+      shopIdIdx: index("idx_users_shop_id").on(table.shopId),
     };
   },
 );
@@ -60,6 +73,7 @@ export const sessions = pgTable(
   "sessions",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    ...tenantColumns,
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
@@ -80,6 +94,7 @@ export const sessions = pgTable(
       lastActivityIdx: index("idx_sessions_last_activity").on(
         table.lastActivity,
       ),
+      shopIdIdx: index("idx_sessions_shop_id").on(table.shopId),
     };
   },
 );
@@ -93,6 +108,7 @@ export const productMetadata = pgTable(
   "product_metadata",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    ...tenantColumns,
     saleorId: varchar("saleor_id", { length: 255 }).notNull().unique(),
     attributes: jsonb("attributes").default({}), // JSON برای attributes انعطاف‌پذیر
     createdAt: timestamp("created_at").defaultNow(),
@@ -101,6 +117,7 @@ export const productMetadata = pgTable(
   (table) => {
     return {
       saleorIdIdx: index("idx_product_metadata_saleor_id").on(table.saleorId),
+      shopIdIdx: index("idx_product_metadata_shop_id").on(table.shopId),
     };
   },
 );
@@ -114,6 +131,7 @@ export const events = pgTable(
   "events",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    ...tenantColumns,
     sessionId: varchar("session_id", { length: 255 }).notNull(),
     userId: uuid("user_id").references(() => users.id, {
       onDelete: "set null",
@@ -138,6 +156,7 @@ export const events = pgTable(
         table.pageUrl,
         table.timestamp,
       ),
+      shopIdIdx: index("idx_events_shop_id").on(table.shopId),
     };
   },
 );
@@ -147,6 +166,7 @@ export const clickEvents = pgTable(
   "click_events",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    ...tenantColumns,
     elementId: varchar("element_id", { length: 500 }).notNull(),
     pageUrl: text("page_url").notNull(),
     eventType: varchar("event_type", { length: 50 }).notNull().default("click"),
@@ -169,6 +189,7 @@ export const clickEvents = pgTable(
         table.pageUrl,
         table.elementId,
       ),
+      shopIdIdx: index("idx_click_events_shop_id").on(table.shopId),
     };
   },
 );
@@ -186,6 +207,7 @@ export const addresses = pgTable(
   "addresses",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    ...tenantColumns,
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
@@ -213,6 +235,7 @@ export const addresses = pgTable(
     userIdIdx: index("idx_addresses_user_id").on(table.userId),
     typeIdx: index("idx_addresses_type").on(table.type),
     isDefaultIdx: index("idx_addresses_is_default").on(table.isDefault),
+    shopIdIdx: index("idx_addresses_shop_id").on(table.shopId),
   }),
 );
 
@@ -224,6 +247,7 @@ export const wallets = pgTable(
   "wallets",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    ...tenantColumns,
     userId: uuid("user_id")
       .notNull()
       .unique()
@@ -240,6 +264,7 @@ export const wallets = pgTable(
   },
   (table) => ({
     userIdIdx: index("idx_wallets_user_id").on(table.userId),
+    shopIdIdx: index("idx_wallets_shop_id").on(table.shopId),
   }),
 );
 
@@ -262,6 +287,7 @@ export const walletTransactions = pgTable(
   "wallet_transactions",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    ...tenantColumns,
     walletId: uuid("wallet_id")
       .notNull()
       .references(() => wallets.id, { onDelete: "cascade" }),
@@ -289,6 +315,7 @@ export const walletTransactions = pgTable(
     createdAtIdx: index("idx_wallet_transactions_created_at").on(
       table.createdAt,
     ),
+    shopIdIdx: index("idx_wallet_transactions_shop_id").on(table.shopId),
   }),
 );
 
@@ -382,6 +409,7 @@ export const printerAgents = pgTable(
   "printer_agents",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    ...tenantColumns,
     name: varchar("name", { length: 100 }).notNull(),
     token: text("token").notNull().unique(),
     printerName: varchar("printer_name", { length: 200 }),
@@ -396,6 +424,7 @@ export const printerAgents = pgTable(
   },
   (table) => ({
     tokenIdx: index("idx_printer_agents_token").on(table.token),
+    shopIdIdx: index("idx_printer_agents_shop_id").on(table.shopId),
   }),
 );
 
@@ -403,6 +432,7 @@ export const orderItems = pgTable(
   "order_items",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    ...tenantColumns,
     orderId: uuid("order_id")
       .notNull()
       .references(() => orders.id, { onDelete: "cascade" }),
@@ -423,6 +453,7 @@ export const orderItems = pgTable(
   },
   (table) => ({
     orderIdIdx: index("idx_order_items_order_id").on(table.orderId),
+    shopIdIdx: index("idx_order_items_shop_id").on(table.shopId),
   }),
 );
 
@@ -430,6 +461,7 @@ export const orderStatusHistory = pgTable(
   "order_status_history",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    ...tenantColumns,
     orderId: uuid("order_id")
       .notNull()
       .references(() => orders.id, { onDelete: "cascade" }),
@@ -442,6 +474,7 @@ export const orderStatusHistory = pgTable(
   },
   (table) => ({
     orderIdIdx: index("idx_order_status_history_order_id").on(table.orderId),
+    shopIdIdx: index("idx_order_status_history_shop_id").on(table.shopId),
   }),
 );
 
@@ -466,6 +499,7 @@ export const tickets = pgTable(
   "tickets",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    ...tenantColumns,
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
@@ -490,6 +524,7 @@ export const tickets = pgTable(
     priorityIdx: index("idx_tickets_priority").on(table.priority),
     assignedToIdx: index("idx_tickets_assigned_to").on(table.assignedTo),
     createdAtIdx: index("idx_tickets_created_at").on(table.createdAt),
+    shopIdIdx: index("idx_tickets_shop_id").on(table.shopId),
   }),
 );
 
@@ -497,6 +532,7 @@ export const ticketComments = pgTable(
   "ticket_comments",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    ...tenantColumns,
     ticketId: uuid("ticket_id")
       .notNull()
       .references(() => tickets.id, { onDelete: "cascade" }),
@@ -510,6 +546,7 @@ export const ticketComments = pgTable(
   (table) => ({
     ticketIdIdx: index("idx_ticket_comments_ticket_id").on(table.ticketId),
     authorIdIdx: index("idx_ticket_comments_author_id").on(table.authorId),
+    shopIdIdx: index("idx_ticket_comments_shop_id").on(table.shopId),
   }),
 );
 
@@ -517,6 +554,7 @@ export const ticketAttachments = pgTable(
   "ticket_attachments",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    ...tenantColumns,
     ticketId: uuid("ticket_id")
       .notNull()
       .references(() => tickets.id, { onDelete: "cascade" }),
@@ -531,6 +569,7 @@ export const ticketAttachments = pgTable(
   },
   (table) => ({
     ticketIdIdx: index("idx_ticket_attachments_ticket_id").on(table.ticketId),
+    shopIdIdx: index("idx_ticket_attachments_shop_id").on(table.shopId),
   }),
 );
 
@@ -601,6 +640,7 @@ export const reviews = pgTable(
   "reviews",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    ...tenantColumns,
     productId: varchar("product_id", { length: 255 }).notNull(),
     userId: uuid("user_id")
       .notNull()
@@ -618,6 +658,7 @@ export const reviews = pgTable(
     productIdIdx: index("idx_reviews_product_id").on(table.productId),
     userIdIdx: index("idx_reviews_user_id").on(table.userId),
     statusIdx: index("idx_reviews_status").on(table.status),
+    shopIdIdx: index("idx_reviews_shop_id").on(table.shopId),
   }),
 );
 
@@ -703,6 +744,7 @@ export const paymentTransactions = pgTable(
   "payment_transactions",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    ...tenantColumns,
     orderId: uuid("order_id")
       .notNull()
       .references(() => orders.id, { onDelete: "cascade" }),
@@ -731,6 +773,7 @@ export const paymentTransactions = pgTable(
     gatewayTxIdIdx: uniqueIndex("idx_payment_transactions_gateway_tx_id").on(
       table.gatewayTxId,
     ),
+    shopIdIdx: index("idx_payment_transactions_shop_id").on(table.shopId),
   }),
 );
 
@@ -738,6 +781,7 @@ export const paymentWebhooks = pgTable(
   "payment_webhooks",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    ...tenantColumns,
     gatewayId: uuid("gateway_id")
       .notNull()
       .references(() => paymentGateways.id),
@@ -753,6 +797,7 @@ export const paymentWebhooks = pgTable(
     transactionIdIdx: index("idx_payment_webhooks_transaction_id").on(
       table.transactionId,
     ),
+    shopIdIdx: index("idx_payment_webhooks_shop_id").on(table.shopId),
   }),
 );
 
@@ -764,6 +809,7 @@ export const failedReconciliations = pgTable(
   "failed_reconciliations",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    ...tenantColumns,
     orderId: uuid("order_id")
       .notNull()
       .references(() => orders.id, { onDelete: "cascade" })
@@ -780,6 +826,7 @@ export const failedReconciliations = pgTable(
     createdAtIdx: index("idx_failed_reconciliations_created_at").on(
       table.createdAt,
     ),
+    shopIdIdx: index("idx_failed_reconciliations_shop_id").on(table.shopId),
   }),
 );
 
@@ -791,6 +838,7 @@ export const financialEvents = pgTable(
   "financial_events",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    ...tenantColumns,
     orderId: uuid("order_id")
       .notNull()
       .references(() => orders.id, { onDelete: "cascade" }),
@@ -816,6 +864,7 @@ export const financialEvents = pgTable(
     alertsIdx: index("idx_financial_events_alerts")
       .on(table.createdAt)
       .where(sql`${table.eventType} IN ('auto_refund_failed', 'manual_refund_required', 'stuck_order_detected')`),
+    shopIdIdx: index("idx_financial_events_shop_id").on(table.shopId),
   }),
 );
 
@@ -843,6 +892,7 @@ export const shippingSettings = pgTable(
   "shipping_settings",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    ...tenantColumns,
     // Origin identification — single active row (isActive=true) is used by Amadast provider
     label: varchar("label", { length: 100 }).default("Primary Origin"),
     originType: logisticsOriginEnum("origin_type").default("warehouse"),
@@ -898,6 +948,7 @@ export const shippingSettings = pgTable(
   (table) => ({
     isActiveIdx: index("idx_shipping_settings_is_active").on(table.isActive),
     cityIdx: index("idx_shipping_settings_city").on(table.originCityId),
+    shopIdIdx: index("idx_shipping_settings_shop_id").on(table.shopId),
   }),
 );
 
@@ -933,6 +984,7 @@ export const userRoles = pgTable(
   "user_roles",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    ...tenantColumns,
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
@@ -951,6 +1003,33 @@ export const userRoles = pgTable(
       table.userId,
       table.roleId,
     ),
+    shopIdIdx: index("idx_user_roles_shop_id").on(table.shopId),
+  }),
+);
+
+// ========================================
+// 👥 SHOP MEMBERS (platform-wide membership registry)
+// One user may hold a role in several shops (e.g. owner of two stores).
+// Lives in public even after Phase 2 (cross-schema membership lookup).
+// ========================================
+
+export const shopMembers = pgTable(
+  "shop_members",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    shopId: varchar("shop_id", { length: 64 }).notNull(),
+    role: varchar("role", { length: 50 }).notNull().default("customer"),
+    createdAt: timestamp("created_at").defaultNow(),
+  },
+  (table) => ({
+    userShopIdx: uniqueIndex("idx_shop_members_user_shop").on(
+      table.userId,
+      table.shopId,
+    ),
+    shopIdx: index("idx_shop_members_shop").on(table.shopId),
   }),
 );
 
