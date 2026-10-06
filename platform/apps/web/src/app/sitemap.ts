@@ -108,6 +108,17 @@ async function getAllCategories() {
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  // Hub SEO rule: auto-subdomain shops publish NO sitemap (nothing to
+  // index — X-Robots-Tag + robots.txt already deny; an empty sitemap
+  // closes the last discovery path).
+  try {
+    const { headers } = await import('next/headers');
+    const host = ((await headers()).get('host') || '').toLowerCase().split(':')[0];
+    const hubBase = (process.env.NEXT_PUBLIC_HUB_BASE_DOMAIN || 'artemify.cloud').toLowerCase();
+    if (host.endsWith(`.${hubBase}`)) return [];
+  } catch {
+    // Outside request scope → full sitemap below.
+  }
   const [products, blogPosts, cmsPages, categories] = await Promise.all([
     getAllProducts(),
     getAllBlogPosts(),

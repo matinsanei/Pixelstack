@@ -186,16 +186,27 @@ export async function proxy(request: NextRequest) {
   // shop. Scoped to the managed subdomain space only — apex, custom (BYOD)
   // and local/dev hosts keep the legacy fallback and never 404 here.
   const bareHost = host.toLowerCase().split(':')[0] || '';
+  // SEO policy (hub): auto-subdomain shops (<slug>.artemify.cloud) are
+  // ALWAYS noindex — the operator takes no indexing risk for shops without
+  // their own domain. Custom-domain shops are indexable. Applied as
+  // X-Robots-Tag (covers every response incl. cached/edge) — page-level
+  // robots meta is a second layer, not the enforcement.
+  const hubBase = (process.env.NEXT_PUBLIC_HUB_BASE_DOMAIN || 'artemify.cloud').toLowerCase();
+  const noIndexHost = bareHost.endsWith(`.${hubBase}`);
+  const applyNoIndex = (res: NextResponse): NextResponse => {
+    if (noIndexHost) res.headers.set('X-Robots-Tag', 'noindex, nofollow');
+    return res;
+  };
   if (
     !shop.known &&
-    bareHost.endsWith('.artemify.cloud') &&
+    bareHost.endsWith(`.${hubBase}`) &&
     pathname !== '/store-not-found' &&
     !pathname.startsWith('/store-not-found/')
   ) {
     const url = request.nextUrl.clone();
     url.pathname = '/store-not-found';
     url.search = '';
-    return NextResponse.rewrite(url);
+    return applyNoIndex(NextResponse.rewrite(url));
   }
 
   // Request headers for downstream RSC (`headers()` in server components).
@@ -252,7 +263,7 @@ export async function proxy(request: NextRequest) {
     }
     const url = request.nextUrl.clone();
     url.pathname = `/${only}${pathname === '/' ? '' : pathname}`;
-    const rewritten = NextResponse.rewrite(url, { request: { headers: shopHeaders } });
+    const rewritten = applyNoIndex(NextResponse.rewrite(url, { request: { headers: shopHeaders } }));
     // Edge caching must see the EFFECTIVE (prefixed) path — otherwise the
     // shared-cache rules below (which match /fa|en prefixes) never fire and
     // single-locale shops silently lose Varnish/ISR caching.
@@ -333,7 +344,7 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  return response;
+  return applyNoIndex(response);
 }
 
 export const config = {

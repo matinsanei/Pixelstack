@@ -7,10 +7,27 @@
  */
 
 import { MetadataRoute } from 'next';
+import { headers } from 'next/headers';
 import { WEBSITE_URL } from '@/config/domains';
 
-export default function robots(): MetadataRoute.Robots {
+/**
+ * Per-host robots policy (hub SEO rule):
+ * auto-subdomain shops (<slug>.artemify.cloud) → disallow EVERYTHING
+ * (X-Robots-Tag in the proxy is the enforcement; this keeps robots.txt
+ * consistent for crawlers that check it first). Custom domains + platform
+ * apexes keep the normal rules.
+ */
+export default async function robots(): Promise<MetadataRoute.Robots> {
   const baseUrl = WEBSITE_URL;
+  try {
+    const host = ((await headers()).get('host') || '').toLowerCase().split(':')[0];
+    const hubBase = (process.env.NEXT_PUBLIC_HUB_BASE_DOMAIN || 'artemify.cloud').toLowerCase();
+    if (host.endsWith(`.${hubBase}`)) {
+      return { rules: [{ userAgent: '*', disallow: '/' }] };
+    }
+  } catch {
+    // Outside request scope (static generation) → default rules below.
+  }
   
   return {
     rules: [
