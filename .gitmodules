@@ -1,3 +1,6 @@
 [submodule "saleor-rust"]
 	path = saleor-rust
 	url = https://github.com/matinsanei/saleor-rustify.git
+[submodule "hub"]
+	path = hub
+	url = https://github.com/pixelstack-labs/pixelstack-hub.git

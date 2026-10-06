@@ -46,6 +46,13 @@ services:
       #      - "--certificatesresolvers.letsencrypt.acme.tlschallenge=true"
       #      - "--certificatesresolvers.letsencrypt.acme.email=${LETSENCRYPT_EMAIL:-admin@${DOMAIN_NAME}}"
       #      - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
+      # ── Let's Encrypt for the Hub (artemify.cloud) ─────────────────────
+      # Separate resolver + storage so the static ghaemplast cert is untouched.
+      # REQUIRES: Cloudflare record for artemify.cloud = DNS-only (grey cloud).
+      # TLS-ALPN cannot complete through Cloudflare proxy (orange cloud).
+      - "--certificatesresolvers.le.acme.tlschallenge=true"
+      - "--certificatesresolvers.le.acme.email=${LETSENCRYPT_EMAIL:-admin@artemify.cloud}"
+      - "--certificatesresolvers.le.acme.storage=/letsencrypt/acme-hub.json"
       # ── Logging ───────────────────────────────────────────────────────────────
       - "--log.level=INFO"
       - "--accesslog=true"
@@ -74,6 +81,7 @@ services:
       - "./traefik/middlewares.yml:/etc/traefik/dynamic/middlewares.yml:ro"
       - "./traefik/tcp-routers.yml:/etc/traefik/dynamic/tcp-routers.yml:ro"
       - "./traefik/certs:/certs:ro"
+      - "./traefik/letsencrypt:/letsencrypt"
       - "./traefik/dynamic/tls.yml:/etc/traefik/dynamic/tls.yml:ro"
     networks:
       - pixelstack-network
@@ -1356,6 +1364,48 @@ services:
       - "traefik.http.routers.admin-frontend.priority=50"
       - "traefik.http.routers.admin-frontend.middlewares=authelia@docker"
       - "traefik.http.services.admin-frontend.loadbalancer.server.port=80"
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  #  Hub (Artemify) — static-first multi-tenant portal on its own domain.
+  #  Pull-only: image is built by the pixelstack-hub repo CI, never on server.
+  #  Direct Traefik routing (own domain + LE cert), NOT the Varnish chain.
+  # ═══════════════════════════════════════════════════════════════════════════════
+  hub:
+    image: ghcr.io/pixelstack-labs/pixelstack-hub:${HUB_IMAGE_TAG:-latest}
+    container_name: pixelstack_hub
+    hostname: hub
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
+    environment:
+      - NODE_ENV=production
+      - HOST=0.0.0.0
+      - NODE_OPTIONS=--max-old-space-size=512
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${HUB_CPU_LIMIT:-0.5}"
+          memory: ${HUB_MEM_LIMIT:-512M}
+        reservations:
+          memory: ${HUB_MEM_RESERVE:-128M}
+    networks:
+      - pixelstack-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://127.0.0.1:3000/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.hub.rule=Host(`${HUB_DOMAIN:-artemify.cloud}`)"
+      - "traefik.http.routers.hub.entrypoints=websecure"
+      - "traefik.http.routers.hub.tls=true"
+      - "traefik.http.routers.hub.tls.certresolver=le"
+      - "traefik.http.routers.hub.middlewares=hub-secure-headers@file"
+      - "traefik.http.services.hub.loadbalancer.server.port=3000"
+      - "traefik.docker.network=pixelstack-network"
 
   # serverfrontend:
   #   build:
