@@ -125,3 +125,43 @@ image + `POSTGRES_USER=pixelstack`). Notes:
 
 See `docs/JWT-SECRET-ROTATION-RUNBOOK.md`. TL;DR: set `*_PREVIOUS`, swap to new
 secret, wait 30 days (max refresh life), unset `*_PREVIOUS`.
+
+## 8. Provisioning a real second shop (dedicated Saleor worker)
+
+Prerequisites: server on latest `main` (supervisor code + migration 0025
+applied), worker image pulled, `SALEOR_DB_PASSWORD` known.
+
+```bash
+# 0. One-time: pull the worker image (supervisor never surprise-pulls)
+docker pull ghcr.io/matinsanei/saleor-rustify:latest
+
+# 1. Register the shop id (static seed; runtime nodes overlay it)
+# .env: SHOPS_JSON=[{"id":"shop2","channelSlug":"shop2-channel","domains":[]}]
+# Then: docker compose up -d custom-api   (picks up SHOPS_JSON + socket mount)
+
+# 2. Provision (takes minutes: DB + Django migrations + health gate).
+# Returns 202 immediately; poll until status=active:
+curl -s -X POST -H "Authorization: Bearer <PLATFORM_ADMIN_TOKEN>" \
+  https://api.artemify.cloud/api/admin/saleor-nodes/shop2/ensure
+curl -s -H "Authorization: Bearer <PLATFORM_ADMIN_TOKEN>" \
+  https://api.artemify.cloud/api/admin/saleor-nodes/shop2 | jq .node.status
+# expect: provisioning -> active
+
+# 3. Verify hard isolation (the whole point):
+# 3a. Unregistered shop fails closed (never shares the default engine):
+curl -s "http://127.0.0.1:3000/api/shops/resolve?host=ghost.artemify.cloud"
+# 3b. Each engine has its OWN database:
+docker exec pixelstack_saleor_shop2 wget -q -O - http://localhost:8000/health
+# 3c. Products created in shop2's dashboard never appear in shop1's storefront.
+
+# 4. Rollback for one shop (database is KEPT):
+curl -s -X POST -H "Authorization: Bearer <PLATFORM_ADMIN_TOKEN>" \
+  https://api.artemify.cloud/api/admin/saleor-nodes/shop2/stop
+# Full delete (data loss!): DROP DATABASE saleor_shop2 on saleor-db +
+# DELETE FROM saleor_nodes WHERE shop_id='shop2' (as owner).
+```
+
+Capacity guardrails: `SALEOR_MAX_WORKERS` (default 15) refuses provisioning
+past the box budget — raise it only with more RAM + `max_connections`.
+Per-shop pool cap `SALEOR_SHOP_POOL_MAX` (default 5). See the capacity math
+in the multi-tenancy plan (round 4 notes).

@@ -13,6 +13,7 @@ import { fetchProductDetails } from "./productDetails.service.js";
 import { searchProducts } from "./productsSearch.service.js";
 import { fetchSearchSuggestions } from "./search.service.js";
 import { warmPriceCache } from './saleor-wrapper.service.js';
+import { runAcrossShops } from "../core/tenant-scope.js";
 import { getInitConfig, shouldLogError } from "../config/init-config.js";
 /**
  * Warm up user data (MVP)
@@ -60,11 +61,22 @@ export async function warmUserCache(limit: number = 1000): Promise<number> {
 export async function warmProductCache(): Promise<number> {
   logger.info("🔥 Warming product cache...");
 
+  // Shop-scoped keys (same :s:<shop>: convention as cache.middleware):
+  // unscoped keys here would let the second shop's warmer overwrite the
+  // first shop's entries — a cross-shop leak at boot.
+  let shop = "default";
+  try {
+    const { RequestContextStore } = await import("../core/request-context.js");
+    shop = RequestContextStore.get()?.shopId || "default";
+  } catch {
+    // No ALS → legacy default partition.
+  }
+
   try {
     const productListing = await searchProducts({ first: 20 });
     const products = productListing.data?.products || [];
 
-    await multiTierSet("products:list:/api/products", productListing, {
+    await multiTierSet(`products:list:s:${shop}:/api/products`, productListing, {
       l1TTL: 180,
       l2TTL: 180,
     });
@@ -75,7 +87,7 @@ export async function warmProductCache(): Promise<number> {
       if (!details) continue;
 
       await multiTierSet(
-        `products:detail:/api/products/${product.slug}:slug=${product.slug}`,
+        `products:detail:s:${shop}:/api/products/${product.slug}:slug=${product.slug}`,
         details,
         {
           l1TTL: 300,
@@ -221,21 +233,28 @@ export async function warmAllCaches(): Promise<void> {
   const start = Date.now();
   let total = 0;
 
-  if (config.configCache.enabled) {
-    total += await warmConfigCache();
-  }
+  // Multi-tenancy: warm per shop so every shop's cache carries its OWN
+  // engine data (warming once as default would poison all shops with the
+  // default catalog). Sequential shops — boot-time only, not hot path.
 
-  if (config.userCache.enabled) {
-    total += await warmUserCache(config.userCache.limit);
-  }
+  await runAcrossShops(async (shopId) => {
+    logger.info(`🔥 Warming caches for shop '${shopId}'`);
+    if (config.configCache.enabled) {
+      total += await warmConfigCache();
+    }
 
-  if (config.productCache.enabled) {
-    total += await warmProductCache();
-  }
+    if (config.userCache.enabled) {
+      total += await warmUserCache(config.userCache.limit);
+    }
 
-  if (config.categoryCache.enabled) {
-    total += await warmCategoryCache();
-  }
+    if (config.productCache.enabled) {
+      total += await warmProductCache();
+    }
+
+    if (config.categoryCache.enabled) {
+      total += await warmCategoryCache();
+    }
+  });
 
   const duration = Date.now() - start;
 

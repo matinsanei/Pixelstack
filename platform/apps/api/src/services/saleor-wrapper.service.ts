@@ -10,7 +10,6 @@ import { RequestContextStore } from '../core/request-context.js';
 import { saleorCircuitBreaker } from './circuit-breaker.service.js';
 import { multiTierGet, multiTierSet } from './multi-tier-cache.service.js';
 import { logger } from '../utils/logger.js';
-import { getSecret } from './secret-store.service.js';
 
 /**
  * Phase-1 multi-tenancy: Saleor ENGINE (not just cache) resolves per shop.
@@ -145,50 +144,12 @@ export async function getEnrichedProducts(
 }
 
 /**
- * Execute Saleor GraphQL query with circuit breaker
+ * REMOVED (2026-10-06): executeSaleorGraphQL lived here with a hardcoded
+ * singleton SALEOR_API_URL + global admin token and ZERO callers — a
+ * cross-shop leak waiting for the next copy-paste. Per-shop GraphQL goes
+ * through saleorGraphQLForShop (payment/saleor-client) or executeGraphQL
+ * (services/saleor.client.js), both fail-closed per node.
  */
-export async function executeSaleorGraphQL<T = any>(
-  query: string,
-  variables: Record<string, any> = {},
-  cacheKey?: string,
-  cacheTTL: number = 300
-): Promise<T> {
-  const wrappedFn = async () => {
-    return saleorCircuitBreaker.execute(async () => {
-      const response = await fetch(process.env.SALEOR_API_URL || 'http://localhost:8000/graphql/', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${getSecret('SALEOR_ADMIN_AUTH_TOKEN')}`,
-        },
-        body: JSON.stringify({ query, variables }),
-      });
-      
-      if (!response.ok) {
-        throw new Error(`Saleor API error: ${response.status} ${response.statusText}`);
-      }
-      
-      const data = (await response.json()) as {
-        data?: T;
-        errors?: Array<{ message?: string }>;
-      };
-
-      if (data.errors && data.errors.length > 0) {
-        throw new Error(`Saleor GraphQL errors: ${JSON.stringify(data.errors)}`);
-      }
-      
-      return data.data as T;
-    });
-  };
-  
-  // If cache key provided, use cache
-  if (cacheKey) {
-    return await multiTierGet(cacheKey, wrappedFn, { l1TTL: Math.min(cacheTTL, 60), l2TTL: cacheTTL });
-  }
-  
-  // Otherwise, execute directly
-  return await wrappedFn();
-}
 
 /**
  * Invalidate Saleor cache for a specific product/variant.
