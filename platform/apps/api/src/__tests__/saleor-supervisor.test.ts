@@ -6,13 +6,11 @@ import {
   workerContainerName,
   workerDbName,
   workerEngineUrl,
+  assertCapacity,
+  workerCapacity,
 } from "../services/saleor-supervisor.service.js";
-import {
-  setNodeProvider,
-  getNodeOverride,
-  requireShopNode,
-} from "../config/shops.js";
 import { DockerClient } from "../services/docker-client.js";
+import { setNodeProvider } from "../config/shops.js";
 
 describe("worker naming", () => {
   it("derives safe container/db/url names", () => {
@@ -25,6 +23,36 @@ describe("worker naming", () => {
     expect(() => sanitizeShopHandle("!!!")).toThrow();
     // Traversal collapses to safe chars (dots/slashes stripped).
     expect(sanitizeShopHandle("../../etc")).toBe("etc");
+  });
+});
+
+describe("admission control", () => {
+  function runningWorkers(n: number) {
+    const workers = Array.from({ length: n }, (_, i) => ({
+      Id: `id${i}`,
+      Names: [`/saleor-shop${i}`],
+      State: "running",
+      Status: "Up",
+      Labels: {},
+    }));
+    return new DockerClient(async (method, path) => {
+      if (method === "GET" && path.startsWith("/containers/json")) {
+        return { status: 200, json: workers, text: "" };
+      }
+      return { status: 404, json: null, text: "" };
+    });
+  }
+
+  it("refuses past capacity (protects all shops from starvation)", async () => {
+    const { max } = workerCapacity();
+    const client = runningWorkers(max);
+    await expect(assertCapacity(client, "newshop")).rejects.toThrow(/Capacity reached/);
+  });
+
+  it("admits below capacity (and ignores the shop's own worker)", async () => {
+    const { max } = workerCapacity();
+    const client = runningWorkers(max - 1);
+    await expect(assertCapacity(client, "newshop")).resolves.toBeUndefined();
   });
 });
 

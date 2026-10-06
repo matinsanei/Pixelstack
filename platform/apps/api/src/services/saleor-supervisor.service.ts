@@ -75,9 +75,36 @@ function dockerNetwork(): string {
 }
 
 function workerResources(): { memoryBytes: number; nanoCpus: number } {
-  const memMb = Math.max(128, parseInt(env("SALEOR_WORKER_MEM_MB", "512"), 10) || 512);
+  // Rust engine idles ~8MB / ~60MB loaded: 256MB default fits ~3x headroom.
+  const memMb = Math.max(128, parseInt(env("SALEOR_WORKER_MEM_MB", "256"), 10) || 256);
   const cpus = Math.max(0.1, parseFloat(env("SALEOR_WORKER_CPUS", "0.5")) || 0.5);
   return { memoryBytes: memMb * 1024 * 1024, nanoCpus: Math.floor(cpus * 1e9) };
+}
+
+/**
+ * Admission control (K8s-like capacity guard). Each active worker costs RAM
+ * + PG connections from a fixed box budget — provisioning past the cap
+ * degrades EVERY shop, so refuse loudly instead. Raise SALEOR_MAX_WORKERS
+ * only after raising the underlying resources (box RAM, max_connections).
+ */
+export function workerCapacity(): { max: number; env: string } {
+  const v = parseInt(env("SALEOR_MAX_WORKERS", "15"), 10);
+  return { max: Number.isFinite(v) && v > 0 ? v : 15, env: "SALEOR_MAX_WORKERS" };
+}
+
+export async function assertCapacity(client: DockerClient, shopId: string): Promise<void> {
+  const { max } = workerCapacity();
+  const workers = await client.listLabeled(MANAGED_LABEL, "saleor-worker");
+  const running = workers.filter(
+    (w) => w.State === "running" && !w.Names.some((n) => n.includes(shopId)),
+  );
+  if (running.length >= max) {
+    throw new Error(
+      `Capacity reached: ${running.length}/${max} Saleor workers running. ` +
+        `Refusing to provision '${shopId}' (would starve all shops). ` +
+        `Raise SALEOR_MAX_WORKERS only with more box RAM + PG connections.`,
+    );
+  }
 }
 
 function saleorAdminConfig() {
@@ -261,6 +288,8 @@ export async function ensureSaleorNode(
 
   await markNode(id, { status: "provisioning", lastError: null, engineUrl, dbName, containerName, image: workerImage() });
   try {
+    // -1. Admission control BEFORE touching anything (no half-provisioned mess).
+    await assertCapacity(client, sanitizeShopHandle(id));
     // 0. Worker image must be present (ops pulls it; never surprise-pull).
     if (!(await client.imageExists(workerImage()))) {
       throw new Error(

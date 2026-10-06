@@ -1148,8 +1148,10 @@ services:
       - DOCKER_NETWORK=${DOCKER_NETWORK:-pixelstack-network}
       - RUSTIFY_IMAGE=ghcr.io/matinsanei/saleor-rustify:${RUSTIFY_TAG:-latest}
       - SALEOR_MIGRATE_IMAGE=${SALEOR_MIGRATE_IMAGE:-ghcr.io/saleor/saleor:3.23.33}
-      - SALEOR_WORKER_MEM_MB=${SALEOR_WORKER_MEM_MB:-512}
+      - SALEOR_WORKER_MEM_MB=${SALEOR_WORKER_MEM_MB:-256}
       - SALEOR_WORKER_CPUS=${SALEOR_WORKER_CPUS:-0.5}
+      - SALEOR_MAX_WORKERS=${SALEOR_MAX_WORKERS:-15}
+      - SALEOR_SHOP_POOL_MAX=${SALEOR_SHOP_POOL_MAX:-5}
       - SALEOR_RSA_KEY_PATH=/app/private_key.pem
     volumes:
       - ${BACKUP_DIR:-/opt/pixelstack/backups}:/opt/pixelstack/backups

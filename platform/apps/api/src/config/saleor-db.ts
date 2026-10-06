@@ -5,6 +5,13 @@ import { logger } from '../utils/logger.js';
 import { defaultShop, getShop, listShops, requireShopSaleorDb, type ShopConfig } from './shops.js';
 import { RequestContextStore } from '../core/request-context.js';
 
+function shopPoolMax(): number {
+  // Connection budget: saleor-db caps at 200 total. Per-shop pools stay
+  // small (idle shops hold ~0 — node-pg creates lazily); bursts cap here.
+  const v = parseInt(process.env.SALEOR_SHOP_POOL_MAX || "5", 10);
+  return Number.isFinite(v) && v > 0 ? Math.min(v, 20) : 5;
+}
+
 function makePool(s: ShopConfig): Pool {
   const pool = new Pool({
     host: s.saleorDb.host,
@@ -12,7 +19,7 @@ function makePool(s: ShopConfig): Pool {
     user: s.saleorDb.user,
     password: s.saleorDb.password,
     database: s.saleorDb.database,
-    max: 10,
+    max: shopPoolMax(),
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 10000,
   });
