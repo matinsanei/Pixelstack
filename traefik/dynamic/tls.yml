@@ -2,6 +2,10 @@ tls:
   certificates:
     - certFile: /certs/ghaemplast-fullchain.pem
       keyFile: /certs/ghaemplast-key.pem
+    # Artemify wildcard (Pars Pack static cert). Key file is NOT in git —
+    # copy traefik/certs/artemify-key.pem to the server manually (scp, 600).
+    - certFile: /certs/artemify-fullchain.pem
+      keyFile: /certs/artemify-key.pem
   stores:
     default:
       defaultCertificate:

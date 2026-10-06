@@ -262,6 +262,8 @@ jwt_*.key
 ssl/
 certificates/
 *.csr
+# Artemify private key — NEVER commit, copy to server manually (scp)
+traefik/certs/artemify-key.pem
 
 # =======================
 # Notification & Alert Credentials

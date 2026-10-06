@@ -47,12 +47,13 @@ services:
       #      - "--certificatesresolvers.letsencrypt.acme.email=${LETSENCRYPT_EMAIL:-admin@${DOMAIN_NAME}}"
       #      - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
       # ── Let's Encrypt for the Hub (artemify.cloud) ─────────────────────
-      # Separate resolver + storage so the static ghaemplast cert is untouched.
-      # REQUIRES: Cloudflare record for artemify.cloud = DNS-only (grey cloud).
+      # PARKED: Pars Pack static wildcard cert is used instead (see
+      # traefik/dynamic/tls.yml). Keep this block commented as fallback.
+      # If ever enabled, REQUIRES Cloudflare = DNS-only (grey cloud):
       # TLS-ALPN cannot complete through Cloudflare proxy (orange cloud).
-      - "--certificatesresolvers.le.acme.tlschallenge=true"
-      - "--certificatesresolvers.le.acme.email=${LETSENCRYPT_EMAIL:-admin@artemify.cloud}"
-      - "--certificatesresolvers.le.acme.storage=/letsencrypt/acme-hub.json"
+      #      - "--certificatesresolvers.le.acme.tlschallenge=true"
+      #      - "--certificatesresolvers.le.acme.email=${LETSENCRYPT_EMAIL:-admin@artemify.cloud}"
+      #      - "--certificatesresolvers.le.acme.storage=/letsencrypt/acme-hub.json"
       # ── Logging ───────────────────────────────────────────────────────────────
       - "--log.level=INFO"
       - "--accesslog=true"
@@ -1402,7 +1403,6 @@ services:
       - "traefik.http.routers.hub.rule=Host(`${HUB_DOMAIN:-artemify.cloud}`)"
       - "traefik.http.routers.hub.entrypoints=websecure"
       - "traefik.http.routers.hub.tls=true"
-      - "traefik.http.routers.hub.tls.certresolver=le"
       - "traefik.http.routers.hub.middlewares=hub-secure-headers@file"
       - "traefik.http.services.hub.loadbalancer.server.port=3000"
       - "traefik.docker.network=pixelstack-network"
