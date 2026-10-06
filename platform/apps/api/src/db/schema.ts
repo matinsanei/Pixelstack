@@ -1067,6 +1067,52 @@ export const saleorNodes = pgTable(
   }),
 );
 
+// ========================================
+// 📝 HUB APPLICATIONS (shop onboarding via the Hub — INFRASTRUCTURE state)
+// A visitor applies with a slug (+ optional own domain); platform admins
+// approve → DNS (auto-subdomain or custom-domain verify) → Saleor node
+// ensure → active. Like saleor_nodes: NO RLS (platform data, not shop
+// customer data); API-layer auth (public apply with strict limits,
+// platform_admin for review/approve).
+// SEO policy: auto-subdomains (<slug>.artemify.cloud) are NOINDEX
+// (operator takes no indexing risk); custom domains are indexable.
+// ========================================
+
+export const hubApplicationStatusEnum = pgEnum("hub_application_status", [
+  "pending",
+  "dns",
+  "provisioning",
+  "active",
+  "rejected",
+  "failed",
+]);
+
+export const hubApplications = pgTable(
+  "hub_applications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    slug: varchar("slug", { length: 64 }).notNull().unique(),
+    name: varchar("name", { length: 200 }).notNull(),
+    // Own domain (BYOD). NULL = auto-subdomain <slug>.artemify.cloud (noindex).
+    domain: varchar("domain", { length: 255 }),
+    assignedSubdomain: varchar("assigned_subdomain", { length: 255 }),
+    contactEmail: varchar("contact_email", { length: 255 }).notNull(),
+    contactPhone: varchar("contact_phone", { length: 20 }),
+    status: hubApplicationStatusEnum("status").notNull().default("pending"),
+    rejectReason: text("reject_reason"),
+    lastError: text("last_error"),
+    decidedBy: uuid("decided_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").defaultNow(),
+    updatedAt: timestamp("updated_at").defaultNow(),
+  },
+  (table) => ({
+    slugIdx: uniqueIndex("idx_hub_applications_slug").on(table.slug),
+    statusIdx: index("idx_hub_applications_status").on(table.status),
+  }),
+);
+
 // TypeScript types for type safety
 export type CartItem = {
   variantId: string;
