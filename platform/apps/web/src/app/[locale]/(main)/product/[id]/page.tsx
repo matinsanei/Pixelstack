@@ -9,6 +9,7 @@
 
 import { notFound, permanentRedirect } from 'next/navigation';
 import { fetchProductBySlug } from '@/features/products/services/product.api.service';
+import { getShopProfile } from '@/lib/shop';
 import { buildProductSlug } from '@/shared/utils/product-url';
 
 export default async function LegacyProductRedirectPage({
@@ -21,7 +22,13 @@ export default async function LegacyProductRedirectPage({
   // Resolve the product by its Saleor Global ID or legacy slug, then redirect
   // to the canonical id-based URL. New link sites always point at the
   // canonical form, so this only serves stale/legacy links.
-  const product = await fetchProductBySlug(id, 'default-channel');
+  // Shop-scoped: stale links on shop B must resolve in shop B's catalog.
+  const shop = await getShopProfile().catch(() => null);
+  const product = await fetchProductBySlug(
+    id,
+    shop?.channelSlug || 'default-channel',
+    shop?.id,
+  );
 
   if (!product) {
     notFound();

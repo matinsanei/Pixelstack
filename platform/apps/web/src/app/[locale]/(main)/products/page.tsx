@@ -24,6 +24,7 @@ import { getShopProfile } from "@/lib/shop";
 // =========================================================================
 // +++ ARTEMIS INTEGRATION +++
 import { enrichLayoutWithArtemisCode } from "@/modules/artemis/orchestration/layout-enricher";
+import { apiFetch } from "@/lib/shop-fetch";
 // =========================================================================
 
 /**
@@ -86,7 +87,7 @@ async function fetchWithTimeout(
 async function getPageLayout(slug: string) {
   logger.log("Fetching layout for slug:", slug);
   try {
-    const response = await fetchWithTimeout(`${API_BASE_URL}/api/layout/${slug}`, {
+    const response = await apiFetch(`${API_BASE_URL}/api/layout/${slug}`, {
       next: { revalidate: 60 },
     }, 8000);
     logger.log("Response status:", response.status);
@@ -293,7 +294,7 @@ async function ProductListDataContainer({
        * by the Saleor webhook → Custom API → Next.js revalidatePath.
        * 15s timeout: Saleor-backed, slower than layout calls.
        */
-      const response = await fetchWithTimeout(url, {
+      const response = await apiFetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body,

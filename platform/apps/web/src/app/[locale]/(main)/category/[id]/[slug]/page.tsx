@@ -13,6 +13,7 @@ import ProductListingSkeleton from '@/app/[locale]/(main)/products/components/Pr
 import { ErrorBoundary } from '@/shared/utils/ErrorBoundary';
 import ProductErrorFallback from '@/shared/system/ProductErrorFallback';
 import { enrichLayoutWithArtemisCode } from '@/modules/artemis/orchestration/layout-enricher';
+import { apiFetch } from '@/lib/shop-fetch';
 import { logger } from '@/lib/logger';
 import type { FilterItem, ActiveFilters, SortValue, sortMap, ALL_SORT_VALUES } from '@/shared/types/filters';
 
@@ -29,10 +30,11 @@ const SALEOR_API_PUBLIC = process.env.NEXT_PUBLIC_SALEOR_URL || 'https://api-sal
 async function fetchCategoryById(id: string): Promise<{ id: string; name: string; slug: string; seoTitle?: string | null; description?: string | null } | null> {
   const query = `query Cat($id: ID!){ category(id: $id){ id name slug seoTitle description } }`;
   const body = JSON.stringify({ query, variables: { id } });
-  // Try internal (docker-compose) first, fallback to public (dev host)
+  // Try internal (docker-compose) first, fallback to public (dev host).
+  // Tenant-aware (?shop= separates Next cache per shop; Saleor ignores it).
   for (const url of [SALEOR_API_INTERNAL, SALEOR_API_PUBLIC]) {
     try {
-      const res = await fetch(url, {
+      const res = await apiFetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body,
@@ -50,7 +52,7 @@ async function fetchCategoryById(id: string): Promise<{ id: string; name: string
 
 async function getPageLayout(slug: string) {
   try {
-    const res = await fetch(`${API_BASE_URL}/api/layout/${slug}`, { next: { revalidate: 60 } });
+    const res = await apiFetch(`${API_BASE_URL}/api/layout/${slug}`, { next: { revalidate: 60 } });
     if (!res.ok) return [];
     return await res.json();
   } catch {
@@ -104,7 +106,7 @@ async function CategoryDataContainer({
   } catch {}
 
   try {
-    const res = await fetch(`${API_BASE_URL}/api/products`, {
+    const res = await apiFetch(`${API_BASE_URL}/api/products`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body,

@@ -211,7 +211,11 @@ function setCachedProduct(key: string, data: Product): void {
  */
 export async function fetchProductBySlug(
   productSlug: string,
-  channelSlug: string = 'default-channel'
+  channelSlug: string = 'default-channel',
+  // Phase-1 multi-tenancy: explicit shop hint for server-side fetches
+  // (?shop= separates Next cache + API tenant resolution). Client cache
+  // stays channel-keyed (channels are unique per shop).
+  shopId?: string,
 ): Promise<Product | null> {
   const cacheKey = `product:${productSlug}:${channelSlug}`;
 
@@ -232,7 +236,7 @@ export async function fetchProductBySlug(
     const cacheEntry = clientCache.get(cacheKey);
 
     if (cacheEntry && now - cacheEntry.timestamp > CACHE_CONFIG.TTL) {
-      fetchProductFromAPI(productSlug, channelSlug, cacheKey).catch(console.error);
+      fetchProductFromAPI(productSlug, channelSlug, cacheKey, shopId).catch(console.error);
     }
 
     return cached;
@@ -243,7 +247,7 @@ export async function fetchProductBySlug(
     return pendingRequests.get(cacheKey)!;
   }
 
-  const requestPromise = fetchProductFromAPI(productSlug, channelSlug, cacheKey);
+  const requestPromise = fetchProductFromAPI(productSlug, channelSlug, cacheKey, shopId);
 
   pendingRequests.set(cacheKey, requestPromise);
 
@@ -261,9 +265,10 @@ export async function fetchProductBySlug(
  */
 export async function fetchProductByGlobalId(
   globalId: string,
-  channelSlug: string = 'default-channel'
+  channelSlug: string = 'default-channel',
+  shopId?: string,
 ): Promise<Product | null> {
-  return fetchProductBySlug(globalId, channelSlug);
+  return fetchProductBySlug(globalId, channelSlug, shopId);
 }
 
 // ============================================================================
@@ -273,11 +278,16 @@ export async function fetchProductByGlobalId(
 async function fetchProductFromAPI(
   productSlug: string,
   channelSlug: string,
-  cacheKey: string
+  cacheKey: string,
+  shopId?: string,
 ): Promise<Product | null> {
   try {
     const result = await fetchWithRetry(async () => {
-      const url = `${API_BASE_URL}/api/products/${productSlug}?channel=${channelSlug}`;
+      // ?shop= = explicit tenant hint (Next-cache separation + API
+      // resolution). Invisible to clients — server-render path only matters,
+      // but harmless everywhere.
+      const shopParam = shopId ? `&shop=${encodeURIComponent(shopId)}` : '';
+      const url = `${API_BASE_URL}/api/products/${productSlug}?channel=${channelSlug}${shopParam}`;
 
       const response = await fetch(url, {
         method: 'GET',

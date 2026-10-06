@@ -13,7 +13,7 @@ import { enrichLayoutWithArtemisCode } from "@/modules/artemis/orchestration/lay
 import { fetchProductLayoutForPreview } from "@/lib/draft-helpers";
 import { logger } from "@/lib/logger";
 import { getShopProfile } from "@/lib/shop";
-import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
+import { apiFetch } from "@/lib/shop-fetch";
 
 // ============================================================================
 // NEXT.JS PERFORMANCE CONFIGURATION
@@ -62,8 +62,14 @@ export async function generateMetadata({
     };
   }
 
-  // The product is resolved ONLY by the immutable Saleor Global ID.
-  const product = await fetchProductByGlobalId(id, 'default-channel');
+  // The product is resolved ONLY by the immutable Saleor Global ID —
+  // in the CURRENT shop's channel (a hardcoded channel would leak shop A's
+  // catalog/prices into shop B's metadata).
+  const product = await fetchProductByGlobalId(
+    id,
+    shop?.channelSlug || 'default-channel',
+    shop?.id,
+  );
   const siteUrl = process.env.NEXT_PUBLIC_BASE_URL || '';
 
   if (!product) {
@@ -106,12 +112,13 @@ export default async function ProductDetailPage({
 }: {
   params: Promise<{ id: string; slug: string; locale: string }>;
 }) {
-  const channelSlug = 'default-channel';
   const { id, slug: urlSlug, locale } = await params;
   const t = await getTranslations('product');
 
   // Catalog-mode shops: showcase detail without commerce (no Saleor).
   const shop = await getShopProfile().catch(() => null);
+  // Shop-scoped channel (never hardcoded — see metadata function above).
+  const channelSlug = shop?.channelSlug || 'default-channel';
   if (shop?.mode === 'catalog') {
     const { fetchCatalogItem } = await import('@/features/catalog/catalog.api.service');
     const { CatalogDetail } = await import('@/features/catalog/components');
@@ -139,7 +146,7 @@ export default async function ProductDetailPage({
 
   // Fetch product using the platform service layer (with caching).
   // [id] (Saleor Global ID) is the single source of truth.
-  const product = await fetchProductByGlobalId(id, channelSlug);
+  const product = await fetchProductByGlobalId(id, channelSlug, shop?.id);
 
   if (!product) {
     notFound();
@@ -180,7 +187,7 @@ export default async function ProductDetailPage({
   } else {
     try {
       const layoutUrl = `${API_BASE_URL}/api/layout/product/${product.slug}`;
-      const res = await fetchWithTimeout(layoutUrl, { next: { revalidate: 300 } });
+      const res = await apiFetch(layoutUrl, { next: { revalidate: 300 } });
       if (res.ok) {
         const baseLayout = await res.json();
         additionalBlocks = await enrichLayoutWithArtemisCode(baseLayout);

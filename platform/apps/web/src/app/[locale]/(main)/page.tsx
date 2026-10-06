@@ -7,7 +7,7 @@ import { enrichLayoutWithArtemisCode } from "@/modules/artemis/orchestration/lay
 import { extractHeroPreloadUrls } from "@/lib/hero-preload";
 import { fetchLayoutForPreview } from "@/lib/draft-helpers";
 import LayoutErrorFallback from "@/shared/system/LayoutErrorFallback";
-import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
+import { apiFetch } from "@/lib/shop-fetch";
 import { branding } from "@/config/branding";
 import { WEBSITE_URL } from "@/config/domains";
 
@@ -22,7 +22,7 @@ const API_BASE_URL = IS_SERVER
 async function getPageLayout(slug: string) {
   logger.log("Fetching layout for slug:", slug);
   try {
-    const response = await fetchWithTimeout(`${API_BASE_URL}/api/layout/${slug}`, {
+    const response = await apiFetch(`${API_BASE_URL}/api/layout/${slug}`, {
       cache: "force-cache",
       next: { revalidate: 60 },
     });
