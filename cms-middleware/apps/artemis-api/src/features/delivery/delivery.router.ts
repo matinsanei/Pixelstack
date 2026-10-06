@@ -1,21 +1,31 @@
 // src/features/delivery/delivery.router.ts
 import { Router, type Request, type Response } from 'express';
-import { getComponentPayload } from './delivery.service.js';
+import { getComponentPayload, sanitizeShopId } from './delivery.service.js';
 import { logger } from '../../config/logger.js';
 import { componentVaultService } from '../installation/component-vault.service.js';
 
 export const deliveryRouter: Router = Router();
 
+/** Tenant hint: ?shop= wins, x-pixelstack-shop header second. Never required. */
+function requestShop(req: Request): string | undefined {
+  const q = req.query.shop;
+  if (typeof q === 'string' && q.trim()) return q;
+  const h = req.headers['x-pixelstack-shop'];
+  if (typeof h === 'string' && h.trim()) return h;
+  return undefined;
+}
+
 deliveryRouter.get('/component/:componentId', async (req: Request, res: Response): Promise<Response> => {
   const { componentId } = req.params;
   const { referenceId } = req.query;
   const refStr = referenceId as string | undefined;
+  const shopId = requestShop(req);
 
-  logger.info({ componentId, refStr }, '📥 Delivery request received');
+  logger.info({ componentId, refStr, shopId }, '📥 Delivery request received');
 
   try {
     // مستقیماً payload را بگیر (بدون کش برای دیباگ)
-    const payload = await getComponentPayload(componentId, refStr);
+    const payload = await getComponentPayload(componentId, refStr, shopId);
     
     if (!payload) {
       logger.warn({ componentId }, '❌ No payload returned (component not found in vault)');
@@ -40,7 +50,12 @@ deliveryRouter.get('/component/:componentId', async (req: Request, res: Response
 deliveryRouter.get('/component/:componentId/manifest', async (req: Request, res: Response) => {
   const { componentId } = req.params;
   try {
-     const vaultData = await componentVaultService.retrieve(componentId);
+     // Namespaced manifest first, global fallback (mirrors payload lookup).
+     const shop = sanitizeShopId(requestShop(req));
+     let vaultData = shop
+       ? await componentVaultService.retrieve(`${shop}--${componentId}`)
+       : null;
+     vaultData = vaultData || await componentVaultService.retrieve(componentId);
      if (!vaultData || !vaultData.manifest) {
         return res.status(404).json({ error: 'Manifest not found' });
      }

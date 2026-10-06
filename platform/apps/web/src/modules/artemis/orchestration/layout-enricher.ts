@@ -18,10 +18,12 @@ function isArtemisSlot(block: AnyCmsBlock): block is ArtemisSlotBlock {
 }
 
 async function getArtemisManifest(
-  componentId: string
+  componentId: string,
+  shopId?: string,
 ): Promise<Record<string, any> | null> {
   const artemisApiUrl = process.env.ARTEMIS_API_URL || 'http://localhost:3100';
-  const endpoint = `${artemisApiUrl}/api/manifest/${componentId}`;
+  const shopParam = shopId ? `?shop=${encodeURIComponent(shopId)}` : '';
+  const endpoint = `${artemisApiUrl}/api/manifest/${componentId}${shopParam}`;
 
   try {
     const controller = new AbortController();
@@ -53,6 +55,10 @@ async function getArtemisManifest(
 /**
  * Enriches Artemis blocks by fetching their source code, CSS, and manifest.
  * Runs on the server only — client receives everything pre-loaded.
+ *
+ * Phase-1 multi-tenancy: the shop is read from request headers (stamped by
+ * the edge proxy) and forwarded to Artemis, which serves `<shop>--<id>`
+ * overrides with global fallback. Callers pass nothing — zero page edits.
  */
 export async function enrichLayoutWithArtemisCode(
   layout: AnyCmsBlock[]
@@ -67,6 +73,14 @@ export async function enrichLayoutWithArtemisCode(
     return layout as EnrichedCmsLayout;
   }
 
+  let shopId: string | undefined;
+  try {
+    const { headers } = await import('next/headers');
+    shopId = (await headers()).get('x-shop-id') || undefined;
+  } catch {
+    // Outside request scope → global library (legacy behavior).
+  }
+
   // --------------------------------------------------------------
   // STEP 2 - Create promises for fetching each component + manifest
   // --------------------------------------------------------------
@@ -76,11 +90,11 @@ export async function enrichLayoutWithArtemisCode(
       logger.warn(`Artemis block missing componentId: ${JSON.stringify(block)}`);
       return { componentId: 'unknown', code: '', css: '', manifest: null, success: false };
     }
-    
+
     try {
       const [codeResult, manifest] = await Promise.all([
-        getArtemisComponentCode(componentId),
-        getArtemisManifest(componentId),
+        getArtemisComponentCode(componentId, shopId),
+        getArtemisManifest(componentId, shopId),
       ]);
 
       return { 

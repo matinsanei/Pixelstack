@@ -11,20 +11,38 @@ export interface ComponentPayload {
   manifest?: DependencyManifest;
 }
 
+/** Allowlisted shop namespace for vault keys (fs-safe). Garbage → undefined. */
+export function sanitizeShopId(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const cleaned = raw.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 64);
+  return cleaned || undefined;
+}
+
 /**
  * Retrieve the full component payload (code + optional CSS + dynamic props)
  * for a given componentId.
+ *
+ * Multi-tenancy: when shopId is given, `<shopId>--<componentId>` wins and the
+ * bare global componentId is the fallback. Shops therefore share the global
+ * library by default and override per-shop by publishing a namespaced id.
  */
 export async function getComponentPayload(
   componentId: string,
   referenceId?: string,
+  shopId?: string,
 ): Promise<ComponentPayload | null> {
-  logger.info({ componentId, referenceId }, '🔍 Getting component payload (full)');
+  logger.info({ componentId, referenceId, shopId }, '🔍 Getting component payload (full)');
 
-  // 1. دریافت کد، CSS و مانیفست از vault
-  const vaultData = await componentVaultService.retrieve(componentId);
+  // 1. دریافت کد، CSS و مانیفست از vault (namespaced اول، سراسری fallback)
+  const shop = sanitizeShopId(shopId);
+  let vaultData = shop
+    ? await componentVaultService.retrieve(`${shop}--${componentId}`)
+    : null;
   if (!vaultData) {
-    logger.warn({ componentId }, '❌ Component not found in vault');
+    vaultData = await componentVaultService.retrieve(componentId);
+  }
+  if (!vaultData) {
+    logger.warn({ componentId, shopId }, '❌ Component not found in vault');
     return null;
   }
 

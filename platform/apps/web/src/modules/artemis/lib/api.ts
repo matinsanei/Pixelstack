@@ -7,10 +7,14 @@ import { logger } from '@/lib/logger';
  * Returns an object with `code` and optionally `css`.
  */
 export async function getArtemisComponentCode(
-  componentId: string
+  componentId: string,
+  // Phase-1 multi-tenancy: namespaced vault lookup (`<shop>--<id>` first,
+  // global fallback). Undefined = global library (legacy behavior).
+  shopId?: string,
 ): Promise<{ code: string; css?: string }> {
   const artemisApiUrl = process.env.ARTEMIS_API_URL || 'http://localhost:3100';
-  const endpoint = `${artemisApiUrl}/api/publish/component/${componentId}`;
+  const shopParam = shopId ? `?shop=${encodeURIComponent(shopId)}` : '';
+  const endpoint = `${artemisApiUrl}/api/publish/component/${componentId}${shopParam}`;
 
   logger.log(`[Artemis API] Fetching component ${componentId} from ${endpoint}`);
 
