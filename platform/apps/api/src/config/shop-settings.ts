@@ -274,6 +274,12 @@ export interface ShopProfile {
   channelSlug: string;
   domains: string[];
   brand: { name?: string; tagline?: string; logoUrl?: string; primaryColor?: string };
+  /**
+   * Phase-1 multi-tenancy: false when the host matched nothing and the
+   * profile fell back to default (unknown subdomain / unregistered domain).
+   * The edge uses this to render "store not found" instead of the wrong shop.
+   */
+  known: boolean;
 }
 
 /**
@@ -282,7 +288,7 @@ export interface ShopProfile {
  * `SHOP_BRAND_<SHOP>` as JSON). Lets an admin flip a shop to catalog-only
  * or single-language without redeploy.
  */
-export function shopProfile(shopId?: string): ShopProfile {
+export function shopProfile(shopId?: string, known = true): ShopProfile {
   const shop = getShop(shopId ?? currentShopId()) ?? resolveShop({});
   const modeRaw = shopSetting('SHOP_MODE', '', shop.id).toLowerCase();
   const localesRaw = shopSetting('SHOP_LOCALES', '', shop.id);
@@ -304,5 +310,6 @@ export function shopProfile(shopId?: string): ShopProfile {
     channelSlug: shop.channelSlug,
     domains: shop.domains,
     brand,
+    known,
   };
 }

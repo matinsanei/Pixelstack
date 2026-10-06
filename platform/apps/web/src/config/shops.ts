@@ -27,6 +27,12 @@ export interface ShopProfile {
   channelSlug: string;
   domains: string[];
   brand: ShopBrand;
+  /**
+   * False when the host matched nothing and the API fell back to default
+   * (unknown subdomain / unregistered domain). Fail-open default (true)
+   * keeps old API versions working without behavior change.
+   */
+  known: boolean;
 }
 
 const LEGACY_PROFILE: ShopProfile = {
@@ -36,6 +42,7 @@ const LEGACY_PROFILE: ShopProfile = {
   channelSlug: 'default-channel',
   domains: [],
   brand: {},
+  known: true,
 };
 
 const TTL_MS = 60_000;
@@ -64,6 +71,8 @@ function sanitize(profile: unknown): ShopProfile | null {
     channelSlug: typeof p.channelSlug === 'string' ? p.channelSlug : 'default-channel',
     domains: Array.isArray(p.domains) ? p.domains.filter((d) => typeof d === 'string') : [],
     brand: (p.brand && typeof p.brand === 'object' ? p.brand : {}) as ShopBrand,
+    // Fail-open: only an explicit false means unknown (old APIs omit it).
+    known: p.known !== false,
   };
 }
 

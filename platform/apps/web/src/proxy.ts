@@ -17,6 +17,7 @@ const FALLBACK_SHOP: ShopProfile = {
   channelSlug: 'default-channel',
   domains: [],
   brand: {},
+  known: true,
 };
 
 const DOMAIN = DOMAIN_NAME;
@@ -180,12 +181,30 @@ export async function proxy(request: NextRequest) {
   const host = request.headers.get('host') || '';
   const shop: ShopProfile = await resolveShop(host).catch(() => FALLBACK_SHOP);
 
+  // Unknown shop address (e.g. a typo'd `<slug>.artemify.cloud`): render a
+  // branded "store not found" page instead of silently serving the wrong
+  // shop. Scoped to the managed subdomain space only — apex, custom (BYOD)
+  // and local/dev hosts keep the legacy fallback and never 404 here.
+  const bareHost = host.toLowerCase().split(':')[0] || '';
+  if (
+    !shop.known &&
+    bareHost.endsWith('.artemify.cloud') &&
+    pathname !== '/store-not-found' &&
+    !pathname.startsWith('/store-not-found/')
+  ) {
+    const url = request.nextUrl.clone();
+    url.pathname = '/store-not-found';
+    url.search = '';
+    return NextResponse.rewrite(url);
+  }
+
   // Request headers for downstream RSC (`headers()` in server components).
   const shopHeaders = new Headers(request.headers);
   shopHeaders.set('x-shop-id', shop.id);
   shopHeaders.set('x-shop-mode', shop.mode);
   shopHeaders.set('x-shop-locales', shop.locales.join(','));
   shopHeaders.set('x-shop-channel', shop.channelSlug);
+  shopHeaders.set('x-shop-known', shop.known ? '1' : '0');
   if (shop.brand.name) shopHeaders.set('x-shop-brand', shop.brand.name);
 
   const withShopHeaders = (res: NextResponse): NextResponse => {

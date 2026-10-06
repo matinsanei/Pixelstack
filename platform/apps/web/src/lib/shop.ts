@@ -26,6 +26,8 @@ export async function getShopProfile(): Promise<ShopProfile> {
       brand: {
         ...(h.get('x-shop-brand') ? { name: h.get('x-shop-brand')! } : {}),
       },
+      // Fail-open: absent header (old proxy) means known.
+      known: h.get('x-shop-known') !== '0',
     };
   } catch {
     return LEGACY_SHOP;

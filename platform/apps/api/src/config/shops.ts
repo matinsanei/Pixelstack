@@ -146,6 +146,61 @@ export function getShop(id: string): ShopConfig | undefined {
   return BY_ID.get(id);
 }
 
+/**
+ * Phase-1 multi-tenancy: is this host a KNOWN address?
+ *
+ * Known = explicit shop/channel match, a registered shop domain, a platform
+ * address (panel/API/CMS apexes), or a local/dev address. Anything else
+ * (e.g. a typo'd `<slug>.artemify.cloud` or an unregistered custom domain)
+ * resolves to the default shop for backward compatibility BUT is flagged
+ * unknown so the edge can render a "store not found" page instead of
+ * silently serving the wrong shop.
+ */
+function platformHostSet(): Set<string> {
+  const base = (process.env.DOMAIN_NAME || "").trim().toLowerCase();
+  const extra = (process.env.PLATFORM_HOSTS || "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  const hosts = new Set<string>(extra);
+  if (base) {
+    for (const sub of ["", "www.", "admin.", "api.", "artemis.", "auth.", "traefik.", "api-saleor."]) {
+      hosts.add(`${sub}${base}`);
+    }
+  }
+  return hosts;
+}
+
+function isLocalHost(host: string): boolean {
+  const h = host.trim().toLowerCase();
+  return (
+    h === "localhost" ||
+    h === "::1" ||
+    h.startsWith("localhost:") ||
+    h.startsWith("127.") ||
+    h.startsWith("10.") ||
+    h.startsWith("192.168.") ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(h) ||
+    h.endsWith(".local") ||
+    h.endsWith(".internal") ||
+    h.endsWith(".localhost")
+  );
+}
+
+export function isKnownShopHost(hint: ShopHint = {}): boolean {
+  if (hint.shopId && BY_ID.has(hint.shopId.trim())) return true;
+  if (hint.channelSlug && BY_CHANNEL.has(hint.channelSlug.trim())) return true;
+  if (hint.host) {
+    const host = hint.host.trim().toLowerCase().split(":")[0]!;
+    if (SHOPS.some((sh) => sh.domains.some((d) => d.toLowerCase() === host))) {
+      return true;
+    }
+    if (platformHostSet().has(host)) return true;
+    if (isLocalHost(host)) return true;
+  }
+  return false;
+}
+
 export interface ShopHint {
   shopId?: string;
   channelSlug?: string;

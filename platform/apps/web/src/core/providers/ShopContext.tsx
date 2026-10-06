@@ -16,6 +16,7 @@ export const LEGACY_SHOP: ShopProfile = {
   channelSlug: 'default-channel',
   domains: [],
   brand: {},
+  known: true,
 };
 
 const ShopContext = createContext<ShopProfile>(LEGACY_SHOP);
