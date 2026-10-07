@@ -2282,6 +2282,10 @@ services:
       - "traefik.http.routers.web-wildcard.tls=true"
       - "traefik.http.routers.web-wildcard.priority=1"
       - "traefik.http.routers.web-wildcard.middlewares=web-compress"
+      # Same backend as the main storefront rule (haproxy chain entry).
+      # Without this Traefik looks for a service literally named
+      # "web-wildcard" (missing → 404 on every auto-subdomain).
+      - "traefik.http.routers.web-wildcard.service=web-frontend"
       - "traefik.http.routers.web-frontend.entrypoints=websecure"
       - "traefik.http.routers.web-frontend.tls=true"
       - "traefik.http.routers.web-frontend.middlewares=web-compress"
