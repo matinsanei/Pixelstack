@@ -115,7 +115,6 @@ router.patch('/:id', async (req: Request, res: Response) => {
 router.delete('/:id', async (req: Request, res: Response) => {
   try {
     const shop = targetShop(req);
-    const { sql } = await import('drizzle-orm');
     await db.execute(
       sql`DELETE FROM catalog_items WHERE id = ${req.params.id}::uuid AND shop_id = ${shop}`,
     );

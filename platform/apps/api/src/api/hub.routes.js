@@ -12,8 +12,8 @@ import express from 'express';
 import { listShops, getShop } from '../config/shops.js';
 import { shopProfile } from '../config/shop-settings.js';
 import { db } from '../config/drizzle.js';
-import { saleorNodes, shopPlans } from '../db/schema.js';
-import { asc, eq, inArray } from 'drizzle-orm';
+import { hubApplications, saleorNodes, shopPlans } from '../db/schema.js';
+import { asc, eq, inArray, or } from 'drizzle-orm';
 import { RateLimiter } from '../middleware/rate-limiter.middleware.js';
 import { BadRequestError } from '../utils/ApiError.js';
 import { logger } from '../utils/logger.js';
@@ -186,8 +186,6 @@ router.post('/apply', applyLimiter.middleware(), async (req, res, next) => {
       throw new BadRequestError(`Slug '${slug}' is already registered.`);
     }
 
-    const { hubApplications } = await import('../db/schema.js');
-    const { eq, or } = await import('drizzle-orm');
     const existing = await db
       .select({ id: hubApplications.id })
       .from(hubApplications)

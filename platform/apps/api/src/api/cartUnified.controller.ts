@@ -167,7 +167,6 @@ async function buildCartResponse(owner: CartOwner, opts: { withShipping?: boolea
       } catch { }
       try {
         const cartService = await import('../services/cart.service.js');
-        const { RequestContextStore } = await import('../core/request-context.js');
         const channel = RequestContextStore.get().channelSlug;
         const userId: string | undefined = (owner as any).id && (owner as any).type === 'user' ? (owner as any).id : undefined;
         const newRes = await cartService.createCheckoutWithLines(enrichedItems.map((it) => ({ variantId: it.variantId, quantity: it.quantity })), channel, userId);
