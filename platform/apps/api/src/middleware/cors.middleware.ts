@@ -6,11 +6,16 @@ import type { CorsOptions } from "cors";
 // Policy (production):
 //   1. static platform + localhost list (unchanged legacy behavior),
 //   2. extra customer (BYOD) domains via CORS_EXTRA_ORIGINS (comma-separated),
-//   3. any *.artemify.cloud subdomain (future shops, no redeploy),
-//   4. everything else → fail-closed (no CORS headers, no exception).
+//   3. the hub apex (artemify.cloud — dashboard fetches the API cross-origin
+//      WITH credentials; without this entry hub login is dead in browsers),
+//   4. any *.artemify.cloud subdomain (future shops, no redeploy),
+//   5. everything else → fail-closed (no CORS headers, no exception).
 // Non-production keeps the legacy permissive behavior (origin: true).
 
+const HUB_APEX = `https://${process.env.HUB_DOMAIN || process.env.HUB_BASE_DOMAIN || "artemify.cloud"}`;
+
 export const ALLOWED_ORIGINS = [
+  HUB_APEX,
   `http://${process.env.DOMAIN_NAME || ""}`,
   `http://www.${process.env.DOMAIN_NAME || ""}`,
   `https://${process.env.DOMAIN_NAME || ""}`,

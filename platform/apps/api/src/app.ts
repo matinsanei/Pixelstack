@@ -52,6 +52,7 @@ import analyticsRoutes from "./api/analytics.routes.js";
 import seoRoutes from "./api/seo.routes.js";
 import shopsRoutes from "./api/shops.routes.js";
 import hubRoutes from "./api/hub.routes.js";
+import hubAccountRoutes from "./api/hub-account.routes.js";
 import suggestionsRoutes from "./api/suggestions.routes.js";
 import productMetadataRoutes from "./api/productMetadata.routes.js";
 import webhookRoutes from "./api/webhook.routes.js";
@@ -84,6 +85,8 @@ import adminInventoryRoutes from "./routes/admin/inventory.routes.js";
 import adminCatalogRoutes from "./routes/admin/catalog.routes.js";
 import adminShopMembersRoutes from "./routes/admin/shop-members.routes.js";
 import adminHubApplicationsRoutes from "./routes/admin/hub-applications.routes.js";
+import shopAdminRoutes from "./routes/admin/shop-admin.routes.js";
+import { shopAdminMiddleware } from "./middlewares/shopAdmin.middleware.js";
 import adminSaleorNodesRoutes from "./routes/admin/saleor-nodes.routes.js";
 import adminLogisticsRoutes from "./api/admin/logistics.routes.js";
 import printAgentRoutes from "./routes/print-agent.routes.js";
@@ -240,6 +243,9 @@ export const createApp = (): Express => {
   apiRouter.use("/shops", browsingRateLimit.middleware(), smallBodyLimit, shopsRoutes);
   // Hub storefront API — isolated public surface (own rate limits inside).
   apiRouter.use("/hub", smallBodyLimit, hubRoutes);
+  // Hub account APIs (auth/send|verify, me, my-applications) — same /hub
+  // prefix, own router with hub-tenant ALS scoping inside.
+  apiRouter.use("/hub", smallBodyLimit, hubAccountRoutes);
   apiRouter.use("/recommendations", browsingRateLimit.middleware(), recommendationRoutes);
   apiRouter.use("/blog", browsingRateLimit.middleware(), blogRoutes);
   apiRouter.use("/seo", browsingRateLimit.middleware(), seoRoutes);
@@ -297,6 +303,10 @@ export const createApp = (): Express => {
   adminRouter.use("/hub-applications", adminHubApplicationsRoutes);
   adminRouter.use("/saleor-nodes", adminSaleorNodesRoutes);
   apiRouter.use("/admin", authMiddleware, adminAuthMiddleware, adminRouter);
+  // Tenant self-service: shop staff (owner|admin|manager of their OWN shop)
+  // manage their catalog and staff here. Every route binds shop selectors
+  // to the caller's token shop — cross-shop access is a 403 by construction.
+  apiRouter.use("/shop-admin", authMiddleware, shopAdminMiddleware, shopAdminRoutes);
 
   app.use("/api", apiRouter);
 

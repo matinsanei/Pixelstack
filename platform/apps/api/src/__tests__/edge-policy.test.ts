@@ -25,6 +25,8 @@ describe("CORS origin policy", () => {
     expect(isOriginAllowed("https://example.com")).toBe(true);
     expect(isOriginAllowed("https://admin.example.com")).toBe(true);
     expect(isOriginAllowed("https://shop1.artemify.cloud")).toBe(true);
+    // Hub apex (dashboard origin) — allowed regardless of DOMAIN_NAME.
+    expect(isOriginAllowed("https://artemify.cloud")).toBe(true);
   });
 
   it("rejects foreign origins, http-wildcards, and lookalikes (fail-closed)", () => {

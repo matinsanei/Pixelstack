@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { logger } from '../../utils/logger.js';
 import { paymentUrls } from '../../config/shop-settings.js';
+import { RequestContextStore } from '../../core/request-context.js';
 
 /**
  * Generate a unique transaction reference for a gateway.
@@ -29,7 +30,12 @@ export function buildCallbackUrl(_baseUrl: string, gatewaySlug: string, txId: st
     logger.warn(`[PaymentUtils] Callback URL was HTTP, forced to HTTPS: ${publicUrl}`);
   }
 
-  return `${publicUrl}/api/payments/callback/${gatewaySlug}?txId=${txId}`;
+  // Fleet: stamp the owning shop into the callback URL. Gateway callbacks
+  // are UNAUTHENTICATED browser redirects on the platform host (context =
+  // 'default'), so without this the callback can never resolve a non-default
+  // shop's transaction under RLS. Gateways echo our query string back.
+  const shop = RequestContextStore.get().shopId || 'default';
+  return `${publicUrl}/api/payments/callback/${gatewaySlug}?txId=${txId}&shop=${encodeURIComponent(shop)}`;
 }
 
 /**

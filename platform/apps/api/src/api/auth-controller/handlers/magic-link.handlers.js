@@ -5,6 +5,7 @@ import { randomUUID } from "crypto";
 import * as userService from "../../../services/auth-orchestrator.service.js";
 import { injectedServices, JWT_MAGIC_LINK_SECRET, JWT_EMAIL_VERIFICATION_SECRET } from "../config.js";
 import { createSessionAndSetCookie, getSessionInfo } from "../helpers.js";
+import { RequestContextStore } from "../../../core/request-context.js";
 import { logger } from "../../../utils/logger.js";
 
 const LEGACY_FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:4029';
@@ -69,7 +70,7 @@ export const handleMagicLinkVerify = async (req, res, next) => {
       const user = await userService.activateUserAccount(decoded.userId);
 
       const completeProfileToken = jwt.sign(
-        { userId: user.id, action: "complete-profile" },
+        { userId: user.id, action: "complete-profile", shop: RequestContextStore.get().shopId || "default" },
         JWT_EMAIL_VERIFICATION_SECRET,
         { expiresIn: "1h" }
       );

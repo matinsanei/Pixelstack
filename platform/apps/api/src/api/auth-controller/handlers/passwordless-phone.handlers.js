@@ -4,6 +4,7 @@ import * as userService from "../../../services/auth-orchestrator.service.js";
 import { injectedServices, JWT_EMAIL_VERIFICATION_SECRET } from "../config.js";
 import { createSessionAndSetCookie, getSessionInfo } from "../helpers.js";
 import { otpSendCooldown, otpVerifyCooldown } from "../../../services/otp-cooldown.service.js";
+import { RequestContextStore } from "../../../core/request-context.js";
 import { logger } from "../../../utils/logger.js";
 
 const ipOf = (req) => req.ip || req.socket?.remoteAddress || "unknown";
@@ -83,7 +84,7 @@ export const handleVerifyPhoneOtpAndLogin = async (req, res, next) => {
       // token instead of writing a row now. The user is created in
       // handleCompleteProfile → createUserByPhoneAndComplete.
       const completeProfileToken = jwt.sign(
-        { phone, action: "complete-profile" },
+        { phone, action: "complete-profile", shop: RequestContextStore.get().shopId || "default" },
         JWT_EMAIL_VERIFICATION_SECRET,
         { expiresIn: "1h" }
       );
@@ -99,7 +100,7 @@ export const handleVerifyPhoneOtpAndLogin = async (req, res, next) => {
       await userService.activateUserAccount(user.id);
 
       const completeProfileToken = jwt.sign(
-        { userId: user.id, action: "complete-profile" },
+        { userId: user.id, action: "complete-profile", shop: RequestContextStore.get().shopId || "default" },
         JWT_EMAIL_VERIFICATION_SECRET,
         { expiresIn: "1h" }
       );

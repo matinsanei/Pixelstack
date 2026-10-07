@@ -4,6 +4,7 @@ import { db, readDb } from "../../config/drizzle.js";
 import { shopMembers, users } from "../../db/schema.js";
 import { BadRequestError, NotFoundError } from "../../utils/ApiError.js";
 import { RequestContextStore } from "../../core/request-context.js";
+import { bindShopParam } from "../../middlewares/shopAdmin.middleware.js";
 import { listShops } from "../../config/shops.js";
 import { logger } from "../../utils/logger.js";
 
@@ -42,6 +43,15 @@ export function withParamShop(
   const shopId = String(req.params.shopId || "").trim();
   if (!shopId || !knownShopIds().has(shopId)) {
     return next(new NotFoundError(`Unknown shop: '${shopId || "?"}'.`));
+  }
+  // Non-platform callers (shop admins) may only address their OWN shop —
+  // requesting another shop's id is a 403 (bindShopParam throws).
+  // Platform admins keep cross-shop access. Must run after authMiddleware
+  // so req.user.shop is present.
+  try {
+    bindShopParam(req, shopId, "shopId");
+  } catch (error) {
+    return next(error);
   }
   const current = RequestContextStore.get();
   RequestContextStore.run({ ...current, shopId }, () => next());

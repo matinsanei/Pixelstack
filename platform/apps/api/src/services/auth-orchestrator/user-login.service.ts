@@ -1,5 +1,5 @@
 // apps/api/src/services/auth-orchestrator/user-login.service.ts
-import { db, users, eq } from './config.js';
+import { db, users, eq, and, currentShopId } from './config.js';
 import { comparePassword, toLegacyUser } from './helpers.js';
 import { logger } from '../../utils/logger.js';
 import type { User } from './types.js';
@@ -14,10 +14,11 @@ export async function loginWithEmailPassword(
   try {
     logger.info(`[Auth] Login attempt for email: ${email.replace(/(.{2}).*(@.*)/, '$1***$2')}`);
 
+    // Shop-scoped: credentials from another shop never match here.
     const [user] = await db
       .select()
       .from(users)
-      .where(eq(users.email, email))
+      .where(and(eq(users.email, email), eq(users.shopId, currentShopId())))
       .limit(1);
 
     const hashToCompare = user?.passwordHash || DUMMY_HASH;
@@ -59,10 +60,11 @@ export async function loginWithPhonePassword(
   try {
     logger.info(`[Auth] Login attempt for phone: ${phone.replace(/(\d{4})\d+(\d{2})/, '$1***$2')}`);
 
+    // Shop-scoped: credentials from another shop never match here.
     const [user] = await db
       .select()
       .from(users)
-      .where(eq(users.phone, phone))
+      .where(and(eq(users.phone, phone), eq(users.shopId, currentShopId())))
       .limit(1);
 
     const hashToCompare = user?.passwordHash || DUMMY_HASH;

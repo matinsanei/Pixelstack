@@ -3,13 +3,33 @@ import { db } from '../../config/drizzle.js';
 import { catalogItems, orders } from '../../db/schema.js';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { logger } from '../../utils/logger.js';
+import { bindShopParam } from '../../middlewares/shopAdmin.middleware.js';
+import { RequestContextStore } from '../../core/request-context.js';
 import { getShop } from '../../config/shops.js';
 
 const router = Router();
 
+// Re-scope the request to the TARGET shop (query param for platform
+// admins, own token shop for shop admins — enforced by targetShop).
+// Without this, RLS (app_user + FORCE RLS) hides every non-context shop's
+// rows and cross-shop admin reads silently return zero rows.
+router.use((req, _res, next) => {
+  try {
+    const shop = targetShop(req);
+    const current = RequestContextStore.get();
+    if (current.shopId === shop) return next();
+    RequestContextStore.run({ ...current, shopId: shop }, () => next());
+  } catch (error) {
+    return next(error);
+  }
+});
+
 function targetShop(req: Request): string {
   const q = typeof req.query.shop === 'string' ? req.query.shop : '';
-  if (q && getShop(q)) return q;
+  // Non-platform callers are bound to their own token shop: ?shop= is
+  // ignored for them (another shop's id → 403 inside bindShopParam).
+  const bound = bindShopParam(req, q || undefined) ?? 'default';
+  if (bound && getShop(bound)) return bound;
   return 'default';
 }
 
@@ -37,6 +57,9 @@ router.get('/', async (req: Request, res: Response) => {
       .limit(500);
     return res.json({ items: rows, shop });
   } catch (err: any) {
+    // bindShopParam throws ForbiddenError (403) when a non-platform caller
+    // addresses another shop — surface it as 403, not 500.
+    if (err?.statusCode === 403) return res.status(403).json({ error: err?.message || 'Forbidden' });
     logger.error('[AdminCatalog] list failed:', err?.message || err);
     return res.status(500).json({ error: 'Catalog unavailable' });
   }
@@ -51,6 +74,9 @@ router.post('/', async (req: Request, res: Response) => {
     const [row] = await db.insert(catalogItems).values({ ...data, shopId: shop }).returning();
     return res.status(201).json({ item: row, shop });
   } catch (err: any) {
+    // bindShopParam throws ForbiddenError (403) when a non-platform caller
+    // addresses another shop — surface it as 403, not 500.
+    if (err?.statusCode === 403) return res.status(403).json({ error: err?.message || 'Forbidden' });
     if (err?.code === '23505') {
       return res.status(409).json({ error: 'slug already exists for this shop' });
     }
@@ -74,6 +100,9 @@ router.patch('/:id', async (req: Request, res: Response) => {
     if (!rows[0]) return res.status(404).json({ error: 'Not found' });
     return res.json({ item: rows[0], shop });
   } catch (err: any) {
+    // bindShopParam throws ForbiddenError (403) when a non-platform caller
+    // addresses another shop — surface it as 403, not 500.
+    if (err?.statusCode === 403) return res.status(403).json({ error: err?.message || 'Forbidden' });
     if (err?.code === '23505') {
       return res.status(409).json({ error: 'slug already exists for this shop' });
     }
@@ -92,6 +121,9 @@ router.delete('/:id', async (req: Request, res: Response) => {
     );
     return res.json({ success: true, shop });
   } catch (err: any) {
+    // bindShopParam throws ForbiddenError (403) when a non-platform caller
+    // addresses another shop — surface it as 403, not 500.
+    if (err?.statusCode === 403) return res.status(403).json({ error: err?.message || 'Forbidden' });
     logger.error('[AdminCatalog] delete failed:', err?.message || err);
     return res.status(500).json({ error: 'Catalog write failed' });
   }
@@ -126,6 +158,9 @@ router.get('/orders/list', async (req: Request, res: Response) => {
       .limit(200);
     return res.json({ items: rows, shop });
   } catch (err: any) {
+    // bindShopParam throws ForbiddenError (403) when a non-platform caller
+    // addresses another shop — surface it as 403, not 500.
+    if (err?.statusCode === 403) return res.status(403).json({ error: err?.message || 'Forbidden' });
     logger.error('[AdminCatalog] orders failed:', err?.message || err);
     return res.status(500).json({ error: 'Orders unavailable' });
   }

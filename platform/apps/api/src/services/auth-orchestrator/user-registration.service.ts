@@ -1,5 +1,5 @@
 // apps/api/src/services/auth-orchestrator/user-registration.service.ts
-import { db, users, eq } from './config.js';
+import { db, users, eq, and, currentShopId } from './config.js';
 import { hashPassword } from './helpers.js';
 import { toLegacyUser } from './helpers.js';
 import { logger } from '../../utils/logger.js';
@@ -13,10 +13,12 @@ export async function registerWithEmailPassword(
   try {
     logger.info(`[Auth] Registering new user with email: ${email}`);
 
+    // Shop-scoped: the same email may exist on other shops — only a row
+    // in THIS shop blocks registration here.
     const existingUser = await db
       .select()
       .from(users)
-      .where(eq(users.email, email))
+      .where(and(eq(users.email, email), eq(users.shopId, currentShopId())))
       .limit(1);
 
     if (existingUser.length > 0) {
@@ -42,6 +44,7 @@ export async function registerWithEmailPassword(
         isVerified: false,
         role: 'customer',
         metadata: {},
+        shopId: currentShopId(),
       })
       .returning();
 
@@ -80,7 +83,7 @@ export async function findOrCreateInactiveUserByPhone(
   const [existing] = await db
     .select()
     .from(users)
-    .where(eq(users.phone, phone))
+    .where(and(eq(users.phone, phone), eq(users.shopId, currentShopId())))
     .limit(1);
 
   if (existing) {
@@ -97,6 +100,7 @@ export async function findOrCreateInactiveUserByPhone(
         isVerified: false,
         role: 'customer',
         metadata: {},
+        shopId: currentShopId(),
       })
       .returning();
 
@@ -117,7 +121,7 @@ export async function findOrCreateInactiveUserByPhone(
     const [concurrent] = await db
       .select()
       .from(users)
-      .where(eq(users.phone, phone))
+      .where(and(eq(users.phone, phone), eq(users.shopId, currentShopId())))
       .limit(1);
 
     if (!concurrent) throw error;
@@ -149,6 +153,7 @@ export async function createUserByPhoneAndComplete(
         isVerified: true,
         role: "customer",
         metadata: {},
+        shopId: currentShopId(),
       })
       .returning();
 
@@ -169,7 +174,7 @@ export async function createUserByPhoneAndComplete(
     const [concurrent] = await db
       .select()
       .from(users)
-      .where(eq(users.phone, phone))
+      .where(and(eq(users.phone, phone), eq(users.shopId, currentShopId())))
       .limit(1);
 
     if (!concurrent) throw error;
@@ -187,7 +192,7 @@ export async function registerWithPhone(
     const existingUser = await db
       .select()
       .from(users)
-      .where(eq(users.phone, data.phone))
+      .where(and(eq(users.phone, data.phone), eq(users.shopId, currentShopId())))
       .limit(1);
 
     if (existingUser.length > 0) {
@@ -207,6 +212,7 @@ export async function registerWithPhone(
         isVerified: true,
         role: 'customer',
         metadata: {},
+        shopId: currentShopId(),
       })
       .returning();
 

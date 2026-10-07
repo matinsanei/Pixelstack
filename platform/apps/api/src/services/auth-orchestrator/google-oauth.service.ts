@@ -1,5 +1,5 @@
 // apps/api/src/services/auth-orchestrator/google-oauth.service.ts
-import { db, users, eq } from './config.js';
+import { db, users, eq, and, currentShopId } from './config.js';
 import { toLegacyUser } from './helpers.js';
 import { logger } from '../../utils/logger.js';
 import type { User } from './types.js';
@@ -11,10 +11,11 @@ export async function findOrCreateUserByGoogle(
   try {
     logger.info(`[Auth] Google OAuth for email: ${googleUserInfo.email}`);
 
+    // Shop-scoped: the same Google email owns a separate account per shop.
     const [existingUser] = await db
       .select()
       .from(users)
-      .where(eq(users.email, googleUserInfo.email))
+      .where(and(eq(users.email, googleUserInfo.email), eq(users.shopId, currentShopId())))
       .limit(1);
 
     if (existingUser) {
@@ -54,6 +55,7 @@ export async function findOrCreateUserByGoogle(
           googleId: googleUserInfo.sub,
           locale: googleUserInfo.locale,
         },
+        shopId: currentShopId(),
       })
       .returning();
 

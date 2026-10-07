@@ -9,6 +9,7 @@ import {
   jsonb,
   inet,
   index,
+  unique,
   uniqueIndex,
   doublePrecision,
   integer,
@@ -38,8 +39,11 @@ export const users = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     ...tenantColumns,
-    email: varchar("email", { length: 255 }).unique(), // Nullable for phone-only users
-    phone: varchar("phone", { length: 20 }).unique(), // Nullable for email-only users
+    // Per-shop identity (migration 0027): the same email/phone may exist on
+    // MULTIPLE shops as separate rows. Uniqueness is (shop_id, email) and
+    // (shop_id, phone) — never global. All auth lookups MUST scope by shop.
+    email: varchar("email", { length: 255 }), // Nullable for phone-only users
+    phone: varchar("phone", { length: 20 }), // Nullable for email-only users
     passwordHash: varchar("password_hash", { length: 255 }), // Nullable for OAuth users
     firstName: varchar("first_name", { length: 100 }),
     lastName: varchar("last_name", { length: 100 }),
@@ -64,6 +68,16 @@ export const users = pgTable(
       createdAtIdx: index("idx_users_created_at").on(table.createdAt),
       roleIdx: index("idx_users_role").on(table.role),
       shopIdIdx: index("idx_users_shop_id").on(table.shopId),
+      // Per-shop identity (migration 0027). NULL emails/phones never
+      // collide (Postgres UNIQUE treats NULLs as distinct).
+      shopEmailUnique: unique("users_shop_email_unique").on(
+        table.shopId,
+        table.email,
+      ),
+      shopPhoneUnique: unique("users_shop_phone_unique").on(
+        table.shopId,
+        table.phone,
+      ),
     };
   },
 );
@@ -1101,6 +1115,8 @@ export const hubApplications = pgTable(
     status: hubApplicationStatusEnum("status").notNull().default("pending"),
     rejectReason: text("reject_reason"),
     lastError: text("last_error"),
+    // Chosen pricing plan (FK → shop_plans.slug, NULL = undecided/legacy).
+    planSlug: varchar("plan_slug", { length: 64 }),
     decidedBy: uuid("decided_by").references(() => users.id, {
       onDelete: "set null",
     }),
@@ -1110,6 +1126,33 @@ export const hubApplications = pgTable(
   (table) => ({
     slugIdx: uniqueIndex("idx_hub_applications_slug").on(table.slug),
     statusIdx: index("idx_hub_applications_status").on(table.status),
+  }),
+);
+
+// ========================================
+// 🏷️ SHOP PLANS (hub pricing — platform table, no shop_id, no RLS)
+// ========================================
+
+export const shopPlans = pgTable(
+  "shop_plans",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    slug: varchar("slug", { length: 64 }).notNull().unique(),
+    name: varchar("name", { length: 200 }).notNull(),
+    // Monthly price in minor units of currency (e.g. IRT rial).
+    priceMonthly: integer("price_monthly").notNull().default(0),
+    currency: varchar("currency", { length: 8 }).notNull().default("IRT"),
+    maxProducts: integer("max_products"),
+    maxOrdersMonthly: integer("max_orders_monthly"),
+    features: jsonb("features").notNull().default([]),
+    isActive: boolean("is_active").notNull().default(true),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at").defaultNow(),
+    updatedAt: timestamp("updated_at").defaultNow(),
+  },
+  (table) => ({
+    slugIdx: uniqueIndex("idx_shop_plans_slug").on(table.slug),
+    activeIdx: index("idx_shop_plans_active").on(table.isActive),
   }),
 );
 

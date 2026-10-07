@@ -12,8 +12,8 @@ import express from 'express';
 import { listShops, getShop } from '../config/shops.js';
 import { shopProfile } from '../config/shop-settings.js';
 import { db } from '../config/drizzle.js';
-import { saleorNodes } from '../db/schema.js';
-import { inArray } from 'drizzle-orm';
+import { saleorNodes, shopPlans } from '../db/schema.js';
+import { asc, eq, inArray } from 'drizzle-orm';
 import { RateLimiter } from '../middleware/rate-limiter.middleware.js';
 import { BadRequestError } from '../utils/ApiError.js';
 import { logger } from '../utils/logger.js';
@@ -130,6 +130,28 @@ router.get('/shops', listLimiter.middleware(), async (req, res, next) => {
   }
 });
 
+// GET /api/hub/plans — pricing plans for the apply form (public).
+router.get('/plans', listLimiter.middleware(), async (req, res, next) => {
+  try {
+    const plans = await db
+      .select({
+        slug: shopPlans.slug,
+        name: shopPlans.name,
+        priceMonthly: shopPlans.priceMonthly,
+        currency: shopPlans.currency,
+        maxProducts: shopPlans.maxProducts,
+        maxOrdersMonthly: shopPlans.maxOrdersMonthly,
+        features: shopPlans.features,
+      })
+      .from(shopPlans)
+      .where(eq(shopPlans.isActive, true))
+      .orderBy(asc(shopPlans.sortOrder));
+    return res.json({ success: true, plans });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 // POST /api/hub/apply — submit a shop application.
 router.post('/apply', applyLimiter.middleware(), async (req, res, next) => {
   try {
@@ -139,6 +161,19 @@ router.post('/apply', applyLimiter.middleware(), async (req, res, next) => {
     const domain = validateDomain(req.body?.domain);
     const contactEmail = validateEmail(req.body?.contactEmail);
     const contactPhone = String(req.body?.contactPhone || '').trim().slice(0, 20) || null;
+
+    // Optional plan choice — validated against the live plans table.
+    let planSlug = null;
+    const rawPlan = String(req.body?.planSlug || req.body?.plan || '').trim().toLowerCase();
+    if (rawPlan) {
+      const [plan] = await db
+        .select({ slug: shopPlans.slug })
+        .from(shopPlans)
+        .where(eq(shopPlans.slug, rawPlan))
+        .limit(1);
+      if (!plan) throw new BadRequestError(`Unknown plan '${rawPlan}'. Fetch GET /api/hub/plans first.`);
+      planSlug = plan.slug;
+    }
 
     if (getShop(slug)) {
       throw new BadRequestError(`Slug '${slug}' is already registered.`);
@@ -157,9 +192,12 @@ router.post('/apply', applyLimiter.middleware(), async (req, res, next) => {
 
     const [row] = await db
       .insert(hubApplications)
-      .values({ slug, name, domain, contactEmail, contactPhone, status: 'pending' })
+      .values({ slug, name, domain, contactEmail, contactPhone, planSlug, status: 'pending' })
       .returning({ id: hubApplications.id, slug: hubApplications.slug, status: hubApplications.status });
-    logger.info(`[Hub] Application received: ${slug} (domain=${domain || 'auto-subdomain'})`);
+    logger.info(`[Hub] Application received: ${slug} (domain=${domain || 'auto-subdomain'}, plan=${planSlug || 'undecided'})`);
+    // Best-effort confirmation (never fails the application when mail is down).
+    const { notifyApplicationReceived } = await import('../services/hub-notify.service.js');
+    notifyApplicationReceived({ to: contactEmail, slug, name, planSlug }).catch(() => {});
     return res.status(201).json({ success: true, application: row });
   } catch (error) {
     return next(error);

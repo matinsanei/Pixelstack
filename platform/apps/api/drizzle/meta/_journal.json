@@ -190,6 +190,20 @@
       "when": 1791313149431,
       "tag": "0026_wise_nocturne",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1791338424320,
+      "tag": "0027_shop_scoped_identity",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1791339633283,
+      "tag": "0028_shop_plans",
+      "breakpoints": true
     }
   ]
 }

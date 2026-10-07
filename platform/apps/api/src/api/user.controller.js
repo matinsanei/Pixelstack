@@ -8,6 +8,12 @@ import * as emailService from '../services/email.service.js';
 import * as codeManager from '../services/codeManager.js';
 import redisClient from '../config/redis.js';
 import { hashPassword, comparePassword } from '../services/auth-orchestrator/helpers.js';
+import { RequestContextStore } from '../core/request-context.js';
+
+// Phase-1 multi-tenancy: "already registered" checks are scoped to the
+// request shop — the same email/phone on ANOTHER shop is a different
+// account and must not block changes here.
+const requestShopId = () => RequestContextStore.get().shopId || 'default';
 
 // Convert Persian/Arabic-Indic digits to ASCII so the stored/compared phone is
 // always in the expected form regardless of the client's keyboard/locale.
@@ -372,7 +378,7 @@ export const handleSendEmailChangeCode = async (req, res, next) => {
     const [existing] = await db
       .select({ id: users.id })
       .from(users)
-      .where(eq(users.email, email))
+      .where(and(eq(users.email, email), eq(users.shopId, requestShopId())))
       .limit(1);
 
     if (existing && existing.id !== userId) {
@@ -481,7 +487,7 @@ export const handleSendPhoneChangeCode = async (req, res, next) => {
     const [existing] = await db
       .select({ id: users.id })
       .from(users)
-      .where(eq(users.phone, phone))
+      .where(and(eq(users.phone, phone), eq(users.shopId, requestShopId())))
       .limit(1);
 
     if (existing && existing.id !== userId) {

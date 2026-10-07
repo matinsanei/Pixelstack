@@ -164,6 +164,39 @@ export const sendMagicLinkEmail = async (to, token) => {
 };
 
 /**
+ * Generic plain notification (hub + platform). Unlike the auth emails above,
+ * the caller supplies every string — bilingual callers (hub EN/FA) format
+ * their own subject/title/message. Never throws for missing SMTP config at
+ * import time; throws on send failure so callers can degrade to logs.
+ * @param {string} to
+ * @param {{subject: string, title: string, message: string, ctaText?: string, ctaUrl?: string, code?: string, note?: string}} opts
+ */
+export const sendNotificationEmail = async (to, opts) => {
+  const { transporter, from, brand, brandTag } = shopMail();
+  const emailHtml = renderEmail(
+    {
+      title: opts.title,
+      message: opts.message,
+      ctaText: opts.ctaText,
+      ctaUrl: opts.ctaUrl,
+      code: opts.code,
+      note: opts.note,
+    },
+    brand,
+    brandTag,
+  );
+  try {
+    await emailCircuitBreaker.execute(() =>
+      transporter.sendMail({ from, to, subject: opts.subject, html: emailHtml }),
+    );
+    logger.info(`Notification email sent to ${to}: ${opts.subject}`);
+  } catch (error) {
+    logger.error(`Failed to send notification email to ${to}`, error);
+    throw new Error('Could not send notification email.');
+  }
+};
+
+/**
  * Sends a short numeric login code (passwordless email). Used by the
  * /api/auth/initiate flow for the email path.
  * @param {string} to - The recipient's email address.

@@ -1,13 +1,41 @@
 import express, { Request, Response, NextFunction } from "express";
-import { eq, desc } from "drizzle-orm";
+import { and, eq, desc } from "drizzle-orm";
 import { db } from "../../config/drizzle.js";
-import { hubApplications } from "../../db/schema.js";
+import { hubApplications, shopMembers, users } from "../../db/schema.js";
 import {
   approveApplication,
   failApplication,
 } from "../../services/hub-provision.service.js";
+import { notifyApplicationDecided } from "../../services/hub-notify.service.js";
 import { BadRequestError, NotFoundError } from "../../utils/ApiError.js";
 import { logger } from "../../utils/logger.js";
+
+/**
+ * When the applicant already has a hub account (same contact email), grant
+ * them OWNER of the new shop — this is what lets them sign in as shop admin
+ * (POST /api/auth/shop/login) the moment the shop goes live. Best-effort:
+ * failures are logged, never fail the approval.
+ */
+async function grantOwnerIfHubUser(slug: string, contactEmail: string): Promise<void> {
+  try {
+    const [hubUser] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.email, contactEmail.toLowerCase()), eq(users.shopId, "hub")))
+      .limit(1);
+    if (!hubUser) {
+      logger.info(`[Hub] No hub account for ${contactEmail} — owner grant skipped (they can sign up, then be added).`);
+      return;
+    }
+    await db
+      .insert(shopMembers)
+      .values({ userId: hubUser.id, shopId: slug, role: "owner" })
+      .onConflictDoNothing();
+    logger.info(`[Hub] Granted owner of '${slug}' to hub user ${hubUser.id}`);
+  } catch (error: any) {
+    logger.warn(`[Hub] Owner grant failed for '${slug}': ${error?.message || error}`);
+  }
+}
 
 // Hub application review (platform-admin gated in app.ts).
 // Approve is long-running (DNS + node ensure take minutes) → 202 + poll.
@@ -46,9 +74,20 @@ router.post("/:id/approve", async (req: Request, res: Response, next: NextFuncti
       return res.status(202).json({ success: true, id, status: app.status, note: "already in progress" });
     }
     const userId = (req.user as { userId?: string } | undefined)?.userId;
+    const contactEmail = app.contactEmail;
+    const appName = app.name;
     const run = approveApplication(id, userId)
-      .then((result) => {
+      .then(async (result) => {
         logger.info(`[Hub] Approved live: ${result.shopId} → ${result.address}`);
+        // Shop is live: hand ownership to the applicant + tell them.
+        await grantOwnerIfHubUser(result.shopId, contactEmail);
+        await notifyApplicationDecided({
+          to: contactEmail,
+          slug: result.shopId,
+          name: appName,
+          address: result.address,
+          status: "active",
+        });
         return result;
       })
       .catch(async (error: unknown) => {
@@ -90,6 +129,13 @@ router.post("/:id/reject", async (req: Request, res: Response, next: NextFunctio
       .set({ status: "rejected", rejectReason: reason, decidedBy: userId ?? null, updatedAt: new Date() })
       .where(eq(hubApplications.id, id));
     logger.info(`[Hub] Application rejected: ${app.slug} (${reason})`);
+    await notifyApplicationDecided({
+      to: app.contactEmail,
+      slug: app.slug,
+      name: app.name,
+      reason,
+      status: "rejected",
+    });
     return res.json({ success: true, id, status: "rejected" });
   } catch (error) {
     return next(error);

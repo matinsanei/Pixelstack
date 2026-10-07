@@ -1,5 +1,5 @@
 // apps/api/src/services/auth-orchestrator/session-management.service.ts
-import { db, users, sessions, eq, and, sql } from './config.js';
+import { db, users, sessions, eq, and, sql, currentShopId } from './config.js';
 import { toLegacyUser, toLegacySession } from './helpers.js';
 import { logger } from '../../utils/logger.js';
 import type { User, Session, SessionInfo } from './types.js';
@@ -58,6 +58,9 @@ export async function createSession(
         ipAddress: sessionInfo.ipAddress,
         userAgent: sessionInfo.userAgent,
         expiresAt,
+        // Stamped so RLS WITH CHECK passes on non-default shops and the
+        // session row is owned by the shop it was minted for.
+        shopId: currentShopId(),
       })
       .returning();
 
@@ -88,13 +91,17 @@ export async function findUserByValidSession(
   try {
     logger.debug(`[Auth] Validating session ${sessionId} for user ${userId}`);
 
+    // Shop-bound: a session row from another shop never validates here,
+    // even if its id leaks. (JWT shop claim is the primary gate; this is
+    // the second lock, and keeps RLS-scoped reads consistent.)
     const [session] = await db
       .select()
       .from(sessions)
       .where(
         and(
           eq(sessions.id, sessionId),
-          eq(sessions.userId, userId)
+          eq(sessions.userId, userId),
+          eq(sessions.shopId, currentShopId())
         )
       )
       .limit(1);

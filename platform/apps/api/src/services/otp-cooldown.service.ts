@@ -12,6 +12,18 @@
  */
 import { redisClient } from "./cache.service.js";
 import { logger } from "../utils/logger.js";
+import { RequestContextStore } from "../core/request-context.js";
+
+/**
+ * Phase-1 multi-tenancy: identifier buckets are namespaced per shop, so
+ * activity on shop A never consumes shop B's quota (and can never be used
+ * to lock a victim identifier out of another shop). IP buckets stay GLOBAL
+ * on purpose — IP abuse is shop-independent.
+ */
+function scopePrefix(): string {
+  const shop = RequestContextStore.get().shopId || "default";
+  return `${shop}:`;
+}
 
 const ATTEMPT_WINDOW_SECONDS = 60 * 60; // attempt counters slide over 1 hour
 
@@ -33,9 +45,9 @@ function createCooldown(
   baseSeconds: number,
   maxSeconds: number
 ): OtpCooldown {
-  const attemptKey = (id: string) => `otp:${name}:attempts:${String(id).toLowerCase()}`;
+  const attemptKey = (id: string) => `otp:${name}:attempts:${scopePrefix()}${String(id).toLowerCase()}`;
   const attemptIpKey = (ip: string) => `otp:${name}:attempts:ip:${ip}`;
-  const cooldownKey = (id: string) => `otp:${name}:cooldown:${String(id).toLowerCase()}`;
+  const cooldownKey = (id: string) => `otp:${name}:cooldown:${scopePrefix()}${String(id).toLowerCase()}`;
   const cooldownIpKey = (ip: string) => `otp:${name}:cooldown:ip:${ip}`;
 
   const delayForAttempt = (attempt: number): number =>

@@ -179,3 +179,32 @@ Capacity guardrails: `SALEOR_MAX_WORKERS` (default 15) refuses provisioning
 past the box budget — raise it only with more RAM + `max_connections`.
 Per-shop pool cap `SALEOR_SHOP_POOL_MAX` (default 5). See the capacity math
 in the multi-tenancy plan (round 4 notes).
+
+## 9. Per-shop auth isolation + hub accounts (Oct 2026)
+
+**Invariant (enforced by query construction, RLS is only the backstop):**
+a phone/email registered on shop A is INVISIBLE on shop B — separate rows
+(`UNIQUE(shop_id,email)`, `UNIQUE(shop_id,phone)`, migration 0027), separate
+logins, separate OTP namespaces (`code:<shop>:<id>`). Cross-shop login is
+impossible, not just forbidden.
+
+**Shop-admin login:**
+`POST /api/auth/shop/login { shop, identifier, password }` — names the shop
+explicitly, runs inside that shop's context, requires a `shop_members` row
+with role owner|admin|manager. Token carries `shop=<id>`.
+Self-service surface: `/api/shop-admin/catalog` + `/api/shop-admin/:shopId/members`
+(auth + shopAdminMiddleware; caller selectors bind to the token shop —
+another shop's id is a 403). Shop-admin clients MUST send their shop
+(`x-pixelstack-shop` header or `?shop=`), otherwise the token↔shop gate 403s.
+
+**Hub accounts (pseudo-tenant `shop_id='hub'`, disjoint from all shops):**
+- `POST /api/hub/auth/send { email }` → OTP mail (needs SMTP: `EMAIL_HOST/USER/PASS/FROM`; without it → 503 + logged).
+- `POST /api/hub/auth/verify { email, code }` → hub session (cookies + accessToken).
+- Google hub login: hub sets `hub_oauth=1` cookie → callback mints hub session → `/dashboard`.
+- `GET /api/hub/me`, `GET /api/hub/my-applications` (hub token).
+- `GET /api/hub/plans` (migration 0028 seeds starter/growth/business — edit prices in SQL).
+- `POST /api/hub/apply` accepts `planSlug`; approve grants OWNER to the applicant's hub account + mails the decision.
+
+**Deploy notes:** apply migrations through 0028; CORS must allow `https://artemify.cloud`
+with credentials (hub dashboard fetches the API cross-origin); hub login mails
+come from the platform SMTP env (no per-shop override for scope `hub`).

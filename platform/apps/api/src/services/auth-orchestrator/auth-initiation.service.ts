@@ -1,5 +1,5 @@
 // apps/api/src/services/auth-orchestrator/auth-initiation.service.ts
-import { db, users, eq } from './config.js';
+import { db, users, eq, and, currentShopId } from './config.js';
 import { logger } from '../../utils/logger.js';
 import type { InjectedServices } from './types.js';
 
@@ -11,10 +11,12 @@ export async function initiateAuthProcess(
     const isEmail = identifier.includes('@');
 
     if (isEmail) {
+      // Shop-scoped existence check (the OTP code itself is shop-namespaced
+      // in codeManager, so the check and the code always agree).
       const [user] = await db
         .select()
         .from(users)
-        .where(eq(users.email, identifier))
+        .where(and(eq(users.email, identifier), eq(users.shopId, currentShopId())))
         .limit(1);
 
       if (!user) {

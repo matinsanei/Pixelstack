@@ -23,6 +23,7 @@ import { strictLimiter, codeRequestLimiter } from '../middlewares/rateLimit.midd
 // Update this line:
 import { authMiddleware } from '../middlewares/auth.middleware.js'; // now using the originally exported name
 import { profileCompletionAuth } from '../middlewares/profileCompletionAuth.middleware.js';
+import { handleShopLogin } from './auth-controller/handlers/shop.handlers.js';
 const router = express.Router();
 
 router.post('/logout', handleLogout);
@@ -30,6 +31,9 @@ router.post('/logout', handleLogout);
 // --- Routes with strict rate limiting (login and verification) ---
 router.post('/login', strictLimiter, handleLogin);
 router.post('/phone/login', strictLimiter, handleLoginWithPhone);
+// Tenant-staff login: names the shop explicitly, requires shop_members
+// membership with an admin-grade role. See shop.handlers.js.
+router.post('/shop/login', strictLimiter, handleShopLogin);
 // OTP verify routes rely on the Redis-backed otpVerifyLimiter + authIpLimiter +
 // authRateLimit mounted at /auth — the in-memory strictLimiter here is redundant
 // AND worker-local, and it made a legit user hit 429 after only a few verifies.

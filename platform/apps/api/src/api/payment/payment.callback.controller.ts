@@ -7,17 +7,70 @@ import { paymentService } from '../../services/payment/payment.service.js';
 import { logger } from '../../utils/logger.js';
 import { safeErrorMessage } from './payment.constants.js';
 import { FRONTEND_URL } from './payment.constants.js';
+import { runAsShop, allShopIds } from '../../core/tenant-scope.js';
+import { getShop } from '../../config/shops.js';
+
+/**
+ * Resolve the shop owning a payment transaction.
+ *
+ * Gateway callbacks are unauthenticated browser redirects on the platform
+ * host (request context = 'default'). Under RLS a non-default shop's rows
+ * are invisible there, so the shop MUST be established before touching the
+ * transaction — otherwise every non-default shop's payment verification
+ * silently 404s. The initiation-time `&shop=` URL stamp (payment.utils)
+ * is trusted only after proving the tx row actually lives in that shop;
+ * otherwise we scan known shops (small N, one indexed lookup each).
+ */
+async function resolveTxShop(txId: string, hintedShop: string): Promise<string | null> {
+  const { db } = await import('../../config/drizzle.js');
+  const { sql } = await import('drizzle-orm');
+  const owns = async (shopId: string): Promise<boolean> => {
+    try {
+      const found: any = await runAsShop(shopId, () =>
+        db.execute(sql`
+          SELECT 1 FROM orders o
+          JOIN payment_transactions t ON t.order_id = o.id
+          WHERE t.id = ${txId}::uuid LIMIT 1
+        `),
+      );
+      return (found.rows as any[]).length > 0;
+    } catch {
+      return false;
+    }
+  };
+  if (hintedShop && getShop(hintedShop) && (await owns(hintedShop))) {
+    return hintedShop;
+  }
+  for (const shopId of allShopIds()) {
+    if (shopId !== hintedShop && (await owns(shopId))) return shopId;
+  }
+  return null;
+}
 
 export async function handlePaymentCallback(req: Request, res: Response): Promise<void> {
-  try {
-    const gatewaySlug = String(req.params.gatewaySlug);
-    const txId = String(req.query.txId || '');
-    const callbackData = req.query as Record<string, string>;
+  const gatewaySlug = String(req.params.gatewaySlug);
+  const txId = String(req.query.txId || '');
+  if (!txId) {
+    res.redirect(`${FRONTEND_URL}/fa/payment/failed?reason=missing_tx_id`);
+    return;
+  }
+  const shop = await resolveTxShop(txId, String(req.query.shop || ''));
+  if (!shop) {
+    logger.warn(`[PaymentCallback] tx ${txId} not found in any shop — refusing to verify`);
+    res.redirect(`${FRONTEND_URL}/fa/payment/failed?reason=unknown_transaction`);
+    return;
+  }
+  return runAsShop(shop, () => handlePaymentCallbackInShop(req, res, gatewaySlug, txId));
+}
 
-    if (!txId) {
-      res.redirect(`${FRONTEND_URL}/fa/payment/failed?reason=missing_tx_id`);
-      return;
-    }
+async function handlePaymentCallbackInShop(req: Request, res: Response, gatewaySlug: string, txId: string): Promise<void> {
+  try {
+    const callbackData = req.query as Record<string, string>;
+    // Per-shop storefront for the post-payment landing (falls back to the
+    // platform default when the shop has no frontendUrl configured).
+    const { paymentUrls } = await import('../../config/shop-settings.js');
+    const shopFrontend = paymentUrls().frontendUrl || FRONTEND_URL;
+
 
     const { db: txDb } = await import('../../config/drizzle.js');
     const { sql: txSql } = await import('drizzle-orm');
@@ -66,9 +119,9 @@ export async function handlePaymentCallback(req: Request, res: Response): Promis
         }
       }
 
-      res.redirect(`${FRONTEND_URL}/${txLocale}/order-success?txId=${txId}`);
+      res.redirect(`${shopFrontend}/${txLocale}/order-success?txId=${txId}`);
     } else {
-      res.redirect(`${FRONTEND_URL}/${txLocale}/payment/failed?txId=${txId}`);
+      res.redirect(`${shopFrontend}/${txLocale}/payment/failed?txId=${txId}`);
     }
   } catch (error: any) {
     logger.error('[PaymentRoutes] Error in callback:', error);
@@ -86,7 +139,15 @@ export async function handlePostCallback(req: Request, res: Response): Promise<v
       return;
     }
 
-    const result = await paymentService.handleCallback(gatewaySlug, txId, req.body);
+    const shop = await resolveTxShop(txId, String(req.body.shop || req.query.shop || ''));
+    if (!shop) {
+      res.status(404).json({ error: 'Transaction not found' });
+      return;
+    }
+
+    const result = await runAsShop(shop, () =>
+      paymentService.handleCallback(gatewaySlug, txId, req.body),
+    );
     res.json({ success: true, data: result });
   } catch (error: any) {
     logger.error('[PaymentRoutes] Error in callback handler:', error);

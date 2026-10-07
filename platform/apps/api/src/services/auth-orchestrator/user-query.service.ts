@@ -1,5 +1,5 @@
 // apps/api/src/services/auth-orchestrator/user-query.service.ts
-import { db, users, eq } from './config.js';
+import { db, users, eq, and, currentShopId } from './config.js';
 import { toLegacyUser } from './helpers.js';
 import { logger } from '../../utils/logger.js';
 import type { User } from './types.js';
@@ -29,17 +29,20 @@ export async function findUserByEmailOrPhone(
   try {
     let query;
 
+    // Shop-scoped: OTP/magic-link verification must resolve the account of
+    // THIS shop only — never a same-identifier row from another shop.
+    const shop = currentShopId();
     if (identifier.email) {
       query = db
         .select()
         .from(users)
-        .where(eq(users.email, identifier.email))
+        .where(and(eq(users.email, identifier.email), eq(users.shopId, shop)))
         .limit(1);
     } else if (identifier.phone) {
       query = db
         .select()
         .from(users)
-        .where(eq(users.phone, identifier.phone))
+        .where(and(eq(users.phone, identifier.phone), eq(users.shopId, shop)))
         .limit(1);
     } else {
       throw new Error('Either email or phone must be provided');
