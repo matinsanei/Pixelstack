@@ -181,6 +181,11 @@ async function runAutoStep(
     case "precheck": {
       // Custom API starts SAFE: refuse before touching anything when the box
       // cannot host another node. Sizing advice rides along, never blocks.
+      // Pages kind boots NO worker — Docker is never touched, so a missing
+      // socket must not block it (only the node step needs the daemon).
+      if (app.kind === "pages" && !deps.precheck) {
+        return `no worker needed (pages kind) — ${sizingNote(requirements)}`;
+      }
       if (deps.precheck) return deps.precheck(slug, requirements);
       const { assertCapacity } = await import("./saleor-supervisor.service.js");
       const { dockerClient } = await import("./docker-client.js");

@@ -1163,6 +1163,12 @@ services:
       # daemon — accepted, documented in TENANT-OPS-RUNBOOK.md.
       - "/var/run/docker.sock:/var/run/docker.sock:rw"
       - ./private_key.pem:/app/private_key.pem:ro
+    # Docker socket access: the image runs as NON-ROOT, and the host socket
+    # is root:docker 0660 — without this the supervisor gets EACCES and
+    # every provision dies at precheck. DOCKER_GID = host docker group id:
+    # getent group docker | cut -d: -f3  (default 999).
+    group_add:
+      - "${DOCKER_GID:-999}"
     networks:
       - pixelstack-network
     depends_on:
