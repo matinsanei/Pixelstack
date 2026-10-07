@@ -88,13 +88,16 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN addgroup --system --gid 1001 nodejs \
     && adduser --system --uid 1001 nextjs
 
-# Copy the whole standalone tree intact (server.js may be nested at
-# apps/<name>/server.js when outputFileTracingRoot is set — never assume
-# it sits at the standalone root). Static + public go beside the tree
-# root, resolved relative to WORKDIR at runtime.
+# Copy the whole standalone tree intact (server.js IS nested at
+# apps/payload-cms/server.js when outputFileTracingRoot is set). Next
+# resolves .next/static + public RELATIVE TO server.js — NOT to WORKDIR —
+# so they must exist beside the nested server too, or every
+# /_next/static/* + /public asset 404s (admin loads HTML, no JS/CSS).
 COPY --from=builder --chown=nextjs:nodejs /app/apps/payload-cms/.next/standalone /standalone
 COPY --from=builder --chown=nextjs:nodejs /app/apps/payload-cms/.next/static /standalone/.next/static
 COPY --from=builder --chown=nextjs:nodejs /app/apps/payload-cms/public /standalone/public
+COPY --from=builder --chown=nextjs:nodejs /app/apps/payload-cms/.next/static /standalone/apps/payload-cms/.next/static
+COPY --from=builder --chown=nextjs:nodejs /app/apps/payload-cms/public /standalone/apps/payload-cms/public
 
 # Create media upload directory
 RUN mkdir -p /app/media && chown -R nextjs:nodejs /app/media
