@@ -39,6 +39,59 @@ core_service_label() {
   fi
 }
 
+# ── Varnish backend DNS pinning guard ─────────────────────────────────────
+# Root cause (Oct 2026 incident): Varnish resolves backend hostnames ONCE at
+# VCL load. If web-frontend is (re)created afterwards with a new container
+# IP, Varnish keeps dialing the stale IP → 503 "Backend fetch failed" on
+# every request (all backends sick) while direct curl to web-frontend is 200.
+# depends_on: service_healthy only orders FIRST start, not later recreates.
+# So after any up touching web-frontend (or everything), wait for
+# web-frontend healthy, then force-recreate varnish-cache LAST so it pins
+# the current backend IP. Never fails the deploy (warn-only).
+core_wait_healthy() {
+  local container="$1" timeout_s="${2:-180}" elapsed=0 status=""
+  while [ "$elapsed" -lt "$timeout_s" ]; do
+    status="$(docker inspect --format='{{.State.Health.Status}}' "$container" 2>/dev/null || echo "missing")"
+    [ "$status" = "healthy" ] && return 0
+    sleep 5
+    elapsed=$((elapsed + 5))
+  done
+  return 1
+}
+
+core_refresh_varnish() {
+  local services_csv=" $* "
+  local touches_web=0 touches_varnish=0
+  [ $# -eq 0 ] && { touches_web=1; touches_varnish=1; }
+  case "$services_csv" in *" web-frontend "*) touches_web=1 ;; esac
+  case "$services_csv" in *" varnish-cache "*) touches_varnish=1 ;; esac
+  if [ "$touches_web" -eq 0 ] && [ "$touches_varnish" -eq 0 ]; then
+    return 0
+  fi
+  dc config --services 2>/dev/null | grep -qx "varnish-cache" || return 0
+  log_info "Ordering guard: waiting for web-frontend (healthy) before refreshing varnish-cache..."
+  local web_cid varnish_cid
+  web_cid="$(dc ps -q web-frontend 2>/dev/null | head -1)"
+  if [ -z "$web_cid" ]; then
+    log_warn "web-frontend container not found, skipping varnish refresh."
+    return 0
+  fi
+  if ! core_wait_healthy "$web_cid" 180; then
+    log_warn "web-frontend not healthy after 180s; recreating varnish-cache anyway."
+  fi
+  dc up -d --force-recreate --no-deps varnish-cache >/dev/null 2>&1 || {
+    log_warn "varnish-cache recreate failed."
+    return 0
+  }
+  varnish_cid="$(dc ps -q varnish-cache 2>/dev/null | head -1)"
+  if [ -n "$varnish_cid" ] && core_wait_healthy "$varnish_cid" 180; then
+    log_success "varnish-cache healthy with fresh backend DNS."
+  else
+    log_warn "varnish-cache not healthy yet — run: pixelstack status; docker logs varnish-cache"
+  fi
+  return 0
+}
+
 core_up() {
   print_header
   ensure_docker_running
@@ -66,6 +119,7 @@ core_up() {
   fi
   dc "${compose_up_args[@]}" "${CORE_SERVICE_ARGS[@]}"
   log_success "Start command completed for ${target_label}."
+  core_refresh_varnish "${CORE_SERVICE_ARGS[@]}"
 }
 
 core_down() {
@@ -104,6 +158,10 @@ core_restart() {
     dc restart "${CORE_SERVICE_ARGS[@]}"
   fi
   log_success "Restart command completed for ${target_label}."
+  # NOTE: `dc restart` preserves container IPs (no Varnish staleness), but a
+  # full down+up recreates everything — refresh varnish last in that case.
+  # Targeted restarts including web-frontend are harmless to refresh too.
+  core_refresh_varnish "${CORE_SERVICE_ARGS[@]}"
 }
 
 core_status() {

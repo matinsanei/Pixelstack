@@ -102,6 +102,20 @@ curl -s -o /dev/null -w "%{http_code}\n" -X OPTIONS \
 Then: log in via the panel, open a shop page, log out, and confirm a replayed
 access token is rejected after logout (revocation needs Redis — see §6).
 
+## 4b. Deploy ordering rule — Varnish AFTER web-frontend (Oct 2026 incident)
+
+Varnish resolves backend hostnames ONCE at VCL load. Recreating
+web-frontend afterwards (new container IP) leaves Varnish dialing a stale
+IP: `503 Backend fetch failed` on every request, all backends sick, while
+direct `curl web-frontend:3000/health` is 200. `depends_on: service_healthy`
+only orders first start, not later recreates.
+
+Enforced in `./pixelstack up|restart` (core_refresh_varnish): web-frontend
+healthy first, then `up -d --force-recreate --no-deps varnish-cache` last.
+If you deploy with raw `docker compose` instead of the CLI, do the same
+order manually. Symptom check: `varnishadm backend.list` all sick +
+`varnishlog` shows `FetchError ... errno 110 (timed out)`.
+
 ## 5. Rollback (if anything misbehaves)
 
 Rollback is code+env together (one `docker compose up -d` with the previous
