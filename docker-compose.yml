@@ -132,7 +132,13 @@ services:
       - AUTHELIA_AUTHENTICATION_BACKEND_LDAP_IMPLEMENTATION=lldap
       - AUTHELIA_AUTHENTICATION_BACKEND_LDAP_ADDRESS=ldap://lldap:3890
       - AUTHELIA_AUTHENTICATION_BACKEND_LDAP_BASE_DN=dc=${DOMAIN_NAME_SANITIZED:-artemify},dc=cloud
-      - AUTHELIA_AUTHENTICATION_BACKEND_LDAP_USER=uid=admin,ou=people,dc=${DOMAIN_NAME_SANITIZED:-artemify},dc=cloud
+      # Service bind account. DEFAULT uses the human admin account — works,
+      # but changing the admin password breaks ALL logins (bind fails first).
+      # PROPER setup: create a dedicated LLDAP user (e.g. uid=authelia-bind),
+      # put it in lldap_strict_readonly, then set:
+      #   LLDAP_BIND_DN=uid=authelia-bind,ou=people,dc=${DOMAIN_NAME_SANITIZED:-artemify},dc=cloud
+      #   LLDAP_AUTHELIA_BIND_PASSWORD=<that user's password>
+      - AUTHELIA_AUTHENTICATION_BACKEND_LDAP_USER=${LLDAP_BIND_DN:-uid=admin,ou=people,dc=${DOMAIN_NAME_SANITIZED:-artemify},dc=cloud}
       - AUTHELIA_AUTHENTICATION_BACKEND_LDAP_ADDITIONAL_USERS_DN=ou=people
       - AUTHELIA_AUTHENTICATION_BACKEND_LDAP_USERS_FILTER=(&(|({username_attribute}={input})({mail_attribute}={input}))(|(objectClass=person)(objectClass=inetOrgPerson)))
       - AUTHELIA_AUTHENTICATION_BACKEND_LDAP_ADDITIONAL_GROUPS_DN=ou=groups
