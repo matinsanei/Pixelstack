@@ -142,10 +142,14 @@ export default function SettingsModal({
                   <label className="block text-xs font-medium text-white/60 mb-1">
                     {PROVIDER_OPTIONS.find(p => p.id === apiKeyProvider)?.label} API Key
                   </label>
-                  <div className="flex items-center gap-2">
+                  <form
+                    className="flex items-center gap-2"
+                    onSubmit={(e) => { e.preventDefault(); handleSaveServerKey(); }}
+                  >
                     <Key className="w-4 h-4 text-white/30 shrink-0" />
                     <input
                       type="password"
+                      autoComplete="new-password"
                       value={apiKeyInput}
                       onChange={e => setApiKeyInput(e.target.value)}
                       placeholder="Paste key — stored encrypted on the server"
@@ -154,13 +158,13 @@ export default function SettingsModal({
                       }`}
                     />
                     <button
-                      onClick={handleSaveServerKey}
+                      type="submit"
                       disabled={savingKey || !apiKeyInput.trim()}
                       className="px-4 py-2 rounded-lg bg-white text-black text-sm font-semibold hover:bg-white/90 disabled:opacity-40 shrink-0"
                     >
                       {savingKey ? 'Saving…' : 'Save'}
                     </button>
-                  </div>
+                  </form>
                   {apiKeyError && (
                     <p className="text-red-400 text-xs mt-1 flex items-center gap-1">
                       <AlertCircle className="w-3 h-3" /> Paste a key first
