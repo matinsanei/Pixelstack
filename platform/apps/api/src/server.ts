@@ -170,6 +170,22 @@ if (cluster.isPrimary && IS_PRODUCTION && WORKERS > 1) {
       server.listen(PORT, () => {
         logger.info(`API running on port ${PORT} [${process.env.NODE_ENV}]`);
 
+        // Dynamic shop registry: shops provisioned after boot (hub
+        // auto-provisioning) converge here without restarts. Best-effort;
+        // provisioning writes through immediately anyway.
+        const loadRegistry = () => {
+          import("./config/shops.js").then(
+            async ({ loadRegistryFromDb }) => {
+              const n = await loadRegistryFromDb().catch(() => 0);
+              if (n > 0) logger.info(`[Shops] Loaded ${n} runtime shops from registry`);
+            },
+            () => {},
+          );
+        };
+        loadRegistry();
+        const registryTimer = setInterval(loadRegistry, 60_000);
+        (registryTimer as unknown as { unref?: () => void }).unref?.();
+
         const startNodeHealing = () => {
           // Mini-K8s self-healing (worker-1 only). Non-fatal if Docker is
           // unavailable — resolution falls back to static SHOPS_JSON.

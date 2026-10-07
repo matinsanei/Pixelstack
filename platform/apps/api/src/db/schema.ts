@@ -1226,6 +1226,34 @@ export const shopRecoveryTokens = pgTable(
 );
 
 // ========================================
+// 🏪 SHOP REGISTRY (runtime shops — platform table, no RLS)
+// ========================================
+//
+// Shops provisioned AFTER boot (hub auto-provisioning). SHOPS_JSON is
+// static (parsed once per worker); this table is the dynamic layer: loaded
+// at boot into the in-memory map, refreshed periodically, and written the
+// moment a shop is provisioned — no restart, no redeploy, no SHOPS_JSON
+// edit. The engine auto-registers here; static entries always win on id
+// collision (explicit ops config beats automation).
+
+export const shopRegistry = pgTable(
+  "shop_registry",
+  {
+    id: varchar("id", { length: 64 }).primaryKey(),
+    channelSlug: varchar("channel_slug", { length: 128 }).notNull(),
+    domains: jsonb("domains").notNull().default([]),
+    mode: varchar("mode", { length: 16 }).notNull().default("full"),
+    brand: jsonb("brand").notNull().default({}),
+    locales: varchar("locales", { length: 32 }).notNull().default("fa,en"),
+    createdAt: timestamp("created_at").defaultNow(),
+    updatedAt: timestamp("updated_at").defaultNow(),
+  },
+  (table) => ({
+    channelIdx: uniqueIndex("idx_shop_registry_channel").on(table.channelSlug),
+  }),
+);
+
+// ========================================
 // 🏷️ SHOP PLANS (hub pricing — platform table, no shop_id, no RLS)
 // ========================================
 

@@ -1,42 +1,16 @@
 import express, { Request, Response, NextFunction } from "express";
-import { and, eq, desc } from "drizzle-orm";
+import { eq, desc } from "drizzle-orm";
 import { db } from "../../config/drizzle.js";
-import { hubApplications, shopMembers, users } from "../../db/schema.js";
+import { hubApplications } from "../../db/schema.js";
 import { failApplication } from "../../services/hub-provision.service.js";
 import {
   confirmManualStep,
   runProvision,
 } from "../../services/provision-engine.service.js";
 import { notifyApplicationDecided } from "../../services/hub-notify.service.js";
+import { grantOwnerByEmail as grantOwnerIfHubUser } from "../../services/shop-recovery.service.js";
 import { BadRequestError, NotFoundError } from "../../utils/ApiError.js";
 import { logger } from "../../utils/logger.js";
-
-/**
- * When the applicant already has a hub account (same contact email), grant
- * them OWNER of the new shop — this is what lets them sign in as shop admin
- * (POST /api/auth/shop/login) the moment the shop goes live. Best-effort:
- * failures are logged, never fail the approval.
- */
-async function grantOwnerIfHubUser(slug: string, contactEmail: string): Promise<void> {
-  try {
-    const [hubUser] = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(and(eq(users.email, contactEmail.toLowerCase()), eq(users.shopId, "hub")))
-      .limit(1);
-    if (!hubUser) {
-      logger.info(`[Hub] No hub account for ${contactEmail} — owner grant skipped (they can sign up, then be added).`);
-      return;
-    }
-    await db
-      .insert(shopMembers)
-      .values({ userId: hubUser.id, shopId: slug, role: "owner" })
-      .onConflictDoNothing();
-    logger.info(`[Hub] Granted owner of '${slug}' to hub user ${hubUser.id}`);
-  } catch (error: any) {
-    logger.warn(`[Hub] Owner grant failed for '${slug}': ${error?.message || error}`);
-  }
-}
 
 // Hub application review (platform-admin gated in app.ts).
 // Approve is long-running (DNS + node ensure take minutes) → 202 + poll.

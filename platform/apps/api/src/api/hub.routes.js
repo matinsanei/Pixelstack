@@ -13,7 +13,8 @@ import { listShops, getShop } from '../config/shops.js';
 import { shopProfile } from '../config/shop-settings.js';
 import { db } from '../config/drizzle.js';
 import { hubApplications, saleorNodes, shopPlans } from '../db/schema.js';
-import { asc, eq, inArray, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne, or } from 'drizzle-orm';
+import { runProvision } from '../services/provision-engine.service.js';
 import { RateLimiter } from '../middleware/rate-limiter.middleware.js';
 import { BadRequestError } from '../utils/ApiError.js';
 import { logger } from '../utils/logger.js';
@@ -152,9 +153,21 @@ router.get('/plans', listLimiter.middleware(), async (req, res, next) => {
   }
 });
 
-// POST /api/hub/apply — submit a shop application.
+// POST /api/hub/apply — submit + AUTO-PROVISION (Lovable-style, no approval).
+//
+// The application starts provisioning IMMEDIATELY in the background and the
+// hub terminal streams it. There is deliberately no pending/human gate:
+//   - abuse is contained by the strict IP rate limit (5/hour) + a per-email
+//     cap (3 live applications) + the engine's capacity gate (refuses when
+//     the box is full, before touching anything);
+//   - the applicant MUST accept the platform terms (termsAccepted) — the
+//     checkbox is a legal shield, enforced here, not just in the UI.
+// The admin approve endpoint remains as a manual retry/resume trigger.
 router.post('/apply', applyLimiter.middleware(), async (req, res, next) => {
   try {
+    if (req.body?.termsAccepted !== true) {
+      throw new BadRequestError('You must accept the platform terms to open a shop.');
+    }
     const slug = validateSlug(req.body?.slug);
     const name = String(req.body?.name || '').trim().slice(0, 200);
     if (!name) throw new BadRequestError('Shop name is required.');
@@ -186,6 +199,22 @@ router.post('/apply', applyLimiter.middleware(), async (req, res, next) => {
       throw new BadRequestError(`Slug '${slug}' is already registered.`);
     }
 
+    // Anti-abuse: max 3 live (non-rejected) applications per contact email.
+    // A single actor cannot fill the box with workers.
+    const live = await db
+      .select({ id: hubApplications.id })
+      .from(hubApplications)
+      .where(
+        and(
+          eq(hubApplications.contactEmail, contactEmail),
+          ne(hubApplications.status, 'rejected'),
+        ),
+      )
+      .limit(4);
+    if (live.length >= 3) {
+      throw new BadRequestError('Application limit reached for this email (3 live applications).');
+    }
+
     const existing = await db
       .select({ id: hubApplications.id })
       .from(hubApplications)
@@ -197,13 +226,24 @@ router.post('/apply', applyLimiter.middleware(), async (req, res, next) => {
 
     const [row] = await db
       .insert(hubApplications)
-      .values({ slug, name, domain, contactEmail, contactPhone, planSlug, kind: rawKind, status: 'pending' })
+      .values({ slug, name, domain, contactEmail, contactPhone, planSlug, kind: rawKind, status: 'provisioning' })
       .returning({ id: hubApplications.id, slug: hubApplications.slug, status: hubApplications.status });
-    logger.info(`[Hub] Application received: ${slug} (kind=${rawKind}, domain=${domain || 'auto-subdomain'}, plan=${planSlug || 'undecided'})`);
+    logger.info(`[Hub] Application received: ${slug} (kind=${rawKind}, domain=${domain || 'auto-subdomain'}, plan=${planSlug || 'undecided'}) — auto-provisioning`);
     // Best-effort confirmation (never fails the application when mail is down).
     const { notifyApplicationReceived } = await import('../services/hub-notify.service.js');
     notifyApplicationReceived({ to: contactEmail, slug, name, planSlug }).catch(() => {});
-    return res.status(201).json({ success: true, application: row });
+    // Fire-and-forget: the engine emits step events; the hub terminal tails
+    // them. Failures land as events + failed status (retry via approve).
+    const { grantOwnerByEmail } = await import('../services/shop-recovery.service.js');
+    const { notifyApplicationDecided } = await import('../services/hub-notify.service.js');
+    runProvision(row.id, undefined, {
+      grantOwner: grantOwnerByEmail,
+      notifyDecided: (n) => notifyApplicationDecided(n).then(() => undefined),
+    }).catch(async (error) => {
+      const { failApplication } = await import('../services/hub-provision.service.js');
+      await failApplication(row.id, error instanceof Error ? error.message : String(error)).catch(() => {});
+    });
+    return res.status(202).json({ success: true, application: row });
   } catch (error) {
     return next(error);
   }

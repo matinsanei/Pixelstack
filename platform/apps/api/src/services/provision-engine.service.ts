@@ -189,17 +189,35 @@ async function runAutoStep(
     }
     case "dns": {
       await setAppStatus(app.id, { status: "dns" });
+      const kind = app.kind === "pages" ? "pages" : "shop";
       if (app.domain) {
         const verify = deps.verifyDomain ?? (await import("./hub-provision.service.js")).verifyCustomDomain;
         await verify(app.domain);
-        return `custom domain verified: ${app.domain.toLowerCase()} (TLS via wildcard/LE, indexed)`;
+        const { persistShopRegistration } = await import("../config/shops.js");
+        await persistShopRegistration({
+          id: slug,
+          channelSlug: `${slug}-channel`,
+          domains: [app.domain.toLowerCase()],
+          mode: kind === "pages" ? "catalog" : "full",
+          brand: { name: app.name },
+        });
+        return `custom domain verified + registered: ${app.domain.toLowerCase()} (indexed)`;
       }
-      // Auto-subdomain: ZERO new DNS records — the *.artemify.cloud wildcard
-      // already resolves. No Cloudflare budget spent, noindex by policy.
-      const ensure = deps.ensureSubdomain ?? (await import("./cloudflare-dns.service.js")).ensureSubdomain;
-      const { fqdn } = await ensure(slug);
+      // Auto-subdomain: ZERO new DNS records, ZERO Cloudflare calls — the
+      // *.artemify.cloud wildcard already resolves (verified live). The shop
+      // is auto-registered (domains=[fqdn]) so resolution + storefront work
+      // with no restart and no SHOPS_JSON edit. NOINDEX by policy.
+      const { hubBaseDomain, persistShopRegistration } = await import("../config/shops.js");
+      const fqdn = `${slug}.${hubBaseDomain()}`;
+      await persistShopRegistration({
+        id: slug,
+        channelSlug: `${slug}-channel`,
+        domains: [fqdn],
+        mode: kind === "pages" ? "catalog" : "full",
+        brand: { name: app.name },
+      });
       await setAppStatus(app.id, { assignedSubdomain: fqdn });
-      return `auto-subdomain ${fqdn} (wildcard-resolved, NOINDEX)`;
+      return `auto-subdomain ${fqdn} registered (wildcard-resolved, 0 DNS records, NOINDEX)`;
     }
     case "node": {
       await setAppStatus(app.id, { status: "provisioning" });

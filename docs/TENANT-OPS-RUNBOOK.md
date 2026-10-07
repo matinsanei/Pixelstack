@@ -250,3 +250,31 @@ shop panel (`first-user`, sets password — hub login never works on shops).
 Lost access → owner issues single-use token (`recovery/issue`, shown once)
 → `recovery/redeem {token,newPassword}` sets a new password (burn-on-use,
 7-day expiry).
+
+## 11. Instant provisioning (no approval gate)
+
+`POST /api/hub/apply` provisions IMMEDIATELY (Lovable-style): terms
+checkbox required server-side (`termsAccepted`), then status
+`provisioning` + background engine run + terminal stream. There is no
+pending/human gate by design.
+
+Abuse containment (all automatic):
+- 5 applications/hour/IP (existing limiter) + max 3 live applications per
+  contact email (new) — one actor cannot fill the box.
+- Engine capacity gate refuses BEFORE touching anything when full.
+- Auto-subdomains spend ZERO DNS records (wildcard); no per-shop cost.
+
+Runtime shop registry (`shop_registry` table, migration 0030): the engine
+auto-registers every provisioned shop (domains, channel, mode) — no
+restart, no SHOPS_JSON edit. Static SHOPS_JSON wins on collision. Workers
+refresh from DB at boot + every 60s. Host convention
+`<slug>.artemify.cloud` resolves registered shops; unknown slugs stay
+unknown (store-not-found), never default-silent.
+
+Edge routing: `web-wildcard` Traefik router (`HostRegexp`, priority 1 —
+explicit hosts ALWAYS win) sends all auto-subdomains to the storefront,
+which resolves the shop by host. Custom domains still need their own DNS
+records + verification (Cloudflare token, section 10).
+
+Admin `approve` is now a manual RETRY/resume trigger (failed runs skip
+`done` steps). First-run path needs no human at all.

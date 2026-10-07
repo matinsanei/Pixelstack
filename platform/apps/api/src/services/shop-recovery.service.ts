@@ -148,6 +148,31 @@ export async function redeemRecoveryToken(
 }
 
 /**
+ * Grant OWNER of a shop to a hub account by email (best-effort, never
+ * throws). Shared by the approve route and the auto-provision engine.
+ */
+export async function grantOwnerByEmail(slug: string, contactEmail: string): Promise<void> {
+  try {
+    const [hubUser] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.email, String(contactEmail || "").toLowerCase()), eq(users.shopId, "hub")))
+      .limit(1);
+    if (!hubUser) {
+      logger.info(`[Hub] No hub account for ${contactEmail} — owner grant skipped (they can sign up, then be added).`);
+      return;
+    }
+    await db
+      .insert(shopMembers)
+      .values({ userId: hubUser.id, shopId: slug, role: "owner" })
+      .onConflictDoNothing();
+    logger.info(`[Hub] Granted owner of '${slug}' to hub user ${hubUser.id}`);
+  } catch (error: any) {
+    logger.warn(`[Hub] Owner grant failed for '${slug}': ${error?.message || error}`);
+  }
+}
+
+/**
  * Owner-or-admin gate for secret/token management (managers can operate the
  * shop but must never see keys). Platform admins bypass in routes.
  */

@@ -276,8 +276,11 @@ router.patch("/my-applications/:id/requirements", authMiddleware, requireHubToke
     const id = String(req.params.id || "");
     const owned = await ownApplication(userId, id);
     if (!owned) return res.status(404).json({ success: false, error: "Application not found." });
-    if (owned.app.status !== "pending") {
-      return res.status(409).json({ success: false, error: "Requirements lock once provisioning starts." });
+    // Auto-provision starts instantly, so the apply page submits answers
+    // right after creating: allow while pending OR provisioning (answers
+    // arriving after the precheck step only inform the operator, not sizing).
+    if (!["pending", "provisioning"].includes(owned.app.status)) {
+      return res.status(409).json({ success: false, error: "Requirements lock once the shop is live." });
     }
     const patch = {};
     if (req.body?.kind !== undefined) {
