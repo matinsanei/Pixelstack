@@ -248,12 +248,16 @@ async function runAutoStep(
       // creates/rotates the login from the shop panel instead.
       try {
         const { ensureCmsLogin } = await import("./cms-access.service.js");
-        const login = await ensureCmsLogin(slug, app.contactEmail, app.name);
+        const login = await ensureCmsLogin(slug, app.contactEmail, app.name, false, {
+          domain: app.domain,
+          plan: app.planSlug,
+          phone: app.contactPhone,
+        });
         return login.password
-          ? `CMS login '${login.username}' created — password in vault (reveal from panel)`
-          : `CMS login '${login.username}' exists — grouped, password untouched`;
+          ? `CMS tenant + login '${login.username}' created — password in vault (reveal from panel)`
+          : `CMS tenant ready, login '${login.username}' exists — password untouched`;
       } catch (error: any) {
-        return `CMS login DEGRADED (LLDAP: ${error?.message || error}) — create it from the shop panel`;
+        return `CMS login DEGRADED (${error?.message || error}) — create it from the shop panel`;
       }
     }
     case "finalize": {

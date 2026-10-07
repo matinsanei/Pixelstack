@@ -296,29 +296,24 @@ storefront hides commerce nav (products/categories links + cart) via
 `useShop().mode` — visitors never land on dead Saleor pages. Saleor
 dashboard link is hidden for them in the shop panel too.
 
-## 13. CMS access (Authelia + LDAP group)
+## 13. CMS access (Payload multi-tenant — Strapi is OUT)
 
-Shop owners log into the CMS at `https://cms.artemify.cloud/admin` with a
-per-shop LDAP user (`shop-<slug>`, group `cms-editors`). The engine creates
-it automatically (cms-access step, password in the shop vault); the shop
-panel shows/changes it (POST /api/hub/shops/:slug/cms).
+Shops get content login on PAYLOAD (`@payloadcms/plugin-multi-tenant`,
+tenant-scoped collections, roles). Per shop: one Payload TENANT
+(slug/domain/plan/ownerInfo/saleor channel) + one USER (applicant email,
+role tenant-admin, tenants[] membership). Login is Payload-native at
+`https://cms.artemify.cloud/admin` — NO Authelia on /admin anymore
+(removed from compose: a second LDAP gate would force two identities for
+zero gain; the plugin enforces isolation per tenant).
 
-`authelia/configuration.yml` is root-owned — apply ONCE on the server
-(inside `access_control.rules`, BEFORE the Tier-2 block — first match
-wins, platform admins keep working through their own rule):
+Provisioning: engine `cms-access` step (non-fatal) + panel create/change
+(POST /api/hub/shops/:slug/cms). Passwords: Payload bcrypt + vault mirror
+(CMS_ADMIN_PASSWORD) for panel reveal. Plaintext shown ONCE.
 
-```yaml
-    # ── Shop CMS editors (hub-provisioned, group:cms-editors) ──
-    - domain: 'cms.artemify.cloud'
-      policy: 'one_factor'
-      subject: 'group:cms-editors'
-```
+Prereqs (server env): PAYLOAD_SERVICE_EMAIL/PASSWORD = a SUPER-ADMIN
+Payload user (tenant/user creation is super-admin-only; 403s surface in
+the terminal with this hint). Do NOT use the preview service account
+unless it is super-admin.
 
-Then: `docker compose up -d --force-recreate --no-deps authelia` (or
-`./pixelstack up authelia`).
-
-Honest scope: Strapi itself is SHARED — every cms-editor sees all shops'
-content in the admin UI. The group gate only keeps platform surfaces
-(admin panel, minio, lldap, traefik, saleor dashboards…) closed, since
-those stay `group:admins`. True per-shop CMS isolation = a Strapi per
-shop (future project, heavy).
+Strapi leftovers (layout/blog/category read path still calls STRAPI_*):
+tracked cleanup, NOT removed yet — the write/admin path is Payload.

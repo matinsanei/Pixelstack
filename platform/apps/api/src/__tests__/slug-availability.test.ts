@@ -5,7 +5,7 @@ import {
   checkSlugFormat,
   isSlugTaken,
 } from "../services/slug-availability.service.js";
-import { cmsUsername } from "../services/cms-access.service.js";
+import { payloadPlanFor, tenantAdminPayload, tenantPayload } from "../services/cms-access.service.js";
 
 describe("checkSlugFormat", () => {
   it("accepts clean slugs", () => {
@@ -39,9 +39,34 @@ describe("isSlugTaken", () => {
   });
 });
 
-describe("cmsUsername", () => {
-  it("prefixes safely", () => {
-    expect(cmsUsername("Legend")).toBe("shop-legend");
-    expect(cmsUsername("  my-shop  ")).toBe("shop-my-shop");
+describe("payload tenant/user payloads", () => {
+  it("maps hub plans to tenant plans", () => {
+    expect(payloadPlanFor("free")).toBe("free");
+    expect(payloadPlanFor("starter")).toBe("startup");
+    expect(payloadPlanFor("growth")).toBe("pro");
+    expect(payloadPlanFor("business")).toBe("enterprise");
+    expect(payloadPlanFor(null)).toBe("startup");
+    expect(payloadPlanFor("weird")).toBe("startup");
+  });
+  it("builds tenant create bodies", () => {
+    const t = tenantPayload({ slug: "demo1", name: "Demo", plan: "growth", email: "a@b.co" }) as any;
+    expect(t).toMatchObject({
+      name: "Demo",
+      slug: "demo1",
+      plan: "pro",
+      isActive: true,
+      ownerInfo: { companyName: "Demo", email: "a@b.co" },
+      saleorConfig: { channelSlug: "demo1-channel" },
+    });
+    expect(t.domain).toBeUndefined();
+  });
+  it("builds tenant-admin user bodies (membership shape)", () => {
+    const u = tenantAdminPayload("A@B.co", "pw", "tid-1") as any;
+    expect(u).toEqual({
+      email: "a@b.co",
+      password: "pw",
+      role: "tenant-admin",
+      tenants: [{ tenant: "tid-1" }],
+    });
   });
 });

@@ -54,11 +54,10 @@ import {
   redeemRecoveryToken,
 } from "../services/shop-recovery.service.js";
 import {
-  cmsUsername,
   ensureCmsLogin,
+  payloadUserExists,
   setCmsPassword,
 } from "../services/cms-access.service.js";
-import { lldapGetUser } from "../services/lldap-client.js";
 import { logger } from "../utils/logger.js";
 
 const router = express.Router();
@@ -482,17 +481,22 @@ router.delete("/shops/:slug/secrets/:key", authMiddleware, requireHubToken, asyn
   }
 });
 
-// GET /api/hub/shops/:slug/cms — CMS login state (owner|admin). Username
-// only — the password lives in LLDAP + vault (reveal via secrets).
+// GET /api/hub/shops/:slug/cms — CMS login state (owner|admin). The login
+// IS the applicant's email (Payload-native); password lives in Payload +
+// vault (reveal via Secrets).
 router.get("/shops/:slug/cms", authMiddleware, requireHubToken, async (req, res, next) => {
   try {
     const slug = String(req.params.slug || "").trim().toLowerCase();
     if (!(await isShopOwnerOrAdmin(req.user?.userId, slug))) {
       return res.status(403).json({ success: false, error: "Shop owner or admin only." });
     }
-    const username = cmsUsername(slug);
-    const exists = await lldapGetUser(username).catch(() => null);
-    return res.json({ success: true, shopId: slug, username, exists: !!exists, url: "https://cms.artemify.cloud/admin" });
+    const [me] = await db
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, req.user?.userId))
+      .limit(1);
+    const exists = me?.email ? await payloadUserExists(me.email).catch(() => false) : false;
+    return res.json({ success: true, shopId: slug, username: me?.email || null, exists, url: "https://cms.artemify.cloud/admin" });
   } catch (error) {
     return next(error);
   }
@@ -514,10 +518,14 @@ router.post("/shops/:slug/cms", authMiddleware, requireHubToken, async (req, res
     const owned = await ownApplication(req.user?.userId, slug);
     const name = owned?.app?.name || slug;
     if (req.body?.password) {
-      const out = await setCmsPassword(slug, String(req.body.password));
+      const out = await setCmsPassword(slug, me?.email || "", String(req.body.password));
       return res.json({ success: true, ...out, changed: true });
     }
-    const out = await ensureCmsLogin(slug, me?.email || "", name);
+    const out = await ensureCmsLogin(slug, me?.email || "", name, false, {
+      domain: owned?.app?.domain,
+      plan: owned?.app?.planSlug,
+      phone: owned?.app?.contactPhone,
+    });
     return res.json({
       success: true,
       ...out,

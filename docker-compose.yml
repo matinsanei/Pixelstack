@@ -1538,12 +1538,15 @@ services:
       - "traefik.http.routers.cms-https.service=cms-production"
 
       # Secure CMS /admin specifically (Independent Route)
+      # NOTE: NO Authelia here on purpose — Payload has its own tenant-aware
+      # login (email+password, plugin-enforced isolation). A second LDAP gate
+      # would force every shop owner through TWO identities for zero gain
+      # (Payload already authenticates + authorizes per tenant).
       - "traefik.http.routers.cms-admin-https.rule=Host(`cms.${DOMAIN_NAME}`) && PathPrefix(`/admin`)"
       - "traefik.http.routers.cms-admin-https.priority=100"
       - "traefik.http.routers.cms-admin-https.entrypoints=websecure"
       - "traefik.http.routers.cms-admin-https.tls=true"
       - "traefik.http.routers.cms-admin-https.service=cms-production"
-      - "traefik.http.routers.cms-admin-https.middlewares=authelia@docker"
 
   # ═══════════════════════════════════════════════════════════════════════════════
   # 7.5. Artemis API (Dynamic Component Engine)
