@@ -1203,6 +1203,17 @@ services:
       - "traefik.http.routers.custom-api.priority=50"
       - "traefik.http.routers.custom-api.middlewares=api-compress,api-ratelimit@file"
 
+      # Hub API router (Artemify space): the hub frontend, hub dashboard and
+      # hub Google OAuth all talk to api.<hub-domain>, NOT api.<shop-domain>.
+      # Without this rule api.artemify.cloud has no backend (404 from Traefik).
+      # TLS: Pars Pack wildcard cert is picked automatically by SNI.
+      - "traefik.http.routers.hub-api.rule=Host(`api.${HUB_DOMAIN:-artemify.cloud}`)"
+      - "traefik.http.routers.hub-api.entrypoints=websecure"
+      - "traefik.http.routers.hub-api.tls=true"
+
+      - "traefik.http.routers.hub-api.priority=50"
+      - "traefik.http.routers.hub-api.middlewares=api-compress,api-ratelimit@file"
+
       # Admin Panel API router
       - "traefik.http.routers.admin-api-backend.rule=Host(`admin.${DOMAIN_NAME}`) && PathPrefix(`/api/`)"
       - "traefik.http.routers.admin-api-backend.entrypoints=websecure"
