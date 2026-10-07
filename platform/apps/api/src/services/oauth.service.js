@@ -35,18 +35,48 @@ const CACHE_TTL_MS = 5 * 60 * 1000; // ۵ دقیقه
 
 // ========== توابع اصلی ==========
 
-export const getGoogleAuthUrl = (res) => {
+/**
+ * Hub OAuth detection (shared by redirect + callback).
+ *
+ * The hub sets NO cookies from JS anymore. Instead the hub entry point hits
+ * /api/auth/google?hub=1 and the intent travels two independent channels:
+ *   1. `state` = `hub.<random>` — round-trips through Google untouched, so
+ *      hub intent survives even if ALL cookies are lost (the cookie-only
+ *      marker silently downgraded hub logins to the shop flow, landing
+ *      users on the storefront with ?error=google-failed-session).
+ *   2. host-only `hub_oauth=1` cookie, set server-side below (no Domain
+ *      attribute — it is only ever read back on this exact API host).
+ * Either channel is sufficient; both are checked at the callback.
+ */
+export const HUB_STATE_PREFIX = "hub.";
+
+export function isHubOAuthRequest(req) {
+  if (req?.cookies?.hub_oauth === "1") return true;
+  const state = req?.query?.state;
+  return typeof state === "string" && state.startsWith(HUB_STATE_PREFIX);
+}
+
+export const getGoogleAuthUrl = (res, isHub = false) => {
   const scopes = [
     'https://www.googleapis.com/auth/userinfo.profile',
     'https://www.googleapis.com/auth/userinfo.email',
   ];
 
-  const state = crypto.randomBytes(32).toString('hex');
+  const state = (isHub ? HUB_STATE_PREFIX : "") + crypto.randomBytes(32).toString('hex');
   res.cookie('oauth_state', state, {
     httpOnly: true,
     sameSite: 'lax',
     maxAge: 10 * 60 * 1000,
   });
+  if (isHub) {
+    // Host-only (no Domain): set on the API host's own response, read back
+    // on the callback to the same host. No parent-domain quirks.
+    res.cookie('hub_oauth', '1', {
+      httpOnly: true,
+      sameSite: 'lax',
+      maxAge: 10 * 60 * 1000,
+    });
+  }
 
   return oauthForShop().client.generateAuthUrl({
     access_type: 'offline',

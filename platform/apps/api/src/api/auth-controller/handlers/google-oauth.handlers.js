@@ -9,6 +9,7 @@ import { logger } from "../../../utils/logger.js";
 import {
   getGoogleAuthUrl,
   getGoogleUserInfo,
+  isHubOAuthRequest,
 } from "../../../services/oauth.service.js";
 
 const LEGACY_FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:4029';
@@ -17,8 +18,11 @@ const frontendUrl = () => paymentUrls().frontendUrl || LEGACY_FRONTEND_URL;
 const HUB_URL = process.env.HUB_PUBLIC_URL || 'https://artemify.cloud';
 
 export const handleGoogleAuthRedirect = (req, res) => {
-  const url = getGoogleAuthUrl(res);
-  logger.info(`Redirecting to Google Auth URL: ${url}`);
+  // Hub entry: the hub links here with ?hub=1 (see hub GoogleButton).
+  // Intent is encoded into `state` + a server-set cookie (oauth.service).
+  const isHub = req.query?.hub === "1";
+  const url = getGoogleAuthUrl(res, isHub);
+  logger.info(`Redirecting to Google Auth URL (hub=${isHub}).`);
   res.redirect(url);
 };
 
@@ -42,14 +46,16 @@ export const handleGoogleCallback = async (req, res, next) => {
     const googleUserInfo = await getGoogleUserInfo(code);
     logger.info("Google callback: User info from Google received.");
 
-    // Hub OAuth: the hub sets a short-lived hub_oauth=1 cookie (domain
-    // .artemify.cloud) before redirecting here. Honor it by resolving the
-    // account in the HUB tenant (shop_id='hub' — disjoint from every shop)
-    // and landing on the hub dashboard. Without this, hub Google sign-ins
-    // would mint default-shop tokens the hub dashboard rejects.
+    // Hub OAuth: detected via the hub_oauth cookie OR the `hub.` state
+    // prefix (either suffices — see oauth.service). Honor it by resolving
+    // the account in the HUB tenant (shop_id='hub' — disjoint from every
+    // shop) and landing on the hub dashboard. Without this, hub Google
+    // sign-ins would mint default-shop tokens the hub dashboard rejects.
     // NOTE: findOrCreateUserByGoogle is shop-scoped via ALS — the shop comes
     // from the runAsShop wrapper, never from caller input.
-    if (req.cookies?.hub_oauth === "1") {
+    // NOTE: `state` itself is still validated verbatim above (prefix is part
+    // of the stored secret), so the prefix adds no forgery surface.
+    if (isHubOAuthRequest(req)) {
       res.clearCookie("hub_oauth", { path: "/" });
       try {
         const hubUser = await runAsShop("hub", () =>
