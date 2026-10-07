@@ -278,3 +278,20 @@ records + verification (Cloudflare token, section 10).
 
 Admin `approve` is now a manual RETRY/resume trigger (failed runs skip
 `done` steps). First-run path needs no human at all.
+
+## 12. Plans, quotas, pages storefronts
+
+**Free tier:** `free` plan (price 0, migration 0031) is the funnel — ONE live
+free shop per contact email (enforced in POST /apply, paid plans unlimited).
+Undecided (NULL plan) applications stay operator-assigned.
+
+**Media quota:** 10 GiB per account email across all their shops
+(`MEDIA_QUOTA_BYTES` overrides; paid tiers raise it later), accounted from
+`media_assets.size` and enforced in `storeUpload` (per-file graceful error,
+no route change needed). Usage meter: `GET /api/hub/shops/:slug/media-usage`
++ bar in the shop panel.
+
+**Pages shops** (kind=pages, mode=catalog): no worker, no checkout. The
+storefront hides commerce nav (products/categories links + cart) via
+`useShop().mode` — visitors never land on dead Saleor pages. Saleor
+dashboard link is hidden for them in the shop panel too.

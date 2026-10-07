@@ -5,6 +5,7 @@ import { usePathname, Link } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import Icon from "@/shared/ui/AppIcon";
 import CategoryMegaMenu from "./CategoryMegaMenu";
+import { useShop } from "@/core/providers/ShopContext";
 
 interface NavLink {
   title: string;
@@ -20,13 +21,24 @@ interface NavBarProps {
 const NavBar: React.FC<NavBarProps> = () => {
   const pathname = usePathname();
   const t = useTranslations("nav");
+  // Catalog/pages shops have no commerce: hide products + categories entirely
+  // (not just the cart) — otherwise visitors land on dead Saleor-backed pages.
+  const catalog = useShop().mode === "catalog";
 
-  const navLinks: NavLink[] = useMemo(() => [
-    { title: t("products"), path: "/products", icon: "ShoppingBag" },
-    { title: t("categories"), path: "/categories", icon: "Package" },
-    { title: t("faq"), path: "/faq", icon: "Phone" },
-    { title: t("blog"), path: "/blog", icon: "Book" },
-  ], [t]);
+  const navLinks: NavLink[] = useMemo(() => {
+    const links: NavLink[] = [];
+    if (!catalog) {
+      links.push(
+        { title: t("products"), path: "/products", icon: "ShoppingBag" },
+        { title: t("categories"), path: "/categories", icon: "Package" },
+      );
+    }
+    links.push(
+      { title: t("faq"), path: "/faq", icon: "Phone" },
+      { title: t("blog"), path: "/blog", icon: "Book" },
+    );
+    return links;
+  }, [t, catalog]);
 
   const isActivePage = useCallback((path: string) => pathname === path, [pathname]);
 

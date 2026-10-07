@@ -20,9 +20,9 @@
 // passes on the platform API host (context would otherwise be 'default').
 
 import express from "express";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "../config/drizzle.js";
-import { hubApplications, shopMembers, users } from "../db/schema.js";
+import { hubApplications, mediaAssets, shopMembers, users } from "../db/schema.js";
 import { RequestContextStore } from "../core/request-context.js";
 import { authMiddleware } from "../middlewares/auth.middleware.js";
 import { ForbiddenError } from "../utils/ApiError.js";
@@ -40,6 +40,13 @@ import {
   revealSecret,
   setSecret,
 } from "../services/shop-secrets.service.js";
+import {
+  formatBytes,
+  mediaQuotaBytes,
+  mediaUsageBytes,
+  ownerEmailsOfShop,
+  shopsOfEmail,
+} from "../services/media-store.service.js";
 import {
   createFirstUser,
   isShopOwnerOrAdmin,
@@ -464,6 +471,39 @@ router.delete("/shops/:slug/secrets/:key", authMiddleware, requireHubToken, asyn
     }
     await deleteSecret(slug, String(req.params.key), req.user?.userId);
     return res.json({ success: true });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// GET /api/hub/shops/:slug/media-usage — quota meter (10 GiB per account
+// email across all their shops). Owner|admin only.
+router.get("/shops/:slug/media-usage", authMiddleware, requireHubToken, async (req, res, next) => {
+  try {
+    const slug = String(req.params.slug || "").trim().toLowerCase();
+    if (!(await isShopOwnerOrAdmin(req.user?.userId, slug))) {
+      return res.status(403).json({ success: false, error: "Shop owner or admin only." });
+    }
+    const quota = mediaQuotaBytes();
+    const emails = await ownerEmailsOfShop(slug);
+    const slugs = emails.length > 0
+      ? [...new Set((await Promise.all(emails.map((e) => shopsOfEmail(e)))).flat())]
+      : [slug];
+    const used = await mediaUsageBytes(slugs.length > 0 ? slugs : [slug]);
+    const [files] = await db
+      .select({ n: sql`count(*)::int` })
+      .from(mediaAssets)
+      .where(eq(mediaAssets.shopId, slug));
+    return res.json({
+      success: true,
+      shopId: slug,
+      usedBytes: used,
+      quotaBytes: quota,
+      used: formatBytes(used),
+      quota: formatBytes(quota),
+      percent: quota > 0 ? Math.min(100, Math.round((used / quota) * 100)) : 0,
+      files: files?.n ?? 0,
+    });
   } catch (error) {
     return next(error);
   }

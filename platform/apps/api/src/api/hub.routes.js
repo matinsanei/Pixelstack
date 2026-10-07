@@ -183,16 +183,41 @@ router.post('/apply', applyLimiter.middleware(), async (req, res, next) => {
     }
 
     // Optional plan choice — validated against the live plans table.
+    // One FREE shop per email: a second free application is rejected and
+    // pointed at paid plans (paid shops are unlimited).
     let planSlug = null;
     const rawPlan = String(req.body?.planSlug || req.body?.plan || '').trim().toLowerCase();
     if (rawPlan) {
       const [plan] = await db
-        .select({ slug: shopPlans.slug })
+        .select({ slug: shopPlans.slug, priceMonthly: shopPlans.priceMonthly })
         .from(shopPlans)
         .where(eq(shopPlans.slug, rawPlan))
         .limit(1);
       if (!plan) throw new BadRequestError(`Unknown plan '${rawPlan}'. Fetch GET /api/hub/plans first.`);
       planSlug = plan.slug;
+      if (Number(plan.priceMonthly) === 0) {
+        const freeSlugs = await db
+          .select({ slug: shopPlans.slug })
+          .from(shopPlans)
+          .where(eq(shopPlans.priceMonthly, 0));
+        const freeSet = new Set(freeSlugs.map((p) => p.slug));
+        if (freeSet.size > 0) {
+          const existingFree = await db
+            .select({ id: hubApplications.id })
+            .from(hubApplications)
+            .where(
+              and(
+                eq(hubApplications.contactEmail, contactEmail),
+                ne(hubApplications.status, 'rejected'),
+                inArray(hubApplications.planSlug, [...freeSet]),
+              ),
+            )
+            .limit(1);
+          if (existingFree.length > 0) {
+            throw new BadRequestError('One free shop per email — pick a paid plan for your next shop.');
+          }
+        }
+      }
     }
 
     if (getShop(slug)) {

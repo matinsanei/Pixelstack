@@ -218,6 +218,13 @@
       "when": 1791380916595,
       "tag": "0030_shop_registry",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1791385870562,
+      "tag": "0031_free_plan",
+      "breakpoints": true
     }
   ]
 }

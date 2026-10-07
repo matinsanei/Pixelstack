@@ -8,10 +8,102 @@
 // buckets), so onboarding a shop needs zero ops.
 import { S3Client, PutObjectCommand, DeleteObjectCommand, HeadBucketCommand, CreateBucketCommand, PutBucketPolicyCommand } from '@aws-sdk/client-s3';
 import { db } from '../config/drizzle.js';
-import { mediaAssets } from '../db/schema.js';
-import { and, desc, eq } from 'drizzle-orm';
+import { hubApplications, mediaAssets } from '../db/schema.js';
+import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { logger } from '../utils/logger.js';
 import { currentShopId, mediaBucket, mediaPublicBase } from '../config/shop-settings.js';
+
+/**
+ * Media quota: 10 GiB per ACCOUNT EMAIL across all their shops (env
+ * MEDIA_QUOTA_BYTES overrides, paid tiers raise it later). Accounted from
+ * `media_assets.size` (DB-tracked, survives bucket drift). Shops with no
+ * application (legacy default) fall back to per-shop accounting.
+ */
+export function mediaQuotaBytes(): number {
+  const raw = parseInt(process.env.MEDIA_QUOTA_BYTES || "", 10);
+  if (Number.isInteger(raw) && raw > 0) return raw;
+  return 10 * 1024 * 1024 * 1024;
+}
+
+/** Pure math (unit-tested): would `incoming` overflow `quota`? */
+export function quotaExceeded(usedBytes: number, incomingBytes: number, quotaBytes: number): boolean {
+  return usedBytes + incomingBytes > quotaBytes;
+}
+
+/** Shop slugs owned by an account email (live applications). */
+export async function shopsOfEmail(email: string): Promise<string[]> {
+  const rows = await db
+    .select({ slug: hubApplications.slug })
+    .from(hubApplications)
+    .where(
+      and(
+        eq(hubApplications.contactEmail, String(email || "").toLowerCase()),
+        ne(hubApplications.status, "rejected"),
+      ),
+    );
+  return rows.map((r) => r.slug);
+}
+
+/** Total stored bytes across all shops of an email (or one shop fallback). */
+export async function mediaUsageBytes(slugs: string[]): Promise<number> {
+  if (slugs.length === 0) return 0;
+  const [row] = await db
+    .select({ total: sql<number>`coalesce(sum(${mediaAssets.size}), 0)::bigint` })
+    .from(mediaAssets)
+    .where(inArray(mediaAssets.shopId, slugs));
+  return Number(row?.total || 0);
+}
+
+/** Emails holding a live application for this shop (usually one). */
+export async function ownerEmailsOfShop(shopId: string): Promise<string[]> {
+  const rows = await db
+    .select({ email: hubApplications.contactEmail })
+    .from(hubApplications)
+    .where(
+      and(
+        eq(hubApplications.slug, shopId),
+        ne(hubApplications.status, "rejected"),
+      ),
+    )
+    .limit(5);
+  return [...new Set(rows.map((r) => r.email))];
+}
+
+/**
+ * Enforce the quota BEFORE buffering to S3. Throws a user-facing error the
+ * upload endpoint surfaces as 413.
+ */
+export async function assertMediaQuota(shopId: string, incomingBytes: number): Promise<{ used: number; quota: number }> {
+  const quota = mediaQuotaBytes();
+  const emails = await ownerEmailsOfShop(shopId);
+  let slugs = [shopId];
+  if (emails.length > 0) {
+    const all = new Set<string>();
+    for (const email of emails) {
+      for (const s of await shopsOfEmail(email)) all.add(s);
+    }
+    if (all.size > 0) slugs = [...all];
+  }
+  const used = await mediaUsageBytes(slugs);
+  if (quotaExceeded(used, incomingBytes, quota)) {
+    throw new Error(
+      `Media quota exceeded (${formatBytes(used)} of ${formatBytes(quota)} used across your shops). Delete unused files or upgrade your plan.`,
+    );
+  }
+  return { used, quota };
+}
+
+export function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let v = n / 1024;
+  let u = 0;
+  while (v >= 1024 && u < units.length - 1) {
+    v /= 1024;
+    u += 1;
+  }
+  return `${v.toFixed(v >= 100 ? 0 : 1)} ${units[u]}`;
+}
 
 const MINIO_ENDPOINT = process.env.MINIO_ENDPOINT || 'http://minio-lb:9000';
 
@@ -89,6 +181,7 @@ export async function storeUpload(
   if (buffer.length > 20 * 1024 * 1024) {
     throw new Error('File exceeds the 20MB limit');
   }
+  await assertMediaQuota(shop, buffer.length);
   const bucket = mediaBucket(shop);
   await ensureBucket(bucket);
   const stem = (originalName.split('/').pop() || 'upload').replace(SAFE_NAME, '_').slice(0, 80) || 'upload';
