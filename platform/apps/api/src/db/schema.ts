@@ -1117,6 +1117,12 @@ export const hubApplications = pgTable(
     lastError: text("last_error"),
     // Chosen pricing plan (FK → shop_plans.slug, NULL = undecided/legacy).
     planSlug: varchar("plan_slug", { length: 64 }),
+    // Product kind: 'shop' (full commerce) or 'pages' (page-builder only,
+    // no Saleor worker). Drives the provisioning step list.
+    kind: varchar("kind", { length: 16 }).notNull().default("shop"),
+    // Wizard answers: daily users, login type, theme, logo, domain choice…
+    // (JSON, operator-visible for sizing review).
+    requirements: jsonb("requirements").notNull().default({}),
     decidedBy: uuid("decided_by").references(() => users.id, {
       onDelete: "set null",
     }),
@@ -1126,6 +1132,96 @@ export const hubApplications = pgTable(
   (table) => ({
     slugIdx: uniqueIndex("idx_hub_applications_slug").on(table.slug),
     statusIdx: index("idx_hub_applications_status").on(table.status),
+  }),
+);
+
+// ========================================
+// 🔐 SHOP SECRETS (hub secrets manager — platform tables, no RLS)
+// ========================================
+//
+// Per-shop environment/secrets set FROM the hub (never hardcoded). Values
+// are AES-256-GCM encrypted with HUB_SECRETS_KEY (env-only, never in git)
+// before touching Postgres — a DB dump alone reveals nothing. Every
+// read/write/rotation is appended to secret_audit (who, what, when).
+// Reads are scoped: platform admin → any shop; shop staff → own shop only.
+
+export const shopSecrets = pgTable(
+  "shop_secrets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shopId: varchar("shop_id", { length: 64 }).notNull(),
+    key: varchar("key", { length: 128 }).notNull(),
+    // AES-256-GCM envelope (base64): iv + ciphertext + auth tag.
+    iv: varchar("iv", { length: 32 }).notNull(),
+    ciphertext: text("ciphertext").notNull(),
+    tag: varchar("tag", { length: 32 }).notNull(),
+    version: integer("version").notNull().default(1),
+    createdAt: timestamp("created_at").defaultNow(),
+    updatedAt: timestamp("updated_at").defaultNow(),
+  },
+  (table) => ({
+    shopKeyUnique: unique("shop_secrets_shop_key_unique").on(table.shopId, table.key),
+    shopIdx: index("idx_shop_secrets_shop").on(table.shopId),
+  }),
+);
+
+export const secretAudit = pgTable(
+  "secret_audit",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shopId: varchar("shop_id", { length: 64 }).notNull(),
+    actorUserId: uuid("actor_user_id"),
+    action: varchar("action", { length: 32 }).notNull(),
+    key: varchar("key", { length: 128 }).notNull(),
+    createdAt: timestamp("created_at").defaultNow(),
+  },
+  (table) => ({
+    shopIdx: index("idx_secret_audit_shop").on(table.shopId),
+  }),
+);
+
+// ========================================
+// 📟 PROVISIONING FLOW (hub wizard — platform tables, no RLS)
+// ========================================
+//
+// Every provisioning run appends step events here; the hub terminal tails
+// them over SSE (GET /api/hub/provision/:id/stream). The event log IS the
+// source of truth for "how far did it go" — the wizard, retries and audits
+// all read this table, never in-memory state.
+
+export const provisionEvents = pgTable(
+  "provision_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    applicationId: uuid("application_id")
+      .notNull()
+      .references(() => hubApplications.id, { onDelete: "cascade" }),
+    step: varchar("step", { length: 64 }).notNull(),
+    status: varchar("status", { length: 16 }).notNull().default("pending"),
+    message: text("message"),
+    createdAt: timestamp("created_at").defaultNow(),
+  },
+  (table) => ({
+    appIdx: index("idx_provision_events_app").on(table.applicationId),
+  }),
+);
+
+// Single-use account-recovery tokens (shown once, stored hashed).
+export const shopRecoveryTokens = pgTable(
+  "shop_recovery_tokens",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shopId: varchar("shop_id", { length: 64 }).notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    tokenHash: varchar("token_hash", { length: 128 }).notNull().unique(),
+    used: boolean("used").notNull().default(false),
+    expiresAt: timestamp("expires_at").notNull(),
+    createdAt: timestamp("created_at").defaultNow(),
+  },
+  (table) => ({
+    shopIdx: index("idx_shop_recovery_shop").on(table.shopId),
   }),
 );
 

@@ -162,6 +162,13 @@ router.post('/apply', applyLimiter.middleware(), async (req, res, next) => {
     const contactEmail = validateEmail(req.body?.contactEmail);
     const contactPhone = String(req.body?.contactPhone || '').trim().slice(0, 20) || null;
 
+    // Product kind: 'shop' (full commerce) or 'pages' (page-builder only).
+    // Drives the provisioning step list (no Saleor worker for pages).
+    const rawKind = String(req.body?.kind || 'shop').trim().toLowerCase();
+    if (!['shop', 'pages'].includes(rawKind)) {
+      throw new BadRequestError(`Unknown kind '${rawKind}'. Use 'shop' or 'pages'.`);
+    }
+
     // Optional plan choice — validated against the live plans table.
     let planSlug = null;
     const rawPlan = String(req.body?.planSlug || req.body?.plan || '').trim().toLowerCase();
@@ -192,9 +199,9 @@ router.post('/apply', applyLimiter.middleware(), async (req, res, next) => {
 
     const [row] = await db
       .insert(hubApplications)
-      .values({ slug, name, domain, contactEmail, contactPhone, planSlug, status: 'pending' })
+      .values({ slug, name, domain, contactEmail, contactPhone, planSlug, kind: rawKind, status: 'pending' })
       .returning({ id: hubApplications.id, slug: hubApplications.slug, status: hubApplications.status });
-    logger.info(`[Hub] Application received: ${slug} (domain=${domain || 'auto-subdomain'}, plan=${planSlug || 'undecided'})`);
+    logger.info(`[Hub] Application received: ${slug} (kind=${rawKind}, domain=${domain || 'auto-subdomain'}, plan=${planSlug || 'undecided'})`);
     // Best-effort confirmation (never fails the application when mail is down).
     const { notifyApplicationReceived } = await import('../services/hub-notify.service.js');
     notifyApplicationReceived({ to: contactEmail, slug, name, planSlug }).catch(() => {});

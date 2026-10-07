@@ -208,3 +208,45 @@ another shop's id is a 403). Shop-admin clients MUST send their shop
 **Deploy notes:** apply migrations through 0028; CORS must allow `https://artemify.cloud`
 with credentials (hub dashboard fetches the API cross-origin); hub login mails
 come from the platform SMTP env (no per-shop override for scope `hub`).
+
+## 10. Provisioning flow v2 (wizard → terminal → shop panel)
+
+**Product kinds:** `shop` (full commerce: Saleor worker+DB+channel) vs
+`pages` (page-builder only, no worker). Chosen in `/apply`, changeable while
+pending (`PATCH /api/hub/my-applications/:id/requirements` with
+`{kind, requirements:{dailyUsers, loginTypes[], theme, logoUrl}}`).
+
+**Flow:** admin `POST /api/admin/hub-applications/:id/approve` runs the
+engine (202 + poll): requirements → precheck (capacity gate FIRST — the API
+refuses before touching anything when the box is full) → dns → node/site →
+MANUAL pauses (channel, admin-token, webhook — terminal shows exact
+instructions) → tls → finalize (owner grant + bilingual notify).
+Operator resumes with `POST .../:id/step-done {step, note}`.
+Every transition is a `provision_events` row; the hub terminal tails
+`GET /api/hub/provision/:id/stream` (SSE, own applications only).
+
+**Auto-subdomains cost ZERO DNS records** — `*.artemify.cloud` wildcard
+already resolves (verified). The 200-record budget only matters for custom
+BYOD domains.
+
+**Cloudflare API token** (custom domains only — subdomains need nothing):
+dash.cloudflare.com → My Profile → API Tokens → Create Token → use the
+"Edit zone DNS" template → Zone Resources: Include → Specific zone →
+`artemify.cloud`. Permissions needed: `Zone / DNS / Edit` + `Zone / Zone /
+Read`, this zone only. Copy once → server env `CLOUDFLARE_API_TOKEN`
+(+ `CLOUDFLARE_ZONE_ID`), restart custom-api. Without it: approvals with a
+custom domain fail at the dns step with a clear event (subdomain flow is
+unaffected).
+
+**Secrets manager:** `HUB_SECRETS_KEY` (openssl rand -hex 32) in server env
++ offline backup. Shop owners set env from the shop panel
+(`/hub/shops/:slug` → Secrets); values AES-256-GCM encrypted, names listed,
+values only via audited reveal. Master rotation:
+`POST /api/shop-admin/secrets/rotate-master {oldKey,newKey}` (platform),
+then replace env + restart.
+
+**First user + recovery:** applicant creates the shop-local owner at the
+shop panel (`first-user`, sets password — hub login never works on shops).
+Lost access → owner issues single-use token (`recovery/issue`, shown once)
+→ `recovery/redeem {token,newPassword}` sets a new password (burn-on-use,
+7-day expiry).

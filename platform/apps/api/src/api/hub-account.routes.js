@@ -32,6 +32,20 @@ import { otpSendCooldown, otpVerifyCooldown } from "../services/otp-cooldown.ser
 import { sendNotificationEmail } from "../services/email.service.js";
 import { createSessionAndSetCookie, getSessionInfo } from "./auth-controller/helpers.js";
 import { validateEmail } from "./hub.routes.js";
+import { getEvents } from "../services/provision-engine.service.js";
+import { saleorNodes } from "../db/schema.js";
+import {
+  deleteSecret,
+  listSecrets,
+  revealSecret,
+  setSecret,
+} from "../services/shop-secrets.service.js";
+import {
+  createFirstUser,
+  isShopOwnerOrAdmin,
+  issueRecoveryToken,
+  redeemRecoveryToken,
+} from "../services/shop-recovery.service.js";
 import { logger } from "../utils/logger.js";
 
 const router = express.Router();
@@ -231,6 +245,307 @@ router.get("/my-applications", authMiddleware, requireHubToken, async (req, res,
       .orderBy(desc(hubApplications.createdAt))
       .limit(100);
     return res.json({ success: true, applications });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// ---- helpers: caller owns the application (email match + slug match) ----
+
+async function ownApplication(userId, slugOrId) {
+  const [me] = await db
+    .select({ email: users.email })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  if (!me?.email) return null;
+  const rows = await db
+    .select()
+    .from(hubApplications)
+    .where(eq(hubApplications.contactEmail, me.email));
+  const found = rows.find((a) => a.slug === slugOrId || a.id === slugOrId);
+  if (!found || found.status === "rejected") return null;
+  return { app: found, email: me.email };
+}
+
+// PATCH /api/hub/my-applications/:id/requirements — wizard answers.
+// Only while pending (sizing review happens before provisioning starts).
+router.patch("/my-applications/:id/requirements", authMiddleware, requireHubToken, async (req, res, next) => {
+  try {
+    const userId = req.user?.userId;
+    const id = String(req.params.id || "");
+    const owned = await ownApplication(userId, id);
+    if (!owned) return res.status(404).json({ success: false, error: "Application not found." });
+    if (owned.app.status !== "pending") {
+      return res.status(409).json({ success: false, error: "Requirements lock once provisioning starts." });
+    }
+    const patch = {};
+    if (req.body?.kind !== undefined) {
+      const kind = String(req.body.kind || "").trim().toLowerCase();
+      if (!["shop", "pages"].includes(kind)) {
+        return res.status(400).json({ success: false, error: "kind must be 'shop' or 'pages'." });
+      }
+      patch.kind = kind;
+    }
+    if (req.body?.requirements !== undefined) {
+      if (typeof req.body.requirements !== "object" || req.body.requirements === null) {
+        return res.status(400).json({ success: false, error: "requirements must be an object." });
+      }
+      patch.requirements = req.body.requirements;
+    }
+    if (Object.keys(patch).length === 0) {
+      return res.status(400).json({ success: false, error: "Nothing to update." });
+    }
+    await db.update(hubApplications).set(patch).where(eq(hubApplications.id, owned.app.id));
+    return res.json({ success: true });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// POST /api/hub/shops/:slug/first-user { password } — create the shop-local
+// owner account from the hub page. The hub row can never log into the shop
+// (per-shop isolation), so this step is what makes the owner grant usable.
+router.post("/shops/:slug/first-user", authMiddleware, requireHubToken, async (req, res, next) => {
+  try {
+    const userId = req.user?.userId;
+    const slug = String(req.params.slug || "").trim().toLowerCase();
+    const owned = await ownApplication(userId, slug);
+    if (!owned) return res.status(404).json({ success: false, error: "Application not found." });
+    const result = await createFirstUser(slug, owned.email, req.body?.password);
+    return res.json({ success: true, ...result });
+  } catch (error) {
+    const msg = error?.message || "Failed to create shop account.";
+    const code = /password|email/i.test(msg) ? 400 : 500;
+    return res.status(code).json({ success: false, error: msg });
+  }
+});
+
+// POST /api/hub/shops/:slug/recovery/issue { userId? } — owner-only,
+// returns the token ONCE (shown to copy, never stored). Empty userId means
+// "myself": resolves the caller's shop-local row by hub email (the common
+// case — recovering your own shop access).
+router.post("/shops/:slug/recovery/issue", authMiddleware, requireHubToken, async (req, res, next) => {
+  try {
+    const userId = req.user?.userId;
+    const slug = String(req.params.slug || "").trim().toLowerCase();
+    if (!(await isShopOwnerOrAdmin(userId, slug))) {
+      return res.status(403).json({ success: false, error: "Shop owner or admin only." });
+    }
+    let target = String(req.body?.userId || "").trim();
+    if (!target) {
+      const [me] = await db
+        .select({ email: users.email })
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1);
+      if (!me?.email) return res.status(400).json({ success: false, error: "Account email unknown." });
+      const [local] = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(and(eq(users.email, me.email), eq(users.shopId, slug)))
+        .limit(1);
+      if (!local) {
+        return res.status(404).json({ success: false, error: "No shop account for your email yet — create the owner first." });
+      }
+      target = local.id;
+    }
+    const issued = await issueRecoveryToken(slug, target);
+    return res.json({ success: true, ...issued, warning: "Copy now — it is never shown again." });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error?.message || "Issue failed." });
+  }
+});
+
+// POST /api/hub/shops/:slug/recovery/redeem { token, newPassword } — public
+// (the token IS the credential), strictly rate-limited, burn-on-use.
+const redeemLimiter = new RateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: "Too many attempts. Try again later.",
+  keyGenerator: (req) => `ratelimit:hub:redeem:${ipOf(req)}`,
+});
+
+router.post("/shops/:slug/recovery/redeem", redeemLimiter.middleware(), async (req, res, next) => {
+  try {
+    const slug = String(req.params.slug || "").trim().toLowerCase();
+    const result = await redeemRecoveryToken(slug, req.body?.token, req.body?.newPassword);
+    return res.json({ success: true, ...result });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error?.message || "Redeem failed." });
+  }
+});
+
+// GET /api/hub/shops/:slug — shop panel data (own application or staff).
+// Never exposes internal engine URLs/ports — status + address only.
+router.get("/shops/:slug", authMiddleware, requireHubToken, async (req, res, next) => {
+  try {
+    const userId = req.user?.userId;
+    const slug = String(req.params.slug || "").trim().toLowerCase();
+    const owned = await ownApplication(userId, slug);
+    const isStaff = await isShopOwnerOrAdmin(userId, slug).catch(() => false);
+    if (!owned && !isStaff) {
+      return res.status(404).json({ success: false, error: "Shop not found." });
+    }
+    const app = owned?.app || null;
+    const [node] = await db
+      .select({ status: saleorNodes.status, updatedAt: saleorNodes.updatedAt })
+      .from(saleorNodes)
+      .where(eq(saleorNodes.shopId, slug))
+      .limit(1);
+    return res.json({
+      success: true,
+      shop: {
+        slug,
+        name: app?.name || slug,
+        kind: app?.kind || "shop",
+        planSlug: app?.planSlug || null,
+        status: app?.status || "active",
+        address: app?.domain || app?.assignedSubdomain || `${slug}.artemify.cloud`,
+        indexable: !!app?.domain,
+        nodeStatus: node?.status || null,
+        role: isStaff ? "staff" : "applicant",
+      },
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// Secrets via hub scope (hub tokens can't use /api/shop-admin/* — that
+// namespace binds the REQUEST shop, and hub requests resolve to 'hub').
+// Guard: shop owner|admin (same rule as the shop-admin namespace).
+router.get("/shops/:slug/secrets", authMiddleware, requireHubToken, async (req, res, next) => {
+  try {
+    const slug = String(req.params.slug || "").trim().toLowerCase();
+    if (!(await isShopOwnerOrAdmin(req.user?.userId, slug))) {
+      return res.status(403).json({ success: false, error: "Shop owner or admin only." });
+    }
+    return res.json({ success: true, shopId: slug, secrets: await listSecrets(slug) });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.get("/shops/:slug/secrets/:key/reveal", authMiddleware, requireHubToken, async (req, res, next) => {
+  try {
+    const slug = String(req.params.slug || "").trim().toLowerCase();
+    if (!(await isShopOwnerOrAdmin(req.user?.userId, slug))) {
+      return res.status(403).json({ success: false, error: "Shop owner or admin only." });
+    }
+    const value = await revealSecret(slug, String(req.params.key), req.user?.userId);
+    return res.json({ success: true, key: String(req.params.key), value });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.put("/shops/:slug/secrets", authMiddleware, requireHubToken, async (req, res, next) => {
+  try {
+    const slug = String(req.params.slug || "").trim().toLowerCase();
+    if (!(await isShopOwnerOrAdmin(req.user?.userId, slug))) {
+      return res.status(403).json({ success: false, error: "Shop owner or admin only." });
+    }
+    const result = await setSecret(slug, req.body?.key, req.body?.value, req.user?.userId);
+    return res.json({ success: true, shopId: slug, ...result });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error?.message || "Save failed." });
+  }
+});
+
+router.delete("/shops/:slug/secrets/:key", authMiddleware, requireHubToken, async (req, res, next) => {
+  try {
+    const slug = String(req.params.slug || "").trim().toLowerCase();
+    if (!(await isShopOwnerOrAdmin(req.user?.userId, slug))) {
+      return res.status(403).json({ success: false, error: "Shop owner or admin only." });
+    }
+    await deleteSecret(slug, String(req.params.key), req.user?.userId);
+    return res.json({ success: true });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// GET /api/hub/provision/:id/events — full event log (terminal initial load).
+router.get("/provision/:id/events", authMiddleware, requireHubToken, async (req, res, next) => {
+  try {
+    const owned = await ownApplication(req.user?.userId, String(req.params.id || ""));
+    if (!owned) return res.status(404).json({ success: false, error: "Application not found." });
+    const events = await getEvents(owned.app.id);
+    return res.json({ success: true, application: { id: owned.app.id, slug: owned.app.slug, status: owned.app.status }, events });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// GET /api/hub/provision/:id/stream — SSE tail of the event log (the hub
+// terminal). Polls the table (no pg LISTEN/NOTIFY dependency), heartbeats,
+// caps at 10 minutes.
+router.get("/provision/:id/stream", authMiddleware, requireHubToken, async (req, res, next) => {
+  try {
+    const owned = await ownApplication(req.user?.userId, String(req.params.id || ""));
+    if (!owned) return res.status(404).json({ success: false, error: "Application not found." });
+
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    });
+    const send = (event, data) => {
+      try {
+        res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      } catch { /* client gone */ }
+    };
+
+    // UUIDs are random (not ordered) — track seen ids, not comparisons.
+    const seen = new Set();
+    let closed = false;
+    req.on("close", () => {
+      closed = true;
+      clearInterval(timer);
+      clearTimeout(killer);
+    });
+
+    const poll = async () => {
+      if (closed) return;
+      try {
+        const events = await getEvents(owned.app.id, 500);
+        const fresh = events.filter((e) => !seen.has(e.id));
+        for (const e of fresh) {
+          seen.add(e.id);
+          send("step", { step: e.step, status: e.status, message: e.message, at: e.createdAt });
+        }
+        const terminal = fresh.some((e) => e.status === "error") ||
+          events.some((e) => e.step === "finalize" && e.status === "done");
+        if (terminal) {
+          const [current] = await db
+            .select({ status: hubApplications.status })
+            .from(hubApplications)
+            .where(eq(hubApplications.id, owned.app.id))
+            .limit(1);
+          send("status", { status: current?.status || "unknown" });
+        }
+      } catch { /* transient DB hiccup — next poll retries */ }
+    };
+
+    const timer = setInterval(poll, 2000);
+    const heartbeat = setInterval(() => {
+      if (!closed) {
+        try { res.write(": ping\n\n"); } catch { /* ignore */ }
+      }
+    }, 15000);
+    const killer = setTimeout(() => {
+      clearInterval(timer);
+      clearInterval(heartbeat);
+      if (!closed) {
+        try { res.end(); } catch { /* ignore */ }
+      }
+    }, 10 * 60 * 1000);
+
+    req.on("close", () => clearInterval(heartbeat));
+    send("status", { status: owned.app.status });
+    await poll();
   } catch (error) {
     return next(error);
   }
