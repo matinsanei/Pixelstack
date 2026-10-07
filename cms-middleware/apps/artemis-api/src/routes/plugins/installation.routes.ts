@@ -106,11 +106,10 @@ installationRouter.patch('/instances/:instanceId/toggle', async (req, res) => {
     }
     const instance = pluginRegistry.getPluginInstance(instanceId);
     if (!instance) return res.status(404).json({ error: 'Instance not found' });
-    instance.enabled = enabled;
-    instance.updatedAt = new Date().toISOString();
-    // اگر persistence می‌خواهی، اینجا ذخیره کن
-    await invalidateInstancesCache(instance.projectId);
-    return res.json({ success: true, instance });
+    // Persisted toggle (DB + disk) — previously mutated memory only and was lost on restart
+    const updated = await pluginRegistry.togglePluginInstance(instanceId, enabled);
+    await invalidateInstancesCache(updated.projectId);
+    return res.json({ success: true, instance: updated });
   } catch (error: any) {
     logger.error({ error, instanceId: req.params.instanceId }, 'Failed to toggle instance');
     return res.status(500).json({ error: error.message });

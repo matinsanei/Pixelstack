@@ -12,6 +12,13 @@ import {
   COMPONENTS_VAULT_MIGRATION, 
   COMPONENTS_VAULT_HISTORY_MIGRATION 
 } from '../db/schema/components-vault.schema.js';
+import {
+  ARTEMIS_PLUGINS_MIGRATION,
+  ARTEMIS_PLUGIN_INSTANCES_MIGRATION,
+  ARTEMIS_AI_SESSIONS_MIGRATION,
+  ARTEMIS_PROVIDER_KEYS_MIGRATION,
+  ARTEMIS_MCP_TOKENS_MIGRATION,
+} from '../db/schema/artemis-marketplace.schema.js';
 
 export interface InitResult {
   success: boolean;
@@ -57,12 +64,11 @@ export async function initializeDatabase(): Promise<InitResult> {
     // Check if components_vault exists
     const vaultExists = await tableExists('components_vault');
     const historyExists = await tableExists('components_vault_history');
-
-    if (vaultExists && historyExists) {
-      logger.info('✅ Database schema already initialized');
-      result.success = true;
-      return result;
-    }
+    const pluginsExists = await tableExists('artemis_plugins');
+    const instancesExists = await tableExists('artemis_plugin_instances');
+    const sessionsExists = await tableExists('artemis_ai_sessions');
+    const providerKeysExists = await tableExists('artemis_provider_keys');
+    const mcpTokensExists = await tableExists('artemis_mcp_tokens');
 
     // Create components_vault table
     if (!vaultExists) {
@@ -87,6 +93,76 @@ export async function initializeDatabase(): Promise<InitResult> {
         logger.info('✅ components_vault_history table created');
       } catch (error: any) {
         const errorMsg = `Failed to create components_vault_history: ${error.message}`;
+        logger.error({ error }, errorMsg);
+        result.errors.push(errorMsg);
+      }
+    }
+
+    // Create artemis_plugins table (marketplace registry — survives restarts)
+    if (!pluginsExists) {
+      logger.info('Creating artemis_plugins table...');
+      try {
+        await (db as any).$client.unsafe(ARTEMIS_PLUGINS_MIGRATION);
+        result.tablesCreated.push('artemis_plugins');
+        logger.info('✅ artemis_plugins table created');
+      } catch (error: any) {
+        const errorMsg = `Failed to create artemis_plugins: ${error.message}`;
+        logger.error({ error }, errorMsg);
+        result.errors.push(errorMsg);
+      }
+    }
+
+    // Create artemis_plugin_instances table (installations — survives restarts)
+    if (!instancesExists) {
+      logger.info('Creating artemis_plugin_instances table...');
+      try {
+        await (db as any).$client.unsafe(ARTEMIS_PLUGIN_INSTANCES_MIGRATION);
+        result.tablesCreated.push('artemis_plugin_instances');
+        logger.info('✅ artemis_plugin_instances table created');
+      } catch (error: any) {
+        const errorMsg = `Failed to create artemis_plugin_instances: ${error.message}`;
+        logger.error({ error }, errorMsg);
+        result.errors.push(errorMsg);
+      }
+    }
+
+    // Create artemis_ai_sessions table (session index — survives restarts)
+    if (!sessionsExists) {
+      logger.info('Creating artemis_ai_sessions table...');
+      try {
+        await (db as any).$client.unsafe(ARTEMIS_AI_SESSIONS_MIGRATION);
+        result.tablesCreated.push('artemis_ai_sessions');
+        logger.info('✅ artemis_ai_sessions table created');
+      } catch (error: any) {
+        const errorMsg = `Failed to create artemis_ai_sessions: ${error.message}`;
+        logger.error({ error }, errorMsg);
+        result.errors.push(errorMsg);
+      }
+    }
+
+    // Create artemis_provider_keys table (encrypted BYOK vault)
+    if (!providerKeysExists) {
+      logger.info('Creating artemis_provider_keys table...');
+      try {
+        await (db as any).$client.unsafe(ARTEMIS_PROVIDER_KEYS_MIGRATION);
+        result.tablesCreated.push('artemis_provider_keys');
+        logger.info('✅ artemis_provider_keys table created');
+      } catch (error: any) {
+        const errorMsg = `Failed to create artemis_provider_keys: ${error.message}`;
+        logger.error({ error }, errorMsg);
+        result.errors.push(errorMsg);
+      }
+    }
+
+    // Create artemis_mcp_tokens table (scoped MCP bearer tokens)
+    if (!mcpTokensExists) {
+      logger.info('Creating artemis_mcp_tokens table...');
+      try {
+        await (db as any).$client.unsafe(ARTEMIS_MCP_TOKENS_MIGRATION);
+        result.tablesCreated.push('artemis_mcp_tokens');
+        logger.info('✅ artemis_mcp_tokens table created');
+      } catch (error: any) {
+        const errorMsg = `Failed to create artemis_mcp_tokens: ${error.message}`;
         logger.error({ error }, errorMsg);
         result.errors.push(errorMsg);
       }
@@ -175,8 +251,13 @@ export async function verifyDatabaseHealth(): Promise<boolean> {
     // Check if tables exist
     const vaultExists = await tableExists('components_vault');
     const historyExists = await tableExists('components_vault_history');
+    const pluginsExists = await tableExists('artemis_plugins');
+    const instancesExists = await tableExists('artemis_plugin_instances');
+    const sessionsExists = await tableExists('artemis_ai_sessions');
+    const providerKeysExists = await tableExists('artemis_provider_keys');
+    const mcpTokensExists = await tableExists('artemis_mcp_tokens');
 
-    const isHealthy = vaultExists && historyExists;
+    const isHealthy = vaultExists && historyExists && pluginsExists && instancesExists && sessionsExists && providerKeysExists && mcpTokensExists;
 
     if (isHealthy) {
       logger.info('✅ Database health check passed');

@@ -22,7 +22,10 @@ import { websocketService } from './services/websocket.service.js';
 import { hotWatcherService } from './services/hot-watcher/index.js';
 import { pluginRegistry } from './services/plugin-registry.service.js';
 import { pluginLoader } from './services/plugin-loader.service.js';
+import { sessionManager } from './services/ai-session-manager.service.js';
 import aiSessionRoutes from './routes/ai-sessions.routes';
+import aiRoutes from './routes/ai.routes.js';
+import mcpRoutes from './routes/mcp.routes.js';
 
 // Create a dedicated router for dynamic plugin backends (sidecars)
 export const pluginSidecarRouter: Router = express.Router();
@@ -137,6 +140,8 @@ app.use('/api/proxy', proxyRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/ab-tests', abTestingRouter);
 app.use('/api/ai/sessions', aiSessionRoutes);
+app.use('/api/ai', aiRoutes);
+app.use('/api/mcp', mcpRoutes);
 app.use('/api/artemis/css', artemisCssRouter);
 app.use('/api/modules', moduleRoutes);
 app.use('/e2e', e2eRouter);
@@ -178,6 +183,53 @@ async function startServer(): Promise<void> {
         await initializeDatabaseWithRetry();
       } catch (error) {
         logger.error({ error }, '⚠️ Failed to initialize database schema - continuing anyway');
+      }
+
+      // ============================================================
+      // 💾 CRITICAL: Restore marketplace state from PostgreSQL
+      // (plugins, instances, AI sessions). DB is authoritative;
+      // disk JSON under .artemis/ is fallback + backfilled.
+      // Must run BEFORE sidecar restoration below.
+      // ============================================================
+      try {
+        const pluginsRestored = await pluginRegistry.restorePluginsFromDatabase();
+        const instancesRestored = await pluginRegistry.restoreInstancesFromDatabase();
+        const sessionsRestored = await sessionManager.restoreFromDatabase();
+        logger.info(
+          { pluginsRestored, instancesRestored, sessionsRestored },
+          '✅ Marketplace state restored from database'
+        );
+      } catch (error) {
+        logger.error({ error }, '⚠️ Failed to restore marketplace state - using disk copy');
+      }
+
+      // ============================================================
+      // 🔌 Seed built-in AI provider plugins (idempotent).
+      // They surface in the marketplace; the capability lives in the
+      // server-side gateway (keys never touch the browser).
+      // ============================================================
+      try {
+        const fsMod = await import('fs/promises');
+        const pathMod = await import('path');
+        const seeds = [
+          'plugins/ai-provider-openai/plugin.json',
+          'plugins/ai-provider-anthropic/plugin.json',
+        ];
+        for (const rel of seeds) {
+          try {
+            const raw = await fsMod.readFile(pathMod.join(process.cwd(), rel), 'utf-8');
+            const manifest = JSON.parse(raw);
+            const existing = await pluginRegistry.getPlugin(manifest.id);
+            if (!existing) {
+              await pluginRegistry.registerPlugin(manifest, 'local', rel);
+              logger.info({ pluginId: manifest.id }, '🔌 AI provider plugin seeded');
+            }
+          } catch (error) {
+            logger.warn({ error, seed: rel }, 'AI provider seed skipped');
+          }
+        }
+      } catch (error) {
+        logger.error({ error }, '⚠️ AI provider seeding failed (non-critical)');
       }
     }
 

@@ -17,6 +17,9 @@ import {
 } from '../types/plugin.types.js';
 import { logger } from '../config/logger.js';
 import { getCacheService } from './cache.service.js';
+import { db, getConnectionInfo } from '../db/connection.js';
+import { artemisPlugins } from '../db/schema.js';
+import { eq } from 'drizzle-orm';
 import fs from 'fs/promises';
 import path from 'path';
 import semver from 'semver';
@@ -84,7 +87,7 @@ export class PluginRegistryCore {
   }
 
   /**
-   * Save registry to disk
+   * Save registry to disk (+ best-effort mirror to PostgreSQL)
    */
   protected async persist(): Promise<void> {
     try {
@@ -97,6 +100,116 @@ export class PluginRegistryCore {
     } catch (error) {
       logger.error({ error }, 'Failed to persist plugin registry');
       throw new Error('Failed to save plugin registry');
+    }
+    // DB mirror must never break the request path
+    await this.syncRegistryToDb();
+  }
+
+  /**
+   * Is PostgreSQL available as durable store?
+   * (In DEV_MODE without DB, `db` is a no-op mock — must skip explicitly.)
+   */
+  protected isDbReady(): boolean {
+    try {
+      return getConnectionInfo().connected === true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Map a registry entry to its DB row shape
+   */
+  protected entryToRow(entry: PluginRegistryEntry) {
+    return {
+      id: entry.id,
+      manifest: entry.manifest as unknown as Record<string, unknown>,
+      sourceType: entry.sourceType,
+      sourceUrl: entry.sourceUrl,
+      published: entry.published ?? true,
+      registeredAt: entry.registeredAt,
+      syncedAt: entry.syncedAt,
+      versions: entry.versions ?? [],
+      latestVersion: entry.latestVersion,
+      deprecated: entry.deprecated ?? false,
+      deprecationMessage: entry.deprecationMessage ?? null,
+    };
+  }
+
+  /**
+   * Mirror the whole in-memory registry into PostgreSQL (upsert).
+   * Best-effort: logs and swallows errors so disk persistence stays intact.
+   */
+  protected async syncRegistryToDb(): Promise<void> {
+    if (!this.isDbReady()) return;
+    try {
+      for (const entry of this.registry.values()) {
+        const row = this.entryToRow(entry);
+        const { id, ...rest } = row;
+        await db
+          .insert(artemisPlugins)
+          .values(row)
+          .onConflictDoUpdate({ target: artemisPlugins.id, set: rest });
+      }
+    } catch (error) {
+      logger.warn({ error }, 'Registry → DB mirror failed (disk copy intact)');
+    }
+  }
+
+  /**
+   * Restore registry entries from PostgreSQL into memory.
+   * Called on boot AFTER the DB connection is ready (see app.ts).
+   * Merge rule: DB row wins when missing in memory or newer (syncedAt).
+   * JSON-only entries (pre-migration) are backfilled into the DB.
+   */
+  async restorePluginsFromDatabase(): Promise<number> {
+    if (!this.isDbReady()) {
+      logger.warn('DB unavailable — registry restore skipped (disk copy in use)');
+      return 0;
+    }
+    try {
+      const rows = await db.select().from(artemisPlugins);
+      let restored = 0;
+      for (const row of rows) {
+        const entry: PluginRegistryEntry = {
+          id: row.id,
+          manifest: row.manifest as unknown as PluginRegistryEntry['manifest'],
+          sourceType: row.sourceType as PluginRegistryEntry['sourceType'],
+          sourceUrl: row.sourceUrl,
+          published: row.published ?? true,
+          registeredAt: row.registeredAt,
+          syncedAt: row.syncedAt,
+          versions: (row.versions as string[]) ?? [],
+          latestVersion: row.latestVersion,
+          deprecated: row.deprecated ?? false,
+          deprecationMessage: row.deprecationMessage ?? undefined,
+        };
+        const current = this.registry.get(entry.id);
+        if (!current || (entry.syncedAt || '') >= (current.syncedAt || '')) {
+          this.registry.set(entry.id, entry);
+          restored++;
+        }
+      }
+      // Backfill anything that only existed on disk, then flush disk copy
+      await this.syncRegistryToDb();
+      await this.persistDiskOnly();
+      logger.info({ restored, total: this.registry.size }, 'Plugin registry restored from database');
+      return restored;
+    } catch (error) {
+      logger.error({ error }, 'Failed to restore plugin registry from database');
+      return 0;
+    }
+  }
+
+  /**
+   * Disk-only flush (used after DB restore to keep .artemis mirror in sync)
+   */
+  private async persistDiskOnly(): Promise<void> {
+    try {
+      const entries = Array.from(this.registry.values());
+      await fs.writeFile(this.registryPath, JSON.stringify(entries, null, 2), 'utf-8');
+    } catch (error) {
+      logger.error({ error }, 'Failed to flush registry to disk');
     }
   }
 
@@ -266,6 +379,13 @@ async checkCompatibility(manifest: PluginManifest): Promise<{
 
     this.registry.delete(pluginId);
     await this.persist();
+    if (this.isDbReady()) {
+      try {
+        await db.delete(artemisPlugins).where(eq(artemisPlugins.id, pluginId));
+      } catch (error) {
+        logger.warn({ error, pluginId }, 'Registry row delete failed (disk copy removed)');
+      }
+    }
     await (await this.cacheService).invalidate(`plugin:registry:${pluginId}`);
 
     logger.info({ pluginId }, 'Plugin unregistered');

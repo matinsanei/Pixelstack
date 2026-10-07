@@ -141,3 +141,139 @@ export type GenerationHistory = typeof generationHistory.$inferSelect;
 export type NewGenerationHistory = typeof generationHistory.$inferInsert;
 export type ApiKey = typeof apiKeys.$inferSelect;
 export type NewApiKey = typeof apiKeys.$inferInsert;
+
+/**
+ * Artemis Marketplace — Plugin Registry Table
+ * Durable source of truth for registered plugins.
+ * (Previously: in-memory Map + .artemis/plugin-registry.json only —
+ *  lost on container recreate. DB is now authoritative, JSON is fallback.)
+ */
+export const artemisPlugins = pgTable(
+  'artemis_plugins',
+  {
+    id: text('id').primaryKey(),
+    manifest: jsonb('manifest').notNull(),
+    sourceType: varchar('source_type', { length: 20 }).notNull(),
+    sourceUrl: text('source_url').notNull(),
+    published: boolean('published').notNull().default(true),
+    registeredAt: text('registered_at').notNull(),
+    syncedAt: text('synced_at').notNull(),
+    versions: jsonb('versions').$type<string[]>().notNull(),
+    latestVersion: varchar('latest_version', { length: 50 }).notNull(),
+    deprecated: boolean('deprecated').notNull().default(false),
+    deprecationMessage: text('deprecation_message'),
+  },
+  (table) => ({
+    sourceTypeIdx: index('artemis_plugins_source_type_idx').on(table.sourceType),
+    syncedAtIdx: index('artemis_plugins_synced_at_idx').on(table.syncedAt),
+  })
+);
+
+/**
+ * Artemis Marketplace — Plugin Instances Table
+ * Durable source of truth for installed plugin instances.
+ * (Previously: in-memory Map + .artemis/instances.json only.)
+ */
+export const artemisPluginInstances = pgTable(
+  'artemis_plugin_instances',
+  {
+    id: text('id').primaryKey(),
+    pluginId: text('plugin_id').notNull(),
+    projectId: text('project_id').notNull(),
+    manifest: jsonb('manifest').notNull(),
+    config: jsonb('config').notNull().default({}),
+    env: jsonb('env').notNull().default({}),
+    enabled: boolean('enabled').notNull().default(true),
+    status: varchar('status', { length: 20 }).notNull().default('installed'),
+    installedVersion: varchar('installed_version', { length: 50 }).notNull(),
+    installedAt: text('installed_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+    variant: varchar('variant', { length: 20 }),
+  },
+  (table) => ({
+    pluginIdIdx: index('artemis_plugin_instances_plugin_id_idx').on(table.pluginId),
+    projectIdIdx: index('artemis_plugin_instances_project_id_idx').on(table.projectId),
+    enabledIdx: index('artemis_plugin_instances_enabled_idx').on(table.enabled),
+  })
+);
+
+/**
+ * Artemis AI Sessions Table
+ * Durable index of AI builder sessions (metadata mirror).
+ * File contents stay on disk; id/token/files survive container recreates.
+ * (Previously: .artemis/ai-sessions/<id>/metadata.json only.)
+ */
+export const artemisAiSessions = pgTable(
+  'artemis_ai_sessions',
+  {
+    id: text('id').primaryKey(),
+    deployTokenHash: varchar('deploy_token_hash', { length: 64 }).notNull(),
+    metadata: jsonb('metadata').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => ({
+    createdAtIdx: index('artemis_ai_sessions_created_at_idx').on(table.createdAt),
+  })
+);
+
+export type ArtemisPlugin = typeof artemisPlugins.$inferSelect;
+export type NewArtemisPlugin = typeof artemisPlugins.$inferInsert;
+export type ArtemisPluginInstance = typeof artemisPluginInstances.$inferSelect;
+export type NewArtemisPluginInstance = typeof artemisPluginInstances.$inferInsert;
+export type ArtemisAiSession = typeof artemisAiSessions.$inferSelect;
+export type NewArtemisAiSession = typeof artemisAiSessions.$inferInsert;
+
+/**
+ * AI Provider Keys (BYOK vault)
+ * Per-project provider API keys, AES-256-GCM encrypted at rest.
+ * Keys NEVER leave the server — the browser only sees source + hint.
+ * Server-wide fallback keys come from env (OPENAI_API_KEY, ...).
+ */
+export const artemisProviderKeys = pgTable(
+  'artemis_provider_keys',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id').notNull(),
+    provider: varchar('provider', { length: 30 }).notNull(),
+    label: varchar('label', { length: 120 }),
+    encryptedKey: text('encrypted_key').notNull(),
+    keyHint: varchar('key_hint', { length: 12 }),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => ({
+    projectProviderIdx: index('artemis_provider_keys_project_provider_idx').on(
+      table.projectId,
+      table.provider
+    ),
+  })
+);
+
+/**
+ * MCP Access Tokens (tenant-isolated)
+ * Scoped bearer tokens for the MCP endpoint. A token is bound to exactly
+ * one projectId (+ optional sessionId) and an explicit scope list.
+ * Only the sha256 hash is stored — raw tokens are shown once at issue.
+ */
+export const artemisMcpTokens = pgTable(
+  'artemis_mcp_tokens',
+  {
+    id: text('id').primaryKey(),
+    tokenHash: varchar('token_hash', { length: 64 }).notNull().unique(),
+    projectId: text('project_id').notNull(),
+    sessionId: text('session_id'),
+    scopes: jsonb('scopes').$type<string[]>().notNull(),
+    label: varchar('label', { length: 120 }),
+    createdAt: text('created_at').notNull(),
+    lastUsedAt: text('last_used_at'),
+    revokedAt: text('revoked_at'),
+  },
+  (table) => ({
+    projectIdx: index('artemis_mcp_tokens_project_idx').on(table.projectId),
+  })
+);
+
+export type ArtemisProviderKey = typeof artemisProviderKeys.$inferSelect;
+export type NewArtemisProviderKey = typeof artemisProviderKeys.$inferInsert;
+export type ArtemisMcpToken = typeof artemisMcpTokens.$inferSelect;
+export type NewArtemisMcpToken = typeof artemisMcpTokens.$inferInsert;

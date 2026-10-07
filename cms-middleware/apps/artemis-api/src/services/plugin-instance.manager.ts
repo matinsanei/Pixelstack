@@ -19,6 +19,9 @@ import { logger } from '../config/logger.js';
 import { componentVaultService } from '../features/installation/component-vault.service.js';
 import { pluginLoader } from './plugin-loader.service.js';
 import { PluginRegistryCore, selectVariant } from './plugin-registry.core.js';
+import { db } from '../db/connection.js';
+import { artemisPluginInstances } from '../db/schema.js';
+import { eq } from 'drizzle-orm';
 import fs from 'fs/promises';
 import path from 'path';
 
@@ -60,7 +63,8 @@ export class PluginInstanceManager extends PluginRegistryCore {
   }
 
   /**
-   * Persist all instances to disk (async, fire-and-forget)
+   * Persist all instances to disk + mirror to PostgreSQL (async, fire-and-forget)
+   * DB mirror is best-effort and never throws.
    */
   private async persistInstances(): Promise<void> {
     try {
@@ -73,6 +77,102 @@ export class PluginInstanceManager extends PluginRegistryCore {
       logger.debug({ count: allInstances.length }, 'Instances persisted');
     } catch (err) {
       logger.error({ err }, 'Failed to persist instances');
+    }
+    await this.syncInstancesToDb();
+  }
+
+  /**
+   * Map an instance to its DB row shape
+   */
+  private instanceToRow(instance: PluginInstance) {
+    return {
+      id: instance.id,
+      pluginId: instance.pluginId,
+      projectId: instance.projectId,
+      manifest: instance.manifest as unknown as Record<string, unknown>,
+      config: (instance.config ?? {}) as Record<string, unknown>,
+      env: (instance.env ?? {}) as Record<string, unknown>,
+      enabled: instance.enabled ?? true,
+      status: instance.status,
+      installedVersion: instance.installedVersion,
+      installedAt: instance.installedAt,
+      updatedAt: instance.updatedAt,
+      variant: instance.variant ?? null,
+    };
+  }
+
+  /**
+   * Mirror all in-memory instances into PostgreSQL (upsert-only).
+   * Deletes happen explicitly by id (uninstall) so multiple writers
+   * (local dev + container) can share tables without wiping each other.
+   * Best-effort, never throws.
+   */
+  private async syncInstancesToDb(): Promise<void> {
+    if (!this.isDbReady()) return;
+    try {
+      for (const instance of this.instances.values()) {
+        const row = this.instanceToRow(instance);
+        const { id, ...rest } = row;
+        await db
+          .insert(artemisPluginInstances)
+          .values(row)
+          .onConflictDoUpdate({ target: artemisPluginInstances.id, set: rest });
+      }
+    } catch (error) {
+      logger.warn({ error }, 'Instances → DB mirror failed (disk copy intact)');
+    }
+  }
+
+  /**
+   * Restore instances from PostgreSQL into memory.
+   * Called on boot AFTER the DB connection is ready (see app.ts).
+   * Merge rule: DB row wins when missing in memory or newer (updatedAt).
+   */
+  async restoreInstancesFromDatabase(): Promise<number> {
+    if (!this.isDbReady()) {
+      logger.warn('DB unavailable — instance restore skipped (disk copy in use)');
+      return 0;
+    }
+    try {
+      const rows = await db.select().from(artemisPluginInstances);
+      let restored = 0;
+      for (const row of rows) {
+        const instance: PluginInstance = {
+          id: row.id,
+          pluginId: row.pluginId,
+          manifest: row.manifest as unknown as PluginInstance['manifest'],
+          config: (row.config as Record<string, any>) ?? {},
+          env: (row.env as Record<string, string>) ?? {},
+          enabled: row.enabled ?? true,
+          status: (row.status as PluginInstance['status']) ?? 'installed',
+          installedVersion: row.installedVersion,
+          installedAt: row.installedAt,
+          updatedAt: row.updatedAt,
+          projectId: row.projectId,
+          variant: row.variant ?? undefined,
+        };
+        const current = this.instances.get(instance.id);
+        if (!current || (instance.updatedAt || '') >= (current.updatedAt || '')) {
+          this.instances.set(instance.id, instance);
+          restored++;
+        }
+      }
+      // Backfill disk-only entries, then flush disk copy
+      await this.syncInstancesToDb();
+      try {
+        await fs.writeFile(
+          this.instancesFilePath,
+          JSON.stringify(Array.from(this.instances.values()), null, 2),
+          'utf-8'
+        );
+      } catch (error) {
+        logger.error({ error }, 'Failed to flush instances to disk');
+      }
+      logger.info({ restored, total: this.instances.size }, 'Plugin instances restored from database');
+      return restored;
+    } catch (error) {
+      logger.error({ error }, 'Failed to restore plugin instances from database');
+      return 0;
     }
   }
 
@@ -180,6 +280,13 @@ export class PluginInstanceManager extends PluginRegistryCore {
     }
     this.instances.delete(instanceId);
     await this.persistInstances();
+    if (this.isDbReady()) {
+      try {
+        await db.delete(artemisPluginInstances).where(eq(artemisPluginInstances.id, instanceId));
+      } catch (error) {
+        logger.warn({ error, instanceId }, 'Instance row delete failed (disk copy removed)');
+      }
+    }
     logger.info({ instanceId, pluginId: instance.pluginId }, 'Plugin instance uninstalled');
   }
 

@@ -4,9 +4,6 @@ import { Router } from 'express';
 const router: Router = Router();
 
 import { sessionManager } from '../services/ai-session-manager.service';
-import { pluginLoader } from '../services/plugin-loader.service';
-import path from 'path';
-import fs from 'fs/promises';
 
 // ایجاد نشست جدید
 router.post('/', async (req, res) => {
@@ -54,27 +51,7 @@ router.post('/:id/deploy', async (req, res) => {
       return res.status(403).json({ error: 'Invalid deploy token' });
     }
 
-    const sessionDir = sessionManager.getSessionDir(id);
-    const manifestPath = path.join(sessionDir, 'plugin.json');
-
-    try {
-      await fs.access(manifestPath);
-    } catch {
-      const basicManifest = {
-        id: `ai-${id}`,
-        name: `ai-${id}`,
-        displayName: displayName || 'AI Plugin',
-        version: '1.0.0',
-        type: 'custom',
-        context: 'client',
-        artemisVersion: '0.1.0',
-        props: {},
-      };
-      await fs.writeFile(manifestPath, JSON.stringify(basicManifest, null, 2));
-    }
-
-    const manifest = await pluginLoader.loadFromLocal(manifestPath);
-     // await sessionManager.deleteSession(id); 
+    const manifest = await sessionManager.deploySession(id, displayName);
     return res.json({ success: true, manifest });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
