@@ -23,6 +23,43 @@
 
 **PixelStack Enterprise is feature-complete and running in production** (`artemify.cloud` — hub portal on the apex, default storefront on `www`, multi-tenant shops on demand) — e-commerce (B2B/B2C), payments, server-driven UI, and infrastructure are all live and operational.
 
+## 🏗️ Platform as of 2026-10 — Artemify (read this first)
+
+Ghaem Plastic is fully retired: `DOMAIN_NAME=artemify.cloud`, apex → hub,
+`www` → default storefront, `api` → custom API. TLS is the Pars Pack
+wildcard (SNI auto); the ghaem certs are removed.
+
+**Hub auto-provisioning (Lovable-style, no approval gate).** Apply on the
+hub → engine runs at once → live SSE terminal → shop goes `active`.
+Anti-abuse: 5 applies/hour/IP, 3 live apps/email, 1 free shop/email,
+capacity gate refuses before touching anything when the box is full.
+Terms checkbox is enforced server-side.
+
+**Per-shop isolation (hard).** Customer accounts, OTP codes, sessions,
+media, secrets and logins are namespaced per shop — a shop-A account is
+invisible on shop B by query construction (RLS is only the backstop).
+Hub accounts live under pseudo-tenant `shop_id='hub'`. Shop admins log in
+per shop (`/api/auth/shop/login` + `shop_members`); JWTs carry the shop
+claim with rotation, reuse-kill and revocation.
+
+**Runtime shop registry.** Provisioned shops self-register (DB +
+in-memory, static SHOPS_JSON always wins). `<slug>.artemify.cloud`
+resolves registered shops via subdomain convention + a priority-1 Traefik
+wildcard router; unknown slugs stay unknown (never default-silent).
+Auto-subdomains cost zero DNS records (wildcard covers).
+
+**Secrets manager.** Per-shop env from the hub panel, AES-256-GCM with
+`HUB_SECRETS_KEY` (env-only + offline backup), names-only listing,
+audited reveal, master rotation. Media quota 10 GiB/account-email,
+enforced at upload.
+
+**CMS is Payload** (multi-tenant plugin, tenant-scoped collections).
+Provisioning creates the tenant + tenant-admin user (applicant email);
+password mirrored to the shop vault. No Authelia on `/admin` (Payload
+login is tenant-aware). Strapi read-path leftovers are tracked cleanup.
+
+Details: `docs/TENANT-OPS-RUNBOOK.md` (§9–§13), `docs/MULTI-TENANCY-PLAN.md`.
+
 > Latest work (2026-08): **Reliability hardening** — OTP/login rate limiting rebalanced so a legitimate first login is never blocked after a single attempt (cooldowns only arm on repeat attempts, resend cooldown resets on successful login, redundant in-memory verify limiter removed, `otpVerifyLimiter` 5→10); rate limits added to every previously-unprotected browsing route (`/recommendations`, `/blog`, `/seo`, `/suggestions`, `/product-metadata`); circuit breakers wired for ALL external services — Saleor reads + writes (`executeGraphQL` now has a 10s timeout + breaker across cart/admin/auth), Strapi (layout/blog/bento), ZarinPal, SMS, email, Google OAuth, LLDAP — all monitorable/controllable via `GET /api/circuit-breakers`; GDPR endpoints added (`GET /api/me/data-export`, `DELETE /api/me/delete-account` with anonymize-vs-hard-delete); sitemap bug fixed (was calling non-existent `/api/blog-posts`). Plus earlier 2026-08 work: Saleor discount pricing + per-checkout quantity limits enforced storefront-wide, Saleor publication controls, "Show gross prices" toggle, Toman (IRT) display currency, anti-rotation rate limiting + Google-auth limiting, canonical product URLs, DB HA/failover, RBAC role management, LDAP/Authelia directory, full RTL/UX polish, enterprise image optimizer, and the complete page-cache chain. See [CHANGELOG.md](CHANGELOG.md) and [PROJECT-PROGRESS-REPORT.md](archive/AGENT/PROJECT-PROGRESS-REPORT.md).
 
 ## 🛡️ Infrastructure Health Report — 2026-09-01
