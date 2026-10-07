@@ -235,6 +235,13 @@ export function requireShopNode(shopId: string): ShopNode {
   if (override) {
     return { shopId: id, engineUrl: override.engineUrl, dbName: override.dbName };
   }
+  // Catalog/showcase shops (page-builder only) need NO Saleor worker at
+  // all — zero RAM, zero DB. Forcing them through worker provisioning
+  // would waste the exact capacity this architecture is saving.
+  const maybeCatalog = BY_ID.get(id);
+  if (maybeCatalog && maybeCatalog.mode === "catalog") {
+    return { shopId: id, engineUrl: "", dbName: "" };
+  }
   const shop = BY_ID.get(id) ?? defaultShop();
   if (shop.id === defaultShop().id || shop.hasOwnEngine) {
     return {

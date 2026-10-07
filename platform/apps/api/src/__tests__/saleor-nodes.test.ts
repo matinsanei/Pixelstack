@@ -60,6 +60,21 @@ describe("requireShopNode / requireShopSaleorDb", () => {
     delete process.env.SHOPS_JSON;
   });
 
+  it("catalog-mode shops need no worker (zero RAM path)", async () => {
+    process.env.SHOPS_JSON = JSON.stringify([
+      { id: "default" },
+      { id: "showcase", mode: "catalog", channelSlug: "showcase" },
+    ]);
+    const shops = await import("../config/shops.js");
+    // No engineUrl, no saleorDb — still resolves (nothing to provision).
+    expect(shops.requireShopNode("showcase")).toEqual({
+      shopId: "showcase",
+      engineUrl: "",
+      dbName: "",
+    });
+    delete process.env.SHOPS_JSON;
+  });
+
   it("partial provisioning fails closed on the missing half", async () => {
     // Engine yes, DB no → DB resolution throws; engine resolves.
     process.env.SHOPS_JSON = JSON.stringify([
