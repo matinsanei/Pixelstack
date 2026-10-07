@@ -4,6 +4,7 @@ import * as userService from "../../../services/auth-orchestrator.service.js";
 import { jwtSecrets, cookieOptions } from "../config.js";
 import { setRefreshTokenCookie } from "../helpers.js";
 import { RequestContextStore } from "../../../core/request-context.js";
+import { runAsShop } from "../../../core/tenant-scope.js";
 import { isTokenRevoked, revokeTokenByJti, ttlUntilExp } from "../../../services/token-revocation.service.js";
 import { logger } from "../../../utils/logger.js";
 import { db } from '../../../config/drizzle.js';
@@ -64,46 +65,51 @@ export const handleRefreshToken = async (req, res, next) => {
       return res.status(401).json({ success: false, message: "Session has been revoked. Please sign in again." });
     }
 
-    // Phase-1 multi-tenancy: a refresh token minted for shop A can never be
-    // redeemed on shop B's host (blocks shop-swapping via refresh flow).
-    // Legacy refresh tokens (no shop claim) are pinned to 'default'.
+    // Phase-1 multi-tenancy: the refresh runs INSIDE the token's own shop
+    // (runAsShop), not the request's. The session lookup is shop-scoped, so
+    // a refresh token can only ever renew a session of its own shop — there
+    // is no shop to "swap" to, because the new pair inherits the token's
+    // shop claim. This is what keeps HUB sessions (shop='hub') refreshable
+    // from the platform API host (context 'default'): the old host-equality
+    // gate 403'd them AND wiped the cookie, killing hub logins after the
+    // 15-minute access token expired. Legacy tokens (no shop) stay 'default'.
     const tokenShop = (typeof payload.shop === "string" && payload.shop) || "default";
     const requestShop = RequestContextStore.get().shopId || "default";
     if (tokenShop !== requestShop) {
-      logger.warn(`[Auth] Cross-shop refresh attempt: token=${tokenShop} request=${requestShop} user=${payload.userId}`);
-      res.clearCookie("refreshToken", cookieOptions);
-      return res.status(403).json({ success: false, message: "Session belongs to a different shop. Please sign in again." });
+      logger.info(`[Auth] Refresh scoped to token shop: token=${tokenShop} request=${requestShop} user=${payload.userId}`);
     }
 
-    const user = await userService.findUserByValidSession(payload.userId, payload.sid, refreshToken);
+    return runAsShop(tokenShop, async () => {
+      const user = await userService.findUserByValidSession(payload.userId, payload.sid, refreshToken);
 
-    if (!user) {
-      return res.status(401).json({ success: false, message: "Session is not valid or has been revoked." });
-    }
+      if (!user) {
+        return res.status(401).json({ success: false, message: "Session is not valid or has been revoked." });
+      }
 
-    // Per-user rate limit: max 30 refreshes per hour
-    const withinLimit = await checkUserRefreshLimit(user.id);
-    if (!withinLimit) {
-      logger.warn(`[Auth] Refresh rate limit exceeded for user ${user.id} — revoking session`);
-      await db.delete(sessions).where(eq(sessions.id, payload.sid));
-      res.clearCookie("refreshToken", cookieOptions);
-      return res.status(429).json({ success: false, message: "Too many refresh attempts. Session revoked." });
-    }
+      // Per-user rate limit: max 30 refreshes per hour
+      const withinLimit = await checkUserRefreshLimit(user.id);
+      if (!withinLimit) {
+        logger.warn(`[Auth] Refresh rate limit exceeded for user ${user.id} — revoking session`);
+        await db.delete(sessions).where(eq(sessions.id, payload.sid));
+        res.clearCookie("refreshToken", cookieOptions);
+        return res.status(429).json({ success: false, message: "Too many refresh attempts. Session revoked." });
+      }
 
-    const { accessToken, refreshToken: newRefreshToken } = tokenService.issueTokenPair(
-      { userId: user.id, roles: user.roles },
-      payload.sid,
-      jwtSecrets
-    );
+      const { accessToken, refreshToken: newRefreshToken } = tokenService.issueTokenPair(
+        { userId: user.id, roles: user.roles },
+        payload.sid,
+        jwtSecrets
+      );
 
-    await db
-      .update(sessions)
-      .set({ token: newRefreshToken, refreshToken: newRefreshToken })
-      .where(eq(sessions.id, payload.sid));
+      await db
+        .update(sessions)
+        .set({ token: newRefreshToken, refreshToken: newRefreshToken })
+        .where(eq(sessions.id, payload.sid));
 
-    setRefreshTokenCookie(res, newRefreshToken);
+      setRefreshTokenCookie(res, newRefreshToken);
 
-    res.status(200).json({ success: true, accessToken });
+      return res.status(200).json({ success: true, accessToken });
+    });
   } catch (error) {
     logger.error("Error in handleRefreshToken:", error);
     return res.status(401).json({ success: false, message: "Invalid or expired refresh token." });
@@ -133,8 +139,13 @@ export const handleLogout = async (req, res) => {
       try {
         const payload = tokenService.verifyToken(refreshToken, true, jwtSecrets);
         if (payload && payload.sid) {
-          await db.delete(sessions).where(eq(sessions.id, payload.sid));
-          logger.info(`[Auth] Session ${payload.sid} invalidated on logout.`);
+          // Shop-scoped delete: a hub (or other-shop) session row is
+          // invisible in the request's default context under RLS, so the
+          // delete must run in the token's own shop — otherwise hub logout
+          // only revokes jtis and leaks the row until expiry.
+          const logoutShop = (typeof payload.shop === "string" && payload.shop) || "default";
+          await runAsShop(logoutShop, () => db.delete(sessions).where(eq(sessions.id, payload.sid)));
+          logger.info(`[Auth] Session ${payload.sid} invalidated on logout (shop=${logoutShop}).`);
         }
       } catch (e) {
         logger.warn('[Auth] Could not invalidate session on logout:', e.message);
