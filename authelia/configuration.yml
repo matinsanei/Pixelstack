@@ -41,8 +41,8 @@ authentication_backend:
   ldap:
     implementation: 'lldap'
     address: 'ldap://lldap:3890'
-    base_dn: 'dc=ghaemplast,dc=com'
-    user: 'uid=admin,ou=people,dc=ghaemplast,dc=com'
+    base_dn: 'dc=artemify,dc=cloud'
+    user: 'uid=admin,ou=people,dc=artemify,dc=cloud'
     additional_users_dn: 'ou=people'
     users_filter: '(&(|({username_attribute}={input})({mail_attribute}={input}))(|(objectClass=person)(objectClass=inetOrgPerson)))'
     additional_groups_dn: 'ou=groups'
@@ -65,28 +65,28 @@ access_control:
   rules:
     # ── Tier 1: CRITICAL — require password + TOTP ──────────────────────────
     - domain:
-        - 'redis.ghaemplast.com'       # Can flush/delete all cache
-        - 'traefik.ghaemplast.com'     # Can see/modify routing
-        - 'ops.ghaemplast.com'         # Can restart/manage containers
-        - 'alerts.ghaemplast.com'      # Can silence production alerts
+        - 'redis.artemify.cloud'       # Can flush/delete all cache
+        - 'traefik.artemify.cloud'     # Can see/modify routing
+        - 'ops.artemify.cloud'         # Can restart/manage containers
+        - 'alerts.artemify.cloud'      # Can silence production alerts
       policy: 'two_factor'
       subject: 'group:admins'
 
     # ── Tier 2: MONITORING + ADMIN PANELS — password only ──────────────────
     - domain:
-        - 'prometheus.ghaemplast.com'  # Metrics (read-only)
-        - 'tracing.ghaemplast.com'     # Traces (read-only)
-        - 'mail.ghaemplast.com'        # Dev email (read-only)
-        - 'db.ghaemplast.com'          # Has its own login, extra layer
-        - 'monitor.ghaemplast.com'     # Grafana (has its own login)
-        - 'dashboard.ghaemplast.com'   # Saleor Dashboard
-        - 'api-saleor.ghaemplast.com'  # Saleor GraphQL / playground
-        - 'admin.ghaemplast.com'       # Admin VIP panel
-        - 'console.ghaemplast.com'     # MinIO console
-        - 'artemis.ghaemplast.com'     # Artemis UI
-        - 'artemis-api.ghaemplast.com' # Artemis API
-        - 'cms.ghaemplast.com'         # CMS Admin panel
-        - 'lldap.ghaemplast.com'       # LLDAP user directory admin UI
+        - 'prometheus.artemify.cloud'  # Metrics (read-only)
+        - 'tracing.artemify.cloud'     # Traces (read-only)
+        - 'mail.artemify.cloud'        # Dev email (read-only)
+        - 'db.artemify.cloud'          # Has its own login, extra layer
+        - 'monitor.artemify.cloud'     # Grafana (has its own login)
+        - 'dashboard.artemify.cloud'   # Saleor Dashboard
+        - 'api-saleor.artemify.cloud'  # Saleor GraphQL / playground
+        - 'admin.artemify.cloud'       # Admin VIP panel
+        - 'console.artemify.cloud'     # MinIO console
+        - 'artemis.artemify.cloud'     # Artemis UI
+        - 'artemis-api.artemify.cloud' # Artemis API
+        - 'cms.artemify.cloud'         # CMS Admin panel
+        - 'lldap.artemify.cloud'       # LLDAP user directory admin UI
       policy: 'one_factor'
       subject: 'group:admins'
 
@@ -94,9 +94,9 @@ access_control:
 session:
   secret: '${AUTHELIA_SESSION_SECRET}'
   cookies:
-    - domain: 'ghaemplast.com'
-      authelia_url: 'https://auth.ghaemplast.com'
-      default_redirection_url: 'https://ghaemplast.com'
+    - domain: 'artemify.cloud'
+      authelia_url: 'https://auth.artemify.cloud'
+      default_redirection_url: 'https://artemify.cloud'
       name: 'pixelstack_auth'
       same_site: 'lax'
       inactivity: '30m'
@@ -124,7 +124,7 @@ notifier:
   # smtp:  ← uncomment for real email notifications
   #   host: mailpit
   #   port: 1025
-  #   sender: 'auth@ghaemplast.com'
+  #   sender: 'auth@artemify.cloud'
   #   subject: '[PixelStack Auth] {title}'
   #   disable_html_emails: false
   #   disable_require_tls: true
