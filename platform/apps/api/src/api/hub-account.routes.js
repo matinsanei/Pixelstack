@@ -53,6 +53,12 @@ import {
   issueRecoveryToken,
   redeemRecoveryToken,
 } from "../services/shop-recovery.service.js";
+import {
+  cmsUsername,
+  ensureCmsLogin,
+  setCmsPassword,
+} from "../services/cms-access.service.js";
+import { lldapGetUser } from "../services/lldap-client.js";
 import { logger } from "../utils/logger.js";
 
 const router = express.Router();
@@ -473,6 +479,53 @@ router.delete("/shops/:slug/secrets/:key", authMiddleware, requireHubToken, asyn
     return res.json({ success: true });
   } catch (error) {
     return next(error);
+  }
+});
+
+// GET /api/hub/shops/:slug/cms — CMS login state (owner|admin). Username
+// only — the password lives in LLDAP + vault (reveal via secrets).
+router.get("/shops/:slug/cms", authMiddleware, requireHubToken, async (req, res, next) => {
+  try {
+    const slug = String(req.params.slug || "").trim().toLowerCase();
+    if (!(await isShopOwnerOrAdmin(req.user?.userId, slug))) {
+      return res.status(403).json({ success: false, error: "Shop owner or admin only." });
+    }
+    const username = cmsUsername(slug);
+    const exists = await lldapGetUser(username).catch(() => null);
+    return res.json({ success: true, shopId: slug, username, exists: !!exists, url: "https://cms.artemify.cloud/admin" });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// POST /api/hub/shops/:slug/cms { password? } — create (no password) or
+// change (with password) the CMS login. Returns plaintext ONCE on create.
+router.post("/shops/:slug/cms", authMiddleware, requireHubToken, async (req, res, next) => {
+  try {
+    const slug = String(req.params.slug || "").trim().toLowerCase();
+    if (!(await isShopOwnerOrAdmin(req.user?.userId, slug))) {
+      return res.status(403).json({ success: false, error: "Shop owner or admin only." });
+    }
+    const [me] = await db
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, req.user?.userId))
+      .limit(1);
+    const owned = await ownApplication(req.user?.userId, slug);
+    const name = owned?.app?.name || slug;
+    if (req.body?.password) {
+      const out = await setCmsPassword(slug, String(req.body.password));
+      return res.json({ success: true, ...out, changed: true });
+    }
+    const out = await ensureCmsLogin(slug, me?.email || "", name);
+    return res.json({
+      success: true,
+      ...out,
+      url: "https://cms.artemify.cloud/admin",
+      warning: out.password ? "Copy now — shown once, then reveal via Secrets." : undefined,
+    });
+  } catch (error) {
+    return res.status(400).json({ success: false, error: error?.message || "CMS setup failed." });
   }
 });
 

@@ -182,6 +182,16 @@ export function listShops(): ShopConfig[] {
   return allShops();
 }
 
+/** Static SHOPS_JSON ids (for availability diagnostics). */
+export function staticShopIds(): string[] {
+  return SHOPS.map((s) => s.id);
+}
+
+/** Runtime-registered ids (provisioned shops, DB-backed). */
+export function dynamicShopIds(): string[] {
+  return [...DYNAMIC.keys()];
+}
+
 export function defaultShop(): ShopConfig {
   return SHOPS[0]!;
 }

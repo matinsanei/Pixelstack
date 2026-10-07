@@ -295,3 +295,30 @@ no route change needed). Usage meter: `GET /api/hub/shops/:slug/media-usage`
 storefront hides commerce nav (products/categories links + cart) via
 `useShop().mode` — visitors never land on dead Saleor pages. Saleor
 dashboard link is hidden for them in the shop panel too.
+
+## 13. CMS access (Authelia + LDAP group)
+
+Shop owners log into the CMS at `https://cms.artemify.cloud/admin` with a
+per-shop LDAP user (`shop-<slug>`, group `cms-editors`). The engine creates
+it automatically (cms-access step, password in the shop vault); the shop
+panel shows/changes it (POST /api/hub/shops/:slug/cms).
+
+`authelia/configuration.yml` is root-owned — apply ONCE on the server
+(inside `access_control.rules`, BEFORE the Tier-2 block — first match
+wins, platform admins keep working through their own rule):
+
+```yaml
+    # ── Shop CMS editors (hub-provisioned, group:cms-editors) ──
+    - domain: 'cms.artemify.cloud'
+      policy: 'one_factor'
+      subject: 'group:cms-editors'
+```
+
+Then: `docker compose up -d --force-recreate --no-deps authelia` (or
+`./pixelstack up authelia`).
+
+Honest scope: Strapi itself is SHARED — every cms-editor sees all shops'
+content in the admin UI. The group gate only keeps platform surfaces
+(admin panel, minio, lldap, traefik, saleor dashboards…) closed, since
+those stay `group:admins`. True per-shop CMS isolation = a Strapi per
+shop (future project, heavy).

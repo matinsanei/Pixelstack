@@ -59,6 +59,7 @@ export const FLOW_STEPS: FlowStep[] = [
     manualNote: "Generate 32 random bytes, store as SALEOR_WEBHOOK_SECRET_<SHOP> via secrets API, configure the shop engine webhooks to call /api/webhooks/saleor/product. Then step-done.",
   },
   { id: "tls", label: "TLS verified", mode: "auto", kinds: ["shop", "pages"] },
+  { id: "cms-access", label: "CMS login (LDAP + vault)", mode: "auto", kinds: ["shop", "pages"] },
   { id: "finalize", label: "Activated + owner granted + notified", mode: "auto", kinds: ["shop", "pages"] },
 ];
 
@@ -241,6 +242,19 @@ async function runAutoStep(
         return `custom-domain TLS active for ${app.domain.toLowerCase()} — verify https:// + no mixed content`;
       }
       return `wildcard TLS covers ${slug}.artemify.cloud (Pars Pack, SNI auto)`;
+    }
+    case "cms-access": {
+      // Non-fatal by design: LLDAP down must never kill a shop — the owner
+      // creates/rotates the login from the shop panel instead.
+      try {
+        const { ensureCmsLogin } = await import("./cms-access.service.js");
+        const login = await ensureCmsLogin(slug, app.contactEmail, app.name);
+        return login.password
+          ? `CMS login '${login.username}' created — password in vault (reveal from panel)`
+          : `CMS login '${login.username}' exists — grouped, password untouched`;
+      } catch (error: any) {
+        return `CMS login DEGRADED (LLDAP: ${error?.message || error}) — create it from the shop panel`;
+      }
     }
     case "finalize": {
       const address = app.domain ? app.domain.toLowerCase() : app.assignedSubdomain || slug;

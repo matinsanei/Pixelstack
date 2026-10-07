@@ -81,7 +81,7 @@ describe("provisioning step lists", () => {
     const ids = stepsFor("shop").map((s) => s.id);
     expect(ids).toEqual([
       "requirements", "precheck", "dns", "node",
-      "channel", "admin-token", "webhook", "tls", "finalize",
+      "channel", "admin-token", "webhook", "tls", "cms-access", "finalize",
     ]);
     for (const m of ["channel", "admin-token", "webhook"]) {
       const st = stepsFor("shop").find((s) => s.id === m)!;
@@ -92,7 +92,7 @@ describe("provisioning step lists", () => {
 
   it("pages kind skips commerce (no worker/channel/token)", () => {
     const ids = stepsFor("pages").map((s) => s.id);
-    expect(ids).toEqual(["requirements", "precheck", "dns", "site", "tls", "finalize"]);
+    expect(ids).toEqual(["requirements", "precheck", "dns", "site", "tls", "cms-access", "finalize"]);
   });
 
   it("unknown kind falls back to shop", () => {

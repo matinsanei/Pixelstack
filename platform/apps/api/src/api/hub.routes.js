@@ -9,7 +9,8 @@
 // Mounted WITHOUT authMiddleware: res.json({ success, shops }) shapes only.
 
 import express from 'express';
-import { listShops, getShop } from '../config/shops.js';
+import { listShops, getShop, staticShopIds, dynamicShopIds } from '../config/shops.js';
+import { checkSlugAvailability } from '../services/slug-availability.service.js';
 import { shopProfile } from '../config/shop-settings.js';
 import { db } from '../config/drizzle.js';
 import { hubApplications, saleorNodes, shopPlans } from '../db/schema.js';
@@ -126,6 +127,28 @@ router.get('/shops', listLimiter.middleware(), async (req, res, next) => {
         };
       });
     return res.json({ success: true, shops: cards });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// GET /api/hub/slug-check/:slug — is this subdomain free? (public)
+// Checks format + reserved + static registry + runtime registry + live
+// applications. DNS is intentionally NOT consulted (wildcard covers all).
+router.get('/slug-check/:slug', listLimiter.middleware(), async (req, res, next) => {
+  try {
+    const slug = String(req.params.slug || '').trim().toLowerCase();
+    const appSlugs = await db
+      .select({ slug: hubApplications.slug })
+      .from(hubApplications)
+      .where(ne(hubApplications.status, 'rejected'))
+      .limit(500);
+    const result = checkSlugAvailability(slug, {
+      staticIds: staticShopIds(),
+      dynamicIds: dynamicShopIds(),
+      applicationSlugs: appSlugs.map((a) => a.slug),
+    });
+    return res.json({ success: true, slug, ...result });
   } catch (error) {
     return next(error);
   }
@@ -249,10 +272,21 @@ router.post('/apply', applyLimiter.middleware(), async (req, res, next) => {
       throw new BadRequestError('An application with this slug or domain already exists.');
     }
 
-    const [row] = await db
-      .insert(hubApplications)
-      .values({ slug, name, domain, contactEmail, contactPhone, planSlug, kind: rawKind, status: 'provisioning' })
-      .returning({ id: hubApplications.id, slug: hubApplications.slug, status: hubApplications.status });
+    // Race-proof: two simultaneous applies for one slug both pass the
+    // pre-checks above — the UNIQUE(slug) index decides, loser gets a
+    // friendly 409 instead of a 500.
+    let row;
+    try {
+      [row] = await db
+        .insert(hubApplications)
+        .values({ slug, name, domain, contactEmail, contactPhone, planSlug, kind: rawKind, status: 'provisioning' })
+        .returning({ id: hubApplications.id, slug: hubApplications.slug, status: hubApplications.status });
+    } catch (error) {
+      if (error?.code === '23505' || error?.cause?.code === '23505') {
+        throw new BadRequestError(`Slug '${slug}' was just taken — pick another.`);
+      }
+      throw error;
+    }
     logger.info(`[Hub] Application received: ${slug} (kind=${rawKind}, domain=${domain || 'auto-subdomain'}, plan=${planSlug || 'undecided'}) — auto-provisioning`);
     // Best-effort confirmation (never fails the application when mail is down).
     const { notifyApplicationReceived } = await import('../services/hub-notify.service.js');
