@@ -2,10 +2,10 @@ import http from 'k6/http';
 import { check, sleep } from 'k6';
 import { Rate, Trend } from 'k6/metrics';
 
-// Spike stress test against ghaemplast.com — sudden pressure (no warm-up ramp),
+// Spike stress test against the default storefront — sudden pressure (no warm-up ramp),
 // 3-minute hold. Target VUs configurable via TARGET_VUS env (default 1000).
 
-const BASE = 'https://ghaemplast.com';
+const BASE = 'https://www.artemify.cloud';
 
 const PAGES = [
   '/fa/',

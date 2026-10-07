@@ -35,7 +35,7 @@ function shopMail() {
 }
 
 /**
- * Shared Ghaem Plastic email layout — flat B2B design, Vazirmatn, RTL.
+ * Shared Artemify email layout — flat B2B design, Vazirmatn, RTL.
  * No gradients, minimal rounding, restrained single accent color.
  * @param {{title: string, message: string, ctaText?: string, ctaUrl?: string, code?: string, note?: string}} opts
  */

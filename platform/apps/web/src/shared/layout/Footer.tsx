@@ -15,7 +15,7 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
   const locale = useLocale();
   const companyName = locale === 'fa' ? branding.companyNameFa : branding.companyName;
 
-  // Footer navigation structured around Ghaem Plastic's actual business:
+  // Footer navigation structured around the store's actual business:
   // product lines, customer service, about, and legal.
   const footerSections = useMemo(
     () => [

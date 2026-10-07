@@ -1,13 +1,11 @@
 tls:
   certificates:
-    - certFile: /certs/ghaemplast-fullchain.pem
-      keyFile: /certs/ghaemplast-key.pem
-    # Artemify wildcard (Pars Pack static cert). Key file is NOT in git —
-    # copy traefik/certs/artemify-key.pem to the server manually (scp, 600).
+    # Artemify wildcard (Pars Pack static cert) — the ONLY platform cert.
+    # Covers apex + *.artemify.cloud (hub, api, shops, admin, cms, media…).
     - certFile: /certs/artemify-fullchain.pem
       keyFile: /certs/artemify-key.pem
   stores:
     default:
       defaultCertificate:
-        certFile: /certs/ghaemplast-fullchain.pem
-        keyFile: /certs/ghaemplast-key.pem
+        certFile: /certs/artemify-fullchain.pem
+        keyFile: /certs/artemify-key.pem

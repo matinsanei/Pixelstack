@@ -187,4 +187,4 @@ echo "2. docker compose exec postgres-primary psql -U pixelstack -d pixelstack_d
 echo "3. فایل‌های migration را بررسی کنید: ls platform/apps/api/drizzle/*.sql"
 echo ""
 echo "ب��ای تست API:"
-echo "curl http://localhost:3000/health 2>/dev/null || curl http://api.ghaemplast.com/health"
+echo "curl http://localhost:3000/health 2>/dev/null || curl http://api.artemify.cloud/health"

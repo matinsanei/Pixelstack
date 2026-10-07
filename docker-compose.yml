@@ -131,8 +131,8 @@ services:
       - AUTHELIA_AUTHENTICATION_BACKEND_LDAP_PASSWORD=${LLDAP_AUTHELIA_BIND_PASSWORD}
       - AUTHELIA_AUTHENTICATION_BACKEND_LDAP_IMPLEMENTATION=lldap
       - AUTHELIA_AUTHENTICATION_BACKEND_LDAP_ADDRESS=ldap://lldap:3890
-      - AUTHELIA_AUTHENTICATION_BACKEND_LDAP_BASE_DN=dc=${DOMAIN_NAME_SANITIZED:-ghaemplast},dc=com
-      - AUTHELIA_AUTHENTICATION_BACKEND_LDAP_USER=uid=admin,ou=people,dc=${DOMAIN_NAME_SANITIZED:-ghaemplast},dc=com
+      - AUTHELIA_AUTHENTICATION_BACKEND_LDAP_BASE_DN=dc=${DOMAIN_NAME_SANITIZED:-artemify},dc=cloud
+      - AUTHELIA_AUTHENTICATION_BACKEND_LDAP_USER=uid=admin,ou=people,dc=${DOMAIN_NAME_SANITIZED:-artemify},dc=cloud
       - AUTHELIA_AUTHENTICATION_BACKEND_LDAP_ADDITIONAL_USERS_DN=ou=people
       - AUTHELIA_AUTHENTICATION_BACKEND_LDAP_USERS_FILTER=(&(|({username_attribute}={input})({mail_attribute}={input}))(|(objectClass=person)(objectClass=inetOrgPerson)))
       - AUTHELIA_AUTHENTICATION_BACKEND_LDAP_ADDITIONAL_GROUPS_DN=ou=groups
@@ -188,7 +188,7 @@ services:
     volumes:
       - ./lldap/data:/data
     environment:
-      - LLDAP_LDAP_BASE_DN=dc=${DOMAIN_NAME_SANITIZED:-ghaemplast},dc=com
+      - LLDAP_LDAP_BASE_DN=dc=${DOMAIN_NAME_SANITIZED:-artemify},dc=cloud
       - LLDAP_LDAP_USER_PASS=${LLDAP_ADMIN_PASSWORD}
       - LLDAP_LDAP_USER_EMAIL=${LLDAP_ADMIN_EMAIL:-admin@${DOMAIN_NAME}}
       - LLDAP_JWT_SECRET=${LLDAP_JWT_SECRET}
@@ -1013,7 +1013,7 @@ services:
       # Media cache headers middleware (docker provider)
       - "traefik.http.middlewares.media-cache-headers.headers.customResponseHeaders.Cache-Control=public, max-age=2592000, stale-while-revalidate=604800"
       - "traefik.http.middlewares.media-cache-headers.headers.customResponseHeaders.Vary=Accept-Encoding"
-      # MinIO Console (admin UI) — https://console.ghaemplast.com
+      # MinIO Console (admin UI) — https://console.artemify.cloud
       - "traefik.http.routers.minio-console.rule=Host(`console.${DOMAIN_NAME}`)"
       - "traefik.http.routers.minio-console.entrypoints=websecure"
       - "traefik.http.routers.minio-console.tls=true"
@@ -1203,17 +1203,6 @@ services:
       - "traefik.http.routers.custom-api.priority=50"
       - "traefik.http.routers.custom-api.middlewares=api-compress,api-ratelimit@file"
 
-      # Hub API router (Artemify space): the hub frontend, hub dashboard and
-      # hub Google OAuth all talk to api.<hub-domain>, NOT api.<shop-domain>.
-      # Without this rule api.artemify.cloud has no backend (404 from Traefik).
-      # TLS: Pars Pack wildcard cert is picked automatically by SNI.
-      - "traefik.http.routers.hub-api.rule=Host(`api.${HUB_DOMAIN:-artemify.cloud}`)"
-      - "traefik.http.routers.hub-api.entrypoints=websecure"
-      - "traefik.http.routers.hub-api.tls=true"
-
-      - "traefik.http.routers.hub-api.priority=50"
-      - "traefik.http.routers.hub-api.middlewares=api-compress,api-ratelimit@file"
-
       # Admin Panel API router
       - "traefik.http.routers.admin-api-backend.rule=Host(`admin.${DOMAIN_NAME}`) && PathPrefix(`/api/`)"
       - "traefik.http.routers.admin-api-backend.entrypoints=websecure"
@@ -1269,8 +1258,8 @@ services:
       - NEXT_PUBLIC_DOMAIN_NAME=${DOMAIN_NAME}
 
       # White-label brand name (browser tab title / SEO / schema)
-      - NEXT_PUBLIC_COMPANY_NAME=${NEXT_PUBLIC_COMPANY_NAME:-Ghaemplast}
-      - NEXT_PUBLIC_COMPANY_NAME_FA=${NEXT_PUBLIC_COMPANY_NAME_FA:-قائم پلاست}
+      - NEXT_PUBLIC_COMPANY_NAME=${NEXT_PUBLIC_COMPANY_NAME:-Artemify}
+      - NEXT_PUBLIC_COMPANY_NAME_FA=${NEXT_PUBLIC_COMPANY_NAME_FA:-آرتمیفای}
 
       # ================== Server Side Settings (Server Side / Docker) ==================
       # Addresses that Next.js itself uses from inside the container.
@@ -1973,7 +1962,7 @@ services:
     container_name: pixelstack_saleor_dashboard
     ports:
       # Bind to localhost only (audit: public HTTP admin panel on :9000).
-      # dashboard.ghaemplast.com still works via Traefik + Authelia (port 80).
+      # dashboard.artemify.cloud still works via Traefik + Authelia (port 80).
       - "127.0.0.1:9000:80"
     environment:
       - API_URL=https://api-saleor.${DOMAIN_NAME}/graphql/
@@ -2274,7 +2263,9 @@ services:
       - "traefik.enable=true"
 
       # ── سایت اصلی ─────────────────────────────────────
-      - "traefik.http.routers.web-frontend.rule=Host(`${DOMAIN_NAME}`)"
+      # Apex (artemify.cloud) belongs to the HUB — the default storefront
+      # lives on www to avoid claiming the same Host.
+      - "traefik.http.routers.web-frontend.rule=Host(`www.${DOMAIN_NAME}`)"
       - "traefik.http.routers.web-frontend.entrypoints=websecure"
       - "traefik.http.routers.web-frontend.tls=true"
       - "traefik.http.routers.web-frontend.middlewares=web-compress"

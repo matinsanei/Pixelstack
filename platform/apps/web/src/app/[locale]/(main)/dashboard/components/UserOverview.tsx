@@ -9,8 +9,8 @@ import { useTranslations, useLocale } from "next-intl";
 import { useRouter } from "next/navigation";
 
 const API_BASE_URL = typeof window === 'undefined'
-  ? (process.env.API_BASE_URL || 'https://api.ghaemplast.com')
-  : (process.env.NEXT_PUBLIC_API_URL || 'https://api.ghaemplast.com');
+  ? (process.env.API_BASE_URL || 'https://api.artemify.cloud')
+  : (process.env.NEXT_PUBLIC_API_URL || 'https://api.artemify.cloud');
 
 interface Profile {
   avatarUrl?: string;

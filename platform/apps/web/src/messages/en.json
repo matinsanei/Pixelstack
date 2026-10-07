@@ -133,7 +133,7 @@
     }
   },
   "footer": {
-    "description": "Ghaem Plastic — wholesale and retail supplier of plant-based containers, paper cups, aluminum containers, and foam packaging across Iran.",
+    "description": "Artemify — wholesale and retail supplier of plant-based containers, paper cups, aluminum containers, and foam packaging across Iran.",
     "sectionProducts": "Products",
     "plantContainers": "Plant-Based Containers",
     "paperCups": "Paper Cups",
@@ -159,7 +159,7 @@
     "poweredBy": "Powered by",
     "builtBy": "Built by",
     "addressLabel": "Store Address",
-    "address": "Ghaem Plastic, Vali-Asr, between Shahid Mozeni & Jafariyan (Ahmadabad district), Isfahan, Iran",
+    "address": "Artemify, Vali-Asr, between Shahid Mozeni & Jafariyan (Ahmadabad district), Isfahan, Iran",
     "sectionCategories": "Categories",
     "allCategories": "All Categories",
     "blogCardTitle": "Blog",
@@ -1203,10 +1203,10 @@
   "about": {
     "tag": "// ABOUT",
     "title": "About",
-    "highlight": "Ghaem Plastic",
+    "highlight": "Artemify",
     "subtitle": "Wholesale and retail supplier of plastic products, plant-based containers, paper cups, aluminum containers, and foam packaging across Iran.",
     "whoTitle": "Who We Are",
-    "whoP1": "Ghaem Plastic is an Isfahan-based supplier of disposable and reusable plastic products. We serve wholesale buyers (restaurants, fast-food chains, caterers, and distributors) and retail customers alike, with competitive wholesale pricing and reliable, fast delivery.",
+    "whoP1": "Artemify is an Isfahan-based supplier of disposable and reusable plastic products. We serve wholesale buyers (restaurants, fast-food chains, caterers, and distributors) and retail customers alike, with competitive wholesale pricing and reliable, fast delivery.",
     "whoP2": "Our catalog focuses on everyday food-service packaging: plant-based (biodegradable) containers, paper cups, aluminum containers, and foam packaging. Every order is checked before dispatch, and our warehouse team makes sure the goods reach you in good condition and on time.",
     "productsTitle": "Our Products",
     "productsSubtitle": "Four product lines covering the daily needs of the food-service and packaging industry.",
@@ -1244,7 +1244,7 @@
         "desc": "To all provinces via trusted carriers in the shortest possible time; wholesale and retail, safe and on time."
       }
     ],
-    "whyTitle": "Why Ghaem Plastic",
+    "whyTitle": "Why Artemify",
     "why": [
       {
         "name": "Wholesale Pricing",
@@ -1271,7 +1271,7 @@
     "tag": "// TERMS",
     "title": "Terms of",
     "highlight": "Service",
-    "subtitle": "Rules for placing wholesale and retail orders with Ghaem Plastic: settlement, freight shipping, and returns of damaged cargo.",
+    "subtitle": "Rules for placing wholesale and retail orders with Artemify: settlement, freight shipping, and returns of damaged cargo.",
     "lastUpdated": "Last updated: August 15, 2026",
     "sections": [
       {
@@ -1296,7 +1296,7 @@
       },
       {
         "title": "6. Customer Responsibility",
-        "content": "You are responsible for providing a correct delivery address and phone number and for receiving the cargo.\n\nGhaem Plastic is not responsible for delivery failures caused by incorrect or incomplete information provided by the customer."
+        "content": "You are responsible for providing a correct delivery address and phone number and for receiving the cargo.\n\nArtemify is not responsible for delivery failures caused by incorrect or incomplete information provided by the customer."
       },
       {
         "title": "7. Contact",
@@ -1341,7 +1341,7 @@
     "tag": "// COOKIES",
     "title": "Cookie",
     "highlight": "Policy",
-    "subtitle": "Transparent information about how Ghaem Plastic uses cookies. We collect only what is strictly necessary.",
+    "subtitle": "Transparent information about how Artemify uses cookies. We collect only what is strictly necessary.",
     "whatTitle": "What Are Cookies?",
     "whatDesc": "Cookies are small text files stored on your device when you visit a website. They help the platform remember your actions and preferences over time, so you do not have to re-enter them each time you visit.",
     "categoriesTitle": "Cookie Categories",
@@ -1381,9 +1381,9 @@
       {
         "name": "Marketing",
         "required": false,
-        "description": "Ghaem Plastic does not use marketing or advertising cookies. We believe in privacy-first commerce without behavioral tracking.",
+        "description": "Artemify does not use marketing or advertising cookies. We believe in privacy-first commerce without behavioral tracking.",
         "examples": [
-          "None — Ghaem Plastic does not deploy marketing cookies"
+          "None — Artemify does not deploy marketing cookies"
         ]
       }
     ],
@@ -1422,7 +1422,7 @@
     "warehousePhone": "03132285053",
     "salesTitle": "Sales Team",
     "salesDesc": "Inquire about stock and wholesale prices",
-    "salesTelegram": "ghaemplast",
+    "salesTelegram": "artemify",
     "hoursTitle": "Warehouse Hours",
     "hours": "Saturday to Thursday, 8:00 AM – 5:00 PM",
     "hoursNote": "Orders placed outside working hours are processed on the next working day.",
@@ -1500,7 +1500,7 @@
     "tag": "// HELP",
     "title": "How to",
     "highlight": "Use",
-    "subtitle": "Everything about signing in, the cart, and placing an order at Ghaem Plastic — step by step.",
+    "subtitle": "Everything about signing in, the cart, and placing an order at Artemify — step by step.",
     "loginSection": {
       "title": "Sign-in",
       "desc": "Three ways in — all use one account. Your cart, orders and addresses stay in sync everywhere.",
@@ -1607,7 +1607,7 @@
           "desc": "Go to /dashboard → Orders. See status (Placed → Paid → Processing → Shipped → Delivered) and shipping address. Open a ticket or get an invoice from there."
         }
       ],
-      "wholesale": "Wholesale: minimum invoice is agreed with Sales. Get a pro-forma from the cart and coordinate with the warehouse (03132285053) or Telegram ghaemplast."
+      "wholesale": "Wholesale: minimum invoice is agreed with Sales. Get a pro-forma from the cart and coordinate via Telegram artemify."
     },
     "tips": {
       "title": "Good to know",

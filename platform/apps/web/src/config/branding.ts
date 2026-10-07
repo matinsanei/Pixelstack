@@ -14,8 +14,8 @@ const domain = DOMAIN_NAME;
 
 export const branding = {
   // Company Information
-  companyName: process.env.NEXT_PUBLIC_COMPANY_NAME || 'Ghaemplast',
-  companyNameFa: process.env.NEXT_PUBLIC_COMPANY_NAME_FA || process.env.NEXT_PUBLIC_COMPANY_NAME || 'قائم پلاست',
+  companyName: process.env.NEXT_PUBLIC_COMPANY_NAME || 'Artemify',
+  companyNameFa: process.env.NEXT_PUBLIC_COMPANY_NAME_FA || process.env.NEXT_PUBLIC_COMPANY_NAME || 'آرتمیفای',
   companyTagline: process.env.NEXT_PUBLIC_COMPANY_TAGLINE || 'Enterprise E-Commerce Platform',
   companyDescription: process.env.NEXT_PUBLIC_COMPANY_DESCRIPTION || 'Your enterprise e-commerce platform for modern businesses',
   

@@ -1,7 +1,7 @@
 module.exports = ({ env }) => {
-  const allowedOrigins = env('ALLOWED_ORIGINS', 'https://ghaemplast.com,https://www.ghaemplast.com').split(',').map((o) => o.trim());
-  const mediaHostHttp = env('MINIO_PUBLIC_HTTP', 'http://media.ghaemplast.com');
-  const mediaHostHttps = env('MINIO_PUBLIC_HTTPS', 'https://media.ghaemplast.com');
+  const allowedOrigins = env('ALLOWED_ORIGINS', 'https://www.artemify.cloud,https://artemify.cloud').split(',').map((o) => o.trim());
+  const mediaHostHttp = env('MINIO_PUBLIC_HTTP', 'http://media.artemify.cloud');
+  const mediaHostHttps = env('MINIO_PUBLIC_HTTPS', 'https://media.artemify.cloud');
 
   return [
     'strapi::logger',

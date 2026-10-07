@@ -4,7 +4,7 @@ import { getTranslations } from "next-intl/server";
 import CompareClient from "./CompareClient";
 
 /**
- * Product comparison page — Ghaem Plastic
+ * Product comparison page — Artemify store
  */
 
 export async function generateMetadata({
@@ -14,7 +14,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "nav" });
-  const brand = locale === "fa" ? "قائم پلاست" : "Ghaemplast";
+  const brand = locale === "fa" ? "آرتمیفای" : "Artemify";
   return {
     title: `${t("compare")} | ${brand}`,
     description: "Compare products side-by-side and choose the best option.",

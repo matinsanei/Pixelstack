@@ -60,18 +60,18 @@ jobs:
               echo "dockerfile=platform/apps/web/Dockerfile" >> $GITHUB_OUTPUT
               echo "context=./" >> $GITHUB_OUTPUT
               echo "image=ghcr.io/${{ github.repository }}/web-frontend" >> $GITHUB_OUTPUT
-              echo "build_args=NEXT_PUBLIC_API_URL=https://api.${{ vars.DOMAIN_NAME || 'ghaemplast.com' }}
-NEXT_PUBLIC_MEDIA_URL=https://media.${{ vars.DOMAIN_NAME || 'ghaemplast.com' }}
-NEXT_PUBLIC_STRAPI_API_URL=https://cms.${{ vars.DOMAIN_NAME || 'ghaemplast.com' }}
-NEXT_PUBLIC_DOMAIN_NAME=${{ vars.DOMAIN_NAME || 'ghaemplast.com' }}" >> $GITHUB_OUTPUT
+              echo "build_args=NEXT_PUBLIC_API_URL=https://api.${{ vars.DOMAIN_NAME || 'artemify.cloud' }}
+NEXT_PUBLIC_MEDIA_URL=https://media.${{ vars.DOMAIN_NAME || 'artemify.cloud' }}
+NEXT_PUBLIC_STRAPI_API_URL=https://cms.${{ vars.DOMAIN_NAME || 'artemify.cloud' }}
+NEXT_PUBLIC_DOMAIN_NAME=${{ vars.DOMAIN_NAME || 'artemify.cloud' }}" >> $GITHUB_OUTPUT
               ;;
             admin-frontend)
               echo "dockerfile=platform/apps/admin-vip/Dockerfile" >> $GITHUB_OUTPUT
               echo "context=./platform" >> $GITHUB_OUTPUT
               echo "image=ghcr.io/${{ github.repository }}/admin-frontend" >> $GITHUB_OUTPUT
-              echo "build_args=VITE_API_URL=https://api-saleor.${{ vars.DOMAIN_NAME || 'ghaemplast.com' }}/graphql/
-VITE_ADMIN_API_URL=https://api.${{ vars.DOMAIN_NAME || 'ghaemplast.com' }}
-VITE_DOMAIN_NAME=${{ vars.DOMAIN_NAME || 'ghaemplast.com' }}" >> $GITHUB_OUTPUT
+              echo "build_args=VITE_API_URL=https://api-saleor.${{ vars.DOMAIN_NAME || 'artemify.cloud' }}/graphql/
+VITE_ADMIN_API_URL=https://api.${{ vars.DOMAIN_NAME || 'artemify.cloud' }}
+VITE_DOMAIN_NAME=${{ vars.DOMAIN_NAME || 'artemify.cloud' }}" >> $GITHUB_OUTPUT
               ;;
             strapi-enterprise)
               echo "dockerfile=cms-enterprise/Dockerfile" >> $GITHUB_OUTPUT

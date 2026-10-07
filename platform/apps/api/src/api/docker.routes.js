@@ -14,10 +14,10 @@ const mockContainers = [
     "Ports": "0.0.0.0:80->80/tcp",
     "Status": "Up 13 minutes",
     "Size": "0B (virtual 41.3MB)",
-    "Names": "ghaemplast_nginx",
+    "Names": "pixelstack_nginx",
     "Labels": "",
     "Mounts": "",
-    "Networks": "ghaemplast-network"
+    "Networks": "pixelstack-network"
   },
   {
     "ID": "def456", 
@@ -28,17 +28,17 @@ const mockContainers = [
     "Ports": "27017/tcp",
     "Status": "Up 13 minutes (healthy)",
     "Size": "0B (virtual 695MB)",
-    "Names": "ghaemplast_mongodb",
+    "Names": "pixelstack_mongodb",
     "Labels": "",
     "Mounts": "",
-    "Networks": "ghaemplast-network"
+    "Networks": "pixelstack-network"
   }
 ];
 
 const mockStats = [
   {
-    "Container": "ghaemplast_nginx",
-    "Name": "ghaemplast_nginx", 
+    "Container": "pixelstack_nginx",
+    "Name": "pixelstack_nginx", 
     "ID": "abc123",
     "CPUPerc": "0.25%",
     "MemUsage": "32.5MiB / 7.8GiB",
@@ -48,8 +48,8 @@ const mockStats = [
     "PIDs": "12"
   },
   {
-    "Container": "ghaemplast_mongodb",
-    "Name": "ghaemplast_mongodb",
+    "Container": "pixelstack_mongodb",
+    "Name": "pixelstack_mongodb",
     "ID": "def456", 
     "CPUPerc": "1.5%",
     "MemUsage": "125MiB / 7.8GiB", 

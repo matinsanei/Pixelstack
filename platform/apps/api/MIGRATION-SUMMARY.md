@@ -321,7 +321,7 @@ If you encounter issues:
 1. Check PostgreSQL logs: `docker logs postgres-primary`
 2. Check API logs: `npm run dev` console output
 3. Verify schema: `SELECT * FROM users LIMIT 1;`
-4. Test connection: `psql -h localhost -p 6432 -U postgres -d ghaem_plastic`
+4. Test connection: `psql -h localhost -p 6432 -U postgres -d pixelstack`
 
 ---
 

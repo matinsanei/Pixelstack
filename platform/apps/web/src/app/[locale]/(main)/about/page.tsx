@@ -24,7 +24,7 @@ interface AboutItem {
 }
 
 /**
- * About Ghaem Plastic — a real company page (wholesale/retail plastic
+ * About the store — a real company page (wholesale/retail
  * products). Client component like the other static pages (cookies, support);
  * still server-rendered by Next, so LCP stays fast. The leftover "platform
  * manifesto" copy was dropped in favor of the actual business.

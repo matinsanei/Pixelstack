@@ -56,7 +56,7 @@ EMAIL_HOST=mailpit  # یا localhost
 EMAIL_PORT=1025
 EMAIL_USER=  # خالی برای Mailpit
 EMAIL_PASS=  # خالی برای Mailpit
-EMAIL_FROM=noreply@ghaemplast.com
+EMAIL_FROM=noreply@artemify.cloud
 ```
 
 برای production، باید SMTP واقعی تنظیم کنین:
@@ -65,7 +65,7 @@ EMAIL_HOST=smtp.gmail.com
 EMAIL_PORT=587
 EMAIL_USER=your-email@gmail.com
 EMAIL_PASS=your-app-specific-password
-EMAIL_FROM=noreply@ghaemplast.com
+EMAIL_FROM=noreply@artemify.cloud
 ```
 
 ## دستورات سریع برای فیکس:

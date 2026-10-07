@@ -71,7 +71,7 @@ export default function NotFound() {
         </div>
 
         <p className="mt-6 text-xs text-gray-400 dark:text-gray-500 select-none">
-          © {new Date().getFullYear()} قائم پلاست
+          © {new Date().getFullYear()} آرتمیفای
         </p>
       </div>
     </div>

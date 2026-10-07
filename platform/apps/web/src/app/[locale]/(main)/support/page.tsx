@@ -11,7 +11,7 @@ import {
 import EnterprisePageLayout from '../_components/EnterprisePageLayout';
 
 /**
- * Support for Ghaem Plastic — a storefront support page, not a SaaS helpdesk.
+ * Support for Artemify stores — a storefront support page, not a SaaS helpdesk.
  * Wholesale buyers land here to track their cargo, ask about stock, or file a
  * complaint, so the page leads with warehouse contact, working hours, and a
  * WhatsApp-compose complaint form (no backend needed).

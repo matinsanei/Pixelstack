@@ -25,7 +25,7 @@ const getSaleorProductUrl = (productId) => {
     if (host.includes('admin.')) return `https://${host.replace('admin.', 'dashboard.')}/products/${enc}`;
     if (host.startsWith('dashboard.')) return `https://${host}/products/${enc}`;
   }
-  return `https://dashboard.ghaemplast.com/products/${enc}`;
+  return `https://dashboard.artemify.cloud/products/${enc}`;
 };
 
 // Rial-only formatters — locale aware

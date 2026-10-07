@@ -31,7 +31,7 @@ function resolveBaseDomain(): string {
   return '';
 }
 
-/** Base domain — e.g. "ghaemplast.com" (empty if not configured). */
+/** Base domain — e.g. "artemify.cloud" (empty if not configured). */
 export const DOMAIN_NAME = resolveBaseDomain();
 
 /** Public website URL. */

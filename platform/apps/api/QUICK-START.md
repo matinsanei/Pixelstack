@@ -22,7 +22,7 @@ npx drizzle-kit generate:pg
 npx drizzle-kit push:pg
 
 # Option 2: Manual SQL
-psql -h localhost -p 6432 -U postgres -d ghaem_plastic -c "
+psql -h localhost -p 6432 -U postgres -d pixelstack -c "
 ALTER TABLE users ALTER COLUMN email DROP NOT NULL;
 ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL;
 "

@@ -24,7 +24,7 @@ const errorLink = onError(({ graphQLErrors, networkError }) => {
 });
 
 // Production: call Saleor GraphQL directly (VITE_API_URL is absolute, e.g.
-// https://api-saleor.ghaemplast.com/graphql/). Dev: keep the relative path so
+// https://api-saleor.artemify.cloud/graphql/). Dev: keep the relative path so
 // the Vite dev-server proxy handles it.
 const GRAPHQL_URI = import.meta.env.PROD
   ? (import.meta.env.VITE_API_URL || '/graphql')

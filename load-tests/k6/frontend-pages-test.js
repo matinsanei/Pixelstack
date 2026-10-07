@@ -2,10 +2,10 @@ import http from 'k6/http';
 import { check, sleep } from 'k6';
 import { Rate, Trend } from 'k6/metrics';
 
-// Lightweight frontend page-load test against ghaemplast.com.
+// Lightweight frontend page-load test against the default storefront.
 // One VU = one full Next.js SSR/ISR page load; 7 public pages per iteration.
 
-const BASE = 'https://ghaemplast.com';
+const BASE = 'https://www.artemify.cloud';
 
 const PAGES = [
   '/fa/',

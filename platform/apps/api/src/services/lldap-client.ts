@@ -199,7 +199,7 @@ export async function lldapSetPassword(userId: string, password: string): Promis
     reconnect: false,
   });
 
-  const baseDn = process.env.LLDAP_LDAP_BASE_DN || 'dc=ghaemplast,dc=com';
+  const baseDn = process.env.LLDAP_LDAP_BASE_DN || 'dc=artemify,dc=cloud';
   const adminDn = `cn=${LLDAP_ADMIN_USER},ou=people,${baseDn}`;
   const userDn = `cn=${userId},ou=people,${baseDn}`;
 

@@ -14,14 +14,14 @@ const ProductSEO = ({
 
   const generateSEOTitle = () => {
     if (productName) {
-      const title = `${productName} - Premium Quality | Ghaem Plast`;
+      const title = `${productName} - Premium Quality | Artemify`;
       onSeoTitleChange(title.substring(0, maxTitleLength));
     }
   };
 
   const generateSEODescription = () => {
     if (productName) {
-      const description = `Discover premium ${productName} at Ghaem Plast. High-quality products with competitive prices and fast delivery. Shop now for the best deals!`;
+      const description = `Discover premium ${productName} at Artemify. High-quality products with competitive prices and fast delivery. Shop now for the best deals!`;
       onSeoDescriptionChange(description.substring(0, maxDescriptionLength));
     }
   };
@@ -154,7 +154,7 @@ const ProductSEO = ({
                   {seoTitle || productName || 'Product Title'}
                 </h5>
                 <div className="text-success text-sm">
-                  https://ghaemplast.com/products/product-slug
+                  https://www.artemify.cloud/products/product-slug
                 </div>
                 <p className="text-text-secondary text-sm">
                   {seoDescription || 'Meta description will appear here...'}

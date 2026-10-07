@@ -41,7 +41,7 @@ module.exports = ({ env }) => ({
     },
   },
   cookie: {
-    domain: env('COOKIE_DOMAIN', 'cms.ghaemplast.com'),
+    domain: env('COOKIE_DOMAIN', 'cms.artemify.cloud'),
     maxAge: 86400000,
     secure: env.bool('COOKIE_SECURE', true),
     httpOnly: true,
@@ -50,7 +50,7 @@ module.exports = ({ env }) => ({
   preview: {
     enabled: true,
     config: {
-      allowedOrigins: env('CLIENT_URL', 'https://ghaemplast.com'),
+      allowedOrigins: env('CLIENT_URL', 'https://www.artemify.cloud'),
 
       async handler(uid, { documentId }) {
         try {
@@ -68,7 +68,7 @@ module.exports = ({ env }) => ({
             return null;
           }
 
-          const clientUrl = env('CLIENT_URL', 'https://ghaemplast.com');
+          const clientUrl = env('CLIENT_URL', 'https://www.artemify.cloud');
           const previewSecret = env('PREVIEW_SECRET');
 
           const urlSearchParams = new URLSearchParams({

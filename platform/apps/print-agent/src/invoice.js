@@ -11,7 +11,7 @@ const bidi = bidiFactory();
 const FONT_REGULAR = path.join(__dirname, '..', 'fonts', 'Vazirmatn-Regular.ttf');
 const FONT_BOLD = path.join(__dirname, '..', 'fonts', 'Vazirmatn-Bold.ttf');
 
-const COMPANY_FA = 'قائم پلاست';
+const COMPANY_FA = process.env.INVOICE_COMPANY_FA || 'آرتمیفای';
 const COMPANY_SUB = 'فاکتور فروش';
 
 /**

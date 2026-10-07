@@ -47,7 +47,7 @@ http:
         customResponseHeaders:
           X-Frame-Options: "SAMEORIGIN"
           # Extra security but allowing the same origin to frame
-          Content-Security-Policy: "frame-ancestors 'self' https://db.ghaemplast.com;"
+          Content-Security-Policy: "frame-ancestors 'self' https://db.artemify.cloud;"
         # Standard security
         browserXssFilter: true
         contentTypeNosniff: true
@@ -109,7 +109,7 @@ http:
           Cache-Control: "public, max-age=2592000, stale-while-revalidate=604800"
           Vary: "Accept-Encoding"
 
-    # Authelia SSO — must never be indexed (auth.ghaemplast.com / auth.pixelstack.cloud)
+    # Authelia SSO — must never be indexed (auth.artemify.cloud)
     auth-norobots:
       headers:
         customResponseHeaders:

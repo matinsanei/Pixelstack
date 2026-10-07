@@ -9,13 +9,13 @@
 //
 // Example:
 //   SHOPS_JSON='[{
-//     "id": "ghaem",
-//     "engineUrl": "http://saleor-ghaem:8000/graphql/",
-//     "adminTokenKey": "SALEOR_ADMIN_AUTH_TOKEN_GHAEM",
-//     "webhookSecretKey": "SALEOR_WEBHOOK_SECRET_GHAEM",
-//     "channelSlug": "ghaem-channel",
-//     "domains": ["ghaemplast.com"],
-//     "saleorDb": {"host":"saleor-db","port":5432,"user":"saleor","password":"...","database":"saleor_ghaem"}
+//     "id": "demo",
+//     "engineUrl": "http://saleor-demo:8000/graphql/",
+//     "adminTokenKey": "SALEOR_ADMIN_AUTH_TOKEN_DEMO",
+//     "webhookSecretKey": "SALEOR_WEBHOOK_SECRET_DEMO",
+//     "channelSlug": "demo-channel",
+//     "domains": ["demo.artemify.cloud"],
+//     "saleorDb": {"host":"saleor-db","port":5432,"user":"saleor","password":"...","database":"saleor_demo"}
 //   }]'
 //
 // Secret keys resolve through the secret store (DB-backed, env fallback), so

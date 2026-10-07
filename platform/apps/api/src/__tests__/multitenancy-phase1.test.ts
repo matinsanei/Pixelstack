@@ -53,12 +53,12 @@ describe("isKnownShopHost (fleet registry via SHOPS_JSON)", () => {
 
   it("registered shop domains and channels are known", async () => {
     process.env.SHOPS_JSON = JSON.stringify([
-      { id: "ghaem", channelSlug: "ghaem-channel", domains: ["ghaemplast.com"] },
+      { id: "demo", channelSlug: "demo-channel", domains: ["demo.artemify.cloud"] },
     ]);
     const shops = await import("../config/shops.js");
-    expect(shops.isKnownShopHost({ host: "ghaemplast.com" })).toBe(true);
-    expect(shops.isKnownShopHost({ channelSlug: "ghaem-channel" })).toBe(true);
-    expect(shops.isKnownShopHost({ shopId: "ghaem" })).toBe(true);
+    expect(shops.isKnownShopHost({ host: "demo.artemify.cloud" })).toBe(true);
+    expect(shops.isKnownShopHost({ channelSlug: "demo-channel" })).toBe(true);
+    expect(shops.isKnownShopHost({ shopId: "demo" })).toBe(true);
     expect(shops.isKnownShopHost({ host: "other.com" })).toBe(false);
     delete process.env.SHOPS_JSON;
   });

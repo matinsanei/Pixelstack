@@ -79,8 +79,8 @@ export default async function HomePage() {
         logo={process.env.NEXT_PUBLIC_MEDIA_URL ? `${process.env.NEXT_PUBLIC_MEDIA_URL}/logo.png` : '/logo.png'}
         telephone="+98-21-12345678"
         socialLinks={[
-          "https://instagram.com/ghaemplastic",
-          "https://twitter.com/ghaemplastic",
+          "https://instagram.com/artemify",
+          "https://twitter.com/artemify",
         ]}
       />
 

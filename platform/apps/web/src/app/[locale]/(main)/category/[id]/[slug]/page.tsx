@@ -25,7 +25,7 @@ const API_BASE_URL = IS_SERVER
   : process.env.NEXT_PUBLIC_API_URL || '';
 
 const SALEOR_API_INTERNAL = process.env.SALEOR_API_URL || 'http://saleor-api:8000/graphql/';
-const SALEOR_API_PUBLIC = process.env.NEXT_PUBLIC_SALEOR_URL || 'https://api-saleor.ghaemplast.com/graphql/';
+const SALEOR_API_PUBLIC = process.env.NEXT_PUBLIC_SALEOR_URL || 'https://api-saleor.artemify.cloud/graphql/';
 
 async function fetchCategoryById(id: string): Promise<{ id: string; name: string; slug: string; seoTitle?: string | null; description?: string | null } | null> {
   const query = `query Cat($id: ID!){ category(id: $id){ id name slug seoTitle description } }`;

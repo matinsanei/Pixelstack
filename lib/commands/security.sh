@@ -81,7 +81,7 @@ security_add_user() {
   print_header
   local username="${1:-}"
   local password="${2:-}"
-  local email="${3:-${1}@ghaemplast.com}"
+  local email="${3:-${1}@artemify.cloud}"
   local group="${4:-monitoring}"
   if [ -z "$username" ] || [ -z "$password" ]; then
     log_error "Username and password are required."
@@ -109,7 +109,7 @@ USEREOF
   log_success "User ${username} added."
   if [ "$group" = "admins" ]; then
     log_warn "User is in the admins group and must enable TOTP."
-    log_info "https://auth.ghaemplast.com"
+    log_info "https://auth.artemify.cloud"
   fi
 }
 
