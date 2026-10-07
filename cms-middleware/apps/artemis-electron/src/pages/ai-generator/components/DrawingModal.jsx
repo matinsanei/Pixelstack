@@ -335,7 +335,7 @@ export default function DrawingModal({ isOpen, onClose, onSave }) {
       transition={{ duration: 0.2 }}
       className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
     >
-      <div className="bg-[#0a0a0a] border border-white/[0.1] rounded-xl shadow-2xl overflow-hidden"
+      <div className="bg-[#0a0a0a] border border-white/[0.1] rounded-xl shadow-2xl overflow-auto max-w-[calc(100vw_-_2rem)] max-h-[calc(100dvh_-_2rem)]"
            style={{ width: CANVAS_WIDTH + 40, height: CANVAS_HEIGHT + 80 }}
       >
         {/* Toolbar */}

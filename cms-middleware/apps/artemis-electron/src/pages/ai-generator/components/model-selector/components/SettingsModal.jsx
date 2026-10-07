@@ -17,6 +17,14 @@ export default function SettingsModal({
   setApiKeyInput,
   apiKeyError,
   apiKeySaved,
+  apiKeyProvider,
+  setApiKeyProvider,
+  providerStatus,
+  statusLoading,
+  savingKey,
+  saveError,
+  handleSaveServerKey,
+  handleDeleteServerKey,
   selectedModelId,
   setSelectedModelId,
   allModels,
@@ -39,6 +47,12 @@ export default function SettingsModal({
 }) {
   if (!showSettings) return null;
 
+  const PROVIDER_OPTIONS = [
+    { id: 'openai', label: 'OpenAI-compatible', hint: 'OpenAI, DeepSeek, Ollama, vLLM, artbloom…' },
+    { id: 'anthropic', label: 'Anthropic', hint: 'Claude via native Messages API' },
+    { id: 'google', label: 'Google', hint: 'Gemini via native API' },
+  ];
+
   const TABS = [
     { id: 'apikey', label: 'API Key', icon: Key },
     { id: 'models', label: 'Models', icon: Settings },
@@ -53,26 +67,26 @@ export default function SettingsModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 backdrop-blur-sm"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
         >
           <motion.div
             initial={{ scale: 0.95, y: 10 }}
             animate={{ scale: 1, y: 0 }}
             exit={{ scale: 0.95, y: 10 }}
             transition={{ type: 'spring', stiffness: 200, damping: 20 }}
-            className="w-full max-w-2xl bg-[#0a0a0a] border border-purple-500/30 rounded-2xl p-6 shadow-2xl shadow-purple-500/20 max-h-[85vh] overflow-y-auto"
+            className="artemis-modal w-full max-w-2xl bg-[#101012] border border-white/10 rounded-xl p-5 sm:p-6 shadow-2xl max-h-[calc(100dvh_-_2rem)] overflow-y-auto"
           >
             {/* Header */}
             <div className="flex items-center justify-between mb-6">
-              <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                <Settings className="w-5 h-5 text-purple-400" />
+              <h3 className="text-lg font-bold tracking-tight text-white flex items-center gap-2">
+                <Settings className="w-5 h-5 text-white/70" />
                 Settings
               </h3>
               <button
                 onClick={() => setShowSettings(false)}
-                className="p-1 rounded-lg hover:bg-white/10"
+                className="p-1.5 rounded-lg text-white/50 hover:text-white hover:bg-white/[0.06]"
               >
-                <X className="w-5 h-5 text-white/60" />
+                <X className="w-5 h-5" />
               </button>
             </div>
 
@@ -84,7 +98,7 @@ export default function SettingsModal({
                   onClick={() => setActiveTab(tab.id)}
                   className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium transition-colors border-b-2 -mb-px whitespace-nowrap ${
                     activeTab === tab.id
-                      ? 'border-purple-500 text-purple-400'
+                      ? 'border-white text-white'
                       : 'border-transparent text-white/50 hover:text-white/80'
                   }`}
                 >
@@ -94,40 +108,96 @@ export default function SettingsModal({
               ))}
             </div>
 
-            {/* API Key Tab */}
+            {/* API Key Tab — server-side BYOK vault (keys never touch the browser store) */}
             {activeTab === 'apikey' && (
               <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {PROVIDER_OPTIONS.map(p => {
+                    const st = (providerStatus || []).find(s => s.provider === p.id);
+                    const active = st?.source;
+                    return (
+                      <button
+                        key={p.id}
+                        onClick={() => { setApiKeyProvider(p.id); }}
+                        className={`text-left px-3 py-2.5 rounded-lg border transition-all ${
+                          apiKeyProvider === p.id
+                            ? 'bg-white/[0.06] border-white/20'
+                            : 'bg-white/[0.02] border-white/10 hover:bg-white/[0.04]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="text-xs font-semibold text-white">{p.label}</span>
+                          <span className={`w-2 h-2 rounded-full ${active ? 'bg-emerald-400' : 'bg-white/20'}`} />
+                        </div>
+                        <p className="text-[10px] text-white/40 leading-snug">{p.hint}</p>
+                        <p className={`text-[10px] mt-1 font-mono ${active ? 'text-emerald-300' : 'text-white/30'}`}>
+                          {statusLoading ? 'checking…' : active ? (st.hint === 'server key' ? 'server key' : `saved ${st.hint || ''}`) : 'no key'}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+
                 <div>
                   <label className="block text-xs font-medium text-white/60 mb-1">
-                    Global API Key
+                    {PROVIDER_OPTIONS.find(p => p.id === apiKeyProvider)?.label} API Key
                   </label>
                   <div className="flex items-center gap-2">
-                    <Key className="w-4 h-4 text-white/30" />
+                    <Key className="w-4 h-4 text-white/30 shrink-0" />
                     <input
                       type="password"
                       value={apiKeyInput}
-                      onChange={e => {
-                        setApiKeyInput(e.target.value);
-                      }}
-                      placeholder="sk-..."
-                      className={`flex-1 bg-white/5 border rounded-lg px-3 py-2 text-sm text-white placeholder:text-white/20 focus:outline-none focus:border-purple-400/50 ${
+                      onChange={e => setApiKeyInput(e.target.value)}
+                      placeholder="Paste key — stored encrypted on the server"
+                      className={`flex-1 bg-white/[0.04] border rounded-lg px-3 py-2 text-sm text-white placeholder:text-white/20 focus:outline-none focus:border-white/25 ${
                         apiKeyError ? 'border-red-500/50' : 'border-white/10'
                       }`}
                     />
+                    <button
+                      onClick={handleSaveServerKey}
+                      disabled={savingKey || !apiKeyInput.trim()}
+                      className="px-4 py-2 rounded-lg bg-white text-black text-sm font-semibold hover:bg-white/90 disabled:opacity-40 shrink-0"
+                    >
+                      {savingKey ? 'Saving…' : 'Save'}
+                    </button>
                   </div>
                   {apiKeyError && (
                     <p className="text-red-400 text-xs mt-1 flex items-center gap-1">
-                      <AlertCircle className="w-3 h-3" /> API Key is required
+                      <AlertCircle className="w-3 h-3" /> Paste a key first
+                    </p>
+                  )}
+                  {saveError && (
+                    <p className="text-red-400 text-xs mt-1 flex items-center gap-1">
+                      <AlertCircle className="w-3 h-3" /> {saveError}
                     </p>
                   )}
                   {apiKeySaved && !apiKeyError && (
-                    <p className="text-green-400 text-xs mt-1 flex items-center gap-1">
-                      <CheckCircle className="w-3 h-3" /> API Key saved
+                    <p className="text-emerald-300 text-xs mt-1 flex items-center gap-1">
+                      <CheckCircle className="w-3 h-3" /> Saved to server vault
                     </p>
                   )}
                 </div>
-                <p className="text-[10px] text-white/30">
-                  Your API key is stored locally in your browser and sent directly to the selected provider.
+
+                {(providerStatus || []).some(s => s.source === 'byok') && (
+                  <div className="space-y-1.5">
+                    {(providerStatus || []).filter(s => s.source === 'byok').map(s => (
+                      <div key={s.provider} className="flex items-center justify-between px-3 py-2 rounded-lg bg-white/[0.03] border border-white/10">
+                        <span className="text-xs text-white/70 font-mono">{s.provider} · {s.hint}</span>
+                        <button
+                          onClick={() => handleDeleteServerKey(s.provider)}
+                          className="p-1 rounded text-white/40 hover:text-red-400 hover:bg-red-500/10"
+                          title="Delete server key"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <p className="text-[10px] leading-relaxed text-white/30">
+                  Keys are AES-256 encrypted per project on the server and never stored in the browser.
+                  Requests go browser → Artemis gateway → provider. A platform key (if configured) is used when no personal key is saved.
                 </p>
               </div>
             )}
@@ -141,7 +211,7 @@ export default function SettingsModal({
                   </h4>
                   <button
                     onClick={openAddModel}
-                    className="p-1 rounded-lg bg-white/[0.03] border border-dashed border-white/10 text-white/50 hover:text-white hover:border-purple-400/30 transition-colors"
+                    className="p-1 rounded-lg bg-white/[0.03] border border-dashed border-white/10 text-white/50 hover:text-white hover:border-white/25 transition-colors"
                   >
                     <Plus className="w-4 h-4" />
                   </button>
@@ -157,7 +227,7 @@ export default function SettingsModal({
                           key={m.id}
                           className={`flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-colors ${
                             selectedModelId === m.id
-                              ? 'bg-purple-500/10 border border-purple-400/20'
+                              ? 'bg-white/[0.06] border border-white/20'
                               : 'bg-white/[0.02] border border-transparent hover:bg-white/[0.04]'
                           }`}
                         >
@@ -169,7 +239,7 @@ export default function SettingsModal({
                             onChange={() => setSelectedModelId(m.id)}
                             className="sr-only"
                           />
-                          <Icon className="w-4 h-4 text-purple-400" />
+                          <Icon className="w-4 h-4 text-white/70" />
                           <div className="flex-1">
                             <p className="text-sm text-white/90">{m.name}</p>
                             <p className="text-[10px] text-white/40">{m.provider}</p>
@@ -177,7 +247,7 @@ export default function SettingsModal({
                           <div
                             className={`w-3 h-3 rounded-full border-2 ${
                               selectedModelId === m.id
-                                ? 'border-purple-400 bg-purple-400'
+                                ? 'border-white bg-white'
                                 : 'border-white/20'
                             }`}
                           />
@@ -201,7 +271,7 @@ export default function SettingsModal({
                             <label
                               className={`flex-1 flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-colors ${
                                 selectedModelId === m.id
-                                  ? 'bg-purple-500/10 border border-purple-400/20'
+                                  ? 'bg-white/[0.06] border border-white/20'
                                   : 'bg-white/[0.02] border border-transparent hover:bg-white/[0.04]'
                               }`}
                             >
@@ -213,7 +283,7 @@ export default function SettingsModal({
                                 onChange={() => setSelectedModelId(m.id)}
                                 className="sr-only"
                               />
-                              <Icon className="w-4 h-4 text-purple-400" />
+                              <Icon className="w-4 h-4 text-white/70" />
                               <div className="flex-1">
                                 <p className="text-sm text-white/90">{m.name}</p>
                                 <p className="text-[10px] text-white/40">{m.id}</p>
@@ -221,7 +291,7 @@ export default function SettingsModal({
                               <div
                                 className={`w-3 h-3 rounded-full border-2 ${
                                   selectedModelId === m.id
-                                    ? 'border-purple-400 bg-purple-400'
+                                    ? 'border-white bg-white'
                                     : 'border-white/20'
                                 }`}
                               />
@@ -257,7 +327,7 @@ export default function SettingsModal({
                         setModelForm({ ...modelForm, name: e.target.value })
                       }
                       placeholder="Model Name *"
-                      className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white placeholder:text-white/20 focus:outline-none focus:border-purple-400/50"
+                      className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white placeholder:text-white/20 focus:outline-none focus:border-white/25"
                     />
                     <div className="flex gap-2">
                       <div className="flex-1">
@@ -271,7 +341,7 @@ export default function SettingsModal({
                             setModelForm({ ...modelForm, id: e.target.value })
                           }
                           placeholder="gpt-4o"
-                          className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white placeholder:text-white/20 focus:outline-none focus:border-purple-400/50 font-mono"
+                          className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white placeholder:text-white/20 focus:outline-none focus:border-white/25 font-mono"
                         />
                       </div>
                       <div className="flex-1">
@@ -288,7 +358,7 @@ export default function SettingsModal({
                             })
                           }
                           placeholder="OpenAI"
-                          className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white placeholder:text-white/20 focus:outline-none focus:border-purple-400/50"
+                          className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white placeholder:text-white/20 focus:outline-none focus:border-white/25"
                         />
                       </div>
                     </div>
@@ -306,7 +376,7 @@ export default function SettingsModal({
                           })
                         }
                         placeholder="https://api.openai.com/v1"
-                        className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white placeholder:text-white/20 focus:outline-none focus:border-purple-400/50 font-mono"
+                        className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white placeholder:text-white/20 focus:outline-none focus:border-white/25 font-mono"
                       />
                     </div>
                     <div className="flex justify-end gap-2">
@@ -330,7 +400,7 @@ export default function SettingsModal({
                         disabled={
                           !modelForm.name.trim() || !modelForm.id.trim()
                         }
-                        className="px-4 py-1.5 rounded-lg bg-gradient-to-r from-purple-600 to-blue-600 text-white font-medium text-xs hover:shadow-lg hover:shadow-purple-500/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                        className="px-4 py-1.5 rounded-md bg-white text-black font-semibold text-xs hover:bg-white/90 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         {editingModelIndex !== null ? 'Update' : 'Save'}
                       </button>
@@ -350,7 +420,7 @@ export default function SettingsModal({
                     </label>
                     <button
                       onClick={() => setSystemPrompt(DEFAULT_SYSTEM_PROMPT)}
-                      className="text-[10px] text-purple-400 hover:text-purple-300 transition-colors"
+                      className="text-[10px] text-white/70 hover:text-white transition-colors"
                     >
                       Reset to default
                     </button>
@@ -360,7 +430,7 @@ export default function SettingsModal({
                     onChange={e => setSystemPrompt(e.target.value)}
                     rows={14}
                     placeholder="Enter your system prompt here..."
-                    className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white/90 placeholder:text-white/20 focus:outline-none focus:border-purple-400/50 font-mono resize-y leading-relaxed"
+                    className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white/90 placeholder:text-white/20 focus:outline-none focus:border-white/25 font-mono resize-y leading-relaxed"
                   />
                   <p className="text-[10px] text-white/30 mt-1">
                     This prompt is sent to the AI model as the system message. Customize it to change how the AI behaves.
@@ -376,7 +446,7 @@ export default function SettingsModal({
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-xs font-medium text-white/60">Temperature</label>
-                    <span className="text-xs font-mono text-purple-400">{advancedSettings.temperature}</span>
+                    <span className="text-xs font-mono text-white/70">{advancedSettings.temperature}</span>
                   </div>
                   <input
                     type="range"
@@ -385,7 +455,7 @@ export default function SettingsModal({
                     step="0.1"
                     value={advancedSettings.temperature}
                     onChange={e => setAdvancedSettings({ ...advancedSettings, temperature: parseFloat(e.target.value) })}
-                    className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-purple-500"
+                    className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-white"
                   />
                   <div className="flex justify-between text-[10px] text-white/30 mt-1">
                     <span>Precise (0)</span>
@@ -398,7 +468,7 @@ export default function SettingsModal({
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-xs font-medium text-white/60">Max Tokens</label>
-                    <span className="text-xs font-mono text-purple-400">{advancedSettings.maxTokens}</span>
+                    <span className="text-xs font-mono text-white/70">{advancedSettings.maxTokens}</span>
                   </div>
                   <input
                     type="range"
@@ -407,7 +477,7 @@ export default function SettingsModal({
                     step="256"
                     value={advancedSettings.maxTokens}
                     onChange={e => setAdvancedSettings({ ...advancedSettings, maxTokens: parseInt(e.target.value) })}
-                    className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-purple-500"
+                    className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-white"
                   />
                   <div className="flex justify-between text-[10px] text-white/30 mt-1">
                     <span>256</span>
@@ -420,7 +490,7 @@ export default function SettingsModal({
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-xs font-medium text-white/60">Top P</label>
-                    <span className="text-xs font-mono text-purple-400">{advancedSettings.topP}</span>
+                    <span className="text-xs font-mono text-white/70">{advancedSettings.topP}</span>
                   </div>
                   <input
                     type="range"
@@ -429,7 +499,7 @@ export default function SettingsModal({
                     step="0.05"
                     value={advancedSettings.topP}
                     onChange={e => setAdvancedSettings({ ...advancedSettings, topP: parseFloat(e.target.value) })}
-                    className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-purple-500"
+                    className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-white"
                   />
                   <div className="flex justify-between text-[10px] text-white/30 mt-1">
                     <span>0</span>
@@ -441,7 +511,7 @@ export default function SettingsModal({
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-xs font-medium text-white/60">Frequency Penalty</label>
-                    <span className="text-xs font-mono text-purple-400">{advancedSettings.frequencyPenalty}</span>
+                    <span className="text-xs font-mono text-white/70">{advancedSettings.frequencyPenalty}</span>
                   </div>
                   <input
                     type="range"
@@ -450,7 +520,7 @@ export default function SettingsModal({
                     step="0.1"
                     value={advancedSettings.frequencyPenalty}
                     onChange={e => setAdvancedSettings({ ...advancedSettings, frequencyPenalty: parseFloat(e.target.value) })}
-                    className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-purple-500"
+                    className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-white"
                   />
                   <div className="flex justify-between text-[10px] text-white/30 mt-1">
                     <span>-2</span>
@@ -463,7 +533,7 @@ export default function SettingsModal({
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-xs font-medium text-white/60">Presence Penalty</label>
-                    <span className="text-xs font-mono text-purple-400">{advancedSettings.presencePenalty}</span>
+                    <span className="text-xs font-mono text-white/70">{advancedSettings.presencePenalty}</span>
                   </div>
                   <input
                     type="range"
@@ -472,7 +542,7 @@ export default function SettingsModal({
                     step="0.1"
                     value={advancedSettings.presencePenalty}
                     onChange={e => setAdvancedSettings({ ...advancedSettings, presencePenalty: parseFloat(e.target.value) })}
-                    className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-purple-500"
+                    className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-white"
                   />
                   <div className="flex justify-between text-[10px] text-white/30 mt-1">
                     <span>-2</span>
@@ -489,7 +559,7 @@ export default function SettingsModal({
                     frequencyPenalty: 0,
                     presencePenalty: 0,
                   })}
-                  className="text-[10px] text-purple-400 hover:text-purple-300 transition-colors"
+                  className="text-[10px] text-white/70 hover:text-white transition-colors"
                 >
                   Reset to defaults
                 </button>
@@ -506,7 +576,7 @@ export default function SettingsModal({
               </button>
               <button
                 onClick={handleSaveAllSettings}
-                className="px-5 py-2 rounded-lg bg-gradient-to-r from-purple-600 to-blue-600 text-white font-medium text-sm hover:shadow-lg hover:shadow-purple-500/20 transition-all flex items-center gap-2"
+                className="px-5 py-2 rounded-md bg-white text-black font-semibold text-sm hover:bg-white/90 transition-all flex items-center gap-2"
               >
                 <Save className="w-4 h-4" />
                 Save Settings

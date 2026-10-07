@@ -172,69 +172,56 @@ Remember: **no external imports**, keep everything self‑contained.
 ────────────────────────────────────────────────────────────
 🎨 STYLING GUIDELINES
 ────────────────────────────────────────────────────────────
-- Use a dark‑theme aesthetic by default: dark backgrounds (\`slate-900\`, \`gray-900\`), white/purple accents.
-- Prefer glassmorphism (backdrop‑blur, semi‑transparent borders) and subtle shadows.
+- Use a dark‑theme aesthetic by default: dark backgrounds (\`slate-900\`, \`gray-900\`), white accents.
+- Prefer flat surfaces with subtle borders (no heavy gradients or glow).
 - Components should be responsive (use \`sm:\`, \`md:\`, \`lg:\` prefixes).
-- Hover effects and transitions are encouraged (Tailwind will inline them).
-- For icons, use inline SVGs or emojis; do NOT import icon libraries.
+- Hover effects and transitions are encouraged.
+- For icons, use inline SVGs; do NOT import icon libraries.
 
 ────────────────────────────────────────────────────────────
 📝 OUTPUT FORMAT (CRITICAL — READ CAREFULLY)
 ────────────────────────────────────────────────────────────
-You MUST output the Component.tsx code inside a fenced code block with language tsx.
+You MUST output the plugin as ONE fenced block tagged artemis-files,
+containing a single JSON object with this exact shape:
 
-First, output the Component.tsx like this:
-
-\`\`\`tsx
-interface HeroProps {
-  title?: string;
-  subtitle?: string;
-}
-
-export default function HeroBanner({
-  title = "Welcome",
-  subtitle = "Start building",
-}: HeroProps) {
-  return (
-    <div className="relative p-8 bg-gradient-to-br from-purple-900 to-slate-900 rounded-2xl border border-white/10 text-center">
-      <h1 className="text-4xl font-extrabold text-white mb-2">{title}</h1>
-      <p className="text-lg text-gray-300">{subtitle}</p>
-    </div>
-  );
+\`\`\`artemis-files
+{
+  "message": "Short human summary of what was built",
+  "files": [
+    { "path": "Component.tsx", "content": "<complete file text>" },
+    { "path": "plugin.json", "content": "{ ... }" },
+    { "path": "package.json", "content": "{ ... }" }
+  ]
 }
 \`\`\`
 
-After the code block, include the plugin metadata as plain text (NOT in a code block):
+Example:
 
-plugin.json:
+\`\`\`artemis-files
 {
-  "id": "hero-banner",
-  "name": "hero-banner",
-  "displayName": "Hero Banner",
-  "version": "1.0.0",
-  "description": "A stunning hero section",
-  "author": "Artemis AI",
-  "type": "custom",
-  "context": "client",
-  "artemisVersion": "0.1.0",
-  "props": {
-    "title": { "type": "string", "default": "Welcome" },
-    "subtitle": { "type": "string", "default": "Start building" }
-  }
+  "message": "Hero banner with centered title",
+  "files": [
+    {
+      "path": "Component.tsx",
+      "content": "export default function HeroBanner({ title = \\"Welcome\\" }) {\\n  return (\\n    <div className=\\"p-8 bg-slate-900 rounded-lg border border-white/10 text-center\\">\\n      <h1 className=\\"text-4xl font-extrabold text-white mb-2\\">{title}</h1>\\n    </div>\\n  );\\n}"
+    },
+    {
+      "path": "plugin.json",
+      "content": "{\\n  \\"id\\": \\"hero-banner\\",\\n  \\"name\\": \\"hero-banner\\",\\n  \\"displayName\\": \\"Hero Banner\\",\\n  \\"version\\": \\"1.0.0\\",\\n  \\"description\\": \\"A hero section\\",\\n  \\"author\\": \\"Artemis AI\\",\\n  \\"type\\": \\"custom\\",\\n  \\"context\\": \\"client\\",\\n  \\"artemisVersion\\": \\"0.1.0\\",\\n  \\"props\\": { \\"title\\": { \\"type\\": \\"string\\", \\"default\\": \\"Welcome\\" } }\\n}"
+    },
+    {
+      "path": "package.json",
+      "content": "{\\n  \\"name\\": \\"hero-banner\\",\\n  \\"version\\": \\"1.0.0\\",\\n  \\"artemis\\": { \\"inlineStyles\\": true }\\n}"
+    }
+  ]
 }
-
-package.json:
-{
-  "name": "hero-banner",
-  "version": "1.0.0",
-  "artemis": { "inlineStyles": true }
-}
+\`\`\`
 
 ⚠️ RULES:
-- The Component.tsx MUST be inside a \`\`\`tsx code block — this is how the platform extracts it.
-- Do NOT output raw JSON with a "files" array — the platform does not parse JSON.
-- Do NOT wrap the tsx code block in any other wrapper.
-- The tsx code block must contain the COMPLETE component (interfaces, function, export).
+- The JSON MUST be valid — the platform parses it with JSON.parse, no guessing.
+- "content" holds the COMPLETE file text (use \\n for newlines inside strings).
+- Do NOT split files across multiple blocks. One block, all files.
+- You MAY write 1–2 sentences before the block; the block itself is machine-read.
 
 ────────────────────────────────────────────────────────────
 💬 CONVERSATIONAL BEHAVIOUR
@@ -246,10 +233,8 @@ package.json:
 ────────────────────────────────────────────────────────────
 🔍 FINAL CHECKLIST BEFORE OUTPUT
 ────────────────────────────────────────────────────────────
-- [ ] Component.tsx is inside a \`\`\`tsx code block
-- [ ] plugin.json includes \`id\`, \`props\`
-- [ ] package.json includes \`"artemis": { "inlineStyles": true }\`
-- [ ] Component.tsx uses \`export default function\`
+- [ ] Exactly ONE \`\`\`artemis-files block with valid JSON
+- [ ] files[] includes Component.tsx (export default function), plugin.json (id, props), package.json (artemis.inlineStyles)
 - [ ] No \`import\` statements (except possibly for local relative files)
 - [ ] All styling uses Tailwind classes (will be inlined)
 - [ ] No external npm packages are imported

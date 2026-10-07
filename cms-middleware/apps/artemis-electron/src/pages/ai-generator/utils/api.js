@@ -26,9 +26,58 @@ function extractStreamingCode(content) {
   return endIndex === -1 ? afterStart : afterStart.slice(0, endIndex);
 }
 
-function extractAllFiles(content) {
-  const files = [];
+/**
+ * Structured file extraction (JSON-first, legacy fallback).
+ *
+ * Contract (see DEFAULT_SYSTEM_PROMPT): the model returns ONE fenced block:
+ *
+ *   ```artemis-files
+ *   {"message":"...","files":[{"path":"Component.tsx","content":"..."}]}
+ *   ```
+ *
+ * No tag-guessing: JSON.parse either succeeds or we fall through to the
+ * legacy shapes (```json with files array → old ```tsx + plugin.json: text).
+ */
+function normalizeParsedFiles(arr, message = '') {
+  const files = (arr || [])
+    .filter((f) => f && typeof f.content === 'string')
+    .map((f) => {
+      const p = f.path || f.name || 'Component.tsx';
+      return { name: f.name || p.split('/').pop(), path: p, content: f.content };
+    });
+  if (files.length === 0) return null;
+  return { files, message: typeof message === 'string' ? message : '' };
+}
 
+function tryParseFilesJson(text) {
+  try {
+    const obj = JSON.parse((text || '').trim());
+    const arr = Array.isArray(obj) ? obj : obj.files;
+    if (!Array.isArray(arr)) return null;
+    return normalizeParsedFiles(arr, Array.isArray(obj) ? '' : obj.message);
+  } catch {
+    return null;
+  }
+}
+
+export function extractFilesFromContent(rawContent) {
+  const content = rawContent || '';
+
+  // 1. The contract: ```artemis-files fenced JSON
+  const fenced = content.match(/```artemis-files\s*\n([\s\S]*?)\n```/);
+  if (fenced) {
+    const parsed = tryParseFilesJson(fenced[1]);
+    if (parsed) return { ...parsed, format: 'artemis-files' };
+  }
+
+  // 2. Generic ```json fence holding a files array
+  for (const m of content.matchAll(/```json\s*\n([\s\S]*?)\n```/g)) {
+    const parsed = tryParseFilesJson(m[1]);
+    if (parsed) return { ...parsed, format: 'json' };
+  }
+
+  // 3. Legacy shapes (old prompt): single tsx fence + plugin.json:/package.json: text
+  const files = [];
   const codeContent = extractStreamingCode(content);
   if (codeContent) {
     files.push({ name: 'Component.tsx', path: 'Component.tsx', content: codeContent });
@@ -50,13 +99,35 @@ function extractAllFiles(content) {
     } catch {}
   }
 
-  return files;
+  return { files, message: '', format: files.length ? 'legacy' : 'none' };
+}
+
+function extractAllFiles(content) {
+  return extractFilesFromContent(content).files;
 }
 
 function detectProvider(endpoint) {
-  const url = endpoint.toLowerCase();
+  const url = (endpoint || '').toLowerCase();
   if (url.includes('generativelanguage.googleapis.com')) return 'google';
+  if (url.includes('api.anthropic.com')) return 'anthropic';
   return 'openai';
+}
+
+/**
+ * Resolve the gateway provider kind for a model config.
+ * Anything that is not Anthropic/Google goes through the
+ * OpenAI-compatible path (OpenAI, DeepSeek, Ollama, vLLM, custom…).
+ */
+export function resolveProviderKind(modelConfig = {}) {
+  return detectProvider(modelConfig.endpoint || '');
+}
+
+export function currentProjectId() {
+  try {
+    return localStorage.getItem('currentProjectId') || 'default-project';
+  } catch {
+    return 'default-project';
+  }
 }
 
 function isLocalEndpoint(endpoint) {
@@ -215,11 +286,7 @@ export async function generateComponent({ prompt, imageDataUrl, modelConfig, his
     };
   }
 
-  // ─── Live Mode (direct browser → API) ───────────────────
-  if (!apiKey || apiKey.trim() === '') {
-    throw new Error('API Key is required. Open Settings > API Key, enter your key, and save.');
-  }
-
+  // ─── Live Mode (via server-side gateway — keys never touch the browser) ───
   const sysPrompt = loadSystemPrompt();
   const advSettings = loadAdvancedSettings();
 
@@ -241,78 +308,43 @@ export async function generateComponent({ prompt, imageDataUrl, modelConfig, his
   }
 
   const provider = detectProvider(endpoint);
-  const isLocal = isLocalEndpoint(endpoint);
-
-  let url, headers, requestBody;
-
-  if (isLocal) {
-    // Local endpoints → route through server proxy
-    url = PROXY_ENDPOINT;
-    headers = { 'Content-Type': 'application/json' };
-    requestBody = {
-      endpoint,
-      apiKey,
-      body: {
-        model: modelId,
-        messages,
-        max_tokens: advSettings.maxTokens,
-        temperature: advSettings.temperature,
-        top_p: advSettings.topP,
-        frequency_penalty: advSettings.frequencyPenalty,
-        presence_penalty: advSettings.presencePenalty,
-        stream: false,
-      },
-    };
-  } else if (provider === 'google') {
-    url = buildGoogleUrl(endpoint, modelId) + `?key=${apiKey}`;
-    headers = { 'Content-Type': 'application/json' };
-    requestBody = buildGoogleBody({ messages, model: modelId, temperature: advSettings.temperature, max_tokens: advSettings.maxTokens });
-  } else {
-    url = `${endpoint.replace(/\/+$/, '')}/chat/completions`;
-    headers = {
-      'Content-Type': 'application/json',
-      ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
-    };
-    requestBody = {
-      model: modelId,
-      messages,
-      max_tokens: advSettings.maxTokens,
-      temperature: advSettings.temperature,
-      top_p: advSettings.topP,
-      frequency_penalty: advSettings.frequencyPenalty,
-      presence_penalty: advSettings.presencePenalty,
-      stream: false,
-    };
-  }
 
   let response;
   try {
-    response = await fetch(url, { method: 'POST', headers, body: JSON.stringify(requestBody) });
+    response = await fetch(`${ARTEMIS_API}/api/ai/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        projectId: currentProjectId(),
+        provider,
+        model: modelId,
+        baseUrl: provider === 'openai' ? endpoint : undefined,
+        messages,
+        params: {
+          temperature: advSettings.temperature,
+          maxTokens: advSettings.maxTokens,
+          topP: advSettings.topP,
+          frequencyPenalty: advSettings.frequencyPenalty,
+          presencePenalty: advSettings.presencePenalty,
+        },
+        stream: false,
+      }),
+    });
   } catch (err) {
-    throw new Error(`Cannot connect to API. CORS or network error. Provider: ${provider}, Endpoint: ${endpoint}`);
+    throw new Error(`Cannot reach the AI gateway at ${ARTEMIS_API}. Is artemis-api running?`);
   }
 
   if (!response.ok) {
-    let errorMsg = `API request failed (${response.status})`;
+    let errorMsg = `AI request failed (${response.status})`;
     try {
       const errData = await response.json();
-      errorMsg = errData.error?.message || errData.error || JSON.stringify(errData);
+      errorMsg = errData.error || JSON.stringify(errData);
     } catch {}
     throw new Error(errorMsg);
   }
 
-  let data;
-  if (isLocal) {
-    // Proxy already returns OpenAI format
-    data = await response.json();
-  } else if (provider === 'google') {
-    const geminiData = await response.json();
-    data = parseGoogleResponse(geminiData);
-  } else {
-    data = await response.json();
-  }
-
-  const rawContent = data.choices[0].message.content || '';
+  const data = await response.json();
+  const rawContent = data.content || '';
 
   let reasoning = '';
   let finalContent = rawContent;
@@ -336,12 +368,13 @@ export async function generateComponent({ prompt, imageDataUrl, modelConfig, his
     { role: 'assistant', content: rawContent },
   ];
 
-  const allFiles = extractAllFiles(rawContent);
+  const structured = extractFilesFromContent(rawContent);
+  const allFiles = structured.files;
 
   return {
     code: code || undefined,
     files: allFiles.length > 0 ? allFiles : undefined,
-    message: cleanMessage || undefined,
+    message: structured.message || cleanMessage || undefined,
     reasoning: reasoning || undefined,
     history: updatedHistory,
     usage: data.usage || null,

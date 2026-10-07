@@ -6,8 +6,8 @@ import VariantCard from './VariantCard';
 const platformIcons = { desktop: <Monitor className="w-3 h-3" />, mobile: <Smartphone className="w-3 h-3" />, tablet: <Globe className="w-3 h-3" /> };
 
 const statusStyles = {
-  running: 'bg-green-500/15 text-green-400 border border-green-400/20',
-  paused: 'bg-orange-500/15 text-orange-400 border border-orange-400/20',
+  running: 'bg-white text-black border border-white',
+  paused: 'bg-white/[0.07] text-white/80 border border-white/15',
   draft: 'bg-white/5 text-white/50 border border-white/10',
 };
 
@@ -31,11 +31,8 @@ export default function ExperimentCard({ experiment, stats, actionLoading, onTog
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      whileHover={{ y: -2 }}
-      className="bg-white/[0.02] backdrop-blur-2xl border border-purple-500/20 rounded-2xl overflow-hidden transition-shadow group"
+      className="bg-white/[0.02] border border-white/[0.08] rounded-xl overflow-hidden transition-colors"
     >
-      {/* Top Highlight */}
-      <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-purple-500/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
 
       <div className="p-4 sm:p-5">
         {/* Row 1: Name + Status + Actions (side by side) */}
@@ -56,11 +53,7 @@ export default function ExperimentCard({ experiment, stats, actionLoading, onTog
                 whileTap={{ scale: 0.9 }}
                 onClick={() => onToggle(experiment.id, experiment.status)}
                 disabled={actionLoading[experiment.id]}
-                className={`p-2 rounded-lg transition-all disabled:opacity-50 ${
-                  experiment.status === 'running'
-                    ? 'bg-orange-500/15 text-orange-400 hover:bg-orange-500/25 border border-orange-400/20'
-                    : 'bg-green-500/15 text-green-400 hover:bg-green-500/25 border border-green-400/20'
-                }`}
+                className="p-2 rounded-lg bg-white/[0.04] border border-white/10 text-white/70 hover:text-white hover:bg-white/[0.08] transition-all disabled:opacity-50"
               >
                 {actionLoading[experiment.id] ? <Loader2 className="w-4 h-4 animate-spin" /> : (experiment.status === 'running' ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />)}
               </motion.button>
@@ -94,28 +87,24 @@ export default function ExperimentCard({ experiment, stats, actionLoading, onTog
         </div>
 
         {/* Footer: Resolve + Confidence */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pt-4 border-t border-purple-500/20">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pt-4 border-t border-white/[0.08]">
           <div className="flex items-center gap-2">
             <input
               type="text" placeholder="User ID" value={testUserId}
               onChange={(e) => setTestUserId(e.target.value)}
-              className="px-3 py-1.5 text-xs rounded-lg bg-white/[0.03] border border-purple-500/20 text-white placeholder:text-white/30 focus:outline-none focus:ring-2 focus:ring-purple-500/40 backdrop-blur-sm w-28"
+              className="px-3 py-1.5 text-xs rounded-lg bg-white/[0.04] border border-white/10 text-white placeholder:text-white/30 focus:outline-none focus:ring-2 focus:ring-white/20 w-28"
             />
             <motion.button
               whileTap={{ scale: 0.95 }}
               onClick={() => onResolve(experiment.id, testUserId)}
-              className="px-3 py-1.5 text-xs rounded-lg bg-gradient-to-r from-purple-600 to-blue-600 text-white shadow-lg shadow-purple-500/25 hover:shadow-xl flex items-center gap-1 font-medium"
+              className="px-3 py-1.5 text-xs rounded-lg bg-white text-black hover:bg-white/90 flex items-center gap-1 font-semibold"
             >
               <RefreshCw className="w-3 h-3" /> Resolve
             </motion.button>
           </div>
           {confidence > 0 && (
             <div className="flex items-center gap-2">
-              <div className={`w-2 h-2 rounded-full ${
-                confidence >= 95 ? 'bg-green-400 shadow-[0_0_6px_rgba(74,222,128,0.5)]' :
-                confidence >= 80 ? 'bg-yellow-400 shadow-[0_0_6px_rgba(250,204,21,0.5)]' :
-                'bg-orange-400 shadow-[0_0_6px_rgba(251,146,60,0.5)]'
-              }`} />
+              <div className="w-2 h-2 rounded-full bg-white" />
               <span className="text-xs text-white/50">
                 Confidence <span className="font-bold text-white">{confidence}%</span>
               </span>

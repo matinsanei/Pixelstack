@@ -13,8 +13,16 @@ export default function ModelSelector({ selectedModel, setSelectedModel, compact
     apiKeyInput,
     setApiKeyInput,
     apiKeyError,
-    setApiKeyError,
     apiKeySaved,
+    apiKeyProvider,
+    setApiKeyProvider,
+    providerStatus,
+    statusLoading,
+    savingKey,
+    saveError,
+    refreshProviderStatus,
+    handleSaveServerKey,
+    handleDeleteServerKey,
     selectedModelId,
     setSelectedModelId,
     allModels,
@@ -45,13 +53,16 @@ export default function ModelSelector({ selectedModel, setSelectedModel, compact
     <>
       <button
         onClick={openSettings}
-        className={`flex items-center gap-1.5 rounded-lg bg-white/[0.04] border border-white/[0.08] text-white/70 hover:bg-white/[0.08] transition-all shrink-0 ${
-          compact ? 'px-2 py-1.5 text-xs' : 'gap-2 px-3 py-1.5 text-sm'
+        className={`flex items-center gap-1.5 rounded-md bg-white/[0.04] border border-white/[0.08] text-white/70 hover:bg-white/[0.08] transition-all shrink-0 min-h-[40px] ${
+          compact ? 'px-2.5 py-2 text-xs' : 'gap-2 px-3 py-1.5 text-sm'
         }`}
       >
-        {compact ? (
-          <Settings className="w-4 h-4 text-white/50" />
-        ) : (
+      {compact ? (
+        <>
+          <CurrentIcon className="w-4 h-4 text-white/70 shrink-0" />
+          <span className="max-w-[110px] truncate">{currentModelName}</span>
+        </>
+      ) : (
           <>
             <CurrentIcon className="w-4 h-4 text-white/50" />
             <span className="max-w-[100px] truncate">{currentModelName}</span>
@@ -68,8 +79,16 @@ export default function ModelSelector({ selectedModel, setSelectedModel, compact
         apiKeyInput={apiKeyInput}
         setApiKeyInput={setApiKeyInput}
         apiKeyError={apiKeyError}
-        setApiKeyError={setApiKeyError}
         apiKeySaved={apiKeySaved}
+        apiKeyProvider={apiKeyProvider}
+        setApiKeyProvider={setApiKeyProvider}
+        providerStatus={providerStatus}
+        statusLoading={statusLoading}
+        savingKey={savingKey}
+        saveError={saveError}
+        refreshProviderStatus={refreshProviderStatus}
+        handleSaveServerKey={handleSaveServerKey}
+        handleDeleteServerKey={handleDeleteServerKey}
         selectedModelId={selectedModelId}
         setSelectedModelId={setSelectedModelId}
         allModels={allModels}

@@ -38,7 +38,7 @@ export default function PluginCard({ plugin, onViewDetails, onDelete, onCardClic
       whileHover="hover"
       whileTap={{ scale: 0.98 }}
       onClick={handleCardClick}
-      className="group relative w-full cursor-pointer overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.04] p-5 hover:bg-white/[0.06] transition-all flex flex-col h-full"
+      className="group relative w-full cursor-pointer overflow-hidden rounded-md border border-white/[0.08] bg-white/[0.04] p-4 sm:p-5 hover:bg-white/[0.06] hover:border-white/[0.14] transition-all flex flex-col h-full"
     >
       <div className="relative z-10 flex flex-col h-full">
         {/* Header */}
@@ -73,7 +73,7 @@ export default function PluginCard({ plugin, onViewDetails, onDelete, onCardClic
           <motion.button
             whileHover={{ x: 2 }}
             onClick={handleViewDetails}
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-blue-400 hover:text-blue-300 transition-colors"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-white/70 hover:text-white transition-colors"
           >
             Details
             <ArrowRight className="w-3.5 h-3.5" />
@@ -82,7 +82,7 @@ export default function PluginCard({ plugin, onViewDetails, onDelete, onCardClic
             whileHover={{ scale: 1.03 }}
             whileTap={{ scale: 0.97 }}
             onClick={handlePrimaryAction}
-            className="inline-flex items-center justify-center px-4 py-1.5 text-sm font-medium rounded-md text-white bg-white/10 hover:bg-white/20 border border-white/10 transition-all duration-200"
+            className="inline-flex items-center justify-center px-4 py-1.5 text-sm font-semibold rounded-md text-black bg-white hover:bg-white/90 transition-all duration-200"
           >
             {isInstalled ? 'Add Instance' : 'Install'}
           </motion.button>

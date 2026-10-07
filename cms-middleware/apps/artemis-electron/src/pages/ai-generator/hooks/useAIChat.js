@@ -55,11 +55,16 @@ export function useAIChat() {
 
   /**
    * Extract code from markdown fenced blocks as content streams in.
+   * Progressive rendering only — structured ```artemis-files blocks are
+   * skipped here (raw JSON must never flash in the preview); the final
+   * file set comes from extractFilesFromContent() at stream end.
    */
   const extractStreamingCode = (content) => {
-    const start = content.match(/```(?:jsx|tsx|js|javascript|typescript|css|html)?\n?/i);
-    if (!start) return '';
-    const afterStart = content.slice((start.index || 0) + start[0].length);
+    const m = content.match(/```(\S*)\n?/);
+    if (!m) return '';
+    const lang = (m[1] || '').toLowerCase();
+    if (lang === 'artemis-files' || lang === 'json') return '';
+    const afterStart = content.slice((m.index || 0) + m[0].length);
     const endIndex = afterStart.indexOf('```');
     return endIndex === -1 ? afterStart : afterStart.slice(0, endIndex);
   };
@@ -76,23 +81,44 @@ export function useAIChat() {
     onUpdate,
     streamCallbacks = {},
     apiKey,
+    modelConfig,
   ) => {
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
-    const response = await fetch(`${endpoint}/chat/completions`, {
+    // All chat goes through the server-side gateway (keys never touch the browser).
+    const { resolveProviderKind, currentProjectId } = await import('../utils/api');
+    const ARTEMIS_API = import.meta.env.VITE_API_URL || '';
+    const provider = resolveProviderKind(modelConfig);
+
+    const response = await fetch(`${ARTEMIS_API}/api/ai/chat`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'text/event-stream',
-        ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
-      },
-      body: JSON.stringify({ ...body, stream: true }),
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+      body: JSON.stringify({
+        projectId: currentProjectId(),
+        provider,
+        model: body.model,
+        baseUrl: provider === 'openai' ? endpoint : undefined,
+        messages: body.messages,
+        params: {
+          temperature: body.temperature,
+          maxTokens: body.max_tokens,
+          topP: body.top_p,
+          frequencyPenalty: body.frequency_penalty,
+          presencePenalty: body.presence_penalty,
+        },
+        stream: true,
+      }),
       signal: controller.signal,
     });
 
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+      let detail = `${response.status}: ${response.statusText}`;
+      try {
+        const errData = await response.json();
+        detail = errData.error || detail;
+      } catch {}
+      throw new Error(detail);
     }
 
     const reader = response.body.getReader();
@@ -126,8 +152,8 @@ export function useAIChat() {
             const event = JSON.parse(jsonStr);
             let delta = '';
 
-            // ── OpenAI / AvalAI streaming delta ──
-            const openAiDelta = event.choices?.[0]?.delta?.content || '';
+            // ── Gateway SSE shape ({ delta }) + OpenAI fallback ──
+            const openAiDelta = event.delta || event.choices?.[0]?.delta?.content || '';
             if (openAiDelta) {
               rawAssistantContent += openAiDelta;
 
@@ -143,6 +169,14 @@ export function useAIChat() {
 
               onUpdate(assistantMsgId, (prev) => prev + openAiDelta);
               continue;
+            }
+
+            // ── Gateway terminal events ──
+            if (event.done === true) {
+              continue;
+            }
+            if (event.error) {
+              throw new Error(event.error);
             }
 
             // ── Mock server events ──
@@ -171,14 +205,24 @@ export function useAIChat() {
         }
       }
     } finally {
-      // Ensure any open file is finalized
-      if (streamedCodeStarted) {
-        onFileEnd && onFileEnd('Component.tsx');
-        if (finalFiles.length === 0 && streamedCodeContent) {
-          finalFiles = [
-            { name: 'Component.tsx', path: 'Component.tsx', content: streamedCodeContent },
-          ];
+      // Definitive file set: structured parse of the FULL response wins over
+      // the progressive fence-accumulator (which is only for live rendering).
+      try {
+        const { extractFilesFromContent } = await import('../utils/api');
+        const structured = extractFilesFromContent(rawAssistantContent);
+        if (structured.files.length > 0) {
+          finalFiles = structured.files;
+          if (structured.message) finalMessage = structured.message;
         }
+      } catch {}
+      // Legacy fallback: fence-accumulated single file
+      if (finalFiles.length === 0 && streamedCodeContent) {
+        if (streamedCodeStarted) onFileEnd && onFileEnd('Component.tsx');
+        finalFiles = [
+          { name: 'Component.tsx', path: 'Component.tsx', content: streamedCodeContent },
+        ];
+      } else if (streamedCodeStarted) {
+        onFileEnd && onFileEnd('Component.tsx');
       }
       reader.releaseLock();
     }
@@ -250,7 +294,7 @@ export function useAIChat() {
               );
             },
             streamCallbacks,
-            modelConfig?.apiKey,
+            modelConfig,
           );
 
           files = result.files;

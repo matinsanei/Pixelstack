@@ -60,14 +60,14 @@ export default function DisplaySettings({ settings, onSettingsChange }) {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 backdrop-blur-sm"
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
           >
             <motion.div
               initial={{ scale: 0.95, y: 10 }}
               animate={{ scale: 1, y: 0 }}
               exit={{ scale: 0.95, y: 10 }}
               transition={{ type: 'spring', stiffness: 200, damping: 20 }}
-              className="w-full max-w-md bg-[#0a0a0a] border border-white/[0.1] rounded-xl p-6 shadow-2xl"
+              className="w-full max-w-md bg-[#0a0a0a] border border-white/[0.1] rounded-xl p-5 sm:p-6 shadow-2xl max-h-[calc(100dvh_-_2rem)] overflow-y-auto"
             >
               <div className="flex items-center justify-between mb-6">
                 <h3 className="text-lg font-bold text-white flex items-center gap-2">
@@ -156,7 +156,7 @@ export default function DisplaySettings({ settings, onSettingsChange }) {
                 </button>
                 <button
                   onClick={handleSave}
-                  className="px-5 py-2 rounded-lg bg-indigo-600 text-white font-medium text-sm hover:bg-indigo-500 transition-all"
+                  className="px-5 py-2 rounded-md bg-white text-black font-semibold text-sm hover:bg-white/90 transition-all"
                 >
                   Apply
                 </button>
@@ -172,8 +172,9 @@ export default function DisplaySettings({ settings, onSettingsChange }) {
     <>
       <button
         onClick={() => setShowModal(true)}
-        className="p-1.5 rounded-lg bg-white/[0.04] border border-white/[0.08] text-white/40 hover:text-white/70 hover:border-white/[0.15] transition-colors"
+        className="p-2.5 rounded-md bg-white/[0.04] border border-white/[0.08] text-white/50 hover:text-white/70 hover:border-white/[0.15] transition-colors shrink-0 min-w-[40px] min-h-[40px] flex items-center justify-center"
         title="Display Settings"
+        aria-label="Display Settings"
       >
         <Settings className="w-4 h-4" />
       </button>

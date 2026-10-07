@@ -54,24 +54,24 @@ const TemplatePreviewModal = ({ templateId, isOpen, onClose, onUseTemplate }) =>
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-sm">
-      <div className="w-full h-full max-w-[95vw] max-h-[95vh] bg-white rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm">
+      <div className="artemis-modal w-full h-full max-w-[95vw] max-h-[95vh] bg-[#101012] border border-white/10 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-white/[0.08]">
           <div>
-            <h2 className="text-2xl font-bold text-gray-900">{template.name}</h2>
-            <p className="text-sm text-gray-600 mt-1">{template.description}</p>
+            <h2 className="text-2xl font-bold tracking-tight text-white">{template.name}</h2>
+            <p className="text-sm text-white/60 mt-1">{template.description}</p>
           </div>
 
           <div className="flex items-center gap-3">
             {/* Device Selector */}
-            <div className="flex items-center gap-1 bg-gray-100 rounded-lg p-1">
+            <div className="flex items-center gap-1 bg-white/[0.04] border border-white/[0.08] rounded-lg p-1">
               <button
                 onClick={() => setDeviceMode('mobile')}
                 className={`p-2 rounded transition-colors ${
                   deviceMode === 'mobile'
-                    ? 'bg-white text-blue-600 shadow-sm'
-                    : 'text-gray-600 hover:text-gray-900'
+                    ? 'bg-white text-black shadow-sm'
+                    : 'text-white/60 hover:text-white'
                 }`}
                 title="Mobile View"
               >
@@ -81,8 +81,8 @@ const TemplatePreviewModal = ({ templateId, isOpen, onClose, onUseTemplate }) =>
                 onClick={() => setDeviceMode('tablet')}
                 className={`p-2 rounded transition-colors ${
                   deviceMode === 'tablet'
-                    ? 'bg-white text-blue-600 shadow-sm'
-                    : 'text-gray-600 hover:text-gray-900'
+                    ? 'bg-white text-black shadow-sm'
+                    : 'text-white/60 hover:text-white'
                 }`}
                 title="Tablet View"
               >
@@ -92,8 +92,8 @@ const TemplatePreviewModal = ({ templateId, isOpen, onClose, onUseTemplate }) =>
                 onClick={() => setDeviceMode('desktop')}
                 className={`p-2 rounded transition-colors ${
                   deviceMode === 'desktop'
-                    ? 'bg-white text-blue-600 shadow-sm'
-                    : 'text-gray-600 hover:text-gray-900'
+                    ? 'bg-white text-black shadow-sm'
+                    : 'text-white/60 hover:text-white'
                 }`}
                 title="Desktop View"
               >
@@ -102,13 +102,13 @@ const TemplatePreviewModal = ({ templateId, isOpen, onClose, onUseTemplate }) =>
             </div>
 
             {/* View Toggle */}
-            <div className="flex items-center gap-1 bg-gray-100 rounded-lg p-1">
+            <div className="flex items-center gap-1 bg-white/[0.04] border border-white/[0.08] rounded-lg p-1">
               <button
                 onClick={() => setShowCode(false)}
                 className={`p-2 rounded transition-colors ${
                   !showCode
-                    ? 'bg-white text-blue-600 shadow-sm'
-                    : 'text-gray-600 hover:text-gray-900'
+                    ? 'bg-white text-black shadow-sm'
+                    : 'text-white/60 hover:text-white'
                 }`}
                 title="Preview"
               >
@@ -118,8 +118,8 @@ const TemplatePreviewModal = ({ templateId, isOpen, onClose, onUseTemplate }) =>
                 onClick={() => setShowCode(true)}
                 className={`p-2 rounded transition-colors ${
                   showCode
-                    ? 'bg-white text-blue-600 shadow-sm'
-                    : 'text-gray-600 hover:text-gray-900'
+                    ? 'bg-white text-black shadow-sm'
+                    : 'text-white/60 hover:text-white'
                 }`}
                 title="Code"
               >
@@ -130,21 +130,21 @@ const TemplatePreviewModal = ({ templateId, isOpen, onClose, onUseTemplate }) =>
             {/* Actions */}
             <button
               onClick={handleCopyCode}
-              className="p-2 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
+              className="p-2 text-white/60 hover:text-white hover:bg-white/[0.06] rounded-lg transition-colors"
               title="Copy Code"
             >
               <Copy size={20} />
             </button>
             <button
               onClick={handleDownload}
-              className="p-2 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
+              className="p-2 text-white/60 hover:text-white hover:bg-white/[0.06] rounded-lg transition-colors"
               title="Download"
             >
               <Download size={20} />
             </button>
             <button
               onClick={onClose}
-              className="p-2 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
+              className="p-2 text-white/60 hover:text-white hover:bg-white/[0.06] rounded-lg transition-colors"
             >
               <X size={20} />
             </button>
@@ -155,16 +155,16 @@ const TemplatePreviewModal = ({ templateId, isOpen, onClose, onUseTemplate }) =>
         <div className="flex-1 flex overflow-hidden">
           {showCode ? (
             // Code View
-            <div className="flex-1 overflow-auto bg-gray-900 p-6">
-              <pre className="text-sm text-gray-100 font-mono">
+            <div className="flex-1 overflow-auto bg-black p-6">
+              <pre className="text-sm text-white/85 font-mono">
                 <code>{generatedCode}</code>
               </pre>
             </div>
           ) : (
             // Preview
-            <div className="flex-1 flex items-center justify-center bg-gray-100 p-8">
+            <div className="flex-1 flex items-center justify-center bg-[#08080a] p-8">
               <div
-                className="bg-white rounded-lg shadow-2xl overflow-auto transition-all duration-300"
+                className="bg-[#141416] border border-white/10 rounded-lg shadow-2xl overflow-auto transition-all duration-300"
                 style={
                   deviceMode === 'desktop'
                     ? { width: '100%', height: '100%' }
@@ -183,12 +183,12 @@ const TemplatePreviewModal = ({ templateId, isOpen, onClose, onUseTemplate }) =>
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between px-6 py-4 border-t border-gray-200 bg-gray-50">
+        <div className="flex items-center justify-between px-6 py-4 border-t border-white/[0.08] bg-white/[0.02]">
           <div className="flex items-center gap-2">
             {template.tags.map((tag) => (
               <span
                 key={tag}
-                className="px-3 py-1 bg-white border border-gray-200 text-gray-700 rounded-full text-sm font-medium"
+                className="px-3 py-1 bg-white/[0.04] border border-white/10 text-white/70 rounded-full text-sm font-medium"
               >
                 {tag}
               </span>
@@ -197,13 +197,13 @@ const TemplatePreviewModal = ({ templateId, isOpen, onClose, onUseTemplate }) =>
           <div className="flex items-center gap-3">
             <button
               onClick={onClose}
-              className="px-6 py-2 text-gray-700 hover:bg-gray-200 rounded-lg font-medium transition-colors"
+              className="px-6 py-2 text-white/70 border border-white/10 hover:bg-white/[0.06] hover:text-white rounded-lg font-medium transition-colors"
             >
               Cancel
             </button>
             <button
               onClick={handleUseTemplate}
-              className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium transition-colors"
+              className="px-6 py-2 bg-white text-black rounded-lg hover:bg-white/90 font-medium transition-colors"
             >
               Use Template
             </button>

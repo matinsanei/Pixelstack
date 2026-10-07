@@ -186,7 +186,7 @@ export default function Landing({ onStart }) {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="relative flex flex-col items-center justify-center h-[calc(100vh-4.5rem)] w-full overflow-hidden text-white px-4 bg-[#050505]"
+      className="relative flex flex-col items-center justify-center min-h-full w-full overflow-hidden text-white px-4 bg-[#050505]"
     >
       <Castle />
 

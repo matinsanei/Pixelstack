@@ -41,18 +41,15 @@ export default function Navbar() {
           <div className="flex items-center h-14">
             {/* Logo & Brand */}
             <div className="flex-1 flex">
-              <Link to="/" className="flex items-center gap-2 group">
-                <motion.div
-                  whileHover={{ rotate: 10, scale: 1.05 }}
-                  className="relative w-9 h-9 rounded-md overflow-hidden border border-purple-500/30"
-                >
+              <Link to="/" className="flex items-center gap-2.5 group">
+                <div className="relative w-9 h-9 rounded-lg overflow-hidden border border-white/10 bg-black shrink-0">
                   <img
-                    src="/logo.png"
-                    alt="PixelStack Logo"
-                    className="w-full h-full object-contain bg-white/5 p-1"
+                    src="/artemis-logo.png"
+                    alt="Artemis Logo"
+                    className="w-full h-full object-contain p-1"
                   />
-                </motion.div>
-                <span className="text-lg font-bold text-white tracking-tight">PixelStack</span>
+                </div>
+                <span className="text-lg font-bold text-white tracking-tight">Artemis</span>
               </Link>
             </div>
 
@@ -115,7 +112,7 @@ export default function Navbar() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
             transition={{ duration: 0.2 }}
-            className="lg:hidden fixed top-14 left-0 right-0 z-40 bg-[#0a0a0f]/95 border-b border-white/[0.08] shadow-2xl"
+            className="lg:hidden fixed top-14 left-0 right-0 z-40 bg-[#0a0a0a]/95 border-b border-white/[0.08] shadow-2xl"
           >
             <nav className="p-4 space-y-1">
               {navItems.map((item) => {
@@ -128,7 +125,7 @@ export default function Navbar() {
                     to={item.path}
                     className={`flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all ${
                       isActive
-                        ? 'bg-purple-500/20 text-white border border-purple-500/30'
+                        ? 'bg-white text-black'
                         : 'text-white/60 hover:text-white hover:bg-white/5 border border-transparent'
                     }`}
                   >

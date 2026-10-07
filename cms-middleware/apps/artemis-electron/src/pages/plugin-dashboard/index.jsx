@@ -26,12 +26,12 @@ function CountUp({ end, duration = 1.5 }) {
   return <span>{count}</span>;
 }
 
-function StatCard({ value, label, icon: Icon, color, delay = 0 }) {
+function StatCard({ value, label, icon: Icon, delay = 0 }) {
   return (
-    <div className="bg-white/[0.04] border border-white/[0.08] rounded-lg p-4">
+    <div className="bg-white/[0.04] border border-white/[0.08] rounded-md p-4">
       <div className="flex items-center gap-3 mb-2">
-        <div className={`w-9 h-9 rounded-md flex items-center justify-center ${color}`}>
-          <Icon className="w-4 h-4 text-white" />
+        <div className="w-9 h-9 rounded flex items-center justify-center bg-white/[0.06] border border-white/10">
+          <Icon className="w-4 h-4 text-white/80" />
         </div>
         <span className="text-xs text-white/50 font-medium uppercase tracking-wider">{label}</span>
       </div>
@@ -155,8 +155,8 @@ export default function PluginDashboard() {
         {/* Header */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-white/[0.04] border border-white/[0.08] rounded-lg flex items-center justify-center">
-              <Package className="w-5 h-5 text-purple-400" />
+            <div className="w-10 h-10 bg-white/[0.04] border border-white/[0.08] rounded-md flex items-center justify-center">
+              <Package className="w-5 h-5 text-white/80" />
             </div>
             <div>
               <h1 className="text-xl sm:text-2xl font-bold text-white">Plugin Hub</h1>
@@ -168,27 +168,27 @@ export default function PluginDashboard() {
 
           <div className="flex flex-wrap gap-2">
             <button onClick={() => navigate('/component-vault')}
-              className="px-3 py-2 bg-white/[0.04] border border-white/[0.08] rounded-lg text-white/70 hover:text-white hover:bg-white/[0.08] transition-colors text-sm font-medium flex items-center gap-2">
+              className="px-3 py-2 bg-white/[0.04] border border-white/[0.08] rounded-md text-white/70 hover:text-white hover:bg-white/[0.08] transition-colors text-sm font-medium flex items-center gap-2">
               <Database className="w-4 h-4" /> Vault
             </button>
             <button onClick={() => navigate('/ai-generator')}
-              className="px-3 py-2 bg-purple-500/10 border border-purple-500/20 rounded-lg text-purple-300 hover:text-purple-200 hover:bg-purple-500/20 transition-colors text-sm font-medium flex items-center gap-2">
+              className="px-3 py-2 bg-white/[0.04] border border-white/[0.08] rounded-md text-white/70 hover:text-white hover:bg-white/[0.08] transition-colors text-sm font-medium flex items-center gap-2">
               <Brain className="w-4 h-4" /> AI Generator
             </button>
             <button onClick={() => navigate('/settings')}
-              className="px-3 py-2 bg-white/[0.04] border border-white/[0.08] rounded-lg text-white/70 hover:text-white hover:bg-white/[0.08] transition-colors text-sm font-medium flex items-center gap-2">
+              className="px-3 py-2 bg-white/[0.04] border border-white/[0.08] rounded-md text-white/70 hover:text-white hover:bg-white/[0.08] transition-colors text-sm font-medium flex items-center gap-2">
               <Settings className="w-4 h-4" /> Settings
             </button>
             <button onClick={handleRefreshRegistry} disabled={refreshing}
-              className="px-3 py-2 bg-white/[0.04] border border-white/[0.08] rounded-lg text-white/70 hover:text-white hover:bg-white/[0.08] transition-colors text-sm font-medium flex items-center gap-2 disabled:opacity-50">
+              className="px-3 py-2 bg-white/[0.04] border border-white/[0.08] rounded-md text-white/70 hover:text-white hover:bg-white/[0.08] transition-colors text-sm font-medium flex items-center gap-2 disabled:opacity-50">
               <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} /> Refresh
             </button>
             <button onClick={handlePurgeCache} disabled={purging}
-              className="px-3 py-2 bg-white/[0.04] border border-emerald-500/20 rounded-lg text-emerald-400/80 hover:text-emerald-300 hover:bg-emerald-500/10 transition-colors text-sm font-medium flex items-center gap-2 disabled:opacity-50">
+              className="px-3 py-2 bg-white/[0.04] border border-white/[0.08] rounded-md text-white/70 hover:text-white hover:bg-white/[0.08] transition-colors text-sm font-medium flex items-center gap-2 disabled:opacity-50">
               <Eraser className={`w-4 h-4 ${purging ? 'animate-spin' : ''}`} /> Purge Cache
             </button>
             <button onClick={() => navigate('/plugin-installer')}
-              className="px-3 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-500 transition-colors text-sm font-medium flex items-center gap-2">
+              className="px-3 py-2 bg-white text-black rounded-md hover:bg-white/90 transition-colors text-sm font-semibold flex items-center gap-2">
               <Zap className="w-4 h-4" /> Install
             </button>
           </div>
@@ -196,14 +196,14 @@ export default function PluginDashboard() {
 
         {/* Stats */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-          <StatCard value={stats.totalPlugins} label="Total Plugins" icon={Package} color="bg-blue-500/20" />
-          <StatCard value={stats.verified} label="Verified" icon={Sparkles} color="bg-emerald-500/20" />
-          <StatCard value={backendCount} label="With Backend" icon={Database} color="bg-purple-500/20" />
-          <StatCard value={customCount} label="Custom" icon={Settings} color="bg-amber-500/20" />
+          <StatCard value={stats.totalPlugins} label="Total Plugins" icon={Package} />
+          <StatCard value={stats.verified} label="Verified" icon={Sparkles} />
+          <StatCard value={backendCount} label="With Backend" icon={Database} />
+          <StatCard value={customCount} label="Custom" icon={Settings} />
         </div>
 
         {/* Search & Filters */}
-        <div className="flex flex-col sm:flex-row gap-3 mb-6 p-3 bg-white/[0.03] border border-white/[0.08] rounded-lg">
+        <div className="flex flex-col sm:flex-row gap-3 mb-6 p-3 bg-white/[0.03] border border-white/[0.08] rounded-md">
           <div className="flex-1 relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/30" />
             <input
@@ -240,7 +240,7 @@ export default function PluginDashboard() {
         </div>
 
         {/* Plugin List */}
-        <div className="bg-white/[0.03] border border-white/[0.08] rounded-lg p-5 min-h-[400px]">
+        <div className="bg-white/[0.03] border border-white/[0.08] rounded-md p-4 sm:p-5 min-h-[400px]">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-sm font-semibold text-white/50 uppercase tracking-wide">
               All Plugins {!initialLoading && `(${plugins.length})`}
@@ -256,7 +256,7 @@ export default function PluginDashboard() {
           {initialLoading ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {[...Array(6)].map((_, i) => (
-                <div key={i} className="bg-white/[0.04] border border-white/[0.06] rounded-lg h-48 animate-pulse p-5 space-y-3">
+                <div key={i} className="bg-white/[0.04] border border-white/[0.06] rounded-md h-48 animate-pulse p-5 space-y-3">
                   <div className="h-4 bg-white/[0.06] rounded w-3/4" />
                   <div className="h-3 bg-white/[0.04] rounded w-1/2" />
                   <div className="h-16 bg-white/[0.04] rounded mt-3" />
@@ -267,13 +267,13 @@ export default function PluginDashboard() {
             <AnimatePresence mode="wait">
               {plugins.length === 0 ? (
                 <motion.div key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-center py-16">
-                  <div className="w-16 h-16 rounded-lg bg-white/[0.04] border border-white/[0.08] flex items-center justify-center mx-auto mb-4">
+                  <div className="w-16 h-16 rounded-md bg-white/[0.04] border border-white/[0.08] flex items-center justify-center mx-auto mb-4">
                     <Package className="w-8 h-8 text-white/15" />
                   </div>
                   <p className="text-lg font-medium text-white/50">No plugins found</p>
                   <p className="text-sm text-white/30 mt-1">Try adjusting your search or filters</p>
                   <button onClick={() => navigate('/plugin-installer')}
-                    className="mt-5 px-5 py-2.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-500 transition-colors inline-flex items-center gap-2 text-sm font-medium">
+                    className="mt-5 px-5 py-2.5 bg-white text-black rounded-md hover:bg-white/90 transition-colors inline-flex items-center gap-2 text-sm font-semibold">
                     <Sparkles className="w-4 h-4" /> Install your first plugin
                   </button>
                 </motion.div>
@@ -305,7 +305,7 @@ export default function PluginDashboard() {
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
               className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60">
               <motion.div initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }}
-                className="w-full max-w-md bg-[#0a0a0a] border border-white/[0.1] rounded-lg p-6">
+                className="w-full max-w-md bg-[#101012] border border-white/[0.1] rounded-xl p-6">
                 <div className="flex items-center gap-3 text-red-400 mb-4">
                   <div className="w-10 h-10 rounded-md bg-red-500/10 border border-red-500/20 flex items-center justify-center">
                     <AlertCircle className="w-5 h-5" />

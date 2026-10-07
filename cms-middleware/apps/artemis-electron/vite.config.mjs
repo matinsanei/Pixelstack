@@ -68,6 +68,9 @@ export default defineConfig(({ mode }) => {
   // Resolve aliases
   resolve: {
     alias: {
+      // TEMP vendor: real `ogl` package until `pnpm add ogl` runs under pnpm 10
+      // (see src/vendor/README.md). Byte-identical to ogl@1.0.11 npm tarball.
+      'ogl': path.resolve(__dirname, './src/vendor/ogl/index.js'),
       'components': path.resolve(__dirname, './src/components'),
       'pages': path.resolve(__dirname, './src/pages'),
       'hooks': path.resolve(__dirname, './src/hooks'),

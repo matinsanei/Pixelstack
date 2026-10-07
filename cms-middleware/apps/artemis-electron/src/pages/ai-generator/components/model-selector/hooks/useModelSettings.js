@@ -11,14 +11,19 @@ import {
   DEFAULT_SYSTEM_PROMPT,
   DEFAULT_ADVANCED_SETTINGS,
 } from '../constants.js';
+import { resolveProviderKind, currentProjectId } from '../../../utils/api.js';
 import { Settings } from 'lucide-react';
 
-export function useModelSettings(selectedModel, setSelectedModel) {
-  const [globalApiKey, setGlobalApiKey] = useState(() => {
-    try { return localStorage.getItem(GLOBAL_API_KEY_KEY) || ''; }
-    catch { return ''; }
-  });
+const ARTEMIS_API = import.meta.env.VITE_API_URL || '';
 
+async function fetchProviderStatus() {
+  const res = await fetch(`${ARTEMIS_API}/api/ai/providers?projectId=${encodeURIComponent(currentProjectId())}`);
+  if (!res.ok) throw new Error('Gateway unreachable');
+  const data = await res.json();
+  return data.providers || [];
+}
+
+export function useModelSettings(selectedModel, setSelectedModel) {
   const [customModels, setCustomModels] = useState(() => {
     try {
       const saved = localStorage.getItem(CUSTOM_MODELS_KEY);
@@ -26,17 +31,32 @@ export function useModelSettings(selectedModel, setSelectedModel) {
     } catch { return []; }
   });
 
+  // One-time migration: drop any legacy browser-stored key (never sent anywhere).
+  // Keys now live encrypted on the server (BYOK vault) — see Settings > API Key.
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(GLOBAL_API_KEY_KEY)) {
+        localStorage.removeItem(GLOBAL_API_KEY_KEY);
+      }
+    } catch {}
+  }, []);
+
   const [showSettings, setShowSettings] = useState(false);
   const [activeTab, setActiveTab] = useState('apikey');
-  const [apiKeyInput, setApiKeyInput] = useState(globalApiKey);
+  const [apiKeyInput, setApiKeyInput] = useState('');
   const [apiKeyError, setApiKeyError] = useState(false);
-  const [apiKeySaved, setApiKeySaved] = useState(!!globalApiKey);
+  const [apiKeySaved, setApiKeySaved] = useState(false);
+  const [apiKeyProvider, setApiKeyProvider] = useState('openai');
+  const [providerStatus, setProviderStatus] = useState([]);
+  const [statusLoading, setStatusLoading] = useState(false);
+  const [savingKey, setSavingKey] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const [selectedModelId, setSelectedModelId] = useState(selectedModel?.id || '');
   const [modelForm, setModelForm] = useState({
     name: '',
     id: '',
     provider: '',
-    endpoint: 'https://api.avalai.ir/v1',
+    endpoint: 'https://api.openai.com/v1',
   });
   const [editingModelIndex, setEditingModelIndex] = useState(null);
   const [showModelForm, setShowModelForm] = useState(false);
@@ -68,24 +88,15 @@ export function useModelSettings(selectedModel, setSelectedModel) {
 
   const buildModelFromId = (id) => {
     const predefined = PREDEFINED_MODELS.find(m => m.id === id);
-    if (predefined)
-      return {
-        ...predefined,
-        apiKey: globalApiKey || localStorage.getItem(GLOBAL_API_KEY_KEY) || '',
-      };
+    if (predefined) return { ...predefined };
     const custom = customModels.find(m => m.id === id);
-    if (custom)
-      return {
-        ...custom,
-        apiKey: globalApiKey || localStorage.getItem(GLOBAL_API_KEY_KEY) || '',
-      };
+    if (custom) return { ...custom };
     return {
       id,
       name: id,
       provider: '',
-      endpoint: 'https://api.avalai.ir/v1',
+      endpoint: 'https://api.openai.com/v1',
       icon: 'Settings',
-      apiKey: '',
     };
   };
 
@@ -99,31 +110,71 @@ export function useModelSettings(selectedModel, setSelectedModel) {
     return IconComp || Settings;
   };
 
+  const refreshProviderStatus = async () => {
+    setStatusLoading(true);
+    try {
+      setProviderStatus(await fetchProviderStatus());
+    } catch {
+      setProviderStatus([]);
+    } finally {
+      setStatusLoading(false);
+    }
+  };
+
   const openSettings = () => {
-    const storedKey = localStorage.getItem(GLOBAL_API_KEY_KEY) || '';
-    setApiKeyInput(storedKey);
+    setApiKeyInput('');
     setApiKeyError(false);
-    setApiKeySaved(!!storedKey);
+    setApiKeySaved(false);
+    setSaveError('');
+    const pool = [...PREDEFINED_MODELS, ...customModels];
+    const current = pool.find(m => m.id === (selectedModel?.id || selectedModelId));
+    setApiKeyProvider(resolveProviderKind(current || { endpoint: '' }));
     setSelectedModelId(selectedModel?.id || '');
     setActiveTab('apikey');
     setShowSettings(true);
+    refreshProviderStatus();
   };
 
-  const handleSaveAllSettings = () => {
-    if (!apiKeyInput.trim()) {
+  const handleSaveServerKey = async () => {
+    const trimmed = apiKeyInput.trim();
+    if (!trimmed) {
       setApiKeyError(true);
       return;
     }
+    setSavingKey(true);
+    setSaveError('');
+    try {
+      const res = await fetch(`${ARTEMIS_API}/api/ai/keys`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectId: currentProjectId(), provider: apiKeyProvider, apiKey: trimmed }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Save failed');
+      setApiKeyInput('');
+      setApiKeySaved(true);
+      setApiKeyError(false);
+      await refreshProviderStatus();
+    } catch (err) {
+      setSaveError(err.message);
+    } finally {
+      setSavingKey(false);
+    }
+  };
 
-    const trimmedKey = apiKeyInput.trim();
-    localStorage.setItem(GLOBAL_API_KEY_KEY, trimmedKey);
-    setGlobalApiKey(trimmedKey);
-    setApiKeySaved(true);
-    setApiKeyError(false);
+  const handleDeleteServerKey = async (provider) => {
+    try {
+      await fetch(`${ARTEMIS_API}/api/ai/keys/${provider}?projectId=${encodeURIComponent(currentProjectId())}`, {
+        method: 'DELETE',
+      });
+      await refreshProviderStatus();
+    } catch {}
+  };
 
+  const handleSaveAllSettings = () => {
     localStorage.setItem(SELECTED_MODEL_ID_KEY, selectedModelId);
     const fullModel = buildModelFromId(selectedModelId);
-    setSelectedModel({ ...fullModel, apiKey: trimmedKey });
+    setSelectedModel(fullModel);
 
     localStorage.setItem(SYSTEM_PROMPT_KEY, systemPrompt);
     localStorage.setItem(ADVANCED_SETTINGS_KEY, JSON.stringify(advancedSettings));
@@ -132,7 +183,7 @@ export function useModelSettings(selectedModel, setSelectedModel) {
   };
 
   const openAddModel = () => {
-    setModelForm({ name: '', id: '', provider: '', endpoint: 'https://api.avalai.ir/v1' });
+    setModelForm({ name: '', id: '', provider: '', endpoint: 'https://api.openai.com/v1' });
     setEditingModelIndex(null);
     setShowModelForm(true);
     setActiveTab('models');
@@ -144,7 +195,7 @@ export function useModelSettings(selectedModel, setSelectedModel) {
       name: m.name,
       id: m.id,
       provider: m.provider || '',
-      endpoint: m.endpoint || 'https://api.avalai.ir/v1',
+      endpoint: m.endpoint || 'https://api.openai.com/v1',
     });
     setEditingModelIndex(index);
     setShowModelForm(true);
@@ -165,7 +216,7 @@ export function useModelSettings(selectedModel, setSelectedModel) {
       id: modelForm.id.trim(),
       name: modelForm.name.trim(),
       provider: modelForm.provider.trim() || 'Custom',
-      endpoint: modelForm.endpoint.trim() || 'https://api.avalai.ir/v1',
+      endpoint: modelForm.endpoint.trim() || 'https://api.openai.com/v1',
       icon: 'Settings',
     };
     let updated;
@@ -178,13 +229,12 @@ export function useModelSettings(selectedModel, setSelectedModel) {
     }
     setCustomModels(updated);
     setSelectedModelId(newModel.id);
-    setModelForm({ name: '', id: '', provider: '', endpoint: 'https://api.avalai.ir/v1' });
+    setModelForm({ name: '', id: '', provider: '', endpoint: 'https://api.openai.com/v1' });
     setEditingModelIndex(null);
     setShowModelForm(false);
   };
 
   return {
-    globalApiKey,
     customModels,
     showSettings,
     setShowSettings,
@@ -194,6 +244,15 @@ export function useModelSettings(selectedModel, setSelectedModel) {
     setApiKeyInput,
     apiKeyError,
     apiKeySaved,
+    apiKeyProvider,
+    setApiKeyProvider,
+    providerStatus,
+    statusLoading,
+    savingKey,
+    saveError,
+    refreshProviderStatus,
+    handleSaveServerKey,
+    handleDeleteServerKey,
     selectedModelId,
     setSelectedModelId,
     modelForm,

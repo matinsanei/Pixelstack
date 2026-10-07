@@ -13,6 +13,7 @@ import HistorySidebar from './components/HistorySidebar';
 import DisplaySettings from './components/DisplaySettings';
 import Landing from './components/Landing';
 import { useAIChat } from './hooks/useAIChat';
+import Ferrofluid from '../../components/backgrounds/Ferrofluid';
 import { useDrawing } from './hooks/useDrawing';
 import { deploySession, writeFile, createSession } from './utils/api';
 
@@ -31,7 +32,7 @@ const DEFAULT_MODEL = {
   id: 'gpt-4o',
   name: 'GPT-4o',
   provider: 'OpenAI',
-  endpoint: 'https://api.avalai.ir/v1',
+  endpoint: 'https://api.openai.com/v1',
   apiKey: '',
 };
 
@@ -89,6 +90,36 @@ export default function AiGenerator() {
     || '';
 
   const virtuosoRef = useRef(null);
+
+  // Empty-chat backdrop: Ferrofluid plays until the USER sends their first
+  // message (the greeting is system-sent and doesn't count). Then it fades
+  // (opacity) and unmounts (GPU freed).
+  const hasUserMessages = messages.some((m) => m.isUser);
+  const [fxGone, setFxGone] = useState(false);
+  useEffect(() => {
+    if (!hasUserMessages) {
+      setFxGone(false);
+      return;
+    }
+    // Unmount only after the fade fully completes (fade 1200ms + margin).
+    const t = setTimeout(() => setFxGone(true), 1500);
+    return () => clearTimeout(t);
+  }, [hasUserMessages]);
+
+  // Keep the chat pinned to the latest message when the mobile keyboard
+  // opens/closes (visual viewport resize). followOutput covers new messages;
+  // this covers the resize itself.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const onResize = () => {
+      try {
+        virtuosoRef.current?.scrollToIndex({ index: Number.MAX_SAFE_INTEGER, align: 'end', behavior: 'auto' });
+      } catch {}
+    };
+    vv.addEventListener('resize', onResize);
+    return () => vv.removeEventListener('resize', onResize);
+  }, []);
   const [isLeftPanelOpen, setIsLeftPanelOpen] = useState(!isMobile);
   const [isRightPanelOpen, setIsRightPanelOpen] = useState(!isMobile);
   const [showMobileCode, setShowMobileCode] = useState(false);
@@ -290,10 +321,13 @@ export default function AiGenerator() {
   }, [setActiveFilePath, updateActiveSessionCode, updateActiveSessionFiles]);
 
   return (
+    // Fills <main> exactly (flex-1 min-h-0). Inner panels scroll, page never scrolls.
     <div className="h-full w-full bg-[#09090b] overflow-hidden">
       <AnimatePresence mode="wait">
         {!hasStarted ? (
-          <Landing key="landing" onStart={handleStart} />
+          <div key="landing-wrap" className="h-full overflow-y-auto">
+            <Landing key="landing" onStart={handleStart} />
+          </div>
         ) : (
           <motion.div
             key="app"
@@ -306,45 +340,75 @@ export default function AiGenerator() {
             {/* ═══ MOBILE LAYOUT ═══ */}
             {isMobile ? (
               <div className="h-full flex flex-col">
-                {/* Mobile toolbar */}
-                <div className="flex items-center gap-1.5 px-2 py-1.5 border-b border-white/[0.08] bg-white/[0.02] shrink-0">
-                  <div className="w-7 h-7 bg-white/[0.04] border border-white/[0.08] rounded flex items-center justify-center shrink-0">
-                    <Brain className="w-4 h-4 text-white/50" />
-                  </div>
+                {/* Mobile toolbar — 40px+ touch targets, horizontal scroll on narrow screens */}
+                <div className="flex items-center gap-2 px-2.5 py-2 border-b border-white/[0.08] bg-white/[0.02] shrink-0 overflow-x-auto">
+                  {/* Primary: model + deploy */}
                   <ModelSelector selectedModel={selectedModel} setSelectedModel={setSelectedModel} compact />
-                  <div className="hidden sm:block">
-                    <DisplaySettings settings={displaySettings} onSettingsChange={setDisplaySettings} />
-                  </div>
                   <button
                     onClick={handleDeploy}
                     disabled={isDeploying}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1 shrink-0 ${
+                    className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 shrink-0 min-h-[40px] ${
                       isDeploying
                         ? 'bg-white/[0.04] text-white/30 border border-white/[0.08] cursor-not-allowed'
-                        : 'bg-indigo-600 text-white hover:bg-indigo-500 shadow-sm'
+                        : 'bg-white text-black hover:bg-white/90'
                     }`}
                   >
-                    <Rocket className="w-3.5 h-3.5" />
-                    {isDeploying ? '...' : 'Deploy'}
+                    <Rocket className="w-4 h-4" />
+                    {isDeploying ? '…' : 'Deploy'}
                   </button>
-                  <button
-                    onClick={() => setShowMobileHistory(!showMobileHistory)}
-                    className="p-1.5 rounded border bg-white/[0.02] border-white/[0.06] text-white/40 hover:text-white/60 transition-colors shrink-0"
-                  >
-                    <History className="w-3.5 h-3.5" />
-                  </button>
-                  {(generatedFiles.length > 0 || generatedCode) && (
+                  {/* Utilities */}
+                  <div className="flex items-center gap-2 ml-auto shrink-0">
+                    {(generatedFiles.length > 0 || generatedCode) && (
+                      <button
+                        onClick={() => setShowMobileCode(!showMobileCode)}
+                        className="p-2.5 rounded-md border bg-white/[0.02] border-white/[0.06] text-white/50 hover:text-white/70 transition-colors min-w-[40px] min-h-[40px] flex items-center justify-center"
+                        aria-label="Code"
+                      >
+                        <Code className="w-4 h-4" />
+                      </button>
+                    )}
                     <button
-                      onClick={() => setShowMobileCode(!showMobileCode)}
-                      className="p-1.5 rounded border bg-white/[0.02] border-white/[0.06] text-white/40 hover:text-white/60 transition-colors shrink-0"
+                      onClick={() => setShowMobileHistory(!showMobileHistory)}
+                      className="p-2.5 rounded-md border bg-white/[0.02] border-white/[0.06] text-white/50 hover:text-white/70 transition-colors min-w-[40px] min-h-[40px] flex items-center justify-center"
+                      aria-label="History"
                     >
-                      <Code className="w-3.5 h-3.5" />
+                      <History className="w-4 h-4" />
                     </button>
-                  )}
+                    <DisplaySettings settings={displaySettings} onSettingsChange={setDisplaySettings} />
+                  </div>
                 </div>
 
                 {/* Mobile chat */}
-                <div className="flex-1 min-h-0 flex flex-col bg-white/[0.02] border border-white/[0.08] rounded-lg m-2 mb-0 overflow-hidden">
+                <div className="flex-1 min-h-0 flex flex-col bg-white/[0.02] border border-white/[0.08] rounded-md m-2 mb-0 overflow-hidden relative">
+                  {!fxGone && (
+                    <div
+                      className="absolute inset-0 pointer-events-none"
+                      style={{
+                        opacity: hasUserMessages ? 0 : 1,
+                        transition: 'opacity 1200ms ease-out',
+                        willChange: 'opacity',
+                      }}
+                      aria-hidden="true"
+                    >
+                      <Ferrofluid
+                        colors={['#ffffff', '#818cf8', '#22d3ee']}
+                        backgroundColor="#050505"
+                        speed={0.4}
+                        scale={1.2}
+                        turbulence={0.9}
+                        fluidity={0.12}
+                        rimWidth={0.2}
+                        sharpness={2.5}
+                        shimmer={1.5}
+                        glow={2}
+                        flowDirection="down"
+                        opacity={0.55}
+                        mouseInteraction={false}
+                        dpr={1}
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-b from-[#050505]/60 via-transparent to-[#050505]/85" />
+                    </div>
+                  )}
                   <Virtuoso
                     ref={virtuosoRef}
                     data={messages}
@@ -355,9 +419,9 @@ export default function AiGenerator() {
                         <ChatMessage message={msg} isUser={msg.isUser} displaySettings={displaySettings} />
                       </div>
                     )}
-                    className="flex-1 custom-scrollbar"
+                    className="flex-1 custom-scrollbar relative z-10"
                   />
-                  <div className="px-3 pb-3 pt-2">
+                  <div className="px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] relative z-10">
                     <InputArea
                       input={input}
                       setInput={setInput}
@@ -376,7 +440,7 @@ export default function AiGenerator() {
                       initial={{ y: '100%' }}
                       animate={{ y: 0 }}
                       exit={{ y: '100%' }}
-                      transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+                      transition={{ duration: 0.25, ease: 'easeOut' }}
                       className="absolute inset-0 z-40 bg-[#050505] flex flex-col"
                     >
                       <div className="flex items-center justify-between px-3 py-2 border-b border-white/[0.08]">
@@ -412,7 +476,7 @@ export default function AiGenerator() {
                       initial={{ x: '-100%' }}
                       animate={{ x: 0 }}
                       exit={{ x: '-100%' }}
-                      transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+                      transition={{ duration: 0.25, ease: 'easeOut' }}
                       className="absolute inset-0 z-40 bg-[#050505] flex flex-col"
                     >
                       <div className="flex items-center justify-between px-3 py-2 border-b border-white/[0.08]">
@@ -474,10 +538,10 @@ export default function AiGenerator() {
                           <button
                             onClick={handleDeploy}
                             disabled={isDeploying}
-                            className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
+                            className={`px-4 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 ${
                               isDeploying
                                 ? 'bg-white/[0.04] text-white/30 border border-white/[0.08] cursor-not-allowed'
-                                : 'bg-indigo-600 text-white hover:bg-indigo-500 shadow-sm'
+                                : 'bg-white text-black hover:bg-white/90'
                             }`}
                           >
                             <Rocket className="w-3.5 h-3.5" />

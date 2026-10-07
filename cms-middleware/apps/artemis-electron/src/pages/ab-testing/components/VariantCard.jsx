@@ -15,11 +15,10 @@ export default function VariantCard({ variant, winner, isRunning, onImpression, 
 
   return (
     <motion.div
-      whileHover={{ y: -2 }}
-      className={`relative border rounded-xl p-4 sm:p-5 transition-all backdrop-blur-xl ${
+      className={`relative border rounded-xl p-4 sm:p-5 transition-all ${
         winner
-          ? 'border-green-400/30 bg-green-500/5 shadow-[0_0_20px_rgba(74,222,128,0.15)]'
-          : 'border-purple-500/20 bg-white/[0.02] hover:bg-white/[0.04]'
+          ? 'border-white bg-white/[0.04]'
+          : 'border-white/[0.08] bg-white/[0.02] hover:bg-white/[0.03]'
       }`}
     >
       {/* Winner Badge */}
@@ -27,7 +26,7 @@ export default function VariantCard({ variant, winner, isRunning, onImpression, 
         <motion.div
           initial={{ y: -20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
-          className="absolute -top-3 left-4 px-3 py-1 bg-green-500/20 backdrop-blur-md border border-green-400/30 text-green-300 text-[10px] font-bold rounded-full flex items-center gap-1 shadow-lg shadow-green-500/10"
+          className="absolute -top-3 left-4 px-3 py-1 bg-white text-black text-[10px] font-bold rounded-full flex items-center gap-1"
         >
           <Zap className="w-3 h-3" /> WINNER
         </motion.div>
@@ -40,7 +39,7 @@ export default function VariantCard({ variant, winner, isRunning, onImpression, 
           <div className="text-sm font-semibold text-white">{variant.name}</div>
         </div>
         <div className="text-right">
-          <div className={`text-2xl font-bold ${winner ? 'text-green-400' : 'text-white'}`}>
+          <div className="text-2xl font-bold text-white tracking-tight">
             {rate.toFixed(2)}%
           </div>
           <div className="text-[10px] text-white/40">Conversion</div>
@@ -49,21 +48,20 @@ export default function VariantCard({ variant, winner, isRunning, onImpression, 
 
       {/* Stats Grid */}
       <div className="grid grid-cols-2 gap-3 mb-3">
-        <div className="bg-white/[0.03] border border-purple-500/20 rounded-lg p-3">
+        <div className="bg-white/[0.03] border border-white/[0.08] rounded-lg p-3">
           <div className="text-[10px] text-white/40 mb-1">Visitors</div>
           <div className="text-lg font-bold text-white">{variant.visitors.toLocaleString()}</div>
         </div>
-        <div className="bg-white/[0.03] border border-purple-500/20 rounded-lg p-3">
+        <div className="bg-white/[0.03] border border-white/[0.08] rounded-lg p-3">
           <div className="text-[10px] text-white/40 mb-1">Conversions</div>
           <div className="text-lg font-bold text-white">{variant.conversions.toLocaleString()}</div>
         </div>
       </div>
 
       {/* Progress Bar */}
-      <div className="h-2 bg-white/5 rounded-full overflow-hidden">
+      <div className="h-2 bg-white/[0.06] rounded-full overflow-hidden">
         <motion.div
-          className="h-full rounded-full"
-          style={{ backgroundColor: barColor, boxShadow: `0 0 8px ${barColor}` }}
+          className="h-full rounded-full bg-white"
           initial={{ width: 0 }}
           animate={{ width: `${progress}%` }}
           transition={{ duration: 0.8, ease: 'easeOut' }}
