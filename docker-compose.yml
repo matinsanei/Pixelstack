@@ -1034,7 +1034,7 @@ services:
   # Database migration init container
   # Pull-only: image is built by GitHub Actions, never built on the server.
   custom-api-init:
-    image: ghcr.io/pixelstack-labs/pixelstack-platform/custom-api:${IMAGE_TAG:-latest}
+    image: ghcr.io/pixelstack-labs/pixelstack-api/custom-api:${IMAGE_TAG:-latest}
     container_name: pixelstack_custom_api_init
     command: ["sh", "-c", "node /app/dist/db/migrate.js || node /app/dist/db/init.js || echo 'Migrations completed or skipped'"]
     env_file:
@@ -1077,7 +1077,7 @@ services:
 
   custom-api:
     # Pull-only: image is built by GitHub Actions, never built on the server.
-    image: ghcr.io/pixelstack-labs/pixelstack-platform/custom-api:${IMAGE_TAG:-latest}
+    image: ghcr.io/pixelstack-labs/pixelstack-api/custom-api:${IMAGE_TAG:-latest}
     container_name: pixelstack_custom_api
     restart: unless-stopped
     dns:
@@ -1230,7 +1230,7 @@ services:
 
   web-frontend:
     # Pull-only: image is built by GitHub Actions, never built on the server.
-    image: ghcr.io/pixelstack-labs/pixelstack-platform/web-frontend:${IMAGE_TAG:-latest}
+    image: ghcr.io/pixelstack-labs/pixelstack-web/web-frontend:${IMAGE_TAG:-latest}
     container_name: pixelstack_web_frontend
     volumes:
       - plugins-shared:/app/src/components/plugins:ro
@@ -1347,7 +1347,7 @@ services:
 
   admin-frontend:
     # Pull-only: image is built by GitHub Actions, never built on the server.
-    image: ghcr.io/pixelstack-labs/pixelstack-platform/admin-vip:${IMAGE_TAG:-latest}
+    image: ghcr.io/pixelstack-labs/pixelstack-admin/admin-vip:${IMAGE_TAG:-latest}
     container_name: pixelstack_admin_frontend
     dns:
       - 8.8.8.8
@@ -1466,7 +1466,7 @@ services:
 
   payload-cms:
     # Pull-only: image is built by GitHub Actions, never built on the server.
-    image: ghcr.io/pixelstack-labs/pixelstack-platform/payload-cms:${IMAGE_TAG:-latest}
+    image: ghcr.io/pixelstack-labs/pixelstack-cms/payload-cms:${IMAGE_TAG:-latest}
     container_name: pixelstack_cms
     hostname: payload-cms
     ports:
@@ -1559,7 +1559,7 @@ services:
 
   artemis-api:
     # Pull-only: image is built by GitHub Actions, never built on the server.
-    image: ghcr.io/pixelstack-labs/pixelstack-platform/artemis-api:${IMAGE_TAG:-latest}
+    image: ghcr.io/pixelstack-labs/artemis/artemis-api:${IMAGE_TAG:-latest}
     container_name: pixelstack_artemis_api
     hostname: artemis-api
     ports:
@@ -1638,7 +1638,7 @@ services:
 
   artemis-frontend:
     # Pull-only: image is built by GitHub Actions, never built on the server.
-    image: ghcr.io/pixelstack-labs/pixelstack-platform/artemis-frontend:${IMAGE_TAG:-latest}
+    image: ghcr.io/pixelstack-labs/artemis/artemis-frontend:${IMAGE_TAG:-latest}
     container_name: pixelstack_artemis_frontend
     hostname: artemis-frontend
     expose:
