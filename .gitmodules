@@ -10,3 +10,6 @@
 [submodule "platform/apps/web"]
 	path = platform/apps/web
 	url = https://github.com/pixelstack-labs/pixelstack-web.git
+[submodule "platform/apps/admin-vip"]
+	path = platform/apps/admin-vip
+	url = https://github.com/pixelstack-labs/pixelstack-admin.git
