@@ -390,3 +390,4 @@ ghaemplast.com/
 
 # Live Authelia state DB - machine-local, never commit
 authelia/db.sqlite3
+.env.development

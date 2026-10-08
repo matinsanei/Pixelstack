@@ -1,1 +1,0 @@
-ALTER TABLE "orders" ADD COLUMN "saleor_checkout_id" varchar(255);
