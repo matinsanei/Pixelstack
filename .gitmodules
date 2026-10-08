@@ -7,3 +7,6 @@
 [submodule "platform/apps/api"]
 	path = platform/apps/api
 	url = https://github.com/pixelstack-labs/pixelstack-api.git
+[submodule "platform/apps/web"]
+	path = platform/apps/web
+	url = https://github.com/pixelstack-labs/pixelstack-web.git
