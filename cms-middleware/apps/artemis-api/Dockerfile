@@ -87,8 +87,8 @@ USER artemis
 
 EXPOSE 3100
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-  CMD curl -f http://localhost:3100/api/plugins/live-registry || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 \
+  CMD curl -f http://localhost:3100/health/live || exit 1
 
 ENTRYPOINT ["dumb-init", "--"]
 CMD ["pnpm", "start"]

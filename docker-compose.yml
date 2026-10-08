@@ -1592,8 +1592,8 @@ services:
       # Disk manager - fix EACCES: use writable path inside artemis owned dir
       - NEXTJS_PROJECT_ROOT=/app/apps/artemis-api
 
-      # Logging
-      - PRETTY_LOGS=true
+      # Logging (JSON in production; pretty-print is sync and slows responses)
+      - PRETTY_LOGS=${PRETTY_LOGS:-false}
 
       # Security
       - CORS_ORIGIN=http://cms.${DOMAIN_NAME},https://cms.${DOMAIN_NAME},http://localhost:1337

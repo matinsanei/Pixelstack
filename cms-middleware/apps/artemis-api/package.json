@@ -7,7 +7,8 @@
   "main": "src/server.js",
   "scripts": {
     "dev": "NODE_ENV=development DEV_MODE=true tsx --watch src/app.ts",
-    "start": "node --import tsx src/app.ts",
+    "start": "node dist/app.js",
+    "start:tsx": "node --import tsx src/app.ts",
     "build": "tsc",
     "bootstrap": "./scripts/bootstrap.sh",
     "db:init": "tsx src/scripts/init-db.ts",
