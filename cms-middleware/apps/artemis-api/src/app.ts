@@ -61,6 +61,11 @@ setupUncaughtExceptionHandlers();
 const app: Application = express();
 const PORT = process.env.PORT || 3100;
 
+// Single-hop edge proxy (Traefik): trust X-Forwarded-* for real client IPs
+// (rate limiter, logs). Backend is never exposed directly in production
+// (loopback publish + Authelia middleware), so hop count 1 is exact.
+app.set('trust proxy', 1);
+
 // ==================
 // Security Middleware
 // ==================

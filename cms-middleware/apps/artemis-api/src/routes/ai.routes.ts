@@ -14,15 +14,85 @@ import { authenticateApiKey } from '../middleware/auth.js';
 const router: Router = Router();
 
 /**
- * DEV_MODE open / production API-key gated.
- * (optionalAuthenticate in middleware/auth.ts is not actually optional —
- * it forwards authenticate() errors via next(error) — so we gate explicitly.)
+ * Access model (in order):
+ *  1. DEV_MODE open (local dev, no edge proxy).
+ *  2. x-api-key (service/API clients, any env).
+ *  3. Authelia identity headers (production behind Traefik forward-auth:
+ *     Remote-User / Remote-Groups). Trusted ONLY when the direct TCP peer
+ *     is loopback or private-range (i.e. Traefik or host itself) — never
+ *     from a public peer, so headers can't be spoofed from the internet.
+ *     (optionalAuthenticate in middleware/auth.ts is not actually optional —
+ *     it forwards authenticate() errors via next(error) — so we gate explicitly.)
  */
-function devOrApiKey(req: Request, res: Response, next: NextFunction) {
-  if (process.env.DEV_MODE === 'true' || process.env.SKIP_AUTH_IN_DEV === 'true') return next();
-  return authenticateApiKey(req, res, next);
+function isPrivatePeer(req: Request): boolean {
+  const raw = req.socket?.remoteAddress || '';
+  const ip = raw.replace(/^::ffff:/, '');
+  if (ip === '127.0.0.1' || ip === '::1') return true;
+  const parts = ip.split('.').map(Number);
+  if (parts.length === 4 && parts.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)) {
+    if (parts[0] === 10) return true;
+    if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
+    if (parts[0] === 192 && parts[1] === 168) return true;
+  }
+  return false;
 }
-router.use(devOrApiKey);
+
+export interface AiIdentity {
+  user: string;
+  groups: string[];
+  via: 'dev' | 'api-key' | 'authelia';
+}
+
+declare global {
+  namespace Express {
+    interface Request {
+      aiIdentity?: AiIdentity;
+    }
+  }
+}
+
+async function aiAccess(req: Request, res: Response, next: NextFunction) {
+  if (process.env.DEV_MODE === 'true' || process.env.SKIP_AUTH_IN_DEV === 'true') {
+    req.aiIdentity = { user: 'dev', groups: ['admins'], via: 'dev' };
+    return next();
+  }
+  // x-api-key path — only when a key is actually presented
+  if (req.headers['x-api-key']) {
+    return authenticateApiKey(req, res, (err?: unknown) => {
+      if (err) return next(err);
+      req.aiIdentity = { user: req.apiKey?.name || 'api-key', groups: req.apiKey?.permissions || [], via: 'api-key' };
+      return next();
+    });
+  }
+  // Authelia edge identity (production)
+  if (process.env.AI_TRUST_PROXY_HEADERS !== 'false' && isPrivatePeer(req)) {
+    const user = (req.headers['remote-user'] || '').toString();
+    if (user) {
+      const groups = (req.headers['remote-groups'] || '')
+        .toString()
+        .split(',')
+        .map((g) => g.trim())
+        .filter(Boolean);
+      req.aiIdentity = { user, groups, via: 'authelia' };
+      return next();
+    }
+  }
+  // No Artemis login page exists — browsers arrive via Authelia session.
+  // If we reach here, the edge did not authenticate (or headers untrusted).
+  res.status(401).json({
+    error: 'AI gateway requires an authenticated session (via Authelia) or x-api-key.',
+    code: 'AI_AUTH_REQUIRED',
+  });
+}
+
+/** Key-vault writes are admin-only outside dev. */
+function requireAiAdmin(req: Request, res: Response, next: NextFunction) {
+  const id = req.aiIdentity;
+  if (id && (id.via === 'dev' || id.groups.includes('admins') || id.groups.includes('lldap_admin'))) return next();
+  res.status(403).json({ error: 'Admin group required for key management.', code: 'AI_FORBIDDEN' });
+}
+
+router.use(aiAccess);
 
 const PROVIDERS: ProviderKind[] = ['openai', 'anthropic', 'google'];
 
@@ -90,8 +160,8 @@ router.get('/providers', async (req: Request, res: Response) => {
   }
 });
 
-// ---------------- POST /api/ai/keys (BYOK store) ----------------
-router.post('/keys', async (req: Request, res: Response) => {
+// ---------------- POST /api/ai/keys (BYOK store, admin-only) ----------------
+router.post('/keys', requireAiAdmin, async (req: Request, res: Response) => {
   try {
     const { provider, apiKey, label } = req.body ?? {};
     if (!PROVIDERS.includes(provider)) {
@@ -107,8 +177,8 @@ router.post('/keys', async (req: Request, res: Response) => {
   }
 });
 
-// ---------------- DELETE /api/ai/keys/:provider ----------------
-router.delete('/keys/:provider', async (req: Request, res: Response) => {
+// ---------------- DELETE /api/ai/keys/:provider (admin-only) ----------------
+router.delete('/keys/:provider', requireAiAdmin, async (req: Request, res: Response) => {
   try {
     const provider = req.params.provider as ProviderKind;
     if (!PROVIDERS.includes(provider)) {
@@ -121,8 +191,8 @@ router.delete('/keys/:provider', async (req: Request, res: Response) => {
   }
 });
 
-// ---------------- POST /api/ai/mcp/tokens (issue scoped token) ----------------
-router.post('/mcp/tokens', async (req: Request, res: Response) => {
+// ---------------- POST /api/ai/mcp/tokens (issue scoped token, admin-only) ----------------
+router.post('/mcp/tokens', requireAiAdmin, async (req: Request, res: Response) => {
   try {
     const { sessionId, scopes, label } = req.body ?? {};
     const issued = await mcpService.issueToken({
@@ -138,8 +208,8 @@ router.post('/mcp/tokens', async (req: Request, res: Response) => {
   }
 });
 
-// ---------------- DELETE /api/ai/mcp/tokens/:id (revoke) ----------------
-router.delete('/mcp/tokens/:id', async (req: Request, res: Response) => {
+// ---------------- DELETE /api/ai/mcp/tokens/:id (revoke, admin-only) ----------------
+router.delete('/mcp/tokens/:id', requireAiAdmin, async (req: Request, res: Response) => {
   try {
     await mcpService.revokeToken(req.params.id, projectOf(req));
     return res.json({ success: true });

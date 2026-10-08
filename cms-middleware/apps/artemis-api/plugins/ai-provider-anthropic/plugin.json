@@ -1,0 +1,24 @@
+{
+  "id": "ai-provider-anthropic",
+  "name": "ai-provider-anthropic",
+  "displayName": "Anthropic Provider",
+  "version": "1.0.0",
+  "description": "Native Anthropic Messages API provider (Claude Sonnet/Haiku/Opus) for the AI Generator. Correct x-api-key + anthropic-version handshake via the server-side gateway — keys never touch the browser.",
+  "author": "Artemis",
+  "license": "MIT",
+  "type": "custom",
+  "tags": ["ai-provider", "anthropic", "claude", "llm", "gateway"],
+  "context": "hybrid",
+  "actions": [],
+  "stateHooks": [],
+  "events": [],
+  "dependencies": [],
+  "envVariables": ["ANTHROPIC_API_KEY"],
+  "configSchema": [
+    { "key": "model", "type": "string", "default": "claude-sonnet-4-20250514", "description": "Anthropic model id" }
+  ],
+  "hookExport": "useAiProviderAnthropic",
+  "artemisVersion": "0.1.0",
+  "props": {},
+  "backend": { "enabled": false }
+}
