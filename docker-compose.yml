@@ -1162,7 +1162,6 @@ services:
     volumes:
       - ${BACKUP_DIR:-/opt/pixelstack/backups}:/opt/pixelstack/backups
       - ./platform/apps/api/src:/app/src:rw
-      - ./cms-enterprise/src/components:/app/strapi-components:ro
       # Supervisor needs the Docker API (RW: create/start/stop workers) and
       # the staff RSA key (passed as env into worker containers, same as
       # saleor-api). Scope note: a custom-api compromise reaches the Docker
