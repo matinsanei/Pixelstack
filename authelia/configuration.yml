@@ -9,6 +9,9 @@
 server:
   address: 'tcp://:9091'
 
+# ── Portal theme: dark matches the PixelStack dark-only aesthetic ───────────
+theme: 'dark'
+
 log:
   level: 'info'
   format: 'text'
