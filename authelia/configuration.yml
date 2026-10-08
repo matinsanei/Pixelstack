@@ -116,9 +116,12 @@ session:
       default_redirection_url: 'https://artemify.cloud'
       name: 'pixelstack_auth'
       same_site: 'lax'
-      inactivity: '30m'
-      expiration: '4h'
-      remember_me: '7d'
+      # Client UX: one login covers all subdomains (same cookie). Generous
+      # lifetimes so shop owners aren't re-prompted mid-work; admins keep
+      # two_factor on critical domains regardless of session age.
+      inactivity: '2h'
+      expiration: '24h'
+      remember_me: '30d'
 
 # ── Brute-Force Protection ────────────────────────────────────────────────────
 regulation:
