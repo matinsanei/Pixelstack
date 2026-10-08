@@ -4,3 +4,6 @@
 [submodule "hub"]
 	path = hub
 	url = https://github.com/pixelstack-labs/pixelstack-hub.git
+[submodule "platform/apps/api"]
+	path = platform/apps/api
+	url = https://github.com/pixelstack-labs/pixelstack-api.git
