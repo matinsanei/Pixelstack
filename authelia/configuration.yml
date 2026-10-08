@@ -75,6 +75,20 @@ access_control:
       policy: 'two_factor'
       subject: 'group:admins'
 
+    # ── Tier 2b: CLIENT SELF-SERVICE — shop owners provisioned via Hub ─────
+    # First match wins: this sits ABOVE Tier 2 so clients reach ONLY these
+    # three domains (one_factor, password). Everything else stays admins-only.
+    # Membership is managed by custom-api (edge-access.service) — never add
+    # clients to group:admins; the populations must stay disjoint.
+    - domain:
+        - 'artemis.artemify.cloud'     # Shop owner's dashboard
+        - 'artemis-api.artemify.cloud' # Artemis API (direct)
+        - 'cms.artemify.cloud'         # Payload CMS admin
+      policy: 'one_factor'
+      subject:
+        - 'group:admins'
+        - 'group:clients'
+
     # ── Tier 2: MONITORING + ADMIN PANELS — password only ──────────────────
     - domain:
         - 'prometheus.artemify.cloud'  # Metrics (read-only)

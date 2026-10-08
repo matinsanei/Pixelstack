@@ -1095,6 +1095,12 @@ services:
       # Saleor & Payload CMS
       - SALEOR_API_URL=http://saleor-api:8000/graphql/
       - PAYLOAD_CMS_URL=http://payload-cms:3000
+      # Edge (Authelia/LLDAP) provisioning — hub shop owners get an LLDAP
+      # identity + `clients` group membership (see edge-access.service).
+      - LLDAP_URL=http://lldap:17170
+      - LLDAP_ADMIN_USERNAME=${LLDAP_ADMIN_USERNAME:-admin}
+      - LLDAP_ADMIN_PASSWORD=${LLDAP_ADMIN_PASSWORD}
+      - LLDAP_CONTAINER=pixelstack_lldap
       # ✅ Postgres write: route through PgBouncer (transaction pooling)
       - DB_HOST=pgbouncer
       - DB_PORT=5432
