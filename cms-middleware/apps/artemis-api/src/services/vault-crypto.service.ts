@@ -2,8 +2,9 @@
  * @fileoverview Vault crypto — AES-256-GCM for BYOK secrets + sha256 token hashing
  * @module services/vault-crypto.service
  *
- * Encryption key: scrypt(JWT_SECRET, 'artemis-byok-v1').
- * JWT_SECRET must be >= 32 chars (enforced at boot in production).
+ * Encryption key: scrypt(VAULT_MASTER_SECRET || JWT_SECRET, 'artemis-byok-v1').
+ * In production the secret arrives via compose env (see VAULT_MASTER_SECRET).
+ * WARNING: rotating the secret makes previously stored keys undecryptable.
  */
 
 import { scryptSync, randomBytes, createCipheriv, createDecipheriv, createHash } from 'crypto';
@@ -13,9 +14,12 @@ const ALGO = 'aes-256-gcm';
 const SALT = 'artemis-byok-v1';
 
 function getMasterKey(): Buffer {
-  const secret = process.env.JWT_SECRET || '';
-  if (!secret) {
-    throw new Error('JWT_SECRET is required for vault encryption');
+  const secret = (process.env.VAULT_MASTER_SECRET || process.env.JWT_SECRET || '').trim();
+  if (secret.length < 32) {
+    throw new Error(
+      'Vault master secret missing: set VAULT_MASTER_SECRET (min 32 chars) in the service env. ' +
+      'JWT_SECRET is accepted as fallback. Without it, BYOK storage is disabled.'
+    );
   }
   return scryptSync(secret, SALT, 32);
 }

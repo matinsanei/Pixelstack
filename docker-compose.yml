@@ -1600,6 +1600,9 @@ services:
       - REDIS_HOST=redis-master
       - REDIS_PORT=6379
       - REDIS_PASSWORD=${REDIS_PASSWORD:-redis_secure_password_2025}
+      # Vault master secret for encrypted BYOK provider keys (min 32 chars).
+      # Falls back to JWT_SECRET if unset. Rotating invalidates stored keys.
+      - VAULT_MASTER_SECRET=${VAULT_MASTER_SECRET:-}
     networks:
       - pixelstack-network
     volumes:
