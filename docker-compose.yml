@@ -111,6 +111,46 @@ services:
 
       - "traefik.http.routers.traefik-dashboard.service=api@internal"
       - "traefik.http.routers.traefik-dashboard.middlewares=infra-auth@file,monitoring-headers@file"
+  # LLDAP stays: platform role directory (admin-vip role management +
+  # custom-api lldap-client). Only its Authelia gate is gone — the admin UI
+  # sits behind infra basicAuth like the other infra panels.
+  lldap:
+    image: lldap/lldap:stable
+    container_name: pixelstack_lldap
+    volumes:
+      - ./lldap/data:/data
+    environment:
+      - LLDAP_LDAP_BASE_DN=dc=${DOMAIN_NAME_SANITIZED:-artemify},dc=cloud
+      - LLDAP_LDAP_USER_PASS=${LLDAP_ADMIN_PASSWORD}
+      - LLDAP_LDAP_USER_EMAIL=${LLDAP_ADMIN_EMAIL:-admin@${DOMAIN_NAME}}
+      - LLDAP_JWT_SECRET=${LLDAP_JWT_SECRET}
+      - LLDAP_KEY_FILE=
+      - LLDAP_VERBOSE=false
+    networks:
+      - pixelstack-network
+    restart: unless-stopped
+    depends_on:
+      - traefik
+    deploy:
+      resources:
+        limits:
+          cpus: "${LLDAP_CPU_LIMIT:-0.5}"
+          memory: ${LLDAP_MEM_LIMIT:-256M}
+        reservations:
+          memory: ${LLDAP_MEM_RESERVE:-64M}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--ipv4", "http://127.0.0.1:17170/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.lldap-ui.rule=Host(`lldap.${DOMAIN_NAME}`)"
+      - "traefik.http.routers.lldap-ui.entrypoints=websecure"
+      - "traefik.http.routers.lldap-ui.tls=true"
+      - "traefik.http.routers.lldap-ui.middlewares=infra-auth@file"
+      - "traefik.http.services.lldap-ui.loadbalancer.server.port=17170"
   time-sync:
     image: alpine:3.20
     container_name: pixelstack_time_sync
@@ -2750,8 +2790,6 @@ services:
 
 volumes:
   # --- Infrastructure ---
-  authentik-postgres-data:
-  authentik-redis-data:
   postgres_primary_data:
   postgres_replica_1_data:
   postgres_replica_2_data:
