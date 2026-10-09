@@ -1054,8 +1054,11 @@ services:
       - NEXTJS_INTERNAL_URL=http://web-frontend:3000
       - VARNISH_INTERNAL_URL=http://varnish-cache:80
       - REVALIDATE_SECRET=${REVALIDATE_SECRET:-pixelstack_revalidate_secret_2025}
-      # ✅ Payload CMS preview secret (must match PREVIEW_SECRET in .env)
-      - PREVIEW_SECRET=${PREVIEW_SECRET}
+      # ✅ Signed CMS preview (HMAC — server-only, never in browser bundles).
+      # Must match on custom-api, web-frontend and payload-cms.
+      - PREVIEW_SIGNING_SECRET=${PREVIEW_SIGNING_SECRET}
+      # ✅ Payload revalidate webhook (shared with payload-cms).
+      - PAYLOAD_REVALIDATE_SECRET=${PAYLOAD_REVALIDATE_SECRET}
       # ✅ Payload CMS draft source (storefront preview of Payload drafts)
       - PAYLOAD_CMS_URL=http://payload-cms:3000
       - PAYLOAD_SERVICE_EMAIL=${PAYLOAD_SERVICE_EMAIL:-svc-preview@${DOMAIN_NAME}}
@@ -1206,8 +1209,7 @@ services:
       - API_BASE_URL=http://custom-api:3000
       # ✅ Next.js ISR on-demand revalidation secret (must match custom-api REVALIDATE_SECRET)
       - REVALIDATE_SECRET=${REVALIDATE_SECRET:-pixelstack_revalidate_secret_2025}
-      # ✅ Strapi preview secret (must match PREVIEW_SECRET in .env)
-      - PREVIEW_SECRET=${PREVIEW_SECRET}
+      # ✅ Draft-mode entry (signed preview URLs — no shared secret needed)
       - PREVIEW_PUBLIC_URL=https://${DOMAIN_NAME}
 
       # 4. Internal connection to Saleor (be sure to pay attention to the trailing slash)
@@ -1421,9 +1423,12 @@ services:
       - EMAIL_FROM=${EMAIL_FROM:-cms@${DOMAIN_NAME}}
       # Public URL
       - NEXT_PUBLIC_SERVER_URL=https://cms.${DOMAIN_NAME}
-      # Preview (Live Preview iframe → web storefront, shared secret with web + custom-api)
-      - PREVIEW_SECRET=${PREVIEW_SECRET}
+      # Signed preview mint (server-only HMAC, shared with custom-api + web)
+      - PREVIEW_SIGNING_SECRET=${PREVIEW_SIGNING_SECRET}
       - PREVIEW_FRONTEND_URL=https://${DOMAIN_NAME}
+      # Revalidate webhook → custom-api (purges the tenant's storefront caches)
+      - PAYLOAD_REVALIDATE_SECRET=${PAYLOAD_REVALIDATE_SECRET}
+      - CUSTOM_API_URL=http://custom-api:3000
     networks:
       - pixelstack-network
     volumes:
