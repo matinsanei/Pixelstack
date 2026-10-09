@@ -188,6 +188,115 @@ services:
       - "traefik.http.middlewares.authelia.forwardauth.trustForwardHeader=true"
       - "traefik.http.middlewares.authelia.forwardauth.authResponseHeaders=Remote-User,Remote-Groups,Remote-Name,Remote-Email"
 
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # Authentik SSO (successor — DARK DEPLOY: no traffic yet, Authelia still live)
+  # Cutover plan: LDAP source sync → proxy provider per tier → flip Traefik
+  # middlewares router-by-router → decommission Authelia. Until then these
+  # containers only need to boot healthy; reach UI via SSH tunnel
+  # (ssh -L 9443:localhost:9443 srv → https://localhost:9443).
+  # ═══════════════════════════════════════════════════════════════════════════════
+  authentik-postgres:
+    image: postgres:16-alpine
+    container_name: pixelstack_authentik_db
+    environment:
+      - POSTGRES_USER=authentik
+      - POSTGRES_PASSWORD=${AUTHENTIK_PG_PASS}
+      - POSTGRES_DB=authentik
+    volumes:
+      - authentik-postgres-data:/var/lib/postgresql/data
+    networks:
+      - pixelstack-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U authentik"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
+
+  authentik-redis:
+    image: redis:7.0-alpine
+    container_name: pixelstack_authentik_redis
+    command: --save "" --appendonly no
+    volumes:
+      - authentik-redis-data:/data
+    networks:
+      - pixelstack-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 256M
+
+  authentik-server:
+    image: ghcr.io/goauthentik/server:latest
+    container_name: pixelstack_authentik
+    command: server
+    environment:
+      - AUTHENTIK_SECRET_KEY=${AUTHENTIK_SECRET_KEY}
+      - AUTHENTIK_POSTGRESQL__HOST=authentik-postgres
+      - AUTHENTIK_POSTGRESQL__USER=authentik
+      - AUTHENTIK_POSTGRESQL__PASSWORD=${AUTHENTIK_PG_PASS}
+      - AUTHENTIK_POSTGRESQL__NAME=authentik
+      - AUTHENTIK_REDIS__HOST=authentik-redis
+      - AUTHENTIK_LOG_LEVEL=info
+      - AUTHENTIK_BOOTSTRAP_PASSWORD=${AUTHENTIK_BOOTSTRAP_PASSWORD}
+      - AUTHENTIK_BOOTSTRAP_EMAIL=${AUTHENTIK_BOOTSTRAP_EMAIL:-admin@${DOMAIN_NAME}}
+    volumes:
+      - ./authentik-custom:/templates
+      - ./authentik-media:/media
+    networks:
+      - pixelstack-network
+    restart: unless-stopped
+    depends_on:
+      authentik-postgres:
+        condition: service_healthy
+      authentik-redis:
+        condition: service_started
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+    # No Traefik labels yet (dark). First access via SSH tunnel.
+
+  authentik-worker:
+    image: ghcr.io/goauthentik/server:latest
+    container_name: pixelstack_authentik_worker
+    command: worker
+    environment:
+      - AUTHENTIK_SECRET_KEY=${AUTHENTIK_SECRET_KEY}
+      - AUTHENTIK_POSTGRESQL__HOST=authentik-postgres
+      - AUTHENTIK_POSTGRESQL__USER=authentik
+      - AUTHENTIK_POSTGRESQL__PASSWORD=${AUTHENTIK_PG_PASS}
+      - AUTHENTIK_POSTGRESQL__NAME=authentik
+      - AUTHENTIK_REDIS__HOST=authentik-redis
+      - AUTHENTIK_LOG_LEVEL=info
+    networks:
+      - pixelstack-network
+    restart: unless-stopped
+    depends_on:
+      authentik-postgres:
+        condition: service_healthy
+      authentik-redis:
+        condition: service_started
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+
   lldap:
     image: lldap/lldap:stable
     container_name: pixelstack_lldap
@@ -2871,6 +2980,8 @@ services:
 
 volumes:
   # --- Infrastructure ---
+  authentik-postgres-data:
+  authentik-redis-data:
   postgres_primary_data:
   postgres_replica_1_data:
   postgres_replica_2_data:
