@@ -1426,6 +1426,8 @@ services:
       # Signed preview mint (server-only HMAC, shared with custom-api + web)
       - PREVIEW_SIGNING_SECRET=${PREVIEW_SIGNING_SECRET}
       - PREVIEW_FRONTEND_URL=https://${DOMAIN_NAME}
+      # Shop storefront host for preview-go (custom domain or <slug>.<base>)
+      - DOMAIN_NAME=${DOMAIN_NAME}
       # Revalidate webhook → custom-api (purges the tenant's storefront caches)
       - PAYLOAD_REVALIDATE_SECRET=${PAYLOAD_REVALIDATE_SECRET}
       - CUSTOM_API_URL=http://custom-api:3000
