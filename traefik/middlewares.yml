@@ -63,6 +63,16 @@ http:
         removeHeader: true
         realm: "IgniteStack Monitoring"
 
+    # Infra panels (no app login of their own): single shared admin.
+    # Replaces Authelia on traefik-dashboard + mailpit. Password is held
+    # by the operator (shown once at creation, bcrypt hash only in git).
+    infra-auth:
+      basicAuth:
+        users:
+          - "admin:$apr1$TxsL/pnd$Vxo/ZK.nk5QnTRbVpb2L9."
+        removeHeader: true
+        realm: "PixelStack Infra"
+
     https-redirect:
       redirectScheme:
         scheme: https
