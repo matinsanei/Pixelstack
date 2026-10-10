@@ -392,3 +392,4 @@ ghaemplast.com/
 authelia/db.sqlite3
 .env.development
 stoat/secrets.env
+stoat/Revolt.toml
