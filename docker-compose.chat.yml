@@ -1,0 +1,98 @@
+# ==============================================================================
+#  PixelStack — Stoat (chat backend) overlay
+#  Usage: docker compose -f docker-compose.yml -f docker-compose.chat.yml up -d stoat-mongo stoat-backend
+#
+#  Design (fits the 8GB box):
+#    - stoat-mongo: capped (WiredTiger 0.5GB, container 800M) + named volume
+#    - NO separate redis: uses the existing redis-master on DB index 2
+#      (isolated keyspace, zero extra RAM)
+#    - stoat-backend: unmodified upstream image, 512M cap
+#    - Traefik: https://chat.${DOMAIN_NAME} (wildcard cert), WS on same host
+#    - Media: local volume first (MinIO migration only if S3 proves stable)
+#
+#  ⚠️ VERIFY points (Stoat post-rebrand docs move fast — confirm at deploy):
+#    [V1] Image name: ghcr.io/stoatchat/server:0.15.5 (fallback: ghcr.io/revoltchat/server)
+#    [V2] WS path: clients use wss://chat.<domain>/ws (bonfire) vs /events — check
+#         stoatchat/self-hosted README at deploy time, adjust Traefik if split
+#    [V3] Redis DB-index support in Stoat config (else run tiny dedicated redis)
+#    [V4] File-size cap + retention knobs in Revolt.toml (see ./stoat/Revolt.toml)
+# ==============================================================================
+
+services:
+  stoat-mongo:
+    # Pull via mirror on the server (sanctions): docker.ir mirror or pre-pulled tarball.
+    image: mongo:7.0
+    container_name: pixelstack_stoat_mongo
+    hostname: stoat-mongo
+    command: ["--wiredTigerCacheSizeGB", "0.5", "--bind_ip_all"]
+    volumes:
+      - stoat_mongo_data:/data/db
+    networks:
+      - pixelstack-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${STOAT_MONGO_CPU_LIMIT:-1.0}"
+          memory: ${STOAT_MONGO_MEM_LIMIT:-800M}
+        reservations:
+          memory: ${STOAT_MONGO_MEM_RESERVE:-256M}
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  stoat-backend:
+    # UNMODIFIED upstream image — our AGPL shield. Never fork; config only.
+    image: ghcr.io/stoatchat/server:${STOAT_VERSION:-0.15.5} # [V1] fallback ghcr.io/revoltchat/server
+    container_name: pixelstack_stoat
+    hostname: stoat-backend
+    depends_on:
+      stoat-mongo:
+        condition: service_healthy
+    environment:
+      - MONGODB=mongodb://stoat-mongo:27017/stoat
+      - REDIS=redis://redis-master:6379/2 # [V3] shared redis, isolated DB index
+      - REVOLT_APP_URL=https://chat.${DOMAIN_NAME}
+      - REVOLT_EXTERNAL_WS_URL=wss://chat.${DOMAIN_NAME} # [V2] single-host WS
+      - REVOLT_CONFIG_PATH=/config/Revolt.toml
+    volumes:
+      - ./stoat/Revolt.toml:/config/Revolt.toml:ro
+      - stoat_uploads:/uploads
+    networks:
+      - pixelstack-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${STOAT_CPU_LIMIT:-1.0}"
+          memory: ${STOAT_MEM_LIMIT:-512M}
+        reservations:
+          memory: ${STOAT_MEM_RESERVE:-128M}
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:8000/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 45s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.services.stoat.loadbalancer.server.port=8000"
+      # HTTP(S) API — wildcard cert, same pattern as cms.*
+      - "traefik.http.routers.stoat-http.rule=Host(`chat.${DOMAIN_NAME}`)"
+      - "traefik.http.routers.stoat-http.entrypoints=web"
+      - "traefik.http.routers.stoat-http.service=stoat"
+      - "traefik.http.routers.stoat-https.rule=Host(`chat.${DOMAIN_NAME}`)"
+      - "traefik.http.routers.stoat-https.entrypoints=websecure"
+      - "traefik.http.routers.stoat-https.tls=true"
+      - "traefik.http.routers.stoat-https.service=stoat"
+
+networks:
+  pixelstack-network:
+    external: true
+
+volumes:
+  stoat_mongo_data:
+  stoat_uploads:

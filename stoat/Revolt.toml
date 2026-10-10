@@ -1,0 +1,24 @@
+# Stoat (chat backend) node config — mounted read-only.
+# Day-one cost controls (non-negotiable on the 8GB box):
+#   - max file size 10MB (voice notes ~1MB/min, photos fine, video dumps blocked)
+#   - per-user upload quota 1 GiB (free tier economics)
+#   - retention handled OUTSIDE Stoat: weekly cron deletes MinIO/local media
+#     older than 90 days (see runbook). Do NOT let uploads grow unbounded.
+#
+# ⚠️ Key names follow stoatchat/self-hosted Revolt.toml — re-verify [V4]
+# at deploy time (post-rebrand renames happen). Unknown keys are ignored,
+# so a rename fails OPEN (no caps!) — the smoke test must assert a >10MB
+# upload is REJECTED, otherwise stop and fix keys before opening to users.
+[files]
+max_file_size = 10485760 # 10 MiB
+# per_user_quota_bytes = 1073741824 # 1 GiB — uncomment when key confirmed [V4]
+
+[security]
+# Registration stays OPEN for the campus pilot (invite-only comes later).
+# Rate limits are the abuse shield until then.
+registration = "open"
+
+[rate_limits]
+# Conservative for pilot: messages 30/min, accounts 3/hour/IP
+messages_per_minute = 30
+accounts_per_hour_per_ip = 3
