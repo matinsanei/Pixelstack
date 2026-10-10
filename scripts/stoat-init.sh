@@ -35,8 +35,8 @@ if [ ! -f "$STOAT_DIR/Revolt.toml" ] || [ ! -f "$STOAT_DIR/secrets.env" ]; then
     git clone --depth 1 https://github.com/stoatchat/self-hosted /tmp/stoat-gen
     cd /tmp/stoat-gen
     printf 'y\ny\n' | ./generate_config.sh "$DOMAIN"
-    cp -n Revolt.toml "/opt/pixelstack/$STOAT_DIR/Revolt.toml" 2>/dev/null || cp Revolt.toml "$OLDPWD/$STOAT_DIR/Revolt.toml"
-    cp -n secrets.env "$OLDPWD/$STOAT_DIR/secrets.env" 2>/dev/null || true
+    [ -f "$OLDPWD/$STOAT_DIR/Revolt.toml" ] || cp Revolt.toml "$OLDPWD/$STOAT_DIR/Revolt.toml"
+    [ -f "$OLDPWD/$STOAT_DIR/secrets.env" ] || cp secrets.env "$OLDPWD/$STOAT_DIR/secrets.env"
     cd "$OLDPWD"
     chmod 600 "$STOAT_DIR/secrets.env" 2>/dev/null || true
     echo "Upstream Revolt.toml + secrets generated."
