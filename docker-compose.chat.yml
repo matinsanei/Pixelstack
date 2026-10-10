@@ -78,7 +78,7 @@ services:
 
   stoat-api:
     # UNMODIFIED upstream image — our AGPL shield. Never fork; config only.
-    image: ghcr.io/stoatchat/api:${STOAT_VERSION:-0.15.5}
+    image: ghcr.io/stoatchat/api:${STOAT_VERSION:-v0.15.7}
     container_name: pixelstack_stoat_api
     hostname: stoat-api
     depends_on:
@@ -126,7 +126,7 @@ services:
       - "traefik.http.routers.stoat-api-https.service=stoat-api"
 
   stoat-events:
-    image: ghcr.io/stoatchat/events:${STOAT_VERSION:-0.15.5}
+    image: ghcr.io/stoatchat/events:${STOAT_VERSION:-v0.15.7}
     container_name: pixelstack_stoat_events
     hostname: stoat-events
     depends_on:
