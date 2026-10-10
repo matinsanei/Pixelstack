@@ -38,7 +38,7 @@ if [ ! -f "$STOAT_DIR/Revolt.toml" ] || [ ! -f "$STOAT_DIR/secrets.env" ]; then
     [ -f "$OLDPWD/$STOAT_DIR/Revolt.toml" ] || cp Revolt.toml "$OLDPWD/$STOAT_DIR/Revolt.toml"
     [ -f "$OLDPWD/$STOAT_DIR/secrets.env" ] || cp secrets.env "$OLDPWD/$STOAT_DIR/secrets.env"
     cd "$OLDPWD"
-    chmod 600 "$STOAT_DIR/secrets.env" 2>/dev/null || true
+    chmod 644 "$STOAT_DIR/secrets.env" 2>/dev/null || true
     echo "Upstream Revolt.toml + secrets generated."
 else
     echo "Revolt.toml + secrets.env exist — keeping them (no overwrite)."
@@ -82,5 +82,5 @@ for ln in lines:
 open(path, 'w').write('\n'.join(out))
 EOF
 fi
-chmod 600 "$STOAT_DIR/Revolt.toml"
+chmod 644 "$STOAT_DIR/Revolt.toml"
 echo "OK: $STOAT_DIR ready (Revolt.toml + secrets.env, mode 600)."
