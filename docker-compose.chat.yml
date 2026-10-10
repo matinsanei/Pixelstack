@@ -1,26 +1,32 @@
 # ==============================================================================
 #  PixelStack — Stoat (chat backend) overlay
-#  Usage: docker compose -f docker-compose.yml -f docker-compose.chat.yml up -d stoat-mongo stoat-backend
+#  Usage: docker compose -f docker-compose.yml -f docker-compose.chat.yml up -d stoat-mongo stoat-rabbit stoat-api stoat-events
 #
-#  Design (fits the 8GB box):
-#    - stoat-mongo: capped (WiredTiger 0.5GB, container 800M) + named volume
-#    - NO separate redis: uses the existing redis-master on DB index 2
-#      (isolated keyspace, zero extra RAM)
-#    - stoat-backend: unmodified upstream image, 512M cap
-#    - Traefik: https://chat.${DOMAIN_NAME} (wildcard cert), WS on same host
-#    - Media: local volume first (MinIO migration only if S3 proves stable)
+#  Upstream architecture (stoatchat/self-hosted, v0.15.5) is SPLIT services:
+#    api :14702 (REST) + events :14703 (WS/bonfire) + autumn :14704 (files)
+#    + rabbit (internal bus) + mongo + valkey/redis + minio(S3) + livekit
 #
-#  ⚠️ VERIFY points (Stoat post-rebrand docs move fast — confirm at deploy):
-#    [V1] Image name: ghcr.io/stoatchat/server:0.15.5 (fallback: ghcr.io/revoltchat/server)
-#    [V2] WS path: clients use wss://chat.<domain>/ws (bonfire) vs /events — check
-#         stoatchat/self-hosted README at deploy time, adjust Traefik if split
-#    [V3] Redis DB-index support in Stoat config (else run tiny dedicated redis)
-#    [V4] File-size cap + retention knobs in Revolt.toml (see ./stoat/Revolt.toml)
+#  Phase-1 (this file): text messaging only —
+#    stoat-mongo (capped) + stoat-rabbit + stoat-api + stoat-events.
+#    autumn (files/voice-notes), livekit (live calls), pushd, crond, gifbox,
+#    january come in Phase-2. No file uploads until autumn is wired.
+#
+#  Fits the 8GB box:
+#    - mongo: WiredTiger 0.5GB, container cap 800M
+#    - rabbit: cap 300M
+#    - api/events: Rust, caps 512M/256M
+#    - NO separate redis/valkey: existing redis-master, DB index 2 [V3]
+#    - NO separate minio yet (Phase-2 reuses minio-lb + revolt-uploads bucket)
+#
+#  Traefik: single host https://chat.${DOMAIN_NAME} (wildcard cert),
+#    /api/* → api, /ws → events (StripPrefix, mirroring upstream Caddyfile).
+#
+#  ⚠️ Config source of truth: generate Revolt.toml + secrets with upstream
+#  tooling (runbook step 1) and copy into ./stoat/. Do NOT hand-write secrets.
 # ==============================================================================
 
 services:
   stoat-mongo:
-    # Pull via mirror on the server (sanctions): docker.ir mirror or pre-pulled tarball.
     image: mongo:7.0
     container_name: pixelstack_stoat_mongo
     hostname: stoat-mongo
@@ -44,23 +50,51 @@ services:
       retries: 3
       start_period: 30s
 
-  stoat-backend:
+  stoat-rabbit:
+    image: rabbitmq:4-management-alpine
+    container_name: pixelstack_stoat_rabbit
+    hostname: stoat-rabbit
+    environment:
+      - RABBITMQ_DEFAULT_USER=${STOAT_RABBIT_USER:-stoat}
+      - RABBITMQ_DEFAULT_PASS=${STOAT_RABBIT_PASS:?set in .env}
+    volumes:
+      - stoat_rabbit_data:/var/lib/rabbitmq
+    networks:
+      - pixelstack-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${STOAT_RABBIT_CPU_LIMIT:-0.5}"
+          memory: ${STOAT_RABBIT_MEM_LIMIT:-300M}
+        reservations:
+          memory: ${STOAT_RABBIT_MEM_RESERVE:-128M}
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  stoat-api:
     # UNMODIFIED upstream image — our AGPL shield. Never fork; config only.
-    image: ghcr.io/stoatchat/server:${STOAT_VERSION:-0.15.5} # [V1] fallback ghcr.io/revoltchat/server
-    container_name: pixelstack_stoat
-    hostname: stoat-backend
+    image: ghcr.io/stoatchat/api:${STOAT_VERSION:-0.15.5}
+    container_name: pixelstack_stoat_api
+    hostname: stoat-api
     depends_on:
       stoat-mongo:
         condition: service_healthy
+      stoat-rabbit:
+        condition: service_healthy
+    env_file:
+      - ./stoat/secrets.env
     environment:
       - MONGODB=mongodb://stoat-mongo:27017/stoat
       - REDIS=redis://redis-master:6379/2 # [V3] shared redis, isolated DB index
-      - REVOLT_APP_URL=https://chat.${DOMAIN_NAME}
-      - REVOLT_EXTERNAL_WS_URL=wss://chat.${DOMAIN_NAME} # [V2] single-host WS
+      - RABBITMQ=amqp://${STOAT_RABBIT_USER:-stoat}:${STOAT_RABBIT_PASS:?set in .env}@stoat-rabbit:5672/
       - REVOLT_CONFIG_PATH=/config/Revolt.toml
     volumes:
       - ./stoat/Revolt.toml:/config/Revolt.toml:ro
-      - stoat_uploads:/uploads
     networks:
       - pixelstack-network
     restart: unless-stopped
@@ -72,22 +106,71 @@ services:
         reservations:
           memory: ${STOAT_MEM_RESERVE:-128M}
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:8000/"]
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:14702/"]
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 45s
+      start_period: 60s
     labels:
       - "traefik.enable=true"
-      - "traefik.http.services.stoat.loadbalancer.server.port=8000"
-      # HTTP(S) API — wildcard cert, same pattern as cms.*
-      - "traefik.http.routers.stoat-http.rule=Host(`chat.${DOMAIN_NAME}`)"
-      - "traefik.http.routers.stoat-http.entrypoints=web"
-      - "traefik.http.routers.stoat-http.service=stoat"
-      - "traefik.http.routers.stoat-https.rule=Host(`chat.${DOMAIN_NAME}`)"
-      - "traefik.http.routers.stoat-https.entrypoints=websecure"
-      - "traefik.http.routers.stoat-https.tls=true"
-      - "traefik.http.routers.stoat-https.service=stoat"
+      - "traefik.http.services.stoat-api.loadbalancer.server.port=14702"
+      - "traefik.http.middlewares.stoat-strip.stripprefix.prefixes=/api,/ws,/autumn"
+      - "traefik.http.routers.stoat-api-http.rule=Host(`chat.${DOMAIN_NAME}`) && PathPrefix(`/api`)"
+      - "traefik.http.routers.stoat-api-http.entrypoints=web"
+      - "traefik.http.routers.stoat-api-http.middlewares=stoat-strip"
+      - "traefik.http.routers.stoat-api-http.service=stoat-api"
+      - "traefik.http.routers.stoat-api-https.rule=Host(`chat.${DOMAIN_NAME}`) && PathPrefix(`/api`)"
+      - "traefik.http.routers.stoat-api-https.entrypoints=websecure"
+      - "traefik.http.routers.stoat-api-https.tls=true"
+      - "traefik.http.routers.stoat-api-https.middlewares=stoat-strip"
+      - "traefik.http.routers.stoat-api-https.service=stoat-api"
+
+  stoat-events:
+    image: ghcr.io/stoatchat/events:${STOAT_VERSION:-0.15.5}
+    container_name: pixelstack_stoat_events
+    hostname: stoat-events
+    depends_on:
+      stoat-mongo:
+        condition: service_healthy
+      stoat-rabbit:
+        condition: service_healthy
+    env_file:
+      - ./stoat/secrets.env
+    environment:
+      - MONGODB=mongodb://stoat-mongo:27017/stoat
+      - REDIS=redis://redis-master:6379/2 # [V3] shared redis, isolated DB index
+      - RABBITMQ=amqp://${STOAT_RABBIT_USER:-stoat}:${STOAT_RABBIT_PASS:?set in .env}@stoat-rabbit:5672/
+      - REVOLT_CONFIG_PATH=/config/Revolt.toml
+    volumes:
+      - ./stoat/Revolt.toml:/config/Revolt.toml:ro
+    networks:
+      - pixelstack-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${STOAT_EVENTS_CPU_LIMIT:-0.5}"
+          memory: ${STOAT_EVENTS_MEM_LIMIT:-256M}
+        reservations:
+          memory: ${STOAT_EVENTS_MEM_RESERVE:-64M}
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:14703/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.services.stoat-events.loadbalancer.server.port=14703"
+      - "traefik.http.routers.stoat-ws-http.rule=Host(`chat.${DOMAIN_NAME}`) && PathPrefix(`/ws`)"
+      - "traefik.http.routers.stoat-ws-http.entrypoints=web"
+      - "traefik.http.routers.stoat-ws-http.middlewares=stoat-strip"
+      - "traefik.http.routers.stoat-ws-http.service=stoat-events"
+      - "traefik.http.routers.stoat-ws-https.rule=Host(`chat.${DOMAIN_NAME}`) && PathPrefix(`/ws`)"
+      - "traefik.http.routers.stoat-ws-https.entrypoints=websecure"
+      - "traefik.http.routers.stoat-ws-https.tls=true"
+      - "traefik.http.routers.stoat-ws-https.middlewares=stoat-strip"
+      - "traefik.http.routers.stoat-ws-https.service=stoat-events"
 
 networks:
   pixelstack-network:
@@ -95,4 +178,4 @@ networks:
 
 volumes:
   stoat_mongo_data:
-  stoat_uploads:
+  stoat_rabbit_data:
