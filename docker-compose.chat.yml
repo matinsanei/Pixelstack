@@ -88,13 +88,11 @@ services:
         condition: service_healthy
     env_file:
       - ./stoat/secrets.env
-    environment:
-      - MONGODB=mongodb://stoat-mongo:27017/stoat
-      - REDIS=redis://redis-master:6379/2 # [V3] shared redis, isolated DB index
-      - RABBITMQ=amqp://${STOAT_RABBIT_USER:-stoat}:${STOAT_RABBIT_PASS:?set in .env}@stoat-rabbit:5672/
-      - REVOLT_CONFIG_PATH=/config/Revolt.toml
+    # Connection strings live in Revolt.toml ([database]/[rabbit] sections) +
+    # REVOLT__* overrides in stoat/secrets.env. Plain MONGODB=/REDIS= vars
+    # are IGNORED by the binary — do not add them here.
     volumes:
-      - ./stoat/Revolt.toml:/config/Revolt.toml:ro
+      - ./stoat/Revolt.toml:/Revolt.toml:ro
     networks:
       - pixelstack-network
     restart: unless-stopped
@@ -136,13 +134,11 @@ services:
         condition: service_healthy
     env_file:
       - ./stoat/secrets.env
-    environment:
-      - MONGODB=mongodb://stoat-mongo:27017/stoat
-      - REDIS=redis://redis-master:6379/2 # [V3] shared redis, isolated DB index
-      - RABBITMQ=amqp://${STOAT_RABBIT_USER:-stoat}:${STOAT_RABBIT_PASS:?set in .env}@stoat-rabbit:5672/
-      - REVOLT_CONFIG_PATH=/config/Revolt.toml
+    # Connection strings live in Revolt.toml ([database]/[rabbit] sections) +
+    # REVOLT__* overrides in stoat/secrets.env. Plain MONGODB=/REDIS= vars
+    # are IGNORED by the binary — do not add them here.
     volumes:
-      - ./stoat/Revolt.toml:/config/Revolt.toml:ro
+      - ./stoat/Revolt.toml:/Revolt.toml:ro
     networks:
       - pixelstack-network
     restart: unless-stopped
