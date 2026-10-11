@@ -1155,6 +1155,65 @@ services:
       # Service configuration
       - "traefik.http.services.custom-api.loadbalancer.server.port=3000"
 
+  # ── SocialRead (Rust gRPC) — read-only social graph hot path ──────────
+  # Lives inside platform/apps/api/social-rust (same repo, same CI — no
+  # separate GitHub project). Service-to-service gRPC on 50051 (Custom API),
+  # gRPC-Web on 50052 (browser via connect-es, HTTP/1.1 — survives Iranian
+  # middleboxes). Pull-only: image is built by GitHub Actions, never built
+  # on the server. Write path stays on Custom API (Node) until a later phase.
+  social-rust:
+    image: ghcr.io/pixelstack-labs/pixelstack-api/social-rust:${SOCIAL_RUST_TAG:-latest}
+    container_name: pixelstack_social_rust
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - SOCIAL_DATABASE_URL=postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}@postgres-primary:5432/${POSTGRES_DB:-pixelstack_db}
+      - SOCIAL_DB_POOL=${SOCIAL_DB_POOL:-16}
+      - GRPC_ADDR=0.0.0.0:50051
+      - WEB_ADDR=0.0.0.0:50052
+      - HEALTH_ADDR=0.0.0.0:8080
+      - RUST_LOG=${RUST_LOG:-info}
+    networks:
+      - pixelstack-network
+    # No host-port publish for 50051/50052 — Traefik reaches the container
+    # over the docker network. 127.0.0.1:8080 is exposed for local debugging
+    # of the health endpoint only; the Docker healthcheck uses the internal
+    # address and does not need it.
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:8080/health | grep -q ok"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "${SOCIAL_RUST_CPU_LIMIT:-0.5}"
+          memory: ${SOCIAL_RUST_MEM_LIMIT:-256M}
+        reservations:
+          cpus: "${SOCIAL_RUST_CPU_RESERVE:-0.1}"
+          memory: ${SOCIAL_RUST_MEM_RESERVE:-64M}
+    labels:
+      - "traefik.enable=true"
+
+      # gRPC-Web (browser → connect-es) over the apex social subdomain.
+      - "traefik.http.routers.social-rust.rule=Host(`social.${DOMAIN_NAME}`)"
+      - "traefik.http.routers.social-rust.entrypoints=websecure"
+      - "traefik.http.routers.social-rust.tls=true"
+      - "traefik.http.routers.social-rust.service=social-rust"
+      # gRPC-Web needs POST + Content-Type: application/grpc-web-*. Reuse the
+      # existing api-security headers middleware (HSTS, no Server banner).
+      - "traefik.http.routers.social-rust.middlewares=api-security@docker"
+
+      # Service → gRPC-Web port (HTTP/1.1, no Envoy).
+      - "traefik.http.services.social-rust.loadbalancer.server.port=50052"
+
   web-frontend:
     # Pull-only: image is built by GitHub Actions, never built on the server.
     image: ghcr.io/pixelstack-labs/pixelstack-web/web-frontend:${IMAGE_TAG:-latest}

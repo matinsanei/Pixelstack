@@ -125,6 +125,7 @@ W_MEM[minio_lb]=0;       W_CPU[minio_lb]=0.03;     MIN_MEM[minio_lb]=64;    MAX_
 
 # Application
 W_MEM[custom_api]=3;     W_CPU[custom_api]=0.15;   MIN_MEM[custom_api]=256; MAX_MEM[custom_api]=2048
+W_MEM[social_rust]=1;    W_CPU[social_rust]=0.04;  MIN_MEM[social_rust]=128; MAX_MEM[social_rust]=512
 W_MEM[web_frontend]=7;   W_CPU[web_frontend]=0.28; MIN_MEM[web_frontend]=1024; MAX_MEM[web_frontend]=6144
 W_MEM[admin_frontend]=2; W_CPU[admin_frontend]=0.07; MIN_MEM[admin_frontend]=128; MAX_MEM[admin_frontend]=1024
 W_MEM[strapi]=4;         W_CPU[strapi]=0.15;       MIN_MEM[strapi]=512;    MAX_MEM[strapi]=3072
@@ -326,6 +327,11 @@ CUSTOM_API_MEM_LIMIT=$(mb_to_human ${CALC_MEM[custom_api]})
 CUSTOM_API_MEM_RESERVE=$(mb_to_human $(( CALC_MEM[custom_api] / 4 )))
 CUSTOM_API_CPU_LIMIT=$(fmt_cpu ${CALC_CPU[custom_api]})
 CUSTOM_API_CPU_RESERVE=$(fmt_cpu $(echo "scale=2; ${CALC_CPU[custom_api]} / 4" | bc))
+
+SOCIAL_RUST_MEM_LIMIT=$(mb_to_human ${CALC_MEM[social_rust]})
+SOCIAL_RUST_MEM_RESERVE=$(mb_to_human $(( CALC_MEM[social_rust] / 4 )))
+SOCIAL_RUST_CPU_LIMIT=$(fmt_cpu ${CALC_CPU[social_rust]})
+SOCIAL_RUST_CPU_RESERVE=$(fmt_cpu $(echo "scale=2; ${CALC_CPU[social_rust] / 4" | bc))
 
 WEB_FRONTEND_MEM_LIMIT=$(mb_to_human ${CALC_MEM[web_frontend]})
 WEB_FRONTEND_MEM_RESERVE=$(mb_to_human $(( CALC_MEM[web_frontend] / 2 )))
