@@ -1116,8 +1116,6 @@ services:
         condition: service_healthy
       saleor-api:
         condition: service_healthy
-      payload-cms:
-        condition: service_healthy
     deploy:
       resources:
         limits:
@@ -1389,104 +1387,6 @@ services:
 
   # ═══════════════════════════════════════════════════════════════════════════════
   # 7. Payload CMS (Enterprise) - Multi-Tenant
-  # ═══════════════════════════════════════════════════════════════════════════════
-
-  payload-cms:
-    # Pull-only: image is built by GitHub Actions, never built on the server.
-    image: ghcr.io/pixelstack-labs/pixelstack-cms/payload-cms:${IMAGE_TAG:-latest}
-    container_name: pixelstack_cms
-    hostname: payload-cms
-    ports:
-      - "127.0.0.1:3010:3000"
-    restart: unless-stopped
-    environment:
-      - NODE_ENV=production
-      - PORT=3000
-      # Database
-      - DATABASE_URI=postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD}@postgres-primary:5432/payload_cms_db
-      # Payload Secret
-      - PAYLOAD_SECRET=${PAYLOAD_SECRET:-pixelstack-payload-secret-change-in-production}
-      # MinIO S3 Storage
-      - S3_BUCKET=payload-uploads
-      - S3_ENDPOINT=http://minio-lb:9000
-      - S3_ACCESS_KEY=${MINIO_ROOT_USER:-minioadmin}
-      - S3_SECRET_KEY=${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
-      - S3_REGION=us-east-1
-      - S3_PUBLIC_URL=https://media.${DOMAIN_NAME}/payload-uploads
-      # CORS
-      - CORS_ORIGINS=https://${DOMAIN_NAME},https://www.${DOMAIN_NAME},https://cms.${DOMAIN_NAME}
-      # Email (Mailpit relay inside the stack; NOT localhost)
-      - SMTP_HOST=${SMTP_HOST:-mailpit}
-      - SMTP_PORT=${SMTP_PORT:-1025}
-      - SMTP_USER=${SMTP_USER:-}
-      - SMTP_PASS=${SMTP_PASS:-}
-      - EMAIL_FROM=${EMAIL_FROM:-cms@${DOMAIN_NAME}}
-      # Public URL
-      - NEXT_PUBLIC_SERVER_URL=https://cms.${DOMAIN_NAME}
-      # Signed preview mint (server-only HMAC, shared with custom-api + web)
-      - PREVIEW_SIGNING_SECRET=${PREVIEW_SIGNING_SECRET}
-      - PREVIEW_FRONTEND_URL=https://${DOMAIN_NAME}
-      # Shop storefront host for preview-go (custom domain or <slug>.<base>)
-      - DOMAIN_NAME=${DOMAIN_NAME}
-      # Revalidate webhook → custom-api (purges the tenant's storefront caches)
-      - PAYLOAD_REVALIDATE_SECRET=${PAYLOAD_REVALIDATE_SECRET}
-      - CUSTOM_API_URL=http://custom-api:3000
-    networks:
-      - pixelstack-network
-    volumes:
-      - payload_media:/app/media
-    depends_on:
-      postgres-primary:
-        condition: service_healthy
-      minio-lb:
-        condition: service_started
-      createbuckets:
-        condition: service_completed_successfully
-    deploy:
-      resources:
-        limits:
-          cpus: "${PAYLOAD_CMS_CPU_LIMIT:-2.0}"
-          memory: ${PAYLOAD_CMS_MEM_LIMIT:-1G}
-        reservations:
-          cpus: "${PAYLOAD_CMS_CPU_RESERVE:-0.5}"
-          memory: ${PAYLOAD_CMS_MEM_RESERVE:-256M}
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3000/api/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 5
-      start_period: 120s
-    labels:
-      - "traefik.enable=true"
-
-      # ── سرویس‌ها ─────────────────────────────────
-      - "traefik.http.services.cms-production.loadbalancer.server.port=3000"
-
-      # ── Production (cms.${DOMAIN_NAME}) ────────
-      # HTTP
-      - "traefik.http.routers.cms-http.rule=Host(`cms.${DOMAIN_NAME}`)"
-      - "traefik.http.routers.cms-http.entrypoints=web"
-      - "traefik.http.routers.cms-http.service=cms-production"
-
-      # HTTPS (HTTP/2)
-      - "traefik.http.routers.cms-https.rule=Host(`cms.${DOMAIN_NAME}`)"
-      - "traefik.http.routers.cms-https.entrypoints=websecure"
-      - "traefik.http.routers.cms-https.tls=true"
-      - "traefik.http.routers.cms-https.service=cms-production"
-
-      # Secure CMS /admin specifically (Independent Route)
-      # NOTE: NO Authelia here on purpose — Payload has its own tenant-aware
-      # login (email+password, plugin-enforced isolation). A second LDAP gate
-      # would force every shop owner through TWO identities for zero gain
-      # (Payload already authenticates + authorizes per tenant).
-      - "traefik.http.routers.cms-admin-https.rule=Host(`cms.${DOMAIN_NAME}`) && PathPrefix(`/admin`)"
-      - "traefik.http.routers.cms-admin-https.priority=100"
-      - "traefik.http.routers.cms-admin-https.entrypoints=websecure"
-      - "traefik.http.routers.cms-admin-https.tls=true"
-      - "traefik.http.routers.cms-admin-https.service=cms-production"
-
-  # ═══════════════════════════════════════════════════════════════════════════════
-  # 7.5. Artemis API (Dynamic Component Engine)
   # ═══════════════════════════════════════════════════════════════════════════════
 
   artemis-api:
@@ -2995,7 +2895,6 @@ volumes:
   saleor_redis_data:
   saleor-media:
   minio_data:
-  payload_media:
   custom_redis_data:
   # serverfrontend_node_modules:
   plugins-shared: # Artemis Plugins Hot-Sync Volume
