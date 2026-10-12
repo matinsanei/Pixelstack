@@ -1176,12 +1176,10 @@ services:
       - RUST_LOG=${RUST_LOG:-info}
     networks:
       - pixelstack-network
-    # No host-port publish for 50051/50052 — Traefik reaches the container
-    # over the docker network. 127.0.0.1:8080 is exposed for local debugging
-    # of the health endpoint only; the Docker healthcheck uses the internal
-    # address and does not need it.
-    ports:
-      - "127.0.0.1:8080:8080"
+    # No host-port publish: Traefik reaches the container over the docker
+    # network and the Docker healthcheck uses the internal address.
+    # (A 127.0.0.1:8080 publish lived here for debugging but collides with
+    # haproxy-lb's alternative-access port — removed.)
     depends_on:
       postgres-primary:
         condition: service_healthy
