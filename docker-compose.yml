@@ -1411,9 +1411,13 @@ services:
       start_period: 60s
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.hub.rule=Host(`${HUB_DOMAIN:-artemify.cloud}`)"
+      - "traefik.http.routers.hub.rule=Host(`${HUB_DOMAIN:-hub.artemify.cloud}`)"
       - "traefik.http.routers.hub.entrypoints=websecure"
       - "traefik.http.routers.hub.tls=true"
+      # Explicit priority: the web-wildcard router (priority 1) also matches
+      # hub.${DOMAIN_NAME} — the hub must deterministically win, not rely on
+      # Traefik's rule-length fallback.
+      - "traefik.http.routers.hub.priority=50"
       - "traefik.http.routers.hub.middlewares=hub-secure-headers@file"
       - "traefik.http.services.hub.loadbalancer.server.port=3000"
       - "traefik.docker.network=pixelstack-network"
@@ -2170,16 +2174,26 @@ services:
     labels:
       - "traefik.enable=true"
 
-      # ── سایت اصلی ─────────────────────────────────────
-      # Apex (artemify.cloud) belongs to the HUB — the default storefront
-      # lives on www to avoid claiming the same Host.
+      # ── Social home (apex) + storefront (www) ──────────────────
+      # Apex (${DOMAIN_NAME}) is the social product home (feed/messenger).
+      # The hub lives on its own subdomain (${HUB_DOMAIN}). The default
+      # storefront stays on www to avoid claiming the same Host.
+      - "traefik.http.routers.web-apex.rule=Host(`${DOMAIN_NAME}`)"
+      - "traefik.http.routers.web-apex.entrypoints=websecure"
+      - "traefik.http.routers.web-apex.tls=true"
+      - "traefik.http.routers.web-apex.priority=50"
+      - "traefik.http.routers.web-apex.middlewares=web-compress"
+      - "traefik.http.routers.web-apex.service=web-frontend"
       - "traefik.http.routers.web-frontend.rule=Host(`www.${DOMAIN_NAME}`)"
+      - "traefik.http.routers.web-frontend.priority=50"
       # ── Auto-provisioned shops ───────────────────────────────
       # <slug>.artemify.cloud → same storefront, shop resolved by host
       # (subdomain convention + DB registry, no restart). Priority 1 on
-      # purpose: explicit Host routers (hub apex, api, www, admin…) must
+      # purpose: explicit Host routers (hub, api, www, admin…) must
       # ALWAYS win — without it this longer regexp would swallow them.
-      - "traefik.http.routers.web-wildcard.rule=HostRegexp(`^[a-z0-9-]+.${HUB_DOMAIN:-artemify.cloud}$`)"
+      # NOTE: anchored on DOMAIN_NAME (not HUB_DOMAIN) — the hub has its
+      # own explicit router and must never be absorbed by the wildcard.
+      - "traefik.http.routers.web-wildcard.rule=HostRegexp(`^[a-z0-9-]+\\.${DOMAIN_NAME}$`)"
       - "traefik.http.routers.web-wildcard.entrypoints=websecure"
       - "traefik.http.routers.web-wildcard.tls=true"
       - "traefik.http.routers.web-wildcard.priority=1"
