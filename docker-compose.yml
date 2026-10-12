@@ -1205,9 +1205,12 @@ services:
       - "traefik.http.routers.social-rust.entrypoints=websecure"
       - "traefik.http.routers.social-rust.tls=true"
       - "traefik.http.routers.social-rust.service=social-rust"
-      # gRPC-Web needs POST + Content-Type: application/grpc-web-*. Reuse the
-      # existing api-security headers middleware (HSTS, no Server banner).
-      - "traefik.http.routers.social-rust.middlewares=api-security@docker"
+      # gRPC-Web needs POST + Content-Type: application/grpc-web-*. No
+      # middleware: the shared api-security headers middleware lives on the
+      # saleor-api labels and is not resolvable here (Traefik logs
+      # 'middleware "api-security@docker" does not exist' and drops the
+      # whole router). Re-add only with a file-provider (@file) middleware.
+      # (Browser traffic currently goes through the BFF, not this router.)
 
       # Service → gRPC-Web port (HTTP/1.1, no Envoy).
       - "traefik.http.services.social-rust.loadbalancer.server.port=50052"
@@ -2205,6 +2208,9 @@ services:
       - "traefik.http.routers.web-frontend.middlewares=web-compress"
       - "traefik.http.middlewares.web-compress.compress=true"
       - "traefik.http.services.web-frontend.loadbalancer.server.port=80"
+      # haproxy-lb joins more than one network — without this Traefik cannot
+      # resolve the backend IP ("unable to find the IP address", router 404s).
+      - "traefik.docker.network=pixelstack-network"
       # این خط کلیدیه – سرویس رو صریح به روتر می‌چسبونه
       - "traefik.http.routers.web-frontend.service=web-frontend"
 
