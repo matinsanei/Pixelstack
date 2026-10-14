@@ -37,6 +37,10 @@ services:
       # HTTP → HTTPS global redirect
       - "--entrypoints.websecure.address=:443"
       - "--entrypoints.websecure.http2.maxConcurrentStreams=250"
+      # WebTransport (QUIC/HTTP-3, UDP): L4 passthrough to realtime:7002.
+      # TCP :443 and UDP :443 coexist (different sockets). If a front proxy
+      # eats UDP (Cloudflare orange-cloud), clients fall back to WSS.
+      - "--entrypoints.webtransport.address=:443/udp"
       - "--entrypoints.web.http.encodequerysemicolons=true"
       - "--entrypoints.postgres.address=:5432"
       - "--entrypoints.redis.address=:6379"
@@ -1192,11 +1196,11 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "${SOCIAL_RUST_CPU_LIMIT:-0.5}"
-          memory: ${SOCIAL_RUST_MEM_LIMIT:-256M}
+          cpus: "${SOCIAL_RUST_CPU_LIMIT:-1.0}"
+          memory: ${SOCIAL_RUST_MEM_LIMIT:-512M}
         reservations:
-          cpus: "${SOCIAL_RUST_CPU_RESERVE:-0.1}"
-          memory: ${SOCIAL_RUST_MEM_RESERVE:-64M}
+          cpus: "${SOCIAL_RUST_CPU_RESERVE:-0.25}"
+          memory: ${SOCIAL_RUST_MEM_RESERVE:-128M}
     labels:
       - "traefik.enable=true"
 
@@ -1214,6 +1218,111 @@ services:
 
       # Service → gRPC-Web port (HTTP/1.1, no Envoy).
       - "traefik.http.services.social-rust.loadbalancer.server.port=50052"
+
+  # ── Realtime chat (Rust): WebSocket + WebTransport/QUIC ──────────────
+  # Same image as social-rust (both binaries ship together), entrypoint
+  # override selects realtime-server. Node is OFF the chat hot path:
+  # persist → outbox → fan-out → push-decision all happen here.
+  realtime:
+    image: ghcr.io/pixelstack-labs/pixelstack-api/social-rust:${SOCIAL_RUST_TAG:-latest}
+    container_name: pixelstack_realtime
+    restart: unless-stopped
+    entrypoint: ["/realtime-server"]
+    env_file:
+      - .env
+    environment:
+      - SOCIAL_DATABASE_URL=postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}@postgres-primary:5432/${POSTGRES_DB:-pixelstack_db}
+      - SOCIAL_DB_POOL=${REALTIME_DB_POOL:-8}
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-redis_secure_password_2025}@redis-master:6379
+      - REALTIME_TICKET_SECRET=${REALTIME_TICKET_SECRET}
+      - RT_WS_ADDR=0.0.0.0:7001
+      - RT_WT_ADDR=0.0.0.0:7002
+      - RT_HEALTH_ADDR=0.0.0.0:8081
+      # QUIC terminates HERE (Traefik UDP is L4 passthrough). Same static
+      # wildcard cert Traefik uses — covers rt.${DOMAIN_NAME} via *.<domain>.
+      # Unset/missing files → WT listener disables itself, WS keeps serving.
+      - RT_TLS_CERT=/certs/${RT_TLS_CERT_FILE:-artemify-fullchain.pem}
+      - RT_TLS_KEY=/certs/${RT_TLS_KEY_FILE:-artemify-key.pem}
+      - RUST_LOG=${RUST_LOG:-info}
+    volumes:
+      - ./traefik/certs:/certs:ro
+    networks:
+      - pixelstack-network
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+      redis-master:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:8081/ready | grep -q ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "${REALTIME_CPU_LIMIT:-0.75}"
+          memory: ${REALTIME_MEM_LIMIT:-384M}
+        reservations:
+          cpus: "${REALTIME_CPU_RESERVE:-0.2}"
+          memory: ${REALTIME_MEM_RESERVE:-96M}
+    labels:
+      - "traefik.enable=true"
+      # WebSocket: wss://rt.<domain>/ws → :7001. Sticky not needed —
+      # every connection is self-sufficient (ticket + replay).
+      - "traefik.http.routers.realtime-ws.rule=Host(`rt.${DOMAIN_NAME}`) && PathPrefix(`/ws`)"
+      - "traefik.http.routers.realtime-ws.entrypoints=websecure"
+      - "traefik.http.routers.realtime-ws.tls=true"
+      - "traefik.http.services.realtime-ws.loadbalancer.server.port=7001"
+      # WebTransport: UDP passthrough (QUIC TLS terminates in Rust).
+      # NOTE: dies behind L4-only proxies (Cloudflare orange-cloud) — the
+      # client then uses WS automatically. Direct-IP / grey-cloud gets QUIC.
+      - "traefik.udp.routers.realtime-wt.entrypoints=webtransport"
+      - "traefik.udp.services.realtime-wt.loadbalancer.server.port=7002"
+
+  # ── Voice media relay (coturn STUN/TURN for WebRTC behind NATs) ──
+  # Signaling + presence live in realtime-server (Rust); THIS moves the
+  # actual audio/video bytes when P2P fails (symmetric NATs, CGNAT — the
+  # norm on Iranian mobile networks). No Traefik: raw UDP/TCP on host
+  # ports, direct `turn.<domain>:3478`. Requires DNS A turn.* → server IP
+  # and TURN_EXTERNAL_IP below (server public IPv4 for relay candidates).
+  coturn:
+    image: coturn/coturn:4.6.3-debian
+    container_name: pixelstack_coturn
+    restart: unless-stopped
+    command:
+      - "--static-auth-secret=${TURN_STATIC_SECRET:?TURN_STATIC_SECRET required for voice}"
+      - "--realm=${TURN_REALM:-turn.${DOMAIN_NAME}}"
+      - "--listening-port=3478"
+      - "--tls-listening-port=5349"
+      - "--cert=/certs/${RT_TLS_CERT_FILE:-artemify-fullchain.pem}"
+      - "--pkey=/certs/${RT_TLS_KEY_FILE:-artemify-key.pem}"
+      # REQUIRED: relay candidates break silently without the public IP.
+      - "--external-ip=${TURN_EXTERNAL_IP:?set TURN_EXTERNAL_IP to the server public IPv4}"
+      - "--min-port=49160"
+      - "--max-port=49260"
+      - "--fingerprint"
+      - "--no-multicast-peers"
+      - "--log-file=stdout"
+      - "--no-stdout-log"
+    volumes:
+      - ./traefik/certs:/certs:ro
+    ports:
+      - "3478:3478/udp"
+      - "3478:3478/tcp"
+      - "5349:5349/tcp"
+      - "49160-49260:49160-49260/udp"
+    networks:
+      - pixelstack-network
+    deploy:
+      resources:
+        limits:
+          cpus: "${COTURN_CPU_LIMIT:-0.5}"
+          memory: ${COTURN_MEM_LIMIT:-256M}
+        reservations:
+          cpus: "${COTURN_CPU_RESERVE:-0.1}"
+          memory: ${COTURN_MEM_RESERVE:-64M}
 
   web-frontend:
     # Pull-only: image is built by GitHub Actions, never built on the server.
@@ -2275,7 +2384,7 @@ services:
       - "-p"
       - "thread_pool_min=200"
       - "-p"
-      - "thread_pool_max=4000"
+      - "thread_pool_max=2000"
       - "-p"
       - "thread_pools=4"
       - "-p"
@@ -2303,7 +2412,7 @@ services:
           cpus: "${VARNISH_CPU_LIMIT:-2.0}"
         reservations:
           cpus: "${VARNISH_CPU_RESERVE:-0.5}"
-          memory: ${VARNISH_MEM_RESERVE:-10G}
+          memory: ${VARNISH_MEM_RESERVE:-2G}
     ulimits:
       nofile:
         soft: 131072
