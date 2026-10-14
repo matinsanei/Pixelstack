@@ -1380,7 +1380,7 @@ services:
       - PREVIEW_PUBLIC_URL=https://${DOMAIN_NAME}
 
       # 4. Internal connection to Saleor (be sure to pay attention to the trailing slash)
-      - SALEOR_API_URL=https://saleor-api:8000/graphql/
+      - SALEOR_API_URL=http://saleor-api:8000/graphql/
 
       # 5. Internal connection to Payload CMS (very important for SSR)
       # Direct reference to the Payload CMS container name
@@ -1577,7 +1577,7 @@ services:
       - LOG_LEVEL=warn
 
       # Database (PostgreSQL via PgBouncer for 700k users)
-      - DATABASE_URL=postgres://pixelstack:pixelstack_secure_password_2025@postgres-primary:5432/pixelstack_db
+      - DATABASE_URL=postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}@postgres-primary:5432/${POSTGRES_DB:-pixelstack_db}
       - DATABASE_POOL_MIN=2
       - DATABASE_POOL_MAX=10
 
