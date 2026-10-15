@@ -103,6 +103,25 @@
   `SELECT pg_terminate_backend(<pid>)` — safe when all sessions are idle.
 - Never `docker volume prune -f`. Never commit `.env`.
 
+## 5. Realtime DM Push (rt.v1, Oct 2026)
+
+Polling (`refetchInterval`) is the FALLBACK, not the transport. True push:
+- REST send (text/photo/audio in `social.routes.js`) → `publishDmToRecipient`
+  (`realtime-bus.service.js`): mirrors Msg JSON into `rt:outbox:{id}`
+  (LPUSH/LTRIM/EXPIRE, same as Rust `outbox_push`) + publishes
+  `{"to","frame":{"msg"}}` on `rt:bus` (BusFrame shape in realtime main.rs).
+- `pushDmUnlessOnline` gates web-push on `rt:online:{id}` — online users
+  get the socket frame only, never a pocket buzz too.
+- Web `realtime-client.ts`: ticket → `wss://rt.<domain>/ws` → JSON
+  `Connect` in, **binary protobuf** `ServerFrame` out (decoded by hand-rolled
+  `rt-proto.ts` — field numbers mirror `realtime.proto`; no protobufjs dep).
+  Heartbeat 25s, backoff reconnect + fresh ticket + `after_id` resume.
+- Msg/Read/Reaction/Connected frames invalidate React Query caches
+  (instant render); thread/convo polls relax when `rtIsLive()`.
+- Contract tests: `realtime-bus.test.ts` (API frame keys), `rt-proto.test.ts`
+  + `/tmp/verify-rt.mts` pattern (web decoder, no runner in web — verify via
+  API's tsx).
+
 ## 4. Test Policy
 - Full API suite must be green before push (`pnpm vitest run`).
 - Broken pre-existing tests are QUARANTINED (removed case + comment with
