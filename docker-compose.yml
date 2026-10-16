@@ -1041,6 +1041,10 @@ services:
       - POSTGRES_DB=${POSTGRES_DB:-pixelstack_db}
       # ✅ Cluster: spawn 4 workers (4 cores, each with pool max=10 → 40 conns to PgBouncer)
       - WORKERS=4
+      # ✅ Heap cap per worker: 4 workers × 320MB + master/native ≈ 1.6GB,
+      # fits the 2G container. Uncapped V8 (~2GB+/worker) OOM-killed the
+      # container under load (dmesg oom-killer on pixelstack_custom_api).
+      - NODE_OPTIONS=--max-old-space-size=320
       - STRAPI_SCHEMAS_DIR=/app/strapi-components
       # ✅ Public-facing base URL for building browser-visible links (OAuth/email/payment callbacks).
       #    Deliberately separate from API_BASE_URL which stays internal (http://custom-api:3000).
@@ -1124,7 +1128,7 @@ services:
       resources:
         limits:
           cpus: "${CUSTOM_API_CPU_LIMIT:-2.0}"
-          memory: ${CUSTOM_API_MEM_LIMIT:-1G}
+          memory: ${CUSTOM_API_MEM_LIMIT:-2G}
         reservations:
           cpus: "${CUSTOM_API_CPU_RESERVE:-0.5}"
           memory: ${CUSTOM_API_MEM_RESERVE:-256M}
