@@ -1364,6 +1364,8 @@ services:
     container_name: pixelstack_web_frontend
     volumes:
       - plugins-shared:/app/src/components/plugins:ro
+      # Rotated Artemis service key — managed by artemis-api, read per request.
+      - artemis_rotated_keys:/run/artemis/rotation:ro
 
     # DNS to solve package download issues in build (optional but good to have)
     dns:
@@ -1649,6 +1651,10 @@ services:
       # Hub SSO (passwordless hop hub → artemis; replaces Authelia).
       - HUB_SSO_SECRET=${HUB_SSO_SECRET}
       - ARTEMIS_SESSION_SECRET=${ARTEMIS_SESSION_SECRET}
+      # Internal service-key rotation (published to the shared volume file).
+      - ARTEMIS_API_KEY_FILE=/run/artemis/rotation/web-api-key
+      - ARTEMIS_API_KEY_ROTATION_HOURS=${ARTEMIS_API_KEY_ROTATION_HOURS:-24}
+      - ARTEMIS_API_KEY_GRACE_MINUTES=${ARTEMIS_API_KEY_GRACE_MINUTES:-10}
     networks:
       - pixelstack-network
     volumes:
@@ -1656,6 +1662,8 @@ services:
       - ./cms-middleware/apps/artemis-api/logs:/app/logs
       - ./cms-middleware/apps/artemis-api/plugins:/app/plugins:rw
       - ./cms-middleware/apps/artemis-api/.artemis:/app/.artemis:rw
+      # Self-rotated service key (web BFF reads ARTEMIS_API_KEY_FILE here).
+      - artemis_rotated_keys:/run/artemis/rotation:rw
     depends_on:
       pgbouncer:
         condition: service_healthy
@@ -3123,6 +3131,7 @@ volumes:
   custom_redis_data:
   # serverfrontend_node_modules:
   plugins-shared: # Artemis Plugins Hot-Sync Volume
+  artemis_rotated_keys: # Self-rotated x-api-key for web BFF (rw: artemis, ro: web)
   stoat_mongo_data:
   stoat_rabbit_data:
 
