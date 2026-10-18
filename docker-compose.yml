@@ -1285,6 +1285,36 @@ services:
       - "traefik.udp.routers.realtime-wt.entrypoints=webtransport"
       - "traefik.udp.services.realtime-wt.loadbalancer.server.port=7002"
 
+  # ── plugin-guard (Rust): static security scanner for feed plugins ────
+  # Same image as social-rust (third binary on board), entrypoint override
+  # selects plugin-guard-server. Internal-network only (no Traefik, no host
+  # port): Artemis API reaches it at http://plugin-guard:3200 to gate plugin
+  # publishing. PLUGIN_GUARD_STRICT=true flips unreachable → reject.
+  plugin-guard:
+    image: ghcr.io/pixelstack-labs/pixelstack-api/social-rust:${SOCIAL_RUST_TAG:-latest}
+    container_name: pixelstack_plugin_guard
+    restart: unless-stopped
+    entrypoint: ["/plugin-guard"]
+    environment:
+      - PLUGIN_GUARD_PORT=3200
+      - RUST_LOG=${RUST_LOG:-info}
+    networks:
+      - pixelstack-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:3200/health | grep -q ok"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128M
+        reservations:
+          cpus: "0.1"
+          memory: 32M
+
   # ── Voice media relay (coturn STUN/TURN for WebRTC behind NATs) ──
   # Signaling + presence live in realtime-server (Rust); THIS moves the
   # actual audio/video bytes when P2P fails (symmetric NATs, CGNAT — the
@@ -1579,6 +1609,11 @@ services:
       - NODE_ENV=production
       - PORT=3100
       - LOG_LEVEL=warn
+
+      # plugin-guard (Rust scanner) — publish-time gate for feed plugins.
+      # STRICT=false keeps admin publishing working while the guard rolls out.
+      - PLUGIN_GUARD_URL=http://plugin-guard:3200
+      - PLUGIN_GUARD_STRICT=${PLUGIN_GUARD_STRICT:-false}
 
       # Database (PostgreSQL via PgBouncer for 700k users)
       - DATABASE_URL=postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}@postgres-primary:5432/${POSTGRES_DB:-pixelstack_db}
