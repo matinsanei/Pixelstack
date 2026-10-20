@@ -2509,6 +2509,7 @@ services:
     restart: always
     volumes:
       - ./performance/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./performance/nginx/503.html:/usr/share/nginx/html/503.html:ro
       - nginx_cache:/var/cache/nginx
       - ./platform/apps/web/public:/var/www/static:ro
     networks:

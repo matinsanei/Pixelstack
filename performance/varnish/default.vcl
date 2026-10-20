@@ -21,69 +21,36 @@ acl purge_acl {
     "192.168.0.0"/16;   # Docker default bridge / LAN
 }
 
-# Backend definitions - Next.js cluster
-backend nextjs1 {
-    .host = "web-frontend";
-    .port = "3000";
-    .connect_timeout = 5s;
-    .first_byte_timeout = 30s;
-    .between_bytes_timeout = 5s;
-    .max_connections = 10000;
-    .probe = {
-        .url = "/health";
-        .interval = 30s;
-        .timeout = 5s;
-        .window = 5;
-        .threshold = 2;
-    }
+# ── STALE-PROOF BACKEND (the 503-after-deploy fix) ────────────────────────────
+# Previously `host = "web-frontend"`, port 3000: Varnish resolved the container
+# IP ONCE at VCL init. Any `--force-recreate` of web gave it a new IP, the
+# probes kept hitting the dead IP, and cache misses returned the synthetic 503
+# until a full `compose down && up` restarted Varnish and refreshed DNS.
+#
+# Now Varnish dials nginx-static (a stable infra container), and NGINX itself
+# resolves web-frontend PER-CONNECTION against Docker's embedded DNS
+# (resolver 127.0.0.11 valid=3s in nginx.conf). Recreating the web container
+# can no longer break this layer.
+#
+# The probe targets /nginx-health (always 200) so Varnish never marks the chain
+# sick during a web boot — the recipe: grace serves everything already cached,
+# and the 10s nginx micro-cache shields cookieless cache misses.
+probe web_probe {
+    .url = "/nginx-health";
+    .interval = 5s;
+    .timeout = 3s;
+    .window = 3;
+    .threshold = 1;
 }
 
-backend nextjs2 {
-    .host = "web-frontend";
-    .port = "3000";
+backend nextjs_edge {
+    .host = "nginx-static";
+    .port = "80";
     .connect_timeout = 5s;
     .first_byte_timeout = 30s;
     .between_bytes_timeout = 5s;
     .max_connections = 10000;
-    .probe = {
-        .url = "/health";
-        .interval = 30s;
-        .timeout = 5s;
-        .window = 5;
-        .threshold = 2;
-    }
-}
-
-backend nextjs3 {
-    .host = "web-frontend";
-    .port = "3000";
-    .connect_timeout = 5s;
-    .first_byte_timeout = 30s;
-    .between_bytes_timeout = 5s;
-    .max_connections = 10000;
-    .probe = {
-        .url = "/health";
-        .interval = 30s;
-        .timeout = 5s;
-        .window = 5;
-        .threshold = 2;
-    }
-}
-
-backend nextjs4 {
-    .host = "web-frontend";
-    .port = "3000";
-    .connect_timeout = 5s;
-    .first_byte_timeout = 30s;
-    .between_bytes_timeout = 5s;
-    .max_connections = 10000;
-    .probe = {
-        .url = "/health";
-        .interval = 30s;
-        .timeout = 5s;
-        .window = 5;
-        .threshold = 2;
-    }
+    .probe = web_probe;
 }
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -92,10 +59,7 @@ backend nextjs4 {
 
 sub vcl_init {
     new nextjs_cluster = directors.round_robin();
-    nextjs_cluster.add_backend(nextjs1);
-    nextjs_cluster.add_backend(nextjs2);
-    nextjs_cluster.add_backend(nextjs3);
-    nextjs_cluster.add_backend(nextjs4);
+    nextjs_cluster.add_backend(nextjs_edge);
 }
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -324,20 +288,31 @@ sub vcl_deliver {
 sub vcl_backend_error {
     synthetic({"
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>Service Temporarily Unavailable</title>
+    <meta charset="utf-8">
+    <title>Be right back</title>
+    <meta http-equiv="refresh" content="10">
     <style>
-        body { font-family: Arial; text-align: center; padding: 50px; }
-        h1 { color: #e74c3c; }
+        html, body { height: 100%; margin: 0; }
+        body { font-family: Arial, Helvetica, sans-serif; text-align: center; padding: 50px; color: #333; }
+        h1 { color: #e74c3c; margin-bottom: 8px; }
+        p { color: #666; }
+        .spinner { margin: 20px auto; width: 30px; height: 30px; border: 3px solid #eee;
+                  border-top: 3px solid #e74c3c; border-radius: 50%;
+                  animation: spin 0.8s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
     </style>
 </head>
 <body>
-    <h1>503 - Service Temporarily Unavailable</h1>
-    <p>Please try again in a few moments.</p>
+    <div class="spinner"></div>
+    <h1>Be right back</h1>
+    <p>Updating the site. This page refreshes itself every 10s.</p>
+    <p><button onclick="location.reload()">Refresh now</button></p>
 </body>
 </html>
 "});
+    set beresp.http.Retry-After = "10";
 
     return (deliver);
 }

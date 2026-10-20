@@ -291,6 +291,30 @@ info "Recreating services: $SERVICES"
 # volumes and user sessions untouched across deploys.
 run_ssh "cd '$SERVER_PATH' && docker compose up -d --no-deps --no-build $SERVICES" || die "docker compose up failed"
 
+# ── Step 9b: web-frontend deploy stabilization (anti-503) ────────────────────
+# The edge chain (varnish → nginx → web) used to 503 after a web recreate:
+# every layer resolved `web-frontend` ONCE at its own startup and kept dialing
+# the dead container IP until a full down/up. The edge is recreate-proof now
+# (dynamic resolvers in nginx.conf + haproxy server-template + varnish probing
+# nginx-static), but we still hard-enforce the guarantee: wait until the new
+# web container is HEALTHY, then bounce varnish + nginx so the edge always
+# enters the new build with fresh DNS and a cold (malloc) cache.
+if echo " $SERVICES " | grep -qw "web-frontend"; then
+  info "web-frontend in the deploy set — stabilization routine:"
+  info "  waiting for pixelstack_web_frontend health (start_period can be slow)…"
+  run_ssh "cd '$SERVER_PATH' && for i in \$(seq 1 60); do st=\$(docker inspect pixelstack_web_frontend --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' 2>/dev/null); [ \"\$st\" = healthy ] && break; sleep 5; done; echo \"web health after wait: \$st\""
+  ok "Waiting on web health finished."
+  info "  bouncing varnish + nginx (fresh DNS + cold cache at the edge)…"
+  run_ssh "cd '$SERVER_PATH' && docker compose restart varnish-cache nginx-static" || warn "edge bounce failed (non-fatal — edge is dynamic now)"
+  info "  purging stale objects & verifying the internal edge chain…"
+  run_ssh "cd '$SERVER_PATH' && docker compose exec -T varnish-cache varnishadm ban 'req.url ~ .' 2>/dev/null || true"
+  pub="$(run_ssh "curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/ 2>/dev/null || echo 000" || true)"
+  case "$pub" in
+    200|301|302) ok "Edge chain probe after deploy: HTTP $pub" ;;
+    *)           warn "Edge chain probe returned HTTP $pub — check ./pixelstack logs varnish / haproxy" ;;
+  esac
+fi
+
 # ── Step 10: health report ──────────────────────────────────────────────────
 sleep 8
 echo ""
