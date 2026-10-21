@@ -32,15 +32,20 @@ acl purge_acl {
 # (resolver 127.0.0.11 valid=3s in nginx.conf). Recreating the web container
 # can no longer break this layer.
 #
-# The probe targets /nginx-health (always 200) so Varnish never marks the chain
-# sick during a web boot — the recipe: grace serves everything already cached,
-# and the 10s nginx micro-cache shields cookieless cache misses.
+# The probe must test the REAL renderer, not the resilient layer. nginx's
+# /nginx-health never fails (static 200), so the probe never marked the
+# backend sick and grace/stale serving NEVER engaged — every web-frontend
+# restart/deploy/OOM surfaced as raw 502/503 to users (refresh just hit the
+# now-recovered web). /_edge/probe proxies straight to Next (nginx passes it
+# through, bypassing the anonymous micro-cache), so it fails exactly when
+# the actual web container fails. Recipe: probe down → Varnish default
+# vcl_hit serves stale/grace objects (beresp.grace=1h below) instead 503ing.
 probe web_probe {
-    .url = "/nginx-health";
+    .url = "/_edge/probe";
     .interval = 5s;
     .timeout = 3s;
     .window = 3;
-    .threshold = 1;
+    .threshold = 2;
 }
 
 backend nextjs_edge {
@@ -189,13 +194,15 @@ sub vcl_backend_response {
     # vcl_hit this removes the 503-on-cache-miss failure mode entirely.
     set beresp.grace = 1h;
 
-    # Never cache errors. Backend health is tracked by the per-backend probe;
-    # vcl_hit uses std.healthy() to serve stale from grace when the backend is
-    # down, so a transient 5xx never surfaces as a hard 503.
+    # Never cache errors. Backend health is tracked by the real-renderer
+    # probe (/_edge/probe); when it marks the backend down, built-in vcl_hit
+    # serves stale/grace instead of probing a dying chain.
+    #
+    # 5xx absorb ladder: one transparent retry first (transient upstream
+    # blips), then the friendly auto-refresh page via vcl_backend_error —
+    # the user never sees a raw 502/503 body anymore.
     if (beresp.status >= 500) {
-        set beresp.ttl = 0s;
-        set beresp.uncacheable = true;
-        return (deliver);
+        return (retry);
     }
 
     # Static assets — cache for 1 year
