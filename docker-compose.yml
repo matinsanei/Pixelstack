@@ -1060,6 +1060,10 @@ services:
       - OTEL_ENABLED=false
       # ✅ Artemis API URL (docker service name, not localhost)
       - ARTEMIS_API_URL=http://artemis-api:3100
+      # Artemis x-api-key is READ FROM FILE (see artemisServiceKey in
+      # social.routes.js) — the key file rotates; don't set a static
+      # ARTEMIS_API_KEY in .env for this unless rotating is disabled.
+      - ARTEMIS_API_KEY_FILE=/run/artemis/rotation/web-api-key
       # ✅ Cache purge — internal URLs for Next.js ISR revalidation and Varnish BAN/PURGE
       - NEXTJS_INTERNAL_URL=http://web-frontend:3000
       - VARNISH_INTERNAL_URL=http://varnish-cache:80
@@ -1116,6 +1120,10 @@ services:
       # daemon — accepted, documented in TENANT-OPS-RUNBOOK.md.
       - "/var/run/docker.sock:/var/run/docker.sock:rw"
       - ./private_key.pem:/app/private_key.pem:ro
+      # Artemis rotated x-api-key (pluginStack ownership probe reads the
+      # live key from disk — same volume web-frontend mounts read-only; the
+      # key rotates between restarts so a baked env var would go stale).
+      - artemis_rotated_keys:/run/artemis/rotation:ro
     # Docker socket access: the image runs as NON-ROOT, and the host socket
     # is root:docker 0660 — without this the supervisor gets EACCES and
     # every provision dies at precheck. DOCKER_GID = host docker group id:
