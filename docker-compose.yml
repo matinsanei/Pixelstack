@@ -956,7 +956,8 @@ services:
   # Database migration init container
   # Pull-only: image is built by GitHub Actions, never built on the server.
   custom-api-init:
-    image: ghcr.io/pixelstack-labs/pixelstack-api/custom-api:${IMAGE_TAG:-latest}
+    # TEMP (billing): was ghcr.io/pixelstack-labs/pixelstack-api/custom-api (revert after org reset)
+    image: ghcr.io/matinsanei/api-tr/custom-api:${IMAGE_TAG:-latest}
     container_name: pixelstack_custom_api_init
     command: ["sh", "-c", "node /app/dist/db/migrate.js || node /app/dist/db/init.js || echo 'Migrations completed or skipped'"]
     env_file:
@@ -999,7 +1000,8 @@ services:
 
   custom-api:
     # Pull-only: image is built by GitHub Actions, never built on the server.
-    image: ghcr.io/pixelstack-labs/pixelstack-api/custom-api:${IMAGE_TAG:-latest}
+    # TEMP (billing): was ghcr.io/pixelstack-labs/pixelstack-api/custom-api (revert after org reset)
+    image: ghcr.io/matinsanei/api-tr/custom-api:${IMAGE_TAG:-latest}
     container_name: pixelstack_custom_api
     restart: unless-stopped
     dns:
@@ -1179,7 +1181,8 @@ services:
   # middleboxes). Pull-only: image is built by GitHub Actions, never built
   # on the server. Write path stays on Custom API (Node) until a later phase.
   social-rust:
-    image: ghcr.io/pixelstack-labs/pixelstack-api/social-rust:${SOCIAL_RUST_TAG:-latest}
+    # TEMP (billing): was ghcr.io/pixelstack-labs/pixelstack-api/social-rust (revert after org reset)
+    image: ghcr.io/matinsanei/api-tr/social-rust:${SOCIAL_RUST_TAG:-latest}
     container_name: pixelstack_social_rust
     restart: unless-stopped
     env_file:
@@ -1237,7 +1240,8 @@ services:
   # override selects realtime-server. Node is OFF the chat hot path:
   # persist → outbox → fan-out → push-decision all happen here.
   realtime:
-    image: ghcr.io/pixelstack-labs/pixelstack-api/social-rust:${SOCIAL_RUST_TAG:-latest}
+    # TEMP (billing): was ghcr.io/pixelstack-labs/pixelstack-api/social-rust (revert after org reset)
+    image: ghcr.io/matinsanei/api-tr/social-rust:${SOCIAL_RUST_TAG:-latest}
     container_name: pixelstack_realtime
     restart: unless-stopped
     entrypoint: ["/realtime-server"]
@@ -1300,7 +1304,8 @@ services:
   # port): Artemis API reaches it at http://plugin-guard:3200 to gate plugin
   # publishing. PLUGIN_GUARD_STRICT=true flips unreachable → reject.
   plugin-guard:
-    image: ghcr.io/pixelstack-labs/pixelstack-api/social-rust:${SOCIAL_RUST_TAG:-latest}
+    # TEMP (billing): was ghcr.io/pixelstack-labs/pixelstack-api/social-rust (revert after org reset)
+    image: ghcr.io/matinsanei/api-tr/social-rust:${SOCIAL_RUST_TAG:-latest}
     container_name: pixelstack_plugin_guard
     restart: unless-stopped
     entrypoint: ["/plugin-guard"]
@@ -1369,7 +1374,8 @@ services:
 
   web-frontend:
     # Pull-only: image is built by GitHub Actions, never built on the server.
-    image: ghcr.io/pixelstack-labs/pixelstack-web/web-frontend:${IMAGE_TAG:-latest}
+    # TEMP (billing): was ghcr.io/pixelstack-labs/pixelstack-web/web-frontend (revert after org reset)
+    image: ghcr.io/matinsanei/web-fr/web-frontend:${IMAGE_TAG:-latest}
     container_name: pixelstack_web_frontend
     volumes:
       - plugins-shared:/app/src/components/plugins:ro
@@ -1609,7 +1615,8 @@ services:
 
   artemis-api:
     # Pull-only: image is built by GitHub Actions, never built on the server.
-    image: ghcr.io/pixelstack-labs/artemis/artemis-api:${IMAGE_TAG:-latest}
+    # TEMP (billing): was ghcr.io/pixelstack-labs/artemis/artemis-api (revert after org reset)
+    image: ghcr.io/matinsanei/artemis.rt/artemis-api:${IMAGE_TAG:-latest}
     container_name: pixelstack_artemis_api
     hostname: artemis-api
     ports:
@@ -1701,7 +1708,8 @@ services:
 
   artemis-frontend:
     # Pull-only: image is built by GitHub Actions, never built on the server.
-    image: ghcr.io/pixelstack-labs/artemis/artemis-frontend:${IMAGE_TAG:-latest}
+    # TEMP (billing): was ghcr.io/pixelstack-labs/artemis/artemis-frontend (revert after org reset)
+    image: ghcr.io/matinsanei/artemis.rt/artemis-frontend:${IMAGE_TAG:-latest}
     container_name: pixelstack_artemis_frontend
     hostname: artemis-frontend
     expose:
