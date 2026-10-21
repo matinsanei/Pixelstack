@@ -1685,7 +1685,10 @@ services:
       - ./cms-middleware/apps/artemis-api/generated-components:/app/generated-components
       - ./cms-middleware/apps/artemis-api/logs:/app/logs
       - ./cms-middleware/apps/artemis-api/plugins:/app/plugins:rw
-      - ./cms-middleware/apps/artemis-api/.artemis:/app/.artemis:rw
+      # Runtime cwd is /app/apps/artemis-api — vault.fs.ts resolves
+      # process.cwd()/.artemis, so the mount MUST match that path (was /app/.artemis
+      # = wrong cwd → vault and sessions silently lost on container recreate).
+      - ./cms-middleware/apps/artemis-api/.artemis:/app/apps/artemis-api/.artemis:rw
       # Self-rotated service key (web BFF reads ARTEMIS_API_KEY_FILE here).
       - artemis_rotated_keys:/run/artemis/rotation:rw
     depends_on:
