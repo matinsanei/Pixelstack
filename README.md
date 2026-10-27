@@ -84,8 +84,9 @@ Details: `docs/TENANT-OPS-RUNBOOK.md` (§9–§13), `docs/MULTI-TENANCY-PLAN.md`
 
 ---
 
-## 🚀 CI/CD Pipeline Status
+---
 
+## 🚀 CI/CD Pipeline Status
 [![CI/CD](https://github.com/matinsanei/PixelStack-Enterprise/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/matinsanei/PixelStack-Enterprise/actions/workflows/ci-cd.yml)
 
 **Automated testing and deployment pipeline for PixelStack Enterprise.**
@@ -103,6 +104,19 @@ Details: `docs/TENANT-OPS-RUNBOOK.md` (§9–§13), `docs/MULTI-TENANCY-PLAN.md`
 ![Infrastructure](https://img.shields.io/badge/infrastructure-Docker_Orchestrated-blueviolet?style=flat-square)
 
 **PixelStack** is a high-performance, high-availability **Digital Experience Platform (DXP)** engineered for modern enterprise commerce.
+
+---
+
+> ## 🖥️ Production Server Security (2026-10-23)
+>
+> `45.139.10.75` is now hardened after a severe SSH brute-force wave
+> (4,397 failed attempts in 24h): **SSH password login is disabled — key
+> only.** The sole authorized key lives in the desktop user's
+> `~/.ssh/id_ed25519_server` and on the server; connect with
+> `ssh pixelstack-server`. **If that key is lost, SSH access is gone** — it
+> has been backed up to the owner's offline storage.
+> Full runbook, device onboarding (Termux), and emergency re-enable
+> procedure: **[docs/SERVER-SECURITY.md](docs/SERVER-SECURITY.md)**
 
 It unifies the flexibility of **Headless Architecture** with the robustness of a **Clustered Infrastructure**. Unlike monolithic solutions, PixelStack decouples the presentation layer from complex business logic and data persistence, orchestrated entirely via Docker for a consistent, reproducible environment.
 

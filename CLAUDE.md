@@ -141,6 +141,30 @@ pnpm test:e2e     # Playwright
 ./pixelstack resources regen 85  # Regenerate CPU/RAM at 85% utilization
 ```
 
+### Mobile toolchain (native Android, artemify-android)
+
+Persistent toolchain lives at `~/.artemify-toolchain` (~750 MB) — survives `/tmp` wipes. If the symlink is gone (fresh session), restore it first:
+
+```bash
+mkdir -p /tmp/opencode && ln -sfn ~/.artemify-toolchain /tmp/opencode/toolchain
+```
+
+Build + sign + install flow:
+
+```bash
+export JAVA_HOME=/tmp/opencode/toolchain/jdk
+/tmp/opencode/toolchain/gradle/bin/gradle -p native-android assembleRelease   # build online (no --offline)
+/tmp/opencode/toolchain/android-sdk/build-tools/34.0.0/zipalign -f 4 app/build/outputs/apk/release/app-release-unsigned.apk /tmp/opencode/app-release-aligned.apk
+/tmp/opencode/toolchain/android-sdk/build-tools/34.0.0/apksigner sign \
+  --ks ~/.android/debug.keystore --ks-pass pass:android --ks-key-alias androiddebugkey --ks-key-pass pass:android \
+  /tmp/opencode/app-release-aligned.apk   # outputs /tmp/opencode/app-release-aligned.apk
+adb -s d027725e install -r /tmp/opencode/app-release-aligned.apk
+```
+
+- `local.properties` points `sdk.dir` at `~/.artemify-toolchain/android-sdk`; licenses are pre-accepted (`licenses/`).
+- `.java` build assets (aapt2/R8) resolve from Gradle caches in `~/.gradle`; no re-download needed.
+- Toolchain pieces were fetched from `dl.google.com` (Google repository downloads) — if blocked again, web.archive.org mirrors `build-tools_r34-linux.zip` and `platform-34-ext7_r02.zip` work.
+
 ---
 
 ## Architecture: Database Access

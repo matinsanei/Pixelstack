@@ -1053,7 +1053,9 @@ services:
       - PUBLIC_API_URL=https://api.${DOMAIN_NAME}
       - PAYMENT_CALLBACK_URL=https://api.${DOMAIN_NAME}
       - SALEOR_PAYMENT_APP_TOKEN=gmobOlfraOL2pcEUtKnTmqTytCEZec
-      - LOG_LEVEL=debug
+      # ✅ Request chatter ([HTTP]/crons) is DEBUG-gated; prod runs info so
+      # logs carry signals only. Flip to debug locally when chasing issues.
+      - LOG_LEVEL=info
       # ✅ OpenTelemetry (disabled)
       - OTEL_SERVICE_NAME=custom-api
       - OTEL_EXPORTER_OTLP_ENDPOINT=
