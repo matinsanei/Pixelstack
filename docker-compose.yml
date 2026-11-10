@@ -1197,6 +1197,10 @@ services:
     environment:
       - SOCIAL_DATABASE_URL=postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}@postgres-primary:5432/${POSTGRES_DB:-pixelstack_db}
       - SOCIAL_DB_POOL=${SOCIAL_DB_POOL:-16}
+      # Shared signing secret for gRPC JWT auth (same key the BFF signs
+      # access tokens with). Empty/missing → social-rust refuses ALL tokens
+      # (fail-closed); only anonymous reads stay available.
+      - JWT_ACCESS_SECRET=${JWT_ACCESS_SECRET:-}
       - GRPC_ADDR=0.0.0.0:50051
       - WEB_ADDR=0.0.0.0:50052
       - HEALTH_ADDR=0.0.0.0:8080
