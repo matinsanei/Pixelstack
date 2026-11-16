@@ -960,7 +960,8 @@ services:
     container_name: pixelstack_custom_api_init
     command: ["sh", "-c", "node /app/dist/db/migrate.js || node /app/dist/db/init.js || echo 'Migrations completed or skipped'"]
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
       - NODE_ENV=${NODE_ENV:-production}
       # Try multiple database connection methods
@@ -1006,7 +1007,8 @@ services:
       - 8.8.8.8
       - 1.1.1.1
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
       - NODE_ENV=${NODE_ENV:-production}
       # Redis
@@ -1193,7 +1195,8 @@ services:
     container_name: pixelstack_social_rust
     restart: unless-stopped
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
       - SOCIAL_DATABASE_URL=postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}@postgres-primary:5432/${POSTGRES_DB:-pixelstack_db}
       - SOCIAL_DB_POOL=${SOCIAL_DB_POOL:-16}
@@ -1256,7 +1259,8 @@ services:
     restart: unless-stopped
     entrypoint: ["/realtime-server"]
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
       - SOCIAL_DATABASE_URL=postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}@postgres-primary:5432/${POSTGRES_DB:-pixelstack_db}
       - SOCIAL_DB_POOL=${REALTIME_DB_POOL:-8}
@@ -1452,7 +1456,8 @@ services:
       - INTERNAL_MEDIA_URL=${INTERNAL_MEDIA_URL:-http://minio-lb:9000}
 
     env_file:
-      - .env
+      - path: .env
+        required: false
 
     # Waiting for main API and MinIO to come up
     depends_on:
@@ -1511,7 +1516,8 @@ services:
       - VITE_ADMIN_API_URL=https://api.${DOMAIN_NAME}
       - VITE_DOMAIN_NAME=${DOMAIN_NAME}
     env_file:
-      - .env
+      - path: .env
+        required: false
     extra_hosts:
       - "media.${DOMAIN_NAME}:host-gateway"
       - "api-saleor.${DOMAIN_NAME}:host-gateway"
