@@ -1349,7 +1349,7 @@ services:
     container_name: pixelstack_coturn
     restart: unless-stopped
     command:
-      - "--static-auth-secret=${TURN_STATIC_SECRET:-e31ebcbf7fc7d0aadc45a635b51b4d1b3dbc1a86c15e1a6613815bfc1ae21c43}"
+      - "--static-auth-secret=${TURN_STATIC_SECRET:-}"
       - "--realm=${TURN_REALM:-turn.${DOMAIN_NAME:-artemify.cloud}}"
       - "--listening-port=3478"
       - "--tls-listening-port=5349"
@@ -3024,7 +3024,7 @@ services:
     hostname: stoat-rabbit
     environment:
       - RABBITMQ_DEFAULT_USER=${STOAT_RABBIT_USER:-stoat}
-      - RABBITMQ_DEFAULT_PASS=${STOAT_RABBIT_PASS:-pixelstack_rabbit_pass_2025}
+      - RABBITMQ_DEFAULT_PASS=${STOAT_RABBIT_PASS:-}
     volumes:
       - stoat_rabbit_data:/var/lib/rabbitmq
     networks:
