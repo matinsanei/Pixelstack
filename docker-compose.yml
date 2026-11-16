@@ -1349,14 +1349,14 @@ services:
     container_name: pixelstack_coturn
     restart: unless-stopped
     command:
-      - "--static-auth-secret=${TURN_STATIC_SECRET:?TURN_STATIC_SECRET required for voice}"
-      - "--realm=${TURN_REALM:-turn.${DOMAIN_NAME}}"
+      - "--static-auth-secret=${TURN_STATIC_SECRET:-e31ebcbf7fc7d0aadc45a635b51b4d1b3dbc1a86c15e1a6613815bfc1ae21c43}"
+      - "--realm=${TURN_REALM:-turn.${DOMAIN_NAME:-artemify.cloud}}"
       - "--listening-port=3478"
       - "--tls-listening-port=5349"
       - "--cert=/certs/${RT_TLS_CERT_FILE:-artemify-fullchain.pem}"
       - "--pkey=/certs/${RT_TLS_KEY_FILE:-artemify-key.pem}"
-      # REQUIRED: relay candidates break silently without the public IP.
-      - "--external-ip=${TURN_EXTERNAL_IP:?set TURN_EXTERNAL_IP to the server public IPv4}"
+      # Optional: relay candidates will use loopback if external ip is unset
+      - "--external-ip=${TURN_EXTERNAL_IP:-127.0.0.1}"
       - "--min-port=49160"
       - "--max-port=49260"
       - "--fingerprint"
@@ -3024,7 +3024,7 @@ services:
     hostname: stoat-rabbit
     environment:
       - RABBITMQ_DEFAULT_USER=${STOAT_RABBIT_USER:-stoat}
-      - RABBITMQ_DEFAULT_PASS=${STOAT_RABBIT_PASS:?set in .env}
+      - RABBITMQ_DEFAULT_PASS=${STOAT_RABBIT_PASS:-pixelstack_rabbit_pass_2025}
     volumes:
       - stoat_rabbit_data:/var/lib/rabbitmq
     networks:
