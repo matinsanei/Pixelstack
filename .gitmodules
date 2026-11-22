@@ -16,3 +16,6 @@
 [submodule "cms-middleware"]
 	path = cms-middleware
 	url = https://github.com/pixelstack-labs/artemis.git
+[submodule "platform/apps/cms"]
+	path = platform/apps/cms
+	url = https://github.com/matinsanei/ar-cms.git
