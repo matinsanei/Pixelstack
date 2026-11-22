@@ -1,4 +1,0 @@
-# Ignore all plugin directories except .gitkeep
-*
-!.gitkeep
-!.gitignore

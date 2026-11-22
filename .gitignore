@@ -251,8 +251,6 @@ temp/
 *.crt
 *.p12
 *.pfx
-!pixelstack-lite/config/traefik/certs/*.key
-!pixelstack-lite/config/traefik/certs/*.crt
 
 private/
 

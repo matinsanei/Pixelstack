@@ -68,7 +68,7 @@ docker run --rm -v pixelstack_minio_1_data_1:/d -v ~/backups/pixelstack-full-202
 ## Code & secrets (inside `code/pixelstack_code.tar`)
 
 The ENTIRE `/opt/pixelstack` directory tree, including:
-- All services: `platform/` (custom-api, web, admin-vip), `cms-middleware/` (Artemis), `cms-enterprise/` (Strapi), `saleor-rust/`, `hub/`, `stoat/`, `k8s/`, `docs/`, `pixelstack-lite/` (untouched legacy)
+- All services: `platform/` (custom-api, web, admin-vip), `cms-middleware/` (Artemis), `saleor-rust/`, `hub/`, `stoat/`, `k8s/`, `docs/`
 - **All `.env` files** with every secret (root `.env`, `.env.resources`, database-infrastructure, artemis, stoat, lite)
 - `private_key.pem` (Saleor JWT), `rsa_private_key.pem`, `pixelstart-dl.*.private-key.pem`
 - Google OAuth client secrets, `traefik/letsencrypt/acme-hub.json` + certs, haproxy/varnish/nginx configs, `database-infrastructure/` (PG/Redis/MinIO configs), `scripts/`
