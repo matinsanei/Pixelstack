@@ -1,0 +1,32 @@
+---
+interface Brand {
+  name: string;
+  logo: string;
+}
+
+interface Props {
+  title?: string;
+  brands?: Brand[];
+}
+
+const {
+  title = 'محبوب‌ترین برندها',
+  brands = [],
+} = Astro.props;
+---
+
+<section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+  <div class="text-center mb-8">
+    <h2 class="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">{title}</h2>
+  </div>
+
+  <div class="flex flex-wrap items-center justify-center gap-6 sm:gap-10">
+    {brands.map((brand) => (
+      <div class="flex items-center justify-center w-32 h-16 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-3 shadow-sm hover:border-emerald-500/50 transition-all">
+        <span class="text-base sm:text-lg font-black text-slate-700 dark:text-slate-300 tracking-wider">
+          {brand.name}
+        </span>
+      </div>
+    ))}
+  </div>
+</section>

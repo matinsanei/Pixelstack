@@ -1,0 +1,95 @@
+---
+interface Props {
+  locale?: string;
+}
+
+const { locale = 'en' } = Astro.props;
+const isEn = locale === 'en';
+const currentYear = new Date().getFullYear();
+---
+
+<footer class="bg-white dark:bg-black text-zinc-500 border-t border-zinc-200 dark:border-zinc-900 pt-12 pb-20 md:pb-12 text-xs">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="grid grid-cols-2 md:grid-cols-5 gap-8 mb-12">
+      
+      {/* Brand & About Column */}
+      <div class="col-span-2 space-y-4">
+        <div class="flex items-center gap-3">
+          <img
+            src="/images/logo.png"
+            alt="Logo"
+            class="w-7 h-7 object-contain hidden dark:block"
+          />
+          <img
+            src="/images/logo-dark.png"
+            alt="Logo"
+            class="w-7 h-7 object-contain dark:hidden"
+          />
+          <span class="font-black text-lg text-zinc-900 dark:text-zinc-100 tracking-tight">
+            PixelStack Enterprise
+          </span>
+        </div>
+        <p class="text-zinc-500 dark:text-zinc-400 leading-relaxed max-w-sm">
+          {isEn
+            ? 'Unified enterprise e-commerce platform with zero-hydration Server-Driven UI and sub-30KB client footprint.'
+            : 'زیرساخت یکپارچه تجارت الکترونیک سازمانی با معماری مدرن، عملکرد فوق‌سریع و تحویل بدون واسطه کالاهای اصل و ضمانت‌دار.'}
+        </p>
+        <div class="space-y-1.5 text-zinc-400">
+          <div>{isEn ? 'HQ: Technology & Innovation Tower, 14th Floor' : 'دفتر مرکزی: تهران، برج فناوری و نوآوری، طبقه ۱۴'}</div>
+          <div>{isEn ? '24/7 Support: ' : 'پشتیبانی ۲۴ ساعته: '} <span dir="ltr" class="font-bold text-zinc-700 dark:text-zinc-300">+98 (21) 9100-8888</span></div>
+        </div>
+      </div>
+
+      {/* Column 1: Categories */}
+      <div>
+        <h3 class="font-bold text-zinc-900 dark:text-zinc-100 mb-4 text-sm">
+          {isEn ? 'Categories' : 'دسته‌بندی‌ها'}
+        </h3>
+        <ul class="space-y-2.5">
+          <li><a href={`/${locale}/products`} class="hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors">{isEn ? 'All Products' : 'همه کالاها'}</a></li>
+          <li><a href={`/${locale}/categories`} class="hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors">{isEn ? 'Main Categories' : 'دسته‌بندی‌های اصلی'}</a></li>
+          <li><a href={`/${locale}/products?category=laptops`} class="hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors">{isEn ? 'Laptops & Ultrabooks' : 'لپ‌تاپ و اولترابوک'}</a></li>
+          <li><a href={`/${locale}/products?category=phones`} class="hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors">{isEn ? 'Flagship Phones' : 'گوشی‌های پرچمدار'}</a></li>
+          <li><a href={`/${locale}/products?category=gaming`} class="hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors">{isEn ? 'Gaming Consoles' : 'کنسول و تجهیزات گیمینگ'}</a></li>
+        </ul>
+      </div>
+
+      {/* Column 2: Customer Service */}
+      <div>
+        <h3 class="font-bold text-zinc-900 dark:text-zinc-100 mb-4 text-sm">
+          {isEn ? 'Customer Care' : 'خدمات مشتریان'}
+        </h3>
+        <ul class="space-y-2.5">
+          <li><a href={`/${locale}/dashboard`} class="hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors">{isEn ? 'Track Orders' : 'پیگیری سفارش‌ها'}</a></li>
+          <li><a href={`/${locale}/faq`} class="hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors">{isEn ? 'FAQ' : 'پرسش‌های متداول'}</a></li>
+          <li><a href={`/${locale}/about`} class="hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors">{isEn ? 'Fast Delivery' : 'روش‌های ارسال سریع'}</a></li>
+          <li><a href={`/${locale}/terms`} class="hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors">{isEn ? 'Return Policy' : 'ضمانت بازگشت وجه'}</a></li>
+        </ul>
+      </div>
+
+      {/* Column 3: Legal & Info */}
+      <div>
+        <h3 class="font-bold text-zinc-900 dark:text-zinc-100 mb-4 text-sm">
+          {isEn ? 'Legal & Info' : 'قوانین و راهنما'}
+        </h3>
+        <ul class="space-y-2.5">
+          <li><a href={`/${locale}/about`} class="hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors">{isEn ? 'About Us' : 'درباره پلتفرم'}</a></li>
+          <li><a href={`/${locale}/terms`} class="hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors">{isEn ? 'Terms & Conditions' : 'قوانین و مقررات خرید'}</a></li>
+          <li><a href={`/${locale}/privacy`} class="hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors">{isEn ? 'Privacy Policy' : 'حریم خصوصی کاربران'}</a></li>
+          <li><a href={`/${locale}/blog`} class="hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors">{isEn ? 'Tech Blog' : 'مجله و وبلاگ فناوری'}</a></li>
+        </ul>
+      </div>
+
+    </div>
+
+    {/* Bottom Copyright Bar */}
+    <div class="border-t border-zinc-100 dark:border-zinc-900 pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-zinc-400">
+      <p>© {currentYear} {isEn ? 'PixelStack Enterprise. All rights reserved.' : 'تمامی حقوق متعلق به PixelStack Enterprise می‌باشد.'}</p>
+      <div class="flex items-center gap-4 text-[11px]">
+        <span>{isEn ? 'Response time: ' : 'سرعت پاسخگویی: '} <b class="text-emerald-500 font-mono">12ms (Astro SSR)</b></span>
+        <span>•</span>
+        <span>{isEn ? 'Client JS Payload: ' : 'حجم استیت کلاینت: '} <b class="text-zinc-500 font-mono">Zero JS Blocks</b></span>
+      </div>
+    </div>
+  </div>
+</footer>

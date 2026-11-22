@@ -1,0 +1,26 @@
+---
+import Layout from '@/layouts/Layout.astro';
+import DynamicPage from '@/components/cms/DynamicPage.astro';
+import { apiClient } from '@/services/api-client';
+
+const { locale = 'en' } = Astro.params;
+const isEn = locale === 'en';
+
+// Fetch from API with resilient automatic fallback to MOCK_HOME_LAYOUT
+const { layout, isMocked } = await apiClient.getLayout('home');
+---
+
+<Layout
+  locale={locale}
+  title={isEn ? "PixelStack Enterprise | High-Performance Modern Storefront" : "فروشگاه اینترنتی PixelStack Enterprise | صفحه اصلی"}
+  description={isEn ? "Unified enterprise commerce with Server-Driven UI and Islands architecture." : "زیرساخت یکپارچه تجارت الکترونیک سازمانی با معماری مدرن و کارایی فوق‌العاده."}
+>
+  {isMocked && (
+    <div class="bg-zinc-100 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 text-[11px] text-zinc-500 py-1.5 px-4 text-center">
+      {isEn
+        ? "⚡ Mock Mode Active — Pages are rendered with zero database or backend dependency."
+        : "⚡ حالت Mock فعال است — صفحات بدون نیاز به داکر و بک‌اند لود شده‌اند."}
+    </div>
+  )}
+  <DynamicPage layout={layout} />
+</Layout>

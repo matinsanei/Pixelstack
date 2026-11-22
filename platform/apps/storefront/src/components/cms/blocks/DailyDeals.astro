@@ -1,0 +1,78 @@
+---
+import type { Product } from '@/mocks/shop-data';
+import { formatPrice } from '@/mocks/shop-data';
+
+interface Props {
+  title?: string;
+  subtitle?: string;
+  deals?: Product[];
+}
+
+const {
+  title = 'پیشنهاد شگفت‌انگیز روز',
+  subtitle = 'فرصت محدود — تا اتمام تخفیف‌ها زمان کمی باقیست',
+  deals = [],
+} = Astro.props;
+---
+
+<section id="deals" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+  <div class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-rose-600 via-rose-700 to-pink-800 text-white p-6 sm:p-8 lg:p-10 shadow-2xl">
+    <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-8">
+      <div>
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-white text-xs font-black mb-2">
+          <span>🔥 شگفت‌انگیز اختصاصی</span>
+        </div>
+        <h2 class="text-2xl sm:text-3xl font-black">{title}</h2>
+        {subtitle && <p class="text-xs sm:text-sm text-rose-100 mt-1">{subtitle}</p>}
+      </div>
+
+      {/* Countdown Timer simulation */}
+      <div class="flex items-center gap-2 bg-black/30 backdrop-blur-md px-4 py-2.5 rounded-2xl border border-white/10" dir="ltr">
+        <div class="text-center font-black text-sm"><span class="block text-lg">04</span>ساعت</div>
+        <span class="text-lg font-bold">:</span>
+        <div class="text-center font-black text-sm"><span class="block text-lg">28</span>دقیقه</div>
+        <span class="text-lg font-bold">:</span>
+        <div class="text-center font-black text-sm"><span class="block text-lg">45</span>ثانیه</div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+      {deals.map((prod) => (
+        <div class="flex flex-col justify-between bg-white dark:bg-slate-900 text-slate-900 dark:text-white rounded-2xl p-4 shadow-xl">
+          <a href={`/product/${prod.slug}`} class="block relative aspect-square rounded-xl overflow-hidden bg-slate-50 dark:bg-slate-800 p-4 mb-4">
+            <img src={prod.image} alt={prod.title} class="w-full h-full object-contain hover:scale-105 transition-transform" loading="lazy" />
+            <span class="absolute top-2 right-2 px-2.5 py-1 bg-rose-600 text-white font-black text-xs rounded-lg shadow-md">
+              {prod.discountPercent}٪ تخفیف
+            </span>
+          </a>
+
+          <div>
+            <a href={`/product/${prod.slug}`} class="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 hover:text-rose-600 line-clamp-2">
+              {prod.title}
+            </a>
+
+            <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <div>
+                {prod.originalPrice && (
+                  <div class="text-xs text-slate-400 line-through">
+                    {formatPrice(prod.originalPrice)}
+                  </div>
+                )}
+                <div class="text-sm sm:text-base font-black text-rose-600 dark:text-rose-400">
+                  {formatPrice(prod.price)}
+                </div>
+              </div>
+
+              <a
+                href={`/product/${prod.slug}`}
+                class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl transition-colors shadow-md shadow-rose-600/20"
+              >
+                خرید ویژه
+              </a>
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  </div>
+</section>

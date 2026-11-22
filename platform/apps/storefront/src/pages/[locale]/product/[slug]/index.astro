@@ -1,0 +1,134 @@
+---
+import Layout from '@/layouts/Layout.astro';
+import ProductActions from '@/components/islands/ProductActions';
+import { apiClient } from '@/services/api-client';
+import { MOCK_PRODUCTS } from '@/mocks/shop-data';
+import { formatLocalizedPrice } from '@/i18n';
+
+const { locale = 'en', slug } = Astro.params;
+const isEn = locale === 'en';
+
+const { product: fetchedProduct, isMocked } = await apiClient.getProductBySlug(slug || '');
+const product = fetchedProduct || MOCK_PRODUCTS[0];
+const title = isEn ? (product.titleEn || product.title) : product.title;
+const relatedProducts = MOCK_PRODUCTS.filter((p) => p.id !== product.id).slice(0, 4);
+---
+
+<Layout
+  locale={locale}
+  title={`${title} | ${isEn ? 'PixelStack Enterprise' : 'خرید آنلاین'}`}
+  description={product.description}
+>
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    {/* Breadcrumbs */}
+    <nav class="flex items-center gap-2 text-xs text-zinc-400 mb-8">
+      <a href={`/${locale}`} class="hover:text-zinc-900 dark:hover:text-white">{isEn ? 'Home' : 'صفحه اصلی'}</a>
+      <span>/</span>
+      <a href={`/${locale}/products`} class="hover:text-zinc-900 dark:hover:text-white">{isEn ? 'Products' : 'محصولات'}</a>
+      <span>/</span>
+      <a href={`/${locale}/products?category=${product.categorySlug}`} class="hover:text-zinc-900 dark:hover:text-white">
+        {isEn ? product.categorySlug : product.categoryName}
+      </a>
+      <span>/</span>
+      <span class="text-zinc-800 dark:text-zinc-200 font-bold truncate max-w-xs">{title}</span>
+    </nav>
+
+    {/* Product Main Section */}
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 bg-white dark:bg-zinc-900 rounded-3xl p-6 sm:p-10 border border-zinc-200/80 dark:border-zinc-800/80 shadow-sm">
+      {/* Product Image Gallery */}
+      <div class="lg:col-span-5 flex flex-col items-center">
+        <div class="relative w-full aspect-square rounded-2xl overflow-hidden bg-zinc-50 dark:bg-zinc-800/50 p-8 border border-zinc-100 dark:border-zinc-800">
+          <img
+            src={product.image}
+            alt={title}
+            class="w-full h-full object-contain"
+            id="main-product-img"
+          />
+          {product.discountPercent && (
+            <span class="absolute top-4 right-4 px-3 py-1 bg-rose-600 text-white font-black text-xs rounded-xl shadow-lg">
+              {product.discountPercent}% OFF
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Product Details & Purchase */}
+      <div class="lg:col-span-7 flex flex-col justify-between space-y-6">
+        <div class="space-y-4">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-zinc-600 dark:text-zinc-300 bg-zinc-100 dark:bg-zinc-800 px-3 py-1 rounded-full border border-zinc-200 dark:border-zinc-700">
+              {product.brand}
+            </span>
+            <div class="flex items-center gap-1 text-xs text-amber-500 font-bold">
+              <span>★</span>
+              <span>{product.rating}</span>
+              <span class="text-zinc-400 font-normal">({product.reviewsCount} {isEn ? 'reviews' : 'نظر خریداران'})</span>
+            </div>
+          </div>
+
+          <h1 class="text-xl sm:text-2xl font-black text-zinc-900 dark:text-white leading-snug">
+            {title}
+          </h1>
+
+          <p class="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed">
+            {product.description}
+          </p>
+
+          {/* Specs Table */}
+          <div class="pt-4 border-t border-zinc-100 dark:border-zinc-800">
+            <h3 class="text-xs font-bold text-zinc-900 dark:text-white mb-3">{isEn ? 'Specifications' : 'مشخصات فنی کلیدی'}</h3>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              {Object.entries(product.specs).map(([key, val]) => (
+                <div class="p-2.5 bg-zinc-50 dark:bg-zinc-800/60 rounded-xl flex items-center justify-between">
+                  <span class="text-zinc-400 font-medium">{key}</span>
+                  <span class="text-zinc-800 dark:text-zinc-200 font-bold">{val}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Pricing & Add to Cart Island */}
+        <div class="pt-6 border-t border-zinc-100 dark:border-zinc-800 space-y-4">
+          <div class="flex items-baseline justify-between">
+            <span class="text-xs text-zinc-400 font-medium">{isEn ? 'Total Price' : 'قیمت نهایی'}:</span>
+            <div class="text-left">
+              {product.oldPrice && (
+                <div class="text-xs text-zinc-400 line-through">
+                  {formatLocalizedPrice(product.oldPrice, locale)}
+                </div>
+              )}
+              <div class="text-2xl font-black text-zinc-900 dark:text-white">
+                {formatLocalizedPrice(product.price, locale)}
+              </div>
+            </div>
+          </div>
+
+          {/* Interactive React Island for Adding to Cart */}
+          <ProductActions client:load product={product} />
+        </div>
+      </div>
+    </div>
+
+    {/* Related Products */}
+    <div class="mt-16">
+      <h2 class="text-lg font-bold text-zinc-900 dark:text-white mb-6">
+        {isEn ? 'Similar & Recommended Products' : 'محصولات مشابه و پیشنهادی'}
+      </h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        {relatedProducts.map((p) => (
+          <a
+            href={`/${locale}/product/${p.slug}`}
+            class="group p-4 bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800/80 hover:shadow-lg transition-all"
+          >
+            <div class="aspect-square bg-zinc-50 dark:bg-zinc-800/50 rounded-xl p-4 mb-3">
+              <img src={p.image} alt={p.title} class="w-full h-full object-contain group-hover:scale-105 transition-transform" />
+            </div>
+            <div class="text-xs font-bold text-zinc-900 dark:text-zinc-100 truncate">{isEn ? (p.titleEn || p.title) : p.title}</div>
+            <div class="text-xs font-black text-zinc-900 dark:text-white mt-2">{formatLocalizedPrice(p.price, locale)}</div>
+          </a>
+        ))}
+      </div>
+    </div>
+  </div>
+</Layout>

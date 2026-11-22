@@ -1,0 +1,59 @@
+---
+import Layout from '@/layouts/Layout.astro';
+
+const { locale = 'en' } = Astro.params;
+const isEn = locale === 'en';
+---
+
+<Layout
+  locale={locale}
+  title={isEn ? "Order Placed Successfully | PixelStack Enterprise" : "سفارش با موفقیت ثبت شد | فروشگاه اینترنتی PixelStack"}
+>
+  <div class="max-w-2xl mx-auto px-4 py-16 text-center">
+    <div class="w-20 h-20 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto mb-6 shadow-xl shadow-emerald-500/10">
+      <svg class="w-10 h-10 animate-bounce" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" />
+      </svg>
+    </div>
+
+    <span class="inline-block px-3 py-1 bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-400 font-bold text-xs rounded-full mb-3">
+      {isEn ? "Payment Successful" : "پرداخت موفقیت‌آمیز"}
+    </span>
+
+    <h1 class="text-2xl sm:text-3xl font-black text-zinc-900 dark:text-white mb-2">
+      {isEn ? "Thank you! Your order has been placed." : "سفارش شما با موفقیت ثبت شد!"}
+    </h1>
+
+    <p class="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 mb-8 max-w-md mx-auto leading-relaxed">
+      {isEn
+        ? "We have received your payment. Your tracking number and receipt details have been sent to your phone."
+        : "از خرید شما سپاسگزاریم. جزئیات سفارش و فاکتور به شماره موبایل شما پیامک شد و فرایند آماده‌سازی آغاز گردید."}
+    </p>
+
+    <div class="p-6 bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200/80 dark:border-zinc-800/80 shadow-sm text-xs space-y-3 mb-8 max-w-md mx-auto">
+      <div class="flex justify-between">
+        <span class="text-zinc-400">{isEn ? "Order Tracking ID:" : "کد پیگیری سفارش:"}</span>
+        <span class="font-black text-zinc-900 dark:text-white" dir="ltr">PXL-99842</span>
+      </div>
+      <div class="flex justify-between">
+        <span class="text-zinc-400">{isEn ? "Estimated Delivery:" : "زمان تحویل تقریبی:"}</span>
+        <span class="font-bold text-zinc-800 dark:text-zinc-200">{isEn ? "Tomorrow morning" : "فردا صبح (۱۰ الی ۱۳)"}</span>
+      </div>
+    </div>
+
+    <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
+      <a
+        href={`/${locale}/dashboard`}
+        class="w-full sm:w-auto px-6 py-3 bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-bold rounded-xl shadow-md transition-all"
+      >
+        {isEn ? "View in Dashboard" : "مشاهده سفارش در پنل"}
+      </a>
+      <a
+        href={`/${locale}`}
+        class="w-full sm:w-auto px-6 py-3 bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-xs font-bold rounded-xl hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-all"
+      >
+        {isEn ? "Return to Store" : "بازگشت به فروشگاه"}
+      </a>
+    </div>
+  </div>
+</Layout>
