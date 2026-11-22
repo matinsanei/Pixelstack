@@ -225,6 +225,9 @@ jspm_packages/
 .next
 out
 
+# Astro build output and generated types
+.astro/
+
 # Nuxt.js build / generate output
 .nuxt
 dist
