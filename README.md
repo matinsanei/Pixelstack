@@ -468,6 +468,27 @@ PixelStack-Enterprise/
 - Use `./pixelstack compose ...` for advanced Docker Compose commands that still need PixelStack env/resource loading.
 - Legacy `./ignite.sh` and `./ignite-cli.sh` are wrappers kept for compatibility; new workflows should use `./pixelstack`.
 
+### Compose Profiles (subset boots)
+
+The base stack starts every service by default. To boot only a subset, layer the
+profile overlay, which assigns `core`, `commerce` or `artemify` to every service:
+
+```bash
+overlay=docker-compose.profiles.override.example.yml
+
+# shared data plane only
+docker compose -f docker-compose.yml -f $overlay --profile core up -d
+
+# data plane + PixelStack storefront/API
+docker compose -f docker-compose.yml -f $overlay --profile core --profile commerce up -d
+
+# data plane + Artemify social/realtime
+docker compose -f docker-compose.yml -f $overlay --profile core --profile artemify up -d
+```
+
+See [`docs/architecture/coexistence-and-profiles.md`](docs/architecture/coexistence-and-profiles.md)
+for the service → profile → source mapping.
+
 ## Installation & Setup
 
 ### 1. Environment Configuration

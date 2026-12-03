@@ -1,13 +1,52 @@
-# Example profile overrides matching actual service names in docker-compose.yml.
-# Note: Services in docker-compose.yml without a `profiles` key remain enabled by default;
-# apply these profile assignments to docker-compose.yml (or pair with profiled base services) for strict subset boots.
-#   docker compose -f docker-compose.yml -f docker-compose.profiles.override.example.yml --profile core --profile commerce up -d
-#   docker compose -f docker-compose.yml -f docker-compose.profiles.override.example.yml --profile core --profile artemify up -d
+# Compose profile overlay that assigns a profile to EVERY service in
+# docker-compose.yml. Base services are unprofiled, so an override is the
+# non-invasive way to make strict subset boots work.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.profiles.override.example.yml \
+#     --profile core --profile commerce up -d     # data plane + storefront/API
+#   docker compose -f docker-compose.yml -f docker-compose.profiles.override.example.yml \
+#     --profile core --profile artemify up -d     # data plane + realtime/social
+#   docker compose -f docker-compose.yml -f docker-compose.profiles.override.example.yml \
+#     --profile core up -d                        # shared infrastructure only
+#
+# core     = shared PostgreSQL/Redis/MinIO/edge/identity data plane
+# commerce = PixelStack storefront, admin, BFF and Saleor commerce runtime
+# artemify = social/CMS/realtime/SDUI and TURN
+#
+# All dependencies of a service are in the same profile or in `core`, so a
+# `core` + one product combination always resolves its requires graph.
 
 services:
+  # --- core ---
+  traefik:
+    profiles: ["core"]
+  time-sync:
+    profiles: ["core"]
+  host-sysctl:
+    profiles: ["core"]
+  nexus:
+    profiles: ["core"]
+  lldap:
+    profiles: ["core"]
   postgres-primary:
     profiles: ["core"]
+  postgres-replica-1:
+    profiles: ["core"]
+  postgres-replica-2:
+    profiles: ["core"]
+  pgbouncer:
+    profiles: ["core"]
   redis-master:
+    profiles: ["core"]
+  redis-replica-1:
+    profiles: ["core"]
+  redis-replica-2:
+    profiles: ["core"]
+  redis-sentinel-1:
+    profiles: ["core"]
+  redis-sentinel-2:
+    profiles: ["core"]
+  redis-sentinel-3:
     profiles: ["core"]
   minio-1:
     profiles: ["core"]
@@ -19,35 +58,69 @@ services:
     profiles: ["core"]
   minio-lb:
     profiles: ["core"]
-  traefik:
+  createbuckets:
     profiles: ["core"]
-  lldap:
+  saleor-db:
+    profiles: ["core"]
+  saleor-redis:
+    profiles: ["core"]
+  stoat-mongo:
+    profiles: ["core"]
+  stoat-rabbit:
+    profiles: ["core"]
+  mailpit:
+    profiles: ["core"]
+  postgres-backup:
     profiles: ["core"]
 
-  saleor-rust:
-    profiles: ["commerce"]
-  saleor-api:
-    profiles: ["commerce"]
-  saleor-db:
+  # --- commerce ---
+  custom-api-init:
     profiles: ["commerce"]
   custom-api:
-    profiles: ["commerce"]
-  custom-api-init:
     profiles: ["commerce"]
   web-frontend:
     profiles: ["commerce"]
   admin-frontend:
     profiles: ["commerce"]
+  saleor-api:
+    profiles: ["commerce"]
+  saleor-rust-init:
+    profiles: ["commerce"]
+  saleor-rust:
+    profiles: ["commerce"]
+  saleor-rust-worker:
+    profiles: ["commerce"]
+  saleor-rust-beat:
+    profiles: ["commerce"]
+  saleor-worker:
+    profiles: ["commerce"]
+  saleor-beat:
+    profiles: ["commerce"]
+  saleor-dashboard:
+    profiles: ["commerce"]
+  haproxy-lb:
+    profiles: ["commerce"]
+  varnish-cache:
+    profiles: ["commerce"]
+  nginx-static:
+    profiles: ["commerce"]
 
+  # --- artemify ---
   hub:
+    profiles: ["artemify"]
+  social-rust:
+    profiles: ["artemify"]
+  realtime:
+    profiles: ["artemify"]
+  plugin-guard:
+    profiles: ["artemify"]
+  artemis-api:
+    profiles: ["artemify"]
+  artemis-frontend:
     profiles: ["artemify"]
   stoat-api:
     profiles: ["artemify"]
   stoat-events:
     profiles: ["artemify"]
-  realtime:
-    profiles: ["artemify"]
-  artemis-api:
-    profiles: ["artemify"]
-  social-rust:
+  coturn:
     profiles: ["artemify"]

@@ -70,7 +70,24 @@ The platform operates as a unified, high-density container stack orchestrated vi
 
 ---
 
-## 3. Data Flow Patterns
+## 3. Domain Ownership
+
+The stack is organized into three Compose profiles. The full service →
+profile → source mapping lives in
+[`coexistence-and-profiles.md`](coexistence-and-profiles.md); the summary is:
+
+| Profile | Owner | Runs |
+|---------|-------|------|
+| `core` | Shared platform | PostgreSQL/PgBouncer, Redis + Sentinels, MinIO, Traefik, LLDAP, time-sync, Nexus, mailpit, backups |
+| `commerce` | PixelStack | `custom-api`, `web-frontend` (Next.js storefront), `admin-frontend`, Saleor-Rust/Saleor API, HAProxy/Varnish/NGINX edge |
+| `artemify` | Artemify | `hub`, `social-rust`, `realtime`, `plugin-guard`, `artemis-*`, `stoat-*`, TURN |
+
+There is no Astro storefront in this tree: `platform/apps/web` (Next.js) is the
+active storefront behind `web-frontend`.
+
+---
+
+## 4. Data Flow Patterns
 
 ### 3.1 Catalog Discovery (Sub-Millisecond Read Path)
 1. Browser requests product list or details page.
