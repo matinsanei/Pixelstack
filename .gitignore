@@ -248,8 +248,9 @@ temp/
 # Security & Sensitive Files
 # =======================
 # API keys and secrets
-!private_key.pem
-# *.pem
+private_key.pem
+*.pem
+!traefik/certs/artemify-fullchain.pem
 *.key
 *.crt
 *.p12
@@ -394,3 +395,20 @@ authelia/db.sqlite3
 .env.development
 stoat/secrets.env
 stoat/Revolt.toml
+
+# =======================
+# Pre-open-source secret policy — never commit runtime credentials
+# =======================
+.env
+.env.*
+!.env.example
+*.pem
+!traefik/certs/artemify-fullchain.pem
+k8s/01-secrets.yaml
+k8s/.deploy-temp/
+k8s/.deploy-local-temp/
+database-infrastructure/.env
+database-infrastructure/pgbouncer/userlist.txt
+authelia/users_database.yml
+client_secret_*.json
+*.private-key.pem

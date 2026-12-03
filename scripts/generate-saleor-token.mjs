@@ -112,13 +112,19 @@ async function main() {
   console.log(token);
   console.log('=========================================================\n');
 
+  const dbPassword = process.env.POSTGRES_PASSWORD;
+  if (!dbPassword) {
+    console.error('❌ POSTGRES_PASSWORD is required (no hardcoded fallback).');
+    process.exit(1);
+  }
+
   // Persist into app_settings (pixelstack_db)
   try {
     const appClient = new Client({
       host: process.env.DB_PRIMARY_HOST || process.env.DB_HOST || 'pgbouncer',
       port: parseInt(process.env.DB_PORT || '5432', 10),
       user: process.env.POSTGRES_USER || 'pixelstack',
-      password: process.env.POSTGRES_PASSWORD || 'pixelstack_secure_password_2025',
+      password: dbPassword,
       database: process.env.POSTGRES_DB || 'pixelstack_db',
     });
     await appClient.connect();

@@ -102,7 +102,9 @@ sudo chown -R 999:999 /mnt/data/pixelstack/redis-*
 \`\`\`bash
 # 1. Namespace و Secrets
 kubectl apply -f k8s/00-namespace.yaml
-kubectl apply -f k8s/01-secrets.yaml
+# 01-secrets.yaml دیگر در مخزن نیست. از روی قالب deploy/examples/01-secrets.example.yaml
+# یک Secret امن با SealedSecrets/External Secrets بسازید و سپس:
+# kubectl apply -f <your-sealed-secret>.yaml
 kubectl apply -f k8s/02-configmap.yaml
 
 # 2. Storage
@@ -142,6 +144,7 @@ kubectl apply -f k8s/40-autoscaling.yaml
 
 \`\`\`bash
 # استقرار همه فایل‌ها به ترتیب
+# توجه: قالب Secret در deploy/examples/ قرار دارد و خارج از این مسیر است.
 kubectl apply -f k8s/ --recursive
 \`\`\`
 

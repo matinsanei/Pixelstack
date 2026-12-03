@@ -1,0 +1,11 @@
+# Example Authelia user database. Copy to users_database.yml and replace the
+# password with a fresh bcrypt hash:
+#   authelia crypto hash generate bcrypt --password 'YOUR_PASSWORD'
+# Never commit the populated users_database.yml.
+users:
+  admin:
+    password: "REPLACE_WITH_BCRYPT_HASH"
+    displayname: Platform Admin
+    email: admin@example.com
+    groups:
+      - admins
