@@ -1,0 +1,5 @@
+# Example Redis ACL file for PixelStack + Artemify keyspace isolation
+user default off
+user pixelstack_app on >REPLACE_WITH_RUNTIME_SECRET ~px:* &* +@all -@dangerous -flushall -flushdb -config -debug -shutdown
+user artemify_app on >REPLACE_WITH_RUNTIME_SECRET ~art:* &* +@all -@dangerous -flushall -flushdb -config -debug -shutdown
+user sentinel_health on >REPLACE_WITH_RUNTIME_SECRET +ping +info +role
