@@ -1,43 +1,49 @@
 # Hardened container override: drop capabilities, prevent privilege escalation,
-# and isolate Docker socket access behind a read-only proxy.
-# Usage: docker compose -f docker-compose.yml -f security/container-security/docker-compose.hardened.override.yml up -d
-# Note: Remove /var/run/docker.sock from traefik in docker-compose.yml (or use !reset [] with traefik's config/cert volumes)
-# so Traefik routes exclusively through tcp://docker-socket-proxy:2375.
+# and harden the Docker socket proxies.
+#
+# The base docker-compose.yml already routes Traefik and custom-api through
+# docker-socket-proxy / docker-socket-proxy-admin; neither service mounts the
+# host socket directly.
+#
+# Usage:
+#   docker compose -f docker-compose.yml \
+#     -f security/container-security/docker-compose.hardened.override.yml up -d
+#
+# Pin the proxy image by digest in production:
+#   DOCKER_SOCKET_PROXY_IMAGE=tecnativa/docker-socket-proxy:v0.3.0@sha256:<digest>
 
 services:
   docker-socket-proxy:
-    # TODO: Pin to immutable digest via `docker buildx imagetools inspect tecnativa/docker-socket-proxy:v0.3.0`
-    image: tecnativa/docker-socket-proxy:v0.3.0
-    restart: unless-stopped
-    networks:
-      - pixelstack-network
-    environment:
-      CONTAINERS: 1
-      SERVICES: 1
-      TASKS: 1
-      NETWORKS: 1
-      POST: 0
-      BUILD: 0
-      EXEC: 0
-      IMAGES: 0
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    read_only: true
+    tmpfs:
+      - /run
+
+  docker-socket-proxy-admin:
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /run
 
   traefik:
-    depends_on:
-      - docker-socket-proxy
-    environment:
-      DOCKER_HOST: tcp://docker-socket-proxy:2375
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
     cap_add:
       - NET_BIND_SERVICE
+
+  custom-api:
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
 
   saleor-rust:
     security_opt:

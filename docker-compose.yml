@@ -11,11 +11,57 @@ name: pixelstack
 # ─────────────────────────────────────────────────────────────────────────────
 
 services:
+  # ─────────────────────────────────────────────────────────────────────────────
+  # Docker socket proxies (no service mounts the host socket directly)
+  # ─────────────────────────────────────────────────────────────────────────────
+  # Read-only proxy for Traefik's Docker provider.
+  docker-socket-proxy:
+    image: ${DOCKER_SOCKET_PROXY_IMAGE:-tecnativa/docker-socket-proxy:v0.3.0}
+    restart: unless-stopped
+    environment:
+      CONTAINERS: 1
+      SERVICES: 1
+      TASKS: 1
+      NETWORKS: 1
+      POST: 0
+      BUILD: 0
+      EXEC: 0
+      IMAGES: 0
+      VOLUMES: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - pixelstack-network
+
+  # Write proxy scoped to what the tenant supervisor needs (create/start/stop
+  # containers on the project network); no exec/build/volume access.
+  docker-socket-proxy-admin:
+    image: ${DOCKER_SOCKET_PROXY_IMAGE:-tecnativa/docker-socket-proxy:v0.3.0}
+    restart: unless-stopped
+    environment:
+      CONTAINERS: 1
+      SERVICES: 1
+      TASKS: 1
+      NETWORKS: 1
+      IMAGES: 1
+      POST: 1
+      BUILD: 0
+      EXEC: 0
+      VOLUMES: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - pixelstack-network
+
   # ═══════════════════════════════════════════════════════════════════════════════
   # 1. Traefik Reverse Proxy (The Gateway)
   # ═══════════════════════════════════════════════════════════════════════════════
   traefik:
     image: "traefik:v3.6.8"
+    environment:
+      DOCKER_HOST: tcp://docker-socket-proxy:2375
+    depends_on:
+      - docker-socket-proxy
     #    container_name: "pixelstack_traefik_proxy"
     command:
       # ── API / Dashboard ──────────────────────────────────────────────────────
@@ -81,7 +127,6 @@ services:
       - "127.0.0.1:15432:5432" # PostgreSQL TCP Router (external: 15432)
       - "127.0.0.1:16379:6379" # Redis TCP Router (external: 16379)
     volumes:
-      - "/var/run/docker.sock:/var/run/docker.sock:ro"
       - "./traefik/logs:/logs"
       - "./traefik/middlewares.yml:/etc/traefik/dynamic/middlewares.yml:ro"
       - "./traefik/tcp-routers.yml:/etc/traefik/dynamic/tcp-routers.yml:ro"
@@ -1113,30 +1158,27 @@ services:
       - SALEOR_MAX_WORKERS=${SALEOR_MAX_WORKERS:-15}
       - SALEOR_SHOP_POOL_MAX=${SALEOR_SHOP_POOL_MAX:-5}
       - SALEOR_RSA_KEY_PATH=/app/private_key.pem
+      - DOCKER_HOST=tcp://docker-socket-proxy-admin:2375
     volumes:
       - ${BACKUP_DIR:-/opt/pixelstack/backups}:/opt/pixelstack/backups
       - ./platform/apps/api/src:/app/src:rw
-      # Supervisor needs the Docker API (RW: create/start/stop workers) and
-      # the staff RSA key (passed as env into worker containers, same as
-      # saleor-api). Scope note: a custom-api compromise reaches the Docker
-      # daemon — accepted, documented in TENANT-OPS-RUNBOOK.md.
-      - "/var/run/docker.sock:/var/run/docker.sock:rw"
+      # Supervisor talks to the scoped Docker proxy, never the host socket.
+      # The proxy allows container create/start/stop on the project network but
+      # no exec/build/volume access.
       - ./private_key.pem:/app/private_key.pem:ro
       # Artemis rotated x-api-key (pluginStack ownership probe reads the
       # live key from disk — same volume web-frontend mounts read-only; the
       # key rotates between restarts so a baked env var would go stale).
       - artemis_rotated_keys:/run/artemis/rotation:ro
-    # Docker socket access: the image runs as NON-ROOT, and the host socket
-    # is root:docker 0660 — without this the supervisor gets EACCES and
-    # every provision dies at precheck. DOCKER_GID = host docker group id:
-    # getent group docker | cut -d: -f3  (default 999).
-    group_add:
-      - "${DOCKER_GID:-999}"
+    # Docker API access goes through docker-socket-proxy-admin (see above);
+    # the container no longer needs the host docker group.
     networks:
       - pixelstack-network
     depends_on:
       custom-api-init:
         condition: service_completed_successfully
+      docker-socket-proxy-admin:
+        condition: service_started
       redis-master:
         condition: service_healthy
       pgbouncer:
