@@ -1,5 +1,6 @@
-# Example Redis ACL file for PixelStack + Artemify keyspace isolation
+# Example Redis ACL file for PixelStack + Artemify keyspace and Pub/Sub isolation
+# Keep `user default off` commented or disabled ONLY after migrating all app REDIS_URLs to named ACL users.
 user default off
-user pixelstack_app on >REPLACE_WITH_RUNTIME_SECRET ~px:* &* +@all -@dangerous -flushall -flushdb -config -debug -shutdown
-user artemify_app on >REPLACE_WITH_RUNTIME_SECRET ~art:* &* +@all -@dangerous -flushall -flushdb -config -debug -shutdown
-user sentinel_health on >REPLACE_WITH_RUNTIME_SECRET +ping +info +role
+user pixelstack_app on >REPLACE_WITH_RUNTIME_SECRET ~px:* &px:* +@all -@dangerous -flushall -flushdb -config -debug -shutdown
+user artemify_app on >REPLACE_WITH_RUNTIME_SECRET ~art:* &art:* +@all -@dangerous -flushall -flushdb -config -debug -shutdown
+user sentinel_health on >REPLACE_WITH_RUNTIME_SECRET allchannels +ping +info +role +client +subscribe +publish +psubscribe +multi +exec +slaveof +replconf +config|get +sentinel
