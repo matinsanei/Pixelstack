@@ -1,11 +1,16 @@
 # Hardened container override: drop capabilities, prevent privilege escalation,
 # and isolate Docker socket access behind a read-only proxy.
 # Usage: docker compose -f docker-compose.yml -f security/container-security/docker-compose.hardened.override.yml up -d
+# Note: Remove /var/run/docker.sock from traefik in docker-compose.yml (or use !reset [] with traefik's config/cert volumes)
+# so Traefik routes exclusively through tcp://docker-socket-proxy:2375.
 
 services:
   docker-socket-proxy:
+    # TODO: Pin to immutable digest via `docker buildx imagetools inspect tecnativa/docker-socket-proxy:v0.3.0`
     image: tecnativa/docker-socket-proxy:v0.3.0
     restart: unless-stopped
+    networks:
+      - pixelstack-network
     environment:
       CONTAINERS: 1
       SERVICES: 1
@@ -43,7 +48,7 @@ services:
     tmpfs:
       - /tmp
 
-  cms:
+  social-rust:
     security_opt:
       - no-new-privileges:true
     cap_drop:
