@@ -288,6 +288,9 @@ services:
       POSTGRES_INITDB_ARGS: "-E UTF8 --locale=en_US.UTF-8"
       POSTGRES_REPLICATION_USER: ${POSTGRES_REPL_USER:-replicator}
       POSTGRES_REPLICATION_PASSWORD: ${POSTGRES_REPL_PASSWORD:-replicator_secure_password}
+      # Init scripts connect over TCP so pg_hba can require SCRAM everywhere.
+      PGHOST: 127.0.0.1
+      PGPASSWORD: ${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
@@ -340,6 +343,9 @@ services:
       POSTGRES_PRIMARY_PORT: 5432
       POSTGRES_REPLICATION_USER: ${POSTGRES_REPL_USER:-replicator}
       POSTGRES_REPLICATION_PASSWORD: ${POSTGRES_REPL_PASSWORD:-replicator_secure_password}
+      # Init scripts connect over TCP so pg_hba can require SCRAM everywhere.
+      PGHOST: 127.0.0.1
+      PGPASSWORD: ${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}
       POSTGRES_REPLICA_SLOT: replica_slot
     ports:
       - "127.0.0.1:5433:5432"
@@ -389,6 +395,9 @@ services:
       POSTGRES_PRIMARY_PORT: 5432
       POSTGRES_REPLICATION_USER: ${POSTGRES_REPL_USER:-replicator}
       POSTGRES_REPLICATION_PASSWORD: ${POSTGRES_REPL_PASSWORD:-replicator_secure_password}
+      # Init scripts connect over TCP so pg_hba can require SCRAM everywhere.
+      PGHOST: 127.0.0.1
+      PGPASSWORD: ${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}
       POSTGRES_REPLICA_SLOT: replica_slot_2
     ports:
       - "127.0.0.1:5434:5432"
@@ -426,21 +435,16 @@ services:
   pgbouncer:
     image: edoburu/pgbouncer:latest
     container_name: pixelstack_pgbouncer
+    entrypoint: ["/bin/sh", "/etc/pgbouncer/entrypoint.sh"]
     ulimits:
       nofile:
         soft: 65535
         hard: 65535
     environment:
-      DATABASE_URL: "postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}@postgres-primary:5432/${POSTGRES_DB:-pixelstack_db}"
-      POOL_MODE: transaction
-      MAX_CLIENT_CONN: 10000
-      DEFAULT_POOL_SIZE: 100
-      MIN_POOL_SIZE: 20
-      RESERVE_POOL_SIZE: 20
-      MAX_DB_CONNECTIONS: 200
-      MAX_USER_CONNECTIONS: 200
-      # ✅ SCRAM-SHA-256: matches pg_hba.conf and pg library (v8+) defaults
-      AUTH_TYPE: scram-sha-256
+      PGBOUNCER_AUTH_PASSWORD: ${PGBOUNCER_AUTH_PASSWORD:-${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}}
+    volumes:
+      - ./database-infrastructure/pgbouncer/pgbouncer.hardened.ini:/etc/pgbouncer/pgbouncer.ini:ro
+      - ./database-infrastructure/pgbouncer/entrypoint.sh:/etc/pgbouncer/entrypoint.sh:ro
     ports:
       - "127.0.0.1:6432:5432"
     depends_on:
