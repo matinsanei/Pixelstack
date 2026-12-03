@@ -1,0 +1,40 @@
+http:
+  middlewares:
+    pixelstack-security-headers:
+      headers:
+        frameDeny: false
+        customFrameOptionsValue: "SAMEORIGIN"
+        contentTypeNosniff: true
+        browserXssFilter: true
+        referrerPolicy: "strict-origin-when-cross-origin"
+        forceSTSHeader: true
+        stsSeconds: 31536000
+        stsIncludeSubdomains: true
+        contentSecurityPolicy: >-
+          default-src 'self';
+          script-src 'self';
+          style-src 'self' 'unsafe-inline';
+          img-src 'self' data: https:;
+          connect-src 'self' wss:;
+          frame-ancestors 'self';
+          object-src 'none';
+          base-uri 'self';
+
+    pixelstack-cors-allowlist:
+      headers:
+        accessControlAllowMethods:
+          - GET
+          - POST
+          - PUT
+          - PATCH
+          - DELETE
+          - OPTIONS
+        accessControlAllowHeaders:
+          - Authorization
+          - Content-Type
+          - X-Tenant-ID
+        accessControlAllowOriginList:
+          - "https://pixelstack.local"
+          - "https://artemify.local"
+        accessControlAllowCredentials: true
+        accessControlMaxAge: 600

@@ -1,0 +1,11 @@
+http:
+  middlewares:
+    artemify-ws-headers:
+      headers:
+        customRequestHeaders:
+          X-Forwarded-Proto: "https"
+        customResponseHeaders:
+          Cache-Control: "no-store"
+
+# Route wss://rt.<domain>/ws directly from Traefik to the Artemify realtime gateway,
+# bypassing Varnish HTTP caching so WebSocket upgrades and 45s heartbeats stay intact.
