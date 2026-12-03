@@ -1,0 +1,9 @@
+# Redis ACL template. Rendered at container start by redis/redis-entrypoint.sh.
+#
+# The default user stays enabled for backward compatibility with existing
+# REDIS_URL values. Migrate services to the named users (tenant-scoped keys
+# <product>:<tenant_id>:*) before switching `user default` off.
+user default on >__REDIS_PASSWORD__ ~* &* +@all
+user pixelstack_app on >__REDIS_PIXELSTACK_PASSWORD__ ~px:* &px:* +@all -@dangerous -flushall -flushdb -config -debug -shutdown
+user artemify_app on >__REDIS_ARTEMIFY_PASSWORD__ ~art:* &art:* +@all -@dangerous -flushall -flushdb -config -debug -shutdown
+user sentinel_health on >__REDIS_SENTINEL_PASSWORD__ ~* &* +ping +info +role +client +subscribe +psubscribe +publish +multi +exec
