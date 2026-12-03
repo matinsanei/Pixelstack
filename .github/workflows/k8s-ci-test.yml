@@ -1,0 +1,108 @@
+name: Kubernetes Validate & KinD Smoke Test
+
+on:
+  pull_request:
+    paths:
+      - 'k8s/**'
+      - '.github/workflows/k8s-ci-test.yml'
+  push:
+    paths:
+      - 'k8s/**'
+      - '.github/workflows/k8s-ci-test.yml'
+  workflow_dispatch:
+
+jobs:
+  validate-manifests:
+    name: Validate Manifests (kubeconform)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install kubeconform
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar xz -C /tmp
+          sudo mv /tmp/kubeconform /usr/local/bin/
+
+      - name: Validate every deployable k8s manifest
+        run: |
+          mapfile -t manifests < <(
+            find k8s -type f -name '*.yaml' \
+              ! -path 'k8s/cluster-backup-*' \
+              ! -path 'k8s/cluster-restore-*' \
+              ! -path 'k8s/.deploy-*' \
+              | sort
+          )
+          kubeconform -strict -ignore-missing-schemas -summary "${manifests[@]}"
+
+  kind-smoke-test:
+    name: Ephemeral KinD Cluster Smoke Test
+    runs-on: ubuntu-latest
+    needs: validate-manifests
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create KinD cluster
+        uses: helm/kind-action@v1.10.0
+        with:
+          cluster_name: pixelstack-ci
+
+      - name: Install Traefik CRDs (for Middleware resources)
+        run: |
+          kubectl apply -f https://raw.githubusercontent.com/traefik/traefik/v3.1/docs/content/references/kubernetes-crd-definition-v1.yml
+
+      - name: Apply namespace, config, and ephemeral CI secrets
+        run: |
+          kubectl apply -f k8s/00-namespace.yaml
+          kubectl apply -f k8s/02-configmap.yaml
+          kubectl apply -f k8s/04-app-configs.yaml
+          kubectl -n pixelstack create secret generic pixelstack-secrets \
+            --from-literal=POSTGRES_USER=pixelstack \
+            --from-literal=POSTGRES_DB=pixelstack_db \
+            --from-literal=POSTGRES_PASSWORD=ci_test_pg_pass \
+            --from-literal=POSTGRES_REPL_USER=replicator \
+            --from-literal=POSTGRES_REPL_PASSWORD=ci_test_repl_pass \
+            --from-literal=SALEOR_DB_PASSWORD=ci_test_saleor_pass \
+            --from-literal=REDIS_PASSWORD=ci_test_redis_pass \
+            --from-literal=MINIO_ROOT_USER=minioadmin \
+            --from-literal=MINIO_ROOT_PASSWORD=ci_test_minio_pass \
+            --from-literal=CLICKHOUSE_DB=analytics \
+            --from-literal=CLICKHOUSE_USER=clickhouse \
+            --from-literal=CLICKHOUSE_PASSWORD=ci_test_clickhouse_pass \
+            --from-literal=GRAFANA_PASSWORD=ci_test_grafana_pass \
+            --from-literal=PGADMIN_PASSWORD=ci_test_pgadmin_pass \
+            --from-literal=JWT_SECRET=ci_test_jwt_secret_value_32chars \
+            --from-literal=SALEOR_SECRET_KEY=ci_test_saleor_secret_key \
+            --from-literal=SALEOR_ADMIN_AUTH_TOKEN=ci_test_saleor_admin_token \
+            --from-literal=STRAPI_APP_KEYS=ci_test_app_keys \
+            --from-literal=STRAPI_API_TOKEN_SALT=ci_test_api_token_salt \
+            --from-literal=STRAPI_ADMIN_JWT_SECRET=ci_test_admin_jwt_secret \
+            --from-literal=STRAPI_JWT_SECRET=ci_test_jwt_secret \
+            --from-literal=STRAPI_TRANSFER_TOKEN_SALT=ci_test_transfer_token_salt \
+            --dry-run=client -o yaml | kubectl apply -f -
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out /tmp/private_key.pem 2>/dev/null
+          kubectl -n pixelstack create secret generic saleor-rsa-key \
+            --from-file=private_key.pem=/tmp/private_key.pem \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Start core data plane and wait for readiness
+        run: |
+          kubectl apply -f k8s/03-storage.yaml
+          kubectl apply -f k8s/10-postgres.yaml
+          kubectl apply -f k8s/11-redis.yaml
+          kubectl -n pixelstack rollout status statefulset/postgres-primary --timeout=300s
+          kubectl -n pixelstack rollout status statefulset/redis-master --timeout=300s
+          kubectl -n pixelstack get pods
+
+      - name: Server dry-run remaining manifests
+        # Application images are local-only tags (`pixelstack/*:latest`) and
+        # cannot be pulled here, so they are validated against the live API
+        # server instead of being started.
+        run: |
+          for f in k8s/05-custom-api-config.yaml k8s/12-infrastructure.yaml \
+                   k8s/13-backend-apps.yaml k8s/14-frontend-apps.yaml \
+                   k8s/14-database-init-jobs.yaml k8s/jobs/saleor-init.yaml \
+                   k8s/20-services.yaml k8s/30-ingress.yaml k8s/40-hpa.yaml \
+                   k8s/50-network-policies.yaml; do
+            echo "Checking $f..."
+            kubectl apply --dry-run=server -f "$f"
+          done

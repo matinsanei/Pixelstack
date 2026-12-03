@@ -10,20 +10,19 @@ This document summarizes the drift between `k8s/` (mostly authored in Feb 2026) 
 
 2. **Service Drift vs `docker-compose.yml`**
    - `k8s/13-backend-apps.yaml` still deploys `strapi-enterprise` (`1337`), whereas the active stack uses `artemis-api`, `social-rust`, and `ar-cms`.
-   - Missing workloads in `k8s/`: `saleor-rust`, `social-rust`, `realtime`, `hub`, `stoat-api`, `stoat-events`, `lldap`, and Astro `storefront`.
-   - `docker-compose.yml` was updated in `b00a707d` to use `STRAPI_SCHEMAS_DIR=/app/strapi-components`, while `k8s/13-backend-apps.yaml` was not updated.
+   - Missing workloads in `k8s/`: `saleor-rust`, `social-rust`, `realtime`, `hub`, `stoat-api`, `stoat-events`, `lldap`, and the Next.js `web-frontend`.
+   - `STRAPI_SCHEMAS_DIR=/app/strapi-components` is already present in the custom API deployment and matches Compose; no change is needed.
 
 3. **Service Discovery & Port Mismatches**
    - `saleor-worker` in `k8s/13-backend-apps.yaml` waits on `redis-master:6379` in `initContainers` while `REDIS_URL` / `CELERY_BROKER_URL` point to `saleor-redis:6379/1`.
-   - `artemis-frontend` in `k8s/14-frontend-apps.yaml` waits on `artemis-api:5000` while `k8s/20-services.yaml` maps `5000 -> targetPort: 3100`.
+   - Note: `artemis-frontend` uses the `artemis-api` **Service** port 5000, which correctly forwards to container port 3100 (`k8s/20-services.yaml`). This is intentional and must not be "fixed" to 3100.
 
 4. **Tracked Secrets & Backup Bloat**
    - `k8s/01-secrets.yaml`, `k8s/.deploy-temp/`, `k8s/.deploy-local-temp/`, `k8s/cluster-backup-20260210-204204.yaml`, and `k8s/cluster-restore-cleaned.yaml` reside inside `k8s/` and break recursive `kubectl apply -f k8s/`.
 
 ## 2. Testing Kubernetes in GitHub Actions (Without a Live Cluster)
 
-Yes — you can validate and test `k8s/` directly inside GitHub Actions using:
-1. **`kubeconform`** (fast schema + CRD validation on every PR).
-2. **`kind` (Kubernetes in Docker)** on `ubuntu-latest` to boot a real single-node Kubernetes cluster in CI, inject ephemeral test secrets, apply core manifests (`00-namespace.yaml`, `02-configmap.yaml`, `10-postgres.yaml`, `11-redis.yaml`), and verify pods become `Ready`.
+The active workflow lives at `.github/workflows/k8s-ci-test.yml` (runs on PRs and pushes touching `k8s/`):
 
-Copy `templates/github-actions/k8s-ci-test.yml` to `.github/workflows/k8s-ci-test.yml` to enable this pipeline.
+1. **`kubeconform`** validates every deployable YAML under `k8s/` (CRD schemas are skipped via `-ignore-missing-schemas`).
+2. **`kind` (Kubernetes in Docker)** boots a single-node cluster, installs the Traefik CRDs, injects ephemeral test secrets (including `saleor-rsa-key`), starts PostgreSQL and Redis, and waits for both StatefulSets to become Ready. Application manifests that reference local-only image tags are validated with `kubectl apply --dry-run=server` instead of being started.
