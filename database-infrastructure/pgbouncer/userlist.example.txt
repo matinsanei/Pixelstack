@@ -1,0 +1,6 @@
+# Generate SCRAM-SHA-256 verifiers at runtime; never commit real hashes.
+"svc_saleor" "SCRAM-SHA-256$4096:REPLACE_AT_RUNTIME"
+"svc_pixelstack_api" "SCRAM-SHA-256$4096:REPLACE_AT_RUNTIME"
+"svc_ar_cms" "SCRAM-SHA-256$4096:REPLACE_AT_RUNTIME"
+"svc_artemify" "SCRAM-SHA-256$4096:REPLACE_AT_RUNTIME"
+"svc_authelia" "SCRAM-SHA-256$4096:REPLACE_AT_RUNTIME"
