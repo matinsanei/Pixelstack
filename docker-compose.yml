@@ -36,6 +36,10 @@ services:
       - "--entrypoints.web.http.redirections.entryPoint.permanent=true"
       # HTTP → HTTPS global redirect
       - "--entrypoints.websecure.address=:443"
+      # WebSocket: no server-side read/idle timeout; the realtime gateway owns
+      # its 45s heartbeat. Prevents long-lived rt.v1 connections being reaped.
+      - "--entrypoints.websecure.transport.respondingTimeouts.readTimeout=0s"
+      - "--entrypoints.websecure.transport.respondingTimeouts.idleTimeout=0s"
       - "--entrypoints.websecure.http2.maxConcurrentStreams=250"
       # WebTransport (QUIC/HTTP-3, UDP): L4 passthrough to realtime:7002.
       # TCP :443 and UDP :443 coexist (different sockets). If a front proxy
@@ -87,6 +91,8 @@ services:
       - "./traefik/tcp-routers.yml:/etc/traefik/dynamic/tcp-routers.yml:ro"
       - "./traefik/certs:/certs:ro"
       - "./traefik/dynamic/tls.yml:/etc/traefik/dynamic/tls.yml:ro"
+      - "./traefik/dynamic/security-headers.yml:/etc/traefik/dynamic/security-headers.yml:ro"
+      - "./traefik/dynamic/artemify-realtime.yml:/etc/traefik/dynamic/artemify-realtime.yml:ro"
     networks:
       - pixelstack-network
     # depends_on:
@@ -1168,7 +1174,7 @@ services:
       - "traefik.http.routers.custom-api.tls=true"
 
       - "traefik.http.routers.custom-api.priority=50"
-      - "traefik.http.routers.custom-api.middlewares=api-compress,api-ratelimit@file"
+      - "traefik.http.routers.custom-api.middlewares=api-compress,api-ratelimit@file,pixelstack-security-headers@file,pixelstack-cors-allowlist@file,pixelstack-csp-strict@file"
 
       # Admin Panel API router
       - "traefik.http.routers.admin-api-backend.rule=Host(`admin.${DOMAIN_NAME}`) && PathPrefix(`/api/`)"
@@ -1176,7 +1182,7 @@ services:
       - "traefik.http.routers.admin-api-backend.tls=true"
 
       - "traefik.http.routers.admin-api-backend.priority=100"
-      - "traefik.http.routers.admin-api-backend.middlewares=api-compress"
+      - "traefik.http.routers.admin-api-backend.middlewares=api-compress,pixelstack-security-headers@file,pixelstack-cors-allowlist@file"
 
       # Middlewares
       - "traefik.http.middlewares.api-compress.compress=true"
@@ -1305,6 +1311,7 @@ services:
       - "traefik.http.routers.realtime-ws.rule=Host(`rt.${DOMAIN_NAME}`) && PathPrefix(`/ws`)"
       - "traefik.http.routers.realtime-ws.entrypoints=websecure"
       - "traefik.http.routers.realtime-ws.tls=true"
+      - "traefik.http.routers.realtime-ws.middlewares=artemify-ws-headers@file"
       - "traefik.http.services.realtime-ws.loadbalancer.server.port=7001"
       # WebTransport: UDP passthrough (QUIC TLS terminates in Rust).
       # NOTE: dies behind L4-only proxies (Cloudflare orange-cloud) — the
@@ -1496,7 +1503,7 @@ services:
     #        - "traefik.http.routers.web-frontend.rule=Host(`${DOMAIN_NAME}`)"
     #        - "traefik.http.routers.web-frontend.entrypoints=websecure"
     #        - "traefik.http.routers.web-frontend.tls=true"
-    #        - "traefik.http.routers.web-frontend.middlewares=web-compress"
+    #        - "traefik.http.routers.web-frontend.middlewares=web-compress,pixelstack-security-headers@file,pixelstack-cors-allowlist@file"
     #        - "traefik.http.middlewares.web-compress.compress=true"
     #        - "traefik.http.services.web-frontend.loadbalancer.server.port=3000"
     #        - "traefik.docker.network=pixelstack-network"
@@ -1550,6 +1557,7 @@ services:
       - "traefik.http.routers.admin-frontend.entrypoints=websecure"
       - "traefik.http.routers.admin-frontend.tls=true"
       - "traefik.http.routers.admin-frontend.priority=50"
+      - "traefik.http.routers.admin-frontend.middlewares=pixelstack-security-headers@file,pixelstack-cors-allowlist@file"
       - "traefik.http.services.admin-frontend.loadbalancer.server.port=80"
 
   # ═══════════════════════════════════════════════════════════════════════════════
@@ -1593,7 +1601,7 @@ services:
       # hub.${DOMAIN_NAME} — the hub must deterministically win, not rely on
       # Traefik's rule-length fallback.
       - "traefik.http.routers.hub.priority=50"
-      - "traefik.http.routers.hub.middlewares=hub-secure-headers@file"
+      - "traefik.http.routers.hub.middlewares=hub-secure-headers@file,pixelstack-security-headers@file,pixelstack-cors-allowlist@file"
       - "traefik.http.services.hub.loadbalancer.server.port=3000"
       - "traefik.docker.network=pixelstack-network"
 
@@ -1751,9 +1759,11 @@ services:
       - "traefik.http.routers.artemis-frontend-manifest.entrypoints=websecure"
       - "traefik.http.routers.artemis-frontend-manifest.tls=true"
       - "traefik.http.routers.artemis-frontend-manifest.priority=100"
+      - "traefik.http.routers.artemis-frontend-manifest.middlewares=pixelstack-security-headers@file"
       - "traefik.http.routers.artemis-frontend-manifest.service=artemis-frontend"
       # Main app (requires Authelia)
       - "traefik.http.routers.artemis-frontend.rule=Host(`artemis.${DOMAIN_NAME}`)"
+      - "traefik.http.routers.artemis-frontend.middlewares=pixelstack-security-headers@file,pixelstack-cors-allowlist@file"
       - "traefik.http.routers.artemis-frontend.entrypoints=websecure"
       - "traefik.http.routers.artemis-frontend.tls=true"
       - "traefik.http.routers.artemis-frontend.priority=10"
@@ -2377,7 +2387,7 @@ services:
       - "traefik.http.routers.web-apex.entrypoints=websecure"
       - "traefik.http.routers.web-apex.tls=true"
       - "traefik.http.routers.web-apex.priority=50"
-      - "traefik.http.routers.web-apex.middlewares=web-compress"
+      - "traefik.http.routers.web-apex.middlewares=web-compress,pixelstack-security-headers@file,pixelstack-cors-allowlist@file"
       - "traefik.http.routers.web-apex.service=web-frontend"
       - "traefik.http.routers.web-frontend.rule=Host(`www.${DOMAIN_NAME}`)"
       - "traefik.http.routers.web-frontend.priority=50"
@@ -2392,14 +2402,14 @@ services:
       - "traefik.http.routers.web-wildcard.entrypoints=websecure"
       - "traefik.http.routers.web-wildcard.tls=true"
       - "traefik.http.routers.web-wildcard.priority=1"
-      - "traefik.http.routers.web-wildcard.middlewares=web-compress"
+      - "traefik.http.routers.web-wildcard.middlewares=web-compress,pixelstack-security-headers@file,pixelstack-cors-allowlist@file"
       # Same backend as the main storefront rule (haproxy chain entry).
       # Without this Traefik looks for a service literally named
       # "web-wildcard" (missing → 404 on every auto-subdomain).
       - "traefik.http.routers.web-wildcard.service=web-frontend"
       - "traefik.http.routers.web-frontend.entrypoints=websecure"
       - "traefik.http.routers.web-frontend.tls=true"
-      - "traefik.http.routers.web-frontend.middlewares=web-compress"
+      - "traefik.http.routers.web-frontend.middlewares=web-compress,pixelstack-security-headers@file,pixelstack-cors-allowlist@file"
       - "traefik.http.middlewares.web-compress.compress=true"
       - "traefik.http.services.web-frontend.loadbalancer.server.port=80"
       # haproxy-lb joins more than one network — without this Traefik cannot

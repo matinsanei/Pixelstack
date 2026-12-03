@@ -1,7 +1,16 @@
-# Mount this file in Traefik's file-provider and attach `pixelstack-security-headers@file`
-# and `pixelstack-cors-allowlist@file` to your storefront/API routers.
-# Note: Before enforcing `script-src 'self'` in production, externalize or nonce-sign inline
-# Astro scripts in storefront login/checkout/Layout pages, and set your deployment origins below.
+# Traefik file-provider middlewares. Mounted at /etc/traefik/dynamic/.
+#
+# `pixelstack-security-headers` is safe to attach to HTML apps (HSTS, framing,
+# nosniff, referrer). It deliberately does NOT set Content-Security-Policy:
+# Next.js injects inline bootstrap scripts, so a strict script CSP must be
+# issued per request with a nonce by the app (platform/apps/web), not by a
+# static Traefik header.
+#
+# `pixelstack-csp-strict` is for JSON/static responses where no inline scripts
+# exist (API, assets, plugin bundles).
+#
+# Origins are literal because Traefik's file provider does not expand env vars.
+# Keep them in sync with DOMAIN_NAME / HUB_DOMAIN.
 http:
   middlewares:
     pixelstack-security-headers:
@@ -14,12 +23,15 @@ http:
         forceSTSHeader: true
         stsSeconds: 31536000
         stsIncludeSubdomains: true
+
+    pixelstack-csp-strict:
+      headers:
         contentSecurityPolicy: >-
           default-src 'self';
           script-src 'self';
           style-src 'self';
-          img-src 'self' data: https:;
-          connect-src 'self' https://api.localhost wss://rt.localhost;
+          img-src 'self' data:;
+          connect-src 'self' https://api.artemify.cloud wss://rt.artemify.cloud;
           frame-ancestors 'self';
           object-src 'none';
           base-uri 'self';
@@ -38,9 +50,14 @@ http:
           - Content-Type
           - X-Tenant-ID
         accessControlAllowOriginList:
-          - "http://localhost:3000"
-          - "http://localhost:4321"
-          - "https://pixelstack.local"
+          # Production (DOMAIN_NAME / HUB_DOMAIN defaults)
+          - "https://artemify.cloud"
+          - "https://www.artemify.cloud"
+          - "https://api.artemify.cloud"
+          - "https://admin.artemify.cloud"
           - "https://hub.artemify.cloud"
+          # Local development
+          - "http://localhost:3000"
+          - "http://localhost:3001"
         accessControlAllowCredentials: true
         accessControlMaxAge: 600

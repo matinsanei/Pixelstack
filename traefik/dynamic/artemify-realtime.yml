@@ -1,23 +1,14 @@
-# Route wss://rt.<domain>/ws directly from Traefik to the Artemify realtime gateway,
-# bypassing Varnish HTTP caching so WebSocket upgrades and 45s heartbeats stay intact.
-# Mount this file in Traefik's dynamic provider directory to activate.
+# Artemify realtime WebSocket middleware.
+#
+# The router/service itself is declared on the `realtime` container via Docker
+# labels (traefik.http.routers.realtime-ws → realtime:7001). This file only
+# supplies the middleware that the label router attaches, so no duplicate
+# router competes for the same Host rule.
+#
+# `wss://rt.<domain>/ws` therefore reaches realtime directly and bypasses
+# haproxy/varnish. Traefik disables its read/idle timeouts after the WebSocket
+# upgrade, so the gateway's 45s heartbeat stays intact.
 http:
-  routers:
-    artemify-ws:
-      rule: "Host(`rt.localhost`) && PathPrefix(`/ws`)"
-      entryPoints:
-        - websecure
-      tls: {}
-      middlewares:
-        - artemify-ws-headers
-      service: artemify-realtime-svc
-
-  services:
-    artemify-realtime-svc:
-      loadBalancer:
-        servers:
-          - url: "http://realtime:8080"
-
   middlewares:
     artemify-ws-headers:
       headers:
