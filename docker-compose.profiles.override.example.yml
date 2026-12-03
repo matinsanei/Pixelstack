@@ -1,27 +1,53 @@
-# Example profile overrides to run Shared Core, PixelStack Commerce, and Artemify independently or together:
+# Example profile overrides matching actual service names in docker-compose.yml.
+# Note: Services in docker-compose.yml without a `profiles` key remain enabled by default;
+# apply these profile assignments to docker-compose.yml (or pair with profiled base services) for strict subset boots.
 #   docker compose -f docker-compose.yml -f docker-compose.profiles.override.example.yml --profile core --profile commerce up -d
 #   docker compose -f docker-compose.yml -f docker-compose.profiles.override.example.yml --profile core --profile artemify up -d
 
 services:
-  postgres:
+  postgres-primary:
     profiles: ["core"]
-  redis:
+  redis-master:
     profiles: ["core"]
-  minio:
+  minio-1:
+    profiles: ["core"]
+  minio-2:
+    profiles: ["core"]
+  minio-3:
+    profiles: ["core"]
+  minio-4:
+    profiles: ["core"]
+  minio-lb:
     profiles: ["core"]
   traefik:
     profiles: ["core"]
-  authelia:
+  lldap:
     profiles: ["core"]
-  cms:
-    profiles: ["core", "commerce", "artemify"]
+
   saleor-rust:
     profiles: ["commerce"]
-  storefront:
+  saleor-api:
     profiles: ["commerce"]
-  admin-vip:
+  saleor-db:
     profiles: ["commerce"]
+  custom-api:
+    profiles: ["commerce"]
+  custom-api-init:
+    profiles: ["commerce"]
+  web-frontend:
+    profiles: ["commerce"]
+  admin-frontend:
+    profiles: ["commerce"]
+
   hub:
     profiles: ["artemify"]
-  stoat:
+  stoat-api:
+    profiles: ["artemify"]
+  stoat-events:
+    profiles: ["artemify"]
+  realtime:
+    profiles: ["artemify"]
+  artemis-api:
+    profiles: ["artemify"]
+  social-rust:
     profiles: ["artemify"]
