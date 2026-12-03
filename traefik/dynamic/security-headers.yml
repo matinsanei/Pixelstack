@@ -1,3 +1,7 @@
+# Mount this file in Traefik's file-provider and attach `pixelstack-security-headers@file`
+# and `pixelstack-cors-allowlist@file` to your storefront/API routers.
+# Note: Before enforcing `script-src 'self'` in production, externalize or nonce-sign inline
+# Astro scripts in storefront login/checkout/Layout pages, and set your deployment origins below.
 http:
   middlewares:
     pixelstack-security-headers:
@@ -13,9 +17,9 @@ http:
         contentSecurityPolicy: >-
           default-src 'self';
           script-src 'self';
-          style-src 'self' 'unsafe-inline';
+          style-src 'self';
           img-src 'self' data: https:;
-          connect-src 'self' wss:;
+          connect-src 'self' https://api.localhost wss://rt.localhost;
           frame-ancestors 'self';
           object-src 'none';
           base-uri 'self';
@@ -34,7 +38,9 @@ http:
           - Content-Type
           - X-Tenant-ID
         accessControlAllowOriginList:
+          - "http://localhost:3000"
+          - "http://localhost:4321"
           - "https://pixelstack.local"
-          - "https://artemify.local"
+          - "https://hub.artemify.cloud"
         accessControlAllowCredentials: true
         accessControlMaxAge: 600

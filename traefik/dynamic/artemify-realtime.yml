@@ -1,4 +1,23 @@
+# Route wss://rt.<domain>/ws directly from Traefik to the Artemify realtime gateway,
+# bypassing Varnish HTTP caching so WebSocket upgrades and 45s heartbeats stay intact.
+# Mount this file in Traefik's dynamic provider directory to activate.
 http:
+  routers:
+    artemify-ws:
+      rule: "Host(`rt.localhost`) && PathPrefix(`/ws`)"
+      entryPoints:
+        - websecure
+      tls: {}
+      middlewares:
+        - artemify-ws-headers
+      service: artemify-realtime-svc
+
+  services:
+    artemify-realtime-svc:
+      loadBalancer:
+        servers:
+          - url: "http://realtime:8080"
+
   middlewares:
     artemify-ws-headers:
       headers:
@@ -6,6 +25,3 @@ http:
           X-Forwarded-Proto: "https"
         customResponseHeaders:
           Cache-Control: "no-store"
-
-# Route wss://rt.<domain>/ws directly from Traefik to the Artemify realtime gateway,
-# bypassing Varnish HTTP caching so WebSocket upgrades and 45s heartbeats stay intact.
