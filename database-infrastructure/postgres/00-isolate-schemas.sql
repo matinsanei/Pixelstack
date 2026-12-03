@@ -1,5 +1,6 @@
--- Logical database and least-privilege role isolation for PixelStack + Artemify
--- Run during initial cluster bootstrap with runtime-injected passwords.
+-- Logical schema and least-privilege role isolation for PixelStack + Artemify.
+-- Run via bootstrap script with psql -v variables for per-role passwords (never use literal placeholders in production).
+-- Note: Mount under postgres/init/ (or execute during migration) so fresh clusters apply it automatically.
 
 DO $$
 BEGIN
@@ -25,6 +26,12 @@ CREATE SCHEMA IF NOT EXISTS saleor AUTHORIZATION svc_saleor;
 CREATE SCHEMA IF NOT EXISTS pixelstack_api AUTHORIZATION svc_pixelstack_api;
 CREATE SCHEMA IF NOT EXISTS ar_cms AUTHORIZATION svc_ar_cms;
 CREATE SCHEMA IF NOT EXISTS artemify AUTHORIZATION svc_artemify;
-CREATE SCHEMA IF NOT EXISTS authelia AUTHORIZATION svc_authelia;
+CREATE SCHEMA IF NOT EXISTS auth AUTHORIZATION svc_authelia;
+
+ALTER ROLE svc_saleor SET search_path TO saleor;
+ALTER ROLE svc_pixelstack_api SET search_path TO pixelstack_api;
+ALTER ROLE svc_ar_cms SET search_path TO ar_cms;
+ALTER ROLE svc_artemify SET search_path TO artemify;
+ALTER ROLE svc_authelia SET search_path TO auth;
 
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
