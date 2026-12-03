@@ -1052,7 +1052,7 @@ services:
       #    Deliberately separate from API_BASE_URL which stays internal (http://custom-api:3000).
       - PUBLIC_API_URL=https://api.${DOMAIN_NAME}
       - PAYMENT_CALLBACK_URL=https://api.${DOMAIN_NAME}
-      - SALEOR_PAYMENT_APP_TOKEN=gmobOlfraOL2pcEUtKnTmqTytCEZec
+      - SALEOR_PAYMENT_APP_TOKEN=${SALEOR_PAYMENT_APP_TOKEN:-}
       # ✅ Request chatter ([HTTP]/crons) is DEBUG-gated; prod runs info so
       # logs carry signals only. Flip to debug locally when chasing issues.
       - LOG_LEVEL=info
