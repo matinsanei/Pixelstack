@@ -1,0 +1,27 @@
+# Example profile overrides to run Shared Core, PixelStack Commerce, and Artemify independently or together:
+#   docker compose -f docker-compose.yml -f docker-compose.profiles.override.example.yml --profile core --profile commerce up -d
+#   docker compose -f docker-compose.yml -f docker-compose.profiles.override.example.yml --profile core --profile artemify up -d
+
+services:
+  postgres:
+    profiles: ["core"]
+  redis:
+    profiles: ["core"]
+  minio:
+    profiles: ["core"]
+  traefik:
+    profiles: ["core"]
+  authelia:
+    profiles: ["core"]
+  cms:
+    profiles: ["core", "commerce", "artemify"]
+  saleor-rust:
+    profiles: ["commerce"]
+  storefront:
+    profiles: ["commerce"]
+  admin-vip:
+    profiles: ["commerce"]
+  hub:
+    profiles: ["artemify"]
+  stoat:
+    profiles: ["artemify"]
