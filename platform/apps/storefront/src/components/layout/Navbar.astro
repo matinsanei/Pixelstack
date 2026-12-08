@@ -1,0 +1,156 @@
+---
+import CartIsland from '../islands/CartIsland';
+import UserMenuIsland from '../islands/UserMenuIsland';
+import { MOCK_CATEGORIES } from '@/mocks/shop-data';
+---
+
+<header class="sticky top-0 z-40 w-full bg-white/95 dark:bg-[#09090b]/95 backdrop-blur-md border-b border-zinc-200/80 dark:border-zinc-800/80 transition-colors">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="flex items-center justify-between h-16 sm:h-20 gap-4">
+      
+      {/* ─── 1. Brand Logo & Name (Matching web Mainheader) ─── */}
+      <div class="flex items-center gap-6">
+        <a href="/" class="flex items-center gap-3 group focus:outline-none" aria-label="خانه فروشگاه اینترنتی">
+          <div class="relative w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center transition-transform group-hover:scale-105">
+            <img
+              src="/images/logo.png"
+              alt="Logo"
+              class="w-full h-full object-contain hidden dark:block"
+            />
+            <img
+              src="/images/logo-dark.png"
+              alt="Logo"
+              class="w-full h-full object-contain dark:hidden"
+            />
+          </div>
+          <div>
+            <span class="font-black text-lg sm:text-xl text-zinc-900 dark:text-zinc-100 tracking-tight">
+              PixelStack
+            </span>
+            <span class="hidden sm:inline-block mr-2 px-1.5 py-0.5 rounded text-[11px] font-bold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-700">
+              Enterprise
+            </span>
+          </div>
+        </a>
+
+        {/* ─── 2. Desktop Navigation Links (Products, Categories Mega Menu, FAQ, Blog) ─── */}
+        <nav class="hidden md:flex items-center gap-1.5 text-xs sm:text-sm font-medium">
+          <a
+            href="/products"
+            class="flex items-center gap-2 px-3 py-2 rounded-xl bg-zinc-100/70 dark:bg-zinc-800/60 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 border border-zinc-200/60 dark:border-zinc-700/60 transition-all duration-200 shadow-sm"
+          >
+            <svg class="w-4 h-4 text-zinc-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
+            </svg>
+            <span>محصولات</span>
+          </a>
+
+          {/* Categories Mega Dropdown */}
+          <div class="relative group py-2">
+            <a
+              href="/categories"
+              class="flex items-center gap-2 px-3 py-2 rounded-xl bg-zinc-100/70 dark:bg-zinc-800/60 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 border border-zinc-200/60 dark:border-zinc-700/60 transition-all duration-200 shadow-sm"
+            >
+              <svg class="w-4 h-4 text-zinc-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+              </svg>
+              <span>دسته‌بندی‌ها</span>
+              <svg class="w-3.5 h-3.5 text-zinc-400 group-hover:rotate-180 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+              </svg>
+            </a>
+
+            {/* Mega Dropdown Menu */}
+            <div class="absolute right-0 top-full pt-2 hidden group-hover:block w-72 z-50 animate-fade-in">
+              <div class="bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl border border-zinc-200 dark:border-zinc-800 p-2 overflow-hidden">
+                <div class="px-3 py-2 text-[11px] font-black uppercase text-zinc-400 border-b border-zinc-100 dark:border-zinc-800 mb-1">
+                  همه دسته‌بندی‌ها
+                </div>
+                {MOCK_CATEGORIES.map((cat) => (
+                  <a
+                    href={`/products?category=${cat.slug}`}
+                    class="flex items-center justify-between px-3.5 py-2.5 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-semibold text-zinc-800 dark:text-zinc-200 transition-colors"
+                  >
+                    <span>{cat.title}</span>
+                    <span class="text-[10px] text-zinc-400">{cat.itemCount} کالا</span>
+                  </a>
+                ))}
+                <div class="pt-2 mt-1 border-t border-zinc-100 dark:border-zinc-800">
+                  <a href="/categories" class="block text-center text-xs font-bold text-zinc-900 dark:text-zinc-100 hover:underline py-1">
+                    مشاهده کل کاتالوگ →
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <a
+            href="/faq"
+            class="flex items-center gap-2 px-3 py-2 rounded-xl bg-zinc-100/70 dark:bg-zinc-800/60 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 border border-zinc-200/60 dark:border-zinc-700/60 transition-all duration-200 shadow-sm"
+          >
+            <span>سوالات متداول</span>
+          </a>
+
+          <a
+            href="/blog"
+            class="flex items-center gap-2 px-3 py-2 rounded-xl bg-zinc-100/70 dark:bg-zinc-800/60 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 border border-zinc-200/60 dark:border-zinc-700/60 transition-all duration-200 shadow-sm"
+          >
+            <span>وبلاگ</span>
+          </a>
+        </nav>
+      </div>
+
+      {/* ─── 3. Global Search Bar ─── */}
+      <div class="hidden lg:flex flex-1 max-w-md mx-6">
+        <form action="/products" method="get" class="relative w-full">
+          <input
+            type="search"
+            name="search"
+            placeholder="جستجوی محصول، برند، دسته‌بندی..."
+            class="w-full pl-4 pr-10 py-2 bg-zinc-100 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 focus:border-zinc-900 dark:focus:border-zinc-100 rounded-xl text-xs sm:text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none transition-all shadow-inner"
+          />
+          <svg class="absolute right-3.5 top-2.5 w-4 h-4 text-zinc-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+        </form>
+      </div>
+
+      {/* ─── 4. Actions (Theme Switcher, Cart Button Island, User Menu Island) ─── */}
+      <div class="flex items-center gap-2.5">
+        
+        {/* Dark/Light Mode Switcher */}
+        <button
+          id="theme-switcher-btn"
+          aria-label="تغییر حالت شب و روز"
+          class="w-[38px] h-[38px] flex items-center justify-center rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 border border-zinc-300/60 dark:border-zinc-600/60 transition-all duration-200 shadow-sm"
+        >
+          {/* Sun Icon (shown in dark mode) */}
+          <svg class="w-4 h-4 text-zinc-200 hidden dark:block" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+          </svg>
+          {/* Moon Icon (shown in light mode) */}
+          <svg class="w-4 h-4 text-zinc-700 block dark:hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+          </svg>
+        </button>
+
+        {/* Cart Island (React Island with slide-over drawer) */}
+        <CartIsland client:load />
+
+        {/* User Profile Island (React Island with login modal and dropdown) */}
+        <UserMenuIsland client:load />
+      </div>
+
+    </div>
+  </div>
+</header>
+
+<script is:inline>
+  const themeBtn = document.getElementById('theme-switcher-btn');
+  if (themeBtn) {
+    themeBtn.addEventListener('click', () => {
+      const isDark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem('theme', isDark ? 'dark' : 'light');
+    });
+  }
+</script>

@@ -1,0 +1,31 @@
+{
+  "uid": "api::test.test",
+  "kind": "collectionType",
+  "info": {
+    "singularName": "test",
+    "pluralName": "tests",
+    "displayName": "Test"
+  },
+  "attributes": {
+    "qweda": {
+      "type": "uid",
+      "required": false,
+      "unique": false
+    },
+    "demo": {
+      "type": "string",
+      "required": false,
+      "unique": false
+    },
+    "ghjh": {
+      "type": "date",
+      "required": false,
+      "unique": false
+    },
+    "gbh": {
+      "type": "blocks",
+      "required": false,
+      "unique": false
+    }
+  }
+}

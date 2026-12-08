@@ -1,0 +1,177 @@
+---
+import Layout from '@/layouts/Layout.astro';
+import LoginModal from '@/components/islands/LoginModal';
+---
+
+<Layout title="ورود و ثبت‌نام سریع | PixelStack Enterprise">
+  <div class="min-h-[80vh] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 relative">
+    <div class="max-w-4xl w-full grid grid-cols-1 md:grid-cols-2 bg-white dark:bg-zinc-900 rounded-3xl shadow-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+      
+      {/* Right Column: Visual Benefits Panel */}
+      <div class="relative hidden md:flex flex-col justify-between p-8 bg-gradient-to-br from-zinc-900 to-black text-white">
+        <div class="relative z-10">
+          <div class="flex items-center gap-2 mb-8">
+            <img src="/images/logo.png" alt="Logo" class="w-8 h-8 object-contain" />
+            <span class="font-black text-xl tracking-tight">PixelStack Enterprise</span>
+          </div>
+          
+          <h2 class="text-2xl font-black leading-tight mb-4">
+            تجربه خریدی متفاوت، بدون واسطه و با تضمین اصالت
+          </h2>
+          <p class="text-zinc-400 text-xs leading-relaxed mb-6">
+            با یک بار عضویت به باشگاه مشتریان ویژه بپیوندید و از تخفیف‌های هفتگی و ارسال رایگان نامحدود بهره‌مند شوید.
+          </p>
+
+          <div class="space-y-4 text-xs font-semibold">
+            <div class="flex items-center gap-3 text-zinc-300">
+              <span class="flex items-center justify-center w-6 h-6 rounded-lg bg-zinc-800 text-emerald-400">✓</span>
+              <span>ضمانت بازگشت بی‌قید و شرط ۷ روزه کالا</span>
+            </div>
+            <div class="flex items-center gap-3 text-zinc-300">
+              <span class="flex items-center justify-center w-6 h-6 rounded-lg bg-zinc-800 text-emerald-400">✓</span>
+              <span>ارسال با بسته‌بندی ایمن سازمانی و بارنامه معتبر</span>
+            </div>
+            <div class="flex items-center gap-3 text-zinc-300">
+              <span class="flex items-center justify-center w-6 h-6 rounded-lg bg-zinc-800 text-emerald-400">✓</span>
+              <span>پشتیبانی فنی و مشاوره تخصصی پیش از خرید</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="relative z-10 pt-6 border-t border-zinc-800 text-[11px] text-zinc-500">
+          پشتیبانی تلفنی شبانه‌روزی: ۰۲۱ - ۹۱۰۰۸۸۸۸
+        </div>
+      </div>
+
+      {/* Left Column: Interactive Login Form */}
+      <div class="p-8 sm:p-10 flex flex-col justify-center">
+        <div class="text-center md:text-right mb-6">
+          <h1 class="text-2xl font-black text-zinc-900 dark:text-white">ورود یا ایجاد حساب کاربری</h1>
+          <p class="text-xs text-zinc-500 dark:text-zinc-400 mt-1.5">
+            شماره موبایل خود را وارد کنید تا کد تأیید ارسال شود
+          </p>
+        </div>
+
+        {/* Embedded Interactive Form */}
+        <div id="login-container" class="space-y-4">
+          <div id="step-phone" class="space-y-4">
+            <div>
+              <label class="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                شماره تلفن همراه
+              </label>
+              <input
+                type="tel"
+                id="phone-input"
+                dir="ltr"
+                value="09121234567"
+                placeholder="09123456789"
+                class="w-full px-4 py-3 bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-zinc-900 dark:text-white font-medium focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-100 focus:outline-none text-sm transition-all"
+              />
+            </div>
+
+            <button
+              id="send-otp-btn"
+              class="w-full py-3.5 px-4 bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-100 text-white dark:text-zinc-900 rounded-xl font-bold text-sm shadow-lg transition-all"
+            >
+              دریافت کد تأیید پیامکی
+            </button>
+          </div>
+
+          <div id="step-otp" class="space-y-4 hidden">
+            <div class="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-500/20 rounded-xl text-xs text-emerald-800 dark:text-emerald-300 flex items-center justify-between">
+              <span>کد تأیید به شماره وارد شده ارسال شد.</span>
+              <button id="autofill-btn" class="font-bold underline text-emerald-700 dark:text-emerald-400 hover:opacity-80">
+                کد تستی (۱۲۳۴)
+              </button>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                کد ۴ رقمی پیامک شده
+              </label>
+              <input
+                type="text"
+                id="otp-input"
+                dir="ltr"
+                maxlength="4"
+                placeholder="1234"
+                class="w-full px-4 py-3 bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-zinc-900 dark:text-white font-bold text-center tracking-widest text-lg focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-100 focus:outline-none transition-all"
+              />
+            </div>
+
+            <button
+              id="verify-otp-btn"
+              class="w-full py-3.5 px-4 bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-100 text-white dark:text-zinc-900 rounded-xl font-bold text-sm shadow-lg transition-all"
+            >
+              تأیید و ورود به پنل کاربری
+            </button>
+
+            <button
+              id="back-to-phone-btn"
+              class="w-full py-2 text-xs font-semibold text-zinc-500 hover:text-zinc-900 dark:hover:text-white transition-colors"
+            >
+              ویرایش شماره تلفن همراه
+            </button>
+          </div>
+        </div>
+
+        <div class="mt-8 text-center text-[11px] text-zinc-400">
+          با ورود یا ثبت‌نام در سایت، <a href="/terms" class="underline hover:text-zinc-600">شرایط و قوانین</a> و <a href="/privacy" class="underline hover:text-zinc-600">حریم خصوصی</a> را می‌پذیرید.
+        </div>
+      </div>
+
+    </div>
+  </div>
+</Layout>
+
+<script is:inline>
+  const phoneStep = document.getElementById('step-phone');
+  const otpStep = document.getElementById('step-otp');
+  const sendBtn = document.getElementById('send-otp-btn');
+  const autofillBtn = document.getElementById('autofill-btn');
+  const verifyBtn = document.getElementById('verify-otp-btn');
+  const backBtn = document.getElementById('back-to-phone-btn');
+  const phoneInput = document.getElementById('phone-input');
+  const otpInput = document.getElementById('otp-input');
+
+  sendBtn?.addEventListener('click', () => {
+    if (!phoneInput?.value || phoneInput.value.length < 10) {
+      alert('لطفاً شماره تلفن همراه معتبر وارد نمایید.');
+      return;
+    }
+    phoneStep.classList.add('hidden');
+    otpStep.classList.remove('hidden');
+    otpInput.focus();
+  });
+
+  autofillBtn?.addEventListener('click', () => {
+    if (otpInput) otpInput.value = '1234';
+  });
+
+  backBtn?.addEventListener('click', () => {
+    otpStep.classList.add('hidden');
+    phoneStep.classList.remove('hidden');
+  });
+
+  verifyBtn?.addEventListener('click', () => {
+    if (!otpInput?.value || otpInput.value.length < 4) {
+      alert('لطفاً کد تأیید ۴ رقمی را وارد کنید (تست: ۱۲۳۴)');
+      return;
+    }
+    // Set mock user and redirect to dashboard
+    const mockUser = {
+      id: 'usr-1',
+      name: 'متین صانعی',
+      phone: phoneInput.value,
+      email: 'matin@pixelstack.dev',
+      role: 'مشتری VIP سازمانی',
+      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&q=80',
+      walletBalance: 24500000,
+      clubPoints: 1450,
+      membershipDate: '۱۴۰۲/۰۶/۱۵',
+    };
+    localStorage.setItem('pixelstack_user', JSON.stringify(mockUser));
+    localStorage.setItem('pixelstack_auth_token', 'mock_jwt_token_vip_access_2025');
+    window.location.href = '/dashboard';
+  });
+</script>

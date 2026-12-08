@@ -1,0 +1,127 @@
+#!/bin/bash
+# ═══════════════════════════════════════════════════════════════════
+# Automated Backup Script for Database Infrastructure
+# Backup PostgreSQL, Redis, ClickHouse, MinIO
+# ═══════════════════════════════════════════════════════════════════
+
+set -e
+
+# Configuration
+BACKUP_DIR="/home/matin/PixelStack/database-infrastructure/backups"
+DATE=$(date +%Y%m%d_%H%M%S)
+RETENTION_DAYS=7
+
+# Colors
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+NC='\033[0m'
+
+echo -e "${YELLOW}🔄 Starting backup process...${NC}"
+
+# Create backup directories
+mkdir -p "${BACKUP_DIR}/postgres"
+mkdir -p "${BACKUP_DIR}/redis"
+mkdir -p "${BACKUP_DIR}/clickhouse"
+mkdir -p "${BACKUP_DIR}/minio"
+
+# ═══════════════════════════════════════════════════════════════════
+# PostgreSQL Backup
+# ═══════════════════════════════════════════════════════════════════
+echo -e "${YELLOW}📦 Backing up PostgreSQL...${NC}"
+
+docker exec pixelstack_postgres_primary pg_dump \
+  -U pixelstack \
+  -Fc \
+  pixelstack_db > "${BACKUP_DIR}/postgres/pixelstack_db_${DATE}.dump"
+
+# Backup globals (users, roles)
+docker exec pixelstack_postgres_primary pg_dumpall \
+  -U pixelstack \
+  --globals-only > "${BACKUP_DIR}/postgres/globals_${DATE}.sql"
+
+echo -e "${GREEN}✅ PostgreSQL backup completed${NC}"
+
+# ═══════════════════════════════════════════════════════════════════
+# Redis Backup
+# ═══════════════════════════════════════════════════════════════════
+echo -e "${YELLOW}📦 Backing up Redis...${NC}"
+
+# Trigger SAVE
+docker exec pixelstack_redis_master redis-cli -a "redis_secure_password_2025" SAVE > /dev/null 2>&1
+
+# Copy RDB file
+docker cp pixelstack_redis_master:/data/dump.rdb \
+  "${BACKUP_DIR}/redis/redis_${DATE}.rdb"
+
+echo -e "${GREEN}✅ Redis backup completed${NC}"
+
+# ═══════════════════════════════════════════════════════════════════
+# ClickHouse Backup
+# ═══════════════════════════════════════════════════════════════════
+echo -e "${YELLOW}📦 Backing up ClickHouse...${NC}"
+
+# Export all databases
+docker exec pixelstack_clickhouse_shard1 clickhouse-client \
+  --query="SHOW DATABASES" | while read db; do
+    if [ "$db" != "system" ] && [ "$db" != "INFORMATION_SCHEMA" ]; then
+      echo "  Backing up database: $db"
+      docker exec pixelstack_clickhouse_shard1 clickhouse-client \
+        --query="SELECT * FROM $db.* FORMAT Native" > \
+        "${BACKUP_DIR}/clickhouse/${db}_${DATE}.native"
+    fi
+  done
+
+echo -e "${GREEN}✅ ClickHouse backup completed${NC}"
+
+# ═══════════════════════════════════════════════════════════════════
+# MinIO Backup (Metadata)
+# ═══════════════════════════════════════════════════════════════════
+echo -e "${YELLOW}📦 Backing up MinIO metadata...${NC}"
+
+# Note: For full MinIO backup, use mc mirror or similar tools
+# This is a basic metadata backup
+docker cp pixelstack_minio_1:/data1/.minio.sys \
+  "${BACKUP_DIR}/minio/minio_metadata_${DATE}" 2>/dev/null || true
+
+echo -e "${GREEN}✅ MinIO metadata backup completed${NC}"
+
+# ═══════════════════════════════════════════════════════════════════
+# Compress Backups
+# ═══════════════════════════════════════════════════════════════════
+echo -e "${YELLOW}🗜️  Compressing backups...${NC}"
+
+cd "${BACKUP_DIR}"
+tar -czf "full_backup_${DATE}.tar.gz" \
+  postgres redis clickhouse minio
+
+# Remove uncompressed files
+rm -rf postgres redis clickhouse minio
+
+echo -e "${GREEN}✅ Backup compressed${NC}"
+
+# ═══════════════════════════════════════════════════════════════════
+# Clean Old Backups
+# ═══════════════════════════════════════════════════════════════════
+echo -e "${YELLOW}🧹 Cleaning old backups (older than ${RETENTION_DAYS} days)...${NC}"
+
+find "${BACKUP_DIR}" -name "full_backup_*.tar.gz" -mtime +${RETENTION_DAYS} -delete
+
+echo -e "${GREEN}✅ Old backups cleaned${NC}"
+
+# ═══════════════════════════════════════════════════════════════════
+# Summary
+# ═══════════════════════════════════════════════════════════════════
+BACKUP_SIZE=$(du -sh "${BACKUP_DIR}/full_backup_${DATE}.tar.gz" | cut -f1)
+
+echo ""
+echo -e "${GREEN}═══════════════════════════════════════════════════════════════════${NC}"
+echo -e "${GREEN}✨ Backup completed successfully!${NC}"
+echo -e "${GREEN}═══════════════════════════════════════════════════════════════════${NC}"
+echo ""
+echo "📁 Backup location: ${BACKUP_DIR}/full_backup_${DATE}.tar.gz"
+echo "📊 Backup size: ${BACKUP_SIZE}"
+echo ""
+echo "To restore:"
+echo "  tar -xzf ${BACKUP_DIR}/full_backup_${DATE}.tar.gz"
+echo "  # Then use restore commands for each service"
+echo ""

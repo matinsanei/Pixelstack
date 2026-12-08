@@ -1,0 +1,51 @@
+---
+import Mainheader from '../components/layout/Mainheader';
+import Footer from '../components/layout/Footer.astro';
+import MobileBottomNav from '../components/layout/MobileBottomNav.astro';
+import { getDirection } from '@/i18n';
+import '@/styles/global.css';
+
+interface Props {
+  title?: string;
+  description?: string;
+  locale?: string;
+}
+
+const {
+  title = 'PixelStack Enterprise | High-Performance Modern Storefront',
+  description = 'Unified enterprise commerce with Server-Driven UI and Islands architecture.',
+  locale = 'en',
+} = Astro.props;
+
+const dir = getDirection(locale);
+const isEn = locale === 'en';
+---
+
+<!doctype html>
+<html lang={locale} dir={dir} class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    
+    {/* Inline script to prevent theme flash */}
+    <script is:inline>
+      const savedTheme = localStorage.getItem('theme');
+      if (savedTheme === 'light') {
+        document.documentElement.classList.remove('dark');
+      } else {
+        document.documentElement.classList.add('dark');
+      }
+    </script>
+  </head>
+  <body class={`min-h-screen flex flex-col bg-white dark:bg-[#09090b] text-zinc-900 dark:text-zinc-100 selection:bg-zinc-900 selection:text-white dark:selection:bg-white dark:selection:text-zinc-900 ${isEn ? 'font-inter text-left' : 'font-arad text-right'}`}>
+    <Mainheader client:load locale={locale} />
+    <main class="flex-1 pb-16 md:pb-0">
+      <slot />
+    </main>
+    <Footer locale={locale} />
+    <MobileBottomNav locale={locale} />
+  </body>
+</html>

@@ -1,0 +1,1058 @@
+/* Enterprise theme (hub contract — Vercel-dry, no gradients).
+ * Geometry ported from telegram-tt (Message.scss / _message-content.scss)
+ * but every color is ours: dark mode = near-black panels, white own bubbles,
+ * zinc incoming bubbles, HN-orange accent; light mode tokens live at the
+ * bottom (html:not(.dark) scope). Scoped under .tg.
+ * Layout/chrome lives in Tailwind (tg-ui.tsx + page.tsx + message-body.tsx)
+ * — this file keeps only what Tailwind cannot do: design tokens, avatar
+ * art, bubble geometry, spoiler particles, menus/panels, keyframe effects. */
+.tg {
+  --color-background: #0a0a0a;
+  --color-background-secondary: #000000;
+  --color-background-own: #fafafa;
+  --color-background-selected: rgba(255, 255, 255, 0.08);
+  --color-chat-hover: rgba(255, 255, 255, 0.06);
+  --color-chat-active: rgba(255, 255, 255, 0.1);
+  --color-text: #fafafa;
+  --color-text-secondary: #a1a1aa;
+  --color-text-meta-rgb: 161, 161, 170;
+  --color-borders: rgba(255, 255, 255, 0.08);
+  --color-dividers: rgba(255, 255, 255, 0.08);
+  --color-links: #ff6600;
+  --color-own-links: #09090b;
+  --color-active: #ff6600;
+  --color-primary: #ff6600;
+  --color-accent-own: #09090b;
+  --color-message-meta-own: rgba(0, 0, 0, 0.55);
+  --color-message-reaction: rgba(255, 255, 255, 0.08);
+  --color-message-reaction-hover: rgba(255, 255, 255, 0.14);
+  --color-message-reaction-own: rgba(0, 0, 0, 0.07);
+  --color-chat-username: #fafafa;
+  --color-gray: #71717a;
+  --color-composer-button: #fafafa;
+  --color-default-shadow: rgba(0, 0, 0, 0.5);
+  --color-code-bg: rgba(255, 255, 255, 0.08);
+  --color-code-own-bg: rgba(0, 0, 0, 0.06);
+  --border-radius-messages: 0.9375rem;
+  --border-radius-messages-small: 0.375rem;
+  --font-family: inherit;
+
+  color-scheme: dark;
+  font-family: var(--font-family);
+  background: var(--color-background-secondary);
+  color: var(--color-text);
+  position: relative;
+  overflow: hidden;
+  /* Never allow horizontal scroll — including programmatic (scrollIntoView
+   * during the mobile lane slide would otherwise shove the whole shell
+   * sideways on content-heavy chats). */
+  overflow-x: clip;
+}
+/* App-wide wallpaper: hard-dark base + Telegram doodle tile (white mask).
+ * Artwork: public/wallpaper/pattern-32.svg (transparent base, strokes show
+ * through the mask in white). The picker in ProfilePane can tint per user. */
+.tg .app-wallpaper {
+  /* Fixed to the viewport + promoted to its own compositor layer: the
+   * wallpaper is rasterised once and never repainted by list scrolling,
+   * lane slides or keyboard resizes. */
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+}
+/* Per-pane copy of the wallpaper (mobile thread): fills its pane instead of
+ * the viewport so the thread can slide opaquely over the stationary list. */
+.tg .app-wallpaper.in-pane {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+.tg .app-wallpaper.doodles::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0.2;
+  background-color: #fff;
+  -webkit-mask-image: url("/wallpaper/pattern-32.svg");
+  mask-image: url("/wallpaper/pattern-32.svg");
+  -webkit-mask-repeat: repeat;
+  mask-repeat: repeat;
+  -webkit-mask-position: center top;
+  mask-position: center top;
+  -webkit-mask-size: 32rem auto;
+  mask-size: 32rem auto;
+}
+
+/* ── Avatars (enterprise mono: white disc, black initial — feed parity) ── */
+.tg .Avatar {
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fafafa;
+  color: #09090b;
+  font-weight: 700;
+  flex-shrink: 0;
+  overflow: hidden;
+  user-select: none;
+}
+.tg .Avatar.size-large { width: 3.375rem; height: 3.375rem; font-size: 1.375rem; }
+.tg .Avatar.size-middle { width: 2.625rem; height: 2.625rem; font-size: 1.125rem; }
+.tg .Avatar.size-small { width: 2.5rem; height: 2.5rem; font-size: 1.0625rem; }
+.tg .Avatar.size-tiny { width: 2rem; height: 2rem; font-size: 0.875rem; }
+.tg .Avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+/* ── Left column: owned by Tailwind (see tg-ui.tsx + page.tsx).
+ * Only CSS variables + Avatar art stay here. Layout, menu, folders,
+ * archived row, chat rows and FAB are Tailwind utilities now. */
+
+/* ── Middle column ── */
+.tg .MiddleColumn { display: flex; flex-direction: column; min-width: 0; flex: 1; min-height: 0; position: relative; }
+/* ── Thread chrome (header pill, search, pinned, composer, …) is owned by
+ * Tailwind (see tg-ui.tsx + page.tsx). Only bubble/message art stays here.
+ * NOTE: the thread intentionally has no local wallpaper layer — it sits on
+ * the shared .app-wallpaper pattern (a second opaque layer buries it). */
+
+/* Jump target flash: accent outline + one-shot brightness pulse */
+.tg .Message.search-hit .message-content.has-solid-background,
+.tg .Message.search-hit .PhotoBubble img.photo {
+  outline: 2px solid var(--color-active);
+  outline-offset: 2px;
+  animation: tg-flash 1.2s ease-out;
+}
+@keyframes tg-flash {
+  0%, 25% { filter: brightness(1.5); }
+  100% { filter: none; }
+}
+
+/* ── Message list + bubbles (Message.scss / _message-content.scss) ── */
+/* List scroll container is Tailwind now; select-mode keeps 2 scoped rules. */
+.tg .selecting .Message.own { flex-direction: row; }
+.tg .selecting .Message.own .message-content-wrapper { margin-left: auto; }
+.tg .Message {
+  --background-color: var(--color-background);
+  --max-width: 29rem;
+  --border-top-left-radius: var(--border-radius-messages);
+  --border-top-right-radius: var(--border-radius-messages);
+  --border-bottom-left-radius: var(--border-radius-messages);
+  --border-bottom-right-radius: var(--border-radius-messages);
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  margin-bottom: 0.375rem;
+  /* Vertical list scroll stays native; the horizontal axis is ours so the
+   * swipe-to-reply gesture never fights the scroller. */
+  touch-action: pan-y;
+  /* Skip layout/paint for off-screen bubbles so a thread with thousands of
+   * messages stays smooth. `auto` intrinsic size remembers each bubble's real
+   * height after its first paint, so scrolling back up doesn't jump. Bubbles
+   * that overflow their own box (swipe hint at left:100%, overlapping
+   * reactions, search/selection states, the enter animation) opt back to
+   * visible. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+}
+/* Only hint the compositor once a swipe is actually in progress. */
+.tg .Message.swiping { will-change: transform; }
+.tg .Message.swiping,
+.tg .Message.msg-enter,
+.tg .Message.search-hit,
+.tg .Message.selected {
+  content-visibility: visible;
+}
+.tg .Message.swiping * { user-select: none; -webkit-user-select: none; }
+/* New-message entrance. Applied only to messages that arrive after the
+ * history settled (page.tsx adds `.msg-enter`), so opening a chat is calm
+ * while a genuinely new bubble rises up out of the composer. */
+.tg .Message.msg-enter { animation: tg-msg-in 0.26s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes tg-msg-in {
+  0% { opacity: 0; transform: translateY(14px) scale(0.97); }
+  60% { opacity: 1; }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+/* Typing dots (TypingDots primitive) */
+@keyframes tg-typing-dot {
+  0%, 60%, 100% { opacity: 0.35; transform: none; }
+  30% { opacity: 1; transform: translateY(-2px); }
+}
+/* Typing status crossfade (smooth in/out; the old header hard-swapped) */
+@keyframes tg-typing-fade-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes tg-typing-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+/* Chat open (mount-only, replays per chat via key) */
+@keyframes tg-chat-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+/* Desktop thread entrance only. On mobile the slide is driven by state +
+ * transform transitions (page.tsx `threadIn`), so no keyframe here — mixing
+ * the two was what made the pane jitter about its origin. */
+@media (min-width: 1024px) {
+  .tg .tg-pane-thread { animation: tg-chat-in 0.18s ease-out; }
+}
+/* Drop-in bars (in-chat search, pinned bar) */
+@keyframes tg-drop-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+.tg .Message.own {
+  --background-color: var(--color-background-own);
+  --max-width: 30rem;
+  flex-direction: row-reverse;
+}
+.tg .Message.last-in-group { margin-bottom: 0.625rem; }
+.tg .Message.first-in-group:not(.last-in-group):not(.own) { --border-bottom-left-radius: var(--border-radius-messages-small); }
+.tg .Message.mid-group:not(.own) { --border-top-left-radius: var(--border-radius-messages-small); --border-bottom-left-radius: var(--border-radius-messages-small); }
+.tg .Message.last-in-group:not(.first-in-group):not(.own) { --border-top-left-radius: var(--border-radius-messages-small); }
+.tg .Message.first-in-group:not(.last-in-group).own { --border-bottom-right-radius: var(--border-radius-messages-small); }
+.tg .Message.mid-group.own { --border-top-right-radius: var(--border-radius-messages-small); --border-bottom-right-radius: var(--border-radius-messages-small); }
+.tg .Message.last-in-group:not(.first-in-group).own { --border-top-right-radius: var(--border-radius-messages-small); }
+.tg .Message.last-in-group:not(.own) { --border-bottom-left-radius: var(--border-radius-messages-small); }
+.tg .Message.last-in-group.own { --border-bottom-right-radius: var(--border-radius-messages-small); }
+.tg .Message .message-content-wrapper { position: relative; min-width: 0; }
+/* Swipe-to-reply affordance: rides just outside the bubble edge and is
+ * revealed/grown by the gesture (transforms are written from JS). */
+.tg .swipe-reply-hint {
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  margin-left: 0.5rem;
+  border-radius: 9999px;
+  background: var(--color-background-secondary);
+  color: var(--color-text-secondary);
+  opacity: 0;
+  transform: translateY(-50%) scale(0.6);
+  transform-origin: center;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+/* Armed state: the user has dragged past the commit point, so the icon fills
+ * with the accent — an unmistakable "let go now and it replies" cue. */
+.tg .swipe-reply-hint.active {
+  background: var(--color-active);
+  color: #fff;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-active) 22%, transparent);
+}
+/* Composer text-format button (TextFormatter parity): round, borderless,
+ * quiet by default, accent-tinted on hover. */
+.tg .tg-fmt-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  height: 2rem;
+  padding-inline: 0.375rem;
+  border-radius: 9999px;
+  font-size: 0.9375rem;
+  line-height: 1;
+  color: var(--color-text);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.tg .tg-fmt-btn:hover { background: var(--color-chat-hover); }
+.tg .tg-fmt-btn:active { background: var(--color-chat-active); }
+/* Reply preview bar above the composer (RTL-safe: accent + radius are
+ * symmetric so the pill never looks lopsided in either direction). */
+.tg .tg-reply-preview {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  padding-block: 0.5rem;
+  padding-inline-start: 0.625rem;
+  padding-inline-end: 0.375rem;
+  border: 1px solid var(--color-borders);
+  border-radius: 0.875rem;
+  background: var(--color-background);
+}
+.tg .tg-reply-accent {
+  flex: none;
+  width: 3px;
+  align-self: stretch;
+  border-radius: 9999px;
+  background: var(--color-active);
+}
+/* Reply quote inside a bubble — logical border so the accent bar sits on the
+ * leading edge (right in RTL) with uniform rounding. */
+.tg .tg-quote { line-height: 1.25; }
+.tg .message-content { position: relative; max-width: var(--max-width); }
+/* Markdown media (tables / fences) have huge min-content that blow the
+ * 29rem cap past the phone viewport — clamp the cap to the screen too.
+ * Inner overflow-x-auto divs then scroll INSIDE the bubble. */
+.tg .Message .message-content { max-width: min(var(--max-width), calc(100vw - 6.5rem)); }
+/* Text bubbles hug their content but never shrink past a time-only meta,
+ * so the floated meta can never stick out of the bubble. */
+.tg .message-content.text { width: fit-content; min-width: 5.5rem; }
+.tg .Message:not(.own) { --background-color: #17171a; }
+.tg .message-content.has-solid-background {
+  background: var(--background-color);
+  color: var(--color-text);
+  padding: 0.3125rem 0.5rem 0.375rem;
+  border-top-left-radius: var(--border-top-left-radius);
+  border-top-right-radius: var(--border-top-right-radius);
+  border-bottom-right-radius: var(--border-bottom-right-radius);
+  border-bottom-left-radius: var(--border-bottom-left-radius);
+}
+/* Incoming: hairline border instead of shadow (feed-card feel). */
+.tg .Message:not(.own) .message-content.has-solid-background {
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+/* Own: white bubble, near-black text, no chrome. */
+.tg .Message.own .message-content.has-solid-background {
+  background: var(--color-background-own);
+  color: #09090b;
+}
+.tg .Message:not(.own).last-in-group .message-content.has-appendix { --border-bottom-left-radius: 0.25rem; }
+.tg .Message.own.last-in-group .message-content.has-appendix { --border-bottom-right-radius: 0.25rem; }
+.tg .message-content.media.has-appendix { border-bottom-left-radius: 0.25rem; border-bottom-right-radius: var(--border-radius-messages); }
+.tg .Message.own .message-content.media.has-appendix { border-bottom-left-radius: var(--border-radius-messages); border-bottom-right-radius: 0.25rem; }
+.tg .message-content .content-inner { min-width: 0; }
+.tg .text-content {
+  position: relative;
+  unicode-bidi: plaintext;
+  display: block;
+  margin: 0;
+  line-height: 1.3125;
+  text-align: initial;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-size: 1rem;
+}
+/* Contain the floated in-text meta so the bubble grows to include it. */
+@supports (overflow-clip-margin: 0.5rem) {
+  .tg .text-content { overflow: clip; overflow-clip-margin: 0.5rem; }
+}
+.tg .text-content::after { content: ""; clear: both; display: table; }
+.tg .text-content a { color: var(--color-links); }
+.tg .Message.own .text-content a { color: var(--color-own-links); }
+.tg .text-content code {
+  font-size: 0.875rem;
+  padding: 0.0625rem 0.25rem;
+  border-radius: 0.25rem;
+  background: var(--color-code-bg);
+  color: var(--color-links);
+}
+.tg .Message.own .text-content code { background: var(--color-code-own-bg); color: #09090b; }
+
+/* Telegram motion (one-shot transitions) */
+@keyframes tg-menu-pop {
+  from { opacity: 0; transform: scale(0.85); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes tg-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes tg-panel-in {
+  from { opacity: 0; transform: translateX(1rem); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes tg-sheet-in {
+  from { opacity: 0; transform: translateY(2rem); }
+  to { opacity: 1; transform: translateY(0); }
+}
+/* Light delight motion (modals / sheets / panel tab swaps):
+ * GPU-only (transform+opacity), ≤220ms, gentle overshoot-free ease. */
+@keyframes tg-pop-in {
+  from { opacity: 0; transform: scale(0.96) translateY(6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes tg-sheet-up {
+  from { opacity: 0; transform: translateY(18px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes tg-content-in {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes tg-tab-pop {
+  0% { transform: scale(0.82); }
+  55% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+.tg .tg-ease-pop { animation-timing-function: cubic-bezier(0.2, 0.8, 0.25, 1); }
+.tg .SymbolMenu-footer .symbol-tab-button.activated { animation: tg-tab-pop 0.18s cubic-bezier(0.2, 0.8, 0.25, 1); }
+.tg .EmojiPicker-main { animation: tg-content-in 0.15s cubic-bezier(0.2, 0.8, 0.25, 1); }
+.tg .MiddleColumn { animation: tg-fade-in 0.15s ease-out; }
+/* Grab handle for swipe-to-dismiss (mobile sheets only). */
+.tg .sheet-grabber { display: none; }
+@media (max-width: 1023.98px) {
+  .tg .SymbolMenu.mobile-sheet, .tg .ProfilePane.mobile-sheet {
+    animation: tg-sheet-in 0.2s ease-out;
+    will-change: transform;
+  }
+  .tg .SymbolMenu.mobile-sheet.closed, .tg .ProfilePane.mobile-sheet.closed { display: none; }
+  .tg .sheet-grabber {
+    display: block;
+    flex: 0 0 auto;
+    width: 2.25rem;
+    height: 0.25rem;
+    margin: 0.5rem auto 0.25rem;
+    border-radius: 9999px;
+    background: var(--color-text-secondary);
+    opacity: 0.35;
+    touch-action: none;
+    cursor: grab;
+  }
+}
+.tg .RightSheetBackdrop { animation: tg-fade-in 0.15s ease-out; }
+
+/* Meta: text variant floats inside the text flow; media variant overlays */
+.tg .MessageMeta {
+  user-select: none;
+  display: inline-flex;
+  align-items: center;
+  height: 1.25rem;
+  line-height: 1;
+  color: rgba(var(--color-text-meta-rgb), 0.75);
+  font-size: 0.75rem;
+}
+.tg .Message.own .MessageMeta { color: var(--color-message-meta-own); }
+.tg .MessageMeta.in-text {
+  position: relative;
+  top: 0.375rem;
+  bottom: auto;
+  float: right;
+  height: 1rem;
+  margin-left: 0.4375rem;
+  margin-right: -0.375rem;
+  line-height: 1.35;
+}
+.tg .text-content:dir(rtl) .MessageMeta.in-text {
+  float: left;
+  margin-left: -0.25rem;
+  margin-right: 0.4375rem;
+}
+.tg .MessageMeta .message-time { white-space: nowrap; margin-inline-start: 0.25rem;margin-inline-end:0.5rem }
+.tg .MessageMeta .message-views { display: inline-flex; align-items: center; gap: 0.1875rem; margin-inline-start: 0.125rem; white-space: nowrap; }
+.tg .MessageMeta .message-edited { white-space: nowrap; margin-inline-start: 0.25rem; }
+.tg .MessageOutgoingStatus { flex-shrink: 0; margin-left: 0; display: inline-flex; }
+.tg .MessageOutgoingStatus svg { width: 1.1875rem; height: 1.1875rem; }
+.tg .Message:not(.own) .MessageOutgoingStatus { display: none; }
+.tg .Message.own .MessageOutgoingStatus { color: var(--color-accent-own); }
+
+/* Media inside bubbles */
+.tg .message-content .media-inner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 -0.5rem;
+  overflow: hidden;
+  position: relative;
+}
+.tg .message-content .media-inner:first-child {
+  margin-top: -0.3125rem;
+  border-top-left-radius: calc(var(--border-top-left-radius) - 1px);
+  border-top-right-radius: calc(var(--border-top-right-radius) - 1px);
+  overflow: hidden;
+}
+.tg .message-content .media-inner img { width: 100%; height: auto; display: block; }
+.tg .message-content .media-inner + .text-content { margin-top: 0.375rem; }
+.tg .PhotoBubble { position: relative; max-width: var(--max-width); }
+.tg .PhotoBubble a { display: block; }
+.tg .PhotoBubble img.photo {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--border-radius-messages);
+  box-shadow: 0 1px 2px var(--color-default-shadow), 0 0 1px var(--color-default-shadow);
+}
+.tg .MessageMeta.on-media {
+  position: absolute;
+  right: 0.25rem;
+  bottom: 0.25rem;
+  height: 1.125rem;
+  padding: 0 0.3125rem 0 0.375rem;
+  border-radius: 0.625rem;
+  background: rgba(0, 0, 0, 0.2);
+  color: #fff !important;
+}
+
+/* Reactions (Reactions.scss) */
+.tg .Reactions {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  width: 100%;
+  margin-top: 0.25rem;
+  margin-bottom: 0.1875rem;
+}
+.tg .Message.own .Reactions { flex-direction: row-reverse; }
+/* Inside a text/captioned bubble the row lives within the bubble box. */
+.tg .message-content .Reactions { margin-top: 0.375rem; margin-bottom: 0.125rem; }
+/* Bare photo: white pill row overlapping the photo's bottom edge. */
+.tg .PhotoBubble .Reactions.on-media {
+  position: relative;
+  z-index: 2;
+  justify-content: flex-end;
+  margin: -1.375rem 0.375rem 0 0;
+}
+.tg .Message.own .PhotoBubble .Reactions.on-media { flex-direction: row; }
+.tg .Reactions.on-media .message-reaction { background: rgba(255, 255, 255, 0.92); color: #3e3e3e; }
+.tg .Reactions.on-media .message-reaction:hover { background: #fff; }
+/* Sticker messages: no bubble; meta sits right-aligned under the sticker. */
+.tg .StickerBubble { position: relative; width: 10rem; max-width: 100%; }
+.tg .StickerBubble .StickerMeta { display: flex; justify-content: flex-end; margin-top: 0.125rem; }
+.tg .StickerMeta .MessageMeta.in-text { position: static; }
+/* Big-emoji messages (telegram: large glyph, no bubble, meta underneath). */
+.tg .message-content.emoji-only {
+  background: none;
+  box-shadow: none;
+  padding: 0;
+  min-width: 0;
+  max-width: var(--max-width);
+}
+.tg .message-content.emoji-only .emoji-big { line-height: 1.25; overflow-wrap: anywhere; }
+.tg .message-content.emoji-only .emoji-size-3 { font-size: 4.5rem; }
+.tg .message-content.emoji-only .emoji-size-2 { font-size: 3rem; }
+.tg .Message.own .message-content.emoji-only .emoji-big { text-align: right; }
+/* Animated single emoji: 1em square under the sized container, plays once,
+   freezes on the last frame (lottie loop=false), click replays via remount. */
+.tg .message-content.emoji-only .emoji-anim {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1;
+  vertical-align: middle;
+  cursor: pointer;
+}
+.tg .message-content.emoji-only .emoji-anim > div { width: 100%; height: 100%; }
+.tg .message-reaction {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1875rem;
+  height: 1.875rem;
+  padding: 0 0.5rem 0 0.375rem;
+  border-radius: 1.75rem;
+  background: var(--color-message-reaction);
+  color: var(--color-text);
+  font-size: 0.9375rem;
+}
+.tg .message-reaction:hover { background: var(--color-message-reaction-hover); }
+.tg .Message.own .message-reaction { background: var(--color-message-reaction-own); color: #09090b; }
+/* Chosen: inverted pill per side — white on zinc, black on white. */
+.tg .message-reaction.chosen { background: #fafafa; color: #09090b; }
+.tg .Message.own .message-reaction.chosen { background: #09090b; color: #fafafa; }
+.tg .message-reaction.chosen .counter { color: inherit; }
+.tg .message-reaction .counter { font-size: 0.875rem; }
+
+/* Big hold-to-react burst layer (authored Lottie over the message bubble). */
+.react-big-effect-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* Sent-reaction pop target + floating burst (ReactionButton WAAPI idea).
+ * Burst node is appended to <body>, so the selector is global. */
+.react-burst {
+  position: fixed;
+  z-index: 200;
+  pointer-events: none;
+  font-size: 1.75rem;
+  line-height: 1;
+  animation: tg-react-burst 0.45s ease-out forwards;
+}
+@keyframes tg-react-burst {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(0.6); }
+  100% { opacity: 0; transform: translate(-50%, -160%) scale(1.25); }
+}
+
+/* Emoji images (Telegram apple pack): inline, sized to the text. */
+.tg .emoji-img {
+  display: inline-block;
+  vertical-align: -0.22em;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Text selection: desktop drag-select works (telegram only disables it on
+ * touch: long-press select-mode). Message text is always selectable. */
+@media (pointer: coarse) {
+  .tg [data-thread-list] { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+}
+.tg [data-thread-list].select-mode-active { user-select: auto; -webkit-user-select: auto; }
+.tg .text-content { user-select: text; -webkit-user-select: text; cursor: text; }
+.tg .text-content img { user-select: none; -webkit-user-select: none; }
+
+/* Text spoiler art lives in globals.css (.SpoilerFx, shared by chat + feed). */
+
+/* ── Composer, attach menu, record bar, toast, scroll-down: Tailwind now ── */
+
+/* ── Right symbol panel (SymbolMenu.scss values: 24rem island, solid bg,
+ * search on top, 3rem icon footer, 2.25rem emoji cells) ── */
+.tg .SymbolMenu {
+  width: 24rem;
+  flex-shrink: 0;
+  margin: 1rem 1rem 1rem 0;
+  border-radius: 1rem;
+  background: var(--color-background);
+  border: 1px solid var(--color-borders);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  transition: width 0.2s ease-out, margin 0.2s ease-out, opacity 0.15s ease-out;
+}
+/* Desktop: panels stay mounted and collapse by width, so the thread is
+ * pushed smoothly (WebK right column) — no mount flash, no snap. */
+@media (min-width: 1024px) {
+  .tg .SymbolMenu.closed, .tg .ProfilePane.closed {
+    width: 0;
+    min-width: 0;
+    margin-left: 0;
+    margin-right: 0;
+    opacity: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+}
+.tg .SymbolMenu-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 0.75rem 0;
+}
+.tg .SymbolMenu-head .search-box {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.375rem;
+  padding: 0 0.875rem;
+  border-radius: 1.1875rem;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--color-text-secondary);
+}
+.tg .SymbolMenu-head input { background: none; border: 0; outline: 0; color: var(--color-text); width: 100%; font-size: 1rem; font-family: inherit; }
+.tg .SymbolMenu-head input::placeholder { color: var(--color-text-secondary); }
+.tg .SymbolMenu-head .panel-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.375rem;
+  height: 2.375rem;
+  border-radius: 50%;
+  color: var(--color-text-secondary);
+  flex-shrink: 0;
+}
+.tg .SymbolMenu-head .panel-close:hover { background: var(--color-chat-hover); }
+.tg .EmojiPicker-main { flex: 1; overflow-y: auto; padding: 0 0.75rem 2rem; min-height: 0; }
+.tg .EmojiCategory-title { font-size: 0.9375rem; font-weight: 500; color: var(--color-text-secondary); padding: 0.75rem 0.25rem 0.375rem; }
+.tg .EmojiCategory-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 2.25rem);
+  justify-content: space-between;
+  row-gap: 0.25rem;
+  column-gap: 0.625rem;
+}
+.tg .EmojiCategory-grid button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin: 0.3125rem 0;
+  font-size: 1.875rem;
+  line-height: 2.25rem;
+  border-radius: 0.5rem;
+}
+.tg .EmojiCategory-grid button:hover { background: var(--color-chat-hover); }
+.tg .StickerGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.375rem; padding: 0.5rem 0.25rem; }
+.tg .StickerGrid button { border-radius: 0.5rem; padding: 0.25rem; aspect-ratio: 1; }
+.tg .StickerGrid button:hover { background: var(--color-chat-hover); }
+.tg .SymbolMenu-footer {
+  height: 3rem;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 -0.5px 0 var(--color-borders);
+}
+.tg .SymbolMenu-footer .symbol-tab-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.125rem;
+  height: 2.125rem;
+  margin: 0 0.75rem;
+  border-radius: 50%;
+  color: var(--color-text-secondary);
+}
+.tg .SymbolMenu-footer .symbol-tab-button:hover { background: var(--color-chat-hover); }
+.tg .SymbolMenu-footer .symbol-tab-button.activated { color: var(--color-text); pointer-events: none; }
+.tg .SymbolMenu-catbar {
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  padding: 0.25rem 0.75rem 0.5rem;
+}
+.tg .SymbolMenu-catbar .symbol-set-button { padding: 0.375rem 0.625rem; border-radius: 0.5rem; font-size: 0.875rem; color: var(--color-text-secondary); white-space: nowrap; flex-shrink: 0; }
+.tg .SymbolMenu-catbar .symbol-set-button:hover { background: var(--color-chat-hover); }
+
+/* ── Message context menu (MessageContextMenu.scss) ── */
+.tg .MessageContextMenu {
+  position: fixed;
+  z-index: 100;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  transform-origin: top left;
+  animation: tg-menu-pop 0.15s ease-out;
+}
+/* Reaction pill (ReactionSelector.scss): separate bubble above the menu,
+ * translucent + blurred, with connector tail dots. */
+.tg .MessageContextMenu .ReactionSelector {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  height: 2.75rem;
+  padding: 0 0.625rem;
+  margin-bottom: 0.625rem;
+  border-radius: 1.375rem;
+  background: rgba(10, 10, 10, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(25px);
+  -webkit-backdrop-filter: blur(25px);
+  width: max-content;
+  max-width: calc(100vw - 16px);
+}
+.tg .MessageContextMenu .ReactionSelector .tail-big {
+  position: absolute;
+  right: 1.125rem;
+  bottom: -0.5rem;
+  width: 1rem;
+  height: 0.5rem;
+  border-radius: 0 0 1rem 1rem;
+  background: rgba(10, 10, 10, 0.92);
+}
+.tg .MessageContextMenu .ReactionSelector .tail-small {
+  position: absolute;
+  right: 1.375rem;
+  bottom: -1.125rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: rgba(10, 10, 10, 0.92);
+}
+@media (max-width: 600px) {
+  .tg .MessageContextMenu .ReactionSelector .tail-big,
+  .tg .MessageContextMenu .ReactionSelector .tail-small { display: none; }
+}
+.tg .MessageContextMenu .ReactionSelector button.react {
+  font-size: 1.5rem;
+  line-height: 1;
+  width: 2.25rem;
+  height: 2.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  animation: tg-react-appear 0.25s backwards;
+}
+.tg .MessageContextMenu .ReactionSelector button.react:hover { background: var(--color-message-reaction-hover); }
+.tg .MessageContextMenu .ReactionSelector button.react.chosen { background: rgba(255, 255, 255, 0.2); outline: 2px solid #fff; }
+.tg .MessageContextMenu .ReactionSelector button.react-more { color: var(--color-text-secondary); }
+@keyframes tg-react-appear {
+  from { transform: scale(0); }
+  60% { transform: scale(1.15); }
+  to { transform: scale(1); }
+}
+/* Hover/press preview (select-animation equivalent): enlarged emoji bubble. */
+.tg .MessageContextMenu .ReactionPreview {
+  position: absolute;
+  bottom: calc(100% + 0.625rem);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  background: rgba(10, 10, 10, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(25px);
+  -webkit-backdrop-filter: blur(25px);
+  box-shadow: 0 0.25rem 0.5rem 0.125rem var(--color-default-shadow);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2.5rem;
+  line-height: 1;
+  animation: tg-react-preview 0.18s ease-out;
+  pointer-events: none;
+}
+.tg .MessageContextMenu .ReactionPreview span { display: inline-block; will-change: transform; }
+@keyframes tg-react-preview {
+  from { transform: translateX(-50%) scale(0.5); opacity: 0; }
+  to { transform: translateX(-50%) scale(1); opacity: 1; }
+}
+/* Custom reaction picker (ReactionPicker): any emoji becomes a reaction. */
+.tg .MessageContextMenu .ReactionCustom {
+  width: 18rem;
+  max-width: calc(100vw - 16px);
+  margin-bottom: 0.5rem;
+  border-radius: 0.75rem;
+  background: var(--color-background);
+  box-shadow: 0 1px 2px var(--color-default-shadow);
+  padding: 0.5rem;
+  animation: tg-menu-pop 0.15s ease-out;
+}
+.tg .MessageContextMenu .ReactionCustom .search-box {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.375rem;
+  padding: 0 0.875rem;
+  border-radius: 1.1875rem;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--color-text-secondary);
+  margin-bottom: 0.5rem;
+}
+.tg .MessageContextMenu .ReactionCustom input { background: none; border: 0; outline: 0; color: var(--color-text); width: 100%; font-size: 0.9375rem; font-family: inherit; }
+.tg .MessageContextMenu .ReactionCustom .custom-grid {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  gap: 0.125rem;
+  max-height: 14rem;
+  overflow-y: auto;
+}
+.tg .MessageContextMenu .ReactionCustom .custom-grid button {
+  font-size: 1.375rem;
+  line-height: 1;
+  aspect-ratio: 1;
+  border-radius: 0.375rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tg .MessageContextMenu .ReactionCustom .custom-grid button:hover { background: var(--color-chat-hover); }
+.tg .MessageContextMenu .menu-items {
+  width: 13.5rem;
+  border-radius: 0.75rem;
+  background: var(--color-background);
+  box-shadow: 0 1px 2px var(--color-default-shadow);
+  padding: 0.375rem;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.tg .MessageContextMenu .MenuItem {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.5625rem 0.75rem;
+  border-radius: 0.5rem;
+  font-size: 0.9375rem;
+  color: var(--color-text);
+  text-align: start;
+}
+.tg .MessageContextMenu .MenuItem:hover { background: var(--color-chat-hover); }
+.tg .MessageContextMenu .MenuItem svg { color: var(--color-text-secondary); flex-shrink: 0; }
+.tg .MessageContextMenu .MenuItem.destructive { color: #ff595a; }
+.tg .MessageContextMenu .MenuItem.destructive svg { color: #ff595a; }
+.tg .MessageContextMenu .MenuSeparator { height: 1px; background: var(--color-dividers); margin: 0.375rem 0.75rem; }
+.tg .MessageContextMenu .menu-details { padding: 0.5rem 0.75rem; font-size: 0.8125rem; color: var(--color-text-secondary); line-height: 1.5; }
+
+/* ── Multi-select mode: Tailwind now (2 scoped flip rules stay above) ── */
+
+/* ── Right profile pane (RightColumn island: floats over wallpaper) ── */
+.tg .ProfilePane {
+  width: 24rem;
+  flex-shrink: 0;
+  margin: 1rem 1rem 1rem 0;
+  border-radius: 1rem;
+  background: var(--color-background);
+  border: 1px solid var(--color-borders);
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0;
+  transition: width 0.2s ease-out, margin 0.2s ease-out, opacity 0.15s ease-out;
+}
+.tg .ProfilePane .profile-head { padding: 1.25rem 1rem 0.75rem; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.tg .ProfilePane .Avatar.size-jumbo { width: 7.5rem; height: 7.5rem; font-size: 2.75rem; }
+.tg .ProfilePane .profile-name { font-size: 1.25rem; font-weight: 600; margin-top: 0.625rem; }
+.tg .ProfilePane .profile-status { font-size: 0.9375rem; color: var(--color-text-secondary); margin-top: 0.125rem; }
+.tg .ProfilePane .profile-status.online { color: var(--color-active); }
+.tg .ProfilePane .Island {
+  margin: 0.5rem;
+  border-radius: 0.75rem;
+  background: var(--color-background-secondary);
+  overflow: hidden;
+}
+.tg .ProfilePane .info-row { display: flex; gap: 0.75rem; padding: 0.6875rem 0.875rem; align-items: flex-start; width: 100%; text-align: start; }
+.tg .ProfilePane .info-row + .info-row { border-top: 1px solid var(--color-dividers); }
+.tg .ProfilePane .info-row .row-icon { color: var(--color-text-secondary); flex-shrink: 0; margin-top: 0.125rem; }
+.tg .ProfilePane .info-row .row-label { font-size: 0.9375rem; }
+.tg .ProfilePane .info-row .row-sub { font-size: 0.875rem; color: var(--color-text-secondary); }
+.tg .ProfilePane .section-title { font-size: 0.9375rem; font-weight: 500; color: var(--color-active); padding: 0.75rem 1.25rem 0.25rem; }
+.tg .ProfilePane .shared-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 0.5rem; }
+.tg .ProfilePane .shared-grid a { display: block; aspect-ratio: 1; overflow: hidden; border-radius: 0.25rem; }
+.tg .ProfilePane .shared-grid img { width: 100%; height: 100%; object-fit: cover; }
+.tg .BgSwatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; padding: 0.75rem 0.875rem; }
+.tg .BgSwatches button { aspect-ratio: 1; border-radius: 0.75rem; border: 2px solid transparent; }
+.tg .BgSwatches button.active { border-color: var(--color-active); }
+.tg .BgPatterns { display: flex; gap: 0.5rem; padding: 0 0.875rem 0.875rem; }
+.tg .BgPatterns button { flex: 1; padding: 0.5rem 0; border-radius: 0.625rem; font-size: 0.875rem; color: var(--color-text-secondary); background: var(--color-background-secondary); }
+.tg .BgPatterns button.active { color: #fff; background: var(--color-chat-hover); }
+
+/* Mobile bottom sheet for right pane (SymbolMenu mobile: fixed bottom sheet) */
+@media (max-width: 1023.98px) {
+  .tg .RightSheetBackdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: rgba(0, 0, 0, 0.5);
+  }
+  .tg .ProfilePane.mobile-sheet, .tg .SymbolMenu.mobile-sheet {
+    position: fixed;
+    z-index: 61;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: auto;
+    height: min(62vh, 30rem);
+    width: auto;
+    margin: 0;
+    border-top-left-radius: 1rem;
+    border-top-right-radius: 1rem;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+    border-inline-start: 0;
+    display: flex;
+  }
+  .tg .SymbolMenu.mobile-sheet { flex-direction: column; }
+}
+
+/* Desktop: panel inner content keeps full width while the outer collapses,
+ * so grids never reflow mid-animation (no reshuffle on open). */
+@media (min-width: 1024px) {
+  .tg .SymbolMenu > *, .tg .ProfilePane > * {
+    width: 24rem;
+    max-width: 24rem;
+    flex-shrink: 0;
+  }
+  .tg .ProfilePane > .Island { width: 23rem; }
+}
+/* Static skeletons (no motion): same shape as the loaded content. */
+.tg .StickerSkeleton {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.375rem;
+  padding: 0.5rem 0.25rem;
+}
+.tg .StickerSkeleton .skel {
+  aspect-ratio: 1;
+  border-radius: 0.5rem;
+  background: var(--color-chat-hover);
+}
+.tg .skel-row {
+  height: 3.25rem;
+  border-radius: 0.75rem;
+  background: var(--color-chat-hover);
+  margin: 0.5rem;
+}
+.tg .ProfilePane .shared-island { min-height: 8rem; }
+/* Mid screens: right pane overlays as a floating island (RightColumn <1275px) */
+@media (min-width: 1024px) and (max-width: 1275.98px) {
+  .tg .ProfilePane, .tg .SymbolMenu {
+    position: fixed;
+    z-index: 70;
+    top: 1rem;
+    bottom: 1rem;
+    right: 1rem;
+    margin: 0;
+  }
+  .tg .RightSheetBackdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 65;
+    background: rgba(0, 0, 0, 0.35);
+  }
+}
+
+/* ── Light mode (app theme = light, i.e. html has no `.dark` class) ──
+ * The messenger used to be hard-dark by contract; light support reuses the
+ * same chrome with zinc-light tokens. Own bubbles stay dark (brand primary
+ * #18181b, mirroring the follow CTA), incoming flip to white, the doodle
+ * wallpaper turns to the HN-orange brand tint. */
+html:not(.dark) .tg {
+  --color-background: #ffffff;
+  --color-background-secondary: #f4f4f5;
+  --color-background-own: #18181b;
+  --color-background-selected: rgba(0, 0, 0, 0.06);
+  --color-chat-hover: rgba(0, 0, 0, 0.04);
+  --color-chat-active: rgba(0, 0, 0, 0.07);
+  --color-text: #18181b;
+  --color-text-secondary: #71717a;
+  --color-text-meta-rgb: 113, 113, 122;
+  --color-borders: rgba(0, 0, 0, 0.08);
+  --color-dividers: rgba(0, 0, 0, 0.07);
+  --color-links: #ff6600;
+  --color-own-links: #fafafa;
+  --color-active: #ff6600;
+  --color-primary: #ff6600;
+  --color-accent-own: #fafafa;
+  --color-message-meta-own: rgba(255, 255, 255, 0.55);
+  --color-message-reaction: rgba(0, 0, 0, 0.05);
+  --color-message-reaction-hover: rgba(0, 0, 0, 0.09);
+  --color-message-reaction-own: rgba(255, 255, 255, 0.16);
+  --color-chat-username: #18181b;
+  --color-gray: #a1a1aa;
+  --color-composer-button: #18181b;
+  --color-default-shadow: rgba(0, 0, 0, 0.18);
+  --color-code-bg: rgba(0, 0, 0, 0.06);
+  --color-code-own-bg: rgba(255, 255, 255, 0.1);
+
+  color-scheme: light;
+}
+/* Wallpaper doodles: white mask in dark → orange brand tint on light. */
+html:not(.dark) .tg .app-wallpaper.doodles::after {
+  background-color: #ff6600;
+  opacity: 0.28;
+}
+/* Bubbles: incoming white, own near-black (text flips with the bubble). */
+html:not(.dark) .tg .Message:not(.own) { --background-color: #ffffff; }
+html:not(.dark) .tg .Message:not(.own) .message-content.has-solid-background {
+  border: 1px solid rgba(0, 0, 0, 0.07);
+}
+html:not(.dark) .tg .Message.own .message-content.has-solid-background { color: #fafafa; }
+html:not(.dark) .tg .Message.own .text-content code { color: #fafafa; }
+/* Avatars invert (feed light parity: dark disc, white initial). */
+html:not(.dark) .tg .Avatar { background: #18181b; color: #fafafa; }
+/* Reaction pills: incoming chosen inverts to dark; own gets the light pill. */
+html:not(.dark) .tg .Message.own .message-reaction { color: #fafafa; }
+html:not(.dark) .tg .message-reaction.chosen { background: #18181b; color: #ffffff; }
+html:not(.dark) .tg .Message.own .message-reaction.chosen { background: #fafafa; color: #18181b; }
+/* Soft-surfaces that were hardcoded for dark: search fields, reactor
+ * selectors, tails and the wallpaper-pattern active label. */
+html:not(.dark) .tg .SymbolMenu-head .search-box,
+html:not(.dark) .tg .MessageContextMenu .ReactionCustom .search-box { background: rgba(0, 0, 0, 0.05); }
+html:not(.dark) .tg .MessageContextMenu .ReactionSelector,
+html:not(.dark) .tg .MessageContextMenu .ReactionSelector .tail-big,
+html:not(.dark) .tg .MessageContextMenu .ReactionSelector .tail-small { background: rgba(255, 255, 255, 0.95); }
+html:not(.dark) .tg .MessageContextMenu .ReactionSelector { border-color: rgba(0, 0, 0, 0.1); }
+html:not(.dark) .tg .MessageContextMenu .ReactionSelector button.react.chosen { background: rgba(0, 0, 0, 0.08); outline-color: #18181b; }
+html:not(.dark) .tg .MessageContextMenu .ReactionPreview { background: rgba(255, 255, 255, 0.97); border-color: rgba(0, 0, 0, 0.1); }
+html:not(.dark) .tg .BgPatterns button.active { color: #18181b; }
+
+/* Small phones: bubble width cap (chrome paddings live in Tailwind max-sm:) */
+@media (max-width: 639.98px) {
+  .tg .Message { --max-width: calc(100vw - 4rem); }
+}

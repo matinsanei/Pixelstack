@@ -1,0 +1,3178 @@
+name: pixelstack
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 📦 Resource Management
+# ─────────────────────────────────────────────────────────────────────────────
+#   ./auto-resources.sh
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # 1. Traefik Reverse Proxy (The Gateway)
+  # ═══════════════════════════════════════════════════════════════════════════════
+  traefik:
+    image: "traefik:v3.6.8"
+    #    container_name: "pixelstack_traefik_proxy"
+    command:
+      # ── API / Dashboard ──────────────────────────────────────────────────────
+      - "--api=true"
+      - "--api.dashboard=true"
+      - "--api.insecure=false"
+      - "--ping=true"
+      # ── Providers ─────────────────────────────────────────────────────────────
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--providers.docker.network=pixelstack-network"
+      - "--providers.file.directory=/etc/traefik/dynamic"
+      - "--providers.file.watch=true"
+      # ── Entrypoints ───────────────────────────────────────────────────────────
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.web.http.redirections.entryPoint.to=websecure"
+      - "--entrypoints.web.http.redirections.entryPoint.scheme=https"
+      - "--entrypoints.web.http.redirections.entryPoint.permanent=true"
+      # HTTP → HTTPS global redirect
+      - "--entrypoints.websecure.address=:443"
+      - "--entrypoints.websecure.http2.maxConcurrentStreams=250"
+      # WebTransport (QUIC/HTTP-3, UDP): L4 passthrough to realtime:7002.
+      # TCP :443 and UDP :443 coexist (different sockets). If a front proxy
+      # eats UDP (Cloudflare orange-cloud), clients fall back to WSS.
+      - "--entrypoints.webtransport.address=:443/udp"
+      - "--entrypoints.web.http.encodequerysemicolons=true"
+      - "--entrypoints.postgres.address=:5432"
+      - "--entrypoints.redis.address=:6379"
+      # ── Let's Encrypt (ACME TLS Challenge) — DISABLED (static Pars Pack cert) ──
+      # Requires: DNS A record *.${DOMAIN_NAME} → this server's IP
+      # Set LETSENCRYPT_EMAIL in .env before enabling
+      #      - "--certificatesresolvers.letsencrypt.acme.tlschallenge=true"
+      #      - "--certificatesresolvers.letsencrypt.acme.email=${LETSENCRYPT_EMAIL:-admin@${DOMAIN_NAME}}"
+      #      - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
+      # ── Let's Encrypt for the Hub (artemify.cloud) ─────────────────────
+      # PARKED: Pars Pack static wildcard cert is used instead (see
+      # traefik/dynamic/tls.yml). Keep this block commented as fallback.
+      # If ever enabled, REQUIRES Cloudflare = DNS-only (grey cloud):
+      # TLS-ALPN cannot complete through Cloudflare proxy (orange cloud).
+      #      - "--certificatesresolvers.le.acme.tlschallenge=true"
+      #      - "--certificatesresolvers.le.acme.email=${LETSENCRYPT_EMAIL:-admin@artemify.cloud}"
+      #      - "--certificatesresolvers.le.acme.storage=/letsencrypt/acme-hub.json"
+      # ── Logging ───────────────────────────────────────────────────────────────
+      - "--log.level=INFO"
+      - "--accesslog=true"
+      - "--accesslog.format=json"
+      - "--accesslog.filepath=/logs/access.log"
+      # ── Prometheus Metrics (disabled) ──────────────────────────────────────
+      # - "--metrics.prometheus=true"
+      # - "--metrics.prometheus.addrouterslabels=true"
+      # - "--metrics.prometheus.addentrypointslabels=true"
+      # - "--metrics.prometheus.addserviceslabels=true"
+      # - "--metrics.prometheus.entrypoint=metrics"
+      # - "--entrypoints.metrics.address=:8082"
+      # ── OpenTelemetry Tracing (Traefik v3) ────────────────────────────────────
+      # - "--tracing.otlp=true"
+      # - "--tracing.otlp.http.endpoint=http://jaeger:4318"
+    ports:
+      - "80:80" # Traefik HTTP
+      - "443:443" # Traefik HTTPS
+      - "127.0.0.1:8089:8080" # Traefik Dashboard (localhost only)
+      # - "8082:8082" # Prometheus Metrics (disabled)
+      - "127.0.0.1:15432:5432" # PostgreSQL TCP Router (external: 15432)
+      - "127.0.0.1:16379:6379" # Redis TCP Router (external: 16379)
+    volumes:
+      - "/var/run/docker.sock:/var/run/docker.sock:ro"
+      - "./traefik/logs:/logs"
+      - "./traefik/middlewares.yml:/etc/traefik/dynamic/middlewares.yml:ro"
+      - "./traefik/tcp-routers.yml:/etc/traefik/dynamic/tcp-routers.yml:ro"
+      - "./traefik/certs:/certs:ro"
+      - "./traefik/dynamic/tls.yml:/etc/traefik/dynamic/tls.yml:ro"
+    networks:
+      - pixelstack-network
+    # depends_on:
+    #   - jaeger
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${TRAEFIK_CPU_LIMIT:-2.0}"
+          memory: ${TRAEFIK_MEM_LIMIT:-1024M}
+        reservations:
+          cpus: "${TRAEFIK_CPU_RESERVE:-0.5}"
+          memory: ${TRAEFIK_MEM_RESERVE:-128M}
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    labels:
+      - "traefik.enable=true"
+      # Secure Traefik dashboard (replaces --api.insecure=true)
+      - "traefik.http.routers.traefik-dashboard.rule=Host(`traefik.${DOMAIN_NAME}`)"
+      - "traefik.http.routers.traefik-dashboard.entrypoints=websecure"
+      - "traefik.http.routers.traefik-dashboard.tls=true"
+
+      - "traefik.http.routers.traefik-dashboard.service=api@internal"
+      - "traefik.http.routers.traefik-dashboard.middlewares=infra-auth@file,monitoring-headers@file"
+  # LLDAP stays: platform role directory (admin-vip role management +
+  # custom-api lldap-client). Only its Authelia gate is gone — the admin UI
+  # sits behind infra basicAuth like the other infra panels.
+  lldap:
+    image: lldap/lldap:stable
+    container_name: pixelstack_lldap
+    volumes:
+      - ./lldap/data:/data
+    environment:
+      - LLDAP_LDAP_BASE_DN=dc=${DOMAIN_NAME_SANITIZED:-artemify},dc=cloud
+      - LLDAP_LDAP_USER_PASS=${LLDAP_ADMIN_PASSWORD}
+      - LLDAP_LDAP_USER_EMAIL=${LLDAP_ADMIN_EMAIL:-admin@${DOMAIN_NAME}}
+      - LLDAP_JWT_SECRET=${LLDAP_JWT_SECRET}
+      - LLDAP_KEY_FILE=
+      - LLDAP_VERBOSE=false
+    networks:
+      - pixelstack-network
+    restart: unless-stopped
+    depends_on:
+      - traefik
+    deploy:
+      resources:
+        limits:
+          cpus: "${LLDAP_CPU_LIMIT:-0.5}"
+          memory: ${LLDAP_MEM_LIMIT:-256M}
+        reservations:
+          memory: ${LLDAP_MEM_RESERVE:-64M}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--ipv4", "http://127.0.0.1:17170/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.lldap-ui.rule=Host(`lldap.${DOMAIN_NAME}`)"
+      - "traefik.http.routers.lldap-ui.entrypoints=websecure"
+      - "traefik.http.routers.lldap-ui.tls=true"
+      - "traefik.http.routers.lldap-ui.middlewares=infra-auth@file"
+      - "traefik.http.services.lldap-ui.loadbalancer.server.port=17170"
+  time-sync:
+    image: alpine:3.20
+    container_name: pixelstack_time_sync
+    restart: unless-stopped
+    privileged: false
+    cap_add:
+      - SYS_TIME
+    environment:
+      - NTP_SERVERS=${NTP_SERVERS:-time.cloudflare.com pool.ntp.org 0.pool.ntp.org 1.pool.ntp.org}
+    volumes:
+      - ./scripts:/scripts:ro
+    entrypoint: ["/bin/sh", "/scripts/time-sync.sh"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "1m"
+        max-file: "3"
+    networks:
+      - pixelstack-network
+    deploy:
+      resources:
+        limits:
+          cpus: "0.2"
+          memory: 32M
+        reservations:
+          memory: 16M
+
+  # ==============================================================================
+  # 1.2c. Host sysctl init - fixes Redis vm.overcommit_memory warning safely
+  # Runs once as privileged to set host kernel params (noeviction needs this)
+  # ==============================================================================
+  host-sysctl:
+    image: alpine:3.20
+    container_name: pixelstack_host_sysctl
+    privileged: true
+    network_mode: host
+    command: sh -c "sysctl -w vm.overcommit_memory=1 >/dev/null 2>&1 && echo '[host-sysctl] vm.overcommit_memory=1 OK' || echo '[host-sysctl] cannot set vm.overcommit_memory (host read-only)' ; sysctl -w net.core.somaxconn=65535 >/dev/null 2>&1 || true ; exit 0"
+    restart: "no"
+    deploy:
+      resources:
+        limits:
+          cpus: "0.1"
+          memory: 16M
+
+  # ==============================================================================
+  # 1.3. Sonatype Nexus Registry (Dependency Cache & Artifact Management)
+  # ==============================================================================
+  nexus:
+    profiles: ["nexus"]  # disabled by default — enable with: docker compose --profile nexus up -d
+    image: sonatype/nexus3:3.92.2
+    container_name: pixelstack_nexus
+    hostname: nexus
+    ports:
+      - "127.0.0.1:4873:8081"
+    volumes:
+      - nexus-data:/nexus-data
+    networks:
+      - pixelstack-network
+    restart: unless-stopped
+    environment:
+      - NEXUS_CONTEXT=/
+      - INSTALL4J_ADD_VM_PARAMS=-Xms1024m -Xmx1024m -XX:MaxDirectMemorySize=2g
+    deploy:
+      resources:
+        limits:
+          cpus: "${NEXUS_CPU_LIMIT:-2.0}"
+          memory: ${NEXUS_MEM_LIMIT:-2G}
+        reservations:
+          memory: ${NEXUS_MEM_RESERVE:-1024M}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8081/"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # 1.2. Operations Center (Rust-based Management & Troubleshooting CLI/API)
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # ops-center:
+  #   image: pixelstack-ops-center:latest
+  #   build:
+  #     context: ./rust-gateway
+  #     dockerfile: Dockerfile
+  #   container_name: pixelstack_ops_center
+  #   ports:
+  #     - "10101:10101"
+  #   environment:
+  #     - RUST_LOG=info
+  #     - OPS_API_URL=http://ops-center:10101
+  #   volumes:
+  #     - "/var/run/docker.sock:/var/run/docker.sock:ro"
+  #   networks:
+  #     - pixelstack-network
+  #   restart: unless-stopped
+  #   healthcheck:
+  #     test: ["CMD", "curl", "-f", "http://127.0.0.1:10101/health"]
+  #     interval: 20s
+  #     timeout: 10s
+  #     retries: 3
+  #     start_period: 30s
+  #   labels:
+  #     - "traefik.enable=true"
+  #     - "traefik.http.routers.ops-center.rule=Host(`ops.${DOMAIN_NAME}`)"
+  #     - "traefik.http.routers.ops-center.entrypoints=websecure"
+  #     - "traefik.http.routers.ops-center.tls=true"
+  #     - "traefik.http.routers.ops-center.middlewares=authelia@docker,monitoring-headers@file"
+  #     - "traefik.http.services.ops-center.loadbalancer.server.port=10101"
+  #     - "traefik.docker.network=pixelstack-network"
+  #   deploy:
+  #     resources:
+  #       limits:
+  #         memory: ${OPS_CENTER_MEM_LIMIT:-256M}
+  #         cpus: "${OPS_CENTER_CPU_LIMIT:-0.5}"
+  #       reservations:
+  #         memory: ${OPS_CENTER_MEM_RESERVE:-64M}
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # 2. PostgreSQL Cluster (Infrastructure DB)
+  # ═══════════════════════════════════════════════════════════════════════════════
+
+  # --- Primary Node ---
+  postgres-primary:
+    image: postgres:16-alpine
+    container_name: pixelstack_postgres_primary
+    hostname: postgres-primary
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-pixelstack}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme_postgres_password}
+      POSTGRES_DB: ${POSTGRES_DB:-pixelstack_db}
+      POSTGRES_INITDB_ARGS: "-E UTF8 --locale=en_US.UTF-8"
+      POSTGRES_REPLICATION_USER: ${POSTGRES_REPL_USER:-replicator}
+      POSTGRES_REPLICATION_PASSWORD: ${POSTGRES_REPL_PASSWORD:-replicator_secure_password}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_primary_data:/var/lib/postgresql/data
+      - ./database-infrastructure/postgres/config/postgresql.primary.conf:/etc/postgresql/postgresql.conf
+      - ./database-infrastructure/postgres/config/pg_hba.conf:/etc/postgresql/pg_hba.conf
+      - ./database-infrastructure/postgres/init:/docker-entrypoint-initdb.d
+      - ./database-infrastructure/postgres/init-payload-db.sh:/docker-entrypoint-initdb.d/02-init-payload-db.sh
+    command: >
+      postgres
+      -c config_file=/etc/postgresql/postgresql.conf
+      -c hba_file=/etc/postgresql/pg_hba.conf
+    networks:
+      - pixelstack-network
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-pixelstack} -d ${POSTGRES_DB:-pixelstack_db}",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "${POSTGRES_PRIMARY_CPU_LIMIT:-1.5}"
+          memory: ${POSTGRES_PRIMARY_MEM_LIMIT:-1.5G}
+        reservations:
+          cpus: "${POSTGRES_PRIMARY_CPU_RESERVE:-0.8}"
+          memory: ${POSTGRES_PRIMARY_MEM_RESERVE:-512M}
+    labels:
+      - "traefik.enable=true"
+      - "traefik.tcp.routers.postgres-primary.rule=HostSNI(`*`)"
+      - "traefik.tcp.routers.postgres-primary.entrypoints=postgres"
+      - "traefik.tcp.services.postgres-primary.loadbalancer.server.port=5432"
+
+  # --- Replica 1 ---
+  postgres-replica-1:
+    image: postgres:16-alpine
+    container_name: pixelstack_postgres_replica_1
+    hostname: postgres-replica-1
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-pixelstack}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme_postgres_password}
+      POSTGRES_DB: ${POSTGRES_DB:-pixelstack_db}
+      POSTGRES_PRIMARY_HOST: postgres-primary
+      POSTGRES_PRIMARY_PORT: 5432
+      POSTGRES_REPLICATION_USER: ${POSTGRES_REPL_USER:-replicator}
+      POSTGRES_REPLICATION_PASSWORD: ${POSTGRES_REPL_PASSWORD:-replicator_secure_password}
+      POSTGRES_REPLICA_SLOT: replica_slot
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - postgres_replica_1_data:/var/lib/postgresql/data
+      - ./database-infrastructure/postgres/config/postgresql.replica.conf:/etc/postgresql/postgresql.conf
+      - ./database-infrastructure/postgres/scripts/replica-entrypoint.sh:/replica-entrypoint.sh
+    entrypoint: ["/bin/bash", "/replica-entrypoint.sh"]
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+    networks:
+      - pixelstack-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${POSTGRES_REPLICA_CPU_LIMIT:-1.5}"
+          memory: ${POSTGRES_REPLICA_MEM_LIMIT:-1G}
+        reservations:
+          cpus: "${POSTGRES_REPLICA_CPU_RESERVE:-0.5}"
+          memory: ${POSTGRES_REPLICA_MEM_RESERVE:-512M}
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-pixelstack} -d ${POSTGRES_DB:-pixelstack_db}",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  # --- Replica 2 ---
+  # Only started when the "replica-2" profile is enabled (REPLICA_COUNT >= 2).
+  # `./pixelstack up` derives COMPOSE_PROFILES from REPLICA_COUNT automatically.
+  postgres-replica-2:
+    profiles: ["replica-2"]
+    image: postgres:16-alpine
+    container_name: pixelstack_postgres_replica_2
+    hostname: postgres-replica-2
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-pixelstack}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme_postgres_password}
+      POSTGRES_DB: ${POSTGRES_DB:-pixelstack_db}
+      POSTGRES_PRIMARY_HOST: postgres-primary
+      POSTGRES_PRIMARY_PORT: 5432
+      POSTGRES_REPLICATION_USER: ${POSTGRES_REPL_USER:-replicator}
+      POSTGRES_REPLICATION_PASSWORD: ${POSTGRES_REPL_PASSWORD:-replicator_secure_password}
+      POSTGRES_REPLICA_SLOT: replica_slot_2
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - postgres_replica_2_data:/var/lib/postgresql/data
+      - ./database-infrastructure/postgres/config/postgresql.replica.conf:/etc/postgresql/postgresql.conf
+      - ./database-infrastructure/postgres/scripts/replica-entrypoint.sh:/replica-entrypoint.sh
+    entrypoint: ["/bin/bash", "/replica-entrypoint.sh"]
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+    networks:
+      - pixelstack-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${POSTGRES_REPLICA_CPU_LIMIT:-1.5}"
+          memory: ${POSTGRES_REPLICA_MEM_LIMIT:-1G}
+        reservations:
+          cpus: "${POSTGRES_REPLICA_CPU_RESERVE:-0.5}"
+          memory: ${POSTGRES_REPLICA_MEM_RESERVE:-512M}
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-pixelstack} -d ${POSTGRES_DB:-pixelstack_db}",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  # --- PgBouncer ---
+  pgbouncer:
+    image: edoburu/pgbouncer:latest
+    container_name: pixelstack_pgbouncer
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    environment:
+      DATABASE_URL: "postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-changeme_postgres_password}@postgres-primary:5432/${POSTGRES_DB:-pixelstack_db}"
+      POOL_MODE: transaction
+      MAX_CLIENT_CONN: 10000
+      DEFAULT_POOL_SIZE: 100
+      MIN_POOL_SIZE: 20
+      RESERVE_POOL_SIZE: 20
+      MAX_DB_CONNECTIONS: 200
+      MAX_USER_CONNECTIONS: 200
+      # ✅ SCRAM-SHA-256: matches pg_hba.conf and pg library (v8+) defaults
+      AUTH_TYPE: scram-sha-256
+    ports:
+      - "127.0.0.1:6432:5432"
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+    networks:
+      - pixelstack-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${PGBOUNCER_CPU_LIMIT:-0.5}"
+          memory: ${PGBOUNCER_MEM_LIMIT:-128M}
+        reservations:
+          memory: ${PGBOUNCER_MEM_RESERVE:-32M}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "${POSTGRES_USER:-pixelstack}", "-h", "127.0.0.1", "-p", "5432"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # 3. Redis Sentinel Cluster (Cache & Session)
+  # ═══════════════════════════════════════════════════════════════════════════════
+
+  # --- Redis Master ---
+  redis-master:
+    image: redis:7.2-alpine
+    container_name: pixelstack_redis_master
+    hostname: redis-master
+    sysctls:
+      net.core.somaxconn: 65535
+    command: >
+      redis-server
+      --requirepass ${REDIS_PASSWORD:-changeme_redis_password}
+      --masterauth ${REDIS_PASSWORD:-changeme_redis_password}
+      --maxmemory ${REDIS_MAXMEMORY:-2gb}
+      --maxmemory-policy noeviction
+      --appendonly yes
+      --appendfsync everysec
+      --save 900 1
+      --save 300 10
+      --save 60 10000
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_master_data:/data
+    networks:
+      - pixelstack-network
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "redis-cli",
+          "--no-auth-warning",
+          "-a",
+          "${REDIS_PASSWORD:-changeme_redis_password}",
+          "ping",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: "${REDIS_MASTER_CPU_LIMIT:-0.8}"
+          memory: ${REDIS_MASTER_MEM_LIMIT:-1G}
+    labels:
+      - "traefik.enable=true"
+      - "traefik.tcp.routers.redis-master.rule=HostSNI(`*`)"
+      - "traefik.tcp.routers.redis-master.entrypoints=redis"
+      - "traefik.tcp.services.redis-master.loadbalancer.server.port=6379"
+
+  # --- Redis Replica 1 ---
+  redis-replica-1:
+    image: redis:7.2-alpine
+    container_name: pixelstack_redis_replica_1
+    hostname: redis-replica-1
+    sysctls:
+      net.core.somaxconn: 65535
+    command: >
+      redis-server
+      --requirepass ${REDIS_PASSWORD:-changeme_redis_password}
+      --masterauth ${REDIS_PASSWORD:-changeme_redis_password}
+      --replicaof redis-master 6379
+      --maxmemory ${REDIS_MAXMEMORY:-2gb}
+      --maxmemory-policy noeviction
+      --appendonly yes
+    ports:
+      - "127.0.0.1:6380:6379"
+    volumes:
+      - redis_replica_1_data:/data
+    depends_on:
+      redis-master:
+        condition: service_healthy
+    networks:
+      - pixelstack-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${REDIS_REPLICA_CPU_LIMIT:-0.5}"
+          memory: ${REDIS_REPLICA_MEM_LIMIT:-512M}
+        reservations:
+          memory: ${REDIS_REPLICA_MEM_RESERVE:-128M}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "redis-cli",
+          "--no-auth-warning",
+          "-a",
+          "${REDIS_PASSWORD:-changeme_redis_password}",
+          "ping",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # --- Redis Replica 2 ---
+  redis-replica-2:
+    image: redis:7.2-alpine
+    container_name: pixelstack_redis_replica_2
+    hostname: redis-replica-2
+    sysctls:
+      net.core.somaxconn: 65535
+    command: >
+      redis-server
+      --requirepass ${REDIS_PASSWORD:-changeme_redis_password}
+      --masterauth ${REDIS_PASSWORD:-changeme_redis_password}
+      --replicaof redis-master 6379
+      --maxmemory ${REDIS_MAXMEMORY:-2gb}
+      --maxmemory-policy noeviction
+      --appendonly yes
+    ports:
+      - "127.0.0.1:6381:6379"
+    volumes:
+      - redis_replica_2_data:/data
+    depends_on:
+      redis-master:
+        condition: service_healthy
+    networks:
+      - pixelstack-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${REDIS_REPLICA_CPU_LIMIT:-0.5}"
+          memory: ${REDIS_REPLICA_MEM_LIMIT:-512M}
+        reservations:
+          memory: ${REDIS_REPLICA_MEM_RESERVE:-128M}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "redis-cli",
+          "--no-auth-warning",
+          "-a",
+          "${REDIS_PASSWORD:-changeme_redis_password}",
+          "ping",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # --- Redis Sentinels ---
+  redis-sentinel-1:
+    image: redis:7.2-alpine
+    container_name: pixelstack_redis_sentinel_1
+    hostname: redis-sentinel-1
+    command: sh -c "cp /etc/redis/sentinel.conf.orig /tmp/sentinel.conf && redis-sentinel /tmp/sentinel.conf"
+    ports:
+      - "127.0.0.1:26379:26379"
+    volumes:
+      - ./database-infrastructure/redis/sentinel.conf:/etc/redis/sentinel.conf.orig:ro
+      - redis_sentinel_1_data:/data
+    depends_on:
+      - redis-master
+    networks:
+      - pixelstack-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${REDIS_SENTINEL_CPU_LIMIT:-0.2}"
+          memory: ${REDIS_SENTINEL_MEM_LIMIT:-64M}
+        reservations:
+          memory: ${REDIS_SENTINEL_MEM_RESERVE:-16M}
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "26379", "sentinel", "masters"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  redis-sentinel-2:
+    image: redis:7.2-alpine
+    container_name: pixelstack_redis_sentinel_2
+    hostname: redis-sentinel-2
+    command: sh -c "cp /etc/redis/sentinel.conf.orig /tmp/sentinel.conf && redis-sentinel /tmp/sentinel.conf"
+    ports:
+      - "127.0.0.1:26380:26379"
+    volumes:
+      - ./database-infrastructure/redis/sentinel.conf:/etc/redis/sentinel.conf.orig:ro
+      - redis_sentinel_2_data:/data
+    depends_on:
+      - redis-master
+    networks:
+      - pixelstack-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${REDIS_SENTINEL_CPU_LIMIT:-0.2}"
+          memory: ${REDIS_SENTINEL_MEM_LIMIT:-64M}
+        reservations:
+          memory: ${REDIS_SENTINEL_MEM_RESERVE:-16M}
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "26379", "sentinel", "masters"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  redis-sentinel-3:
+    image: redis:7.2-alpine
+    container_name: pixelstack_redis_sentinel_3
+    hostname: redis-sentinel-3
+    command: sh -c "cp /etc/redis/sentinel.conf.orig /tmp/sentinel.conf && redis-sentinel /tmp/sentinel.conf"
+    ports:
+      - "127.0.0.1:26381:26379"
+    volumes:
+      - ./database-infrastructure/redis/sentinel.conf:/etc/redis/sentinel.conf.orig:ro
+      - redis_sentinel_3_data:/data
+    depends_on:
+      - redis-master
+    networks:
+      - pixelstack-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${REDIS_SENTINEL_CPU_LIMIT:-0.2}"
+          memory: ${REDIS_SENTINEL_MEM_LIMIT:-64M}
+        reservations:
+          memory: ${REDIS_SENTINEL_MEM_RESERVE:-16M}
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "26379", "sentinel", "masters"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # 4. ClickHouse Cluster (Analytics)
+  # ═══════════════════════════════════════════════════════════════════════════════
+
+  # clickhouse-shard1:
+  #   image: clickhouse/clickhouse-server:23.12-alpine
+  #   container_name: pixelstack_clickhouse_shard1
+  #   hostname: clickhouse-shard1
+  #   ports:
+  #     - "8123:8123"
+  #     - "9900:9000"
+  #   volumes:
+  #     - clickhouse_shard1_data:/var/lib/clickhouse
+  #     - ./database-infrastructure/clickhouse/config/config.xml:/etc/clickhouse-server/config.xml
+  #     - ./database-infrastructure/clickhouse/config/users.xml:/etc/clickhouse-server/users.xml
+  #   networks:
+  #     - pixelstack-network
+  #   restart: unless-stopped
+  #   healthcheck:
+  #     test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8123/ping"]
+  #     interval: 30s
+  #     timeout: 10s
+  #     retries: 3
+  #     start_period: 20s
+  #   ulimits:
+  #     nofile:
+  #       soft: 262144
+  #       hard: 262144
+  #   deploy:
+  #     resources:
+  #       limits:
+  #         cpus: "${CLICKHOUSE_CPU_LIMIT:-1.0}"
+  #         memory: ${CLICKHOUSE_MEM_LIMIT:-1G}
+  #       reservations:
+  #         memory: ${CLICKHOUSE_MEM_RESERVE:-256M}
+
+  # clickhouse-shard2:
+  #   image: clickhouse/clickhouse-server:23.12-alpine
+  #   container_name: pixelstack_clickhouse_shard2
+  #   hostname: clickhouse-shard2
+  #   ports:
+  #     - "8124:8123"
+  #     - "9901:9000"
+  #   volumes:
+  #     - clickhouse_shard2_data:/var/lib/clickhouse
+  #     - ./database-infrastructure/clickhouse/config/config.xml:/etc/clickhouse-server/config.xml
+  #     - ./database-infrastructure/clickhouse/config/users.xml:/etc/clickhouse-server/users.xml
+  #   networks:
+  #     - pixelstack-network
+  #   restart: unless-stopped
+  #   healthcheck:
+  #     test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8123/ping"]
+  #     interval: 30s
+  #     timeout: 10s
+  #     retries: 3
+  #     start_period: 20s
+  #   ulimits:
+  #     nofile:
+  #       soft: 262144
+  #       hard: 262144
+  #   deploy:
+  #     resources:
+  #       limits:
+  #         cpus: "${CLICKHOUSE_CPU_LIMIT:-1.0}"
+  #         memory: ${CLICKHOUSE_MEM_LIMIT:-1G}
+  #       reservations:
+  #         memory: ${CLICKHOUSE_MEM_RESERVE:-256M}
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # 5. MinIO Cluster (Object Storage)
+  # ═══════════════════════════════════════════════════════════════════════════════
+
+  minio-1:
+    image: ${MINIO_IMAGE:-ghcr.io/pixelstack-labs/pixelstack-platform/minio:RELEASE.2025-09-07T16-13-09Z}
+    container_name: pixelstack_minio_1
+    #    hostname: minio-1
+    command: server --console-address ":9001" http://minio-{1...4}/data{1...2}
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-changeme_minio_password}
+      MINIO_PROMETHEUS_AUTH_TYPE: "jwt"
+      MINIO_BROWSER_REDIRECT_URL: https://console.${DOMAIN_NAME}
+    ports:
+      - "127.0.0.1:9100:9000"
+      - "127.0.0.1:9101:9001"
+    volumes:
+      - minio_1_data_1:/data1
+      - minio_1_data_2:/data2
+    networks:
+      - pixelstack-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${MINIO_NODE_CPU_LIMIT:-1.0}"
+          memory: ${MINIO_NODE_MEM_LIMIT:-512M}
+        reservations:
+          memory: ${MINIO_NODE_MEM_RESERVE:-128M}
+    healthcheck:
+      test: ["CMD", "curl", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  minio-2:
+    image: ${MINIO_IMAGE:-ghcr.io/pixelstack-labs/pixelstack-platform/minio:RELEASE.2025-09-07T16-13-09Z}
+    container_name: pixelstack_minio_2
+    #    hostname: minio-2
+    command: server --console-address ":9001" http://minio-{1...4}/data{1...2}
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-changeme_minio_password}
+      MINIO_PROMETHEUS_AUTH_TYPE: "jwt"
+      MINIO_BROWSER_REDIRECT_URL: https://console.${DOMAIN_NAME}
+    ports:
+      - "127.0.0.1:9110:9000"
+      - "127.0.0.1:9111:9001"
+    volumes:
+      - minio_2_data_1:/data1
+      - minio_2_data_2:/data2
+    networks:
+      - pixelstack-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${MINIO_NODE_CPU_LIMIT:-1.0}"
+          memory: ${MINIO_NODE_MEM_LIMIT:-512M}
+        reservations:
+          memory: ${MINIO_NODE_MEM_RESERVE:-128M}
+    healthcheck:
+      test: ["CMD", "curl", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  minio-3:
+    image: ${MINIO_IMAGE:-ghcr.io/pixelstack-labs/pixelstack-platform/minio:RELEASE.2025-09-07T16-13-09Z}
+    container_name: pixelstack_minio_3
+    #   hostname: minio-3
+    command: server --console-address ":9001" http://minio-{1...4}/data{1...2}
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-changeme_minio_password}
+      MINIO_PROMETHEUS_AUTH_TYPE: "jwt"
+      MINIO_BROWSER_REDIRECT_URL: https://console.${DOMAIN_NAME}
+    ports:
+      - "127.0.0.1:9120:9000"
+      - "127.0.0.1:9121:9001"
+    volumes:
+      - minio_3_data_1:/data1
+      - minio_3_data_2:/data2
+    networks:
+      - pixelstack-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${MINIO_NODE_CPU_LIMIT:-1.0}"
+          memory: ${MINIO_NODE_MEM_LIMIT:-512M}
+        reservations:
+          memory: ${MINIO_NODE_MEM_RESERVE:-128M}
+    healthcheck:
+      test: ["CMD", "curl", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  minio-4:
+    image: ${MINIO_IMAGE:-ghcr.io/pixelstack-labs/pixelstack-platform/minio:RELEASE.2025-09-07T16-13-09Z}
+    container_name: pixelstack_minio_4
+    #    hostname: minio-4
+    command: server --console-address ":9001" http://minio-{1...4}/data{1...2}
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-changeme_minio_password}
+      MINIO_PROMETHEUS_AUTH_TYPE: "jwt"
+      MINIO_BROWSER_REDIRECT_URL: https://console.${DOMAIN_NAME}
+    ports:
+      - "127.0.0.1:9130:9000"
+      - "127.0.0.1:9131:9001"
+    volumes:
+      - minio_4_data_1:/data1
+      - minio_4_data_2:/data2
+    networks:
+      - pixelstack-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${MINIO_NODE_CPU_LIMIT:-1.0}"
+          memory: ${MINIO_NODE_MEM_LIMIT:-512M}
+        reservations:
+          memory: ${MINIO_NODE_MEM_RESERVE:-128M}
+    healthcheck:
+      test: ["CMD", "curl", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  minio-lb:
+    image: nginx:alpine
+    container_name: pixelstack_minio_lb
+    # Ports are good for debugging but in real production environment, if you have traffic, no need to expose port 9005
+    # But if you need it for testing, leave it
+    ports:
+      - "127.0.0.1:9005:9000"
+      - "127.0.0.1:5115:9001"
+    volumes:
+      - ./database-infrastructure/minio/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - minio-1
+      - minio-2
+      - minio-3
+      - minio-4
+    networks:
+      - pixelstack-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${MINIO_LB_CPU_LIMIT:-0.5}"
+          memory: ${MINIO_LB_MEM_LIMIT:-128M}
+        reservations:
+          memory: ${MINIO_LB_MEM_RESERVE:-32M}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://minio-1:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    labels:
+      - "traefik.enable=true"
+      # Main S3 service (for media)
+      - "traefik.http.routers.minio-media.rule=Host(`media.${DOMAIN_NAME}`)"
+      - "traefik.http.routers.minio-media.entrypoints=websecure"
+      - "traefik.http.routers.minio-media.tls=true"
+      - "traefik.http.routers.minio-media.middlewares=media-cache-headers@docker,media-security@file"
+      - "traefik.http.routers.minio-media.service=minio-media"
+      # Internal port of Nginx container (same as load balancer)
+      - "traefik.http.services.minio-media.loadbalancer.server.port=9000"
+      - "traefik.docker.network=pixelstack-network"
+      # Media cache headers middleware (docker provider)
+      - "traefik.http.middlewares.media-cache-headers.headers.customResponseHeaders.Cache-Control=public, max-age=2592000, stale-while-revalidate=604800"
+      - "traefik.http.middlewares.media-cache-headers.headers.customResponseHeaders.Vary=Accept-Encoding"
+      # MinIO Console (admin UI) — https://console.artemify.cloud
+      - "traefik.http.routers.minio-console.rule=Host(`console.${DOMAIN_NAME}`)"
+      - "traefik.http.routers.minio-console.entrypoints=websecure"
+      - "traefik.http.routers.minio-console.tls=true"
+      - "traefik.http.routers.minio-console.service=minio-console"
+      - "traefik.http.services.minio-console.loadbalancer.server.port=9001"
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # 6. Core Applications (Custom Apps)
+  # ═══════════════════════════════════════════════════════════════════════════════
+
+  # Database migration init container
+  # Pull-only: image is built by GitHub Actions, never built on the server.
+  custom-api-init:
+    image: ghcr.io/pixelstack-labs/pixelstack-api/custom-api:${IMAGE_TAG:-latest}
+    container_name: pixelstack_custom_api_init
+    command: ["sh", "-c", "node /app/dist/db/migrate.js || node /app/dist/db/init.js || echo 'Migrations completed or skipped'"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - NODE_ENV=${NODE_ENV:-production}
+      # Try multiple database connection methods
+      - DB_HOST=postgres-primary  # Primary for migrations
+      - DB_PORT=5432
+      # Fallback to pgbouncer
+      - DB_PRIMARY_HOST=pgbouncer
+      - DB_PRIMARY_PORT=5432
+      - POSTGRES_USER=${POSTGRES_USER:-pixelstack}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-changeme_postgres_password}
+      - POSTGRES_DB=${POSTGRES_DB:-pixelstack_db}
+      # Saleor DB for views
+      - SALEOR_DB_HOST=saleor-db
+      - SALEOR_DB_PORT=5432
+      - SALEOR_DB_USER=saleor
+      - SALEOR_DB_PASSWORD=${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}
+      - SALEOR_DB_NAME=saleor
+      - SALEOR_DB_URL_WRITE=postgres://saleor:${SALEOR_DB_PASSWORD}@saleor-db:5432/saleor
+      # Wait for database
+      - WAIT_FOR_DB=true
+    networks:
+      - pixelstack-network
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+      pgbouncer:
+        condition: service_started
+      saleor-rust:
+        condition: service_healthy
+    restart: "no"
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+
+  custom-api:
+    # Pull-only: image is built by GitHub Actions, never built on the server.
+    image: ghcr.io/pixelstack-labs/pixelstack-api/custom-api:${IMAGE_TAG:-latest}
+    container_name: pixelstack_custom_api
+    restart: unless-stopped
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - NODE_ENV=${NODE_ENV:-production}
+      # Redis
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-changeme_redis_password}@redis-master:6379
+      - REDIS_HOST=redis-master
+      - REDIS_PORT=6379
+      - SALEOR_DB_URL_WRITE=postgres://saleor:${SALEOR_DB_PASSWORD}@saleor-db:5432/saleor
+      # Saleor & Payload CMS
+      - SALEOR_API_URL=http://saleor-api:8000/graphql/
+      - PAYLOAD_CMS_URL=http://payload-cms:3000
+      # Hub SSO ticket minting (passwordless hop to apps).
+      - HUB_SSO_SECRET=${HUB_SSO_SECRET}
+      # Edge (Authelia/LLDAP) provisioning — hub shop owners get an LLDAP
+      # identity + `clients` group membership (see edge-access.service).
+      - LLDAP_URL=http://lldap:17170
+      - LLDAP_ADMIN_USERNAME=${LLDAP_ADMIN_USERNAME:-admin}
+      - LLDAP_ADMIN_PASSWORD=${LLDAP_ADMIN_PASSWORD}
+      - LLDAP_CONTAINER=pixelstack_lldap
+      # ✅ Postgres write: route through PgBouncer (transaction pooling)
+      - DB_HOST=pgbouncer
+      - DB_PORT=5432
+      # ✅ Postgres read: route directly to replicas (round-robin across read nodes)
+      #    List driven by DB_REPLICA_HOSTS in .env — empty/single/multi supported.
+      - DB_REPLICA_HOST=${DB_REPLICA_HOSTS:-postgres-replica-1}
+      - DB_REPLICA_HOSTS=${DB_REPLICA_HOSTS:-postgres-replica-1}
+      - DB_REPLICA_PORT=5432
+      # ✅ Compatibility with database-pool.ts
+      - DB_PRIMARY_HOST=pgbouncer
+      - DB_PRIMARY_PORT=5432
+      - POSTGRES_USER=${POSTGRES_USER:-pixelstack}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-changeme_postgres_password}
+      - POSTGRES_DB=${POSTGRES_DB:-pixelstack_db}
+      # ✅ Cluster: spawn 4 workers (4 cores, each with pool max=10 → 40 conns to PgBouncer)
+      - WORKERS=4
+      # ✅ Heap cap per worker: 4 workers × 320MB + master/native ≈ 1.6GB,
+      # fits the 2G container. Uncapped V8 (~2GB+/worker) OOM-killed the
+      # container under load (dmesg oom-killer on pixelstack_custom_api).
+      - NODE_OPTIONS=--max-old-space-size=320
+      - STRAPI_SCHEMAS_DIR=/app/strapi-components
+      # ✅ Public-facing base URL for building browser-visible links (OAuth/email/payment callbacks).
+      #    Deliberately separate from API_BASE_URL which stays internal (http://custom-api:3000).
+      - PUBLIC_API_URL=https://api.${DOMAIN_NAME}
+      - PAYMENT_CALLBACK_URL=https://api.${DOMAIN_NAME}
+      - SALEOR_PAYMENT_APP_TOKEN=${SALEOR_PAYMENT_APP_TOKEN:-}
+      # ✅ Request chatter ([HTTP]/crons) is DEBUG-gated; prod runs info so
+      # logs carry signals only. Flip to debug locally when chasing issues.
+      - LOG_LEVEL=info
+      # ✅ OpenTelemetry (disabled)
+      - OTEL_SERVICE_NAME=custom-api
+      - OTEL_EXPORTER_OTLP_ENDPOINT=
+      - OTEL_ENABLED=false
+      # ✅ Artemis API URL (docker service name, not localhost)
+      - ARTEMIS_API_URL=http://artemis-api:3100
+      # Artemis x-api-key is READ FROM FILE (see artemisServiceKey in
+      # social.routes.js) — the key file rotates; don't set a static
+      # ARTEMIS_API_KEY in .env for this unless rotating is disabled.
+      - ARTEMIS_API_KEY_FILE=/run/artemis/rotation/web-api-key
+      # ✅ Cache purge — internal URLs for Next.js ISR revalidation and Varnish BAN/PURGE
+      - NEXTJS_INTERNAL_URL=http://web-frontend:3000
+      - VARNISH_INTERNAL_URL=http://varnish-cache:80
+      - REVALIDATE_SECRET=${REVALIDATE_SECRET:-changeme_revalidate_secret}
+      # ✅ Signed CMS preview (HMAC — server-only, never in browser bundles).
+      # Must match on custom-api, web-frontend and payload-cms.
+      - PREVIEW_SIGNING_SECRET=${PREVIEW_SIGNING_SECRET}
+      # ✅ Payload revalidate webhook (shared with payload-cms).
+      - PAYLOAD_REVALIDATE_SECRET=${PAYLOAD_REVALIDATE_SECRET}
+      # ✅ Payload CMS draft source (storefront preview of Payload drafts)
+      - PAYLOAD_CMS_URL=http://payload-cms:3000
+      - PAYLOAD_SERVICE_EMAIL=${PAYLOAD_SERVICE_EMAIL:-svc-preview@${DOMAIN_NAME}}
+      - PAYLOAD_SERVICE_PASSWORD=${PAYLOAD_SERVICE_PASSWORD:-change-me}
+
+      - SALEOR_DB_HOST=saleor-db
+      - SALEOR_DB_PORT=5432
+      - SALEOR_DB_USER=saleor
+      - SALEOR_DB_PASSWORD=${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}
+      - SALEOR_DB_NAME=saleor
+      # ✅ Backup — shared host directory so CLI and admin panel see the same backups
+      - BACKUP_DIR=${BACKUP_DIR:-/opt/pixelstack/backups}
+      - PG_HOST=postgres-primary
+      - PG_PORT=5432
+      - SALEOR_DB_HOST=saleor-db
+      - SALEOR_DB_PORT=5432
+      - MINIO_ENDPOINT=${MINIO_ENDPOINT:-http://minio-lb:9000}
+      # ── Social media buckets (SECURITY-ASSESSMENT findings 1 + 2) ────
+      # PUBLIC hub-media (feed/avatar/cover, anon download) vs PRIVATE
+      # hub-private (DM/room media — presigned reads ONLY, no anon policy).
+      # Must match the createbuckets init job below.
+      - HUB_MEDIA_BUCKET=${HUB_MEDIA_BUCKET:-hub-media}
+      - HUB_PRIVATE_BUCKET=${HUB_PRIVATE_BUCKET:-hub-private}
+      # Max-security revocation: a revocation-store outage treats every
+      # token as revoked (fail-closed) instead of blindly trusting it.
+      - TOKEN_REVOCATION_FAIL_CLOSED=${TOKEN_REVOCATION_FAIL_CLOSED:-1}
+      # ── Mini-K8s supervisor (per-shop Saleor workers) ──────────────────
+      # SHOPS_JSON seeds the static registry; runtime nodes overlay it.
+      - SHOPS_JSON=${SHOPS_JSON:-}
+      - DOCKER_NETWORK=${DOCKER_NETWORK:-pixelstack-network}
+      - RUSTIFY_IMAGE=ghcr.io/matinsanei/saleor-rustify:${RUSTIFY_TAG:-latest}
+      - SALEOR_MIGRATE_IMAGE=${SALEOR_MIGRATE_IMAGE:-ghcr.io/saleor/saleor:3.23.33}
+      - SALEOR_WORKER_MEM_MB=${SALEOR_WORKER_MEM_MB:-256}
+      - SALEOR_WORKER_CPUS=${SALEOR_WORKER_CPUS:-0.5}
+      - SALEOR_MAX_WORKERS=${SALEOR_MAX_WORKERS:-15}
+      - SALEOR_SHOP_POOL_MAX=${SALEOR_SHOP_POOL_MAX:-5}
+      - SALEOR_RSA_KEY_PATH=/app/private_key.pem
+    volumes:
+      - ${BACKUP_DIR:-/opt/pixelstack/backups}:/opt/pixelstack/backups
+      - ./platform/apps/api/src:/app/src:rw
+      # Supervisor needs the Docker API (RW: create/start/stop workers) and
+      # the staff RSA key (passed as env into worker containers, same as
+      # saleor-api). Scope note: a custom-api compromise reaches the Docker
+      # daemon — accepted, documented in TENANT-OPS-RUNBOOK.md.
+      - "/var/run/docker.sock:/var/run/docker.sock:rw"
+      - ./private_key.pem:/app/private_key.pem:ro
+      # Artemis rotated x-api-key (pluginStack ownership probe reads the
+      # live key from disk — same volume web-frontend mounts read-only; the
+      # key rotates between restarts so a baked env var would go stale).
+      - artemis_rotated_keys:/run/artemis/rotation:ro
+    # Docker socket access: the image runs as NON-ROOT, and the host socket
+    # is root:docker 0660 — without this the supervisor gets EACCES and
+    # every provision dies at precheck. DOCKER_GID = host docker group id:
+    # getent group docker | cut -d: -f3  (default 999).
+    group_add:
+      - "${DOCKER_GID:-999}"
+    networks:
+      - pixelstack-network
+    depends_on:
+      custom-api-init:
+        condition: service_completed_successfully
+      redis-master:
+        condition: service_healthy
+      pgbouncer:
+        condition: service_started
+      postgres-primary:
+        condition: service_healthy
+      saleor-api:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: "${CUSTOM_API_CPU_LIMIT:-2.0}"
+          memory: ${CUSTOM_API_MEM_LIMIT:-2G}
+        reservations:
+          cpus: "${CUSTOM_API_CPU_RESERVE:-0.5}"
+          memory: ${CUSTOM_API_MEM_RESERVE:-256M}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    labels:
+      - "traefik.enable=true"
+
+      # Main API router
+      - "traefik.http.routers.custom-api.rule=Host(`api.${DOMAIN_NAME}`)"
+      - "traefik.http.routers.custom-api.entrypoints=websecure"
+      - "traefik.http.routers.custom-api.tls=true"
+
+      - "traefik.http.routers.custom-api.priority=50"
+      - "traefik.http.routers.custom-api.middlewares=api-compress,api-ratelimit@file"
+
+      # Admin Panel API router
+      - "traefik.http.routers.admin-api-backend.rule=Host(`admin.${DOMAIN_NAME}`) && PathPrefix(`/api/`)"
+      - "traefik.http.routers.admin-api-backend.entrypoints=websecure"
+      - "traefik.http.routers.admin-api-backend.tls=true"
+
+      - "traefik.http.routers.admin-api-backend.priority=100"
+      - "traefik.http.routers.admin-api-backend.middlewares=api-compress"
+
+      # Middlewares
+      - "traefik.http.middlewares.api-compress.compress=true"
+
+      # Service configuration
+      - "traefik.http.services.custom-api.loadbalancer.server.port=3000"
+
+  # ── SocialRead (Rust gRPC) — read-only social graph hot path ──────────
+  # Lives inside platform/apps/api/social-rust (same repo, same CI — no
+  # separate GitHub project). Service-to-service gRPC on 50051 (Custom API),
+  # gRPC-Web on 50052 (browser via connect-es, HTTP/1.1 — survives Iranian
+  # middleboxes). Pull-only: image is built by GitHub Actions, never built
+  # on the server. Write path stays on Custom API (Node) until a later phase.
+  social-rust:
+    image: ghcr.io/pixelstack-labs/pixelstack-api/social-rust:${SOCIAL_RUST_TAG:-latest}
+    container_name: pixelstack_social_rust
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - SOCIAL_DATABASE_URL=postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-changeme_postgres_password}@postgres-primary:5432/${POSTGRES_DB:-pixelstack_db}
+      - SOCIAL_DB_POOL=${SOCIAL_DB_POOL:-16}
+      # Shared signing secret for gRPC JWT auth (same key the BFF signs
+      # access tokens with). Empty/missing → social-rust refuses ALL tokens
+      # (fail-closed); only anonymous reads stay available.
+      - JWT_ACCESS_SECRET=${JWT_ACCESS_SECRET:-}
+      - GRPC_ADDR=0.0.0.0:50051
+      - WEB_ADDR=0.0.0.0:50052
+      - HEALTH_ADDR=0.0.0.0:8080
+      - RUST_LOG=${RUST_LOG:-info}
+    networks:
+      - pixelstack-network
+    # No host-port publish: Traefik reaches the container over the docker
+    # network and the Docker healthcheck uses the internal address.
+    # (A 127.0.0.1:8080 publish lived here for debugging but collides with
+    # haproxy-lb's alternative-access port — removed.)
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:8080/health | grep -q ok"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "${SOCIAL_RUST_CPU_LIMIT:-1.0}"
+          memory: ${SOCIAL_RUST_MEM_LIMIT:-512M}
+        reservations:
+          cpus: "${SOCIAL_RUST_CPU_RESERVE:-0.25}"
+          memory: ${SOCIAL_RUST_MEM_RESERVE:-128M}
+    labels:
+      - "traefik.enable=true"
+
+      # gRPC-Web (browser → connect-es) over the apex social subdomain.
+      - "traefik.http.routers.social-rust.rule=Host(`social.${DOMAIN_NAME}`)"
+      - "traefik.http.routers.social-rust.entrypoints=websecure"
+      - "traefik.http.routers.social-rust.tls=true"
+      - "traefik.http.routers.social-rust.service=social-rust"
+      # gRPC-Web needs POST + Content-Type: application/grpc-web-*. No
+      # middleware: the shared api-security headers middleware lives on the
+      # saleor-api labels and is not resolvable here (Traefik logs
+      # 'middleware "api-security@docker" does not exist' and drops the
+      # whole router). Re-add only with a file-provider (@file) middleware.
+      # (Browser traffic currently goes through the BFF, not this router.)
+
+      # Service → gRPC-Web port (HTTP/1.1, no Envoy).
+      - "traefik.http.services.social-rust.loadbalancer.server.port=50052"
+
+  # ── Realtime chat (Rust): WebSocket + WebTransport/QUIC ──────────────
+  # Same image as social-rust (both binaries ship together), entrypoint
+  # override selects realtime-server. Node is OFF the chat hot path:
+  # persist → outbox → fan-out → push-decision all happen here.
+  realtime:
+    image: ghcr.io/pixelstack-labs/pixelstack-api/social-rust:${SOCIAL_RUST_TAG:-latest}
+    container_name: pixelstack_realtime
+    restart: unless-stopped
+    entrypoint: ["/realtime-server"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - SOCIAL_DATABASE_URL=postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-changeme_postgres_password}@postgres-primary:5432/${POSTGRES_DB:-pixelstack_db}
+      - SOCIAL_DB_POOL=${REALTIME_DB_POOL:-8}
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-changeme_redis_password}@redis-master:6379
+      - REALTIME_TICKET_SECRET=${REALTIME_TICKET_SECRET}
+      - RT_WS_ADDR=0.0.0.0:7001
+      - RT_WT_ADDR=0.0.0.0:7002
+      - RT_HEALTH_ADDR=0.0.0.0:8081
+      # QUIC terminates HERE (Traefik UDP is L4 passthrough). Same static
+      # wildcard cert Traefik uses — covers rt.${DOMAIN_NAME} via *.<domain>.
+      # Unset/missing files → WT listener disables itself, WS keeps serving.
+      - RT_TLS_CERT=/certs/${RT_TLS_CERT_FILE:-artemify-fullchain.pem}
+      - RT_TLS_KEY=/certs/${RT_TLS_KEY_FILE:-artemify-key.pem}
+      - RUST_LOG=${RUST_LOG:-info}
+    volumes:
+      - ./traefik/certs:/certs:ro
+    networks:
+      - pixelstack-network
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+      redis-master:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:8081/ready | grep -q ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "${REALTIME_CPU_LIMIT:-0.75}"
+          memory: ${REALTIME_MEM_LIMIT:-384M}
+        reservations:
+          cpus: "${REALTIME_CPU_RESERVE:-0.2}"
+          memory: ${REALTIME_MEM_RESERVE:-96M}
+    labels:
+      - "traefik.enable=true"
+      # WebSocket: wss://rt.<domain>/ws → :7001. Sticky not needed —
+      # every connection is self-sufficient (ticket + replay).
+      - "traefik.http.routers.realtime-ws.rule=Host(`rt.${DOMAIN_NAME}`) && PathPrefix(`/ws`)"
+      - "traefik.http.routers.realtime-ws.entrypoints=websecure"
+      - "traefik.http.routers.realtime-ws.tls=true"
+      - "traefik.http.services.realtime-ws.loadbalancer.server.port=7001"
+      # WebTransport: UDP passthrough (QUIC TLS terminates in Rust).
+      # NOTE: dies behind L4-only proxies (Cloudflare orange-cloud) — the
+      # client then uses WS automatically. Direct-IP / grey-cloud gets QUIC.
+      - "traefik.udp.routers.realtime-wt.entrypoints=webtransport"
+      - "traefik.udp.services.realtime-wt.loadbalancer.server.port=7002"
+
+  # ── plugin-guard (Rust): static security scanner for feed plugins ────
+  # Same image as social-rust (third binary on board), entrypoint override
+  # selects plugin-guard-server. Internal-network only (no Traefik, no host
+  # port): Artemis API reaches it at http://plugin-guard:3200 to gate plugin
+  # publishing. PLUGIN_GUARD_STRICT=true flips unreachable → reject.
+  plugin-guard:
+    image: ghcr.io/pixelstack-labs/pixelstack-api/social-rust:${SOCIAL_RUST_TAG:-latest}
+    container_name: pixelstack_plugin_guard
+    restart: unless-stopped
+    entrypoint: ["/plugin-guard"]
+    environment:
+      - PLUGIN_GUARD_PORT=3200
+      - RUST_LOG=${RUST_LOG:-info}
+    networks:
+      - pixelstack-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:3200/health | grep -q ok"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128M
+        reservations:
+          cpus: "0.1"
+          memory: 32M
+
+  # ── Voice media relay (coturn STUN/TURN for WebRTC behind NATs) ──
+  # Signaling + presence live in realtime-server (Rust); THIS moves the
+  # actual audio/video bytes when P2P fails (symmetric NATs, CGNAT — the
+  # norm on Iranian mobile networks). No Traefik: raw UDP/TCP on host
+  # ports, direct `turn.<domain>:3478`. Requires DNS A turn.* → server IP
+  # and TURN_EXTERNAL_IP below (server public IPv4 for relay candidates).
+  coturn:
+    image: coturn/coturn:4.6.3-debian
+    container_name: pixelstack_coturn
+    restart: unless-stopped
+    command:
+      - "--static-auth-secret=${TURN_STATIC_SECRET:-}"
+      - "--realm=${TURN_REALM:-turn.${DOMAIN_NAME:-artemify.cloud}}"
+      - "--listening-port=3478"
+      - "--tls-listening-port=5349"
+      - "--cert=/certs/${RT_TLS_CERT_FILE:-artemify-fullchain.pem}"
+      - "--pkey=/certs/${RT_TLS_KEY_FILE:-artemify-key.pem}"
+      # Optional: relay candidates will use loopback if external ip is unset
+      - "--external-ip=${TURN_EXTERNAL_IP:-127.0.0.1}"
+      - "--min-port=49160"
+      - "--max-port=49260"
+      - "--fingerprint"
+      - "--no-multicast-peers"
+      - "--log-file=stdout"
+      - "--no-stdout-log"
+    volumes:
+      - ./traefik/certs:/certs:ro
+    ports:
+      - "3478:3478/udp"
+      - "3478:3478/tcp"
+      - "5349:5349/tcp"
+      - "49160-49260:49160-49260/udp"
+    networks:
+      - pixelstack-network
+    deploy:
+      resources:
+        limits:
+          cpus: "${COTURN_CPU_LIMIT:-0.5}"
+          memory: ${COTURN_MEM_LIMIT:-256M}
+        reservations:
+          cpus: "${COTURN_CPU_RESERVE:-0.1}"
+          memory: ${COTURN_MEM_RESERVE:-64M}
+
+  web-frontend:
+    # Pull-only: image is built by GitHub Actions, never built on the server.
+    image: ghcr.io/pixelstack-labs/pixelstack-web/web-frontend:${IMAGE_TAG:-latest}
+    container_name: pixelstack_web_frontend
+    volumes:
+      - plugins-shared:/app/src/components/plugins:ro
+      # Rotated Artemis service key — managed by artemis-api, read per request.
+      - artemis_rotated_keys:/run/artemis/rotation:ro
+
+    # DNS to solve package download issues in build (optional but good to have)
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
+
+    # Map domains to host machine for Traefik routing
+    extra_hosts:
+      - "media.${DOMAIN_NAME}:host-gateway"
+      - "api-saleor.${DOMAIN_NAME}:host-gateway"
+      - "api.${DOMAIN_NAME}:host-gateway"
+      - "cms.${DOMAIN_NAME}:host-gateway"
+
+    environment:
+      - NODE_ENV=production
+      - HOST=0.0.0.0
+      # Performance Optimization
+      - UV_THREADPOOL_SIZE=32
+      - NODE_OPTIONS=--max-old-space-size=4096
+      - PM2_INSTANCES=4
+
+      # ================== Client Side Settings ==================
+      # Addresses that the user's browser sees and requests.
+      # Since the main domain is set to 80, no need for port.
+
+      # 1. Your dedicated backend address (Custom API)
+      - NEXT_PUBLIC_API_URL=https://api.${DOMAIN_NAME}
+
+      # 2. Public Payload CMS address (for loading images in browser)
+      - NEXT_PUBLIC_CMS_API_URL=https://cms.${DOMAIN_NAME}
+
+      # Domain name for dynamic configuration
+      - NEXT_PUBLIC_DOMAIN_NAME=${DOMAIN_NAME}
+
+      # White-label brand name (browser tab title / SEO / schema)
+      - NEXT_PUBLIC_COMPANY_NAME=${NEXT_PUBLIC_COMPANY_NAME:-Artemify}
+      - NEXT_PUBLIC_COMPANY_NAME_FA=${NEXT_PUBLIC_COMPANY_NAME_FA:-آرتمیفای}
+
+      # ================== Server Side Settings (Server Side / Docker) ==================
+      # Addresses that Next.js itself uses from inside the container.
+      # These connect directly to the names of Docker services.
+
+      # 3. Internal connection to Custom API
+      - API_BASE_URL=http://custom-api:3000
+      # ✅ Next.js ISR on-demand revalidation secret (must match custom-api REVALIDATE_SECRET)
+      - REVALIDATE_SECRET=${REVALIDATE_SECRET:-changeme_revalidate_secret}
+      # ✅ Draft-mode entry (signed preview URLs — no shared secret needed)
+      - PREVIEW_PUBLIC_URL=https://${DOMAIN_NAME}
+
+      # 4. Internal connection to Saleor (be sure to pay attention to the trailing slash)
+      - SALEOR_API_URL=http://saleor-api:8000/graphql/
+
+      # 5. Internal connection to Payload CMS (very important for SSR)
+      # Direct reference to the Payload CMS container name
+      - CMS_API_URL=http://payload-cms:3000
+
+      # 6. MinIO Media Server URLs
+      # Public URL (for client-side image requests)
+      - NEXT_PUBLIC_MEDIA_URL=${NEXT_PUBLIC_MEDIA_URL:-https://media.${DOMAIN_NAME}}
+      # Internal URL (for server-side image optimization - CRITICAL FIX)
+      - INTERNAL_MEDIA_URL=${INTERNAL_MEDIA_URL:-http://minio-lb:9000}
+
+    env_file:
+      - path: .env
+        required: false
+
+    # Waiting for main API and MinIO to come up
+    depends_on:
+      custom-api:
+        condition: service_healthy
+      minio-lb:
+        condition: service_started
+
+    restart: unless-stopped
+
+    # Resource limits for Performance
+    deploy:
+      resources:
+        limits:
+          cpus: "${WEB_FRONTEND_CPU_LIMIT:-4.0}"
+          memory: ${WEB_FRONTEND_MEM_LIMIT:-1G}
+        reservations:
+          cpus: "${WEB_FRONTEND_CPU_RESERVE:-2.0}"
+          memory: ${WEB_FRONTEND_MEM_RESERVE:-512M}
+
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'node -e "const http=require(''http'');const os=require(''os'');const host=os.hostname();const url=''http://''+host+'':3000/health'';const req=http.get(url,res=>process.exit(res.statusCode<500?0:1));req.on(''error'',()=>process.exit(1));req.setTimeout(5000,()=>{req.destroy();process.exit(1);});"',
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+
+    # ------------------- Traefik Settings -------------------
+    # ✅ ENABLED: Direct Traefik routing (HTTP only)
+    labels:
+      - "traefik.enable=false"
+    #        - "traefik.http.routers.web-frontend.rule=Host(`${DOMAIN_NAME}`)"
+    #        - "traefik.http.routers.web-frontend.entrypoints=websecure"
+    #        - "traefik.http.routers.web-frontend.tls=true"
+    #        - "traefik.http.routers.web-frontend.middlewares=web-compress"
+    #        - "traefik.http.middlewares.web-compress.compress=true"
+    #        - "traefik.http.services.web-frontend.loadbalancer.server.port=3000"
+    #        - "traefik.docker.network=pixelstack-network"
+
+    networks:
+      - pixelstack-network
+
+  admin-frontend:
+    # Pull-only: image is built by GitHub Actions, never built on the server.
+    image: ghcr.io/pixelstack-labs/pixelstack-admin/admin-vip:${IMAGE_TAG:-latest}
+    container_name: pixelstack_admin_frontend
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
+    environment:
+      - VITE_API_URL=https://api-saleor.${DOMAIN_NAME}/graphql/
+      - VITE_ADMIN_API_URL=https://api.${DOMAIN_NAME}
+      - VITE_DOMAIN_NAME=${DOMAIN_NAME}
+    env_file:
+      - path: .env
+        required: false
+    extra_hosts:
+      - "media.${DOMAIN_NAME}:host-gateway"
+      - "api-saleor.${DOMAIN_NAME}:host-gateway"
+      - "api.${DOMAIN_NAME}:host-gateway"
+      - "cms.${DOMAIN_NAME}:host-gateway"
+    depends_on:
+      custom-api:
+        condition: service_healthy
+      saleor-api:
+        condition: service_healthy
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${ADMIN_FRONTEND_CPU_LIMIT:-1.0}"
+          memory: ${ADMIN_FRONTEND_MEM_LIMIT:-512M}
+        reservations:
+          memory: ${ADMIN_FRONTEND_MEM_RESERVE:-128M}
+    networks:
+      - pixelstack-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1:80/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.admin-frontend.rule=Host(`admin.${DOMAIN_NAME}`)"
+      - "traefik.http.routers.admin-frontend.entrypoints=websecure"
+      - "traefik.http.routers.admin-frontend.tls=true"
+      - "traefik.http.routers.admin-frontend.priority=50"
+      - "traefik.http.services.admin-frontend.loadbalancer.server.port=80"
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  #  Hub (Artemify) — static-first multi-tenant portal on its own domain.
+  #  Pull-only: image is built by the pixelstack-hub repo CI, never on server.
+  #  Direct Traefik routing (own domain + LE cert), NOT the Varnish chain.
+  # ═══════════════════════════════════════════════════════════════════════════════
+  hub:
+    image: ghcr.io/pixelstack-labs/pixelstack-hub:${HUB_IMAGE_TAG:-latest}
+    container_name: pixelstack_hub
+    hostname: hub
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
+    environment:
+      - NODE_ENV=production
+      - HOST=0.0.0.0
+      - NODE_OPTIONS=--max-old-space-size=512
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${HUB_CPU_LIMIT:-0.5}"
+          memory: ${HUB_MEM_LIMIT:-512M}
+        reservations:
+          memory: ${HUB_MEM_RESERVE:-128M}
+    networks:
+      - pixelstack-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://127.0.0.1:3000/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.hub.rule=Host(`${HUB_DOMAIN:-hub.artemify.cloud}`)"
+      - "traefik.http.routers.hub.entrypoints=websecure"
+      - "traefik.http.routers.hub.tls=true"
+      # Explicit priority: the web-wildcard router (priority 1) also matches
+      # hub.${DOMAIN_NAME} — the hub must deterministically win, not rely on
+      # Traefik's rule-length fallback.
+      - "traefik.http.routers.hub.priority=50"
+      - "traefik.http.routers.hub.middlewares=hub-secure-headers@file"
+      - "traefik.http.services.hub.loadbalancer.server.port=3000"
+      - "traefik.docker.network=pixelstack-network"
+
+  # serverfrontend:
+  #   build:
+  #     context: .
+  #     dockerfile: ./serverfrontend/Dockerfile
+  #   container_name: pixelstack_serverfrontend
+  #   volumes:
+  #     - ./serverfrontend:/app:rw
+  #     - serverfrontend_node_modules:/app/node_modules
+  #   environment:
+  #     - NODE_ENV=development
+  #     - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+  #   restart: unless-stopped
+  #   networks:
+  #     - pixelstack-network
+  #   healthcheck:
+  #     test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:5173"]
+  #     interval: 30s
+  #     timeout: 10s
+  #     retries: 3
+  #     start_period: 60s
+  #   labels:
+  #     - "traefik.enable=true"
+  #     - "traefik.http.routers.serverfrontend.rule=Host(`control.${DOMAIN_NAME}`)"
+  #     - "traefik.http.routers.serverfrontend.entrypoints=web"
+  #     - "traefik.http.services.serverfrontend.loadbalancer.server.port=5173"
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # 7. Payload CMS (Enterprise) - Multi-Tenant
+  # ═══════════════════════════════════════════════════════════════════════════════
+
+  artemis-api:
+    # Pull-only: image is built by GitHub Actions, never built on the server.
+    image: ghcr.io/pixelstack-labs/artemis/artemis-api:${IMAGE_TAG:-latest}
+    container_name: pixelstack_artemis_api
+    hostname: artemis-api
+    ports:
+      - "127.0.0.1:3100:3100"
+    restart: unless-stopped
+    environment:
+      # Core
+      - NODE_ENV=production
+      - PORT=3100
+      - LOG_LEVEL=warn
+
+      # plugin-guard (Rust scanner) — publish-time gate for feed plugins.
+      # STRICT=false keeps admin publishing working while the guard rolls out.
+      - PLUGIN_GUARD_URL=http://plugin-guard:3200
+      - PLUGIN_GUARD_STRICT=${PLUGIN_GUARD_STRICT:-false}
+
+      # Database (PostgreSQL via PgBouncer for 700k users)
+      - DATABASE_URL=postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-changeme_postgres_password}@postgres-primary:5432/${POSTGRES_DB:-pixelstack_db}
+      - DATABASE_POOL_MIN=2
+      - DATABASE_POOL_MAX=10
+
+      # Saleor Integration
+      - SALEOR_API_URL=http://saleor-api:8000/graphql/
+      - SALEOR_CHANNEL=default-channel
+
+      # File Storage
+      - COMPONENTS_DIR=/app/generated-components
+      - PLUGINS_DIR=/app/plugins
+
+      # WebSocket HMR
+      - WEBSOCKET_ENABLED=true
+      - WEBSOCKET_PORT=3100
+
+      # Disk manager - fix EACCES: use writable path inside artemis owned dir
+      - NEXTJS_PROJECT_ROOT=/app/apps/artemis-api
+
+      # Logging (JSON in production; pretty-print is sync and slows responses)
+      - PRETTY_LOGS=${PRETTY_LOGS:-false}
+
+      # Security
+      - CORS_ORIGIN=http://cms.${DOMAIN_NAME},https://cms.${DOMAIN_NAME},http://localhost:1337
+      - REDIS_HOST=redis-master
+      - REDIS_PORT=6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-changeme_redis_password}
+      # Vault master secret for encrypted BYOK provider keys (min 32 chars).
+      # Falls back to JWT_SECRET if unset. Rotating invalidates stored keys.
+      - VAULT_MASTER_SECRET=${VAULT_MASTER_SECRET:-}
+      # Hub SSO (passwordless hop hub → artemis; replaces Authelia).
+      - HUB_SSO_SECRET=${HUB_SSO_SECRET}
+      - ARTEMIS_SESSION_SECRET=${ARTEMIS_SESSION_SECRET}
+      # Internal service-key rotation (published to the shared volume file).
+      - ARTEMIS_API_KEY_FILE=/run/artemis/rotation/web-api-key
+      - ARTEMIS_API_KEY_ROTATION_HOURS=${ARTEMIS_API_KEY_ROTATION_HOURS:-24}
+      - ARTEMIS_API_KEY_GRACE_MINUTES=${ARTEMIS_API_KEY_GRACE_MINUTES:-10}
+    networks:
+      - pixelstack-network
+    volumes:
+      - ./cms-middleware/apps/artemis-api/generated-components:/app/generated-components
+      - ./cms-middleware/apps/artemis-api/logs:/app/logs
+      - ./cms-middleware/apps/artemis-api/plugins:/app/plugins:rw
+      # Runtime cwd is /app/apps/artemis-api — vault.fs.ts resolves
+      # process.cwd()/.artemis, so the mount MUST match that path (was /app/.artemis
+      # = wrong cwd → vault and sessions silently lost on container recreate).
+      - ./cms-middleware/apps/artemis-api/.artemis:/app/apps/artemis-api/.artemis:rw
+      # Self-rotated service key (web BFF reads ARTEMIS_API_KEY_FILE here).
+      - artemis_rotated_keys:/run/artemis/rotation:rw
+    depends_on:
+      pgbouncer:
+        condition: service_healthy
+      postgres-primary:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: "${ARTEMIS_API_CPU_LIMIT:-1.0}"
+          memory: ${ARTEMIS_API_MEM_LIMIT:-512M}
+        reservations:
+          cpus: "${ARTEMIS_API_CPU_RESERVE:-0.25}"
+          memory: ${ARTEMIS_API_MEM_RESERVE:-128M}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3100/health"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.artemis-api.rule=Host(`artemis-api.${DOMAIN_NAME}`)"
+      - "traefik.http.routers.artemis-api.entrypoints=websecure"
+      - "traefik.http.routers.artemis-api.tls=true"
+      - "traefik.http.services.artemis-api.loadbalancer.server.port=3100"
+
+  artemis-frontend:
+    # Pull-only: image is built by GitHub Actions, never built on the server.
+    image: ghcr.io/pixelstack-labs/artemis/artemis-frontend:${IMAGE_TAG:-latest}
+    container_name: pixelstack_artemis_frontend
+    hostname: artemis-frontend
+    expose:
+      - "80"
+    volumes:
+      - ./public/pixelstack-logo.png:/usr/share/nginx/html/pixelstack-logo.png:ro
+
+      # - ./public/favicon.ico:/usr/share/nginx/html/favicon.ico:ro
+    environment:
+      - NODE_ENV=production
+    restart: unless-stopped
+    depends_on:
+      - artemis-api
+    networks:
+      - pixelstack-network
+    labels:
+      - "traefik.enable=true"
+      # Public assets without auth (PWA, favicon)
+      - "traefik.http.routers.artemis-frontend-manifest.rule=Host(`artemis.${DOMAIN_NAME}`) && Path(`/manifest.json`)"
+      - "traefik.http.routers.artemis-frontend-manifest.entrypoints=websecure"
+      - "traefik.http.routers.artemis-frontend-manifest.tls=true"
+      - "traefik.http.routers.artemis-frontend-manifest.priority=100"
+      - "traefik.http.routers.artemis-frontend-manifest.service=artemis-frontend"
+      # Main app (requires Authelia)
+      - "traefik.http.routers.artemis-frontend.rule=Host(`artemis.${DOMAIN_NAME}`)"
+      - "traefik.http.routers.artemis-frontend.entrypoints=websecure"
+      - "traefik.http.routers.artemis-frontend.tls=true"
+      - "traefik.http.routers.artemis-frontend.priority=10"
+      - "traefik.http.services.artemis-frontend.loadbalancer.server.port=80"
+    deploy:
+      resources:
+        limits:
+          cpus: "${ARTEMIS_FRONTEND_CPU_LIMIT:-0.5}"
+          memory: ${ARTEMIS_FRONTEND_MEM_LIMIT:-256M}
+        reservations:
+          memory: ${ARTEMIS_FRONTEND_MEM_RESERVE:-64M}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:80/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # 8. Saleor Platform
+  # ═══════════════════════════════════════════════════════════════════════════════
+
+  # ── shop1 engine (CUTOVER COMPLETE): public Rust image, was Django.
+  # Service name, port and Traefik routes unchanged — custom-api,
+  # dashboard and web keep working untouched.
+  saleor-api:
+    image: ghcr.io/matinsanei/saleor-rustify:${RUSTIFY_TAG:-latest}
+    container_name: pixelstack_saleor_api
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        export RSA_PRIVATE_KEY="$$(cat /app/private_key.pem)"
+        exec /saleor-rustify
+    restart: unless-stopped
+    networks:
+      - pixelstack-network
+    ports:
+      # Bind to localhost only (audit: the Saleor GraphQL admin API must not be
+      # reachable over plain HTTP on a public host port). Traefik reaches the
+      # container over the docker network on port 8000 regardless.
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      saleor-db:
+        condition: service_healthy
+      minio-lb:
+        condition: service_started
+      createbuckets:
+        condition: service_completed_successfully # bucket must exist for media
+      saleor-rust-init:
+        condition: service_completed_successfully # shop1+shop2 schema migrated
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:8000/health | grep -q '\"db\":true'"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: "${SALEOR_API_CPU_LIMIT:-2.0}"
+          memory: ${SALEOR_API_MEM_LIMIT:-2G}
+        reservations:
+          cpus: "${SALEOR_API_CPU_RESERVE:-0.5}"
+          memory: ${SALEOR_API_MEM_RESERVE:-512M}
+    volumes:
+      # Staff JWT key (exported to RSA_PRIVATE_KEY env by entrypoint).
+      # No /app/media mount: media lives on MinIO (S3), not local disk.
+      - ./private_key.pem:/app/private_key.pem:ro
+    environment:
+      # shop1 engine config (mirrors the shop2 block on saleor-rust).
+      - RUSTIFY_DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}@saleor-db:5432/saleor
+      - RUSTIFY_GRAPHQL_ADDR=0.0.0.0:8000
+      - RUST_LOG=${RUST_LOG:-info}
+      # Media → MinIO (same bucket layout as the old Python containers).
+      - AWS_ACCESS_KEY_ID=${MINIO_ROOT_USER:-minioadmin}
+      - AWS_SECRET_ACCESS_KEY=${MINIO_ROOT_PASSWORD:-changeme_minio_password}
+      - AWS_STORAGE_BUCKET_NAME=saleor-media
+      - AWS_MEDIA_BUCKET_NAME=saleor-media
+      - AWS_MEDIA_CUSTOM_DOMAIN=media.${DOMAIN_NAME}/saleor-media
+      - AWS_S3_ENDPOINT_URL=http://minio-lb:9000
+      - AWS_S3_REGION_NAME=us-east-1
+      # Mail relay (order notifications; plain relay like Django EMAIL_HOST).
+      - RUSTIFY_SMTP_HOST=${SMTP_RELAY_HOST:-mailpit}
+      - RUSTIFY_SMTP_PORT=${SMTP_RELAY_PORT:-1025}
+      - RUSTIFY_MAIL_FROM=${EMAIL_FROM}
+    labels:
+      - "traefik.enable=true"
+
+      # HTTPS Routers
+      - "traefik.http.routers.saleor-api.rule=Host(`api.${DOMAIN_NAME}`) && (PathPrefix(`/graphql`) || PathPrefix(`/thumbnail`) || PathPrefix(`/media`))"
+      - "traefik.http.routers.saleor-api.entrypoints=websecure"
+      - "traefik.http.routers.saleor-api.tls=true"
+      - "traefik.http.routers.saleor-api.middlewares=api-security@docker"
+      - "traefik.http.routers.saleor-api.service=saleor-api"
+
+      # Dedicated API domain with CORS
+      - "traefik.http.routers.saleor-api-dedicated.rule=Host(`api-saleor.${DOMAIN_NAME}`)"
+      - "traefik.http.routers.saleor-api-dedicated.entrypoints=websecure"
+      - "traefik.http.routers.saleor-api-dedicated.tls=true"
+
+      - "traefik.http.routers.saleor-api-dedicated.service=saleor-api"
+      - "traefik.http.routers.saleor-api-dedicated.middlewares=cors-headers,api-security@docker"
+
+      # Service
+      - "traefik.http.services.saleor-api.loadbalancer.server.port=8000"
+
+      # Lightweight Security Middlewares (does not enforce cross origin block like secure-headers@file)
+      - "traefik.http.middlewares.media-security.headers.forceSTSHeader=true"
+      - "traefik.http.middlewares.media-security.headers.stsSeconds=31536000"
+      - "traefik.http.middlewares.media-security.headers.stsIncludeSubdomains=true"
+      - "traefik.http.middlewares.media-security.headers.customResponseHeaders.Server="
+      - "traefik.http.middlewares.api-security.headers.forceSTSHeader=true"
+      - "traefik.http.middlewares.api-security.headers.stsSeconds=31536000"
+      - "traefik.http.middlewares.api-security.headers.stsIncludeSubdomains=true"
+      - "traefik.http.middlewares.api-security.headers.customResponseHeaders.Server="
+
+      # CORS middleware
+      - "traefik.http.middlewares.cors-headers.headers.accesscontrolallowmethods=GET,POST,PUT,DELETE,OPTIONS,PATCH"
+      - "traefik.http.middlewares.cors-headers.headers.accesscontrolallowheaders=Accept,Authorization,Authorization-Bearer,Cache-Control,Content-Type,DNT,If-Modified-Since,Keep-Alive,Origin,User-Agent,X-Requested-With,permissions,Expires,Pragma,x-device-id"
+      - "traefik.http.middlewares.cors-headers.headers.accesscontrolalloworiginlist=http://${DOMAIN_NAME},https://${DOMAIN_NAME},http://admin.${DOMAIN_NAME},https://admin.${DOMAIN_NAME},http://dashboard.${DOMAIN_NAME},https://dashboard.${DOMAIN_NAME},http://localhost:3000,http://127.0.0.1:3000,http://localhost:9000,http://localhost:9001,http://127.0.0.1:9001"
+      - "traefik.http.middlewares.cors-headers.headers.accesscontrolallowcredentials=true"
+      - "traefik.http.middlewares.cors-headers.headers.accesscontrolmaxage=3600"
+
+
+  # ═══════════════════════════════════════════════════════════════════════
+  # 8b. Rust Engine Fleet (saleor-rustify) — one service set PER SHOP.
+  # Copy this whole block per shop (shop2 shown); only the names, DB,
+  # bucket, Traefik host, channel and secrets change. shop1 (saleor-api /
+  # worker / beat above) already runs on Rust — cutover complete.
+  #
+  # Bootstrap order for a new shop (shop2 example):
+  #   1. `docker compose up -d saleor-rust-init`  (shop1+shop2 DBs + Django migrate)
+  #   2. MinIO bucket `saleor-media-shop2` (minio-setup job below)
+  #   3. Register Saleor webhooks in shop2's dashboard → custom-api with
+  #      `?shop=shop2` target URLs + SALEOR_WEBHOOK_SECRET_SHOP2
+  #   4. `docker compose pull saleor-rust saleor-rust-worker saleor-rust-beat`
+  #   5. `docker compose up -d --no-build saleor-rust saleor-rust-worker saleor-rust-beat`
+  # ═══════════════════════════════════════════════════════════════════════
+
+  # One-shot schema bootstrap for ALL shops (shop1 + shop2).
+  # DDL comes from Django's migration history BY DESIGN — the Rust engine's
+  # own `migrate` mode shells out to manage.py, so this job stays on the
+  # public Python image. Pull-only (no build), runs once, then exits.
+  saleor-rust-init:
+    image: ghcr.io/saleor/saleor:3.23.33
+    container_name: pixelstack_saleor_rust_init
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        # ── shop1 (existing tenant DB; auto-created as POSTGRES_DB) ──
+        DATABASE_URL="postgres://saleor:$${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}@saleor-db:5432/saleor" python /app/manage.py migrate --no-input;
+        DATABASE_URL="postgres://saleor:$${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}@saleor-db:5432/saleor" python /app/manage.py shell --no-imports -c '
+        import os;
+        from django.contrib.auth import get_user_model;
+        from django.conf import settings;
+        from django.contrib.sites.models import Site;
+        User = get_user_model();
+        # Create superuser only if none exists
+        if not User.objects.filter(is_superuser=True).exists():
+            user = User(email="admin@example.com", is_staff=True, is_superuser=True);
+            user.set_password(os.environ.get("SALEOR_SUPERUSER_PASSWORD", "changeme_superuser_password"));
+            user.save();
+            print("Superuser created: admin@example.com");
+        else:
+            print("Superuser already exists, skipping");
+        # Ensure Site record
+        Site.objects.update_or_create(pk=getattr(settings, "SITE_ID", 1), defaults={"domain":"api.${DOMAIN_NAME}","name":"api.${DOMAIN_NAME}"});
+        ';
+        # ── shop2 (new tenant DB; a DATABASE is cheap, a cluster is not) ──
+        # NOTE: the Saleor image ships no `psql` client, so the database
+        # is created with psycopg (already a Saleor dependency).
+        python - <<'PYEOF'
+        import os
+        import psycopg
+        admin_dsn = "postgres://saleor:{}@saleor-db:5432/postgres".format(
+            os.environ.get("SALEOR_DB_PASSWORD", "changeme_saleor_db_password"))
+        db = os.environ.get("SHOP2_DB_NAME", "saleor_shop2")
+        conn = psycopg.connect(admin_dsn, autocommit=True)
+        row = conn.execute(
+            "SELECT 1 FROM pg_database WHERE datname = %s", (db,)).fetchone()
+        if row:
+            print("database {} exists, skipping".format(db))
+        else:
+            conn.execute('CREATE DATABASE "{}"'.format(db))
+            print("database {} created".format(db))
+        PYEOF
+        # Schema comes from Django's own migration history (the Rust engine
+        # is schema-faithful by design; `migrate` shells out to this).
+        DATABASE_URL="postgres://saleor:$${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}@saleor-db:5432/$${SHOP2_DB_NAME:-saleor_shop2}" python /app/manage.py migrate --no-input;
+        echo 'shop1+shop2 DBs ready';
+    environment:
+      - SALEOR_DB_PASSWORD=${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}
+      - SHOP2_DB_NAME=${SHOP2_DB_NAME:-saleor_shop2}
+      - SECRET_KEY=${SALEOR_SECRET_KEY:-changeme_saleor_secret_key}
+      - SALEOR_SUPERUSER_PASSWORD=${SALEOR_SUPERUSER_PASSWORD:-changeme_superuser_password}
+    networks:
+      - pixelstack-network
+    depends_on:
+      saleor-db:
+        condition: service_healthy # never race the database (shop2 CREATE fails otherwise)
+
+  saleor-rust:
+    # Rust engine — public image from matinsanei/saleor-rustify (own repo CI).
+    # Pull-only, never built on the server.
+    image: ghcr.io/matinsanei/saleor-rustify:${RUSTIFY_TAG:-latest}
+    container_name: pixelstack_saleor_rust
+    environment:
+      - RUSTIFY_DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}@saleor-db:5432/${SHOP2_DB_NAME:-saleor_shop2}
+      - RUSTIFY_GRAPHQL_ADDR=0.0.0.0:8000
+      - RUST_LOG=${RUST_LOG:-info}
+      # Staff JWT signing (per-shop keypair — NEVER reuse shop1's key).
+      - RSA_PRIVATE_KEY=${SHOP2_RSA_PRIVATE_KEY:-}
+      # Media → MinIO (same conventions as the Python containers).
+      - AWS_ACCESS_KEY_ID=${MINIO_ROOT_USER:-minioadmin}
+      - AWS_SECRET_ACCESS_KEY=${MINIO_ROOT_PASSWORD:-changeme_minio_password}
+      - AWS_MEDIA_BUCKET_NAME=${SHOP2_MEDIA_BUCKET:-saleor-media-shop2}
+      - AWS_STORAGE_BUCKET_NAME=${SHOP2_MEDIA_BUCKET:-saleor-media-shop2}
+      - AWS_MEDIA_CUSTOM_DOMAIN=media.${DOMAIN_NAME}/${SHOP2_MEDIA_BUCKET:-saleor-media-shop2}
+      - AWS_S3_ENDPOINT_URL=http://minio-lb:9000
+      - AWS_S3_REGION_NAME=us-east-1
+      # Mail relay (order notifications; plain relay like Django EMAIL_HOST).
+      - RUSTIFY_SMTP_HOST=${SMTP_RELAY_HOST:-mailpit}
+      - RUSTIFY_SMTP_PORT=${SMTP_RELAY_PORT:-1025}
+      - RUSTIFY_MAIL_FROM=${EMAIL_FROM}
+    restart: unless-stopped
+    networks:
+      - pixelstack-network
+    depends_on:
+      saleor-db:
+        condition: service_started
+      saleor-rust-init:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits:
+          cpus: "${SALEOR_RUST_CPU_LIMIT:-0.5}"
+          memory: ${SALEOR_RUST_MEM_LIMIT:-256M}
+        reservations:
+          cpus: "${SALEOR_RUST_CPU_RESERVE:-0.1}"
+          memory: ${SALEOR_RUST_MEM_RESERVE:-64M}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:8000/health | grep -q '\"db\":true'"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.saleor-rust.rule=Host(`api-rust.${DOMAIN_NAME}`) && (PathPrefix(`/graphql`) || PathPrefix(`/thumbnail`) || PathPrefix(`/image`) || PathPrefix(`/media`) || PathPrefix(`/health`))"
+      - "traefik.http.routers.saleor-rust.entrypoints=websecure"
+      - "traefik.http.routers.saleor-rust.tls=true"
+      - "traefik.http.routers.saleor-rust.middlewares=api-security@docker"
+      - "traefik.http.routers.saleor-rust.service=saleor-rust"
+      - "traefik.http.services.saleor-rust.loadbalancer.server.port=8000"
+
+  saleor-rust-worker:
+    # Pull-only public Rust image (see saleor-rust).
+    image: ghcr.io/matinsanei/saleor-rustify:${RUSTIFY_TAG:-latest}
+    container_name: pixelstack_saleor_rust_worker
+    command: ["worker"]
+    environment:
+      - RUSTIFY_DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}@saleor-db:5432/${SHOP2_DB_NAME:-saleor_shop2}
+      - RUST_LOG=${RUST_LOG:-info}
+      - RUSTIFY_WORKER_SECS=10
+      - RSA_PRIVATE_KEY=${SHOP2_RSA_PRIVATE_KEY:-}
+    restart: unless-stopped
+    networks:
+      - pixelstack-network
+    depends_on:
+      - saleor-rust-init
+    deploy:
+      resources:
+        limits:
+          cpus: "${SALEOR_RUST_WORKER_CPU_LIMIT:-0.25}"
+          memory: ${SALEOR_RUST_WORKER_MEM_LIMIT:-128M}
+        reservations:
+          cpus: "${SALEOR_RUST_WORKER_CPU_RESERVE:-0.05}"
+          memory: ${SALEOR_RUST_WORKER_MEM_RESERVE:-32M}
+
+  saleor-rust-beat:
+    # Pull-only public Rust image (see saleor-rust).
+    image: ghcr.io/matinsanei/saleor-rustify:${RUSTIFY_TAG:-latest}
+    container_name: pixelstack_saleor_rust_beat
+    command: ["beat"]
+    environment:
+      - RUSTIFY_DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}@saleor-db:5432/${SHOP2_DB_NAME:-saleor_shop2}
+      - RUST_LOG=${RUST_LOG:-info}
+      - RSA_PRIVATE_KEY=${SHOP2_RSA_PRIVATE_KEY:-}
+    restart: unless-stopped
+    networks:
+      - pixelstack-network
+    depends_on:
+      - saleor-rust-init
+    deploy:
+      resources:
+        limits:
+          cpus: "${SALEOR_RUST_BEAT_CPU_LIMIT:-0.25}"
+          memory: ${SALEOR_RUST_BEAT_MEM_LIMIT:-128M}
+        reservations:
+          cpus: "${SALEOR_RUST_BEAT_CPU_RESERVE:-0.05}"
+          memory: ${SALEOR_RUST_BEAT_MEM_RESERVE:-32M}
+
+  saleor-dashboard:
+    # PixelStack fork: full Persian (fa) locale + Vazirmatn font.
+    # Built from matinsanei/saleor-dashboard@fa-complete-3.23.33.
+    image: ghcr.io/matinsanei/saleor-dashboard:fa-3.23.33
+    container_name: pixelstack_saleor_dashboard
+    ports:
+      # Bind to localhost only (audit: public HTTP admin panel on :9000).
+      # dashboard.artemify.cloud still works via Traefik + Authelia (port 80).
+      - "127.0.0.1:9000:80"
+    environment:
+      - API_URL=https://api-saleor.${DOMAIN_NAME}/graphql/
+    restart: unless-stopped
+    networks:
+      - pixelstack-network
+    deploy:
+      resources:
+        limits:
+          cpus: "${SALEOR_DASHBOARD_CPU_LIMIT:-0.5}"
+          memory: ${SALEOR_DASHBOARD_MEM_LIMIT:-256M}
+        reservations:
+          memory: ${SALEOR_DASHBOARD_MEM_RESERVE:-64M}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:80/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.saleor-dashboard.rule=Host(`dashboard.${DOMAIN_NAME}`)"
+      - "traefik.http.routers.saleor-dashboard.entrypoints=websecure"
+      - "traefik.http.routers.saleor-dashboard.tls=true"
+      - "traefik.http.services.saleor-dashboard.loadbalancer.server.port=80"
+
+  saleor-db:
+    image: library/postgres:15-alpine
+    container_name: pixelstack_saleor_db
+    command: >
+      postgres
+      -c max_connections=200
+      -c shared_buffers=256MB
+      -c effective_cache_size=512MB
+      -c work_mem=8MB
+      -c maintenance_work_mem=64MB
+      -c wal_level=minimal
+      -c max_wal_senders=0
+      -c checkpoint_completion_target=0.9
+      -c random_page_cost=1.1
+    volumes:
+      - saleor_db_data:/var/lib/postgresql/data
+    environment:
+      - POSTGRES_USER=saleor
+      - POSTGRES_PASSWORD=${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}
+      - POSTGRES_DB=saleor
+    restart: unless-stopped
+    networks:
+      - pixelstack-network
+    deploy:
+      resources:
+        limits:
+          cpus: "${SALEOR_DB_CPU_LIMIT:-1.0}"
+          memory: ${SALEOR_DB_MEM_LIMIT:-1G}
+        reservations:
+          cpus: "${SALEOR_DB_CPU_RESERVE:-0.25}"
+          memory: ${SALEOR_DB_MEM_RESERVE:-256M}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U saleor"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  saleor-redis:
+    image: library/redis:7.0-alpine
+    container_name: pixelstack_saleor_redis
+    volumes:
+      - saleor_redis_data:/data
+    restart: unless-stopped
+    networks:
+      - pixelstack-network
+    deploy:
+      resources:
+        limits:
+          cpus: "${SALEOR_REDIS_CPU_LIMIT:-0.5}"
+          memory: ${SALEOR_REDIS_MEM_LIMIT:-512M}
+        reservations:
+          memory: ${SALEOR_REDIS_MEM_RESERVE:-64M}
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ── shop1 worker (CUTOVER): Rust worker mode, was Django celery. ──
+  saleor-worker:
+    image: ghcr.io/matinsanei/saleor-rustify:${RUSTIFY_TAG:-latest}
+    container_name: pixelstack_saleor_worker
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        export RSA_PRIVATE_KEY="$$(cat /app/private_key.pem)"
+        exec /saleor-rustify worker
+    restart: unless-stopped
+    networks:
+      - pixelstack-network
+    deploy:
+      resources:
+        limits:
+          cpus: "${SALEOR_WORKER_CPU_LIMIT:-1.5}"
+          memory: ${SALEOR_WORKER_MEM_LIMIT:-1G}
+        reservations:
+          cpus: "${SALEOR_WORKER_CPU_RESERVE:-0.25}"
+          memory: ${SALEOR_WORKER_MEM_RESERVE:-256M}
+    depends_on:
+      - saleor-db
+      - saleor-api
+    healthcheck:
+      test: ["CMD-SHELL", "grep -q worker /proc/1/cmdline"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    volumes:
+      # Staff JWT key only (see entrypoint). Queue lives in Postgres, not Redis.
+      - ./private_key.pem:/app/private_key.pem:ro
+    environment:
+      # shop1 worker config (same DB/engine as saleor-api above).
+      - RUSTIFY_DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}@saleor-db:5432/saleor
+      - RUST_LOG=${RUST_LOG:-info}
+      - AWS_ACCESS_KEY_ID=${MINIO_ROOT_USER:-minioadmin}
+      - AWS_SECRET_ACCESS_KEY=${MINIO_ROOT_PASSWORD:-changeme_minio_password}
+      - AWS_STORAGE_BUCKET_NAME=saleor-media
+      - AWS_MEDIA_BUCKET_NAME=saleor-media
+      - AWS_MEDIA_CUSTOM_DOMAIN=media.${DOMAIN_NAME}/saleor-media
+      - AWS_S3_ENDPOINT_URL=http://minio-lb:9000
+      - AWS_S3_REGION_NAME=us-east-1
+      - RUSTIFY_SMTP_HOST=${SMTP_RELAY_HOST:-mailpit}
+      - RUSTIFY_SMTP_PORT=${SMTP_RELAY_PORT:-1025}
+      - RUSTIFY_MAIL_FROM=${EMAIL_FROM}
+
+  # ── shop1 beat (CUTOVER): Rust scheduler mode, was Django celery beat. ──
+  saleor-beat:
+    image: ghcr.io/matinsanei/saleor-rustify:${RUSTIFY_TAG:-latest}
+    container_name: pixelstack_saleor_beat
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        export RSA_PRIVATE_KEY="$$(cat /app/private_key.pem)"
+        exec /saleor-rustify beat
+    restart: unless-stopped
+    networks:
+      - pixelstack-network
+    deploy:
+      resources:
+        limits:
+          cpus: "${SALEOR_BEAT_CPU_LIMIT:-0.3}"
+          memory: ${SALEOR_BEAT_MEM_LIMIT:-512M}
+        reservations:
+          memory: ${SALEOR_BEAT_MEM_RESERVE:-128M}
+    depends_on:
+      - saleor-db
+      - saleor-api
+    healthcheck:
+      test: ["CMD-SHELL", "grep -q beat /proc/1/cmdline"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    volumes:
+      # Staff JWT key only (see entrypoint).
+      - ./private_key.pem:/app/private_key.pem:ro
+    environment:
+      # shop1 scheduler config (same DB/engine as saleor-api above).
+      - RUSTIFY_DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}@saleor-db:5432/saleor
+      - RUST_LOG=${RUST_LOG:-info}
+
+  createbuckets:
+    image: ${MC_IMAGE:-ghcr.io/pixelstack-labs/pixelstack-platform/mc:latest}
+    container_name: pixelstack_minio_setup
+    depends_on:
+      - minio-lb
+      - minio-1
+      - minio-2
+      - minio-3
+      - minio-4
+    entrypoint: >
+      /bin/sh -c "
+      sleep 10;
+      mc alias set mycluster http://minio-lb:9000 ${MINIO_ROOT_USER:-minioadmin} ${MINIO_ROOT_PASSWORD:-changeme_minio_password};
+      mc mb mycluster/saleor-media --ignore-existing;
+      mc anonymous set download mycluster/saleor-media;
+      mc mb mycluster/saleor-media-shop2 --ignore-existing;
+      mc anonymous set download mycluster/saleor-media-shop2;
+      mc mb mycluster/payload-uploads --ignore-existing;
+      mc anonymous set download mycluster/payload-uploads;
+      mc mb mycluster/hub-media --ignore-existing;
+      mc anonymous set download mycluster/hub-media;
+      mc mb mycluster/hub-private --ignore-existing;
+      # hub-private: NO anonymous command — DM/room media reads are presigned
+      # (HMAC SigV4). Never add `set download` here without rewriting the
+      # presign pipeline first.
+      exit 0;
+      "
+    networks:
+      - pixelstack-network
+    healthcheck:
+      test: ["CMD", "exit", "0"]
+      interval: 30s
+      timeout: 10s
+      retries: 1
+
+  # jaeger:
+  #   image: jaegertracing/jaeger:2.15.1
+  #   container_name: pixelstack_jaeger
+  #   ports:
+  #     - "16686:16686"
+  #     - "4317:4317"
+  #     - "4318:4318"
+  #   restart: unless-stopped
+  #   deploy:
+  #     resources:
+  #       limits:
+  #         cpus: "${JAEGER_CPU_LIMIT:-1.0}"
+  #         memory: ${JAEGER_MEM_LIMIT:-1G}
+  #       reservations:
+  #         memory: ${JAEGER_MEM_RESERVE:-128M}
+  #   networks:
+  #     - pixelstack-network
+  #   healthcheck:
+  #     test:
+  #       [
+  #         "CMD",
+  #         "wget",
+  #         "--no-verbose",
+  #         "--tries=1",
+  #         "--spider",
+  #         "http://localhost:16686/api/services",
+  #       ]
+  #     interval: 30s
+  #     timeout: 10s
+  #     retries: 3
+  #     start_period: 20s
+  #   labels:
+  #     - "traefik.enable=true"
+  #     - "traefik.http.routers.jaeger.rule=Host(`tracing.${DOMAIN_NAME}`)"
+  #     - "traefik.http.routers.jaeger.entrypoints=websecure"
+  #     - "traefik.http.routers.jaeger.tls=true"
+  #     - "traefik.http.routers.jaeger.middlewares=authelia@docker,monitoring-headers@file"
+  #     - "traefik.http.services.jaeger.loadbalancer.server.port=16686"
+
+  mailpit:
+    image: axllent/mailpit
+    container_name: pixelstack_mailpit
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${MAILPIT_CPU_LIMIT:-0.2}"
+          memory: ${MAILPIT_MEM_LIMIT:-128M}
+        reservations:
+          memory: ${MAILPIT_MEM_RESERVE:-32M}
+    networks:
+      - pixelstack-network
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "wget",
+          "--no-verbose",
+          "--tries=1",
+          "--spider",
+          "http://localhost:8025/",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.mailpit.rule=Host(`mail.${DOMAIN_NAME}`)"
+      - "traefik.http.routers.mailpit.entrypoints=websecure"
+      - "traefik.http.routers.mailpit.tls=true"
+
+      - "traefik.http.routers.mailpit.middlewares=infra-auth@file,monitoring-headers@file"
+      - "traefik.http.services.mailpit.loadbalancer.server.port=8025"
+
+  # MongoDB removed - migrated to PostgreSQL/Drizzle ORM
+  # See: productMetadata.repository.ts, filters.service.js, products.service.js
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # 9. Performance Layer - HAProxy + Varnish + NGINX Cluster
+  # ENTERPRISE MODE: Main entry point for ${DOMAIN_NAME} traffic
+  # ═══════════════════════════════════════════════════════════════════════════════
+
+  haproxy-lb:
+    image: haproxy:3.0-alpine
+    container_name: haproxy-lb
+    restart: always
+    ports:
+      - "127.0.0.1:8080:80" # HAProxy HTTP - Alternative direct access
+      - "127.0.0.1:8443:443" # HAProxy HTTPS
+      - "127.0.0.1:8404:8404" # Stats + Prometheus metrics
+    volumes:
+      - ./performance/haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      - haproxy_logs:/var/log/haproxy
+    # HAProxy is an internal LB - NOT exposed via Traefik (web-frontend handles ${DOMAIN_NAME})
+    # Access directly via port 8080 (HTTP) or 8404 (stats) if needed
+    labels:
+      - "traefik.enable=true"
+
+      # ── Social home (apex) + storefront (www) ──────────────────
+      # Apex (${DOMAIN_NAME}) is the social product home (feed/messenger).
+      # The hub lives on its own subdomain (${HUB_DOMAIN}). The default
+      # storefront stays on www to avoid claiming the same Host.
+      - "traefik.http.routers.web-apex.rule=Host(`${DOMAIN_NAME}`)"
+      - "traefik.http.routers.web-apex.entrypoints=websecure"
+      - "traefik.http.routers.web-apex.tls=true"
+      - "traefik.http.routers.web-apex.priority=50"
+      - "traefik.http.routers.web-apex.middlewares=web-compress"
+      - "traefik.http.routers.web-apex.service=web-frontend"
+      - "traefik.http.routers.web-frontend.rule=Host(`www.${DOMAIN_NAME}`)"
+      - "traefik.http.routers.web-frontend.priority=50"
+      # ── Auto-provisioned shops ───────────────────────────────
+      # <slug>.artemify.cloud → same storefront, shop resolved by host
+      # (subdomain convention + DB registry, no restart). Priority 1 on
+      # purpose: explicit Host routers (hub, api, www, admin…) must
+      # ALWAYS win — without it this longer regexp would swallow them.
+      # NOTE: anchored on DOMAIN_NAME (not HUB_DOMAIN) — the hub has its
+      # own explicit router and must never be absorbed by the wildcard.
+      - "traefik.http.routers.web-wildcard.rule=HostRegexp(`^[a-z0-9-]+\\.${DOMAIN_NAME}$`)"
+      - "traefik.http.routers.web-wildcard.entrypoints=websecure"
+      - "traefik.http.routers.web-wildcard.tls=true"
+      - "traefik.http.routers.web-wildcard.priority=1"
+      - "traefik.http.routers.web-wildcard.middlewares=web-compress"
+      # Same backend as the main storefront rule (haproxy chain entry).
+      # Without this Traefik looks for a service literally named
+      # "web-wildcard" (missing → 404 on every auto-subdomain).
+      - "traefik.http.routers.web-wildcard.service=web-frontend"
+      - "traefik.http.routers.web-frontend.entrypoints=websecure"
+      - "traefik.http.routers.web-frontend.tls=true"
+      - "traefik.http.routers.web-frontend.middlewares=web-compress"
+      - "traefik.http.middlewares.web-compress.compress=true"
+      - "traefik.http.services.web-frontend.loadbalancer.server.port=80"
+      # haproxy-lb joins more than one network — without this Traefik cannot
+      # resolve the backend IP ("unable to find the IP address", router 404s).
+      - "traefik.docker.network=pixelstack-network"
+      - "traefik.http.routers.web-frontend.service=web-frontend"
+
+      - "traefik.http.routers.haproxy-stats.rule=Host(`haproxy.${DOMAIN_NAME}`)"
+      - "traefik.http.routers.haproxy-stats.entrypoints=websecure"
+      - "traefik.http.routers.haproxy-stats.tls=true"
+      - "traefik.http.services.haproxy-stats.loadbalancer.server.port=8404"
+      - "traefik.http.routers.haproxy-stats.service=haproxy-stats"
+
+      - "traefik.docker.network=pixelstack-network"
+
+    networks:
+      - pixelstack-network
+    deploy:
+      resources:
+        limits:
+          cpus: "${HAPROXY_CPU_LIMIT:-4.0}"
+          memory: ${HAPROXY_MEM_LIMIT:-2G}
+        reservations:
+          cpus: "${HAPROXY_CPU_RESERVE:-2.0}"
+          memory: ${HAPROXY_MEM_RESERVE:-1G}
+    sysctls:
+      net.core.somaxconn: 65535
+      net.ipv4.ip_local_port_range: "1024 65535"
+      net.ipv4.tcp_tw_reuse: 1
+      net.ipv4.tcp_fin_timeout: 15
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+      nproc:
+        soft: 65535
+        hard: 65535
+    healthcheck:
+      test: ["CMD-SHELL", "ps aux | grep haproxy | grep -v grep"]
+      interval: 5s
+      timeout: 3s
+      retries: 2
+      start_period: 5s
+    #   interval: 10s
+    #   timeout: 5s
+    #   retries: 3
+    #   start_period: 30s
+    depends_on:
+      varnish-cache:
+        condition: service_healthy
+      nginx-static:
+        condition: service_healthy
+      web-frontend:
+        condition: service_started
+
+  varnish-cache:
+    image: varnish:7.5-alpine
+    container_name: varnish-cache
+    restart: always
+    environment:
+      - VARNISH_SIZE=${VARNISH_SIZE:-2G}
+      - VARNISH_HTTP_PORT=80
+    command:
+      - "-p"
+      - "thread_pool_min=200"
+      - "-p"
+      - "thread_pool_max=2000"
+      - "-p"
+      - "thread_pools=4"
+      - "-p"
+      - "workspace_client=128k"
+      - "-p"
+      - "workspace_backend=128k"
+      - "-p"
+      - "http_resp_hdr_len=32768"
+      - "-p"
+      - "http_resp_size=65536"
+      - "-p"
+      - "nuke_limit=500"
+      - "-p"
+      - "lru_interval=10"
+    volumes:
+      - ./performance/varnish/default.vcl:/etc/varnish/default.vcl:ro
+      - varnish_cache:/var/lib/varnish
+    networks:
+      - pixelstack-network
+    expose:
+      - "80"
+    deploy:
+      resources:
+        limits:
+          cpus: "${VARNISH_CPU_LIMIT:-2.0}"
+        reservations:
+          cpus: "${VARNISH_CPU_RESERVE:-0.5}"
+          memory: ${VARNISH_MEM_RESERVE:-2G}
+    ulimits:
+      nofile:
+        soft: 131072
+        hard: 131072
+      memlock:
+        soft: -1
+        hard: -1
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "wget",
+          "--no-verbose",
+          "--tries=1",
+          "--spider",
+          "http://localhost:80/health",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    # Only start after the frontend it fronts is healthy — prevents the
+    # "503 on cache miss" right after `docker compose up` (varnish would
+    # otherwise run with a dead backend until its probe recovers).
+    depends_on:
+      web-frontend:
+        condition: service_healthy
+
+  nginx-static:
+    image: fholzer/nginx-brotli:latest
+    container_name: nginx-static
+    restart: always
+    volumes:
+      - ./performance/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./performance/nginx/503.html:/usr/share/nginx/html/503.html:ro
+      - nginx_cache:/var/cache/nginx
+      - ./platform/apps/web/public:/var/www/static:ro
+    networks:
+      - pixelstack-network
+    expose:
+      - "80"
+      - "9113"
+    deploy:
+      resources:
+        limits:
+          cpus: "${NGINX_CPU_LIMIT:-4.0}"
+          memory: ${NGINX_MEM_LIMIT:-4G}
+        reservations:
+          cpus: "${NGINX_CPU_RESERVE:-2.0}"
+          memory: ${NGINX_MEM_RESERVE:-2G}
+    sysctls:
+      net.core.somaxconn: 65535
+      net.ipv4.tcp_tw_reuse: 1
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "wget",
+          "--no-verbose",
+          "--tries=1",
+          "--spider",
+          "http://localhost:80/nginx-health",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    depends_on:
+      - web-frontend
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # 10. Monitoring & Admin Tools
+  # ═══════════════════════════════════════════════════════════════════════════════
+
+  # prometheus:
+  #   image: prom/prometheus:latest
+  #   container_name: pixelstack_prometheus
+  #   ports:
+  #     - "9090:9090"
+  #   volumes:
+  #     - ./database-infrastructure/monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+  #     - ./database-infrastructure/monitoring/prometheus/prometheus-traefik.yml:/etc/prometheus/prometheus-traefik.yml
+  #     - ./database-infrastructure/monitoring/prometheus/alerts:/etc/prometheus/alerts
+  #     - prometheus_data:/prometheus
+  #   command:
+  #     - "--config.file=/etc/prometheus/prometheus.yml"
+  #     - "--storage.tsdb.path=/prometheus"
+  #     - "--storage.tsdb.retention.time=30d"
+  #     - "--web.console.libraries=/etc/prometheus/console_libraries"
+  #     - "--web.console.templates=/etc/prometheus/consoles"
+  #     - "--web.enable-lifecycle"
+  #     - "--web.enable-admin-api"
+  #   networks:
+  #     - pixelstack-network
+  #   depends_on:
+  #     - traefik
+  #   restart: unless-stopped
+  #   healthcheck:
+  #     test:
+  #       [
+  #         "CMD",
+  #         "wget",
+  #         "--no-verbose",
+  #         "--tries=1",
+  #         "--spider",
+  #         "http://localhost:9090/-/healthy",
+  #       ]
+  #     interval: 15s
+  #     timeout: 5s
+  #     retries: 5
+  #     start_period: 30s
+  #   deploy:
+  #     resources:
+  #       limits:
+  #         memory: ${PROMETHEUS_MEM_LIMIT:-2G}
+  #         cpus: "${PROMETHEUS_CPU_LIMIT:-1.0}"
+  #   labels:
+  #     - "traefik.enable=true"
+  #     - "traefik.http.routers.prometheus.rule=Host(`prometheus.${DOMAIN_NAME}`)"
+  #     - "traefik.http.routers.prometheus.entrypoints=websecure"
+  #     - "traefik.http.routers.prometheus.tls=true"
+  #     - "traefik.http.routers.prometheus.middlewares=authelia@docker,monitoring-headers@file"
+  #     - "traefik.http.services.prometheus.loadbalancer.server.port=9090"
+
+  # grafana:
+  #   image: grafana/grafana:latest
+  #   container_name: pixelstack_grafana
+  #   user: "0"
+  #   ports:
+  #     - "3002:3000"
+  #   environment:
+  #     GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+  #     GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-grafana_secure_password}
+  #     GF_PLUGINS_PREINSTALL: redis-datasource,grafana-clickhouse-datasource
+  #     GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS: "grafana-clickhouse-datasource"
+  #     GF_INSTALL_PLUGINS: redis-datasource,grafana-clock-panel
+  #     GF_SERVER_ROOT_URL: https://monitor.${DOMAIN_NAME}
+  #     GF_SMTP_ENABLED: "false"
+  #     GF_ANALYTICS_REPORTING_ENABLED: "false"
+  #   volumes:
+  #     - grafana_data:/var/lib/grafana
+  #     - ./database-infrastructure/monitoring/grafana/provisioning:/etc/grafana/provisioning
+  #     - ./database-infrastructure/monitoring/grafana/dashboards:/etc/grafana/dashboards
+  #   depends_on:
+  #     - prometheus
+  #     - traefik
+  #   networks:
+  #     - pixelstack-network
+  #   restart: unless-stopped
+  #   healthcheck:
+  #     test:
+  #       [
+  #         "CMD",
+  #         "wget",
+  #         "--no-verbose",
+  #         "--tries=1",
+  #         "--spider",
+  #         "http://localhost:3000/api/health",
+  #       ]
+  #     interval: 15s
+  #     timeout: 5s
+  #     retries: 5
+  #     start_period: 45s
+  #   deploy:
+  #     resources:
+  #       limits:
+  #         memory: ${GRAFANA_MEM_LIMIT:-512M}
+  #         cpus: "${GRAFANA_CPU_LIMIT:-0.5}"
+  #   labels:
+  #     - "traefik.enable=true"
+  #     - "traefik.http.routers.grafana.rule=Host(`monitor.${DOMAIN_NAME}`)"
+  #     - "traefik.http.routers.grafana.entrypoints=websecure"
+  #     - "traefik.http.routers.grafana.tls=true"
+  #     - "traefik.http.routers.grafana.middlewares=authelia@docker,monitoring-headers@file"
+  #     - "traefik.http.services.grafana.loadbalancer.server.port=3000"
+
+  # postgres-exporter:
+  #   image: prometheuscommunity/postgres-exporter:latest
+  #   container_name: pixelstack_postgres_exporter
+  #   environment:
+  #     DATA_SOURCE_NAME: "postgresql://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-changeme_postgres_password}@postgres-primary:5432/${POSTGRES_DB:-pixelstack_db}?sslmode=disable"
+  #   ports:
+  #     - "9187:9187"
+  #   depends_on:
+  #     - postgres-primary
+  #   networks:
+  #     - pixelstack-network
+  #   restart: unless-stopped
+  #   deploy:
+  #     resources:
+  #       limits:
+  #         cpus: "${POSTGRES_EXPORTER_CPU_LIMIT:-0.2}"
+  #         memory: ${POSTGRES_EXPORTER_MEM_LIMIT:-64M}
+  #       reservations:
+  #         memory: ${POSTGRES_EXPORTER_MEM_RESERVE:-16M}
+  #   healthcheck:
+  #     test: ["CMD", "wget", "--spider", "-q", "http://localhost:9187/metrics"]
+  #     interval: 30s
+  #     timeout: 10s
+  #     retries: 3
+  #     start_period: 15s
+
+  # =========================================================================
+  #  PGAdmin Service: Simplified & Debug-Ready Configuration
+  # =========================================================================
+  # pgadmin:
+  #   image: dpage/pgadmin4:latest
+  #   container_name: pixelstack_pgadmin
+  #   restart: unless-stopped
+  #   environment:
+  #     PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@pixelstack.com}
+  #     PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-pgadmin_secure_password}
+  #     PGADMIN_CONFIG_SERVER_MODE: "True"
+  #     PGADMIN_CONFIG_X_FRAME_OPTIONS: "'SAMEORIGIN'"
+  #     PGADMIN_CONFIG_ENHANCED_COOKIE_PROTECTION: "False"
+  #   volumes:
+  #     - pgadmin_data:/var/lib/pgadmin
+  #     - ./database-infrastructure/postgres/pgadmin/servers.json:/pgadmin4/servers.json
+  #   networks:
+  #     - pixelstack-network
+  #   depends_on:
+  #     - postgres-primary
+  #   deploy:
+  #     resources:
+  #       limits:
+  #         cpus: "${PGADMIN_CPU_LIMIT:-0.5}"
+  #         memory: ${PGADMIN_MEM_LIMIT:-256M}
+  #       reservations:
+  #         memory: ${PGADMIN_MEM_RESERVE:-64M}
+  #   healthcheck:
+  #     test: ["CMD", "wget", "--spider", "-q", "http://localhost:80/misc/ping"]
+  #     interval: 30s
+  #     timeout: 10s
+  #     retries: 3
+  #     start_period: 30s
+  #   labels:
+  #     - "traefik.enable=true"
+  #     - "traefik.docker.network=pixelstack-network"
+  #     - "traefik.http.routers.pgadmin.rule=Host(`db.${DOMAIN_NAME}`)"
+  #     - "traefik.http.routers.pgadmin.entrypoints=websecure"
+  #     - "traefik.http.routers.pgadmin.tls=true"
+  #     - "traefik.http.routers.pgadmin.middlewares=pgadmin-headers,authelia@docker"
+  #     - "traefik.http.middlewares.pgadmin-headers.headers.frameDeny=false"
+  #     - "traefik.http.middlewares.pgadmin-headers.headers.customResponseHeaders.X-Frame-Options=SAMEORIGIN"
+  #     - "traefik.http.routers.pgadmin.service=pgadmin-svc"
+  #     - "traefik.http.services.pgadmin-svc.loadbalancer.server.port=80"
+
+  # --- PostgreSQL Backup Service ---
+  postgres-backup:
+    image: postgres:16-alpine
+    container_name: pixelstack_postgres_backup
+    command: ["/bin/sh", "-c", "/scripts/backup-cron-wrapper.sh"]
+    volumes:
+      - /opt/pixelstack/backups/postgres:/opt/backups:rw
+      - ./scripts:/scripts:ro
+    environment:
+      # Primary PostgreSQL
+      - PGHOST=postgres-primary
+      - PGPORT=5432
+      - PGUSER=pixelstack
+      - DB_NAMES=pixelstack_db payload_cms_db
+      # Saleor PostgreSQL
+      - SALEOR_HOST=saleor-db
+      - SALEOR_PORT=5432
+      - SALEOR_USER=saleor
+      - SALEOR_DB=saleor
+      # Backup settings
+      - BACKUP_DIR=/opt/backups
+      - RETENTION_DAYS=7
+      - INTERVAL=3600
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+      saleor-db:
+        condition: service_healthy
+    networks:
+      - pixelstack-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${POSTGRES_BACKUP_CPU_LIMIT:-0.5}"
+          memory: ${POSTGRES_BACKUP_MEM_LIMIT:-256M}
+        reservations:
+          memory: ${POSTGRES_BACKUP_MEM_RESERVE:-32M}
+    healthcheck:
+      test: ["CMD-SHELL", "ls -la /opt/backups | grep -q _backup_"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+
+  # redis-commander:
+  #   image: rediscommander/redis-commander:latest
+  #   container_name: pixelstack_redis_commander
+  #   environment:
+  #     REDIS_HOSTS: "master:redis-master:6379:0:${REDIS_PASSWORD:-changeme_redis_password},replica1:redis-replica-1:6379:0:${REDIS_PASSWORD:-changeme_redis_password}"
+  #   ports:
+  #     - "8081:8081"
+  #   depends_on:
+  #     - redis-master
+  #   networks:
+  #     - pixelstack-network
+  #   restart: unless-stopped
+  #   deploy:
+  #     resources:
+  #       limits:
+  #         cpus: "${REDIS_COMMANDER_CPU_LIMIT:-0.2}"
+  #         memory: ${REDIS_COMMANDER_MEM_LIMIT:-128M}
+  #       reservations:
+  #         memory: ${REDIS_COMMANDER_MEM_RESERVE:-32M}
+  #   healthcheck:
+  #     test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8081"]
+  #     interval: 30s
+  #     timeout: 10s
+  #     retries: 3
+  #     start_period: 15s
+  #   labels:
+  #     - "traefik.enable=true"
+  #     - "traefik.http.routers.redis.rule=Host(`redis.${DOMAIN_NAME}`)"
+  #     - "traefik.http.routers.redis.entrypoints=websecure"
+  #     - "traefik.http.routers.redis.tls=true"
+  #     - "traefik.http.routers.redis.middlewares=authelia@docker,monitoring-headers@file"
+  #     - "traefik.http.services.redis.loadbalancer.server.port=8081"
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # 11. Advanced Monitoring Stack (disabled)
+  # ═══════════════════════════════════════════════════════════════════════════════
+
+  # redis-exporter:
+  #   image: oliver006/redis_exporter:latest
+  #   container_name: pixelstack_redis_exporter
+  #   environment:
+  #     - REDIS_ADDR=redis-master:6379
+  #     - REDIS_PASSWORD=${REDIS_PASSWORD:-changeme_redis_password}
+  #   networks:
+  #     - pixelstack-network
+  #   depends_on:
+  #     - redis-master
+  #     - prometheus
+  #   restart: unless-stopped
+  #   deploy:
+  #     resources:
+  #       limits:
+  #         memory: ${REDIS_EXPORTER_MEM_LIMIT:-128M}
+  #         cpus: "${REDIS_EXPORTER_CPU_LIMIT:-0.1}"
+
+  # node-exporter:
+  #   image: prom/node-exporter:latest
+  #   container_name: pixelstack_node_exporter
+  #   command:
+  #     - "--path.procfs=/host/proc"
+  #     - "--path.sysfs=/host/sys"
+  #     - "--path.rootfs=/rootfs"
+  #     - "--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)"
+  #   volumes:
+  #     - /proc:/host/proc:ro
+  #     - /sys:/host/sys:ro
+  #     - /:/rootfs:ro
+  #   networks:
+  #     - pixelstack-network
+  #   restart: unless-stopped
+  #   healthcheck:
+  #     test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:9100/metrics"]
+  #     interval: 30s
+  #     timeout: 10s
+  #     retries: 3
+  #     start_period: 10s
+  #   deploy:
+  #     resources:
+  #       limits:
+  #         memory: ${NODE_EXPORTER_MEM_LIMIT:-256M}
+  #         cpus: "${NODE_EXPORTER_CPU_LIMIT:-0.25}"
+
+  # cadvisor:
+  #   image: gcr.io/cadvisor/cadvisor:latest
+  #   container_name: pixelstack_cadvisor
+  #   volumes:
+  #     - /:/rootfs:ro
+  #     - /var/run:/var/run:ro
+  #     - /sys:/sys:ro
+  #     - /var/lib/docker/:/var/lib/docker:ro
+  #   command:
+  #     - "--housekeeping_interval=30s"
+  #     - "--docker_only=true"
+  #     - "--enable_metrics=cpu,memory,disk,diskIO,network"
+  #     - "--store_container_labels=false"
+  #     - "--disable_root_cgroup_stats=true"
+  #   networks:
+  #     - pixelstack-network
+  #   restart: unless-stopped
+  #   healthcheck:
+  #     test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+  #     interval: 30s
+  #     timeout: 10s
+  #     retries: 3
+  #     start_period: 30s
+  #   deploy:
+  #     resources:
+  #       limits:
+  #         memory: ${CADVISOR_MEM_LIMIT:-128M}
+  #         cpus: "${CADVISOR_CPU_LIMIT:-0.25}"
+
+  # blackbox-exporter:
+  #   image: prom/blackbox-exporter:latest
+  #   container_name: pixelstack_blackbox_exporter
+  #   command:
+  #     - "--config.file=/etc/blackbox_exporter/blackbox.yml"
+  #   volumes:
+  #     - ./database-infrastructure/monitoring/blackbox/blackbox.yml:/etc/blackbox_exporter/blackbox.yml
+  #   networks:
+  #     - pixelstack-network
+  #   restart: unless-stopped
+  #   healthcheck:
+  #     test: ["CMD", "wget", "--spider", "-q", "http://localhost:9115/metrics"]
+  #     interval: 30s
+  #     timeout: 10s
+  #     retries: 3
+  #     start_period: 10s
+  #   deploy:
+  #     resources:
+  #       limits:
+  #         memory: ${BLACKBOX_MEM_LIMIT:-128M}
+  #         cpus: "${BLACKBOX_CPU_LIMIT:-0.1}"
+
+  # alertmanager:
+  #   image: prom/alertmanager:latest
+  #   container_name: pixelstack_alertmanager
+  #   ports:
+  #     - "9093:9093"
+  #   command:
+  #     - "--config.file=/etc/alertmanager/alertmanager.yml"
+  #     - "--storage.path=/alertmanager"
+  #     - "--cluster.listen-address="
+  #   volumes:
+  #     - ./database-infrastructure/monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml
+  #     - alertmanager_data:/alertmanager
+  #   networks:
+  #     - pixelstack-network
+  #   depends_on:
+  #     - prometheus
+  #   restart: unless-stopped
+  #   healthcheck:
+  #     test: ["CMD", "wget", "--spider", "-q", "http://localhost:9093/-/healthy"]
+  #     interval: 30s
+  #     timeout: 10s
+  #     retries: 3
+  #     start_period: 10s
+  #   deploy:
+  #     resources:
+  #       limits:
+  #         memory: ${ALERTMANAGER_MEM_LIMIT:-256M}
+  #         cpus: "${ALERTMANAGER_CPU_LIMIT:-0.25}"
+  #   labels:
+  #     - "traefik.enable=true"
+  #     - "traefik.http.routers.alertmanager.rule=Host(`alerts.${DOMAIN_NAME}`)"
+  #     - "traefik.http.routers.alertmanager.entrypoints=websecure"
+  #     - "traefik.http.routers.alertmanager.tls=true"
+  #     - "traefik.http.routers.alertmanager.middlewares=authelia@docker,monitoring-headers@file"
+  #     - "traefik.http.services.alertmanager.loadbalancer.server.port=9093"
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                          VOLUMES CONFIGURATION
+# ═══════════════════════════════════════════════════════════════════════════════
+
+  # ═══════════════════════════════════════════════════════════════════════
+  # 9. Stoat — campus chat backend (api :14702 + events :14703)
+  #  Merged from the former docker-compose.chat.yml overlay so plain
+  #  `docker compose up/down` manages chat too (no orphan surprises).
+  #  Phase-1: text messaging (mongo capped + rabbit + api + events).
+  #  Phase-2 (later): autumn (files), livekit (calls), pushd/crond.
+  # ═══════════════════════════════════════════════════════════════════════
+# ==============================================================================
+#  PixelStack — Stoat (chat backend) overlay
+#  Usage: docker compose -f docker-compose.yml -f docker-compose.chat.yml up -d stoat-mongo stoat-rabbit stoat-api stoat-events
+#
+#  Upstream architecture (stoatchat/self-hosted, v0.15.5) is SPLIT #    api :14702 (REST) + events :14703 (WS/bonfire) + autumn :14704 (files)
+#    + rabbit (internal bus) + mongo + valkey/redis + minio(S3) + livekit
+#
+#  Phase-1 (this file): text messaging only —
+#    stoat-mongo (capped) + stoat-rabbit + stoat-api + stoat-events.
+#    autumn (files/voice-notes), livekit (live calls), pushd, crond, gifbox,
+#    january come in Phase-2. No file uploads until autumn is wired.
+#
+#  Fits the 8GB box:
+#    - mongo: WiredTiger 0.5GB, container cap 800M
+#    - rabbit: cap 300M
+#    - api/events: Rust, caps 512M/256M
+#    - NO separate redis/valkey: existing redis-master, DB index 2 [V3]
+#    - NO separate minio yet (Phase-2 reuses minio-lb + revolt-uploads bucket)
+#
+#  Traefik: single host https://chat.${DOMAIN_NAME} (wildcard cert),
+#    /api/* → api, /ws → events (StripPrefix, mirroring upstream Caddyfile).
+#
+#  ⚠️ Config source of truth: generate Revolt.toml + secrets with upstream
+#  tooling (runbook step 1) and copy into ./stoat/. Do NOT hand-write secrets.
+# ==============================================================================
+
+  stoat-mongo:
+    image: mongo:7.0
+    container_name: pixelstack_stoat_mongo
+    hostname: stoat-mongo
+    command: ["--wiredTigerCacheSizeGB", "0.5", "--bind_ip_all"]
+    volumes:
+      - stoat_mongo_data:/data/db
+    networks:
+      - pixelstack-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${STOAT_MONGO_CPU_LIMIT:-1.0}"
+          memory: ${STOAT_MONGO_MEM_LIMIT:-800M}
+        reservations:
+          memory: ${STOAT_MONGO_MEM_RESERVE:-256M}
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  stoat-rabbit:
+    image: rabbitmq:4-management-alpine
+    container_name: pixelstack_stoat_rabbit
+    hostname: stoat-rabbit
+    environment:
+      - RABBITMQ_DEFAULT_USER=${STOAT_RABBIT_USER:-stoat}
+      - RABBITMQ_DEFAULT_PASS=${STOAT_RABBIT_PASS:-}
+    volumes:
+      - stoat_rabbit_data:/var/lib/rabbitmq
+    networks:
+      - pixelstack-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${STOAT_RABBIT_CPU_LIMIT:-0.5}"
+          memory: ${STOAT_RABBIT_MEM_LIMIT:-300M}
+        reservations:
+          memory: ${STOAT_RABBIT_MEM_RESERVE:-128M}
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  stoat-api:
+    # UNMODIFIED upstream image — our AGPL shield. Never fork; config only.
+    image: ghcr.io/stoatchat/api:${STOAT_VERSION:-v0.15.7}
+    container_name: pixelstack_stoat_api
+    hostname: stoat-api
+    depends_on:
+      stoat-mongo:
+        condition: service_healthy
+      stoat-rabbit:
+        condition: service_healthy
+    env_file:
+      - ./stoat/secrets.env
+    # Connection strings live in Revolt.toml ([database]/[rabbit] sections) +
+    # REVOLT__* overrides in stoat/secrets.env. Plain MONGODB=/REDIS= vars
+    # are IGNORED by the binary — do not add them here.
+    volumes:
+      - ./stoat/Revolt.toml:/Revolt.toml:ro
+    networks:
+      - pixelstack-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${STOAT_CPU_LIMIT:-1.0}"
+          memory: ${STOAT_MEM_LIMIT:-512M}
+        reservations:
+          memory: ${STOAT_MEM_RESERVE:-128M}
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.services.stoat-api.loadbalancer.server.port=14702"
+      - "traefik.http.middlewares.stoat-strip.stripprefix.prefixes=/api,/ws,/autumn"
+      - "traefik.http.routers.stoat-api-http.rule=Host(`chat.${DOMAIN_NAME}`) && PathPrefix(`/api`)"
+      - "traefik.http.routers.stoat-api-http.entrypoints=web"
+      - "traefik.http.routers.stoat-api-http.middlewares=stoat-strip"
+      - "traefik.http.routers.stoat-api-http.service=stoat-api"
+      - "traefik.http.routers.stoat-api-https.rule=Host(`chat.${DOMAIN_NAME}`) && PathPrefix(`/api`)"
+      - "traefik.http.routers.stoat-api-https.entrypoints=websecure"
+      - "traefik.http.routers.stoat-api-https.tls=true"
+      - "traefik.http.routers.stoat-api-https.middlewares=stoat-strip"
+      - "traefik.http.routers.stoat-api-https.service=stoat-api"
+
+  stoat-events:
+    image: ghcr.io/stoatchat/events:${STOAT_VERSION:-v0.15.7}
+    container_name: pixelstack_stoat_events
+    hostname: stoat-events
+    depends_on:
+      stoat-mongo:
+        condition: service_healthy
+      stoat-rabbit:
+        condition: service_healthy
+    env_file:
+      - ./stoat/secrets.env
+    # Connection strings live in Revolt.toml ([database]/[rabbit] sections) +
+    # REVOLT__* overrides in stoat/secrets.env. Plain MONGODB=/REDIS= vars
+    # are IGNORED by the binary — do not add them here.
+    volumes:
+      - ./stoat/Revolt.toml:/Revolt.toml:ro
+    networks:
+      - pixelstack-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${STOAT_EVENTS_CPU_LIMIT:-0.5}"
+          memory: ${STOAT_EVENTS_MEM_LIMIT:-256M}
+        reservations:
+          memory: ${STOAT_EVENTS_MEM_RESERVE:-64M}
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.services.stoat-events.loadbalancer.server.port=14703"
+      - "traefik.http.routers.stoat-ws-http.rule=Host(`chat.${DOMAIN_NAME}`) && PathPrefix(`/ws`)"
+      - "traefik.http.routers.stoat-ws-http.entrypoints=web"
+      - "traefik.http.routers.stoat-ws-http.middlewares=stoat-strip"
+      - "traefik.http.routers.stoat-ws-http.service=stoat-events"
+      - "traefik.http.routers.stoat-ws-https.rule=Host(`chat.${DOMAIN_NAME}`) && PathPrefix(`/ws`)"
+      - "traefik.http.routers.stoat-ws-https.entrypoints=websecure"
+      - "traefik.http.routers.stoat-ws-https.tls=true"
+      - "traefik.http.routers.stoat-ws-https.middlewares=stoat-strip"
+      - "traefik.http.routers.stoat-ws-https.service=stoat-events"
+
+volumes:
+  # --- Infrastructure ---
+  postgres_primary_data:
+  postgres_replica_1_data:
+  postgres_replica_2_data:
+  redis_master_data:
+  redis_replica_1_data:
+  redis_replica_2_data:
+  redis_sentinel_1_data:
+  redis_sentinel_2_data:
+  redis_sentinel_3_data:
+  # clickhouse_shard1_data:
+  # clickhouse_shard2_data:
+  minio_1_data_1:
+  minio_1_data_2:
+  minio_2_data_1:
+  minio_2_data_2:
+  minio_3_data_1:
+  minio_3_data_2:
+  minio_4_data_1:
+  minio_4_data_2:
+  # prometheus_data:
+  # grafana_data:
+  # alertmanager_data:
+  # pgadmin_data:
+
+  # --- Performance Layer ---
+  varnish_cache:
+  nginx_cache:
+  haproxy_logs:
+
+  # --- Application Specific ---
+  # mongodb_data: Removed - migrated to PostgreSQL
+  saleor_db_data:
+  saleor_redis_data:
+  saleor-media:
+  minio_data:
+  custom_redis_data:
+  # serverfrontend_node_modules:
+  plugins-shared: # Artemis Plugins Hot-Sync Volume
+  artemis_rotated_keys: # Self-rotated x-api-key for web BFF (rw: artemis, ro: web)
+  stoat_mongo_data:
+  stoat_rabbit_data:
+
+  nexus-data:
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#                          NETWORK CONFIGURATION
+# ═══════════════════════════════════════════════════════════════════════════════
+
+networks:
+  pixelstack-network:
+    name: pixelstack-network
+    driver: bridge
+    external: true
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16

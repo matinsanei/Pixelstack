@@ -1,0 +1,10 @@
+# DEPRECATED: component-populate-config is now auto-generated at runtime
+# by StrapiSchemaResolver from Strapi's Content-Type Builder API.
+# This ConfigMap is no longer needed.
+#
+# To re-enable manual config, create a ConfigMap with:
+#   kubectl create configmap component-populate-config \
+#     --from-file=component-populate-config.json \
+#     -n pixelstack
+#
+# And set STRAPI_ADMIN_TOKEN="" in your secrets.

@@ -1,0 +1,35 @@
+[package]
+name = "social-realtime"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "realtime-server"
+path = "src/main.rs"
+
+[dependencies]
+social-proto = { path = "../proto" }
+social-db = { path = "../db" }
+tokio = { workspace = true }
+axum = { version = "0.8", features = ["ws"] }
+prost = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+dashmap = { workspace = true }
+async-trait = "0.1"
+redis = { version = "0.27", features = ["tokio-comp"] }
+hmac = "0.12"
+sha2 = "0.10"
+hex = "0.4"
+futures = "0.3"
+bytes = "1"
+wtransport = "0.6"
+tower = "0.5"
+
+[dev-dependencies]
+tokio = { workspace = true }

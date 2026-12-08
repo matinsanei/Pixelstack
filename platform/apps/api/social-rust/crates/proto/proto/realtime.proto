@@ -1,0 +1,324 @@
+syntax = "proto3";
+
+package rt.v1;
+
+// ── realtime wire protocol ──────────────────────────────────────────────
+// Transport: WebSocket binary frames AND WebTransport bidirectional streams
+// carry ClientFrame (up) / ServerFrame (down) as raw protobuf. WebSocket
+// TEXT frames carry the same structs as JSON (field names as-is) for
+// debugging and thin clients — the server replies in kind.
+//
+// Design notes:
+// - Resumable by construction: every Msg has a stable id. On reconnect the
+//   client sends Connect.after_id and the server replays everything newer
+//   (Redis outbox first, Postgres thread query as fallback). A dropped
+//   network is a resume, never a data loss.
+// - Sends are idempotent: SendMsg.client_id is a client-generated UUID.
+//   Retrying a send on a dying connection returns SendAck{deduped:true}
+//   with the ORIGINAL row — never a duplicate (partial unique index
+//   social_messages_sender_client_uq).
+// - Photo messages stay on REST multipart (BFF). This channel is text-only
+//   by design: binary blobs over a realtime socket head-of-line-block
+//   everything behind them.
+
+// ── client → server ─────────────────────────────────────────────────────
+
+message ClientFrame {
+  oneof kind {
+    Connect connect = 1;
+    SendMsg send = 2;
+    Typing typing = 3;
+    Heartbeat heartbeat = 4;
+    MarkRead mark_read = 5;
+    HistoryReq history = 6;
+    VoiceJoin voice_join = 7;
+    VoiceLeave voice_leave = 8;
+    VoiceState voice_state = 9;
+    Speaking speaking = 10;
+    Signal signal = 11;
+    RaiseHand raise_hand = 12;
+    SetRole set_role = 13;
+    React react = 14;
+  }
+}
+
+// First frame on a new transport. Ticket is minted by the BFF
+// (POST /api/hub/social/realtime/ticket), 60s TTL, single-scope.
+message Connect {
+  string ticket = 1;
+  string device_id = 2; // stable per device, <= 64 chars. Presence dedups on it.
+  string after_id = 3;  // last Msg.id the client has. Empty = no replay.
+  LinkMode link = 4;    //弱网 adaptation: LITE caps replay/history (see §link).
+}
+
+// Link profile for weak networks (client-declared: save-data / 2G / high
+// RTT). LITE contract: replay capped at 20 (vs 100), history pages clamped
+// to 10 (vs 100, has_more stays truthful), presence fan-out unchanged
+// (tiny). The client pairs this with 60s heartbeats + capped backoff.
+enum LinkMode {
+  LINK_UNKNOWN = 0;
+  LINK_FULL = 1;
+  LINK_LITE = 2;
+}
+
+// Text DM (1-2000 chars, same rule as REST).
+message SendMsg {
+  string client_id = 1; // uuid, [A-Za-z0-9-]{8,64}
+  string to = 2;        // DM: recipient username. IGNORED when room is set.
+  string body = 3;
+  string req_id = 4;    // echoed in SendAck / RtError for matching
+  int64 duration_ms = 5; // voice-note length (0 = text). Clamped 0..900000.
+  // "" = pair DM (to-based). "g:{slug}" = group chat (members post).
+  // "c:{slug}" = channel broadcast (owner/admins ONLY post). Room fan-out
+  // delivers one Msg to every member's socket + outbox (per-member id
+  // dedup happens at the frontend via client_id — single source).
+  string room = 6;
+}
+
+message Typing {
+  string to = 1;     // DM: recipient username. IGNORED when room is set.
+  string room = 2;   // room typing → TypingEv fans to ALL members.
+  // Chat action the member is performing (Telegram SendAction parity):
+  // 0 = typing text, 1 = recording a voice note, 2 = uploading a photo,
+  // 3 = uploading audio, 4 = uploading a file. Fans through TypingEv
+  // verbatim so the other side renders "sending a file…" with a spinner.
+  uint32 action = 3;
+}
+
+message Heartbeat {}
+
+// Mark everything from `with_user` as read (same semantics as opening
+// the thread over REST).
+message MarkRead {
+  string with_user = 1;
+}
+
+// Bounded history that bypasses Node entirely: Redis thread cache first,
+// Postgres fallback. Newest-first on the wire is avoided — response is
+// oldest-first like the REST thread endpoint.
+message HistoryReq {
+  string req_id = 1;
+  string with_user = 2;
+  string before_id = 3; // page backwards from this Msg.id. Empty = latest.
+  int32 limit = 4;      // clamped to [1, 100], default 50 (LITE: 10)
+}
+
+// ── voice + stage (Discord parity, signaling only) ────────────────────
+// Media NEVER touches this server: clients do WebRTC P2P/mesh with the
+// TURN creds from POST /realtime/turn. Here lives room presence, mute/
+// deafen state, stage roles and the offer/answer/ICE relay. Rooms are
+// ephemeral Redis hashes (`rt:voice:{room}`, 6h sliding TTL); an empty
+// room is deleted. Room ids: `[a-z0-9:_-]{1,80}` with a `g:` (group),
+// `c:` (channel) or `dm:` namespace.
+
+// Join a room. First joiner becomes owner+SPEAKER; later joiners arrive as
+// SPEAKER in plain rooms, LISTENER in stage rooms (room ending in `:stage`
+// — convention, e.g. `g:backend:stage`).
+message VoiceJoin {
+  string room = 1;
+}
+
+// Leave a room (also sent implicitly on disconnect for every joined room).
+message VoiceLeave {
+  string room = 1;
+}
+
+// Publish my mic/camera/screen flags. LISTENER-role members cannot unmute
+// (server rejects muted=false with 400) — stage parity.
+message VoiceState {
+  string room = 1;
+  bool muted = 2;
+  bool deaf = 3;
+  bool video = 4;
+  bool screenshare = 5;
+}
+
+// Speaking indicator (fire-and-forget, datagram-eligible, never stored).
+message Speaking {
+  string room = 1;
+  bool speaking = 2;
+}
+
+// WebRTC signaling relay. Both sides must be room members; payload is an
+// opaque JSON string (SDP or ICE candidate), capped at 8KB. kinds:
+// "offer" | "answer" | "ice".
+message Signal {
+  string to = 1;      // recipient username (must share the room)
+  string room = 2;
+  string kind = 3;
+  string payload = 4;
+  string req_id = 5;
+}
+
+// Stage: ask for (or lower) the mic.
+message RaiseHand {
+  string room = 1;
+  bool raised = 2;
+}
+
+// Stage: move someone between LISTENER/SPEAKER(/MOD by owner). Caller must
+// be MOD or owner; owner cannot be demoted.
+message SetRole {
+  string room = 1;
+  string user = 2;
+  VoiceRole role = 3;
+}
+
+enum VoiceRole {
+  VOICE_ROLE_UNSPECIFIED = 0;
+  VOICE_LISTENER = 1;
+  VOICE_SPEAKER = 2;
+  VOICE_MOD = 3;
+}
+
+// ── message reactions (frontend renders from thread payload) ─────────
+// Toggle is idempotent: re-sending the same emoji removes it (Telegram
+// parity with the QUICK_REACTIONS row). Counts derive from GROUP BY —
+// no counter column to drift. Validation (1..32 chars, no whitespace) is
+// enforced on every writer (Rust + BFF toggle).
+
+message React {
+  string to = 1;         // conversation partner (message must be in the pair)
+  string message_id = 2;
+  string emoji = 3;
+  string req_id = 4;
+  string room = 5; // "" = DM pair. Room → toggle + fan ReactionEv to members.
+}
+
+message Reaction {
+  string emoji = 1;
+  int64 count = 2;
+  bool chosen = 3; // set by the viewer
+}
+
+// ── server → client ─────────────────────────────────────────────────────
+
+message ServerFrame {
+  oneof kind {
+    Connected connected = 1;
+    Msg msg = 2;
+    TypingEv typing_ev = 3;
+    PresenceEv presence_ev = 4;
+    ReadEv read_ev = 5;
+    SendAck send_ack = 6;
+    HistoryRes history_res = 7;
+    Pong pong = 8;
+    RtError error = 9;
+    VoiceEv voice_ev = 10;
+    SpeakingEv speaking_ev = 11;
+    SignalEv signal_ev = 12;
+    HandEv hand_ev = 13;
+    ReactionEv reaction_ev = 14;
+  }
+}
+
+message Connected {
+  int64 server_time_ms = 1;
+  repeated Msg missed = 2; // everything newer than Connect.after_id (max 100)
+  bool resumed = 3;        // true when after_id was honoured
+  int64 unread_total = 4;
+}
+
+message Msg {
+  string id = 1;
+  string from = 2; // sender username ("me"/"them" is a client render concern)
+  string to = 3;
+  string body = 4;
+  string url = 5;
+  string thumb_url = 6;
+  bool spoiler = 7;
+  bool edited = 8;
+  int64 created_at_ms = 9;
+  string client_id = 10;
+  int64 duration_ms = 11; // voice-note / video length. 0 = text/photo.
+  repeated Reaction reactions = 12; // counts + viewer chosen (thread reads)
+  string room = 13; // "" = DM pair. "g:{slug}"/"c:{slug}" = room thread.
+}
+
+message TypingEv {
+  string from = 1;
+  string room = 2; // "" = DM pair (thread = from). Room id when room typing.
+  // Mirrors the sender's Typing.action (0 typing, 1 recording, 2 photo,
+  // 3 audio, 4 file). 0 = legacy plain typing.
+  uint32 action = 3;
+}
+
+message PresenceEv {
+  string user = 1;
+  bool online = 2;
+}
+
+message ReadEv {
+  string by = 1;       // reader username
+  string up_to_id = 2; // newest message id covered. Empty if none.
+}
+
+message SendAck {
+  string req_id = 1;
+  string client_id = 2;
+  Msg msg = 3;
+  bool deduped = 4; // true = retry hit the idempotency index
+}
+
+message HistoryRes {
+  string req_id = 1;
+  repeated Msg messages = 2; // oldest-first
+  bool has_more = 3;
+}
+
+message Pong {
+  int64 server_time_ms = 1;
+}
+
+// Full room state sync (Discord parity: clients render from this, never
+// merge deltas). Sent on every join/leave/state/role change to all members.
+message VoiceEv {
+  string room = 1;
+  repeated VoiceMember members = 2;
+}
+
+message VoiceMember {
+  string user = 1;
+  bool muted = 2;
+  bool deaf = 3;
+  bool video = 4;
+  bool screenshare = 5;
+  VoiceRole role = 6;
+  bool hand_raised = 7;
+  bool speaking = 8; // last known (ephemeral — informational only)
+}
+
+message SpeakingEv {
+  string room = 1;
+  string user = 2;
+  bool speaking = 3;
+}
+
+message SignalEv {
+  string from = 1;
+  string room = 2;
+  string kind = 3;
+  string payload = 4;
+}
+
+message HandEv {
+  string room = 1;
+  string user = 2;
+  bool raised = 3;
+}
+
+// Live reaction sync: the full per-message summary re-broadcasts to both
+// parties (clients replace, keyed by message id — same rule as Msg echo).
+message ReactionEv {
+  string message_id = 1;
+  string from = 2; // reactor username
+  repeated Reaction reactions = 3;
+  string room = 4; // "" = DM pair. Room id when room reaction.
+}
+
+message RtError {
+  int32 code = 1;      // HTTP-ish: 400 validation, 401 ticket, 404 user, 429 rate, 503 downstream
+  string message = 2;
+  bool retryable = 3;
+  string req_id = 4;   // echoes SendMsg/HistoryReq req_id when applicable
+}

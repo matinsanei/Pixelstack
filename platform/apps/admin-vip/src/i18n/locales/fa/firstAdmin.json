@@ -1,0 +1,20 @@
+{
+  "createdTitle": "مدیر ساخته شد",
+  "createdSubtitle": "قبل از ادامه، توکن بازیابی خود را ذخیره کنید",
+  "tokenWarning": "این توکن فقط یک بار نمایش داده می‌شود. آن را به‌طور امن نگه دارید — برای بازیابی رمز عبور به آن نیاز خواهید داشت.",
+  "recoveryToken": "توکن بازیابی",
+  "continue": "ادامه به داشبورد",
+  "title": "راه‌اندازی اولیه",
+  "subtitle": "ایجاد حساب مدیر اولیه",
+  "fullName": "نام کامل",
+  "fullNamePlaceholder": "John Doe",
+  "email": "ایمیل",
+  "emailPlaceholder": "admin@company.com",
+  "password": "رمز عبور",
+  "passwordPlaceholder": "حداقل ۸ کاراکتر",
+  "creating": "در حال ایجاد حساب...",
+  "createAdmin": "ایجاد حساب مدیر",
+  "footer": "PixelStack Enterprise — راه‌اندازی اولیه",
+  "errorCreate": "ایجاد حساب مدیر ناموفق بود.",
+  "errorConnection": "اتصال به سرور ممکن نشد."
+}

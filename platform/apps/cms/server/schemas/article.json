@@ -1,0 +1,41 @@
+{
+  "uid": "api::article.article",
+  "kind": "collectionType",
+  "info": {
+    "singularName": "article",
+    "pluralName": "articles",
+    "displayName": "Article"
+  },
+  "options": {
+    "draftAndPublish": true
+  },
+  "attributes": {
+    "isFeatured": {
+      "type": "boolean",
+      "required": false,
+      "unique": false,
+      "default": false
+    },
+    "title": {
+      "type": "string",
+      "required": true,
+      "unique": false
+    },
+    "content": {
+      "type": "text",
+      "required": false,
+      "unique": false
+    },
+    "views": {
+      "type": "integer",
+      "required": false,
+      "unique": false,
+      "default": 0
+    },
+    "slug": {
+      "type": "string",
+      "required": false,
+      "unique": true
+    }
+  }
+}

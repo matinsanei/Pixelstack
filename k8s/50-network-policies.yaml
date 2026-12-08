@@ -1,0 +1,171 @@
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres-network-policy
+  namespace: pixelstack
+spec:
+  podSelector:
+    matchLabels:
+      role: database
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          role: backend
+    - podSelector:
+        matchLabels:
+          role: cms
+    - podSelector:
+        matchLabels:
+          role: ecommerce
+    - podSelector:
+        matchLabels:
+          role: database-proxy
+    ports:
+    - protocol: TCP
+      port: 5432
+
+---
+# Network Policy for Redis
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: redis-network-policy
+  namespace: pixelstack
+spec:
+  podSelector:
+    matchLabels:
+      role: cache
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          role: backend
+    - podSelector:
+        matchLabels:
+          role: cms
+    - podSelector:
+        matchLabels:
+          role: ecommerce
+    - podSelector:
+        matchLabels:
+          role: cache-sentinel
+    ports:
+    - protocol: TCP
+      port: 6379
+
+---
+# Network Policy for Backend Services
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: backend-network-policy
+  namespace: pixelstack
+spec:
+  podSelector:
+    matchLabels:
+      role: backend
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          role: frontend
+    - podSelector:
+        matchLabels:
+          role: ingress
+    ports:
+    - protocol: TCP
+      port: 4000
+    - protocol: TCP
+      port: 5000
+  egress:
+  - to:
+    - podSelector:
+        matchLabels:
+          role: database
+    - podSelector:
+        matchLabels:
+          role: cache
+    - podSelector:
+        matchLabels:
+          role: storage
+    - podSelector:
+        matchLabels:
+          role: analytics
+  - to:
+    - namespaceSelector: {}
+    ports:
+    - protocol: TCP
+      port: 53
+    - protocol: UDP
+      port: 53
+
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: frontend-network-policy
+  namespace: pixelstack
+spec:
+  podSelector:
+    matchLabels:
+      role: frontend
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          role: ingress
+    ports:
+    - protocol: TCP
+      port: 3000
+    - protocol: TCP
+      port: 3001
+    - protocol: TCP
+      port: 3002
+    - protocol: TCP
+      port: 3010
+    - protocol: TCP
+      port: 9000
+  egress:
+  - to:
+    - podSelector:
+        matchLabels:
+          role: backend
+    - podSelector:
+        matchLabels:
+          role: cms
+  - to:
+    - namespaceSelector: {}
+    ports:
+    - protocol: TCP
+      port: 53
+    - protocol: UDP
+      port: 53
+  - to:
+    - namespaceSelector: {}
+    ports:
+    - protocol: TCP
+      port: 443
+
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: pixelstack
+spec:
+  podSelector: {}
+  policyTypes:
+  - Ingress
+  - Egress

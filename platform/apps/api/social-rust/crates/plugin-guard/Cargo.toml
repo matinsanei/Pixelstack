@@ -1,0 +1,32 @@
+[package]
+name = "pixelstack-plugin-guard"
+version = "0.1.0"
+edition = "2021"
+description = "Static security scanner for Artemis feed plugins (JS code)"
+
+[[bin]]
+name = "plugin-guard-server"
+path = "src/server.rs"
+required-features = ["server"]
+
+[lib]
+name = "plugin_guard"
+path = "src/lib.rs"
+
+[features]
+default = []
+server = ["axum", "tower-http", "tokio/full"]
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+regex = { workspace = true }
+once_cell = { workspace = true }
+
+# Server feature only
+axum      = { version = "0.7", optional = true, features = ["json"] }
+tower-http = { version = "0.6", optional = true, features = ["cors"] }
+tokio     = { version = "1", optional = true }
+tracing   = { workspace = true }
+tracing-subscriber = { workspace = true }

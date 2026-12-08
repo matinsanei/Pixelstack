@@ -1,0 +1,101 @@
+# Prometheus Configuration for PixelStack Enterprise
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: 'pixelstack-production'
+    environment: 'production'
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+            - 'pixelstack_alertmanager:9093'
+      timeout: 10s
+      api_version: v2
+
+rule_files:
+  - "/etc/prometheus/alerts/*.yml"
+
+scrape_configs:
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['pixelstack_prometheus:9090']
+
+  - job_name: 'postgresql'
+    static_configs:
+      - targets:
+          - 'pixelstack_postgres_exporter:9187'
+        labels:
+          instance: 'postgres-primary'
+          role: 'master'
+
+  - job_name: 'redis'
+    static_configs:
+      - targets:
+          - 'pixelstack_redis_exporter:9121'
+        labels:
+          instance: 'redis-master'
+          role: 'master'
+
+  - job_name: 'clickhouse'
+    static_configs:
+      - targets:
+          - 'clickhouse-shard1:9363'
+          - 'clickhouse-shard2:9363'
+        labels:
+          cluster: 'pixelstack_cluster'
+    metrics_path: '/metrics'
+
+  - job_name: 'minio'
+    metrics_path: /minio/v2/metrics/cluster
+    scheme: http
+    static_configs:
+      - targets:
+          - 'minio-1:9000'
+          - 'minio-2:9000'
+          - 'minio-3:9000'
+          - 'minio-4:9000'
+        labels:
+          cluster: 'minio-cluster'
+
+  - job_name: 'node'
+    static_configs:
+      - targets: ['pixelstack_node_exporter:9100']
+        labels:
+          instance: 'pixelstack-host'
+
+  - job_name: 'cadvisor'
+    static_configs:
+      - targets: ['pixelstack_cadvisor:8080']
+        labels:
+          instance: 'pixelstack-containers'
+
+  - job_name: 'custom-api'
+    scrape_interval: 15s
+    metrics_path: '/metrics'
+    static_configs:
+      - targets:
+          - 'pixelstack_custom_api:3000'
+        labels:
+          app: 'custom-api'
+          environment: 'production'
+
+  - job_name: 'blackbox-http'
+    scrape_interval: 30s
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    static_configs:
+      - targets:
+          - http://strapi:1337/
+          - http://saleor-api:8000/
+        labels:
+          app: 'backend-services'
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: pixelstack_blackbox_exporter:9115

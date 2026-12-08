@@ -1,0 +1,17 @@
+---
+import { COMPONENT_MAP } from './ComponentMap';
+import type { CmsBlock } from '@/mocks/layout-mock';
+
+interface Props {
+  layout: CmsBlock[];
+}
+
+const { layout = [] } = Astro.props;
+---
+
+<div class="flex flex-col w-full">
+  {layout.map((block) => {
+    const Component = COMPONENT_MAP[block.__component];
+    return Component ? <Component {...block} /> : null;
+  })}
+</div>

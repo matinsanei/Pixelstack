@@ -1,0 +1,251 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# ── Xray Local Proxy Manager ──────────────────────────────────────────────
+# ALL phone traffic + DNS → laptop xray → exactly like browsing on the laptop
+# ───────────────────────────────────────────────────────────────────────────
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+XRAY_BIN="/usr/local/bin/xray"
+CONFIG="${SCRIPT_DIR}/.xray/config.json"
+LOGFILE="${SCRIPT_DIR}/.xray/xray.log"
+PIDFILE="${SCRIPT_DIR}/.xray/xray.pid"
+
+VLESS_UUID="24aba207-f9af-428c-9377-37779699ffe0"
+VLESS_PORT="31238"
+SERVER_NAME="PixelStack-Laptop"
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+CYAN='\033[0;36m'
+BOLD='\033[1m'
+NC='\033[0m'
+
+get_ip() {
+    ip route get 1 2>/dev/null | awk '{print $7; exit}'
+}
+
+is_running() {
+    [[ -f "$PIDFILE" ]] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null
+}
+
+generate_link() {
+    local ip
+    ip=$(get_ip)
+    echo "vless://${VLESS_UUID}@${ip}:${VLESS_PORT}?security=none&type=tcp&headerType=none#${SERVER_NAME}"
+}
+
+generate_config() {
+    local ip
+    ip=$(get_ip)
+    mkdir -p "${SCRIPT_DIR}/.xray"
+    cat > "$CONFIG" <<ENDJSON
+{
+  "log": {
+    "loglevel": "warning"
+  },
+  "dns": {
+    "hosts": {
+      "domain:pixelstack.cloud": "${ip}",
+      "domain:pixelstack.local": "192.168.49.2"
+    },
+    "servers": [
+      {
+        "address": "localhost",
+        "domains": [
+          "geosite:private"
+        ],
+        "skipFallback": true
+      },
+      "8.8.8.8"
+    ],
+    "queryStrategy": "UseIPv4",
+    "disableCache": true
+  },
+  "routing": {
+    "domainStrategy": "IPIfNonMatch",
+    "rules": [
+      {
+        "inboundTag": ["vless-in"],
+        "outboundTag": "dns-out",
+        "type": "field",
+        "port": "53"
+      }
+    ]
+  },
+  "inbounds": [
+    {
+      "tag": "vless-in",
+      "port": ${VLESS_PORT},
+      "listen": "0.0.0.0",
+      "protocol": "vless",
+      "settings": {
+        "clients": [
+          {
+            "id": "${VLESS_UUID}",
+            "flow": ""
+          }
+        ],
+        "decryption": "none"
+      },
+      "streamSettings": {
+        "network": "tcp",
+        "tcpSettings": {}
+      },
+      "sniffing": {
+        "enabled": true,
+        "destOverride": ["http"],
+        "routeOnly": true
+      }
+    }
+  ],
+  "outbounds": [
+    {
+      "tag": "direct",
+      "protocol": "freedom",
+      "settings": {
+        "domainStrategy": "AsIs"
+      }
+    },
+    {
+      "tag": "dns-out",
+      "protocol": "dns",
+      "settings": {}
+    }
+  ]
+}
+ENDJSON
+}
+
+do_start() {
+    mkdir -p "${SCRIPT_DIR}/.xray"
+
+    if is_running; then
+        echo -e "${YELLOW}⚠  Already running (PID $(cat "$PIDFILE"))${NC}"
+    fi
+
+    # Always regenerate config with current IP
+    generate_config
+
+    if is_running; then
+        echo -e "${CYAN}▶ IP changed, restarting Xray...${NC}"
+        kill "$(cat "$PIDFILE")" 2>/dev/null
+        sleep 1
+    else
+        echo -e "${CYAN}▶ Starting Xray...${NC}"
+    fi
+
+    nohup "$XRAY_BIN" run -c "$CONFIG" > "$LOGFILE" 2>&1 &
+    echo $! > "$PIDFILE"
+    sleep 1
+
+    if ! is_running; then
+        echo -e "${RED}✗ Failed. Check logs:${NC}"
+        tail -5 "$LOGFILE"
+        rm -f "$PIDFILE"
+        return 1
+    fi
+    echo -e "${GREEN}✓ Started (PID $(cat "$PIDFILE"))${NC}"
+
+    local ip link
+    ip=$(get_ip)
+    link=$(generate_link)
+
+    echo ""
+    echo -e "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo -e "  ${BOLD}Phone Setup (v2rayNG)${NC}"
+    echo -e "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo ""
+    echo -e "  ${BOLD}1.${NC} Install ${GREEN}v2rayNG${NC} from Play Store"
+    echo -e "  ${BOLD}2.${NC} Tap ${GREEN}+${NC} (top right) → ${GREEN}Scan QR Code${NC}"
+    echo -e "  ${BOLD}3.${NC} Scan the QR below"
+    echo ""
+    echo -e "  ${BOLD}4.${NC} Tap ${GREEN}≡${NC} menu (top left) → ${GREEN}Settings${NC}"
+    echo -e "  ${BOLD}5.${NC} Set ${GREEN}Routing rules${NC} → ${GREEN}Global${NC}"
+    echo -e "  ${BOLD}6.${NC} Still in Settings → ${GREEN}Enable DNS routing${NC} = ON"
+    echo -e "  ${BOLD}7.${NC} Go back → Select profile → Tap ${GREEN}V${NC} to connect"
+    echo ""
+    echo -e "  ${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo ""
+    echo -e "  ${CYAN}Server:${NC}  ${GREEN}${ip}${NC}"
+    echo -e "  ${CYAN}Port:${NC}    ${GREEN}${VLESS_PORT}${NC}"
+    echo -e "  ${CYAN}Link:${NC}    ${link}"
+    echo ""
+
+    if command -v qrencode &>/dev/null; then
+        echo -e "${CYAN}QR Code:${NC}"
+        qrencode -t UTF8 "$link"
+        echo ""
+        local qr_path="${SCRIPT_DIR}/.xray/qr.png"
+        qrencode -o "$qr_path" -s 10 "$link"
+        echo -e "  ${CYAN}QR image:${NC} ${qr_path}"
+    fi
+
+    echo ""
+    echo -e "${GREEN}✓ All traffic routes through this laptop (IP: ${ip})${NC}"
+}
+
+do_stop() {
+    if ! is_running; then
+        echo -e "${YELLOW}⚠  Not running${NC}"
+        return 0
+    fi
+    local pid
+    pid=$(cat "$PIDFILE")
+    kill "$pid" 2>/dev/null
+    rm -f "$PIDFILE"
+    echo -e "${GREEN}✓ Stopped${NC}"
+}
+
+do_restart() {
+    do_stop
+    sleep 1
+    do_start
+}
+
+do_status() {
+    if is_running; then
+        local pid ip link
+        pid=$(cat "$PIDFILE")
+        ip=$(get_ip)
+        link=$(generate_link)
+        echo -e "${GREEN}● Running${NC} (PID $pid)"
+        echo -e "  Server: ${ip}"
+        echo -e "  Port:   ${VLESS_PORT}"
+        echo -e "  Link:   ${link}"
+    else
+        echo -e "${RED}○ Not running${NC}"
+    fi
+}
+
+do_link() {
+    generate_link
+}
+
+do_qr() {
+    local link
+    link=$(generate_link)
+    if command -v qrencode &>/dev/null; then
+        qrencode -t UTF8 "$link"
+    else
+        echo "$link"
+    fi
+}
+
+do_logs() {
+    tail -f "$LOGFILE"
+}
+
+case "${1:-help}" in
+    start)   do_start ;;
+    stop)    do_stop ;;
+    restart) do_restart ;;
+    status)  do_status ;;
+    link)    do_link ;;
+    qr)      do_qr ;;
+    logs)    do_logs ;;
+    *)
+        echo "Usage: ./xray-proxy {start|stop|restart|status|link|qr|logs}"
+        ;;
+esac

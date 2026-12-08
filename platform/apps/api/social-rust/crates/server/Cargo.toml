@@ -1,0 +1,28 @@
+[package]
+name = "social-server"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "social-server"
+path = "src/main.rs"
+
+[dependencies]
+social-proto = { path = "../proto" }
+social-db = { path = "../db" }
+tokio = { workspace = true }
+tonic = { workspace = true }
+tonic-web = { workspace = true }
+prost = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+dashmap = { workspace = true }
+clap = { version = "4", features = ["derive"] }
+base64 = "0.22"
+hmac = "0.12"
+sha2 = "0.10"

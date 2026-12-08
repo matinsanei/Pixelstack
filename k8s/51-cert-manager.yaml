@@ -1,0 +1,60 @@
+---
+# ClusterIssuer for Let's Encrypt
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: admin@pixelstack.cloud
+    privateKeySecretRef:
+      name: letsencrypt-prod-key
+    solvers:
+    - http01:
+        ingress:
+          class: traefik
+
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-staging
+spec:
+  acme:
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+    email: admin@pixelstack.cloud
+    privateKeySecretRef:
+      name: letsencrypt-staging-key
+    solvers:
+    - http01:
+        ingress:
+          class: traefik
+
+---
+# Certificate for pixelstack.cloud
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: pixelstack-tls
+  namespace: pixelstack
+spec:
+  secretName: pixelstack-tls-secret
+  issuerRef:
+    name: letsencrypt-prod
+    kind: ClusterIssuer
+  dnsNames:
+  - pixelstack.cloud
+  - admin.pixelstack.cloud
+  - artemis.pixelstack.cloud
+  - server.pixelstack.cloud
+  - api.pixelstack.cloud
+  - cms.pixelstack.cloud
+  - artemis-api.pixelstack.cloud
+  - shop.pixelstack.cloud
+  - shop-admin.pixelstack.cloud
+  - ops.pixelstack.cloud
+  - registry.pixelstack.cloud
+  - minio.pixelstack.cloud
+  - jaeger.pixelstack.cloud
+  - traefik.pixelstack.cloud

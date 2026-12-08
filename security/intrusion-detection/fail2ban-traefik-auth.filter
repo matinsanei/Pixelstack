@@ -1,0 +1,5 @@
+# Fail2Ban filter for Traefik authentication failures
+[Definition]
+failregex = ^.*"ClientAddr":"<HOST>:\d+".*"RequestMethod":"(GET|POST)".*"OriginStatus":401.*$
+            ^.*"ClientAddr":"<HOST>:\d+".*"RequestMethod":"(GET|POST)".*"OriginStatus":403.*$
+ignoreregex =

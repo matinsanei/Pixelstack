@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Be right back</title>
+    <meta http-equiv="refresh" content="15">
+    <style>
+        html, body { height: 100%; margin: 0; }
+        body { font-family: Arial, Helvetica, sans-serif; text-align: center; padding: 50px; color: #333; }
+        h1 { color: #e74c3c; margin-bottom: 8px; }
+        p { color: #666; }
+        .spinner { margin: 20px auto; width: 30px; height: 30px; border: 3px solid #eee;
+                  border-top: 3px solid #e74c3c; border-radius: 50%;
+                  animation: spin 0.8s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+    <div class="spinner"></div>
+    <h1>Be right back</h1>
+    <p>Updating the site. This page refreshes itself every 15s.</p>
+    <p><button onclick="location.reload()">Refresh now</button></p>
+</body>
+</html>

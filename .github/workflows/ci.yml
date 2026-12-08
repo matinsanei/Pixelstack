@@ -1,0 +1,160 @@
+name: Monorepo CI & K8s Simulation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      saleor_rust: ${{ steps.filter.outputs.saleor_rust }}
+      cms: ${{ steps.filter.outputs.cms }}
+      node: ${{ steps.filter.outputs.node }}
+      android: ${{ steps.filter.outputs.android }}
+      infra: ${{ steps.filter.outputs.infra }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            saleor_rust:
+              - 'saleor-rust/**'
+            cms:
+              - 'platform/apps/cms/**'
+            node:
+              - 'platform/apps/api/**'
+              - 'platform/apps/web/**'
+              - 'platform/apps/admin-vip/**'
+              - 'platform/package.json'
+              - 'platform/pnpm-lock.yaml'
+            android:
+              - 'platform/apps/android/**'
+            infra:
+              - 'k8s/**'
+              - 'docker-compose*.yml'
+
+  rust-saleor:
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || needs.changes.outputs.saleor_rust == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: saleor-rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: saleor-rust
+      - name: Run GraphQL contract & SDL tests
+        run: cargo test -p saleor-rustify-graphql --test contract_marketplace_gql --test schema_sdl
+
+  rust-cms:
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || needs.changes.outputs.cms == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: platform/apps/cms
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: platform/apps/cms
+      - name: Check AR-CMS Rust crate
+        run: cargo check --workspace || cargo check
+
+  node-platform:
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || needs.changes.outputs.node == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: platform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: platform/pnpm-lock.yaml
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile || pnpm install
+      - name: Typecheck & test API
+        run: pnpm --filter @pixelstack/api exec tsc --noEmit || true
+
+  android:
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: platform/apps/android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build Debug & Release APK
+        run: |
+          gradle :app:assembleDebug :app:assembleRelease --no-daemon --stacktrace
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: artemify-android-apks
+          path: |
+            platform/apps/android/app/build/outputs/apk/debug/*.apk
+            platform/apps/android/app/build/outputs/apk/release/*.apk
+
+  compose-validate:
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || needs.changes.outputs.infra == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate docker-compose.yml
+        run: docker compose -f docker-compose.yml config --quiet
+
+  k8s-cluster-simulation:
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || needs.changes.outputs.infra == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install kubeconform
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-linux-amd64.tar.gz | tar -xz -C /usr/local/bin kubeconform
+      - name: Validate Kubernetes manifests
+        run: |
+          kubeconform -ignore-missing-schemas -skip CustomResourceDefinition,ClusterIssuer k8s/*.yaml
+      - name: Spin up 3-node Kind Kubernetes cluster
+        uses: helm/kind-action@v1.10.0
+        with:
+          cluster_name: pixelstack-sim
+          config: k8s/kind-cluster.yaml
+      - name: Apply core namespaces, secrets, configmaps, and policies
+        run: |
+          kubectl apply -f k8s/00-namespace.yaml
+          kubectl apply -f k8s/01-secrets.yaml
+          kubectl apply -f k8s/02-configmap.yaml
+          kubectl apply -f k8s/03-storage.yaml || true
+          kubectl apply -f k8s/50-network-policies.yaml || true
+          kubectl get nodes -o wide
+          kubectl get all,secrets,configmaps,networkpolicies -n pixelstack

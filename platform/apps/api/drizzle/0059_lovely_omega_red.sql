@@ -1,0 +1,1 @@
+ALTER TABLE "platform_profiles" ADD COLUMN "cover_url" varchar(500);

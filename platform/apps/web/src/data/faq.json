@@ -1,0 +1,79 @@
+{
+  "categories": [
+    {
+      "id": "all",
+      "name": "All",
+      "icon": "grid"
+    },
+    {
+      "id": "orders",
+      "name": "Orders",
+      "icon": "shopping-cart"
+    },
+    {
+      "id": "shipping",
+      "name": "Shipping",
+      "icon": "truck"
+    },
+    {
+      "id": "returns",
+      "name": "Returns",
+      "icon": "refresh"
+    }
+  ],
+  "faqs": [
+    {
+      "id": "wholesale-1",
+      "question": "Do you sell retail, or wholesale only?",
+      "answer": "Both.",
+      "category": "orders",
+      "tags": [
+        "wholesale",
+        "retail"
+      ]
+    },
+    {
+      "id": "shipping-1",
+      "question": "How is the freight cost to other cities calculated?",
+      "answer": "Pas-kera via freight carrier.",
+      "category": "shipping",
+      "tags": [
+        "shipping",
+        "freight",
+        "cost"
+      ]
+    },
+    {
+      "id": "order-min-1",
+      "question": "What is the minimum invoice amount to place an order?",
+      "answer": "No minimum for retail.",
+      "category": "orders",
+      "tags": [
+        "minimum",
+        "invoice"
+      ]
+    },
+    {
+      "id": "returns-1",
+      "question": "What should I do if the cargo is damaged in transit?",
+      "answer": "Note it on the delivery slip and report within 48 hours.",
+      "category": "returns",
+      "tags": [
+        "damage",
+        "return",
+        "claim"
+      ]
+    },
+    {
+      "id": "pickup-1",
+      "question": "Can I buy in person from the Isfahan warehouse?",
+      "answer": "Yes, visit our warehouse.",
+      "category": "orders",
+      "tags": [
+        "pickup",
+        "warehouse",
+        "isfahan"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,255 @@
+# ===============================================
+# Prometheus Alert Rules - API Performance
+# ===============================================
+
+groups:
+  # ==========================================
+  # API Performance Alerts
+  # ==========================================
+  - name: api_performance
+    interval: 30s
+    rules:
+      # High Error Rate
+      - alert: HighAPIErrorRate
+        expr: (rate(pixelstack_http_requests_total{status=~"5.."}[5m]) / rate(pixelstack_http_requests_total[5m])) > 0.05
+        for: 2m
+        labels:
+          severity: critical
+          component: api
+        annotations:
+          summary: "High API error rate detected"
+          description: "API error rate is {{ $value | humanizePercentage }} (threshold: 5%)"
+
+      # Slow Response Time
+      - alert: SlowAPIResponseTime
+        expr: histogram_quantile(0.95, rate(pixelstack_http_request_duration_seconds_bucket[5m])) > 1
+        for: 5m
+        labels:
+          severity: warning
+          component: api
+        annotations:
+          summary: "API response time is slow"
+          description: "P95 response time is {{ $value }}s (threshold: 1s)"
+
+      # Very Slow Response Time
+      - alert: VerySlowAPIResponseTime
+        expr: histogram_quantile(0.95, rate(pixelstack_http_request_duration_seconds_bucket[5m])) > 5
+        for: 2m
+        labels:
+          severity: critical
+          component: api
+        annotations:
+          summary: "API response time is critically slow"
+          description: "P95 response time is {{ $value }}s (threshold: 5s)"
+
+      # High Request Rate
+      - alert: HighAPIRequestRate
+        expr: rate(pixelstack_http_requests_total[1m]) > 1000
+        for: 5m
+        labels:
+          severity: warning
+          component: api
+        annotations:
+          summary: "Abnormally high API request rate"
+          description: "Request rate is {{ $value }} req/s"
+
+  # ==========================================
+  # Cache Performance Alerts
+  # ==========================================
+  - name: cache_performance
+    interval: 30s
+    rules:
+      # Low Cache Hit Rate
+      - alert: LowCacheHitRate
+        expr: pixelstack_cache_hit_rate < 80
+        for: 10m
+        labels:
+          severity: warning
+          component: cache
+        annotations:
+          summary: "Cache hit rate is low"
+          description: "Cache hit rate is {{ $value }}% (threshold: 80%)"
+
+      # Redis Connection Down
+      - alert: RedisConnectionDown
+        expr: pixelstack_redis_connection_status == 0
+        for: 1m
+        labels:
+          severity: critical
+          component: redis
+        annotations:
+          summary: "Redis connection is down"
+          description: "Redis instance {{ $labels.instance }} is disconnected"
+
+      # High Cache Error Rate
+      - alert: HighCacheErrorRate
+        expr: (rate(pixelstack_cache_operations_total{result="error"}[5m]) / rate(pixelstack_cache_operations_total[5m])) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+          component: cache
+        annotations:
+          summary: "High cache error rate"
+          description: "Cache error rate is {{ $value | humanizePercentage }}"
+
+  # ==========================================
+  # Database Performance Alerts
+  # ==========================================
+  - name: database_performance
+    interval: 30s
+    rules:
+      # Slow Database Queries
+      - alert: SlowDatabaseQueries
+        expr: histogram_quantile(0.95, rate(pixelstack_db_query_duration_seconds_bucket[5m])) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+          component: database
+        annotations:
+          summary: "Database queries are slow"
+          description: "P95 query time is {{ $value }}s (threshold: 0.5s)"
+
+      # High Database Error Rate
+      - alert: HighDatabaseErrorRate
+        expr: (rate(pixelstack_db_queries_total{status="error"}[5m]) / rate(pixelstack_db_queries_total[5m])) > 0.05
+        for: 2m
+        labels:
+          severity: critical
+          component: database
+        annotations:
+          summary: "High database error rate"
+          description: "Database error rate is {{ $value | humanizePercentage }}"
+
+      # Connection Pool Exhaustion
+      - alert: DatabasePoolExhaustion
+        expr: pixelstack_db_pool_size{state="waiting"} > 10
+        for: 2m
+        labels:
+          severity: warning
+          component: database
+        annotations:
+          summary: "Database connection pool is exhausted"
+          description: "{{ $value }} connections are waiting"
+
+  # ==========================================
+  # Circuit Breaker Alerts
+  # ==========================================
+  - name: circuit_breakers
+    interval: 30s
+    rules:
+      # Circuit Breaker Open
+      - alert: CircuitBreakerOpen
+        expr: pixelstack_circuit_breaker_state == 2
+        for: 1m
+        labels:
+          severity: critical
+          component: circuit_breaker
+        annotations:
+          summary: "Circuit breaker is open"
+          description: "Circuit breaker for {{ $labels.client }} is OPEN"
+
+      # Circuit Breaker Half-Open
+      - alert: CircuitBreakerHalfOpen
+        expr: pixelstack_circuit_breaker_state == 1
+        for: 5m
+        labels:
+          severity: warning
+          component: circuit_breaker
+        annotations:
+          summary: "Circuit breaker is in half-open state"
+          description: "Circuit breaker for {{ $labels.client }} is HALF-OPEN"
+
+  # ==========================================
+  # System Resource Alerts
+  # ==========================================
+  - name: system_resources
+    interval: 30s
+    rules:
+      # High CPU Usage
+      - alert: HighCPUUsage
+        expr: 100 - (avg by (instance) (irate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 80
+        for: 10m
+        labels:
+          severity: warning
+          component: system
+        annotations:
+          summary: "High CPU usage"
+          description: "CPU usage is {{ $value }}% (threshold: 80%)"
+
+      # High Memory Usage
+      - alert: HighMemoryUsage
+        expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100 > 85
+        for: 10m
+        labels:
+          severity: warning
+          component: system
+        annotations:
+          summary: "High memory usage"
+          description: "Memory usage is {{ $value }}% (threshold: 85%)"
+
+      # Low Disk Space
+      - alert: LowDiskSpace
+        expr: (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) * 100 < 15
+        for: 10m
+        labels:
+          severity: warning
+          component: system
+        annotations:
+          summary: "Low disk space"
+          description: "Disk space is {{ $value }}% free (threshold: 15%)"
+
+  # ==========================================
+  # Application Errors
+  # ==========================================
+  - name: application_errors
+    interval: 30s
+    rules:
+      # High Error Rate
+      - alert: HighApplicationErrorRate
+        expr: rate(pixelstack_errors_total[5m]) > 10
+        for: 2m
+        labels:
+          severity: warning
+          component: application
+        annotations:
+          summary: "High application error rate"
+          description: "Error rate is {{ $value }} errors/s"
+
+      # Critical Errors
+      - alert: CriticalErrors
+        expr: rate(pixelstack_errors_total{severity="critical"}[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+          component: application
+        annotations:
+          summary: "Critical errors detected"
+          description: "Critical error rate: {{ $value }} errors/s"
+
+  # ==========================================
+  # Business Metrics Alerts
+  # ==========================================
+  - name: business_metrics
+    interval: 1m
+    rules:
+      # No Orders
+      - alert: NoOrders
+        expr: rate(pixelstack_orders_total[10m]) == 0
+        for: 30m
+        labels:
+          severity: warning
+          component: business
+        annotations:
+          summary: "No orders received"
+          description: "No orders in the last 30 minutes"
+
+      # High Order Cancellation Rate
+      - alert: HighOrderCancellationRate
+        expr: (rate(pixelstack_orders_total{status="cancelled"}[10m]) / rate(pixelstack_orders_total[10m])) > 0.2
+        for: 10m
+        labels:
+          severity: warning
+          component: business
+        annotations:
+          summary: "High order cancellation rate"
+          description: "Order cancellation rate is {{ $value | humanizePercentage }}"

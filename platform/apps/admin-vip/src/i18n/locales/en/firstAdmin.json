@@ -1,0 +1,20 @@
+{
+  "createdTitle": "Admin Created",
+  "createdSubtitle": "Save your recovery token before continuing",
+  "tokenWarning": "This token is shown only once. Store it securely — you'll need it to reset your password.",
+  "recoveryToken": "Recovery Token",
+  "continue": "Continue to Dashboard",
+  "title": "First-Time Setup",
+  "subtitle": "Create the initial administrator account",
+  "fullName": "Full Name",
+  "fullNamePlaceholder": "John Doe",
+  "email": "Email",
+  "emailPlaceholder": "admin@company.com",
+  "password": "Password",
+  "passwordPlaceholder": "Min 8 characters",
+  "creating": "Creating Account...",
+  "createAdmin": "Create Admin Account",
+  "footer": "PixelStack Enterprise — Initial Setup",
+  "errorCreate": "Failed to create admin account.",
+  "errorConnection": "Unable to connect to server."
+}

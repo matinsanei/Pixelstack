@@ -1,0 +1,48 @@
+{
+  "uid": "pixelstack-business",
+  "title": "PixelStack Business Metrics",
+  "tags": ["pixelstack", "business"],
+  "timezone": "browser",
+  "schemaVersion": 27,
+  "version": 1,
+  "refresh": "30s",
+  "time": {"from": "now-24h", "to": "now"},
+  "panels": [
+    {
+      "id": 1,
+      "title": "Total Orders (24h)",
+      "type": "stat",
+      "gridPos": {"h": 8, "w": 6, "x": 0, "y": 0},
+      "targets": [
+        {"expr": "increase(pixelstack_orders_total[24h])", "refId": "A"}
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Total Revenue (24h)",
+      "type": "stat",
+      "gridPos": {"h": 8, "w": 6, "x": 6, "y": 0},
+      "targets": [
+        {"expr": "increase(pixelstack_revenue_total[24h])", "refId": "A"}
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Active Users",
+      "type": "stat",
+      "gridPos": {"h": 8, "w": 6, "x": 12, "y": 0},
+      "targets": [
+        {"expr": "pixelstack_active_users", "refId": "A"}
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Order Success Rate (%)",
+      "type": "gauge",
+      "gridPos": {"h": 8, "w": 6, "x": 18, "y": 0},
+      "targets": [
+        {"expr": "(increase(pixelstack_orders_total{status=\\\"completed\\\"}[24h]) / increase(pixelstack_orders_total[24h])) * 100", "refId": "A"}
+      ]
+    }
+  ]
+}

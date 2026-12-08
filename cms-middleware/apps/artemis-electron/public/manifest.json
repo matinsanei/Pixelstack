@@ -1,0 +1,21 @@
+{
+  "name": "PixelStack Artemis",
+  "short_name": "Artemis",
+  "description": "Visual component development platform for PixelStack Enterprise",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#050505",
+  "theme_color": "#050505",
+  "icons": [
+    {
+      "src": "/pixelstack-logo.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/pixelstack-logo.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

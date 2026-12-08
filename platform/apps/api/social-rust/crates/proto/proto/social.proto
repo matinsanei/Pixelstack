@@ -1,0 +1,241 @@
+syntax = "proto3";
+
+package social.v1;
+
+// ── common ──────────────────────────────────────────────────────────────
+
+message Page {
+  // Opaque cursor from a previous response. Empty = first page.
+  string cursor = 1;
+  int32 limit = 2; // server clamps to [1, 100]
+}
+
+// ── profile ─────────────────────────────────────────────────────────────
+
+message Profile {
+  string id = 1;
+  string username = 2;       // global, lowercase, latin
+  string display_name = 3;
+  string avatar_url = 4;
+  string bio = 5;
+  int64 followers = 6;
+  int64 following = 7;
+  bool is_following = 8;     // relative to viewer
+  string created_at = 9;     // RFC3339
+}
+
+message GetProfileRequest {
+  // Either field may be used; username wins if both set.
+  string username = 1;
+  string viewer_username = 2; // for is_following / private fields
+}
+
+message GetProfileResponse {
+  Profile profile = 1;
+}
+
+message ListProfilesRequest {
+  repeated string usernames = 1; // batch hydrate (feed authors)
+  string viewer_username = 2;
+}
+
+message ListProfilesResponse {
+  repeated Profile profiles = 1;
+}
+
+// ── post ────────────────────────────────────────────────────────────────
+
+message Post {
+  string id = 1;
+  string author_username = 2;
+  string body = 3;
+  string group_slug = 4;     // empty if top-level
+  string plugin_id = 5;      // non-empty => Artemis plugin body
+  int32 vote_count = 6;
+  int32 comment_count = 7;
+  bool has_voted = 8;        // relative to viewer
+  string created_at = 9;     // RFC3339
+  // Author card hydration — a feed page must NOT need a second RPC to
+  // render names/avatars next to every post.
+  string author_display_name = 10;
+  string author_avatar_url = 11;
+  string channel_slug = 12;   // empty if not a channel broadcast
+}
+
+message GetPostRequest {
+  string id = 1;
+  string viewer_username = 2;
+}
+
+message GetPostResponse {
+  Post post = 1;
+}
+
+enum FeedSort {
+  FEED_SORT_UNSPECIFIED = 0;
+  FEED_SORT_NEW = 1;
+  FEED_SORT_HOT = 2; // vote_count over recency — placeholder ranking
+}
+
+message GetFeedRequest {
+  Page page = 1;
+  FeedSort sort = 2;
+  string viewer_username = 3;
+  // Optional scopes. Empty = global feed.
+  string author_username = 4;
+  string group_slug = 5;
+  string channel_slug = 6;
+}
+
+message GetFeedResponse {
+  repeated Post posts = 1;
+  // Cursor for the next page. Empty when exhausted.
+  string next_cursor = 2;
+}
+
+message ListCommentsRequest {
+  string post_id = 1;
+  Page page = 2;
+  string viewer_username = 3;
+}
+
+message ListCommentsResponse {
+  repeated Comment comments = 1;
+  string next_cursor = 2;
+}
+
+message Comment {
+  string id = 1;
+  string post_id = 2;
+  string author_username = 3;
+  string body = 4;
+  int32 vote_count = 5;
+  string created_at = 6;
+  bool has_voted = 7;        // relative to viewer
+  string author_display_name = 8;
+  string author_avatar_url = 9;
+}
+
+// ── discovery ───────────────────────────────────────────────────────────
+
+message ListWhoToFollowRequest {
+  string viewer_username = 1; // required — suggestions exclude self + follows
+  int32 limit = 2;            // server clamps to [1, 50]
+}
+
+message ListWhoToFollowResponse {
+  repeated Profile profiles = 1;
+}
+
+message SearchProfilesRequest {
+  string query = 1;           // matched against username + display_name (ILIKE)
+  string viewer_username = 2;
+  int32 limit = 3;            // server clamps to [1, 50]
+}
+
+message SearchProfilesResponse {
+  repeated Profile profiles = 1;
+}
+
+// ── stories ─────────────────────────────────────────────────────────────
+// Ephemeral 24h tray. Media rides the BFF (story_id on social_post_media,
+// one IN query per tray — same pattern as withMedia for posts).
+
+message Story {
+  string id = 1;
+  string author_username = 2;
+  string author_display_name = 3;
+  string author_avatar_url = 4;
+  string body = 5;          // caption, <= 500 chars
+  int64 duration_ms = 6;    // video length. 0 = photo/text.
+  bool seen = 7;            // viewer has viewed (false when anonymous)
+  int64 view_count = 8;
+  string created_at = 9;    // RFC3339
+  string expires_at = 10;   // RFC3339
+}
+
+message ListStoriesRequest {
+  string viewer_username = 1; // empty = anonymous (author tray only)
+  string author_username = 2; // empty = follow-graph tray
+  int32 limit = 3;            // server clamps to [1, 100], default 50
+}
+
+message ListStoriesResponse {
+  repeated Story stories = 1; // newest-first, unexpired only
+}
+
+// ── direct messages (poll fallback; live path is the realtime service) ─
+// The 10s thread poll + inbox poll are the highest-frequency social reads.
+// They live here (not on the Node pool) so chat polling never queues behind
+// checkout/payment writes on PgBouncer. Mark-read stays a BFF write.
+
+message ChatMessage {
+  string id = 1;
+  string sender_id = 2; // profile uuid — BFF renders me/them
+  string body = 3;
+  string url = 4;
+  string thumb_url = 5;
+  bool spoiler = 6;
+  bool edited = 7;
+  int64 duration_ms = 8;
+  string created_at = 9;  // RFC3339
+  string read_at = 10;    // RFC3339, empty when unread
+  string client_id = 11;
+  repeated Reaction reactions = 12; // counts + viewer chosen
+}
+
+message Reaction {
+  string emoji = 1;
+  int64 count = 2;
+  bool chosen = 3;
+}
+
+message GetThreadRequest {
+  string viewer_username = 1; // required — threads are authenticated
+  string with_username = 2;   // partner. Unknown → NOT_FOUND.
+  string before = 3;          // RFC3339 cursor, empty = latest
+  int32 limit = 4;            // server clamps to [1, 100], default 50
+}
+
+message GetThreadResponse {
+  repeated ChatMessage messages = 1; // newest-first, BFF reverses
+  bool has_more = 2;
+}
+
+message Conversation {
+  string partner_id = 1;
+  string username = 2;
+  string display_name = 3;
+  string avatar_url = 4;
+  string last_body = 5;
+  string last_at = 6;   // RFC3339
+  bool last_mine = 7;
+  string last_read = 8; // RFC3339, empty when unread
+  int64 unread_count = 9;
+}
+
+message ListConversationsRequest {
+  string viewer_username = 1; // required
+}
+
+message ListConversationsResponse {
+  repeated Conversation conversations = 1; // max 50, unsorted (BFF sorts)
+}
+
+// ── service ─────────────────────────────────────────────────────────────
+
+// SocialRead is read-only by design. Writes (create post / vote / follow)
+// stay on the Node BFF until the write path is promoted; keeping this
+// service read-only lets it scale horizontally with zero lock coordination.
+service SocialRead {
+  rpc GetProfile(GetProfileRequest) returns (GetProfileResponse);
+  rpc ListProfiles(ListProfilesRequest) returns (ListProfilesResponse);
+  rpc GetPost(GetPostRequest) returns (GetPostResponse);
+  rpc GetFeed(GetFeedRequest) returns (GetFeedResponse);
+  rpc ListComments(ListCommentsRequest) returns (ListCommentsResponse);
+  rpc ListWhoToFollow(ListWhoToFollowRequest) returns (ListWhoToFollowResponse);
+  rpc SearchProfiles(SearchProfilesRequest) returns (SearchProfilesResponse);
+  rpc ListStories(ListStoriesRequest) returns (ListStoriesResponse);
+  rpc GetThread(GetThreadRequest) returns (GetThreadResponse);
+  rpc ListConversations(ListConversationsRequest) returns (ListConversationsResponse);
+}

@@ -1,0 +1,13 @@
+[package]
+name = "social-db"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+social-proto = { path = "../proto" }
+tokio = { workspace = true }
+sqlx = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }

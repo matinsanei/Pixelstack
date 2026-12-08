@@ -1,0 +1,134 @@
+# ══════════════════════════════════════════════════════════════════════
+# docker-compose.override.yml — DEV MODE (HTTP only, no SSL, no Authelia)
+#
+# این فایل به‌صورت خودکار توسط docker compose لود می‌شود
+# برای production این فایل را rename کنید:
+#   mv docker-compose.override.yml docker-compose.override.yml.dev
+# ══════════════════════════════════════════════════════════════════════
+
+services:
+  # ─────────────────────────────────────────────────────────────────────
+  # Traefik — HTTP only, no Let's Encrypt, no HTTP→HTTPS redirect
+  # dashboard: http://localhost:8089/dashboard/
+  # ─────────────────────────────────────────────────────────────────────
+  traefik:
+    command:
+      - "--api=true"
+      - "--api.dashboard=true"
+      - "--api.insecure=true"
+      - "--ping=true"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--providers.docker.network=pixelstack-network"
+      - "--providers.file.directory=/etc/traefik/dynamic"
+      - "--providers.file.watch=true"
+      # HTTP on :80 — NO redirect to HTTPS
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.web.http.encodequerysemicolons=true"
+      # websecure stays on :443 but no certresolver → self-signed fallback
+      # (only needed for services not overridden below)
+      - "--entrypoints.websecure.address=:443"
+      - "--entrypoints.postgres.address=:5432"
+      - "--providers.file.directory=/etc/traefik/dynamic"
+      - "--entrypoints.redis.address=:6379"
+      - "--providers.file.watch=true"
+      # - "--metrics.prometheus=true"
+      # - "--metrics.prometheus.addrouterslabels=true"
+      # - "--metrics.prometheus.addentrypointslabels=true"
+      # - "--metrics.prometheus.addserviceslabels=true"
+      # - "--metrics.prometheus.entrypoint=metrics"
+      # - "--entrypoints.metrics.address=:8082"
+      - "--log.level=INFO"
+      - "--accesslog=true"
+      # NO --certificatesresolvers (no Let's Encrypt in dev)
+      # NO --entrypoints.web.http.redirections (no HTTP→HTTPS in dev)
+    volumes:
+      - "/var/run/docker.sock:/var/run/docker.sock:ro"
+      - "./traefik/letsencrypt:/letsencrypt"
+      - "./traefik/logs:/logs"
+      # DEV: override middlewares.yml — replaces authelia-auth with basicAuth
+      - "./traefik/dev-middlewares.yml:/etc/traefik/dynamic/middlewares.yml:ro"
+      - "./traefik/tcp-routers.yml:/etc/traefik/dynamic/tcp-routers.yml:ro"
+      - "./traefik/certs:/certs:ro"
+      - "./traefik/dynamic/tls.yml:/etc/traefik/dynamic/tls.yml:ro"
+    depends_on: []
+
+  # ─────────────────────────────────────────────────────────────────────
+  # Authelia — disabled in dev (requires HTTPS)
+  # ─────────────────────────────────────────────────────────────────────
+  #  authelia:
+  #    profiles:
+  #      - production
+
+  # ─────────────────────────────────────────────────────────────────────
+  # Main services — switch to HTTP (web entrypoint, no TLS)
+  # ─────────────────────────────────────────────────────────────────────
+
+  custom-api:
+    labels:
+      traefik.http.routers.custom-api.entrypoints: "websecure"
+      traefik.http.routers.custom-api.tls: "true"
+      traefik.http.routers.custom-api.tls.certresolver: ""
+      traefik.http.routers.admin-api-backend.entrypoints: "websecure"
+      traefik.http.routers.admin-api-backend.tls: "true"
+      traefik.http.routers.admin-api-backend.tls.certresolver: ""
+
+  web-frontend:
+    labels:
+      traefik.http.routers.web-frontend.entrypoints: "websecure"
+      traefik.http.routers.web-frontend.tls: "true"
+      traefik.http.routers.web-frontend.tls.certresolver: ""
+
+  admin-frontend:
+    labels:
+      traefik.http.routers.admin-frontend.entrypoints: "websecure"
+      traefik.http.routers.admin-frontend.tls: "true"
+      traefik.http.routers.admin-frontend.tls.certresolver: ""
+
+  strapi-enterprise:
+    # Dev: bind-mount only source code directories so editors see live changes.
+    # Runtime dirs (.strapi, public/uploads, database) stay as named volumes
+    # to avoid root-owned files appearing on the host.
+    volumes:
+      - ./cms-enterprise/src:/opt/app/src:rw
+      - ./cms-enterprise/config:/opt/app/config:rw
+    labels: {}
+
+  saleor-api:
+    labels:
+      traefik.http.routers.saleor-api.entrypoints: "websecure"
+      traefik.http.routers.saleor-api.tls: "true"
+      traefik.http.routers.saleor-api.tls.certresolver: ""
+      traefik.http.routers.saleor-api-dedicated.entrypoints: "websecure"
+      traefik.http.routers.saleor-api-dedicated.tls: "true"
+      traefik.http.routers.saleor-api-dedicated.tls.certresolver: ""
+
+  saleor-dashboard:
+    labels:
+      traefik.http.routers.saleor-dashboard.entrypoints: "websecure"
+      traefik.http.routers.saleor-dashboard.tls: "true"
+      traefik.http.routers.saleor-dashboard.tls.certresolver: ""
+
+  minio-lb:
+    labels:
+      traefik.http.routers.minio-media.entrypoints: "websecure"
+      traefik.http.routers.minio-media.tls: "true"
+      traefik.http.routers.minio-media.tls.certresolver: ""
+
+  artemis-api:
+    labels:
+      traefik.http.routers.artemis-api.entrypoints: "websecure"
+      traefik.http.routers.artemis-api.tls: "true"
+      traefik.http.routers.artemis-api.tls.certresolver: ""
+
+  artemis-frontend:
+    labels:
+      traefik.http.routers.artemis-frontend.entrypoints: "websecure"
+      traefik.http.routers.artemis-frontend.tls: "true"
+      traefik.http.routers.artemis-frontend.tls.certresolver: ""
+
+  # ops-center:
+  #   labels:
+  #     traefik.http.routers.ops-center.entrypoints: "websecure"
+  #     traefik.http.routers.ops-center.tls: "true"
+  #     traefik.http.routers.ops-center.tls.certresolver: ""

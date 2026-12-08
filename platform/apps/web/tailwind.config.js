@@ -1,0 +1,193 @@
+/** @type {import('tailwindcss').Config} */
+module.exports = {
+  content: [
+    './src/**/*.{js,ts,jsx,tsx,mdx}',
+    './app/**/*.{js,ts,jsx,tsx,mdx}',
+    './public/index.html',
+  ],
+  theme: {
+    extend: {
+      gridTemplateColumns: {
+        'responsive-cards': 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))',
+      },
+      fontFamily: {
+        inter: ["var(--font-inter)", "var(--font-arad)", "sans-serif"],
+        arad: ["var(--font-arad)", "sans-serif"],
+        body: ["var(--font-arad)", "var(--font-inter)", "sans-serif"],
+        heading: ["var(--font-arad)", "var(--font-inter)", "sans-serif"],
+      },
+      colors: {
+        // ── Enterprise (messages) tokens — var-backed so they follow the
+        // `.tg` scope in messages/telegram.css. Use as bg-tg-bg,
+        // text-tg-sub, hover:bg-tg-hover, etc. instead of raw CSS.
+        tg: {
+          bg: 'var(--color-background)',
+          bg2: 'var(--color-background-secondary)',
+          own: 'var(--color-background-own)',
+          hover: 'var(--color-chat-hover)',
+          active: 'var(--color-chat-active)',
+          text: 'var(--color-text)',
+          sub: 'var(--color-text-secondary)',
+          border: 'var(--color-borders)',
+          divider: 'var(--color-dividers)',
+          link: 'var(--color-links)',
+          accent: 'var(--color-active)',
+          primary: 'var(--color-primary)',
+          gray: 'var(--color-gray)',
+        },
+        // ENTERPRISE NEUTRALS (hub contract): zinc only. No blue/purple/navy
+        // anywhere — primary/accent scales are monochrome in both modes.
+        // Per-shop brand color still flows via --shop-primary/secondary vars.
+        primary: '#18181b',
+        'primary-50': '#f4f4f5',
+        'primary-100': '#e4e4e7',
+        'primary-200': '#d4d4d8',
+        'primary-500': '#71717a',
+        'primary-600': '#52525b',
+        'primary-700': '#3f3f46',
+        'primary-900': '#18181b',
+        'primary-foreground': '#FFFFFF',
+        secondary: '#52525b',
+        'secondary-50': '#fafafa',
+        'secondary-100': '#f4f4f5',
+        'secondary-200': '#e4e4e7',
+        'secondary-300': '#d4d4d8',
+        'secondary-400': '#a1a1aa',
+        'secondary-600': '#52525b',
+        'secondary-700': '#3f3f46',
+        'secondary-800': '#27272a',
+        'secondary-900': '#18181b',
+        'secondary-foreground': '#FFFFFF',
+        accent: '#52525b',
+        'accent-50': '#f4f4f5',
+        'accent-100': '#e4e4e7',
+        'accent-200': '#d4d4d8',
+        'accent-300': '#a1a1aa',
+        'accent-400': '#71717a',
+        'accent-600': '#52525b',
+        'accent-700': '#3f3f46',
+        'accent-800': '#27272a',
+        'accent-900': '#18181b',
+        'accent-foreground': '#FFFFFF',
+        background: '#ffffff',
+        'background-secondary': '#fafafa',
+        'background-tertiary': '#f4f4f5',
+        surface: '#FFFFFF',
+        'surface-secondary': '#fafafa',
+        'surface-tertiary': '#f4f4f5',
+        bgCard: '#FFFFFF',
+        bgCardHover: '#f4f4f5',
+        'text-primary': '#0a0a0a',
+        'text-secondary': '#52525b',
+        'text-tertiary': '#a1a1aa',
+        'text-inverse': '#FFFFFF',
+        textMain: '#0a0a0a',
+        textSub: '#52525b',
+        textAccent: '#18181b',
+        label: '#52525b',
+        labelBg: '#f4f4f5',
+        feature: '#0a0a0a',
+        featureBg: '#f4f4f5',
+        star: '#FBC531',
+        starBg: '#FFFBEF',
+        success: '#2ECC71',
+        'success-50': '#EAFBF1',
+        warning: '#FFA800',
+        'warning-50': '#FFF4E3',
+        error: '#E84118',
+        'error-50': '#FDEEEB',
+        sold: '#576574',
+        soldBg: '#E9EAEF',
+        wishlist: '#E84118',
+        wishlistInactive: '#A4B0BE',
+        wishlistBg: '#ffffffee',
+        button: '#18181b',
+        buttonText: '#FFFFFF',
+        buttonGhost: '#f4f4f5',
+        buttonGhostText: '#3f3f46',
+        buttonRipple: 'rgba(0, 0, 0, 0.18)',
+        border: '#e4e4e7',
+        borderHover: '#71717a',
+        'border-secondary': '#d4d4d8',
+        'border-tertiary': '#a1a1aa',
+        shadow: 'rgba(0, 0, 0, 0.08)',
+        shadowStrong: 'rgba(0, 0, 0, 0.22)',
+      },
+      fontSize: {
+        'fluid-sm': 'clamp(0.75rem, 0.7rem + 0.25vw, 0.875rem)',
+        'fluid-base': 'clamp(0.875rem, 0.8rem + 0.375vw, 1rem)',
+        'fluid-lg': 'clamp(1rem, 0.9rem + 0.5vw, 1.125rem)',
+        'fluid-xl': 'clamp(1.125rem, 1rem + 0.625vw, 1.25rem)',
+      },
+      boxShadow: {
+        'elevation-1': '0 1px 2px 0 rgba(0, 0, 0, 0.05)',
+        'elevation-2': '0 1px 3px 0 rgba(0, 0, 0, 0.1)',
+        'elevation-3': '0 4px 6px -1px rgba(0, 0, 0, 0.1)',
+      },
+      borderRadius: {
+        sm: '4px',
+        md: '6px',
+        lg: '8px',
+        xl: '12px',
+      },
+      spacing: {
+        '18': '4.5rem',
+        '88': '22rem',
+        '128': '32rem',
+      },
+      animation: {
+        shimmer: 'shimmer 1.8s infinite linear',
+        shine: 'shine 2s infinite linear',
+        'fade-in-up': 'fadeInUp 0.7s ease-out forwards',
+        'fade-in': 'fadeIn 0.3s ease-out forwards',
+        'scale-in': 'scaleIn 0.2s ease-out forwards',
+      },
+      keyframes: {
+        shimmer: {
+          '0%': { backgroundPosition: '-500px 0' },
+          '100%': { backgroundPosition: '500px 0' },
+        },
+        shine: {
+          '0%': { transform: 'translateX(-100%)' },
+          '100%': { transform: 'translateX(100%)' },
+        },
+        fadeInUp: {
+          '0%': { 
+            opacity: '0',
+            transform: 'translateY(20px)'
+          },
+          '100%': { 
+            opacity: '1',
+            transform: 'translateY(0)'
+          },
+        },
+        fadeIn: {
+          '0%': { opacity: '0' },
+          '100%': { opacity: '1' },
+        },
+        scaleIn: {
+          '0%': { 
+            opacity: '0',
+            transform: 'scale(0.8)'
+          },
+          '100%': { 
+            opacity: '1',
+            transform: 'scale(1)'
+          },
+        },
+      },
+      transitionTimingFunction: {
+        smooth: 'cubic-bezier(0.4, 0, 0.2, 1)',
+      },
+      transitionDuration: {
+        '150': '150ms',
+      },
+    },
+  },
+  plugins: [
+   // require('@tailwindcss/typography'),
+    require('@tailwindcss/forms'),
+    require('@tailwindcss/aspect-ratio'),
+  ],
+  darkMode: 'class',
+};

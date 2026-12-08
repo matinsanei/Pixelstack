@@ -1,0 +1,164 @@
+# =======================
+# Next.js specific
+# =======================
+# Dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# Testing
+/coverage
+
+# Next.js build outputs
+/.next/
+/out/
+
+# Production build
+/build
+
+# TypeScript
+*.tsbuildinfo
+next-env.d.ts
+
+# =======================
+# Environment files
+# =======================
+# Environment variables (allowing for private repository)
+# .env
+# .env.*
+# .env.local
+# .env.development.local
+# .env.test.local
+# .env.production.local
+
+# =======================
+# Logs
+# =======================
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+debug.log
+
+# =======================
+# Runtime & Cache
+# =======================
+# Runtime data
+pids
+*.pid
+*.seed
+*.pid.lock
+
+# Coverage directory
+coverage/
+
+# Dependency directories
+jspm_packages/
+
+# Optional npm cache directory
+.npm
+
+# Optional eslint cache
+.eslintcache
+
+# Yarn Integrity file
+.yarn-integrity
+
+# parcel-bundler cache
+.cache
+.parcel-cache
+
+# =======================
+# IDE & Editor files
+# =======================
+.vscode/
+.idea/
+*.swp
+*.swo
+*.sublime-project
+*.sublime-workspace
+
+# =======================
+# OS files
+# =======================
+.DS_Store
+Thumbs.db
+desktop.ini
+*.pem
+
+# =======================
+# Deployment
+# =======================
+# Vercel
+.vercel
+
+# Docker
+Dockerfile.alternative
+Dockerfile.npm
+
+# =======================
+# Temporary files
+# =======================
+*.tmp
+*.temp
+temp/
+tmp/
+Untitled-*.md
+
+# =======================
+# Media & Assets
+# =======================
+# User uploads (if any)
+public/uploads/
+uploads/
+
+# Large assets that should be externally hosted
+public/assets/large/
+
+# =======================
+# Development files
+# =======================
+# Development notes
+notes/
+docs/draft/
+
+# =======================
+# Build artifacts
+# =======================
+dist/
+.output/
+
+# =======================
+# Security & Sensitive
+# =======================
+# SSL certificates
+ssl/
+certificates/
+*.key
+*.crt
+
+# API keys and secrets
+secrets/
+private/
+
+# =======================
+# Package manager
+# =======================
+package-lock.json
+
+# =======================
+# Storybook (if used)
+# =======================
+.out
+.storybook-out
+storybook-static/
+
+# Local env files never travel the repo
+.env.local
+.env
+.env.*.local

@@ -1,0 +1,76 @@
+# Git files
+.git
+.gitignore
+.github
+
+# Dependencies
+**/node_modules
+node_modules
+**/.pnpm-store
+.pnpm-store
+
+# Build outputs
+**/.next
+.next
+**/build
+build
+**/dist
+dist
+**/.turbo
+.turbo
+
+# Local environment files
+.env*
+!.env.example
+
+# Log files
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS-specific files
+.DS_Store
+desktop.ini
+Thumbs.db
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+*~
+
+# Testing
+**/coverage
+**/.nyc_output
+**/__tests__/__snapshots__
+
+# Documentation
+*.md
+!README.md
+docs/
+archive/
+
+# Project specific
+logs/
+minio/
+postgres/
+redis/
+monitoring/
+traefik/
+nginx/
+scripts/
+clickhouse/
+database-infrastructure/
+cms-enterprise/
+!cms-enterprise/src/components
+
+# Keep only cms-middleware
+platform/
+!platform/package.json
+!platform/pnpm-lock.yaml
+!platform/pnpm-workspace.yaml
+!platform/packages
+!platform/apps

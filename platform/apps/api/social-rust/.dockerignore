@@ -1,0 +1,17 @@
+# Build artifacts — never needed in the image build context.
+target/
+**/target/
+
+# Local/dev-only binaries and logs.
+*.log
+loadgen
+
+# VCS / editor noise.
+.git
+.gitignore
+.vscode
+.idea
+
+# Env files (secrets must never enter the build context).
+.env*
+!.env.example

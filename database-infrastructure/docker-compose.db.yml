@@ -1,0 +1,764 @@
+# ═══════════════════════════════════════════════════════════════════
+#     Production-Ready Database Infrastructure for 100K+ Users
+#     PostgreSQL Cluster + Redis Sentinel + ClickHouse + MinIO
+# ═══════════════════════════════════════════════════════════════════
+
+
+# ═══════════════════════════════════════════════════════════════════
+#                      POSTGRESQL CLUSTER
+#     Primary + 2 Replicas with Streaming Replication
+# ═══════════════════════════════════════════════════════════════════
+
+services:
+  # ─────────────────────────────────────────────────────────────────
+  # PostgreSQL Primary (Master)
+  # ─────────────────────────────────────────────────────────────────
+  postgres-primary:
+    image: postgres:16-alpine
+    container_name: pixelstack_postgres_primary
+    hostname: postgres-primary
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-pixelstack}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}
+      POSTGRES_DB: ${POSTGRES_DB:-pixelstack_db}
+      POSTGRES_INITDB_ARGS: "-E UTF8 --locale=en_US.UTF-8"
+      # Replication settings
+      POSTGRES_REPLICATION_USER: ${POSTGRES_REPL_USER:-replicator}
+      POSTGRES_REPLICATION_PASSWORD: ${POSTGRES_REPL_PASSWORD:-replicator_secure_password}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_primary_data:/var/lib/postgresql/data
+      - ./postgres/config/postgresql.primary.conf:/etc/postgresql/postgresql.conf
+      - ./postgres/config/pg_hba.conf:/etc/postgresql/pg_hba.conf
+      - ./postgres/init:/docker-entrypoint-initdb.d
+    command: >
+      postgres
+      -c config_file=/etc/postgresql/postgresql.conf
+      -c hba_file=/etc/postgresql/pg_hba.conf
+    networks:
+      - db-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pixelstack} -d ${POSTGRES_DB:-pixelstack_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.5'
+          memory: 3G
+        reservations:
+          cpus: '0.8'
+          memory: 1G
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "100m"
+        max-file: "5"
+
+  # ─────────────────────────────────────────────────────────────────
+  # PostgreSQL Replica 1 (Read-only)
+  # ─────────────────────────────────────────────────────────────────
+  postgres-replica-1:
+    image: postgres:16-alpine
+    container_name: pixelstack_postgres_replica_1
+    hostname: postgres-replica-1
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-pixelstack}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}
+      POSTGRES_DB: ${POSTGRES_DB:-pixelstack_db}
+      POSTGRES_PRIMARY_HOST: postgres-primary
+      POSTGRES_PRIMARY_PORT: 5432
+      POSTGRES_REPLICATION_USER: ${POSTGRES_REPL_USER:-replicator}
+      POSTGRES_REPLICATION_PASSWORD: ${POSTGRES_REPL_PASSWORD:-replicator_secure_password}
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_replica_1_data:/var/lib/postgresql/data
+      - ./postgres/config/postgresql.replica.conf:/etc/postgresql/postgresql.conf
+      - ./postgres/scripts/setup-replica.sh:/docker-entrypoint-initdb.d/setup-replica.sh
+    command: >
+      postgres
+      -c config_file=/etc/postgresql/postgresql.conf
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+    networks:
+      - db-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pixelstack}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: '0.8'
+          memory: 1G
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "3"
+
+  # ─────────────────────────────────────────────────────────────────
+  # PostgreSQL Replica 2 (Read-only)
+  # ─────────────────────────────────────────────────────────────────
+  postgres-replica-2:
+    image: postgres:16-alpine
+    container_name: pixelstack_postgres_replica_2
+    hostname: postgres-replica-2
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-pixelstack}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}
+      POSTGRES_DB: ${POSTGRES_DB:-pixelstack_db}
+      POSTGRES_PRIMARY_HOST: postgres-primary
+      POSTGRES_PRIMARY_PORT: 5432
+      POSTGRES_REPLICATION_USER: ${POSTGRES_REPL_USER:-replicator}
+      POSTGRES_REPLICATION_PASSWORD: ${POSTGRES_REPL_PASSWORD:-replicator_secure_password}
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres_replica_2_data:/var/lib/postgresql/data
+      - ./postgres/config/postgresql.replica.conf:/etc/postgresql/postgresql.conf
+      - ./postgres/scripts/setup-replica.sh:/docker-entrypoint-initdb.d/setup-replica.sh
+    command: >
+      postgres
+      -c config_file=/etc/postgresql/postgresql.conf
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+    networks:
+      - db-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pixelstack}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: '0.8'
+          memory: 1G
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "3"
+
+  # ─────────────────────────────────────────────────────────────────
+  # PgBouncer (Connection Pooler)
+  # ─────────────────────────────────────────────────────────────────
+  pgbouncer:
+    image: edoburu/pgbouncer:latest
+    container_name: pixelstack_pgbouncer
+    environment:
+      DATABASE_URL: "postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}@postgres-primary:5432/${POSTGRES_DB:-pixelstack_db}"
+      POOL_MODE: transaction
+      MAX_CLIENT_CONN: 10000
+      DEFAULT_POOL_SIZE: 100
+      MIN_POOL_SIZE: 20
+      RESERVE_POOL_SIZE: 20
+      MAX_DB_CONNECTIONS: 200
+      MAX_USER_CONNECTIONS: 200
+    ports:
+      - "6432:5432"
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+    networks:
+      - db-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "psql -h localhost -U ${POSTGRES_USER:-pixelstack} -d pgbouncer -c 'SHOW STATS' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 1G
+
+# ═══════════════════════════════════════════════════════════════════
+#                      REDIS SENTINEL CLUSTER
+#           Master + 2 Replicas + 3 Sentinels
+# ═══════════════════════════════════════════════════════════════════
+
+  # ─────────────────────────────────────────────────────────────────
+  # Redis Master
+  # ─────────────────────────────────────────────────────────────────
+  redis-master:
+    image: redis:7.2-alpine
+    container_name: pixelstack_redis_master
+    hostname: redis-master
+    command: >
+      redis-server
+      --requirepass ${REDIS_PASSWORD:-redis_secure_password_2025}
+      --masterauth ${REDIS_PASSWORD:-redis_secure_password_2025}
+      --maxmemory 4gb
+      --maxmemory-policy allkeys-lru
+      --appendonly yes
+      --appendfsync everysec
+      --save 900 1
+      --save 300 10
+      --save 60 10000
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_master_data:/data
+    networks:
+      - db-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "--no-auth-warning", "-a", "${REDIS_PASSWORD:-redis_secure_password_2025}", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: '0.8'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 1G
+
+  # ─────────────────────────────────────────────────────────────────
+  # Redis Replica 1
+  # ─────────────────────────────────────────────────────────────────
+  redis-replica-1:
+    image: redis:7.2-alpine
+    container_name: pixelstack_redis_replica_1
+    hostname: redis-replica-1
+    command: >
+      redis-server
+      --requirepass ${REDIS_PASSWORD:-redis_secure_password_2025}
+      --masterauth ${REDIS_PASSWORD:-redis_secure_password_2025}
+      --replicaof redis-master 6379
+      --maxmemory 4gb
+      --maxmemory-policy allkeys-lru
+      --appendonly yes
+    ports:
+      - "6380:6379"
+    volumes:
+      - redis_replica_1_data:/data
+    depends_on:
+      redis-master:
+        condition: service_healthy
+    networks:
+      - db-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "--no-auth-warning", "-a", "${REDIS_PASSWORD:-redis_secure_password_2025}", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 1G
+
+  # ─────────────────────────────────────────────────────────────────
+  # Redis Replica 2
+  # ─────────────────────────────────────────────────────────────────
+  redis-replica-2:
+    image: redis:7.2-alpine
+    container_name: pixelstack_redis_replica_2
+    hostname: redis-replica-2
+    command: >
+      redis-server
+      --requirepass ${REDIS_PASSWORD:-redis_secure_password_2025}
+      --masterauth ${REDIS_PASSWORD:-redis_secure_password_2025}
+      --replicaof redis-master 6379
+      --maxmemory 4gb
+      --maxmemory-policy allkeys-lru
+      --appendonly yes
+    ports:
+      - "6381:6379"
+    volumes:
+      - redis_replica_2_data:/data
+    depends_on:
+      redis-master:
+        condition: service_healthy
+    networks:
+      - db-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "--no-auth-warning", "-a", "${REDIS_PASSWORD:-redis_secure_password_2025}", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 1G
+
+  # ─────────────────────────────────────────────────────────────────
+  # Redis Sentinel 1
+  # ─────────────────────────────────────────────────────────────────
+  redis-sentinel-1:
+    image: redis:7.2-alpine
+    container_name: pixelstack_redis_sentinel_1
+    hostname: redis-sentinel-1
+    command: redis-sentinel /etc/redis/sentinel.conf
+    ports:
+      - "26379:26379"
+    volumes:
+      - ./redis/sentinel.conf:/etc/redis/sentinel.conf
+      - redis_sentinel_1_data:/data
+    depends_on:
+      - redis-master
+    networks:
+      - db-network
+    restart: unless-stopped
+
+  # ─────────────────────────────────────────────────────────────────
+  # Redis Sentinel 2
+  # ─────────────────────────────────────────────────────────────────
+  redis-sentinel-2:
+    image: redis:7.2-alpine
+    container_name: pixelstack_redis_sentinel_2
+    hostname: redis-sentinel-2
+    command: redis-sentinel /etc/redis/sentinel.conf
+    ports:
+      - "26380:26379"
+    volumes:
+      - ./redis/sentinel.conf:/etc/redis/sentinel.conf
+      - redis_sentinel_2_data:/data
+    depends_on:
+      - redis-master
+    networks:
+      - db-network
+    restart: unless-stopped
+
+  # ─────────────────────────────────────────────────────────────────
+  # Redis Sentinel 3
+  # ─────────────────────────────────────────────────────────────────
+  redis-sentinel-3:
+    image: redis:7.2-alpine
+    container_name: pixelstack_redis_sentinel_3
+    hostname: redis-sentinel-3
+    command: redis-sentinel /etc/redis/sentinel.conf
+    ports:
+      - "26381:26379"
+    volumes:
+      - ./redis/sentinel.conf:/etc/redis/sentinel.conf
+      - redis_sentinel_3_data:/data
+    depends_on:
+      - redis-master
+    networks:
+      - db-network
+    restart: unless-stopped
+
+# ═══════════════════════════════════════════════════════════════════
+#                      CLICKHOUSE CLUSTER
+#           2 Shards with Replication for Analytics
+# ═══════════════════════════════════════════════════════════════════
+
+  # ─────────────────────────────────────────────────────────────────
+  # ClickHouse Shard 1
+  # ─────────────────────────────────────────────────────────────────
+  clickhouse-shard1:
+    image: clickhouse/clickhouse-server:23.12-alpine
+    container_name: pixelstack_clickhouse_shard1
+    hostname: clickhouse-shard1
+    ports:
+      - "8123:8123"
+      - "9900:9000"
+    # environment:
+    #   CLICKHOUSE_USER: ${CLICKHOUSE_USER:-pixelstack}
+    #   CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-clickhouse_secure_password}
+    #   CLICKHOUSE_DB: ${CLICKHOUSE_DB:-analytics}
+    volumes:
+      - clickhouse_shard1_data:/var/lib/clickhouse
+      - ./clickhouse/config/config.xml:/etc/clickhouse-server/config.xml
+      - ./clickhouse/config/users.xml:/etc/clickhouse-server/users.xml
+    networks:
+      - db-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "clickhouse-client", "--query", "SELECT 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: '1.5'
+          memory: 3G
+        reservations:
+          cpus: '0.8'
+          memory: 1G
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+
+  # ─────────────────────────────────────────────────────────────────
+  # ClickHouse Shard 2
+  # ─────────────────────────────────────────────────────────────────
+  clickhouse-shard2:
+    image: clickhouse/clickhouse-server:23.12-alpine
+    container_name: pixelstack_clickhouse_shard2
+    hostname: clickhouse-shard2
+    ports:
+      - "8124:8123"
+      - "9901:9000"
+    # environment:
+    #   CLICKHOUSE_USER: ${CLICKHOUSE_USER:-pixelstack}
+    #   CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-clickhouse_secure_password}
+    #   CLICKHOUSE_DB: ${CLICKHOUSE_DB:-analytics}
+    volumes:
+      - clickhouse_shard2_data:/var/lib/clickhouse
+      - ./clickhouse/config/config.xml:/etc/clickhouse-server/config.xml
+      - ./clickhouse/config/users.xml:/etc/clickhouse-server/users.xml
+    networks:
+      - db-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "clickhouse-client", "--query", "SELECT 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: '1.5'
+          memory: 3G
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+
+# ═══════════════════════════════════════════════════════════════════
+#                      MINIO CLUSTER
+#           Distributed Object Storage (4 Nodes)
+# ═══════════════════════════════════════════════════════════════════
+
+  # ─────────────────────────────────────────────────────────────────
+  # MinIO Node 1
+  # ─────────────────────────────────────────────────────────────────
+  minio-1:
+    image: minio/minio:latest
+    container_name: pixelstack_minio_1
+    hostname: minio-1
+    command: server --console-address ":9001" http://minio-{1...4}/data{1...2}
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
+      MINIO_BROWSER_REDIRECT_URL: http://localhost:5115
+    ports:
+      - "9100:9000"
+      - "9101:9001"
+    volumes:
+      - minio_1_data_1:/data1
+      - minio_1_data_2:/data2
+    networks:
+      - db-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: '0.8'
+          memory: 1G
+
+  # ─────────────────────────────────────────────────────────────────
+  # MinIO Node 2
+  # ─────────────────────────────────────────────────────────────────
+  minio-2:
+    image: minio/minio:latest
+    container_name: pixelstack_minio_2
+    hostname: minio-2
+    command: server --console-address ":9001" http://minio-{1...4}/data{1...2}
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
+    ports:
+      - "9110:9000"
+      - "9111:9001"
+    volumes:
+      - minio_2_data_1:/data1
+      - minio_2_data_2:/data2
+    networks:
+      - db-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+
+  # ─────────────────────────────────────────────────────────────────
+  # MinIO Node 3
+  # ─────────────────────────────────────────────────────────────────
+  minio-3:
+    image: minio/minio:latest
+    container_name: pixelstack_minio_3
+    hostname: minio-3
+    command: server --console-address ":9001" http://minio-{1...4}/data{1...2}
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
+    ports:
+      - "9120:9000"
+      - "9121:9001"
+    volumes:
+      - minio_3_data_1:/data1
+      - minio_3_data_2:/data2
+    networks:
+      - db-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+
+  # ─────────────────────────────────────────────────────────────────
+  # MinIO Node 4
+  # ─────────────────────────────────────────────────────────────────
+  minio-4:
+    image: minio/minio:latest
+    container_name: pixelstack_minio_4
+    hostname: minio-4
+    command: server --console-address ":9001" http://minio-{1...4}/data{1...2}
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}
+    ports:
+      - "9130:9000"
+      - "9131:9001"
+    volumes:
+      - minio_4_data_1:/data1
+      - minio_4_data_2:/data2
+    networks:
+      - db-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+
+  # ─────────────────────────────────────────────────────────────────
+  # MinIO Load Balancer (Nginx)
+  # ─────────────────────────────────────────────────────────────────
+  minio-lb:
+    image: nginx:alpine
+    container_name: pixelstack_minio_lb
+    ports:
+      - "9005:9000"
+      - "5115:9001"
+    volumes:
+      - ./minio/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - minio-1
+      - minio-2
+      - minio-3
+      - minio-4
+    networks:
+      - db-network
+    restart: unless-stopped
+
+# ═══════════════════════════════════════════════════════════════════
+#                  MONITORING & OBSERVABILITY
+# ═══════════════════════════════════════════════════════════════════
+
+  # ─────────────────────────────────────────────────────────────────
+  # Prometheus (Metrics Collection)
+  # ─────────────────────────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: pixelstack_prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./monitoring/prometheus/alerts:/etc/prometheus/alerts
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=30d'
+      - '--web.console.libraries=/usr/share/prometheus/console_libraries'
+      - '--web.console.templates=/usr/share/prometheus/consoles'
+    networks:
+      - db-network
+    restart: unless-stopped
+
+# ─────────────────────────────────────────────────────────────────
+  # Grafana (Visualization)
+  # ─────────────────────────────────────────────────────────────────
+  grafana:
+    image: grafana/grafana:latest
+    container_name: pixelstack_grafana
+    user: "0"                
+    ports:
+      - "3002:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-grafana_secure_password}
+      GF_PLUGINS_PREINSTALL: redis-datasource,grafana-clickhouse-datasource
+      GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS: "grafana-clickhouse-datasource"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
+      - ./monitoring/grafana/datasources:/etc/grafana/provisioning/datasources
+    depends_on:
+      - prometheus
+    networks:
+      - db-network
+    restart: unless-stopped
+
+  # ─────────────────────────────────────────────────────────────────
+  # PostgreSQL Exporter
+  # ─────────────────────────────────────────────────────────────────
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:latest
+    container_name: pixelstack_postgres_exporter
+    environment:
+      DATA_SOURCE_NAME: "postgresql://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}@postgres-primary:5432/${POSTGRES_DB:-pixelstack_db}?sslmode=disable"
+    ports:
+      - "9187:9187"
+    depends_on:
+      - postgres-primary
+    networks:
+      - db-network
+    restart: unless-stopped
+
+  # ─────────────────────────────────────────────────────────────────
+  # Redis Exporter
+  # ─────────────────────────────────────────────────────────────────
+  redis-exporter:
+    image: oliver006/redis_exporter:latest
+    container_name: pixelstack_redis_exporter
+    environment:
+      REDIS_ADDR: redis://redis-master:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_secure_password_2025}
+    ports:
+      - "5121:9121"
+    depends_on:
+      - redis-master
+    networks:
+      - db-network
+    restart: unless-stopped
+
+  # ─────────────────────────────────────────────────────────────────
+  # pgAdmin (PostgreSQL Management GUI)
+  # ─────────────────────────────────────────────────────────────────
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: pixelstack_pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@pixelstack.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-pgadmin_secure_password}
+      PGADMIN_CONFIG_SERVER_MODE: 'True'
+    ports:
+      - "5050:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+      - ./postgres/pgadmin/servers.json:/pgadmin4/servers.json
+    depends_on:
+      - postgres-primary
+    networks:
+      - db-network
+    restart: unless-stopped
+
+  # ─────────────────────────────────────────────────────────────────
+  # Redis Commander (Redis Management GUI)
+  # ─────────────────────────────────────────────────────────────────
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    container_name: pixelstack_redis_commander
+    environment:
+      REDIS_HOSTS: "master:redis-master:6379:0:${REDIS_PASSWORD:-redis_secure_password_2025},replica1:redis-replica-1:6379:0:${REDIS_PASSWORD:-redis_secure_password_2025}"
+    ports:
+      - "8081:8081"
+    depends_on:
+      - redis-master
+    networks:
+      - db-network
+    restart: unless-stopped
+
+# ═══════════════════════════════════════════════════════════════════
+#                          VOLUMES
+# ═══════════════════════════════════════════════════════════════════
+
+volumes:
+  # PostgreSQL
+  postgres_primary_data:
+    driver: local
+  postgres_replica_1_data:
+    driver: local
+  postgres_replica_2_data:
+    driver: local
+  
+  # Redis
+  redis_master_data:
+    driver: local
+  redis_replica_1_data:
+    driver: local
+  redis_replica_2_data:
+    driver: local
+  redis_sentinel_1_data:
+    driver: local
+  redis_sentinel_2_data:
+    driver: local
+  redis_sentinel_3_data:
+    driver: local
+  
+  # ClickHouse
+  clickhouse_shard1_data:
+    driver: local
+  clickhouse_shard2_data:
+    driver: local
+  
+  # MinIO
+  minio_1_data_1:
+    driver: local
+  minio_1_data_2:
+    driver: local
+  minio_2_data_1:
+    driver: local
+  minio_2_data_2:
+    driver: local
+  minio_3_data_1:
+    driver: local
+  minio_3_data_2:
+    driver: local
+  minio_4_data_1:
+    driver: local
+  minio_4_data_2:
+    driver: local
+  
+  # Monitoring
+  prometheus_data:
+    driver: local
+  grafana_data:
+    driver: local
+  pgadmin_data:
+    driver: local
+
+# ═══════════════════════════════════════════════════════════════════
+#                          NETWORKS
+# ═══════════════════════════════════════════════════════════════════
+
+networks:
+  db-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16

@@ -1,0 +1,199 @@
+---
+import Layout from '@/layouts/Layout.astro';
+import { apiClient } from '@/services/api-client';
+import { formatLocalizedPrice } from '@/i18n';
+
+const { locale = 'en' } = Astro.params;
+const isEn = locale === 'en';
+
+const url = new URL(Astro.request.url);
+const selectedCategory = url.searchParams.get('category') || '';
+const searchQuery = url.searchParams.get('search') || '';
+const sortBy = (url.searchParams.get('sort') || 'newest') as any;
+
+const { products: filtered, total, isMocked } = await apiClient.getProducts({
+  category: selectedCategory,
+  search: searchQuery,
+  sort: sortBy,
+});
+const { categories } = await apiClient.getCategories();
+---
+
+<Layout
+  locale={locale}
+  title={isEn ? "Products Catalog | PixelStack Enterprise" : "کاتالوگ محصولات | فروشگاه اینترنتی PixelStack"}
+  description={isEn ? "Explore enterprise computing, laptops, smartphones and audio gear." : "مشاهده و خرید آنلاین انواع کالاهای دیجیتال و الکترونیک با گارانتی معتبر."}
+>
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    {/* Breadcrumbs */}
+    <nav class="flex items-center gap-2 text-xs text-zinc-400 mb-6">
+      <a href={`/${locale}`} class="hover:text-zinc-900 dark:hover:text-white">{isEn ? 'Home' : 'صفحه اصلی'}</a>
+      <span>/</span>
+      <span class="text-zinc-800 dark:text-zinc-200 font-bold">{isEn ? 'Products Catalog' : 'فروشگاه و محصولات'}</span>
+      {selectedCategory && (
+        <>
+          <span>/</span>
+          <span class="text-zinc-900 dark:text-white font-bold">
+            {categories.find((c) => c.slug === selectedCategory)?.title || selectedCategory}
+          </span>
+        </>
+      )}
+    </nav>
+
+    <div class="grid grid-cols-1 lg:grid-cols-4 gap-8">
+      {/* Sidebar Filters */}
+      <aside class="space-y-6">
+        {/* Categories Filter */}
+        <div class="p-5 bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800/80 shadow-sm">
+          <h3 class="text-sm font-bold text-zinc-900 dark:text-white mb-3">
+            {isEn ? 'Categories' : 'دسته‌بندی‌ها'}
+          </h3>
+          <ul class="space-y-1.5 text-xs font-medium">
+            <li>
+              <a
+                href={`/${locale}/products`}
+                class={`block px-3 py-2 rounded-xl transition-colors ${
+                  !selectedCategory
+                    ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 font-bold'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                }`}
+              >
+                {isEn ? 'All Categories' : 'تمام دسته‌ها'}
+              </a>
+            </li>
+            {categories.map((cat) => (
+              <li>
+                <a
+                  href={`/${locale}/products?category=${cat.slug}`}
+                  class={`flex items-center justify-between px-3 py-2 rounded-xl transition-colors ${
+                    selectedCategory === cat.slug
+                      ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 font-bold'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                  }`}
+                >
+                  <span>{isEn ? cat.slug : cat.title}</span>
+                  <span class="text-[10px] text-zinc-400">{cat.itemCount}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </aside>
+
+      {/* Main Catalog Content */}
+      <main class="lg:col-span-3 space-y-6">
+        {/* Sort & Results Bar */}
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800/80 shadow-sm text-xs">
+          <div class="text-zinc-500 dark:text-zinc-400 font-medium">
+            {isEn ? (
+              <>Showing <span class="font-bold text-zinc-900 dark:text-white">{filtered.length}</span> products</>
+            ) : (
+              <>نمایش <span class="font-bold text-zinc-900 dark:text-white">{filtered.length}</span> کالا</>
+            )}
+          </div>
+
+          <div class="flex items-center gap-2">
+            <span class="text-zinc-400 font-semibold">{isEn ? 'Sort by:' : 'مرتب‌سازی:'}</span>
+            <div class="flex flex-wrap gap-1">
+              <a
+                href={`/${locale}/products?category=${selectedCategory}&sort=newest`}
+                class={`px-3 py-1.5 rounded-lg font-bold transition-colors ${
+                  sortBy === 'newest'
+                    ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 shadow-sm'
+                    : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                }`}
+              >
+                {isEn ? 'Newest' : 'جدیدترین'}
+              </a>
+              <a
+                href={`/${locale}/products?category=${selectedCategory}&sort=cheapest`}
+                class={`px-3 py-1.5 rounded-lg font-bold transition-colors ${
+                  sortBy === 'cheapest'
+                    ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 shadow-sm'
+                    : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                }`}
+              >
+                {isEn ? 'Cheapest' : 'ارزان‌ترین'}
+              </a>
+              <a
+                href={`/${locale}/products?category=${selectedCategory}&sort=expensive`}
+                class={`px-3 py-1.5 rounded-lg font-bold transition-colors ${
+                  sortBy === 'expensive'
+                    ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 shadow-sm'
+                    : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                }`}
+              >
+                {isEn ? 'High to Low' : 'گران‌ترین'}
+              </a>
+              <a
+                href={`/${locale}/products?category=${selectedCategory}&sort=rating`}
+                class={`px-3 py-1.5 rounded-lg font-bold transition-colors ${
+                  sortBy === 'rating'
+                    ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 shadow-sm'
+                    : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                }`}
+              >
+                {isEn ? 'Rating' : 'بیشترین امتیاز'}
+              </a>
+            </div>
+          </div>
+        </div>
+
+        {/* Products Grid */}
+        {filtered.length === 0 ? (
+          <div class="p-16 text-center bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-800">
+            <h3 class="text-lg font-bold text-zinc-800 dark:text-zinc-200">{isEn ? 'No products found' : 'کالایی یافت نشد'}</h3>
+            <p class="text-xs text-zinc-400 mt-2">{isEn ? 'Try adjusting your search filters.' : 'لطفاً فیلترهای جستجو را تغییر دهید.'}</p>
+            <a href={`/${locale}/products`} class="inline-block mt-4 px-4 py-2 bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-bold rounded-xl">
+              {isEn ? 'View all products' : 'مشاهده تمام کالاها'}
+            </a>
+          </div>
+        ) : (
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {filtered.map((prod) => (
+              <div class="group relative flex flex-col justify-between bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800/80 hover:shadow-xl hover:border-zinc-300 dark:hover:border-zinc-700 transition-all p-4">
+                <a href={`/${locale}/product/${prod.slug}`} class="block relative aspect-square rounded-xl overflow-hidden bg-zinc-50 dark:bg-zinc-800/50 mb-4 p-4">
+                  <img src={prod.image} alt={prod.title} class="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500" loading="lazy" />
+                  {prod.discountPercent && (
+                    <span class="absolute top-2 right-2 px-2 py-0.5 rounded-lg bg-rose-600 text-white font-black text-[11px]">
+                      {prod.discountPercent}% OFF
+                    </span>
+                  )}
+                </a>
+
+                <div class="space-y-2">
+                  <div class="flex items-center justify-between text-[11px] text-zinc-400">
+                    <span>{prod.brand}</span>
+                    <span class="flex items-center gap-1 text-amber-500 font-bold">
+                      ★ {prod.rating}
+                    </span>
+                  </div>
+
+                  <a href={`/${locale}/product/${prod.slug}`} class="block font-bold text-xs sm:text-sm text-zinc-900 dark:text-zinc-100 hover:text-emerald-500 transition-colors line-clamp-2 leading-relaxed">
+                    {isEn ? (prod.titleEn || prod.title) : prod.title}
+                  </a>
+
+                  <div class="pt-2 flex items-baseline justify-between border-t border-zinc-100 dark:border-zinc-800">
+                    <span class="text-xs text-zinc-400">{isEn ? 'Price' : 'قیمت'}:</span>
+                    <span class="font-black text-sm sm:text-base text-zinc-900 dark:text-white">
+                      {formatLocalizedPrice(prod.price, locale)}
+                    </span>
+                  </div>
+                </div>
+
+                <div class="mt-4 pt-2">
+                  <a
+                    href={`/${locale}/product/${prod.slug}`}
+                    class="block w-full py-2.5 text-center bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-900 hover:text-white dark:hover:bg-white dark:hover:text-zinc-900 text-zinc-800 dark:text-zinc-200 font-bold text-xs rounded-xl transition-all"
+                  >
+                    {isEn ? 'View & Buy' : 'مشاهده و خرید'}
+                  </a>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </main>
+    </div>
+  </div>
+</Layout>

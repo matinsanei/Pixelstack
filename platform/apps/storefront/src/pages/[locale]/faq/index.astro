@@ -1,0 +1,58 @@
+---
+import Layout from '@/layouts/Layout.astro';
+
+const FAQS = [
+  {
+    q: 'مدت زمان ارسال سفارش‌ها در تهران و شهرستان چقدر است؟',
+    a: 'سفارش‌های تهران از طریق پیک اختصاصی اکسپرس ظرف مدت حداکثر ۳ ساعت کاری تحویل می‌گردند. برای شهرستان‌ها تمامی مرسولات با پست پیشتاز و تیپاکس ارسال شده و بین ۲۴ الی ۴۸ ساعت کاری به دست مشتری می‌رسند.',
+  },
+  {
+    q: 'شرایط گارانتی و ضمانت ۷ روزه بازگشت کالا چگونه است؟',
+    a: 'تمام کالاهای دیجیتال و تجهیزات الکترونیکی در صورت وجود هرگونه مغایرت فیزیکی یا نقص فنی تا ۷ روز پس از دریافت، بدون قید و شرط تعویض یا مبلغ فاکتور عودت داده می‌شود.',
+  },
+  {
+    q: 'آیا امکان خرید سازمانی و صدور فاکتور رسمی وجود دارد؟',
+    a: 'بله، شرکت‌ها و سازمان‌ها می‌توانند با ثبت شناسه ملی و کد اقتصادی، فاکتور رسمی دارای ارزش افزوده دریافت کنند.',
+  },
+  {
+    q: 'روش‌های پرداخت به چه صورت است؟',
+    a: 'پرداخت از طریق درگاه‌های معتبر بانکی شتاب (زرین‌پال، به‌پرداخت ملت، سامان کیش) و همچنین پرداخت در محل برای سفارش‌های واجد شرایط امکان‌پذیر است.',
+  },
+];
+---
+
+<Layout title="پرسش‌های متداول | PixelStack Enterprise">
+  <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+    <div class="text-center mb-10">
+      <h1 class="text-2xl sm:text-3xl font-black text-zinc-900 dark:text-zinc-100 tracking-tight">
+        پرسش‌های متداول
+      </h1>
+      <p class="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 mt-2">
+        پاسخ به سوالات پرتکرار پیرامون خرید، گارانتی، ارسال و پیگیری سفارش‌ها
+      </p>
+    </div>
+
+    <div class="space-y-4">
+      {FAQS.map((item, idx) => (
+        <details class="group bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800/80 p-5 shadow-sm transition-all open:ring-1 open:ring-zinc-400">
+          <summary class="flex items-center justify-between cursor-pointer font-bold text-sm text-zinc-900 dark:text-zinc-100 select-none list-none">
+            <span>{idx + 1}. {item.q}</span>
+            <span class="text-zinc-400 group-open:rotate-180 transition-transform text-lg">▾</span>
+          </summary>
+          <p class="mt-4 text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed border-t border-zinc-100 dark:border-zinc-800 pt-3">
+            {item.a}
+          </p>
+        </details>
+      ))}
+    </div>
+
+    <div class="mt-12 p-6 rounded-2xl bg-zinc-100 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 text-center">
+      <p class="text-xs text-zinc-600 dark:text-zinc-400 font-medium">
+        پاسخ سوال خود را نیافتید؟ کارشناسان ما آماده پاسخگویی هستند.
+      </p>
+      <a href="tel:02191008888" class="inline-block mt-3 px-5 py-2.5 bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 rounded-xl text-xs font-bold transition-all hover:opacity-90">
+        تماس با پشتیبانی تلفنی (۰۲۱ - ۹۱۰۰۸۸۸۸)
+      </a>
+    </div>
+  </div>
+</Layout>

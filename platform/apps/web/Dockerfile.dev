@@ -1,0 +1,26 @@
+# ===================================================================
+# Dockerfile.dev — Next.js Dev Mode (Hot Reload + Turbopack)
+# ===================================================================
+
+FROM node:20-alpine
+WORKDIR /app
+
+RUN corepack enable && corepack prepare pnpm@10.20.0 --activate
+
+ENV NPM_CONFIG_REGISTRY=http://172.17.0.1:4873/repository/npm-proxy/
+ENV NODE_ENV=development
+ENV PORT=3001
+ENV WATCHPACK_POLLING=true
+
+# Copy workspace files
+COPY ./platform/package.json ./platform/
+COPY ./platform/pnpm-lock.yaml ./platform/
+COPY ./platform/pnpm-workspace.yaml ./platform/
+COPY ./platform/apps ./platform/apps
+
+# Install dependencies
+RUN cd platform && pnpm install --filter web... --no-frozen-lockfile
+
+EXPOSE 3001
+
+CMD ["pnpm", "--filter", "web", "dev"]

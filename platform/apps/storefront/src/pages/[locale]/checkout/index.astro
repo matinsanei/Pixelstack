@@ -1,0 +1,136 @@
+---
+import Layout from '@/layouts/Layout.astro';
+import { MOCK_ADDRESSES } from '@/mocks/shop-data';
+
+const { locale = 'en' } = Astro.params;
+const isEn = locale === 'en';
+---
+
+<Layout
+  locale={locale}
+  title={isEn ? "Checkout & Payment | PixelStack Enterprise" : "تسویه‌حساب و پرداخت | فروشگاه اینترنتی PixelStack"}
+>
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <h1 class="text-2xl font-black text-slate-900 dark:text-white mb-8">نهایی‌سازی سفارش و پرداخت</h1>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+      {/* Checkout Steps */}
+      <div class="lg:col-span-8 space-y-6">
+        {/* Step 1: Delivery Address */}
+        <div class="p-6 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800/80 shadow-sm space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+            <h2 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <span class="w-6 h-6 rounded-full bg-emerald-600 text-white flex items-center justify-center text-xs">۱</span>
+              <span>انتخاب آدرس تحویل سفارش</span>
+            </h2>
+            <button class="text-xs font-bold text-emerald-600 hover:underline">
+              + افزودن آدرس جدید
+            </button>
+          </div>
+
+          <div class="space-y-3">
+            {MOCK_ADDRESSES.map((addr, idx) => (
+              <label class="flex items-start gap-3 p-4 rounded-2xl border border-slate-200 dark:border-slate-700/80 hover:border-emerald-500 cursor-pointer transition-all">
+                <input
+                  type="radio"
+                  name="selected_address"
+                  value={addr.id}
+                  checked={addr.isDefault}
+                  class="mt-1 text-emerald-600 focus:ring-emerald-500"
+                />
+                <div class="flex-1 text-xs">
+                  <div class="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
+                    <span>{addr.title}</span>
+                    {addr.isDefault && (
+                      <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px] font-bold">
+                        آدرس پیش‌فرض
+                      </span>
+                    )}
+                  </div>
+                  <p class="text-slate-500 dark:text-slate-400 mt-1">{addr.address}</p>
+                  <div class="flex gap-4 mt-2 text-slate-400">
+                    <span>تحویل‌گیرنده: {addr.receiverName}</span>
+                    <span>شماره تماس: {addr.phone}</span>
+                    <span>کد پستی: {addr.postalCode}</span>
+                  </div>
+                </div>
+              </label>
+            ))}
+          </div>
+        </div>
+
+        {/* Step 2: Payment Gateway Selection */}
+        <div class="p-6 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800/80 shadow-sm space-y-4">
+          <div class="border-b border-slate-100 dark:border-slate-800 pb-3">
+            <h2 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <span class="w-6 h-6 rounded-full bg-emerald-600 text-white flex items-center justify-center text-xs">۲</span>
+              <span>انتخاب درگاه پرداخت آنلاین</span>
+            </h2>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <label class="flex items-center gap-3 p-4 rounded-2xl border border-slate-200 dark:border-slate-700/80 hover:border-emerald-500 cursor-pointer transition-all">
+              <input type="radio" name="payment_gateway" value="zarinpal" checked class="text-emerald-600 focus:ring-emerald-500" />
+              <div>
+                <div class="text-xs font-bold text-slate-900 dark:text-white">درگاه زرین‌پال</div>
+                <div class="text-[10px] text-slate-400">کلیه کارت‌های شتاب</div>
+              </div>
+            </label>
+
+            <label class="flex items-center gap-3 p-4 rounded-2xl border border-slate-200 dark:border-slate-700/80 hover:border-emerald-500 cursor-pointer transition-all">
+              <input type="radio" name="payment_gateway" value="mellat" class="text-emerald-600 focus:ring-emerald-500" />
+              <div>
+                <div class="text-xs font-bold text-slate-900 dark:text-white">به پرداخت ملت</div>
+                <div class="text-[10px] text-slate-400">شاپرک / مستقیم</div>
+              </div>
+            </label>
+
+            <label class="flex items-center gap-3 p-4 rounded-2xl border border-slate-200 dark:border-slate-700/80 hover:border-emerald-500 cursor-pointer transition-all">
+              <input type="radio" name="payment_gateway" value="saman" class="text-emerald-600 focus:ring-emerald-500" />
+              <div>
+                <div class="text-xs font-bold text-slate-900 dark:text-white">پرداخت سامان (سپ)</div>
+                <div class="text-[10px] text-slate-400">بانک سامان</div>
+              </div>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      {/* Summary & Pay Button */}
+      <div class="lg:col-span-4">
+        <div class="p-6 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800/80 shadow-sm space-y-6">
+          <h3 class="text-sm font-bold text-slate-900 dark:text-white">اطلاعات فاکتور</h3>
+
+          <div class="space-y-3 text-xs text-slate-500 border-b border-slate-100 dark:border-slate-800 pb-4">
+            <div class="flex justify-between">
+              <span>ارسال توسط:</span>
+              <span class="font-bold text-slate-800 dark:text-slate-200">پیک اختصاصی اکسپرس</span>
+            </div>
+            <div class="flex justify-between">
+              <span>زمان تقریبی تحویل:</span>
+              <span class="font-bold text-slate-800 dark:text-slate-200">فردا بین ساعت ۱۰ الی ۱۴</span>
+            </div>
+          </div>
+
+          <button
+            id="pay-button"
+            class="w-full flex items-center justify-center gap-2 py-4 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm rounded-2xl shadow-xl shadow-emerald-600/25 transition-all"
+          >
+            <span>پرداخت و ثبت نهایی سفارش</span>
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</Layout>
+
+<script is:inline define:vars={{ locale }}>
+  document.getElementById('pay-button')?.addEventListener('click', () => {
+    // Clear cart and redirect to order success
+    localStorage.removeItem('pixelstack_cart');
+    window.location.href = `/${locale}/order-success`;
+  });
+</script>

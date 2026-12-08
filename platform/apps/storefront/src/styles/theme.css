@@ -1,0 +1,201 @@
+/* ============================================================================
+   PIXELSTACK ENTERPRISE UNIFIED DESIGN SYSTEM & THEME
+   Single source of truth for Typography, Color Tokens, and Components
+   ============================================================================ */
+
+/* ─── LOCAL PERSIAN & LATIN TYPOGRAPHY ─── */
+@font-face {
+  font-family: 'Arad';
+  src: url('/fonts/AradVF.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Estedad';
+  src: url('/fonts/Estedad-Variable.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Inter';
+  src: url('/fonts/InterVariable.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Vazirmatn';
+  src: url('/fonts/vazirmatn/Vazirmatn-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Vazirmatn';
+  src: url('/fonts/vazirmatn/Vazirmatn-Black.woff2') format('woff2');
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ─── DESIGN TOKENS (LIGHT & DARK THEMES) ─── */
+:root {
+  /* Neutral / Enterprise Monochrome Base */
+  --color-primary: #18181b;
+  --color-primary-hover: #27272a;
+  --color-primary-foreground: #ffffff;
+
+  --color-secondary: #52525b;
+  --color-secondary-hover: #3f3f46;
+  --color-secondary-foreground: #ffffff;
+
+  --color-background: #ffffff;
+  --color-background-secondary: #fafafa;
+  --color-background-tertiary: #f4f4f5;
+
+  --color-surface: #ffffff;
+  --color-surface-secondary: #fafafa;
+  --color-surface-card: #ffffff;
+  --color-surface-hover: #f4f4f5;
+
+  --color-text-primary: #0a0a0a;
+  --color-text-secondary: #52525b;
+  --color-text-muted: #71717a;
+  --color-text-inverse: #ffffff;
+
+  --color-border: #e4e4e7;
+  --color-border-subtle: #f4f4f5;
+  --color-border-strong: #d4d4d8;
+
+  /* Functional status colors */
+  --color-success: #10b981;
+  --color-success-bg: #ecfdf5;
+  --color-warning: #f59e0b;
+  --color-warning-bg: #fffbeb;
+  --color-error: #ef4444;
+  --color-error-bg: #fef2f2;
+  --color-info: #0ea5e9;
+  --color-info-bg: #f0f9ff;
+
+  /* Accent & Shop Branding */
+  --shop-accent: #18181b;
+  --shop-accent-hover: #27272a;
+  --shop-badge-deal: #e11d48;
+
+  /* Motion tokens */
+  --motion-fast: 150ms;
+  --motion-normal: 250ms;
+  --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root.dark, html.dark {
+  --color-primary: #fafafa;
+  --color-primary-hover: #f4f4f5;
+  --color-primary-foreground: #09090b;
+
+  --color-secondary: #a1a1aa;
+  --color-secondary-hover: #d4d4d8;
+  --color-secondary-foreground: #09090b;
+
+  --color-background: #09090b;
+  --color-background-secondary: #121215;
+  --color-background-tertiary: #18181b;
+
+  --color-surface: #121215;
+  --color-surface-secondary: #18181b;
+  --color-surface-card: #141418;
+  --color-surface-hover: #1f1f23;
+
+  --color-text-primary: #fafafa;
+  --color-text-secondary: #a1a1aa;
+  --color-text-muted: #71717a;
+  --color-text-inverse: #09090b;
+
+  --color-border: #27272a;
+  --color-border-subtle: #18181b;
+  --color-border-strong: #3f3f46;
+
+  --color-success: #34d399;
+  --color-success-bg: rgba(16, 185, 129, 0.12);
+  --color-warning: #fbbf24;
+  --color-warning-bg: rgba(245, 158, 11, 0.12);
+  --color-error: #f87171;
+  --color-error-bg: rgba(239, 68, 68, 0.12);
+  --color-info: #38bdf8;
+  --color-info-bg: rgba(14, 165, 233, 0.12);
+
+  --shop-accent: #fafafa;
+  --shop-accent-hover: #ffffff;
+  --shop-badge-deal: #f43f5e;
+}
+
+/* ─── BASE RESET & STYLES ─── */
+html {
+  background-color: var(--color-background);
+  color: var(--color-text-primary);
+  font-family: 'Arad', 'Estedad', 'Vazirmatn', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  direction: rtl;
+  text-align: right;
+  overflow-x: clip;
+}
+
+:root.dark {
+  background-color: #09090b;
+  color-scheme: dark;
+}
+
+html:not(.dark) {
+  color-scheme: light;
+}
+
+/* ─── MICRO-ANIMATIONS ─── */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes cartBump {
+  0% { transform: scale(1); }
+  30% { transform: scale(1.15); }
+  60% { transform: scale(0.95); }
+  100% { transform: scale(1); }
+}
+
+@keyframes scaleIn {
+  from { opacity: 0; transform: scale(0.92); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.animate-fade-in {
+  animation: fadeIn var(--motion-normal) var(--ease-spring) forwards;
+}
+
+.animate-cart-bump {
+  animation: cartBump 300ms ease-in-out;
+}
+
+.animate-scale-in {
+  animation: scaleIn var(--motion-fast) var(--ease-spring) forwards;
+}
+
+/* ─── CUSTOM SCROLLBAR ─── */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-text-muted);
+}

@@ -1,0 +1,2 @@
+ALTER TABLE "social_messages" ADD COLUMN "client_id" varchar(64);--> statement-breakpoint
+CREATE UNIQUE INDEX "social_messages_sender_client_uq" ON "social_messages" USING btree ("sender_id","client_id") WHERE "social_messages"."client_id" IS NOT NULL;

@@ -1,0 +1,11 @@
+packages:
+  - apps/*
+  - packages/*
+
+ignoredBuiltDependencies:
+  - bcrypt
+  - core-js-pure
+  - electron
+  - electron-winstaller
+  - esbuild
+  - sharp

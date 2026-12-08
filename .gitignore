@@ -1,0 +1,413 @@
+# =======================
+# Docker & Container Files
+# =======================
+# Docker volumes data
+**/volumes/
+# docker-compose.override.yml is tracked (dev mode config)
+docker-compose.dev.yml
+docker-compose.prod.yml
+
+# LLDAP runtime data (contains key_seed, JWT secrets, user DB) — never commit
+lldap/data/*
+!lldap/data/.gitkeep
+
+# =======================
+# Environment & Config Files
+# =======================
+# Environment files (allowing for private repository)
+# .env
+# .env.local
+
+# Per-machine resource limits — each server generates its own
+.env.resources
+# .env.development
+# .env.test
+# .env.production
+# .env.staging
+
+# Database files
+*.sql
+*.dump
+*.db
+*.sqlite
+*.sqlite3
+# Exceptions — tracked files:
+!authelia/db.sqlite3
+!platform/apps/api/drizzle/*.sql
+!platform/apps/api/drizzle/meta/*.json
+!platform/apps/api/src/db/init-scripts/saleor-views.sql
+!platform/apps/api/src/db/init-scripts/create-views.sql
+!platform/apps/api/src/db/init-scripts/tenant-roles.sql
+!platform/apps/api/src/scripts/init-database.sql
+!cms-middleware/apps/artemis-api/migrations/*.sql
+
+# =======================
+# Logs & Monitoring
+# =======================
+# Log files
+logs/
+*.log
+*.log.*
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Build outputs
+ghaemplast_*.log
+*_build.log
+*_run.log
+
+# =======================
+# Package Managers
+# =======================
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+.pnpm-debug.log
+.pnpm-store/
+**/.pnpm-store/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# =======================
+# IDE & Editor Files
+# =======================
+# VSCode
+.vscode/
+.kiro/
+*.code-workspace
+
+# JetBrains
+.idea/
+*.iws
+*.iml
+*.ipr
+
+# Sublime Text
+*.sublime-project
+*.sublime-workspace
+
+# Vim
+*~
+*.swp
+*.swo
+
+# Emacs
+*~
+\#*\#
+/.emacs.desktop
+/.emacs.desktop.lock
+*.elc
+auto-save-list
+tramp
+.\#*
+
+# =======================
+# Operating System Files
+# =======================
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+desktop.ini
+$RECYCLE.BIN/
+*.cab
+*.msi
+*.msm
+*.msp
+*.lnk
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+Icon
+._*
+.DocumentRevisions-V100
+.fseventsd
+.Spotlight-V100
+.TemporaryItems
+.Trashes
+.VolumeIcon.icns
+.com.apple.timemachine.donotpresent
+.AppleDB
+.AppleDesktop
+Network Trash Folder
+Temporary Items
+.apdisk
+
+# Linux
+*~
+.fuse_hidden*
+.directory
+.Trash-*
+.nfs*
+
+# =======================
+# Runtime & Cache Files
+# =======================
+# Runtime files
+*.pid
+.seed
+*.pid.lock
+
+# Coverage directory used by tools like istanbul
+coverage/
+*.lcov
+
+# nyc test coverage
+.nyc_output
+
+# Grunt intermediate storage
+.grunt
+
+# Bower dependency directory
+bower_components
+
+# Dependency directories
+jspm_packages/
+
+# TypeScript cache
+*.tsbuildinfo
+
+# Optional npm cache directory
+.npm
+
+# Optional eslint cache
+.eslintcache
+
+# Microbundle cache
+.rpt2_cache/
+.rts2_cache_cjs/
+.rts2_cache_es/
+.rts2_cache_umd/
+
+# Optional REPL history
+.node_repl_history
+
+# Output of 'npm pack'
+*.tgz
+
+# Yarn Integrity file
+.yarn-integrity
+
+# parcel-bundler cache
+.cache
+.parcel-cache
+
+# Next.js build output
+.next
+out
+
+# Astro build output and generated types
+.astro/
+
+# Nuxt.js build / generate output
+.nuxt
+dist
+
+# Gatsby files
+.cache/
+# public  # <-- Removed to allow tracking public assets
+
+# Storybook build outputs
+.out
+.storybook-out
+
+# Temporary folders
+tmp/
+temp/
+
+# =======================
+# Security & Sensitive Files
+# =======================
+# API keys and secrets
+!private_key.pem
+# *.pem
+*.key
+*.crt
+*.p12
+*.pfx
+
+private/
+
+# JWT secrets
+jwt_*.key
+
+# SSL certificates
+ssl/
+certificates/
+*.csr
+
+# =======================
+# Notification & Alert Credentials
+# =======================
+*.notification
+notification*.json
+notification*.yaml
+notification*.yml
+
+alert_channels.json
+notification.txt
+alert_channels.yaml
+fcm_service_account.json
+firebase_credentials.json
+push_notification_config.*
+
+# =======================
+# Backup & Archive Files
+# =======================
+# Backup files
+*.backup
+*.bak
+# ...except workflow backups (deliberately versioned)
+!.github/workflows/*.bak
+*.tmp
+backup_*/
+backups/
+
+# Archive files
+*.zip
+*.tar
+*.tar.gz
+*.tar.bz2
+*.rar
+*.7z
+
+# =======================
+# Supplier imports — never commit (moved to private/imports/)
+# =======================
+*.xlsx
+*.xls
+.~lock.*
+private/imports/
+
+# =======================
+# Media & Assets (Large Files)
+# =======================
+# Large media files that should be in external storage
+uploads/
+media/
+assets/images/large/
+assets/images-archive/
+assets/videos/
+assets/audio/
+
+# =======================
+# Project Specific
+# =======================
+# Nginx logs
+nginx/logs/
+
+# Binary files
+minio-bin
+
+# Database dumps
+backup.sql
+backup_utf8.sql
+
+# Docker compose overrides
+docker-compose.local.yml
+docker-compose.dev.yml
+
+# Development files
+dev/
+development/
+
+# Temporary fork testing directory only
+strapi-test/
+traefik/letsencrypt/acme.json
+
+# Traefik SSL certificates
+traefik/letsencrypt/acme.json
+
+# Strapi deployments and backups
+strapi-deployments/
+strapi-freshs/
+
+# =======================
+# Rust Build Outputs
+# =======================
+# Rust target directories
+**/target/
+rust-gateway/target/
+
+# Rust gateway build artifacts
+rust-gateway/Cargo.lock
+rust-gateway/**/*.rs.bk
+
+# =======================
+# Root Artifact & Runtime Garbage Files
+# =======================
+# Empty artifact files created by terminal operations
+ERROR
+[builder]
+next
+web@0.1.0
+
+# Docker compose backups (local only)
+docker-compose.yml.bak
+docker-compose.yml.ssl-backup
+
+# Xray local proxy
+.xray/
+xray-qr.png
+private_key.pem
+.env
+
+# WordPress plugin
+.amadest-plugin/
+deploy.sh
+deploy-web.sh
+
+# Scraped Ghaem Plast catalog data (local working files — never commit)
+ghaemplast.com/
+
+# Live Authelia state DB - machine-local, never commit
+authelia/db.sqlite3
+.env.development
+stoat/secrets.env
+stoat/Revolt.toml
+
+# Added during monorepo consolidation & secret purge
+authelia/
+backups/
+*.pem
+*.key
+*.jks
+*.keystore
+client_secret_*.json
+.env
+.env.local
+.env.development
+platform/apps/android/.gradle/
+platform/apps/android/build/
+platform/apps/android/app/build/
+platform/apps/android/dist/
+platform/apps/android/local.properties

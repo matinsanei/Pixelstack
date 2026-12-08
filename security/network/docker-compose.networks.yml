@@ -1,0 +1,378 @@
+# PixelStack Network Segmentation Override
+# ═══════════════════════════════════════════════════════════════════════════════
+# Usage: docker compose -f docker-compose.yml -f security/network/docker-compose.networks.yml up -d
+# ═══════════════════════════════════════════════════════════════════════════════
+
+networks:
+  # DMZ Network - External facing services
+  pixelstack-dmz:
+    name: pixelstack-dmz
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.21.1.0/24
+          gateway: 172.21.1.1
+    driver_opts:
+      com.docker.network.bridge.name: br-dmz
+      com.docker.network.bridge.enable_ip_masquerade: "true"
+
+  # Frontend Network - User-facing applications
+  pixelstack-frontend:
+    name: pixelstack-frontend
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.21.10.0/24
+          gateway: 172.21.10.1
+    driver_opts:
+      com.docker.network.bridge.name: br-frontend
+
+  # API Network - Backend services
+  pixelstack-api:
+    name: pixelstack-api
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.21.20.0/24
+          gateway: 172.21.20.1
+    driver_opts:
+      com.docker.network.bridge.name: br-api
+
+  # Database Network - Data persistence layer (INTERNAL)
+  pixelstack-database:
+    name: pixelstack-database
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.21.30.0/24
+          gateway: 172.21.30.1
+    driver_opts:
+      com.docker.network.bridge.name: br-database
+
+  # Cache Network - Redis cluster (INTERNAL)
+  pixelstack-cache:
+    name: pixelstack-cache
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.21.40.0/24
+          gateway: 172.21.40.1
+    driver_opts:
+      com.docker.network.bridge.name: br-cache
+
+  # Monitoring Network - Observability stack
+  pixelstack-monitoring:
+    name: pixelstack-monitoring
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.21.50.0/24
+          gateway: 172.21.50.1
+    driver_opts:
+      com.docker.network.bridge.name: br-monitoring
+
+  # Storage Network - Object storage
+  pixelstack-storage:
+    name: pixelstack-storage
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.21.60.0/24
+          gateway: 172.21.60.1
+    driver_opts:
+      com.docker.network.bridge.name: br-storage
+
+services:
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # DMZ Zone
+  # ═══════════════════════════════════════════════════════════════════════════════
+  traefik:
+    networks:
+      - pixelstack-dmz
+      - pixelstack-frontend
+      - pixelstack-api
+      - pixelstack-monitoring
+
+  authelia:
+    networks:
+      - pixelstack-dmz
+      - pixelstack-cache
+    labels:
+      - "traefik.docker.network=pixelstack-dmz"
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # Frontend Zone
+  # ═══════════════════════════════════════════════════════════════════════════════
+  web-frontend:
+    networks:
+      - pixelstack-frontend
+      - pixelstack-api
+      - pixelstack-storage
+
+  admin-frontend:
+    networks:
+      - pixelstack-frontend
+      - pixelstack-api
+    labels:
+      - "traefik.docker.network=pixelstack-frontend"
+
+  saleor-dashboard:
+    networks:
+      - pixelstack-frontend
+    labels:
+      - "traefik.docker.network=pixelstack-frontend"
+
+  artemis-frontend:
+    networks:
+      - pixelstack-frontend
+      - pixelstack-api
+    labels:
+      - "traefik.docker.network=pixelstack-frontend"
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # API Zone
+  # ═══════════════════════════════════════════════════════════════════════════════
+  custom-api:
+    networks:
+      - pixelstack-api
+      - pixelstack-database
+      - pixelstack-cache
+      - pixelstack-storage
+      - pixelstack-monitoring
+    labels:
+      - "traefik.docker.network=pixelstack-api"
+
+  saleor-api:
+    networks:
+      - pixelstack-api
+      - pixelstack-database
+      - pixelstack-cache
+      - pixelstack-storage
+    labels:
+      - "traefik.docker.network=pixelstack-api"
+
+  saleor-worker:
+    networks:
+      - pixelstack-api
+      - pixelstack-database
+      - pixelstack-cache
+      - pixelstack-storage
+
+  artemis-api:
+    networks:
+      - pixelstack-api
+      - pixelstack-database
+      - pixelstack-cache
+    labels:
+      - "traefik.docker.network=pixelstack-api"
+
+  strapi-enterprise:
+    networks:
+      - pixelstack-api
+      - pixelstack-database
+      - pixelstack-storage
+    labels:
+      - "traefik.docker.network=pixelstack-api"
+
+  ops-center:
+    networks:
+      - pixelstack-api
+      - pixelstack-monitoring
+    labels:
+      - "traefik.docker.network=pixelstack-api"
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # Database Zone (INTERNAL - No Internet Access)
+  # ═══════════════════════════════════════════════════════════════════════════════
+  postgres-primary:
+    networks:
+      - pixelstack-database
+
+  postgres-replica-1:
+    networks:
+      - pixelstack-database
+
+  postgres-replica-2:
+    networks:
+      - pixelstack-database
+
+  pgbouncer:
+    networks:
+      - pixelstack-database
+
+  saleor-db:
+    networks:
+      - pixelstack-database
+
+  clickhouse-shard1:
+    networks:
+      - pixelstack-database
+
+  clickhouse-shard2:
+    networks:
+      - pixelstack-database
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # Cache Zone (INTERNAL - No Internet Access)
+  # ═══════════════════════════════════════════════════════════════════════════════
+  redis-master:
+    networks:
+      - pixelstack-cache
+
+  redis-replica-1:
+    networks:
+      - pixelstack-cache
+
+  redis-replica-2:
+    networks:
+      - pixelstack-cache
+
+  redis-sentinel-1:
+    networks:
+      - pixelstack-cache
+
+  redis-sentinel-2:
+    networks:
+      - pixelstack-cache
+
+  redis-sentinel-3:
+    networks:
+      - pixelstack-cache
+
+  saleor-redis:
+    networks:
+      - pixelstack-cache
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # Storage Zone
+  # ═══════════════════════════════════════════════════════════════════════════════
+  minio-1:
+    networks:
+      - pixelstack-storage
+
+  minio-2:
+    networks:
+      - pixelstack-storage
+
+  minio-3:
+    networks:
+      - pixelstack-storage
+
+  minio-4:
+    networks:
+      - pixelstack-storage
+
+  minio-lb:
+    networks:
+      - pixelstack-frontend
+      - pixelstack-storage
+    labels:
+      - "traefik.docker.network=pixelstack-frontend"
+
+  createbuckets:
+    networks:
+      - pixelstack-storage
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # Monitoring Zone
+  # ═══════════════════════════════════════════════════════════════════════════════
+  prometheus:
+    networks:
+      - pixelstack-monitoring
+      - pixelstack-api
+      - pixelstack-database
+      - pixelstack-cache
+      - pixelstack-storage
+    labels:
+      - "traefik.docker.network=pixelstack-monitoring"
+
+  grafana:
+    networks:
+      - pixelstack-monitoring
+    labels:
+      - "traefik.docker.network=pixelstack-monitoring"
+
+  jaeger:
+    networks:
+      - pixelstack-monitoring
+      - pixelstack-api
+    labels:
+      - "traefik.docker.network=pixelstack-monitoring"
+
+  alertmanager:
+    networks:
+      - pixelstack-monitoring
+    labels:
+      - "traefik.docker.network=pixelstack-monitoring"
+
+  postgres-exporter:
+    networks:
+      - pixelstack-monitoring
+      - pixelstack-database
+
+  redis-exporter:
+    networks:
+      - pixelstack-monitoring
+      - pixelstack-cache
+
+  node-exporter:
+    networks:
+      - pixelstack-monitoring
+
+  cadvisor:
+    networks:
+      - pixelstack-monitoring
+
+  blackbox-exporter:
+    networks:
+      - pixelstack-monitoring
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # Admin Tools (Monitoring Network)
+  # ═══════════════════════════════════════════════════════════════════════════════
+  pgadmin:
+    networks:
+      - pixelstack-monitoring
+      - pixelstack-database
+    labels:
+      - "traefik.docker.network=pixelstack-monitoring"
+
+  redis-commander:
+    networks:
+      - pixelstack-monitoring
+      - pixelstack-cache
+    labels:
+      - "traefik.docker.network=pixelstack-monitoring"
+
+  mailpit:
+    networks:
+      - pixelstack-api
+    labels:
+      - "traefik.docker.network=pixelstack-api"
+
+  verdaccio:
+    networks:
+      - pixelstack-api
+
+  # ═══════════════════════════════════════════════════════════════════════════════
+  # Performance Layer
+  # ═══════════════════════════════════════════════════════════════════════════════
+  haproxy-lb:
+    networks:
+      - pixelstack-frontend
+    labels:
+      - "traefik.docker.network=pixelstack-frontend"
+
+  varnish-cache:
+    networks:
+      - pixelstack-frontend
+
+  nginx-static:
+    networks:
+      - pixelstack-frontend
+
+  postgres-backup:
+    networks:
+      - pixelstack-database
