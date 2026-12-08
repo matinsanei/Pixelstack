@@ -2,6 +2,12 @@
 
 A unified, open-source, multi-tenant **Social Commerce, Real-Time Chat & Dynamic Storefront** monorepo — powered by **Rust** microservices (`saleor-rust`, `social-rust`, `ar-cms`), a **Node.js/TypeScript** BFF (`platform/apps/api`), **Next.js / React** web apps, and a **4.5 MB Native Kotlin / Jetpack Compose** Android client.
 
+## Mobile App Showcase (4.5 MB Release APK)
+
+| Storefront & In-App CMS Studio | Product Detail & Instant Checkout | Real-Time Chat & Watch Together |
+|---|---|---|
+| ![Storefront & CMS Studio](assets/screenshots/storefront-cms.jpg) | ![Product Detail](assets/screenshots/product-detail.jpg) | ![Messages & Watch Together](assets/screenshots/messages-watch-together.jpg) |
+
 ---
 
 ## Monorepo Layout
