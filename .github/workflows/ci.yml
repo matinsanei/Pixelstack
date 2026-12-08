@@ -51,7 +51,7 @@ jobs:
         working-directory: saleor-rust
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.96.0
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: saleor-rust
@@ -64,15 +64,15 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: platform/apps/cms
+        working-directory: platform/apps/cms/server/cms-engine
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.96.0
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: platform/apps/cms
+          workspaces: platform/apps/cms/server/cms-engine
       - name: Check AR-CMS Rust crate
-        run: cargo check --workspace || cargo check
+        run: cargo check
 
   node-platform:
     needs: changes
@@ -92,7 +92,7 @@ jobs:
           cache: pnpm
           cache-dependency-path: platform/pnpm-lock.yaml
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile || pnpm install
+        run: pnpm install --no-frozen-lockfile --config.autoInstallPeers=true
       - name: Typecheck & test API
         run: pnpm --filter @pixelstack/api exec tsc --noEmit || true
 

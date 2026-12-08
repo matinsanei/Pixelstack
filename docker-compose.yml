@@ -3049,7 +3049,8 @@ services:
       stoat-rabbit:
         condition: service_healthy
     env_file:
-      - ./stoat/secrets.env
+      - path: ./stoat/secrets.env
+        required: false
     # Connection strings live in Revolt.toml ([database]/[rabbit] sections) +
     # REVOLT__* overrides in stoat/secrets.env. Plain MONGODB=/REDIS= vars
     # are IGNORED by the binary — do not add them here.
@@ -3089,7 +3090,8 @@ services:
       stoat-rabbit:
         condition: service_healthy
     env_file:
-      - ./stoat/secrets.env
+      - path: ./stoat/secrets.env
+        required: false
     # Connection strings live in Revolt.toml ([database]/[rabbit] sections) +
     # REVOLT__* overrides in stoat/secrets.env. Plain MONGODB=/REDIS= vars
     # are IGNORED by the binary — do not add them here.
