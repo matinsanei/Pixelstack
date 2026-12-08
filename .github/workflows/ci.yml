@@ -156,6 +156,7 @@ jobs:
             chmod +x /usr/local/bin/kind
           fi
           kind create cluster --name pixelstack-sim --config k8s/kind-cluster.yaml --wait 120s
+          kubectl wait --for=condition=Ready nodes --all --timeout=120s
       - name: Deploy HA simulation stack & run failover/drain/rollout suite
         run: |
           kubectl apply -f k8s/00-namespace.yaml
