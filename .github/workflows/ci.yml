@@ -21,8 +21,8 @@ jobs:
       android: ${{ steps.filter.outputs.android }}
       infra: ${{ steps.filter.outputs.infra }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dorny/paths-filter@v3
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v4
         id: filter
         with:
           filters: |
@@ -50,7 +50,7 @@ jobs:
       run:
         working-directory: saleor-rust
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.96.0
       - uses: Swatinem/rust-cache@v2
         with:
@@ -66,7 +66,7 @@ jobs:
       run:
         working-directory: platform/apps/cms/server/cms-engine
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.96.0
       - uses: Swatinem/rust-cache@v2
         with:
@@ -82,13 +82,13 @@ jobs:
       run:
         working-directory: platform
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
         with:
           version: 9
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 22
           cache: pnpm
           cache-dependency-path: platform/pnpm-lock.yaml
       - name: Install dependencies
@@ -104,19 +104,19 @@ jobs:
       run:
         working-directory: platform/apps/android
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.9'
       - name: Build Debug & Release APK
         run: |
           gradle :app:assembleDebug :app:assembleRelease --no-daemon --stacktrace
       - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: artemify-android-apks
           path: |
@@ -128,7 +128,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || needs.changes.outputs.infra == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Validate docker-compose.yml
         run: docker compose -f docker-compose.yml config --quiet
 
@@ -137,7 +137,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || needs.changes.outputs.infra == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install kubeconform
         run: |
           curl -sSL https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-linux-amd64.tar.gz | tar -xz -C /usr/local/bin kubeconform
@@ -145,10 +145,12 @@ jobs:
         run: |
           kubeconform -ignore-missing-schemas -skip CustomResourceDefinition,ClusterIssuer k8s/*.yaml
       - name: Spin up 3-node Kind Kubernetes cluster
-        uses: helm/kind-action@v1.10.0
-        with:
-          cluster_name: pixelstack-sim
-          config: k8s/kind-cluster.yaml
+        run: |
+          if ! command -v kind >/dev/null 2>&1; then
+            curl -sSLo /usr/local/bin/kind https://kind.sigs.k8s.io/dl/latest/kind-linux-amd64
+            chmod +x /usr/local/bin/kind
+          fi
+          kind create cluster --name pixelstack-sim --config k8s/kind-cluster.yaml --wait 120s
       - name: Apply core namespaces, secrets, configmaps, and policies
         run: |
           kubectl apply -f k8s/00-namespace.yaml
