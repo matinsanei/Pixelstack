@@ -20,9 +20,10 @@ if [ "$API_NODES" -lt 2 ]; then
 fi
 
 echo "=== [3/6] Verifying in-cluster DNS, PostgreSQL, Redis, and HTTP endpoints ==="
-kubectl exec -n "$NS" postgres-sim-0 -- pg_isready -h postgres-sim.pixelstack.svc.cluster.local -U pixelstack -d pixelstack_db
-REDIS_POD=$(kubectl get pods -n "$NS" -l app=redis-sim -o jsonpath='{.items[0].metadata.name}')
-kubectl exec -n "$NS" "$REDIS_POD" -- redis-cli -h redis-sim.pixelstack.svc.cluster.local ping | grep -q PONG
+kubectl run pgcheck --rm -i --restart=Never -n "$NS" --image=postgres:16-alpine -- \
+  pg_isready -h postgres-sim.pixelstack.svc.cluster.local -U pixelstack -d pixelstack_db
+kubectl run redischeck --rm -i --restart=Never -n "$NS" --image=redis:7-alpine -- \
+  redis-cli -h redis-sim.pixelstack.svc.cluster.local ping | grep -q PONG
 kubectl run netcheck --rm -i --restart=Never -n "$NS" --image=curlimages/curl:8.11.1 -- \
   sh -c "curl -fsS http://api-sim.pixelstack.svc.cluster.local/ >/dev/null && curl -fsS http://web-sim.pixelstack.svc.cluster.local/ >/dev/null"
 echo "In-cluster DNS & service checks passed!"
