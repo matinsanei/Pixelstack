@@ -18,6 +18,7 @@ spec:
       labels:
         app: postgres-sim
         tier: database
+        role: database
     spec:
       affinity:
         podAntiAffinity:
@@ -110,6 +111,7 @@ spec:
       labels:
         app: redis-sim
         tier: cache
+        role: cache
     spec:
       affinity:
         podAntiAffinity:
@@ -180,6 +182,7 @@ spec:
       labels:
         app: api-sim
         tier: backend
+        role: backend
     spec:
       affinity:
         podAntiAffinity:
@@ -281,6 +284,7 @@ spec:
       labels:
         app: web-sim
         tier: frontend
+        role: frontend
     spec:
       affinity:
         podAntiAffinity:
