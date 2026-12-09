@@ -15,6 +15,11 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-pixelstack_db}
     ports:
       - "127.0.0.1:5432:5432"
+    networks:
+      default:
+        aliases:
+          - postgres-primary
+          - pgbouncer
     ulimits:
       nofile:
         soft: 65536
@@ -115,6 +120,7 @@ services:
     depends_on:
       - custom-api
     environment:
+      HOSTNAME: "0.0.0.0"
       NEXT_PUBLIC_API_URL: http://localhost:3000
       INTERNAL_API_URL: http://custom-api:3000
     ports:
