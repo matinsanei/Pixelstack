@@ -4,9 +4,21 @@ A unified, open-source, multi-tenant **Social Commerce, Real-Time Chat & Dynamic
 
 ## Mobile App Showcase (4.5 MB Release APK)
 
-| Storefront & In-App CMS Studio | Product Detail & Instant Checkout | Real-Time Chat & Watch Together |
-|---|---|---|
-| ![Storefront & CMS Studio](assets/screenshots/storefront-cms.jpg) | ![Product Detail](assets/screenshots/product-detail.jpg) | ![Messages & Watch Together](assets/screenshots/messages-watch-together.jpg) |
+<p align="center">
+  <img src="assets/screenshots/storefront-cms.jpg" width="260" alt="Storefront & In-App CMS Studio" />
+  &nbsp;&nbsp;
+  <img src="assets/screenshots/product-detail.jpg" width="260" alt="Product Detail & Instant Checkout" />
+  &nbsp;&nbsp;
+  <img src="assets/screenshots/messages-watch-together.jpg" width="260" alt="Real-Time Chat & Watch Together" />
+</p>
+
+<p align="center">
+  <sub>Storefront &amp; In-App CMS Studio • Product Detail &amp; Instant Checkout • Real-Time Chat &amp; Watch Together</sub>
+</p>
+
+## Engineering Velocity
+
+![PixelStack Daily Commit Activity](assets/commit-activity.svg)
 
 ---
 
