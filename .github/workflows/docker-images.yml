@@ -2,6 +2,20 @@ name: Build & Publish Docker Images (GHCR)
 
 on:
   workflow_dispatch:
+    inputs:
+      service:
+        description: 'Service to build (or all)'
+        required: false
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - saleor-rust
+          - custom-api
+          - social-rust
+          - web-frontend
+          - admin-vip
+          - ar-cms
   push:
     branches: [main]
     tags: ['v*']
@@ -18,30 +32,76 @@ permissions:
   packages: write
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.set-matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          filters: |
+            saleor-rust:
+              - 'saleor-rust/**'
+            custom-api:
+              - 'platform/apps/api/**'
+              - '!platform/apps/api/social-rust/**'
+            social-rust:
+              - 'platform/apps/api/social-rust/**'
+            web-frontend:
+              - 'platform/apps/web/**'
+            admin-vip:
+              - 'platform/apps/admin-vip/**'
+            ar-cms:
+              - 'platform/apps/cms/**'
+      - name: Compute changed service matrix
+        id: set-matrix
+        run: |
+          python3 - <<'EOF'
+          import json, os
+
+          services = [
+              {"name": "saleor-rust", "context": "saleor-rust", "dockerfile": "saleor-rust/Dockerfile"},
+              {"name": "custom-api", "context": "platform/apps/api", "dockerfile": "platform/apps/api/Dockerfile"},
+              {"name": "social-rust", "context": "platform/apps/api/social-rust", "dockerfile": "platform/apps/api/social-rust/Dockerfile"},
+              {"name": "web-frontend", "context": "platform/apps/web", "dockerfile": "platform/apps/web/Dockerfile"},
+              {"name": "admin-vip", "context": "platform/apps/admin-vip", "dockerfile": "platform/apps/admin-vip/Dockerfile"},
+              {"name": "ar-cms", "context": "platform/apps/cms/server/cms-engine", "dockerfile": "platform/apps/cms/Dockerfile"},
+          ]
+
+          event = "${{ github.event_name }}"
+          req = "${{ inputs.service }}"
+          ref = "${{ github.ref }}"
+          changed = {
+              "saleor-rust": "${{ steps.filter.outputs.saleor-rust }}" == "true",
+              "custom-api": "${{ steps.filter.outputs.custom-api }}" == "true",
+              "social-rust": "${{ steps.filter.outputs.social-rust }}" == "true",
+              "web-frontend": "${{ steps.filter.outputs.web-frontend }}" == "true",
+              "admin-vip": "${{ steps.filter.outputs.admin-vip }}" == "true",
+              "ar-cms": "${{ steps.filter.outputs.ar-cms }}" == "true",
+          }
+
+          if ref.startswith("refs/tags/"):
+              selected = services
+          elif event == "workflow_dispatch":
+              selected = services if req in ("", "all") else [s for s in services if s["name"] == req]
+          else:
+              selected = [s for s in services if changed.get(s["name"], False)]
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"matrix={json.dumps(selected)}\n")
+          print("Selected services:", [s["name"] for s in selected])
+          EOF
+
   build-push:
+    needs: changes
+    if: ${{ needs.changes.outputs.matrix != '[]' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: saleor-rust
-            context: saleor-rust
-            dockerfile: saleor-rust/Dockerfile
-          - name: custom-api
-            context: platform/apps/api
-            dockerfile: platform/apps/api/Dockerfile
-          - name: social-rust
-            context: platform/apps/api/social-rust
-            dockerfile: platform/apps/api/social-rust/Dockerfile
-          - name: web-frontend
-            context: platform/apps/web
-            dockerfile: platform/apps/web/Dockerfile
-          - name: admin-vip
-            context: platform/apps/admin-vip
-            dockerfile: platform/apps/admin-vip/Dockerfile
-          - name: ar-cms
-            context: platform/apps/cms/server/cms-engine
-            dockerfile: platform/apps/cms/Dockerfile
+        include: ${{ fromJson(needs.changes.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v7
 

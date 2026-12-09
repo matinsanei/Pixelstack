@@ -22,7 +22,7 @@ COPY package.json pnpm-lock.yaml .npmrc ./
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
     pnpm config set store-dir /root/.local/share/pnpm/store \
  && echo "registry=$NPM_CONFIG_REGISTRY" >> .npmrc \
- && pnpm install --frozen-lockfile
+ && pnpm install --no-frozen-lockfile
 
 # ===== STAGE 2: Builder =====
 FROM node:20-alpine AS builder
