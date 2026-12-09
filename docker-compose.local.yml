@@ -1,0 +1,118 @@
+# Lightweight local stack pulling pre-built public images from GHCR (no local builds).
+# Usage:
+#   docker compose -f docker-compose.local.yml pull
+#   docker compose -f docker-compose.local.yml up -d
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: pixelstack_local_pg
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-pixelstack}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-localdev_pg_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-pixelstack_db}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - local_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pixelstack} -d ${POSTGRES_DB:-pixelstack_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: pixelstack_local_redis
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  saleor-rust:
+    image: ghcr.io/matinsanei/pixelstack/saleor-rust:${IMAGE_TAG:-latest}
+    container_name: pixelstack_local_saleor
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-localdev_pg_pass}@postgres:5432/${POSTGRES_DB:-pixelstack_db}
+      REDIS_URL: redis://redis:6379
+      INTERNAL_TOKEN_SECRET: ${INTERNAL_TOKEN_SECRET:-localdev_internal_secret}
+      ALLOW_UNAUTHENTICATED_DEV: "true"
+      RUST_LOG: info
+    ports:
+      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:50052:50051"
+
+  ar-cms:
+    image: ghcr.io/matinsanei/pixelstack/ar-cms:${IMAGE_TAG:-latest}
+    container_name: pixelstack_local_cms
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-localdev_pg_pass}@postgres:5432/${POSTGRES_DB:-pixelstack_db}
+      JWT_SECRET: ${JWT_SECRET:-localdev_jwt_secret}
+    ports:
+      - "127.0.0.1:8088:8088"
+
+  social-rust:
+    image: ghcr.io/matinsanei/pixelstack/social-rust:${IMAGE_TAG:-latest}
+    container_name: pixelstack_local_social
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-localdev_pg_pass}@postgres:5432/${POSTGRES_DB:-pixelstack_db}
+      REDIS_URL: redis://redis:6379
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-localdev_jwt_access}
+    ports:
+      - "127.0.0.1:50051:50051"
+
+  custom-api:
+    image: ghcr.io/matinsanei/pixelstack/custom-api:${IMAGE_TAG:-latest}
+    container_name: pixelstack_local_api
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      DATABASE_URL: postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-localdev_pg_pass}@postgres:5432/${POSTGRES_DB:-pixelstack_db}
+      REDIS_URL: redis://redis:6379
+      SALEOR_API_URL: http://saleor-rust:8000/graphql/
+      INTERNAL_TOKEN_SECRET: ${INTERNAL_TOKEN_SECRET:-localdev_internal_secret}
+      SOCIAL_GRPC_ADDR: social-rust:50051
+      CMS_URL: http://ar-cms:8088
+    ports:
+      - "127.0.0.1:3000:3000"
+
+  web-frontend:
+    image: ghcr.io/matinsanei/pixelstack/web-frontend:${IMAGE_TAG:-latest}
+    container_name: pixelstack_local_web
+    depends_on:
+      - custom-api
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:3000
+      INTERNAL_API_URL: http://custom-api:3000
+    ports:
+      - "127.0.0.1:3001:3000"
+
+  admin-vip:
+    image: ghcr.io/matinsanei/pixelstack/admin-vip:${IMAGE_TAG:-latest}
+    container_name: pixelstack_local_admin
+    depends_on:
+      - custom-api
+    ports:
+      - "127.0.0.1:4028:80"
+
+volumes:
+  local_pg_data:

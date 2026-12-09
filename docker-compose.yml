@@ -952,7 +952,7 @@ services:
   # Database migration init container
   # Pull-only: image is built by GitHub Actions, never built on the server.
   custom-api-init:
-    image: ghcr.io/pixelstack-labs/pixelstack-api/custom-api:${IMAGE_TAG:-latest}
+    image: ghcr.io/matinsanei/pixelstack/custom-api:${IMAGE_TAG:-latest}
     container_name: pixelstack_custom_api_init
     command: ["sh", "-c", "node /app/dist/db/migrate.js || node /app/dist/db/init.js || echo 'Migrations completed or skipped'"]
     env_file:
@@ -996,7 +996,7 @@ services:
 
   custom-api:
     # Pull-only: image is built by GitHub Actions, never built on the server.
-    image: ghcr.io/pixelstack-labs/pixelstack-api/custom-api:${IMAGE_TAG:-latest}
+    image: ghcr.io/matinsanei/pixelstack/custom-api:${IMAGE_TAG:-latest}
     container_name: pixelstack_custom_api
     restart: unless-stopped
     dns:
@@ -1061,7 +1061,6 @@ services:
       # Artemis x-api-key is READ FROM FILE (see artemisServiceKey in
       # social.routes.js) — the key file rotates; don't set a static
       # ARTEMIS_API_KEY in .env for this unless rotating is disabled.
-      - ARTEMIS_API_KEY_FILE=/run/artemis/rotation/web-api-key
       # ✅ Cache purge — internal URLs for Next.js ISR revalidation and Varnish BAN/PURGE
       - NEXTJS_INTERNAL_URL=http://web-frontend:3000
       - VARNISH_INTERNAL_URL=http://varnish-cache:80
@@ -1101,7 +1100,7 @@ services:
       # SHOPS_JSON seeds the static registry; runtime nodes overlay it.
       - SHOPS_JSON=${SHOPS_JSON:-}
       - DOCKER_NETWORK=${DOCKER_NETWORK:-pixelstack-network}
-      - RUSTIFY_IMAGE=ghcr.io/matinsanei/saleor-rustify:${RUSTIFY_TAG:-latest}
+      - RUSTIFY_IMAGE=ghcr.io/matinsanei/pixelstack/saleor-rust:${RUSTIFY_TAG:-latest}
       - SALEOR_MIGRATE_IMAGE=${SALEOR_MIGRATE_IMAGE:-ghcr.io/saleor/saleor:3.23.33}
       - SALEOR_WORKER_MEM_MB=${SALEOR_WORKER_MEM_MB:-256}
       - SALEOR_WORKER_CPUS=${SALEOR_WORKER_CPUS:-0.5}
@@ -1120,7 +1119,6 @@ services:
       # Artemis rotated x-api-key (pluginStack ownership probe reads the
       # live key from disk — same volume web-frontend mounts read-only; the
       # key rotates between restarts so a baked env var would go stale).
-      - artemis_rotated_keys:/run/artemis/rotation:ro
     # Docker socket access: the image runs as NON-ROOT, and the host socket
     # is root:docker 0660 — without this the supervisor gets EACCES and
     # every provision dies at precheck. DOCKER_GID = host docker group id:
@@ -1186,7 +1184,7 @@ services:
   # middleboxes). Pull-only: image is built by GitHub Actions, never built
   # on the server. Write path stays on Custom API (Node) until a later phase.
   social-rust:
-    image: ghcr.io/pixelstack-labs/pixelstack-api/social-rust:${SOCIAL_RUST_TAG:-latest}
+    image: ghcr.io/matinsanei/pixelstack/social-rust:${SOCIAL_RUST_TAG:-latest}
     container_name: pixelstack_social_rust
     restart: unless-stopped
     env_file:
@@ -1249,7 +1247,7 @@ services:
   # override selects realtime-server. Node is OFF the chat hot path:
   # persist → outbox → fan-out → push-decision all happen here.
   realtime:
-    image: ghcr.io/pixelstack-labs/pixelstack-api/social-rust:${SOCIAL_RUST_TAG:-latest}
+    image: ghcr.io/matinsanei/pixelstack/social-rust:${SOCIAL_RUST_TAG:-latest}
     container_name: pixelstack_realtime
     restart: unless-stopped
     entrypoint: ["/realtime-server"]
@@ -1313,7 +1311,7 @@ services:
   # port): Artemis API reaches it at http://plugin-guard:3200 to gate plugin
   # publishing. PLUGIN_GUARD_STRICT=true flips unreachable → reject.
   plugin-guard:
-    image: ghcr.io/pixelstack-labs/pixelstack-api/social-rust:${SOCIAL_RUST_TAG:-latest}
+    image: ghcr.io/matinsanei/pixelstack/social-rust:${SOCIAL_RUST_TAG:-latest}
     container_name: pixelstack_plugin_guard
     restart: unless-stopped
     entrypoint: ["/plugin-guard"]
@@ -1382,12 +1380,11 @@ services:
 
   web-frontend:
     # Pull-only: image is built by GitHub Actions, never built on the server.
-    image: ghcr.io/pixelstack-labs/pixelstack-web/web-frontend:${IMAGE_TAG:-latest}
+    image: ghcr.io/matinsanei/pixelstack/web-frontend:${IMAGE_TAG:-latest}
     container_name: pixelstack_web_frontend
     volumes:
       - plugins-shared:/app/src/components/plugins:ro
       # Rotated Artemis service key — managed by artemis-api, read per request.
-      - artemis_rotated_keys:/run/artemis/rotation:ro
 
     # DNS to solve package download issues in build (optional but good to have)
     dns:
@@ -1501,7 +1498,7 @@ services:
 
   admin-frontend:
     # Pull-only: image is built by GitHub Actions, never built on the server.
-    image: ghcr.io/pixelstack-labs/pixelstack-admin/admin-vip:${IMAGE_TAG:-latest}
+    image: ghcr.io/matinsanei/pixelstack/admin-vip:${IMAGE_TAG:-latest}
     container_name: pixelstack_admin_frontend
     dns:
       - 8.8.8.8
@@ -1552,226 +1549,8 @@ services:
   #  Pull-only: image is built by the pixelstack-hub repo CI, never on server.
   #  Direct Traefik routing (own domain + LE cert), NOT the Varnish chain.
   # ═══════════════════════════════════════════════════════════════════════════════
-  hub:
-    image: ghcr.io/pixelstack-labs/pixelstack-hub:${HUB_IMAGE_TAG:-latest}
-    container_name: pixelstack_hub
-    hostname: hub
-    dns:
-      - 8.8.8.8
-      - 1.1.1.1
-    environment:
-      - NODE_ENV=production
-      - HOST=0.0.0.0
-      - NODE_OPTIONS=--max-old-space-size=512
-    restart: unless-stopped
-    deploy:
-      resources:
-        limits:
-          cpus: "${HUB_CPU_LIMIT:-0.5}"
-          memory: ${HUB_MEM_LIMIT:-512M}
-        reservations:
-          memory: ${HUB_MEM_RESERVE:-128M}
-    networks:
-      - pixelstack-network
-    healthcheck:
-      test: ["CMD-SHELL", "curl -f http://127.0.0.1:3000/ || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 60s
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.hub.rule=Host(`${HUB_DOMAIN:-hub.artemify.cloud}`)"
-      - "traefik.http.routers.hub.entrypoints=websecure"
-      - "traefik.http.routers.hub.tls=true"
-      # Explicit priority: the web-wildcard router (priority 1) also matches
-      # hub.${DOMAIN_NAME} — the hub must deterministically win, not rely on
-      # Traefik's rule-length fallback.
-      - "traefik.http.routers.hub.priority=50"
-      - "traefik.http.routers.hub.middlewares=hub-secure-headers@file"
-      - "traefik.http.services.hub.loadbalancer.server.port=3000"
-      - "traefik.docker.network=pixelstack-network"
-
-  # serverfrontend:
-  #   build:
-  #     context: .
-  #     dockerfile: ./serverfrontend/Dockerfile
-  #   container_name: pixelstack_serverfrontend
-  #   volumes:
-  #     - ./serverfrontend:/app:rw
-  #     - serverfrontend_node_modules:/app/node_modules
-  #   environment:
-  #     - NODE_ENV=development
-  #     - GEMINI_API_KEY=${GEMINI_API_KEY:-}
-  #   restart: unless-stopped
-  #   networks:
-  #     - pixelstack-network
-  #   healthcheck:
-  #     test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:5173"]
-  #     interval: 30s
-  #     timeout: 10s
-  #     retries: 3
-  #     start_period: 60s
-  #   labels:
-  #     - "traefik.enable=true"
-  #     - "traefik.http.routers.serverfrontend.rule=Host(`control.${DOMAIN_NAME}`)"
-  #     - "traefik.http.routers.serverfrontend.entrypoints=web"
-  #     - "traefik.http.services.serverfrontend.loadbalancer.server.port=5173"
-
-  # ═══════════════════════════════════════════════════════════════════════════════
-  # 7. Payload CMS (Enterprise) - Multi-Tenant
-  # ═══════════════════════════════════════════════════════════════════════════════
-
-  artemis-api:
-    # Pull-only: image is built by GitHub Actions, never built on the server.
-    image: ghcr.io/pixelstack-labs/artemis/artemis-api:${IMAGE_TAG:-latest}
-    container_name: pixelstack_artemis_api
-    hostname: artemis-api
-    ports:
-      - "127.0.0.1:3100:3100"
-    restart: unless-stopped
-    environment:
-      # Core
-      - NODE_ENV=production
-      - PORT=3100
-      - LOG_LEVEL=warn
-
-      # plugin-guard (Rust scanner) — publish-time gate for feed plugins.
-      # STRICT=false keeps admin publishing working while the guard rolls out.
-      - PLUGIN_GUARD_URL=http://plugin-guard:3200
-      - PLUGIN_GUARD_STRICT=${PLUGIN_GUARD_STRICT:-false}
-
-      # Database (PostgreSQL via PgBouncer for 700k users)
-      - DATABASE_URL=postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-changeme_postgres_password}@postgres-primary:5432/${POSTGRES_DB:-pixelstack_db}
-      - DATABASE_POOL_MIN=2
-      - DATABASE_POOL_MAX=10
-
-      # Saleor Integration
-      - SALEOR_API_URL=http://saleor-api:8000/graphql/
-      - SALEOR_CHANNEL=default-channel
-
-      # File Storage
-      - COMPONENTS_DIR=/app/generated-components
-      - PLUGINS_DIR=/app/plugins
-
-      # WebSocket HMR
-      - WEBSOCKET_ENABLED=true
-      - WEBSOCKET_PORT=3100
-
-      # Disk manager - fix EACCES: use writable path inside artemis owned dir
-      - NEXTJS_PROJECT_ROOT=/app/apps/artemis-api
-
-      # Logging (JSON in production; pretty-print is sync and slows responses)
-      - PRETTY_LOGS=${PRETTY_LOGS:-false}
-
-      # Security
-      - CORS_ORIGIN=http://cms.${DOMAIN_NAME},https://cms.${DOMAIN_NAME},http://localhost:1337
-      - REDIS_HOST=redis-master
-      - REDIS_PORT=6379
-      - REDIS_PASSWORD=${REDIS_PASSWORD:-changeme_redis_password}
-      # Vault master secret for encrypted BYOK provider keys (min 32 chars).
-      # Falls back to JWT_SECRET if unset. Rotating invalidates stored keys.
-      - VAULT_MASTER_SECRET=${VAULT_MASTER_SECRET:-}
-      # Hub SSO (passwordless hop hub → artemis; replaces Authelia).
-      - HUB_SSO_SECRET=${HUB_SSO_SECRET}
-      - ARTEMIS_SESSION_SECRET=${ARTEMIS_SESSION_SECRET}
-      # Internal service-key rotation (published to the shared volume file).
-      - ARTEMIS_API_KEY_FILE=/run/artemis/rotation/web-api-key
-      - ARTEMIS_API_KEY_ROTATION_HOURS=${ARTEMIS_API_KEY_ROTATION_HOURS:-24}
-      - ARTEMIS_API_KEY_GRACE_MINUTES=${ARTEMIS_API_KEY_GRACE_MINUTES:-10}
-    networks:
-      - pixelstack-network
-    volumes:
-      - ./cms-middleware/apps/artemis-api/generated-components:/app/generated-components
-      - ./cms-middleware/apps/artemis-api/logs:/app/logs
-      - ./cms-middleware/apps/artemis-api/plugins:/app/plugins:rw
-      # Runtime cwd is /app/apps/artemis-api — vault.fs.ts resolves
-      # process.cwd()/.artemis, so the mount MUST match that path (was /app/.artemis
-      # = wrong cwd → vault and sessions silently lost on container recreate).
-      - ./cms-middleware/apps/artemis-api/.artemis:/app/apps/artemis-api/.artemis:rw
-      # Self-rotated service key (web BFF reads ARTEMIS_API_KEY_FILE here).
-      - artemis_rotated_keys:/run/artemis/rotation:rw
-    depends_on:
-      pgbouncer:
-        condition: service_healthy
-      postgres-primary:
-        condition: service_healthy
-    deploy:
-      resources:
-        limits:
-          cpus: "${ARTEMIS_API_CPU_LIMIT:-1.0}"
-          memory: ${ARTEMIS_API_MEM_LIMIT:-512M}
-        reservations:
-          cpus: "${ARTEMIS_API_CPU_RESERVE:-0.25}"
-          memory: ${ARTEMIS_API_MEM_RESERVE:-128M}
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3100/health"]
-      interval: 60s
-      timeout: 10s
-      retries: 3
-      start_period: 30s
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.artemis-api.rule=Host(`artemis-api.${DOMAIN_NAME}`)"
-      - "traefik.http.routers.artemis-api.entrypoints=websecure"
-      - "traefik.http.routers.artemis-api.tls=true"
-      - "traefik.http.services.artemis-api.loadbalancer.server.port=3100"
-
-  artemis-frontend:
-    # Pull-only: image is built by GitHub Actions, never built on the server.
-    image: ghcr.io/pixelstack-labs/artemis/artemis-frontend:${IMAGE_TAG:-latest}
-    container_name: pixelstack_artemis_frontend
-    hostname: artemis-frontend
-    expose:
-      - "80"
-    volumes:
-      - ./public/pixelstack-logo.png:/usr/share/nginx/html/pixelstack-logo.png:ro
-
-      # - ./public/favicon.ico:/usr/share/nginx/html/favicon.ico:ro
-    environment:
-      - NODE_ENV=production
-    restart: unless-stopped
-    depends_on:
-      - artemis-api
-    networks:
-      - pixelstack-network
-    labels:
-      - "traefik.enable=true"
-      # Public assets without auth (PWA, favicon)
-      - "traefik.http.routers.artemis-frontend-manifest.rule=Host(`artemis.${DOMAIN_NAME}`) && Path(`/manifest.json`)"
-      - "traefik.http.routers.artemis-frontend-manifest.entrypoints=websecure"
-      - "traefik.http.routers.artemis-frontend-manifest.tls=true"
-      - "traefik.http.routers.artemis-frontend-manifest.priority=100"
-      - "traefik.http.routers.artemis-frontend-manifest.service=artemis-frontend"
-      # Main app (requires Authelia)
-      - "traefik.http.routers.artemis-frontend.rule=Host(`artemis.${DOMAIN_NAME}`)"
-      - "traefik.http.routers.artemis-frontend.entrypoints=websecure"
-      - "traefik.http.routers.artemis-frontend.tls=true"
-      - "traefik.http.routers.artemis-frontend.priority=10"
-      - "traefik.http.services.artemis-frontend.loadbalancer.server.port=80"
-    deploy:
-      resources:
-        limits:
-          cpus: "${ARTEMIS_FRONTEND_CPU_LIMIT:-0.5}"
-          memory: ${ARTEMIS_FRONTEND_MEM_LIMIT:-256M}
-        reservations:
-          memory: ${ARTEMIS_FRONTEND_MEM_RESERVE:-64M}
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:80/"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 30s
-
-  # ═══════════════════════════════════════════════════════════════════════════════
-  # 8. Saleor Platform
-  # ═══════════════════════════════════════════════════════════════════════════════
-
-  # ── shop1 engine (CUTOVER COMPLETE): public Rust image, was Django.
-  # Service name, port and Traefik routes unchanged — custom-api,
-  # dashboard and web keep working untouched.
   saleor-api:
-    image: ghcr.io/matinsanei/saleor-rustify:${RUSTIFY_TAG:-latest}
+    image: ghcr.io/matinsanei/pixelstack/saleor-rust:${RUSTIFY_TAG:-latest}
     container_name: pixelstack_saleor_api
     entrypoint: ["/bin/sh", "-c"]
     command:
@@ -1950,7 +1729,7 @@ services:
   saleor-rust:
     # Rust engine — public image from matinsanei/saleor-rustify (own repo CI).
     # Pull-only, never built on the server.
-    image: ghcr.io/matinsanei/saleor-rustify:${RUSTIFY_TAG:-latest}
+    image: ghcr.io/matinsanei/pixelstack/saleor-rust:${RUSTIFY_TAG:-latest}
     container_name: pixelstack_saleor_rust
     environment:
       - RUSTIFY_DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}@saleor-db:5432/${SHOP2_DB_NAME:-saleor_shop2}
@@ -2003,7 +1782,7 @@ services:
 
   saleor-rust-worker:
     # Pull-only public Rust image (see saleor-rust).
-    image: ghcr.io/matinsanei/saleor-rustify:${RUSTIFY_TAG:-latest}
+    image: ghcr.io/matinsanei/pixelstack/saleor-rust:${RUSTIFY_TAG:-latest}
     container_name: pixelstack_saleor_rust_worker
     command: ["worker"]
     environment:
@@ -2027,7 +1806,7 @@ services:
 
   saleor-rust-beat:
     # Pull-only public Rust image (see saleor-rust).
-    image: ghcr.io/matinsanei/saleor-rustify:${RUSTIFY_TAG:-latest}
+    image: ghcr.io/matinsanei/pixelstack/saleor-rust:${RUSTIFY_TAG:-latest}
     container_name: pixelstack_saleor_rust_beat
     command: ["beat"]
     environment:
@@ -2142,7 +1921,7 @@ services:
 
   # ── shop1 worker (CUTOVER): Rust worker mode, was Django celery. ──
   saleor-worker:
-    image: ghcr.io/matinsanei/saleor-rustify:${RUSTIFY_TAG:-latest}
+    image: ghcr.io/matinsanei/pixelstack/saleor-rust:${RUSTIFY_TAG:-latest}
     container_name: pixelstack_saleor_worker
     entrypoint: ["/bin/sh", "-c"]
     command:
@@ -2189,7 +1968,7 @@ services:
 
   # ── shop1 beat (CUTOVER): Rust scheduler mode, was Django celery beat. ──
   saleor-beat:
-    image: ghcr.io/matinsanei/saleor-rustify:${RUSTIFY_TAG:-latest}
+    image: ghcr.io/matinsanei/pixelstack/saleor-rust:${RUSTIFY_TAG:-latest}
     container_name: pixelstack_saleor_beat
     entrypoint: ["/bin/sh", "-c"]
     command:
@@ -3160,7 +2939,6 @@ volumes:
   custom_redis_data:
   # serverfrontend_node_modules:
   plugins-shared: # Artemis Plugins Hot-Sync Volume
-  artemis_rotated_keys: # Self-rotated x-api-key for web BFF (rw: artemis, ro: web)
   stoat_mongo_data:
   stoat_rabbit_data:
 
