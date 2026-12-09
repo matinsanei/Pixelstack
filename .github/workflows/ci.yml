@@ -98,8 +98,8 @@ jobs:
         run: pnpm install --no-frozen-lockfile --config.autoInstallPeers=true
       - name: Typecheck & test API
         run: |
-          pnpm --filter api exec tsc --noEmit || true
-          pnpm --filter api test || true
+          pnpm --filter api exec tsc --noEmit
+          pnpm --filter api test
 
   android:
     needs: changes

@@ -118,7 +118,7 @@ import { startMetricsLogging } from "./services/cache-monitoring.service.js";
 export const createApp = (): Express => {
   const app = express();
 
-  app.set("trust proxy", true); // Trust all hops: Browser → Traefik → HAProxy → Varnish → NGINX → API
+  app.set("trust proxy", 2); // Trust edge reverse proxies only (prevent X-Forwarded-For spoofing)
   // With trust proxy=true, req.ip resolves to the leftmost (real client) IP in X-Forwarded-For.
 
   // 1. Security
@@ -299,12 +299,12 @@ export const createApp = (): Express => {
   // MUST be mounted before the JWT-guarded /admin router below.
   apiRouter.use("/admin", printAgentRoutes);
 
-  // Internal ops (admin-gated)
-  apiRouter.use("/docker", authMiddleware, adminAuthMiddleware, dockerRoutes);
-  apiRouter.use("/cache", authMiddleware, adminAuthMiddleware, cachePurgeRoutes);
-  apiRouter.use("/db", authMiddleware, adminAuthMiddleware, dbMonitoringRoutes);
-  apiRouter.use("/reconciliation", authMiddleware, adminAuthMiddleware, reconciliationRoutes);
-  apiRouter.use("/circuit-breakers", authMiddleware, adminAuthMiddleware, circuitBreakerRoutes);
+  // Internal ops (enhanced admin-gated with audit trail)
+  apiRouter.use("/docker", authMiddleware, enhancedAdminAuthMiddleware, adminAuditMiddleware, dockerRoutes);
+  apiRouter.use("/cache", authMiddleware, enhancedAdminAuthMiddleware, adminAuditMiddleware, cachePurgeRoutes);
+  apiRouter.use("/db", authMiddleware, enhancedAdminAuthMiddleware, adminAuditMiddleware, dbMonitoringRoutes);
+  apiRouter.use("/reconciliation", authMiddleware, enhancedAdminAuthMiddleware, adminAuditMiddleware, reconciliationRoutes);
+  apiRouter.use("/circuit-breakers", authMiddleware, enhancedAdminAuthMiddleware, adminAuditMiddleware, circuitBreakerRoutes);
 
   // Admin dashboard sub-router
   const adminRouter = express.Router();

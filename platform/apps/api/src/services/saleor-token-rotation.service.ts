@@ -131,7 +131,12 @@ export class SaleorTokenRotationService {
         try {
           const resp = await fetch(endpoint, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              ...(process.env.INTERNAL_TOKEN_SECRET
+                ? { 'X-Internal-Token-Secret': process.env.INTERNAL_TOKEN_SECRET }
+                : {}),
+            },
             signal: controller.signal,
           });
           if (resp.ok) {

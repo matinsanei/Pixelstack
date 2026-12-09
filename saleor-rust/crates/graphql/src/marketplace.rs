@@ -69,7 +69,6 @@ pub struct GqlVendor {
     pub commission_rate: Decimal,
     pub is_verified: bool,
     pub is_active: bool,
-    pub payout_account_info: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -87,7 +86,6 @@ impl From<vendor::Model> for GqlVendor {
             commission_rate: v.commission_rate,
             is_verified: v.is_verified,
             is_active: v.is_active,
-            payout_account_info: v.payout_account_info.map(|j| j.to_string()),
             created_at: v.created_at.to_string(),
             updated_at: v.updated_at.to_string(),
         }
@@ -360,11 +358,13 @@ fn resolve_user_id(ctx: &Context<'_>, explicit_id: Option<&ID>) -> Result<Uuid> 
 
     if let Some(t) = token {
         if let Ok(claims) = saleor_rustify_core::auth::decode(&t) {
-            if let Ok(u) = Uuid::parse_str(&claims.user_id) {
-                return Ok(u);
-            }
-            if let Ok(num) = claims.user_id.parse::<u128>() {
-                return Ok(Uuid::from_u128(num));
+            if claims.token_type == saleor_rustify_core::auth::TOKEN_TYPE_ACCESS {
+                if let Ok(u) = Uuid::parse_str(&claims.user_id) {
+                    return Ok(u);
+                }
+                if let Ok(num) = claims.user_id.parse::<u128>() {
+                    return Ok(Uuid::from_u128(num));
+                }
             }
         }
     }

@@ -311,15 +311,34 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         // Internal token rotation & auto-negotiation endpoint for custom-api
         async fn internal_token(
+            headers: axum::http::HeaderMap,
             Extension(db): Extension<Option<sea_orm::DatabaseConnection>>,
-        ) -> axum::Json<serde_json::Value> {
+        ) -> (axum::http::StatusCode, axum::Json<serde_json::Value>) {
+            let expected_secret = std::env::var("INTERNAL_TOKEN_SECRET").unwrap_or_default();
+            let provided_secret = headers
+                .get("x-internal-token-secret")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("");
+            if expected_secret.trim().is_empty() || provided_secret != expected_secret.trim() {
+                return (
+                    axum::http::StatusCode::UNAUTHORIZED,
+                    axum::Json(serde_json::json!({
+                        "status": "error",
+                        "message": "unauthorized"
+                    })),
+                );
+            }
+
             let db = match db {
                 Some(d) => d,
                 None => {
-                    return axum::Json(serde_json::json!({
-                        "status": "error",
-                        "message": "database unavailable"
-                    }));
+                    return (
+                        axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                        axum::Json(serde_json::json!({
+                            "status": "error",
+                            "message": "database unavailable"
+                        })),
+                    );
                 }
             };
             use sea_orm::{ConnectionTrait, DatabaseBackend, Statement};
@@ -330,13 +349,32 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             let (uid, email, is_staff, token_key) = match user_res {
                 Ok(Some(row)) => {
-                    let uid: i32 = row.try_get("", "id").unwrap_or(1);
-                    let email: String = row.try_get("", "email").unwrap_or_else(|_| "admin@artemify.cloud".to_string());
-                    let is_staff: bool = row.try_get("", "is_staff").unwrap_or(true);
-                    let token_key: String = row.try_get("", "jwt_token_key").unwrap_or_else(|_| "key".to_string());
+                    let uid: i32 = match row.try_get("", "id") {
+                        Ok(id) => id,
+                        Err(_) => {
+                            return (
+                                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                                axum::Json(serde_json::json!({
+                                    "status": "error",
+                                    "message": "invalid user record"
+                                })),
+                            );
+                        }
+                    };
+                    let email: String = row.try_get("", "email").unwrap_or_default();
+                    let is_staff: bool = row.try_get("", "is_staff").unwrap_or(false);
+                    let token_key: String = row.try_get("", "jwt_token_key").unwrap_or_default();
                     (uid, email, is_staff, token_key)
                 }
-                _ => (1, "admin@artemify.cloud".to_string(), true, "defaultkey".to_string()),
+                _ => {
+                    return (
+                        axum::http::StatusCode::UNAUTHORIZED,
+                        axum::Json(serde_json::json!({
+                            "status": "error",
+                            "message": "no active user"
+                        })),
+                    );
+                }
             };
 
             let pem = saleor_rustify_core::auth::resolve_rsa_private_key();
@@ -348,20 +386,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 is_staff,
                 &token_key,
             ) {
-                Ok(pair) => axum::Json(serde_json::json!({
-                    "status": "ok",
-                    "token": pair.access,
-                    "refreshToken": pair.refresh,
-                    "expires_in": 300,
-                    "user": {
-                        "id": uid,
-                        "email": email
-                    }
-                })),
-                Err(e) => axum::Json(serde_json::json!({
-                    "status": "error",
-                    "message": format!("mint failed: {e}")
-                })),
+                Ok(pair) => (
+                    axum::http::StatusCode::OK,
+                    axum::Json(serde_json::json!({
+                        "status": "ok",
+                        "token": pair.access,
+                        "refreshToken": pair.refresh,
+                        "expires_in": 300,
+                        "user": {
+                            "id": uid,
+                            "email": email
+                        }
+                    })),
+                ),
+                Err(e) => (
+                    axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                    axum::Json(serde_json::json!({
+                        "status": "error",
+                        "message": format!("mint failed: {e}")
+                    })),
+                ),
             }
         }
 

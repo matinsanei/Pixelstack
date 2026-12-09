@@ -1099,11 +1099,8 @@ export async function removeVoucher(
     `);
 
     const result = await buildCartResponse(owner);
-    res.json({ success: true, data: { ...result.data, message: 'کد تخفیف حذف شد' } });
+    res.json({ success: true, data: { ...result.data, message: 'Discount code removed' } });
   } catch (error) {
-    next(error);
-  }
-}
     next(error);
   }
 }
