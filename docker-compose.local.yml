@@ -50,7 +50,7 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-localdev_pg_pass}@postgres:5432/${POSTGRES_DB:-pixelstack_db}
+      DATABASE_URL: postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-localdev_pg_pass}@postgres:5432/saleor
       REDIS_URL: redis://redis:6379
       INTERNAL_TOKEN_SECRET: ${INTERNAL_TOKEN_SECRET:-localdev_internal_secret}
       ALLOW_UNAUTHENTICATED_DEV: "true"
