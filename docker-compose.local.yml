@@ -7,12 +7,18 @@ services:
   postgres:
     image: postgres:16-alpine
     container_name: pixelstack_local_pg
+    security_opt:
+      - apparmor=unconfined
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-pixelstack}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-localdev_pg_pass}
       POSTGRES_DB: ${POSTGRES_DB:-pixelstack_db}
     ports:
       - "127.0.0.1:5432:5432"
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
     volumes:
       - local_pg_data:/var/lib/postgresql/data
     healthcheck:
@@ -70,6 +76,7 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-localdev_pg_pass}@postgres:5432/${POSTGRES_DB:-pixelstack_db}
+      SOCIAL_DATABASE_URL: postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-localdev_pg_pass}@postgres:5432/${POSTGRES_DB:-pixelstack_db}
       REDIS_URL: redis://redis:6379
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-localdev_jwt_access}
     ports:
@@ -86,7 +93,14 @@ services:
     environment:
       NODE_ENV: development
       PORT: 3000
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: ${POSTGRES_USER:-pixelstack}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-localdev_pg_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-pixelstack_db}
       DATABASE_URL: postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-localdev_pg_pass}@postgres:5432/${POSTGRES_DB:-pixelstack_db}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
       REDIS_URL: redis://redis:6379
       SALEOR_API_URL: http://saleor-rust:8000/graphql/
       INTERNAL_TOKEN_SECRET: ${INTERNAL_TOKEN_SECRET:-localdev_internal_secret}

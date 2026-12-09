@@ -10,8 +10,8 @@ RUN cargo build --release \
     && cp target/release/cms-engine /cms-engine \
     && strip /cms-engine
 
-FROM busybox:glibc
-COPY --from=builder /lib/x86_64-linux-gnu/libgcc_s.so.1 /lib/x86_64-linux-gnu/
+FROM debian:bookworm-slim
+RUN apt-get update -qq && apt-get install -y --no-install-recommends ca-certificates libssl3 && rm -rf /var/lib/apt/lists/*
 COPY --from=builder /cms-engine /cms-engine
 
 WORKDIR /app
