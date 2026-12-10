@@ -52,8 +52,13 @@ async function main() {
   }
 
   console.log('🔌 Connecting to saleor-db to find superuser...');
+  const saleorDbPassword = process.env.SALEOR_DB_PASSWORD;
+  if (!process.env.SALEOR_DB_URL_WRITE && !saleorDbPassword) {
+    console.error('❌ Missing SALEOR_DB_URL_WRITE or SALEOR_DB_PASSWORD.');
+    process.exit(1);
+  }
   const saleorUrl = process.env.SALEOR_DB_URL_WRITE ||
-    `postgres://${process.env.SALEOR_DB_USER || 'saleor'}:${process.env.SALEOR_DB_PASSWORD || 'strongSaleorPassword123'}@${process.env.SALEOR_DB_HOST || 'saleor-db'}:${process.env.SALEOR_DB_PORT || 5432}/${process.env.SALEOR_DB_NAME || 'saleor'}`;
+    `postgres://${process.env.SALEOR_DB_USER || 'saleor'}:${encodeURIComponent(saleorDbPassword)}@${process.env.SALEOR_DB_HOST || 'saleor-db'}:${process.env.SALEOR_DB_PORT || 5432}/${process.env.SALEOR_DB_NAME || 'saleor'}`;
 
   const saleorClient = new Client({ connectionString: saleorUrl });
   let user = null;
@@ -63,42 +68,33 @@ async function main() {
     const res = await saleorClient.query(`
       SELECT id, email, is_superuser, is_staff, is_active, jwt_token_key 
       FROM account_user 
-      WHERE is_active = true 
-      ORDER BY is_superuser DESC, is_staff DESC, id ASC 
+      WHERE is_active = true AND is_superuser = true
+      ORDER BY id ASC 
       LIMIT 1
     `);
     user = res.rows[0];
 
     if (!user) {
-      console.log('⚠️ No active user found in account_user. Creating default superuser admin@artemify.cloud...');
-      const created = await saleorClient.query(`
-        INSERT INTO account_user (
-          email, password, is_superuser, is_staff, is_active, is_confirmed, jwt_token_key, date_joined
-        ) VALUES (
-          'admin@artemify.cloud', 'pbkdf2_sha256$600000$dummy$dummy', true, true, true, true, 'admintoken01', NOW()
-        )
-        ON CONFLICT (email) DO UPDATE 
-        SET is_superuser = true, is_staff = true, is_active = true, is_confirmed = true
-        RETURNING id, email, is_superuser, is_staff, is_active, jwt_token_key
-      `);
-      user = created.rows[0];
+      console.error('❌ No active superuser found in account_user. Run Saleor init/createsuperuser first.');
+      process.exit(1);
     }
   } catch (err) {
-    console.warn(`⚠️ Warning: Could not query saleor-db directly (${err.message}). Using fallback superuser ID 1.`);
-    user = { id: 1, email: 'admin@artemify.cloud', jwt_token_key: 'admintoken01' };
+    console.error(`❌ Failed to query saleor-db (${err.message}). Refusing to mint fallback token.`);
+    process.exit(1);
   } finally {
     try { await saleorClient.end(); } catch (_) {}
   }
 
   console.log(`👤 Using superuser identity: ${user.email} (id: ${user.id})`);
 
-  // Mint RS256 token
+  // Mint short-lived RS256 token (default: 1 hour, configurable via SALEOR_TOKEN_TTL_SECONDS)
+  const ttlSeconds = Math.min(Math.max(parseInt(process.env.SALEOR_TOKEN_TTL_SECONDS || '3600', 10) || 3600, 60), 86400);
   const now = Math.floor(Date.now() / 1000);
   const userGlobalId = Buffer.from(`User:${user.id}`).toString('base64');
   const claims = {
     iat: now,
-    exp: now + 365 * 24 * 3600, // 1 year validity
-    iss: 'http://localhost:8000/graphql/',
+    exp: now + ttlSeconds,
+    iss: process.env.SALEOR_JWT_ISSUER || 'http://saleor-api:8000/graphql/',
     owner: 'saleor',
     token: user.jwt_token_key || '',
     email: user.email,
@@ -108,17 +104,26 @@ async function main() {
   };
 
   const token = jwt.sign(claims, pem, { algorithm: 'RS256' });
-  console.log('\n================ SALEOR_ADMIN_AUTH_TOKEN ================');
-  console.log(token);
-  console.log('=========================================================\n');
+  if (process.argv.includes('--print-token')) {
+    console.log('\n================ SALEOR_ADMIN_AUTH_TOKEN ================');
+    console.log(token);
+    console.log('=========================================================\n');
+  } else {
+    console.log(`✅ Minted RS256 token (ttl=${ttlSeconds}s; pass --print-token to display).`);
+  }
 
   // Persist into app_settings (pixelstack_db)
+  const pgPassword = process.env.POSTGRES_PASSWORD;
+  if (!pgPassword) {
+    console.error('❌ Missing POSTGRES_PASSWORD for pixelstack_db.');
+    process.exit(1);
+  }
   try {
     const appClient = new Client({
       host: process.env.DB_PRIMARY_HOST || process.env.DB_HOST || 'pgbouncer',
       port: parseInt(process.env.DB_PORT || '5432', 10),
       user: process.env.POSTGRES_USER || 'pixelstack',
-      password: process.env.POSTGRES_PASSWORD || 'pixelstack_secure_password_2025',
+      password: pgPassword,
       database: process.env.POSTGRES_DB || 'pixelstack_db',
     });
     await appClient.connect();
@@ -142,7 +147,8 @@ async function main() {
 
   // Broadcast to Redis
   try {
-    const redisUrl = process.env.REDIS_URL || 'redis://redis-master:6379';
+    const redisPass = process.env.REDIS_PASSWORD ? `:${encodeURIComponent(process.env.REDIS_PASSWORD)}@` : '';
+    const redisUrl = process.env.REDIS_URL || `redis://${redisPass}${process.env.REDIS_HOST || 'redis-master'}:${process.env.REDIS_PORT || 6379}`;
     const redis = new Redis(redisUrl, { lazyConnect: true, maxRetriesPerRequest: 1 });
     await redis.connect();
     await redis.publish('secret:updated', JSON.stringify({ key: 'SALEOR_ADMIN_AUTH_TOKEN', value: token }));
