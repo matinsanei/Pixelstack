@@ -45,6 +45,8 @@ jobs:
             infra:
               - 'k8s/**'
               - 'docker-compose*.yml'
+              - 'scripts/**'
+              - 'security/**'
 
   rust-saleor:
     needs: changes
@@ -144,8 +146,10 @@ jobs:
         run: |
           shopt -s nullglob
           files=(scripts/*.sh security/*.sh)
-          bash -n "${files[@]}"
-          shellcheck --severity=error "${files[@]}"
+          for f in "${files[@]}"; do
+            bash -n "$f"
+          done
+          shellcheck --severity=warning "${files[@]}"
 
   k8s-cluster-simulation:
     needs: changes
