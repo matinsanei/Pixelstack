@@ -34,8 +34,10 @@ echo ""
 # Function to get container status
 get_status() {
     local container_name=$1
-    local status=$(docker inspect --format='{{.State.Status}}' $container_name 2>/dev/null)
-    local health=$(docker inspect --format='{{.State.Health.Status}}' $container_name 2>/dev/null)
+    local status
+    status=$(docker inspect --format='{{.State.Status}}' "$container_name" 2>/dev/null)
+    local health
+    health=$(docker inspect --format='{{.State.Health.Status}}' "$container_name" 2>/dev/null)
     
     if [ "$status" = "running" ]; then
         if [ "$health" = "healthy" ] || [ "$health" = "" ]; then

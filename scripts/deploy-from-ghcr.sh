@@ -81,7 +81,7 @@ confirm() {
 }
 
 ask() { # ask PROMPT DEFAULT_VAR_NAME OUT_VAR
-  local prompt="$1" defvar="$2" outvar="$3" def="${!2:-}"
+  local prompt="$1" outvar="$3" def="${!2:-}"
   local val=""
   # Non-interactive mode: take the default (or empty) without prompting
   if [[ "$ASSUME_YES" == "1" ]]; then
@@ -97,7 +97,10 @@ ask() { # ask PROMPT DEFAULT_VAR_NAME OUT_VAR
   fi
 }
 
-load_conf()  { [[ -f "$CONFIG_FILE" ]] && source "$CONFIG_FILE" || true; }
+load_conf()  {
+  # shellcheck source=/dev/null
+  [[ -f "$CONFIG_FILE" ]] && source "$CONFIG_FILE" || true
+}
 # Single-quote a value for safe inclusion in the sourced config (handles
 # spaces, quotes, $, etc. in the SSH password without breaking shell syntax).
 shell_quote() {
@@ -172,6 +175,7 @@ ok "Registry inferred: ${BOLD}$GHCR_REGISTRY${NC}  (from remote '$SEL_REMOTE')"
 # ── Step 2: image tag (branch-sha convention) ───────────────────────────────
 BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 SHORT_SHA="$(git rev-parse --short=7 HEAD)"
+# shellcheck disable=SC2034
 DEFAULT_TAG="${OPT_TAG:-${BRANCH}-${SHORT_SHA}}"
 ask "Image tag" DEFAULT_TAG IMAGE_TAG
 ok "Tag: $IMAGE_TAG"
@@ -180,6 +184,7 @@ ok "Tag: $IMAGE_TAG"
 # Service names must match both the GHCR image name (CI matrix) and the
 # `com.docker.compose.service` label. The admin panel lives in apps/admin-vip
 # but is deployed as service/image `admin-frontend`.
+# shellcheck disable=SC2034
 DEFAULT_SERVICES="${OPT_SERVICES:-${CONF_SERVICES:-web-frontend custom-api admin-frontend}}"
 ask "Services (space-separated)" DEFAULT_SERVICES SERVICES
 CONF_SERVICES="$SERVICES"; save_conf

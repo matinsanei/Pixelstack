@@ -83,7 +83,14 @@ export const creditWallet = async (
       return;
     }
 
-    const data = await walletService.credit(userId, parsed.data);
+    const headerIdempotencyKey =
+      typeof req.headers['idempotency-key'] === 'string'
+        ? req.headers['idempotency-key'].trim() || undefined
+        : undefined;
+    const data = await walletService.credit(userId, {
+      ...parsed.data,
+      idempotencyKey: parsed.data.idempotencyKey ?? headerIdempotencyKey,
+    });
 
     res.status(200).json({ success: true, data });
     return;
@@ -113,7 +120,14 @@ export const debitWallet = async (
       return;
     }
 
-    const data = await walletService.debit(userId, parsed.data);
+    const headerIdempotencyKey =
+      typeof req.headers['idempotency-key'] === 'string'
+        ? req.headers['idempotency-key'].trim() || undefined
+        : undefined;
+    const data = await walletService.debit(userId, {
+      ...parsed.data,
+      idempotencyKey: parsed.data.idempotencyKey ?? headerIdempotencyKey,
+    });
 
     res.status(200).json({ success: true, data });
     return;
