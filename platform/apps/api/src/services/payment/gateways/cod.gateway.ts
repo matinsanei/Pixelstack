@@ -39,14 +39,9 @@ export class CodGateway implements PaymentGatewayAdapter {
     input: VerifyInput,
     _config: PaymentGatewayConfig
   ): Promise<VerifyResult> {
-    // COD is verified when the order is delivered (not at checkout)
-    logger.info(`[CodGateway] Verifying COD transaction: ${input.gatewayTxId}`);
-
-    return {
-      status: 'success',
-      gatewayTxId: input.gatewayTxId,
-      raw: { method: 'cash_on_delivery', note: 'Payment pending delivery' },
-    };
+    // COD is settled upon delivery by staff, never via public callback verification
+    logger.warn(`[CodGateway] Rejected public callback verification for COD transaction: ${input.gatewayTxId}`);
+    throw new Error('COD transactions cannot be verified via public callback');
   }
 
   async healthCheck(_config: PaymentGatewayConfig): Promise<boolean> {
