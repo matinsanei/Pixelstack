@@ -68,7 +68,7 @@ PixelStack uses a custom payment flow with **ZarinPal** (Iranian payment gateway
 
 ```yaml
 # docker-compose.yml → custom-api → environment
-- SALEOR_PAYMENT_APP_TOKEN=qFAUKcbN01rArGSlw4db8RCrNIqjEr
+- SALEOR_PAYMENT_APP_TOKEN=<set-in-admin-panel>
 - PAYMENT_CALLBACK_URL=https://api.pixelstack.cloud
 - LOG_LEVEL=debug
 ```

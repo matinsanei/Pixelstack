@@ -412,3 +412,9 @@ platform/apps/android/app/build/
 platform/apps/android/dist/
 platform/apps/android/local.properties
 docker-compose.override.yml
+
+# --- Security: never commit cluster dumps, local agent configs or credentials ---
+k8s/cluster-backup-*.yaml
+k8s/cluster-restore*.yaml
+.claude/
+*kubeconfig*

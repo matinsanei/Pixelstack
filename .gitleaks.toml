@@ -1,0 +1,17 @@
+title = "PixelStack gitleaks config"
+
+[extend]
+useDefault = true
+
+# Known non-secrets: placeholders, mocks, unit-test fixtures and the public
+# Supabase anon key (public by design, protected by RLS).
+[allowlist]
+description = "Reviewed false positives"
+paths = [
+  '''platform/apps/cms/server/cms-engine/src/auth\.rs''',
+  '''platform/apps/web/src/mocks/social-mock\.ts''',
+  '''platform/apps/admin-vip/src/pages/admin-settings/components/TokenManagement\.jsx''',
+  '''pixelstart-cli/src/modules/license\.ts''',
+  '''k8s/01-secrets\.yaml''',
+  '''\.env\.example$''',
+]
