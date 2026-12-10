@@ -121,6 +121,8 @@ services:
   # LLDAP stays: platform role directory (admin-vip role management +
   # custom-api lldap-client). Only its Authelia gate is gone — the admin UI
   # sits behind infra basicAuth like the other infra panels.
+    security_opt:
+      - no-new-privileges:true
     logging: *default-logging
   lldap:
     image: lldap/lldap:stable
@@ -159,6 +161,15 @@ services:
       - "traefik.http.routers.lldap-ui.tls=true"
       - "traefik.http.routers.lldap-ui.middlewares=infra-auth@file"
       - "traefik.http.services.lldap-ui.loadbalancer.server.port=17170"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+      - DAC_OVERRIDE
     logging: *default-logging
   time-sync:
     image: alpine:3.20
@@ -191,6 +202,8 @@ services:
   # 1.2c. Host sysctl init - fixes Redis vm.overcommit_memory warning safely
   # Runs once as privileged to set host kernel params (noeviction needs this)
   # ==============================================================================
+    security_opt:
+      - no-new-privileges:true
   host-sysctl:
     image: alpine:3.20
     container_name: pixelstack_host_sysctl
@@ -283,6 +296,8 @@ services:
   # ═══════════════════════════════════════════════════════════════════════════════
 
   # --- Primary Node ---
+    security_opt:
+      - no-new-privileges:true
     logging: *default-logging
   postgres-primary:
     image: postgres:16-alpine
@@ -335,6 +350,8 @@ services:
       - "traefik.tcp.services.postgres-primary.loadbalancer.server.port=5432"
 
   # --- Replica 1 ---
+    security_opt:
+      - no-new-privileges:true
     logging: *default-logging
   postgres-replica-1:
     image: postgres:16-alpine
@@ -384,6 +401,8 @@ services:
   # --- Replica 2 ---
   # Only started when the "replica-2" profile is enabled (REPLICA_COUNT >= 2).
   # `./pixelstack up` derives COMPOSE_PROFILES from REPLICA_COUNT automatically.
+    security_opt:
+      - no-new-privileges:true
     logging: *default-logging
   postgres-replica-2:
     profiles: ["replica-2"]
@@ -432,6 +451,8 @@ services:
       start_period: 60s
 
   # --- PgBouncer ---
+    security_opt:
+      - no-new-privileges:true
     logging: *default-logging
   pgbouncer:
     image: edoburu/pgbouncer:latest
@@ -478,6 +499,8 @@ services:
   # ═══════════════════════════════════════════════════════════════════════════════
 
   # --- Redis Master ---
+    security_opt:
+      - no-new-privileges:true
     logging: *default-logging
   redis-master:
     image: redis:7.2-alpine
@@ -528,6 +551,8 @@ services:
       - "traefik.tcp.services.redis-master.loadbalancer.server.port=6379"
 
   # --- Redis Replica 1 ---
+    security_opt:
+      - no-new-privileges:true
     logging: *default-logging
   redis-replica-1:
     image: redis:7.2-alpine
@@ -575,6 +600,8 @@ services:
       retries: 5
 
   # --- Redis Replica 2 ---
+    security_opt:
+      - no-new-privileges:true
     logging: *default-logging
   redis-replica-2:
     image: redis:7.2-alpine
@@ -622,6 +649,8 @@ services:
       retries: 5
 
   # --- Redis Sentinels ---
+    security_opt:
+      - no-new-privileges:true
     logging: *default-logging
   redis-sentinel-1:
     image: redis:7.2-alpine
@@ -653,6 +682,8 @@ services:
       timeout: 5s
       retries: 3
 
+    security_opt:
+      - no-new-privileges:true
     logging: *default-logging
   redis-sentinel-2:
     image: redis:7.2-alpine
@@ -684,6 +715,8 @@ services:
       timeout: 5s
       retries: 3
 
+    security_opt:
+      - no-new-privileges:true
     logging: *default-logging
   redis-sentinel-3:
     image: redis:7.2-alpine
@@ -787,6 +820,8 @@ services:
   # 5. RustFS Cluster (S3-Compatible Object Storage, migrated from MinIO)
   # ═══════════════════════════════════════════════════════════════════════════════
 
+    security_opt:
+      - no-new-privileges:true
     logging: *default-logging
   rustfs-1:
     image: ${RUSTFS_IMAGE:-rustfs/rustfs:latest}
@@ -824,6 +859,10 @@ services:
       retries: 5
       start_period: 30s
 
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     logging: *default-logging
   rustfs-2:
     image: ${RUSTFS_IMAGE:-rustfs/rustfs:latest}
@@ -861,6 +900,10 @@ services:
       retries: 5
       start_period: 30s
 
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     logging: *default-logging
   rustfs-3:
     image: ${RUSTFS_IMAGE:-rustfs/rustfs:latest}
@@ -898,6 +941,10 @@ services:
       retries: 5
       start_period: 30s
 
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     logging: *default-logging
   rustfs-4:
     image: ${RUSTFS_IMAGE:-rustfs/rustfs:latest}
@@ -935,6 +982,10 @@ services:
       retries: 5
       start_period: 30s
 
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     logging: *default-logging
   rustfs-lb:
     image: nginx:alpine
@@ -996,6 +1047,8 @@ services:
 
   # Database migration init container
   # Pull-only: image is built by GitHub Actions, never built on the server.
+    security_opt:
+      - no-new-privileges:true
     logging: *default-logging
   custom-api-init:
     image: ghcr.io/matinsanei/pixelstack/custom-api:${IMAGE_TAG:-latest}
@@ -1040,6 +1093,8 @@ services:
           cpus: "0.5"
           memory: 256M
 
+    security_opt:
+      - no-new-privileges:true
     logging: *default-logging
   custom-api:
     # Pull-only: image is built by GitHub Actions, never built on the server.
@@ -1231,6 +1286,8 @@ services:
   # gRPC-Web on 50052 (browser via connect-es, HTTP/1.1 — survives Iranian
   # middleboxes). Pull-only: image is built by GitHub Actions, never built
   # on the server. Write path stays on Custom API (Node) until a later phase.
+    security_opt:
+      - no-new-privileges:true
     logging: *default-logging
   social-rust:
     image: ghcr.io/matinsanei/pixelstack/social-rust:${SOCIAL_RUST_TAG:-latest}
@@ -1295,6 +1352,10 @@ services:
   # Same image as social-rust (both binaries ship together), entrypoint
   # override selects realtime-server. Node is OFF the chat hot path:
   # persist → outbox → fan-out → push-decision all happen here.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     logging: *default-logging
   realtime:
     image: ghcr.io/matinsanei/pixelstack/social-rust:${SOCIAL_RUST_TAG:-latest}
@@ -1360,6 +1421,10 @@ services:
   # selects plugin-guard-server. Internal-network only (no Traefik, no host
   # port): Artemis API reaches it at http://plugin-guard:3200 to gate plugin
   # publishing. PLUGIN_GUARD_STRICT=true flips unreachable → reject.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     logging: *default-logging
   plugin-guard:
     image: ghcr.io/matinsanei/pixelstack/social-rust:${SOCIAL_RUST_TAG:-latest}
@@ -1392,6 +1457,10 @@ services:
   # norm on Iranian mobile networks). No Traefik: raw UDP/TCP on host
   # ports, direct `turn.<domain>:3478`. Requires DNS A turn.* → server IP
   # and TURN_EXTERNAL_IP below (server public IPv4 for relay candidates).
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     logging: *default-logging
   coturn:
     image: coturn/coturn:4.6.3-debian
@@ -1431,6 +1500,8 @@ services:
           cpus: "${COTURN_CPU_RESERVE:-0.1}"
           memory: ${COTURN_MEM_RESERVE:-64M}
 
+    security_opt:
+      - no-new-privileges:true
     logging: *default-logging
   web-frontend:
     # Pull-only: image is built by GitHub Actions, never built on the server.
@@ -1550,6 +1621,10 @@ services:
     networks:
       - pixelstack-network
 
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     logging: *default-logging
   admin-frontend:
     # Pull-only: image is built by GitHub Actions, never built on the server.
@@ -1604,6 +1679,16 @@ services:
   #  Pull-only: image is built by the pixelstack-hub repo CI, never on server.
   #  Direct Traefik routing (own domain + LE cert), NOT the Varnish chain.
   # ═══════════════════════════════════════════════════════════════════════════════
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+      - DAC_OVERRIDE
+      - NET_BIND_SERVICE
     logging: *default-logging
   saleor-api:
     image: ghcr.io/matinsanei/pixelstack/saleor-rust:${RUSTIFY_TAG:-latest}
@@ -1723,6 +1808,8 @@ services:
   # DDL comes from Django's migration history BY DESIGN — the Rust engine's
   # own `migrate` mode shells out to manage.py, so this job stays on the
   # public Python image. Pull-only (no build), runs once, then exits.
+    security_opt:
+      - no-new-privileges:true
     logging: *default-logging
   saleor-rust-init:
     image: ghcr.io/saleor/saleor:3.23.33
@@ -1783,6 +1870,8 @@ services:
       saleor-db:
         condition: service_healthy # never race the database (shop2 CREATE fails otherwise)
 
+    security_opt:
+      - no-new-privileges:true
     logging: *default-logging
   saleor-rust:
     # Rust engine — public image from matinsanei/saleor-rustify (own repo CI).
@@ -1838,6 +1927,10 @@ services:
       - "traefik.http.routers.saleor-rust.service=saleor-rust"
       - "traefik.http.services.saleor-rust.loadbalancer.server.port=8000"
 
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     logging: *default-logging
   saleor-rust-worker:
     # Pull-only public Rust image (see saleor-rust).
@@ -1864,6 +1957,10 @@ services:
           cpus: "${SALEOR_RUST_WORKER_CPU_RESERVE:-0.05}"
           memory: ${SALEOR_RUST_WORKER_MEM_RESERVE:-32M}
 
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     logging: *default-logging
   saleor-rust-beat:
     # Pull-only public Rust image (see saleor-rust).
@@ -1889,6 +1986,10 @@ services:
           cpus: "${SALEOR_RUST_BEAT_CPU_RESERVE:-0.05}"
           memory: ${SALEOR_RUST_BEAT_MEM_RESERVE:-32M}
 
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     logging: *default-logging
   saleor-dashboard:
     # PixelStack fork: full Persian (fa) locale + Vazirmatn font.
@@ -1924,6 +2025,8 @@ services:
       - "traefik.http.routers.saleor-dashboard.tls=true"
       - "traefik.http.services.saleor-dashboard.loadbalancer.server.port=80"
 
+    security_opt:
+      - no-new-privileges:true
     logging: *default-logging
   saleor-db:
     image: library/postgres:15-alpine
@@ -1962,6 +2065,8 @@ services:
       timeout: 5s
       retries: 5
 
+    security_opt:
+      - no-new-privileges:true
     logging: *default-logging
   saleor-redis:
     image: library/redis:7.0-alpine
@@ -1985,6 +2090,8 @@ services:
       retries: 5
 
   # ── shop1 worker (CUTOVER): Rust worker mode, was Django celery. ──
+    security_opt:
+      - no-new-privileges:true
     logging: *default-logging
   saleor-worker:
     image: ghcr.io/matinsanei/pixelstack/saleor-rust:${RUSTIFY_TAG:-latest}
@@ -2033,6 +2140,8 @@ services:
       - RUSTIFY_MAIL_FROM=${EMAIL_FROM}
 
   # ── shop1 beat (CUTOVER): Rust scheduler mode, was Django celery beat. ──
+    security_opt:
+      - no-new-privileges:true
     logging: *default-logging
   saleor-beat:
     image: ghcr.io/matinsanei/pixelstack/saleor-rust:${RUSTIFY_TAG:-latest}
@@ -2069,6 +2178,8 @@ services:
       - RUSTIFY_DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}@saleor-db:5432/saleor
       - RUST_LOG=${RUST_LOG:-info}
 
+    security_opt:
+      - no-new-privileges:true
     logging: *default-logging
   createbuckets:
     image: ${RUSTFS_IMAGE:-rustfs/rustfs:latest}
@@ -2149,6 +2260,8 @@ services:
   #     - "traefik.http.routers.jaeger.middlewares=authelia@docker,monitoring-headers@file"
   #     - "traefik.http.services.jaeger.loadbalancer.server.port=16686"
 
+    security_opt:
+      - no-new-privileges:true
     logging: *default-logging
   mailpit:
     image: axllent/mailpit
@@ -2197,6 +2310,10 @@ services:
   # ENTERPRISE MODE: Main entry point for ${DOMAIN_NAME} traffic
   # ═══════════════════════════════════════════════════════════════════════════════
 
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     logging: *default-logging
   haproxy-lb:
     image: haproxy:3.0-alpine
@@ -2300,6 +2417,8 @@ services:
       web-frontend:
         condition: service_started
 
+    security_opt:
+      - no-new-privileges:true
     logging: *default-logging
   varnish-cache:
     image: varnish:7.5-alpine
@@ -2369,6 +2488,8 @@ services:
       web-frontend:
         condition: service_healthy
 
+    security_opt:
+      - no-new-privileges:true
     logging: *default-logging
   nginx-static:
     image: fholzer/nginx-brotli:latest
@@ -2594,6 +2715,8 @@ services:
   #     - "traefik.http.services.pgadmin-svc.loadbalancer.server.port=80"
 
   # --- PostgreSQL Backup Service ---
+    security_opt:
+      - no-new-privileges:true
     logging: *default-logging
   postgres-backup:
     image: postgres:16-alpine
@@ -2847,6 +2970,8 @@ services:
 #  tooling (runbook step 1) and copy into ./stoat/. Do NOT hand-write secrets.
 # ==============================================================================
 
+    security_opt:
+      - no-new-privileges:true
     logging: *default-logging
   stoat-mongo:
     image: mongo:7.0
@@ -2872,6 +2997,8 @@ services:
       retries: 3
       start_period: 30s
 
+    security_opt:
+      - no-new-privileges:true
     logging: *default-logging
   stoat-rabbit:
     image: rabbitmq:4-management-alpine
@@ -2899,6 +3026,8 @@ services:
       retries: 3
       start_period: 30s
 
+    security_opt:
+      - no-new-privileges:true
     logging: *default-logging
   stoat-api:
     # UNMODIFIED upstream image — our AGPL shield. Never fork; config only.
@@ -2948,6 +3077,10 @@ services:
       - "traefik.http.routers.stoat-api-https.middlewares=stoat-strip"
       - "traefik.http.routers.stoat-api-https.service=stoat-api"
 
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     logging: *default-logging
   stoat-events:
     image: ghcr.io/stoatchat/events:${STOAT_VERSION:-v0.15.7}
@@ -2995,6 +3128,10 @@ services:
       - "traefik.http.routers.stoat-ws-https.middlewares=stoat-strip"
       - "traefik.http.routers.stoat-ws-https.service=stoat-events"
 
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     logging: *default-logging
 volumes:
   # --- Infrastructure ---
