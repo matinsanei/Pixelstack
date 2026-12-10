@@ -185,8 +185,8 @@ function VideoPlayer({
   const [isMuted, setIsMuted] = React.useState(getGlobalMuteState);
   const [progress, setProgress] = React.useState(0);
   const [showMuteButton, setShowMuteButton] = React.useState(true);
-  const progressRafRef = React.useRef<number>();
-  const muteButtonTimeoutRef = React.useRef<NodeJS.Timeout>();
+  const progressRafRef = React.useRef<number | undefined>(undefined);
+  const muteButtonTimeoutRef = React.useRef<NodeJS.Timeout | undefined>(undefined);
 
   // Auto-hide mute button after 6 seconds
   React.useEffect(() => {
@@ -1239,7 +1239,7 @@ export function FeedList({ author, group }: { author?: string; group?: string })
   // Infinite scroll: auto-load more when user reaches bottom
   // Uses debouncing and high rootMargin to prevent lag
   const loadMoreRef = React.useRef<HTMLDivElement>(null);
-  const fetchTimeoutRef = React.useRef<NodeJS.Timeout>();
+  const fetchTimeoutRef = React.useRef<NodeJS.Timeout | undefined>(undefined);
   
   useEffect(() => {
     if (!loadMoreRef.current || !hasNextPage || isFetchingNextPage) return;
