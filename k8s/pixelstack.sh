@@ -327,7 +327,7 @@ deploy_all() {
         "12-redis-cluster.yaml"
         "13-backend-apps.yaml"
         "14-frontend-apps.yaml"
-        "14-database-init-jobs.yaml"
+        "17-database-init-jobs.yaml"
         "15-monitoring-tools.yaml"
         "16-minio-cluster.yaml"
         "17-clickhouse.yaml"
