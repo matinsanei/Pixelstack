@@ -1,6 +1,7 @@
 import { Redis as RedisClient } from 'ioredis';
 import NodeCache from 'node-cache';
 import { logger } from '../utils/logger.js';
+import { RequestContextStore } from '../core/request-context.js';
 import {
   updateCacheHitRate,
   trackCacheOperation,
@@ -125,11 +126,24 @@ export const redisReplicaClient = new RedisClient(sentinelConfig);
 // ===============================================
 // Cache Service Class
 // ===============================================
+const EXPLICIT_NAMESPACE_RE = /^(px|art|payment|global):/;
+
+/**
+ * Namespace a cache key/pattern by the active tenant (`shopId`) so L1/L2 cache
+ * entries never leak across tenants or products.
+ */
+export function scopeCacheKey(key: string): string {
+  if (EXPLICIT_NAMESPACE_RE.test(key)) return key;
+  const shopId = RequestContextStore.get().shopId || 'default';
+  return `px:${shopId}:${key}`;
+}
+
 export class CacheService {
   /**
    * Get from cache (L1 → L2 → DB)
    */
-  async get<T>(key: string): Promise<T | null> {
+  async get<T>(rawKey: string): Promise<T | null> {
+    const key = scopeCacheKey(rawKey);
     // L1: Check memory cache first
     const memCached = memoryCache.get<T>(key);
     if (memCached !== undefined) {
@@ -164,7 +178,8 @@ export class CacheService {
   /**
    * Set in cache (L1 + L2)
    */
-  async set<T>(key: string, value: T, ttl: number = 600): Promise<void> {
+  async set<T>(rawKey: string, value: T, ttl: number = 600): Promise<void> {
+    const key = scopeCacheKey(rawKey);
     try {
       const memTTL = Math.min(ttl, 60);
       memoryCache.set(key, value, memTTL);
@@ -177,7 +192,8 @@ export class CacheService {
     }
   }
 
-  async del(key: string): Promise<void> {
+  async del(rawKey: string): Promise<void> {
+    const key = scopeCacheKey(rawKey);
     try {
       memoryCache.del(key);
       await redisClient.del(key);
@@ -192,7 +208,8 @@ export class CacheService {
   /**
    * Invalidate cache by pattern (non-blocking SCAN)
    */
-  async invalidatePattern(pattern: string): Promise<void> {
+  async invalidatePattern(rawPattern: string): Promise<void> {
+    const pattern = scopeCacheKey(rawPattern);
     try {
       // L1: Delete only matching keys (not flushAll — prevents cache stampede)
       // Escape regex special chars except * (wildcard), then convert * to .*
