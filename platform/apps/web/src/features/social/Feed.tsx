@@ -143,7 +143,10 @@ function PluginPostBody({ pluginId }: { pluginId: string }) {
 // Global mute state (persisted in localStorage)
 const MUTE_KEY = "video-muted";
 
+let memoryMuteState: boolean | null = null;
+
 function getGlobalMuteState(): boolean {
+  if (memoryMuteState !== null) return memoryMuteState;
   if (typeof window === "undefined") return true;
   try {
     const saved = localStorage.getItem(MUTE_KEY);
@@ -154,12 +157,15 @@ function getGlobalMuteState(): boolean {
 }
 
 function setGlobalMuteState(muted: boolean): void {
+  memoryMuteState = muted;
   try {
     localStorage.setItem(MUTE_KEY, String(muted));
-    // Notify all videos about mute state change
-    window.dispatchEvent(new CustomEvent('global-mute-change', { detail: { muted } }));
   } catch {
     /* private mode */
+  }
+  if (typeof window !== "undefined") {
+    // Notify all videos about mute state change even if localStorage fails
+    window.dispatchEvent(new CustomEvent('global-mute-change', { detail: { muted } }));
   }
 }
 
@@ -243,30 +249,41 @@ function VideoPlayer({
     return () => window.removeEventListener('video-play' as any, handleOtherVideoPlay as any);
   }, [videoId]);
 
-  // Intersection Observer: auto-play when 70% visible
+  // Intersection Observer: auto-play when >=50% visible (with muted fallback if browser blocks unmuted autoplay)
   React.useEffect(() => {
     const video = videoRef.current;
     if (!video || hidden) return;
 
+    const tryAutoPlay = () => {
+      video.play().then(() => {
+        setIsPlaying(true);
+        window.dispatchEvent(new CustomEvent('video-play', { detail: { videoId } }));
+      }).catch(() => {
+        // Browsers block unmuted autoplay before user gesture; fall back to muted autoplay
+        if (!video.muted) {
+          video.muted = true;
+          setIsMuted(true);
+          video.play().then(() => {
+            setIsPlaying(true);
+            window.dispatchEvent(new CustomEvent('video-play', { detail: { videoId } }));
+          }).catch(() => {});
+        }
+      });
+    };
+
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
-          if (entry.isIntersecting && entry.intersectionRatio >= 0.7) {
-            // Auto-play when 70% visible
-            video.play().then(() => {
-              setIsPlaying(true);
-              window.dispatchEvent(new CustomEvent('video-play', { detail: { videoId } }));
-            }).catch(() => {
-              // Auto-play blocked by browser - user needs to interact first
-            });
-          } else if (entry.intersectionRatio < 0.3) {
-            // Pause when less than 30% visible
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.5) {
+            tryAutoPlay();
+          } else if (entry.intersectionRatio < 0.2) {
+            // Pause when less than 20% visible
             video.pause();
             setIsPlaying(false);
           }
         });
       },
-      { threshold: [0.3, 0.7] }
+      { threshold: [0.2, 0.5] }
     );
 
     observer.observe(video);
