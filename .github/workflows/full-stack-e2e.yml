@@ -16,6 +16,16 @@ permissions:
 jobs:
   full-stack-e2e:
     runs-on: ubuntu-latest
+    env:
+      DOMAIN_NAME: artemify.cloud
+      EMAIL_FROM: noreply@artemify.cloud
+      SALEOR_DB_PASSWORD: changeme_saleor_db_password
+      HUB_SSO_SECRET: pixelstack_dev_hub_sso_secret_change_me
+      LLDAP_ADMIN_PASSWORD: changeme_lldap_admin_password
+      LLDAP_JWT_SECRET: pixelstack_dev_lldap_jwt_secret_change_me
+      PREVIEW_SIGNING_SECRET: pixelstack_dev_preview_signing_secret
+      PAYLOAD_REVALIDATE_SECRET: pixelstack_dev_payload_revalidate_secret
+      REALTIME_TICKET_SECRET: pixelstack_dev_realtime_ticket_secret
     steps:
       - uses: actions/checkout@v7
 

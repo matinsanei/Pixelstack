@@ -4,7 +4,18 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-# Clean defaults so both local runs and CI (ubuntu-latest) boot cleanly
+# Clean defaults so both local runs and CI (ubuntu-latest) boot cleanly without warnings
+export DOMAIN_NAME="${DOMAIN_NAME:-artemify.cloud}"
+export EMAIL_FROM="${EMAIL_FROM:-noreply@artemify.cloud}"
+export SALEOR_DB_PASSWORD="${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}"
+export HUB_SSO_SECRET="${HUB_SSO_SECRET:-pixelstack_dev_hub_sso_secret_change_me}"
+export LLDAP_ADMIN_PASSWORD="${LLDAP_ADMIN_PASSWORD:-changeme_lldap_admin_password}"
+export LLDAP_JWT_SECRET="${LLDAP_JWT_SECRET:-pixelstack_dev_lldap_jwt_secret_change_me}"
+export PREVIEW_SIGNING_SECRET="${PREVIEW_SIGNING_SECRET:-pixelstack_dev_preview_signing_secret}"
+export PAYLOAD_REVALIDATE_SECRET="${PAYLOAD_REVALIDATE_SECRET:-pixelstack_dev_payload_revalidate_secret}"
+export REALTIME_TICKET_SECRET="${REALTIME_TICKET_SECRET:-pixelstack_dev_realtime_ticket_secret}"
+export MINIO_ROOT_USER="${MINIO_ROOT_USER:-minioadmin}"
+export MINIO_ROOT_PASSWORD="${MINIO_ROOT_PASSWORD:-changeme_minio_password}"
 export STOAT_RABBIT_USER="${STOAT_RABBIT_USER:-stoat}"
 export STOAT_RABBIT_PASS="${STOAT_RABBIT_PASS:-stoat_local_pass}"
 export REVOLT__DATABASE__REDIS="${REVOLT__DATABASE__REDIS:-redis://:changeme_redis_password@redis-master:6379}"
@@ -95,7 +106,7 @@ run_check "saleor-rust-health" docker exec pixelstack_custom_api sh -c "wget -qO
 run_check "saleor-rust-graphql" docker exec pixelstack_custom_api sh -c 'wget -qO- --header="Content-Type: application/json" --post-data="{\"query\":\"{ __schema { queryType { name } } }\"}" http://saleor-rust:8000/graphql/ | grep -q queryType'
 run_check "custom-api-health" docker exec pixelstack_custom_api sh -c "wget -qO- http://127.0.0.1:3000/health | grep -qE 'healthy|ok'"
 run_check "web-frontend" docker exec pixelstack_custom_api sh -c "wget -qO- http://web-frontend:3000/health >/dev/null"
-run_check "minio-lb" docker exec pixelstack_minio_lb sh -c "curl -sf http://minio-1:9000/minio/health/live >/dev/null"
+run_check "minio-lb" docker exec pixelstack_minio_lb sh -c "curl -sf http://rustfs-1:9000/health >/dev/null"
 run_check "social-rust-health" docker exec pixelstack_custom_api sh -c "wget -qO- http://social-rust:8080/health >/dev/null || wget -qO- http://social-rust:50052/ >/dev/null"
 run_check "realtime-health" docker exec pixelstack_custom_api sh -c "wget -qO- http://realtime:8081/ready | grep -q ready"
 run_check "stoat-rabbit" docker exec pixelstack_stoat_rabbit rabbitmq-diagnostics -q ping
