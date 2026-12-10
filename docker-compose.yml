@@ -1190,6 +1190,8 @@ services:
       - SALEOR_DB_HOST=saleor-db
       - SALEOR_DB_PORT=5432
       - MINIO_ENDPOINT=${MINIO_ENDPOINT:-http://rustfs-lb:9000}
+      - MINIO_ROOT_USER=${MINIO_ROOT_USER:-minioadmin}
+      - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:-changeme_minio_password}
       # ── Social media buckets (SECURITY-ASSESSMENT findings 1 + 2) ────
       # PUBLIC hub-media (feed/avatar/cover, anon download) vs PRIVATE
       # hub-private (DM/room media — presigned reads ONLY, no anon policy).
