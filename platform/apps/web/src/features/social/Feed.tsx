@@ -232,18 +232,16 @@ function VideoPlayer({
 
   // Single video at a time: pause others when this one plays
   React.useEffect(() => {
-    if (!isPlaying) return;
-    
     const handleOtherVideoPlay = (e: CustomEvent<{ videoId: string }>) => {
       if (e.detail.videoId !== videoId && videoRef.current && !videoRef.current.paused) {
         videoRef.current.pause();
         setIsPlaying(false);
       }
     };
-    
+
     window.addEventListener('video-play' as any, handleOtherVideoPlay as any);
     return () => window.removeEventListener('video-play' as any, handleOtherVideoPlay as any);
-  }, [isPlaying, videoId]);
+  }, [videoId]);
 
   // Intersection Observer: auto-play when 70% visible
   React.useEffect(() => {
@@ -287,11 +285,24 @@ function VideoPlayer({
       }
     };
 
-    const handlePlay = () => {
-      setIsPlaying(true);
+    const startProgress = () => {
+      if (progressRafRef.current) {
+        cancelAnimationFrame(progressRafRef.current);
+      }
       progressRafRef.current = requestAnimationFrame(updateProgress);
     };
-    
+
+    const handlePlay = () => {
+      setIsPlaying(true);
+      startProgress();
+    };
+
+    const handleLoadedMetadata = () => {
+      if (!video.paused) {
+        startProgress();
+      }
+    };
+
     const handlePause = () => {
       setIsPlaying(false);
       if (progressRafRef.current) {
@@ -300,10 +311,14 @@ function VideoPlayer({
     };
 
     video.addEventListener('play', handlePlay);
+    video.addEventListener('playing', startProgress);
+    video.addEventListener('loadedmetadata', handleLoadedMetadata);
     video.addEventListener('pause', handlePause);
 
     return () => {
       video.removeEventListener('play', handlePlay);
+      video.removeEventListener('playing', startProgress);
+      video.removeEventListener('loadedmetadata', handleLoadedMetadata);
       video.removeEventListener('pause', handlePause);
       if (progressRafRef.current) {
         cancelAnimationFrame(progressRafRef.current);
@@ -311,8 +326,9 @@ function VideoPlayer({
     };
   }, []);
 
-  // Click to play/pause (Instagram-style)
+  // Click to play/pause (Instagram-style); let first tap reveal spoiler
   const handleVideoClick = (e: React.MouseEvent) => {
+    if (hidden) return;
     e.preventDefault();
     e.stopPropagation();
     const video = videoRef.current;
@@ -835,19 +851,19 @@ export function Composer() {
         break;
       }
       
-      // Accept both images and videos
+      // Accept supported images and videos (MP4, WebM)
       const isImage = f.type.startsWith("image/") && f.type !== "image/svg+xml";
-      const isVideo = f.type.startsWith("video/");
-      
+      const isVideo = f.type === "video/mp4" || f.type === "video/webm";
+
       if (!isImage && !isVideo) {
-        toast.error("Only photos (JPEG, PNG, WebP, GIF, AVIF) and videos (MP4, WebM, MOV).");
+        toast.error("Only photos (JPEG, PNG, WebP, GIF, AVIF) and videos (MP4, WebM).");
         continue;
       }
-      
-      // Different size limits for images vs videos
-      const maxSize = isImage ? 8 * 1024 * 1024 : 50 * 1024 * 1024; // 8MB for images, 50MB for videos
+
+      // Match backend limits: 8MB for images, 40MB for videos
+      const maxSize = isImage ? 8 * 1024 * 1024 : 40 * 1024 * 1024;
       if (f.size > maxSize) {
-        toast.error(`${f.name} is over ${isImage ? '8MB' : '50MB'}.`);
+        toast.error(`${f.name} is over ${isImage ? '8MB' : '40MB'}.`);
         continue;
       }
       
@@ -868,10 +884,19 @@ export function Composer() {
       setUploading(true);
       try {
         const items = await uploadSocialMedia(files.map((f) => f.file));
+        let failed = false;
         items.forEach((it, i) => {
-          if (it.id) mediaIds.push({ id: it.id, spoiler: files[i]?.spoiler ?? false });
-          else toast.error(it.error || `Could not upload ${it.name ?? "image"}.`);
+          if (it.id) {
+            mediaIds.push({ id: it.id, spoiler: files[i]?.spoiler ?? false });
+          } else {
+            failed = true;
+            toast.error(it.error || `Could not upload ${it.name ?? "attachment"}.`);
+          }
         });
+        if (failed) {
+          setUploading(false);
+          return;
+        }
       } catch {
         toast.error("Upload failed.");
         setUploading(false);
@@ -1048,7 +1073,7 @@ export function Composer() {
         <input
           ref={fileRef}
           type="file"
-          accept="image/jpeg,image/png,image/webp,image/gif,image/avif,video/mp4,video/webm,video/quicktime,video/x-msvideo"
+          accept="image/jpeg,image/png,image/webp,image/gif,image/avif,video/mp4,video/webm"
           multiple
           className="hidden"
           onChange={(e) => {
