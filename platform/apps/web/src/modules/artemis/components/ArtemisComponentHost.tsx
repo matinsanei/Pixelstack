@@ -467,7 +467,17 @@ const ArtemisComponentHost: FC<ArtemisComponentHostProps> = ({
 
   const wrapperClass = `artemis-root artemis-root artemis-scoped-${componentId} relative w-full`;
 
-  const serverCss = hasServerCss ? initialCss! : null;
+  const safeHostId = String(componentId || "artemis").replace(/[^a-zA-Z0-9_-]/g, "_");
+  const sanitizeCss = (css: string) => {
+    const cleaned = css
+      .replace(/<\/style/gi, "\\3c /style")
+      .replace(/@import\b[^;]*;?/gi, "")
+      .replace(/expression\s*\(/gi, "/* blocked */(")
+      .replace(/javascript\s*:/gi, "/* blocked */:");
+    return `@scope ([data-artemis-host="${safeHostId}"]) {\n${cleaned}\n}`;
+  };
+
+  const serverCss = hasServerCss ? sanitizeCss(initialCss!) : null;
 
   return (
     <ArtemisContext.Provider value={contextValue}>
@@ -481,13 +491,13 @@ const ArtemisComponentHost: FC<ArtemisComponentHostProps> = ({
       ) : null}
       {fetchedCss !== null && fetchedCss !== "" ? (
         <style
-          dangerouslySetInnerHTML={{ __html: fetchedCss }}
+          dangerouslySetInnerHTML={{ __html: sanitizeCss(fetchedCss) }}
           data-artemis-css={componentId}
         />
       ) : null}
       {unifiedExternalCss !== "" ? (
         <style
-          dangerouslySetInnerHTML={{ __html: unifiedExternalCss }}
+          dangerouslySetInnerHTML={{ __html: sanitizeCss(unifiedExternalCss) }}
           data-artemis-css={componentId}
         />
       ) : null}
@@ -509,6 +519,7 @@ const ArtemisComponentHost: FC<ArtemisComponentHostProps> = ({
       <div
         ref={rootRef}
         className={wrapperClass}
+        data-artemis-host={safeHostId}
         data-artemis-theme={theme}
         style={{ isolation: 'isolate' } as React.CSSProperties}
       >

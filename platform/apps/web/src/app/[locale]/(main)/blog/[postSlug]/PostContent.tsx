@@ -1,7 +1,8 @@
 // app/blog/[postSlug]/PostContent.tsx
 "use client";
 
-import React, { memo, useMemo } from "react";
+import React, { memo, useEffect, useMemo, useState } from "react";
+import DOMPurify from "dompurify";
 import ReactMarkdown from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import remarkGfm from "remark-gfm";
@@ -264,12 +265,18 @@ const markdownComponents: Components = {
 };
 
 // ── FencedHtml ────────────────────────────────────────────────────────────
-const FencedHtmlContent = memo(({ html }: { html: string }) => (
-  <div
-    className="prose prose-lg dark:prose-invert max-w-none custom-html-content"
-    dangerouslySetInnerHTML={{ __html: html }}
-  />
-));
+const FencedHtmlContent = memo(({ html }: { html: string }) => {
+  const [safeHtml, setSafeHtml] = useState("");
+  useEffect(() => {
+    setSafeHtml(DOMPurify.sanitize(html, { USE_PROFILES: { html: true } }));
+  }, [html]);
+  return (
+    <div
+      className="prose prose-lg dark:prose-invert max-w-none custom-html-content"
+      dangerouslySetInnerHTML={{ __html: safeHtml }}
+    />
+  );
+});
 FencedHtmlContent.displayName = "FencedHtmlContent";
 
 // ── Main ──────────────────────────────────────────────────────────────────
