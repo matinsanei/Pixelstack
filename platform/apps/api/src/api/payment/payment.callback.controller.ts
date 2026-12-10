@@ -187,15 +187,30 @@ export async function handlePostCallback(req: Request, res: Response): Promise<v
 export async function handleWebhook(req: Request, res: Response): Promise<void> {
   try {
     const gatewaySlug = String(req.params.gatewaySlug);
+    const txId = String(req.body?.txId || req.body?.transaction_id || req.body?.data?.id || '');
+    const hintedShop = String(req.query.shop || req.body?.shop || '');
+    const rawBody = typeof (req as any).rawBody === 'string' ? (req as any).rawBody : undefined;
 
-    const result = await paymentService.handleWebhook(
-      gatewaySlug,
-      req.headers as Record<string, string>,
-      req.body
-    );
+    const invoke = () =>
+      paymentService.handleWebhook(
+        gatewaySlug,
+        req.headers as Record<string, string | string[] | undefined>,
+        req.body,
+        rawBody,
+      );
+
+    let result: { processed: boolean };
+    if (txId) {
+      const shop = await resolveTxShop(txId, hintedShop);
+      result = shop ? await runAsShop(shop, invoke) : await invoke();
+    } else {
+      result = await invoke();
+    }
+
     res.json({ success: true, processed: result.processed });
   } catch (error: any) {
     logger.error('[PaymentRoutes] Error in webhook handler:', error);
-    res.status(400).json({ error: safeErrorMessage(error) });
+    const status = error?.statusCode === 401 ? 401 : 400;
+    res.status(status).json({ error: safeErrorMessage(error) });
   }
 }

@@ -18,7 +18,7 @@
 set -euo pipefail
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'
-BLUE='\033[0;34m'; CYAN='\033[0;36m'; WHITE='\033[1;37m'; NC='\033[0m'
+CYAN='\033[0;36m'; WHITE='\033[1;37m'; NC='\033[0m'
 BOLD='\033[1m'
 
 RATIO=85
@@ -226,7 +226,7 @@ HOST_TOTAL_CPUS=${TOTAL_CPUS}
 TRAEFIK_MEM_LIMIT=$(mb_to_human ${CALC_MEM[traefik]})
 TRAEFIK_MEM_RESERVE=$(mb_to_human $(( CALC_MEM[traefik] / 4 )))
 TRAEFIK_CPU_LIMIT=$(fmt_cpu ${CALC_CPU[traefik]})
-TRAEFIK_CPU_RESERVE=$(fmt_cpu $(echo "scale=2; ${CALC_CPU[traefik]} / 4" | bc))
+TRAEFIK_CPU_RESERVE=$(fmt_cpu "$(echo "scale=2; ${CALC_CPU[traefik]} / 4" | bc)")
 
 AUTHELIA_MEM_LIMIT=$(mb_to_human ${CALC_MEM[authelia]})
 AUTHELIA_MEM_RESERVE=$(mb_to_human $(( CALC_MEM[authelia] / 4 )))
@@ -236,28 +236,28 @@ AUTHELIA_CPU_RESERVE=0.1
 HAPROXY_MEM_LIMIT=$(mb_to_human ${CALC_MEM[haproxy]})
 HAPROXY_MEM_RESERVE=$(mb_to_human $(( CALC_MEM[haproxy] / 2 )))
 HAPROXY_CPU_LIMIT=$(fmt_cpu ${CALC_CPU[haproxy]})
-HAPROXY_CPU_RESERVE=$(fmt_cpu $(echo "scale=2; ${CALC_CPU[haproxy]} / 2" | bc))
+HAPROXY_CPU_RESERVE=$(fmt_cpu "$(echo "scale=2; ${CALC_CPU[haproxy]} / 2" | bc)")
 
 VARNISH_MEM_LIMIT=$(mb_to_human ${CALC_MEM[varnish]})
 VARNISH_MEM_RESERVE=$(mb_to_human $(( CALC_MEM[varnish] * 8 / 10 )))
 VARNISH_CPU_LIMIT=$(fmt_cpu ${CALC_CPU[varnish]})
-VARNISH_CPU_RESERVE=$(fmt_cpu $(echo "scale=2; ${CALC_CPU[varnish]} / 2" | bc))
+VARNISH_CPU_RESERVE=$(fmt_cpu "$(echo "scale=2; ${CALC_CPU[varnish]} / 2" | bc)")
 
 NGINX_MEM_LIMIT=$(mb_to_human ${CALC_MEM[nginx]})
 NGINX_MEM_RESERVE=$(mb_to_human $(( CALC_MEM[nginx] / 2 )))
 NGINX_CPU_LIMIT=$(fmt_cpu ${CALC_CPU[nginx]})
-NGINX_CPU_RESERVE=$(fmt_cpu $(echo "scale=2; ${CALC_CPU[nginx]} / 2" | bc))
+NGINX_CPU_RESERVE=$(fmt_cpu "$(echo "scale=2; ${CALC_CPU[nginx]} / 2" | bc)")
 
 # ── PostgreSQL Cluster ────────────────────────────────────────────
 POSTGRES_PRIMARY_MEM_LIMIT=$(mb_to_human ${CALC_MEM[pg_primary]})
 POSTGRES_PRIMARY_MEM_RESERVE=$(mb_to_human $(( CALC_MEM[pg_primary] / 3 )))
 POSTGRES_PRIMARY_CPU_LIMIT=$(fmt_cpu ${CALC_CPU[pg_primary]})
-POSTGRES_PRIMARY_CPU_RESERVE=$(fmt_cpu $(echo "scale=2; ${CALC_CPU[pg_primary]} / 2" | bc))
+POSTGRES_PRIMARY_CPU_RESERVE=$(fmt_cpu "$(echo "scale=2; ${CALC_CPU[pg_primary]} / 2" | bc)")
 
 POSTGRES_REPLICA_MEM_LIMIT=$(mb_to_human ${CALC_MEM[pg_replica]})
 POSTGRES_REPLICA_MEM_RESERVE=$(mb_to_human $(( CALC_MEM[pg_replica] / 4 )))
 POSTGRES_REPLICA_CPU_LIMIT=$(fmt_cpu ${CALC_CPU[pg_replica]})
-POSTGRES_REPLICA_CPU_RESERVE=$(fmt_cpu $(echo "scale=2; ${CALC_CPU[pg_replica]} / 3" | bc))
+POSTGRES_REPLICA_CPU_RESERVE=$(fmt_cpu "$(echo "scale=2; ${CALC_CPU[pg_replica]} / 3" | bc)")
 
 PGBOUNCER_MEM_LIMIT=$(mb_to_human ${CALC_MEM[pgbouncer]})
 PGBOUNCER_MEM_RESERVE=$(mb_to_human $(( CALC_MEM[pgbouncer] / 4 )))
@@ -282,7 +282,7 @@ REDIS_SENTINEL_CPU_RESERVE=0.1
 CLICKHOUSE_MEM_LIMIT=$(mb_to_human ${CALC_MEM[clickhouse]})
 CLICKHOUSE_MEM_RESERVE=$(mb_to_human $(( CALC_MEM[clickhouse] / 4 )))
 CLICKHOUSE_CPU_LIMIT=$(fmt_cpu ${CALC_CPU[clickhouse]})
-CLICKHOUSE_CPU_RESERVE=$(fmt_cpu $(echo "scale=2; ${CALC_CPU[clickhouse]} / 2" | bc))
+CLICKHOUSE_CPU_RESERVE=$(fmt_cpu "$(echo "scale=2; ${CALC_CPU[clickhouse]} / 2" | bc)")
 
 # ── MinIO ─────────────────────────────────────────────────────────
 MINIO_NODE_MEM_LIMIT=$(mb_to_human ${CALC_MEM[minio_node]})
@@ -299,17 +299,17 @@ MINIO_LB_CPU_RESERVE=0.1
 CUSTOM_API_MEM_LIMIT=$(mb_to_human ${CALC_MEM[custom_api]})
 CUSTOM_API_MEM_RESERVE=$(mb_to_human $(( CALC_MEM[custom_api] / 4 )))
 CUSTOM_API_CPU_LIMIT=$(fmt_cpu ${CALC_CPU[custom_api]})
-CUSTOM_API_CPU_RESERVE=$(fmt_cpu $(echo "scale=2; ${CALC_CPU[custom_api]} / 4" | bc))
+CUSTOM_API_CPU_RESERVE=$(fmt_cpu "$(echo "scale=2; ${CALC_CPU[custom_api]} / 4" | bc)")
 
 SOCIAL_RUST_MEM_LIMIT=$(mb_to_human ${CALC_MEM[social_rust]})
 SOCIAL_RUST_MEM_RESERVE=$(mb_to_human $(( CALC_MEM[social_rust] / 4 )))
 SOCIAL_RUST_CPU_LIMIT=$(fmt_cpu ${CALC_CPU[social_rust]})
-SOCIAL_RUST_CPU_RESERVE=$(fmt_cpu $(echo "scale=2; ${CALC_CPU[social_rust] / 4" | bc))
+SOCIAL_RUST_CPU_RESERVE=$(fmt_cpu "$(echo "scale=2; ${CALC_CPU[social_rust]} / 4" | bc)")
 
 WEB_FRONTEND_MEM_LIMIT=$(mb_to_human ${CALC_MEM[web_frontend]})
 WEB_FRONTEND_MEM_RESERVE=$(mb_to_human $(( CALC_MEM[web_frontend] / 2 )))
 WEB_FRONTEND_CPU_LIMIT=$(fmt_cpu ${CALC_CPU[web_frontend]})
-WEB_FRONTEND_CPU_RESERVE=$(fmt_cpu $(echo "scale=2; ${CALC_CPU[web_frontend]} / 2" | bc))
+WEB_FRONTEND_CPU_RESERVE=$(fmt_cpu "$(echo "scale=2; ${CALC_CPU[web_frontend]} / 2" | bc)")
 
 ADMIN_FRONTEND_MEM_LIMIT=$(mb_to_human ${CALC_MEM[admin_frontend]})
 ADMIN_FRONTEND_MEM_RESERVE=$(mb_to_human $(( CALC_MEM[admin_frontend] / 4 )))
@@ -319,7 +319,7 @@ ADMIN_FRONTEND_CPU_RESERVE=0.1
 STRAPI_MEM_LIMIT=$(mb_to_human ${CALC_MEM[strapi]})
 STRAPI_MEM_RESERVE=$(mb_to_human $(( CALC_MEM[strapi] / 4 )))
 STRAPI_CPU_LIMIT=$(fmt_cpu ${CALC_CPU[strapi]})
-STRAPI_CPU_RESERVE=$(fmt_cpu $(echo "scale=2; ${CALC_CPU[strapi]} / 4" | bc))
+STRAPI_CPU_RESERVE=$(fmt_cpu "$(echo "scale=2; ${CALC_CPU[strapi]} / 4" | bc)")
 
 ARTEMIS_API_MEM_LIMIT=$(mb_to_human ${CALC_MEM[artemis_api]})
 ARTEMIS_API_MEM_RESERVE=$(mb_to_human $(( CALC_MEM[artemis_api] / 4 )))
@@ -345,7 +345,7 @@ VERDACCIO_CPU_RESERVE=0.1
 SALEOR_API_MEM_LIMIT=$(mb_to_human ${CALC_MEM[saleor_api]})
 SALEOR_API_MEM_RESERVE=$(mb_to_human $(( CALC_MEM[saleor_api] / 4 )))
 SALEOR_API_CPU_LIMIT=$(fmt_cpu ${CALC_CPU[saleor_api]})
-SALEOR_API_CPU_RESERVE=$(fmt_cpu $(echo "scale=2; ${CALC_CPU[saleor_api]} / 4" | bc))
+SALEOR_API_CPU_RESERVE=$(fmt_cpu "$(echo "scale=2; ${CALC_CPU[saleor_api]} / 4" | bc)")
 
 SALEOR_WORKER_MEM_LIMIT=$(mb_to_human ${CALC_MEM[saleor_worker]})
 SALEOR_WORKER_MEM_RESERVE=$(mb_to_human $(( CALC_MEM[saleor_worker] / 4 )))

@@ -2,7 +2,7 @@ import { db } from '../../config/drizzle.js';
 import { sql } from 'drizzle-orm';
 import { logger } from '../../utils/logger.js';
 import { getGateway } from './gateway-registry.js';
-import { buildCallbackUrl, buildReturnUrl } from './payment.utils.js';
+import { buildCallbackUrl, buildReturnUrl, verifyWebhookSignatureAndTimestamp } from './payment.utils.js';
 import type { PaymentStatus } from './payment.interface.js';
 
 const DOMAIN = process.env.DOMAIN_NAME || '';
@@ -226,14 +226,40 @@ export const paymentService = {
     });
   },
 
-  async handleWebhook(gatewaySlug: string, _headers: Record<string, string>, body: any): Promise<{ processed: boolean }> {
+  async handleWebhook(
+    gatewaySlug: string,
+    headers: Record<string, string | string[] | undefined>,
+    body: any,
+    rawBody?: string,
+  ): Promise<{ processed: boolean }> {
     const gateway = await getGateway(gatewaySlug);
     if (!gateway) {
       logger.warn(`[PaymentService] Webhook for unknown gateway: ${gatewaySlug}`);
       return { processed: false };
     }
 
-    const txId = body.txId || body.transaction_id || body.data?.id;
+    const envSecretKey = `PAYMENT_WEBHOOK_SECRET_${gatewaySlug.toUpperCase().replace(/[^A-Z0-9]/g, '_')}`;
+    const webhookSecret = String(
+      gateway.config?.webhookSecret ||
+        gateway.config?.webhook_secret ||
+        gateway.config?.secretKey ||
+        process.env[envSecretKey] ||
+        process.env.PAYMENT_WEBHOOK_SECRET ||
+        '',
+    );
+
+    const payload = typeof rawBody === 'string' ? rawBody : JSON.stringify(body ?? {});
+    const verification = verifyWebhookSignatureAndTimestamp(headers, payload, webhookSecret);
+    if (!verification.valid) {
+      logger.warn(
+        `[PaymentService] Rejected webhook for ${gatewaySlug}: ${verification.reason}`,
+      );
+      const err: any = new Error(`Webhook signature verification failed: ${verification.reason}`);
+      err.statusCode = 401;
+      throw err;
+    }
+
+    const txId = body?.txId || body?.transaction_id || body?.data?.id;
     if (!txId) {
       logger.warn(`[PaymentService] Webhook missing transaction ID`);
       return { processed: false };
