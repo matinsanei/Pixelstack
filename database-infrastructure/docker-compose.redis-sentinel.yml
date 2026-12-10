@@ -148,9 +148,11 @@ services:
     restart: unless-stopped
     ports:
       - "26379:26379"
-    command: redis-sentinel /etc/redis/sentinel.conf
+    command: sh -c 'grep -v "^sentinel auth-pass" /etc/redis/sentinel.conf.orig > /tmp/sentinel.conf && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf'
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme_redis_password}
     volumes:
-      - ./redis/sentinel-1.conf:/etc/redis/sentinel.conf
+      - ./redis/sentinel.conf:/etc/redis/sentinel.conf.orig:ro
       - redis-sentinel-1-data:/data
     networks:
       - redis-sentinel-network
@@ -173,9 +175,11 @@ services:
     restart: unless-stopped
     ports:
       - "26380:26379"
-    command: redis-sentinel /etc/redis/sentinel.conf
+    command: sh -c 'grep -v "^sentinel auth-pass" /etc/redis/sentinel.conf.orig > /tmp/sentinel.conf && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf'
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme_redis_password}
     volumes:
-      - ./redis/sentinel-2.conf:/etc/redis/sentinel.conf
+      - ./redis/sentinel.conf:/etc/redis/sentinel.conf.orig:ro
       - redis-sentinel-2-data:/data
     networks:
       - redis-sentinel-network
@@ -198,9 +202,11 @@ services:
     restart: unless-stopped
     ports:
       - "26381:26379"
-    command: redis-sentinel /etc/redis/sentinel.conf
+    command: sh -c 'grep -v "^sentinel auth-pass" /etc/redis/sentinel.conf.orig > /tmp/sentinel.conf && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf'
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme_redis_password}
     volumes:
-      - ./redis/sentinel-3.conf:/etc/redis/sentinel.conf
+      - ./redis/sentinel.conf:/etc/redis/sentinel.conf.orig:ro
       - redis-sentinel-3-data:/data
     networks:
       - redis-sentinel-network
