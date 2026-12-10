@@ -1373,6 +1373,7 @@ services:
       - "--max-port=49260"
       - "--fingerprint"
       - "--no-multicast-peers"
+      - "--no-cli"
       - "--log-file=stdout"
       - "--no-stdout-log"
     volumes:
@@ -1809,7 +1810,8 @@ services:
     networks:
       - pixelstack-network
     depends_on:
-      - saleor-rust-init
+      saleor-rust-init:
+        condition: service_completed_successfully
     deploy:
       resources:
         limits:
@@ -1832,7 +1834,8 @@ services:
     networks:
       - pixelstack-network
     depends_on:
-      - saleor-rust-init
+      saleor-rust-init:
+        condition: service_completed_successfully
     deploy:
       resources:
         limits:

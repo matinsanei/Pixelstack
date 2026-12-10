@@ -79,7 +79,7 @@ backup_db() {
 
         echo "  Backing up: ${label}/${db} (${host}) -> $BACKUP_FILE (attempt $((retry+1))/$max_retries)"
 
-        pg_dump \
+        PGPASSWORD="$password" pg_dump \
           -h "$host" \
           -p "$port" \
           -U "$user" \

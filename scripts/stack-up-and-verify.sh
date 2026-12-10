@@ -43,6 +43,13 @@ fi
 if [ ! -f private_key.pem ]; then
   openssl genrsa -out private_key.pem 2048 >/dev/null 2>&1 || true
 fi
+mkdir -p traefik/certs
+if [ ! -s traefik/certs/artemify-fullchain.pem ] || [ ! -s traefik/certs/artemify-key.pem ]; then
+  openssl req -x509 -nodes -newkey rsa:2048 -days 30 \
+    -keyout traefik/certs/artemify-key.pem \
+    -out traefik/certs/artemify-fullchain.pem \
+    -subj "/CN=*.${DOMAIN_NAME}" >/dev/null 2>&1 || true
+fi
 
 echo "=== [2/5] Starting full PixelStack stack (docker compose up -d) ==="
 docker compose up -d 2>&1 | tee "$LOG_DIR/compose-up.log"
