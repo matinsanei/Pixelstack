@@ -25,7 +25,7 @@ http:
     infra-auth:
       basicAuth:
         users:
-          - "admin:$apr1$TxsL/pnd$Vxo/ZK.nk5QnTRbVpb2L9."
+          - "admin:$apr1$/bOwdMv2$5vk7mabHYsYrBUTR0/.hL."
         removeHeader: true
         realm: "PixelStack Infra Dev"
 
