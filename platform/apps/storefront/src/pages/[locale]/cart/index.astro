@@ -129,7 +129,7 @@ const isEn = locale === 'en';
     const safeImgSrc = (url) => {
       const raw = String(url ?? '').trim();
       if (/^(https?:\/\/|\/)/i.test(raw)) return escapeHtml(raw);
-      return '/fallback-image.jpg';
+      return '/images/placeholder.png';
     };
 
     cart.forEach((item) => {

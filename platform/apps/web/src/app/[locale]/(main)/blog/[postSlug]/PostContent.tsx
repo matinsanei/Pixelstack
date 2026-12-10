@@ -1,7 +1,7 @@
 // app/blog/[postSlug]/PostContent.tsx
 "use client";
 
-import React, { memo, useMemo } from "react";
+import React, { memo, useEffect, useMemo, useState } from "react";
 import DOMPurify from "dompurify";
 import ReactMarkdown from "react-markdown";
 import rehypeRaw from "rehype-raw";
@@ -265,17 +265,11 @@ const markdownComponents: Components = {
 };
 
 // ── FencedHtml ────────────────────────────────────────────────────────────
-function sanitizeFencedHtml(html: string): string {
-  if (typeof window !== "undefined") {
-    return DOMPurify.sanitize(html, { USE_PROFILES: { html: true } });
-  }
-  return html
-    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "")
-    .replace(/\son\w+\s*=/gi, " data-stripped=");
-}
-
 const FencedHtmlContent = memo(({ html }: { html: string }) => {
-  const safeHtml = useMemo(() => sanitizeFencedHtml(html), [html]);
+  const [safeHtml, setSafeHtml] = useState("");
+  useEffect(() => {
+    setSafeHtml(DOMPurify.sanitize(html, { USE_PROFILES: { html: true } }));
+  }, [html]);
   return (
     <div
       className="prose prose-lg dark:prose-invert max-w-none custom-html-content"
