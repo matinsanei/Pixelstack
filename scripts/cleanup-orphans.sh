@@ -46,12 +46,12 @@ echo ""
 
 # Stop all running containers first
 echo -e "${YELLOW}Stopping running containers...${NC}"
-docker stop $(docker ps -q --filter "name=pixelstack") 2>/dev/null
+docker ps -q --filter "name=pixelstack" | xargs -r docker stop 2>/dev/null || true
 echo ""
 
 # Remove all containers
 echo -e "${YELLOW}Removing containers...${NC}"
-docker rm $(docker ps -aq --filter "name=pixelstack") 2>/dev/null
+docker ps -aq --filter "name=pixelstack" | xargs -r docker rm 2>/dev/null || true
 echo ""
 
 # Remove unused networks
