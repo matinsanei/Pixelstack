@@ -1,7 +1,7 @@
 # Tenant Ops Runbook — Phase-1 Multi-Tenancy Deployment
 
 > Target: the production server (`45.139.10.75` stack). All commands run on the
-> server unless marked LOCAL. Never run these against the Lite project.
+> server unless marked LOCAL.
 
 ## 0. Principles (read once)
 

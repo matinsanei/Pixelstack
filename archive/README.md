@@ -24,8 +24,6 @@ This directory preserves historical documentation, architectural retrospectives,
 6. [Legacy Root Artifacts (`archive/legacy-root/`)](file:///home/matin/Desktop/dev/PixelStack-Enterprise/archive/legacy-root/README.md)
    Early pitch presentations, investor briefs, single-container prototypes, and preliminary system designs.
 
-7. [Legacy PixelStack Lite (`archive/legacy-pixelstack-lite/`)](file:///home/matin/Desktop/dev/PixelStack-Enterprise/archive/legacy-pixelstack-lite/README.md)
-   Consolidated monorepo prototype containing early lightweight packages, retired in favor of the Artemify Enterprise microservices architecture.
 
 ---
 
