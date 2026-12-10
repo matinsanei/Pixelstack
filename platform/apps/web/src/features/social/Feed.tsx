@@ -189,8 +189,8 @@ function VideoPlayer({
   const videoRef = React.useRef<HTMLVideoElement>(null);
   const [isPlaying, setIsPlaying] = React.useState(false);
   const [isMuted, setIsMuted] = React.useState(getGlobalMuteState);
-  const [progress, setProgress] = React.useState(0);
   const [showMuteButton, setShowMuteButton] = React.useState(true);
+  const progressBarRef = React.useRef<HTMLDivElement>(null);
   const progressRafRef = React.useRef<number | undefined>(undefined);
   const muteButtonTimeoutRef = React.useRef<NodeJS.Timeout | undefined>(undefined);
 
@@ -254,19 +254,28 @@ function VideoPlayer({
     const video = videoRef.current;
     if (!video || hidden) return;
 
+    let cancelled = false;
     let isVisible = false;
 
     const tryAutoPlay = () => {
       video.play().then(() => {
+        if (cancelled || !isVisible) {
+          video.pause();
+          return;
+        }
         setIsPlaying(true);
         window.dispatchEvent(new CustomEvent('video-play', { detail: { videoId } }));
       }).catch((err: unknown) => {
         const name = err instanceof Error ? err.name : '';
         // Only retry muted if browser blocked unmuted autoplay (NotAllowedError) while still visible
-        if (name === 'NotAllowedError' && !video.muted && isVisible) {
+        if (!cancelled && name === 'NotAllowedError' && !video.muted && isVisible) {
           video.muted = true;
           setIsMuted(true);
           video.play().then(() => {
+            if (cancelled || !isVisible) {
+              video.pause();
+              return;
+            }
             setIsPlaying(true);
             window.dispatchEvent(new CustomEvent('video-play', { detail: { videoId } }));
           }).catch(() => {});
@@ -292,7 +301,10 @@ function VideoPlayer({
     );
 
     observer.observe(video);
-    return () => observer.disconnect();
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+    };
   }, [hidden, videoId]);
 
   // Track progress with requestAnimationFrame for smooth updates
@@ -302,7 +314,10 @@ function VideoPlayer({
 
     const updateProgress = () => {
       if (video.duration && !video.paused) {
-        setProgress((video.currentTime / video.duration) * 100);
+        if (progressBarRef.current) {
+          const ratio = Math.min(1, Math.max(0, video.currentTime / video.duration));
+          progressBarRef.current.style.transform = `scaleX(${ratio})`;
+        }
         progressRafRef.current = requestAnimationFrame(updateProgress);
       }
     };
@@ -360,6 +375,8 @@ function VideoPlayer({
       video.play().then(() => {
         setIsPlaying(true);
         window.dispatchEvent(new CustomEvent('video-play', { detail: { videoId } }));
+      }).catch(() => {
+        setIsPlaying(false);
       });
     } else {
       video.pause();
@@ -391,19 +408,15 @@ function VideoPlayer({
         loop
         muted={isMuted}
         preload="metadata"
-      >
-        <source src={src} type={mime || "video/mp4"} />
-      </video>
+      />
 
-      {/* Progress bar - smooth with RAF updates */}
-      {!hidden && isPlaying && progress > 0 && (
-        <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-white/30">
-          <div 
-            className="h-full bg-white will-change-transform"
-            style={{ 
-              width: `${progress}%`,
-              transform: 'translateZ(0)' // Hardware acceleration
-            }}
+      {/* Progress bar - smooth GPU scaleX updates without React re-renders */}
+      {!hidden && isPlaying && (
+        <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-white/30 pointer-events-none">
+          <div
+            ref={progressBarRef}
+            className="h-full w-full origin-left bg-white will-change-transform"
+            style={{ transform: 'scaleX(0)' }}
           />
         </div>
       )}
@@ -1274,7 +1287,7 @@ export function FeedList({ author, group }: { author?: string; group?: string })
     }
   };
   const me = useOwnProfileQuery();
-  const { data, isLoading, hasNextPage, fetchNextPage, isFetchingNextPage } =
+  const { data, isLoading, hasNextPage, fetchNextPage, isFetchingNextPage, isFetchNextPageError } =
     useFeedQuery(tab, author, group);
 
   // Delivery depends on the worker registration — ensure it for sign-in
@@ -1289,11 +1302,11 @@ export function FeedList({ author, group }: { author?: string; group?: string })
   const fetchTimeoutRef = React.useRef<NodeJS.Timeout | undefined>(undefined);
   
   useEffect(() => {
-    if (!loadMoreRef.current || !hasNextPage || isFetchingNextPage) return;
+    if (!loadMoreRef.current || !hasNextPage || isFetchingNextPage || isFetchNextPageError) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0]?.isIntersecting && hasNextPage && !isFetchingNextPage) {
+        if (entries[0]?.isIntersecting && hasNextPage && !isFetchingNextPage && !isFetchNextPageError) {
           // Debounce: prevent multiple rapid calls
           if (fetchTimeoutRef.current) {
             clearTimeout(fetchTimeoutRef.current);
@@ -1316,7 +1329,7 @@ export function FeedList({ author, group }: { author?: string; group?: string })
         clearTimeout(fetchTimeoutRef.current);
       }
     };
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+  }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
 
   const posts = data?.pages.flatMap((p) => p.posts) ?? [];
 
@@ -1364,15 +1377,23 @@ export function FeedList({ author, group }: { author?: string; group?: string })
         ))}
       </div>
 
-      {/* Infinite scroll trigger + loading indicator */}
+      {/* Infinite scroll trigger + loading / retry indicator */}
       {hasNextPage && (
         <div ref={loadMoreRef} className="flex items-center justify-center py-8">
-          {isFetchingNextPage && (
+          {isFetchingNextPage ? (
             <div className="flex items-center gap-2 text-sm text-zinc-500">
               <div className="h-4 w-4 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-600 dark:border-zinc-700 dark:border-t-zinc-400" />
               Loading more posts…
             </div>
-          )}
+          ) : isFetchNextPageError ? (
+            <button
+              type="button"
+              onClick={() => fetchNextPage()}
+              className="rounded-lg border border-zinc-200 dark:border-zinc-800 px-3 py-1.5 text-sm text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800/60"
+            >
+              Failed to load more. Retry
+            </button>
+          ) : null}
         </div>
       )}
     </>
