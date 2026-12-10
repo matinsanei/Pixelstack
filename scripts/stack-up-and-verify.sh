@@ -37,6 +37,12 @@ fi
 if [ ! -f stoat/secrets.env ]; then
   touch stoat/secrets.env
 fi
+if [ -d private_key.pem ]; then
+  rmdir private_key.pem >/dev/null 2>&1 || true
+fi
+if [ ! -f private_key.pem ]; then
+  openssl genrsa -out private_key.pem 2048 >/dev/null 2>&1 || true
+fi
 
 echo "=== [2/5] Starting full PixelStack stack (docker compose up -d) ==="
 docker compose up -d 2>&1 | tee "$LOG_DIR/compose-up.log"
@@ -47,7 +53,7 @@ REQUIRED_HEALTHY=(
   "pixelstack_pgbouncer"
   "pixelstack_saleor_db"
   "pixelstack_redis_master"
-  "pixelstack_minio_lb"
+  "pixelstack_rustfs_lb"
   "pixelstack_saleor_rust"
   "pixelstack_saleor_api"
   "pixelstack_custom_api"
@@ -106,7 +112,7 @@ run_check "saleor-rust-health" docker exec pixelstack_custom_api sh -c "wget -qO
 run_check "saleor-rust-graphql" docker exec pixelstack_custom_api sh -c 'wget -qO- --header="Content-Type: application/json" --post-data="{\"query\":\"{ __schema { queryType { name } } }\"}" http://saleor-rust:8000/graphql/ | grep -q queryType'
 run_check "custom-api-health" docker exec pixelstack_custom_api sh -c "wget -qO- http://127.0.0.1:3000/health | grep -qE 'healthy|ok'"
 run_check "web-frontend" docker exec pixelstack_custom_api sh -c "wget -qO- http://web-frontend:3000/health >/dev/null"
-run_check "minio-lb" docker exec pixelstack_minio_lb sh -c "curl -sf http://rustfs-1:9000/health >/dev/null"
+run_check "rustfs-lb" docker exec pixelstack_rustfs_lb sh -c "curl -sf http://rustfs-1:9000/health >/dev/null"
 run_check "social-rust-health" docker exec pixelstack_custom_api sh -c "wget -qO- http://social-rust:8080/health >/dev/null || wget -qO- http://social-rust:50052/ >/dev/null"
 run_check "realtime-health" docker exec pixelstack_custom_api sh -c "wget -qO- http://realtime:8081/ready | grep -q ready"
 run_check "stoat-rabbit" docker exec pixelstack_stoat_rabbit rabbitmq-diagnostics -q ping

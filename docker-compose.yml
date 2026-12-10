@@ -778,8 +778,8 @@ services:
       - "127.0.0.1:9100:9000"
       - "127.0.0.1:9101:9001"
     volumes:
-      - minio_1_data_1:/data1
-      - minio_1_data_2:/data2
+      - rustfs_1_data_1:/data1
+      - rustfs_1_data_2:/data2
     networks:
       - pixelstack-network
     restart: unless-stopped
@@ -814,8 +814,8 @@ services:
       - "127.0.0.1:9110:9000"
       - "127.0.0.1:9111:9001"
     volumes:
-      - minio_2_data_1:/data1
-      - minio_2_data_2:/data2
+      - rustfs_2_data_1:/data1
+      - rustfs_2_data_2:/data2
     networks:
       - pixelstack-network
     restart: unless-stopped
@@ -850,8 +850,8 @@ services:
       - "127.0.0.1:9120:9000"
       - "127.0.0.1:9121:9001"
     volumes:
-      - minio_3_data_1:/data1
-      - minio_3_data_2:/data2
+      - rustfs_3_data_1:/data1
+      - rustfs_3_data_2:/data2
     networks:
       - pixelstack-network
     restart: unless-stopped
@@ -886,8 +886,8 @@ services:
       - "127.0.0.1:9130:9000"
       - "127.0.0.1:9131:9001"
     volumes:
-      - minio_4_data_1:/data1
-      - minio_4_data_2:/data2
+      - rustfs_4_data_1:/data1
+      - rustfs_4_data_2:/data2
     networks:
       - pixelstack-network
     restart: unless-stopped
@@ -905,9 +905,9 @@ services:
       retries: 5
       start_period: 30s
 
-  minio-lb:
+  rustfs-lb:
     image: nginx:alpine
-    container_name: pixelstack_minio_lb
+    container_name: pixelstack_rustfs_lb
     # Ports are good for debugging but in real production environment, if you have traffic, no need to expose port 9005
     # But if you need it for testing, leave it
     ports:
@@ -923,7 +923,7 @@ services:
     networks:
       pixelstack-network:
         aliases:
-          - rustfs-lb
+          - minio-lb
     restart: unless-stopped
     deploy:
       resources:
@@ -941,23 +941,23 @@ services:
     labels:
       - "traefik.enable=true"
       # Main S3 service (for media)
-      - "traefik.http.routers.minio-media.rule=Host(`media.${DOMAIN_NAME}`)"
-      - "traefik.http.routers.minio-media.entrypoints=websecure"
-      - "traefik.http.routers.minio-media.tls=true"
-      - "traefik.http.routers.minio-media.middlewares=media-cache-headers@docker,media-security@file"
-      - "traefik.http.routers.minio-media.service=minio-media"
+      - "traefik.http.routers.rustfs-media.rule=Host(`media.${DOMAIN_NAME}`)"
+      - "traefik.http.routers.rustfs-media.entrypoints=websecure"
+      - "traefik.http.routers.rustfs-media.tls=true"
+      - "traefik.http.routers.rustfs-media.middlewares=media-cache-headers@docker,media-security@file"
+      - "traefik.http.routers.rustfs-media.service=rustfs-media"
       # Internal port of Nginx container (same as load balancer)
-      - "traefik.http.services.minio-media.loadbalancer.server.port=9000"
+      - "traefik.http.services.rustfs-media.loadbalancer.server.port=9000"
       - "traefik.docker.network=pixelstack-network"
       # Media cache headers middleware (docker provider)
       - "traefik.http.middlewares.media-cache-headers.headers.customResponseHeaders.Cache-Control=public, max-age=2592000, stale-while-revalidate=604800"
       - "traefik.http.middlewares.media-cache-headers.headers.customResponseHeaders.Vary=Accept-Encoding"
-      # MinIO Console (admin UI) — https://console.artemify.cloud
-      - "traefik.http.routers.minio-console.rule=Host(`console.${DOMAIN_NAME}`)"
-      - "traefik.http.routers.minio-console.entrypoints=websecure"
-      - "traefik.http.routers.minio-console.tls=true"
-      - "traefik.http.routers.minio-console.service=minio-console"
-      - "traefik.http.services.minio-console.loadbalancer.server.port=9001"
+      # RustFS Console (admin UI) — https://console.artemify.cloud
+      - "traefik.http.routers.rustfs-console.rule=Host(`console.${DOMAIN_NAME}`)"
+      - "traefik.http.routers.rustfs-console.entrypoints=websecure"
+      - "traefik.http.routers.rustfs-console.tls=true"
+      - "traefik.http.routers.rustfs-console.service=rustfs-console"
+      - "traefik.http.services.rustfs-console.loadbalancer.server.port=9001"
 
   # ═══════════════════════════════════════════════════════════════════════════════
   # 6. Core Applications (Custom Apps)
@@ -1101,7 +1101,7 @@ services:
       - PG_PORT=5432
       - SALEOR_DB_HOST=saleor-db
       - SALEOR_DB_PORT=5432
-      - MINIO_ENDPOINT=${MINIO_ENDPOINT:-http://minio-lb:9000}
+      - MINIO_ENDPOINT=${MINIO_ENDPOINT:-http://rustfs-lb:9000}
       # ── Social media buckets (SECURITY-ASSESSMENT findings 1 + 2) ────
       # PUBLIC hub-media (feed/avatar/cover, anon download) vs PRIVATE
       # hub-private (DM/room media — presigned reads ONLY, no anon policy).
@@ -1460,7 +1460,7 @@ services:
       # Public URL (for client-side image requests)
       - NEXT_PUBLIC_MEDIA_URL=${NEXT_PUBLIC_MEDIA_URL:-https://media.${DOMAIN_NAME}}
       # Internal URL (for server-side image optimization - CRITICAL FIX)
-      - INTERNAL_MEDIA_URL=${INTERNAL_MEDIA_URL:-http://minio-lb:9000}
+      - INTERNAL_MEDIA_URL=${INTERNAL_MEDIA_URL:-http://rustfs-lb:9000}
 
     env_file:
       - path: .env
@@ -1470,7 +1470,7 @@ services:
     depends_on:
       custom-api:
         condition: service_healthy
-      minio-lb:
+      rustfs-lb:
         condition: service_started
 
     restart: unless-stopped
@@ -1583,7 +1583,7 @@ services:
     depends_on:
       saleor-db:
         condition: service_healthy
-      minio-lb:
+      rustfs-lb:
         condition: service_started
       createbuckets:
         condition: service_completed_successfully # bucket must exist for media
@@ -1618,7 +1618,7 @@ services:
       - AWS_STORAGE_BUCKET_NAME=saleor-media
       - AWS_MEDIA_BUCKET_NAME=saleor-media
       - AWS_MEDIA_CUSTOM_DOMAIN=media.${DOMAIN_NAME}/saleor-media
-      - AWS_S3_ENDPOINT_URL=http://minio-lb:9000
+      - AWS_S3_ENDPOINT_URL=http://rustfs-lb:9000
       - AWS_S3_REGION_NAME=us-east-1
       # Mail relay (order notifications; plain relay like Django EMAIL_HOST).
       - RUSTIFY_SMTP_HOST=${SMTP_RELAY_HOST:-mailpit}
@@ -1758,7 +1758,7 @@ services:
       - AWS_MEDIA_BUCKET_NAME=${SHOP2_MEDIA_BUCKET:-saleor-media-shop2}
       - AWS_STORAGE_BUCKET_NAME=${SHOP2_MEDIA_BUCKET:-saleor-media-shop2}
       - AWS_MEDIA_CUSTOM_DOMAIN=media.${DOMAIN_NAME}/${SHOP2_MEDIA_BUCKET:-saleor-media-shop2}
-      - AWS_S3_ENDPOINT_URL=http://minio-lb:9000
+      - AWS_S3_ENDPOINT_URL=http://rustfs-lb:9000
       - AWS_S3_REGION_NAME=us-east-1
       # Mail relay (order notifications; plain relay like Django EMAIL_HOST).
       - RUSTIFY_SMTP_HOST=${SMTP_RELAY_HOST:-mailpit}
@@ -1975,7 +1975,7 @@ services:
       - AWS_STORAGE_BUCKET_NAME=saleor-media
       - AWS_MEDIA_BUCKET_NAME=saleor-media
       - AWS_MEDIA_CUSTOM_DOMAIN=media.${DOMAIN_NAME}/saleor-media
-      - AWS_S3_ENDPOINT_URL=http://minio-lb:9000
+      - AWS_S3_ENDPOINT_URL=http://rustfs-lb:9000
       - AWS_S3_REGION_NAME=us-east-1
       - RUSTIFY_SMTP_HOST=${SMTP_RELAY_HOST:-mailpit}
       - RUSTIFY_SMTP_PORT=${SMTP_RELAY_PORT:-1025}
@@ -2019,10 +2019,10 @@ services:
 
   createbuckets:
     image: ${RUSTFS_IMAGE:-rustfs/rustfs:latest}
-    container_name: pixelstack_minio_setup
+    container_name: pixelstack_rustfs_setup
     user: "0:0"
     depends_on:
-      minio-lb:
+      rustfs-lb:
         condition: service_healthy
       rustfs-1:
         condition: service_healthy
@@ -2034,8 +2034,8 @@ services:
         condition: service_healthy
     entrypoint: >
       /bin/sh -c "
-      until curl -sf http://minio-lb:9000/health >/dev/null 2>&1; do sleep 2; done;
-      rc alias set mycluster http://minio-lb:9000 ${MINIO_ROOT_USER:-minioadmin} ${MINIO_ROOT_PASSWORD:-changeme_minio_password};
+      until curl -sf http://rustfs-lb:9000/health >/dev/null 2>&1; do sleep 2; done;
+      rc alias set mycluster http://rustfs-lb:9000 ${MINIO_ROOT_USER:-minioadmin} ${MINIO_ROOT_PASSWORD:-changeme_minio_password};
       rc mb --ignore-existing mycluster/saleor-media;
       rc anonymous set download mycluster/saleor-media;
       rc mb --ignore-existing mycluster/saleor-media-shop2;
@@ -2853,6 +2853,12 @@ services:
     env_file:
       - path: ./stoat/secrets.env
         required: false
+    environment:
+      REVOLT__DATABASE__REDIS: "${REVOLT__DATABASE__REDIS:-redis://:${REDIS_PASSWORD:-changeme_redis_password}@redis-master:6379}"
+      REVOLT__DATABASE__MONGODB: "${REVOLT__DATABASE__MONGODB:-mongodb://stoat-mongo:27017}"
+      REVOLT__RABBIT__HOST: "${REVOLT__RABBIT__HOST:-stoat-rabbit}"
+      REVOLT__RABBIT__USERNAME: "${REVOLT__RABBIT__USERNAME:-${STOAT_RABBIT_USER:-stoat}}"
+      REVOLT__RABBIT__PASSWORD: "${REVOLT__RABBIT__PASSWORD:-${STOAT_RABBIT_PASS:-stoat_local_pass}}"
     # Connection strings live in Revolt.toml ([database]/[rabbit] sections) +
     # REVOLT__* overrides in stoat/secrets.env. Plain MONGODB=/REDIS= vars
     # are IGNORED by the binary — do not add them here.
@@ -2894,6 +2900,12 @@ services:
     env_file:
       - path: ./stoat/secrets.env
         required: false
+    environment:
+      REVOLT__DATABASE__REDIS: "${REVOLT__DATABASE__REDIS:-redis://:${REDIS_PASSWORD:-changeme_redis_password}@redis-master:6379}"
+      REVOLT__DATABASE__MONGODB: "${REVOLT__DATABASE__MONGODB:-mongodb://stoat-mongo:27017}"
+      REVOLT__RABBIT__HOST: "${REVOLT__RABBIT__HOST:-stoat-rabbit}"
+      REVOLT__RABBIT__USERNAME: "${REVOLT__RABBIT__USERNAME:-${STOAT_RABBIT_USER:-stoat}}"
+      REVOLT__RABBIT__PASSWORD: "${REVOLT__RABBIT__PASSWORD:-${STOAT_RABBIT_PASS:-stoat_local_pass}}"
     # Connection strings live in Revolt.toml ([database]/[rabbit] sections) +
     # REVOLT__* overrides in stoat/secrets.env. Plain MONGODB=/REDIS= vars
     # are IGNORED by the binary — do not add them here.
@@ -2935,14 +2947,14 @@ volumes:
   redis_sentinel_3_data:
   # clickhouse_shard1_data:
   # clickhouse_shard2_data:
-  minio_1_data_1:
-  minio_1_data_2:
-  minio_2_data_1:
-  minio_2_data_2:
-  minio_3_data_1:
-  minio_3_data_2:
-  minio_4_data_1:
-  minio_4_data_2:
+  rustfs_1_data_1:
+  rustfs_1_data_2:
+  rustfs_2_data_1:
+  rustfs_2_data_2:
+  rustfs_3_data_1:
+  rustfs_3_data_2:
+  rustfs_4_data_1:
+  rustfs_4_data_2:
   # prometheus_data:
   # grafana_data:
   # alertmanager_data:
@@ -2958,7 +2970,7 @@ volumes:
   saleor_db_data:
   saleor_redis_data:
   saleor-media:
-  minio_data:
+  rustfs_data:
   custom_redis_data:
   # serverfrontend_node_modules:
   plugins-shared: # Artemis Plugins Hot-Sync Volume
