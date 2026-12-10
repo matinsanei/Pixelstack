@@ -32,10 +32,10 @@ RUN corepack enable && corepack prepare pnpm@10.20.0 --activate
 ARG NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
 ENV NPM_CONFIG_REGISTRY=${NPM_CONFIG_REGISTRY}
 
-ARG NEXT_PUBLIC_API_URL
-ARG NEXT_PUBLIC_MEDIA_URL
-ARG NEXT_PUBLIC_STRAPI_API_URL
-ARG NEXT_PUBLIC_DOMAIN_NAME
+ARG NEXT_PUBLIC_API_URL=https://__pixelstack_api_host__
+ARG NEXT_PUBLIC_MEDIA_URL=https://__pixelstack_media_host__
+ARG NEXT_PUBLIC_STRAPI_API_URL=https://__pixelstack_cms_host__
+ARG NEXT_PUBLIC_DOMAIN_NAME=__pixelstack_domain__
 ARG NEXT_PUBLIC_SUPPORT_PHONE
 
 # NOTE:
@@ -87,9 +87,10 @@ RUN addgroup --system --gid 1001 nodejs && \
 
 # ⚡ Copy standalone output (includes server.js and required node_modules)
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone /standalone
+COPY --chown=nextjs:nodejs runtime-env-patch.mjs /app/runtime-env-patch.mjs
 
 USER nextjs
 EXPOSE 3000
 
-# Locate server.js at runtime (robust to standalone nesting layouts)
-CMD ["sh", "-c", "SRV=$(find /standalone -maxdepth 4 -name server.js | head -1) && echo \"starting $SRV\" && cd $(dirname $SRV) && exec pm2-runtime start server.js -i ${PM2_INSTANCES:-1} --name nextjs"]
+# Patch runtime NEXT_PUBLIC_* placeholders from container env, then start server.js
+CMD ["sh", "-c", "node /app/runtime-env-patch.mjs && SRV=$(find /standalone -maxdepth 4 -name server.js | head -1) && echo \"starting $SRV\" && cd $(dirname $SRV) && exec pm2-runtime start server.js -i ${PM2_INSTANCES:-1} --name nextjs"]
