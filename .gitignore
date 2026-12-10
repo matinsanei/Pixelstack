@@ -342,10 +342,11 @@ development/
 
 # Temporary fork testing directory only
 strapi-test/
+# Traefik SSL certificates & private keys
 traefik/letsencrypt/acme.json
-
-# Traefik SSL certificates
-traefik/letsencrypt/acme.json
+traefik/certs/*.key
+traefik/certs/*.pem
+traefik/certs/*.crt
 
 # Strapi deployments and backups
 strapi-deployments/

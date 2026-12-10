@@ -22,6 +22,13 @@ http:
         removeHeader: true
         realm: "IgniteStack Monitoring"
 
+    infra-auth:
+      basicAuth:
+        users:
+          - "admin:$apr1$/bOwdMv2$5vk7mabHYsYrBUTR0/.hL."
+        removeHeader: true
+        realm: "PixelStack Infra Dev"
+
     https-redirect:
       redirectScheme:
         scheme: https
@@ -38,7 +45,10 @@ http:
 
     monitoring-headers:
       headers:
-        frameDeny: true
+        frameDeny: false
+        customResponseHeaders:
+          X-Frame-Options: "SAMEORIGIN"
+          Content-Security-Policy: "frame-ancestors 'self' https://db.artemify.cloud;"
         browserXssFilter: true
         contentTypeNosniff: true
 
@@ -48,6 +58,37 @@ http:
         contentTypeNosniff: true
         browserXssFilter: true
         referrerPolicy: "strict-origin-when-cross-origin"
+        permissionsPolicy: "camera=(), microphone=(), geolocation=()"
+        customResponseHeaders:
+          X-Robots-Tag: "noindex, nofollow"
+
+    hub-secure-headers:
+      headers:
+        frameDeny: true
+        contentTypeNosniff: true
+        browserXssFilter: true
+        referrerPolicy: "strict-origin-when-cross-origin"
+        customResponseHeaders:
+          server: ""
+          Content-Security-Policy: "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https://api.artemify.cloud http://localhost:3100"
+
+    media-security:
+      headers:
+        frameDeny: true
+        contentTypeNosniff: true
+        browserXssFilter: true
+        referrerPolicy: "strict-origin-when-cross-origin"
+
+    media-cache-headers:
+      headers:
+        customResponseHeaders:
+          Cache-Control: "public, max-age=2592000, stale-while-revalidate=604800"
+          Vary: "Accept-Encoding"
+
+    auth-norobots:
+      headers:
+        customResponseHeaders:
+          X-Robots-Tag: "noindex, nofollow"
 
     api-ratelimit:
       rateLimit:
