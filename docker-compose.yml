@@ -609,7 +609,9 @@ services:
     image: redis:7.2-alpine
     container_name: pixelstack_redis_sentinel_1
     hostname: redis-sentinel-1
-    command: sh -c "cp /etc/redis/sentinel.conf.orig /tmp/sentinel.conf && redis-sentinel /tmp/sentinel.conf"
+    command: sh -c 'sed "s/__REDIS_PASSWORD__/$${REDIS_PASSWORD}/g" /etc/redis/sentinel.conf.orig > /tmp/sentinel.conf && redis-sentinel /tmp/sentinel.conf'
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme_redis_password}
     ports:
       - "127.0.0.1:26379:26379"
     volumes:
@@ -637,7 +639,9 @@ services:
     image: redis:7.2-alpine
     container_name: pixelstack_redis_sentinel_2
     hostname: redis-sentinel-2
-    command: sh -c "cp /etc/redis/sentinel.conf.orig /tmp/sentinel.conf && redis-sentinel /tmp/sentinel.conf"
+    command: sh -c 'sed "s/__REDIS_PASSWORD__/$${REDIS_PASSWORD}/g" /etc/redis/sentinel.conf.orig > /tmp/sentinel.conf && redis-sentinel /tmp/sentinel.conf'
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme_redis_password}
     ports:
       - "127.0.0.1:26380:26379"
     volumes:
@@ -665,7 +669,9 @@ services:
     image: redis:7.2-alpine
     container_name: pixelstack_redis_sentinel_3
     hostname: redis-sentinel-3
-    command: sh -c "cp /etc/redis/sentinel.conf.orig /tmp/sentinel.conf && redis-sentinel /tmp/sentinel.conf"
+    command: sh -c 'sed "s/__REDIS_PASSWORD__/$${REDIS_PASSWORD}/g" /etc/redis/sentinel.conf.orig > /tmp/sentinel.conf && redis-sentinel /tmp/sentinel.conf'
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme_redis_password}
     ports:
       - "127.0.0.1:26381:26379"
     volumes:
