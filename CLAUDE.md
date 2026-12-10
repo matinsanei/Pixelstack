@@ -8,7 +8,7 @@ This file provides architectural context and operational rules for AI agents and
 
 1. **NEVER push directly to `main`**: Direct pushes to `main` are strictly prohibited for all developers and AI agents.
 2. **Pull Request Required**: Always create a dedicated feature/fix branch (e.g., `feat/...`, `fix/...`, `security/...`), push that branch, and open a Pull Request against `main`.
-3. **CodeRabbit Review Gate**: Every Pull Request MUST be reviewed by **CodeRabbit** (`https://app.coderabbit.ai/`) and pass all GitHub Actions CI & Security Scan checks before it can be merged into `main`.
+3. **CodeRabbit Review Gate (`@coderabbitai review`)**: Every Pull Request MUST include `@coderabbitai review` in its PR description (or as a PR comment) to trigger **CodeRabbit** (`https://app.coderabbit.ai/`), and MUST pass all GitHub Actions CI & Security Scan checks before it can be merged into `main`.
 4. **Resolve Findings Before Merge**: All critical/high issues and CodeRabbit review comments must be addressed or explicitly resolved before merging the PR.
 
 ---
