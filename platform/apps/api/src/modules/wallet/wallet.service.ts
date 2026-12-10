@@ -1,7 +1,7 @@
 import { walletRepository } from './wallet.repository.js';
 import { db } from '../../config/drizzle.js';
 import { wallets, walletTransactions } from '../../db/schema.js';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { logger } from '../../utils/logger.js';
 import type { CreditWalletDto, DebitWalletDto, LockBalanceDto } from './dto/wallet-transaction.dto.js';
 import type { WalletQueryDto } from './dto/wallet-query.dto.js';
@@ -49,25 +49,55 @@ export class WalletService {
     return tx;
   }
 
+  private assertPositiveAmount(amount: number): void {
+    if (!Number.isFinite(amount) || amount <= 0) {
+      const err: any = new Error('Amount must be a positive finite number');
+      err.statusCode = 400;
+      throw err;
+    }
+  }
+
+  private readLockedBalance(walletRow: any): number {
+    return parseFloat(walletRow?.locked_balance ?? walletRow?.lockedBalance ?? '0');
+  }
+
   // =============================================
-  // CREDIT — WITH FOR UPDATE
+  // CREDIT — WITH FOR UPDATE + IDEMPOTENCY
   // =============================================
   async credit(userId: string, dto: CreditWalletDto) {
-    return db.transaction(async (tx) => {
-      // Get wallet inside transaction with FOR UPDATE
-      let [current] = await tx.select().from(wallets).where(eq(wallets.userId, userId)).limit(1);
+    this.assertPositiveAmount(dto.amount);
 
-      if (!current) {
-        // Create wallet inside transaction
-        const [created] = await tx.insert(wallets).values({ userId, balance: '0', lockedBalance: '0' }).returning();
-        if (!created) throw new Error(`Failed to create wallet for user ${userId}`);
-        current = created;
-        logger.info(`[Wallet] Created wallet for user ${userId}`);
-      }
+    return db.transaction(async (tx) => {
+      // Ensure wallet exists atomically even under concurrent first-credits
+      await tx
+        .insert(wallets)
+        .values({ userId, balance: '0', lockedBalance: '0' })
+        .onConflictDoNothing({ target: wallets.userId });
 
       // Lock the row for atomic read-modify-write
-      const lockResult = await tx.execute(sql`SELECT * FROM wallets WHERE id = ${current.id} FOR UPDATE`);
-      const walletRow = (lockResult.rows[0] as any) || current;
+      const lockResult = await tx.execute(
+        sql`SELECT * FROM wallets WHERE user_id = ${userId}::uuid FOR UPDATE`,
+      );
+      const walletRow = lockResult.rows[0] as any;
+      if (!walletRow) {
+        throw new Error(`Failed to lock wallet for user ${userId}`);
+      }
+
+      if (dto.idempotencyKey) {
+        const [existingTx] = await tx
+          .select()
+          .from(walletTransactions)
+          .where(
+            and(
+              eq(walletTransactions.walletId, walletRow.id),
+              eq(walletTransactions.idempotencyKey, dto.idempotencyKey),
+            ),
+          )
+          .limit(1);
+        if (existingTx) {
+          return existingTx;
+        }
+      }
 
       const balanceBefore = parseFloat(walletRow.balance ?? '0');
       const newBalance = Math.round((balanceBefore + dto.amount) * 100) / 100;
@@ -84,6 +114,7 @@ export class WalletService {
           status: 'completed',
           description: dto.description ?? null,
           referenceId: dto.referenceId ?? null,
+          idempotencyKey: dto.idempotencyKey ?? null,
           completedAt: new Date(),
         })
         .returning();
@@ -105,31 +136,51 @@ export class WalletService {
   }
 
   // =============================================
-  // DEBIT — WITH FOR UPDATE + balance check inside lock
+  // DEBIT — WITH FOR UPDATE + AVAILABLE BALANCE CHECK + IDEMPOTENCY
   // =============================================
   async debit(userId: string, dto: DebitWalletDto) {
-    return db.transaction(async (tx) => {
-      let [current] = await tx.select().from(wallets).where(eq(wallets.userId, userId)).limit(1);
+    this.assertPositiveAmount(dto.amount);
 
-      if (!current) {
+    return db.transaction(async (tx) => {
+      // Lock the row directly so concurrent debits serialize
+      const lockRes = await tx.execute(
+        sql`SELECT * FROM wallets WHERE user_id = ${userId}::uuid FOR UPDATE`,
+      );
+      const walletRow = lockRes.rows[0] as any;
+
+      if (!walletRow) {
         const err: any = new Error('Wallet not found');
         err.statusCode = 404;
         throw err;
       }
 
-      // Lock the row
-      const lockRes = await tx.execute(sql`SELECT * FROM wallets WHERE id = ${current.id} FOR UPDATE`);
-      const walletRow = (lockRes.rows[0] as any) || current;
+      if (dto.idempotencyKey) {
+        const [existingTx] = await tx
+          .select()
+          .from(walletTransactions)
+          .where(
+            and(
+              eq(walletTransactions.walletId, walletRow.id),
+              eq(walletTransactions.idempotencyKey, dto.idempotencyKey),
+            ),
+          )
+          .limit(1);
+        if (existingTx) {
+          return existingTx;
+        }
+      }
 
       const balanceBefore = parseFloat(walletRow.balance ?? '0');
+      const lockedBalance = this.readLockedBalance(walletRow);
+      const available = Math.round((balanceBefore - lockedBalance) * 100) / 100;
 
-      if (balanceBefore < dto.amount) {
+      if (available < dto.amount) {
         const err: any = new Error('Insufficient balance');
         err.statusCode = 400;
         throw err;
       }
 
-      const newBalance = balanceBefore - dto.amount;
+      const newBalance = Math.round((balanceBefore - dto.amount) * 100) / 100;
 
       const [txRecord] = await tx
         .insert(walletTransactions)
@@ -143,6 +194,7 @@ export class WalletService {
           status: 'completed',
           description: dto.description ?? null,
           referenceId: dto.referenceId ?? null,
+          idempotencyKey: dto.idempotencyKey ?? null,
           completedAt: new Date(),
         })
         .returning();
@@ -167,22 +219,23 @@ export class WalletService {
   // LOCK BALANCE — WITH FOR UPDATE
   // =============================================
   async lockBalance(userId: string, dto: LockBalanceDto) {
-    return db.transaction(async (tx) => {
-      let [current] = await tx.select().from(wallets).where(eq(wallets.userId, userId)).limit(1);
+    this.assertPositiveAmount(dto.amount);
 
-      if (!current) {
+    return db.transaction(async (tx) => {
+      const lockRes = await tx.execute(
+        sql`SELECT * FROM wallets WHERE user_id = ${userId}::uuid FOR UPDATE`,
+      );
+      const walletRow = lockRes.rows[0] as any;
+
+      if (!walletRow) {
         const err: any = new Error('Wallet not found');
         err.statusCode = 404;
         throw err;
       }
 
-      // Lock the row
-      const lockRes = await tx.execute(sql`SELECT * FROM wallets WHERE id = ${current.id} FOR UPDATE`);
-      const walletRow = (lockRes.rows[0] as any) || current;
-
       const balance = parseFloat(walletRow.balance ?? '0');
-      const lockedBalance = parseFloat(walletRow.lockedBalance ?? '0');
-      const available = balance - lockedBalance;
+      const lockedBalance = this.readLockedBalance(walletRow);
+      const available = Math.round((balance - lockedBalance) * 100) / 100;
 
       if (available < dto.amount) {
         const err: any = new Error('Insufficient available balance');
@@ -190,10 +243,12 @@ export class WalletService {
         throw err;
       }
 
+      const newLocked = Math.round((lockedBalance + dto.amount) * 100) / 100;
+
       const [updated] = await tx
         .update(wallets)
         .set({
-          lockedBalance: (lockedBalance + dto.amount).toString(),
+          lockedBalance: newLocked.toString(),
           updatedAt: new Date(),
         })
         .where(eq(wallets.id, walletRow.id))
@@ -209,26 +264,28 @@ export class WalletService {
   // UNLOCK BALANCE — WITH FOR UPDATE
   // =============================================
   async unlockBalance(userId: string, dto: LockBalanceDto) {
-    return db.transaction(async (tx) => {
-      let [current] = await tx.select().from(wallets).where(eq(wallets.userId, userId)).limit(1);
+    this.assertPositiveAmount(dto.amount);
 
-      if (!current) {
+    return db.transaction(async (tx) => {
+      const lockRes = await tx.execute(
+        sql`SELECT * FROM wallets WHERE user_id = ${userId}::uuid FOR UPDATE`,
+      );
+      const walletRow = lockRes.rows[0] as any;
+
+      if (!walletRow) {
         const err: any = new Error('Wallet not found');
         err.statusCode = 404;
         throw err;
       }
 
-      // Lock the row
-      const lockRes = await tx.execute(sql`SELECT * FROM wallets WHERE id = ${current.id} FOR UPDATE`);
-      const walletRow = (lockRes.rows[0] as any) || current;
-
-      const lockedBalance = parseFloat(walletRow.lockedBalance ?? '0');
+      const lockedBalance = this.readLockedBalance(walletRow);
       const toUnlock = Math.min(lockedBalance, dto.amount);
+      const newLocked = Math.round((lockedBalance - toUnlock) * 100) / 100;
 
       const [updated] = await tx
         .update(wallets)
         .set({
-          lockedBalance: (lockedBalance - toUnlock).toString(),
+          lockedBalance: newLocked.toString(),
           updatedAt: new Date(),
         })
         .where(eq(wallets.id, walletRow.id))

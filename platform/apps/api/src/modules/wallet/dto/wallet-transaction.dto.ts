@@ -1,21 +1,23 @@
 import { z } from 'zod';
 
 export const CreditWalletSchema = z.object({
-  amount: z.number().positive(),
+  amount: z.number().finite().positive(),
   description: z.string().optional(),
   referenceId: z.string().optional(),
+  idempotencyKey: z.string().min(1).max(255).optional(),
   category: z.enum(['refund', 'reward', 'deposit']).optional().default('deposit'),
 });
 
 export const DebitWalletSchema = z.object({
-  amount: z.number().positive(),
+  amount: z.number().finite().positive(),
   description: z.string().optional(),
   referenceId: z.string().optional(),
+  idempotencyKey: z.string().min(1).max(255).optional(),
   category: z.enum(['purchase', 'withdrawal']).optional().default('purchase'),
 });
 
 export const LockBalanceSchema = z.object({
-  amount: z.number().positive(),
+  amount: z.number().finite().positive(),
   referenceId: z.string(),
 });
 
