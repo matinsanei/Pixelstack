@@ -14,4 +14,9 @@ paths = [
   '''pixelstart-cli/src/modules/license\.ts''',
   '''k8s/01-secrets\.yaml''',
   '''\.env\.example$''',
+  '''platform/apps/api/proto/saleor/auth\.proto''',
+  '''saleor-rust/crates/proto/proto/auth\.proto''',
+  '''platform/apps/api/social-rust/crates/realtime/src/ticket\.rs''',
+  '''platform/apps/web/src/features/ai-hub/components/ApiKeysView\.tsx''',
+  '''saleor-rust/sdk/ts/src/auth\.ts''',
 ]

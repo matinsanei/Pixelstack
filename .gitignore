@@ -418,3 +418,4 @@ k8s/cluster-backup-*.yaml
 k8s/cluster-restore*.yaml
 .claude/
 *kubeconfig*
+verdaccio/storage/

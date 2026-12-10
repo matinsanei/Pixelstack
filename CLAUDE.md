@@ -4,6 +4,15 @@ This file provides architectural context and operational rules for AI agents and
 
 ---
 
+## Git Workflow & Code Review Rules (MANDATORY)
+
+1. **NEVER push directly to `main`**: Direct pushes to `main` are strictly prohibited for all developers and AI agents.
+2. **Pull Request Required**: Always create a dedicated feature/fix branch (e.g., `feat/...`, `fix/...`, `security/...`), push that branch, and open a Pull Request against `main`.
+3. **CodeRabbit Review Gate**: Every Pull Request MUST be reviewed by **CodeRabbit** (`https://app.coderabbit.ai/`) and pass all GitHub Actions CI & Security Scan checks before it can be merged into `main`.
+4. **Resolve Findings Before Merge**: All critical/high issues and CodeRabbit review comments must be addressed or explicitly resolved before merging the PR.
+
+---
+
 ## Project Overview
 
 PixelStack Enterprise powers the **Artemify Platform** (`artemify.cloud`) — an enterprise-grade multi-tenant e-commerce, content, and real-time streaming ecosystem. It provides instant merchant shop provisioning, cryptographic tenant isolation, dynamic subdomain routing (`<shop>.artemify.cloud`), compiled Rust commerce and CMS microservices, and server-driven UI via Artemis WebAssembly sandboxing.
