@@ -1,0 +1,60 @@
+# Composable Docker Compose Profiles Overlay (Issue #31)
+# Usage:
+#   Core + Commerce:  docker compose -f docker-compose.yml -f docker-compose.profiles.yml --profile core --profile commerce up -d
+#   Core + Artemify:  docker compose -f docker-compose.yml -f docker-compose.profiles.yml --profile core --profile artemify up -d
+#   Full Stack:       docker compose up -d (default without this overlay)
+
+services:
+  # ── Core Infrastructure ──
+  traefik: { profiles: ["core"] }
+  host-sysctl: { profiles: ["core"] }
+  time-sync: { profiles: ["core"] }
+  lldap: { profiles: ["core"] }
+  postgres-primary: { profiles: ["core"] }
+  postgres-replica-1: { profiles: ["core"] }
+  pgbouncer: { profiles: ["core"] }
+  redis-master: { profiles: ["core"] }
+  redis-replica-1: { profiles: ["core"] }
+  redis-replica-2: { profiles: ["core"] }
+  redis-sentinel-1: { profiles: ["core"] }
+  redis-sentinel-2: { profiles: ["core"] }
+  redis-sentinel-3: { profiles: ["core"] }
+  rustfs-1: { profiles: ["core"] }
+  rustfs-2: { profiles: ["core"] }
+  rustfs-3: { profiles: ["core"] }
+  rustfs-4: { profiles: ["core"] }
+  rustfs-lb: { profiles: ["core"] }
+  createbuckets: { profiles: ["core"] }
+  haproxy-lb: { profiles: ["core"] }
+  varnish-cache: { profiles: ["core"] }
+  nginx-static: { profiles: ["core"] }
+
+  # ── PixelStack Commerce ──
+  saleor-db: { profiles: ["commerce"] }
+  saleor-redis: { profiles: ["commerce"] }
+  saleor-api: { profiles: ["commerce"] }
+  saleor-worker: { profiles: ["commerce"] }
+  saleor-beat: { profiles: ["commerce"] }
+  saleor-dashboard: { profiles: ["commerce"] }
+  saleor-rust: { profiles: ["commerce"] }
+  saleor-rust-init: { profiles: ["commerce"] }
+  saleor-rust-worker: { profiles: ["commerce"] }
+  saleor-rust-beat: { profiles: ["commerce"] }
+  custom-api-init: { profiles: ["commerce"] }
+  custom-api: { profiles: ["commerce"] }
+  web-frontend: { profiles: ["commerce"] }
+  admin-frontend: { profiles: ["commerce"] }
+
+  # ── Artemify Social, CMS & Realtime ──
+  social-rust: { profiles: ["artemify"] }
+  realtime: { profiles: ["artemify"] }
+  plugin-guard: { profiles: ["artemify"] }
+  coturn: { profiles: ["artemify"] }
+  stoat-mongo: { profiles: ["artemify"] }
+  stoat-rabbit: { profiles: ["artemify"] }
+  stoat-api: { profiles: ["artemify"] }
+  stoat-events: { profiles: ["artemify"] }
+
+  # ── Tooling & Operations ──
+  mailpit: { profiles: ["tooling"] }
+  postgres-backup: { profiles: ["tooling"] }
