@@ -411,3 +411,4 @@ platform/apps/android/build/
 platform/apps/android/app/build/
 platform/apps/android/dist/
 platform/apps/android/local.properties
+docker-compose.override.yml

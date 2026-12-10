@@ -2528,12 +2528,14 @@ services:
       # Primary PostgreSQL
       - PGHOST=postgres-primary
       - PGPORT=5432
-      - PGUSER=pixelstack
+      - PGUSER=${POSTGRES_USER:-pixelstack}
+      - PGPASSWORD=${POSTGRES_PASSWORD:-changeme_postgres_password}
       - DB_NAMES=pixelstack_db payload_cms_db
       # Saleor PostgreSQL
       - SALEOR_HOST=saleor-db
       - SALEOR_PORT=5432
       - SALEOR_USER=saleor
+      - SALEOR_PASSWORD=${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}
       - SALEOR_DB=saleor
       # Backup settings
       - BACKUP_DIR=/opt/backups
