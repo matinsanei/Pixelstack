@@ -2034,8 +2034,7 @@ services:
         condition: service_healthy
     entrypoint: >
       /bin/sh -c "
-      until curl -sf http://rustfs-lb:9000/health >/dev/null 2>&1; do sleep 2; done;
-      rc alias set mycluster http://rustfs-lb:9000 ${MINIO_ROOT_USER:-minioadmin} ${MINIO_ROOT_PASSWORD:-changeme_minio_password};
+      until curl -sf http://rustfs-lb:9000/health >/dev/null 2>&1 && rc alias set mycluster http://rustfs-lb:9000 ${MINIO_ROOT_USER:-minioadmin} ${MINIO_ROOT_PASSWORD:-changeme_minio_password}; do sleep 2; done;
       rc mb --ignore-existing mycluster/saleor-media;
       rc anonymous set download mycluster/saleor-media;
       rc mb --ignore-existing mycluster/saleor-media-shop2;
