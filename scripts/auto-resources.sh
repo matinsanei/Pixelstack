@@ -304,7 +304,7 @@ CUSTOM_API_CPU_RESERVE=$(fmt_cpu $(echo "scale=2; ${CALC_CPU[custom_api]} / 4" |
 SOCIAL_RUST_MEM_LIMIT=$(mb_to_human ${CALC_MEM[social_rust]})
 SOCIAL_RUST_MEM_RESERVE=$(mb_to_human $(( CALC_MEM[social_rust] / 4 )))
 SOCIAL_RUST_CPU_LIMIT=$(fmt_cpu ${CALC_CPU[social_rust]})
-SOCIAL_RUST_CPU_RESERVE=$(fmt_cpu $(echo "scale=2; ${CALC_CPU[social_rust] / 4" | bc))
+SOCIAL_RUST_CPU_RESERVE=$(fmt_cpu $(echo "scale=2; ${CALC_CPU[social_rust]} / 4" | bc))
 
 WEB_FRONTEND_MEM_LIMIT=$(mb_to_human ${CALC_MEM[web_frontend]})
 WEB_FRONTEND_MEM_RESERVE=$(mb_to_human $(( CALC_MEM[web_frontend] / 2 )))

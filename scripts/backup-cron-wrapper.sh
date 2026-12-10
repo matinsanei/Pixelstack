@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 
 # PostgreSQL Backup Cron Wrapper
 # Supports multiple PostgreSQL instances
@@ -90,7 +90,8 @@ backup_db() {
           > "$TEMP_FILE" 2>"$TEMP_FILE.err"
 
         local EXIT_CODE=$?
-        local SIZE=$(stat -c%s "$TEMP_FILE" 2>/dev/null || echo "0")
+        local SIZE
+        SIZE=$(stat -c%s "$TEMP_FILE" 2>/dev/null || echo "0")
 
         if [ $EXIT_CODE -ne 0 ]; then
             echo "  pg_dump error: $(cat "$TEMP_FILE.err")"
@@ -100,7 +101,8 @@ backup_db() {
         if [ $EXIT_CODE -eq 0 ] && [ "$SIZE" -gt 100 ]; then
             gzip -c "$TEMP_FILE" > "$BACKUP_FILE"
             rm -f "$TEMP_FILE"
-            local HUMAN_SIZE=$(du -h "$BACKUP_FILE" | cut -f1)
+            local HUMAN_SIZE
+            HUMAN_SIZE=$(du -h "$BACKUP_FILE" | cut -f1)
             echo "  ${label}/${db} backup completed ($HUMAN_SIZE)"
             return 0
         fi
