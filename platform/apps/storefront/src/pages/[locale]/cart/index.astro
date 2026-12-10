@@ -118,21 +118,39 @@ const isEn = locale === 'en';
     let subtotal = 0;
     let html = '';
 
+    const escapeHtml = (val) =>
+      String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
+    const safeImgSrc = (url) => {
+      const raw = String(url ?? '').trim();
+      if (/^(https?:\/\/|\/)/i.test(raw)) return escapeHtml(raw);
+      return '/fallback-image.jpg';
+    };
+
     cart.forEach((item) => {
-      const itemTotal = item.price * item.quantity;
+      const qty = Number(item.quantity) || 0;
+      const price = Number(item.price) || 0;
+      const itemTotal = price * qty;
       subtotal += itemTotal;
+      const safeTitle = escapeHtml(item.title);
+      const safeId = escapeHtml(item.id);
       html += `
         <div class="flex flex-col sm:flex-row items-center gap-4 p-5 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800/80 shadow-sm">
-          <img src="${item.image}" alt="${item.title}" class="w-24 h-24 object-contain rounded-2xl bg-slate-50 dark:bg-slate-800/60 p-2" />
+          <img src="${safeImgSrc(item.image)}" alt="${safeTitle}" class="w-24 h-24 object-contain rounded-2xl bg-slate-50 dark:bg-slate-800/60 p-2" />
           <div class="flex-1 text-center sm:text-right">
-            <h4 class="text-sm font-bold text-slate-900 dark:text-white">${item.title}</h4>
-            <div class="text-xs text-slate-400 mt-1">قیمت واحد: ${formatPrice(item.price)}</div>
+            <h4 class="text-sm font-bold text-slate-900 dark:text-white">${safeTitle}</h4>
+            <div class="text-xs text-slate-400 mt-1">قیمت واحد: ${formatPrice(price)}</div>
             <div class="text-sm font-black text-emerald-600 mt-2">${formatPrice(itemTotal)}</div>
           </div>
           <div class="flex items-center gap-3">
             <span class="text-xs text-slate-400">تعداد:</span>
-            <span class="text-sm font-bold px-3 py-1 bg-slate-100 dark:bg-slate-800 rounded-lg">${item.quantity}</span>
-            <button onclick="deleteCartItem('${item.id}')" class="p-2 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl" title="حذف">
+            <span class="text-sm font-bold px-3 py-1 bg-slate-100 dark:bg-slate-800 rounded-lg">${qty}</span>
+            <button type="button" data-delete-id="${safeId}" class="p-2 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl" title="حذف">
               🗑️
             </button>
           </div>
@@ -141,6 +159,12 @@ const isEn = locale === 'en';
     });
 
     container.innerHTML = html;
+    container.querySelectorAll('[data-delete-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-delete-id');
+        if (id) window.deleteCartItem(id);
+      });
+    });
     if (subtotalEl) subtotalEl.textContent = formatPrice(subtotal);
     if (totalEl) totalEl.textContent = formatPrice(subtotal);
   }

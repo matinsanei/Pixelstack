@@ -2,6 +2,7 @@
 "use client";
 
 import React, { memo, useMemo } from "react";
+import DOMPurify from "dompurify";
 import ReactMarkdown from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import remarkGfm from "remark-gfm";
@@ -264,12 +265,24 @@ const markdownComponents: Components = {
 };
 
 // ── FencedHtml ────────────────────────────────────────────────────────────
-const FencedHtmlContent = memo(({ html }: { html: string }) => (
-  <div
-    className="prose prose-lg dark:prose-invert max-w-none custom-html-content"
-    dangerouslySetInnerHTML={{ __html: html }}
-  />
-));
+function sanitizeFencedHtml(html: string): string {
+  if (typeof window !== "undefined") {
+    return DOMPurify.sanitize(html, { USE_PROFILES: { html: true } });
+  }
+  return html
+    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "")
+    .replace(/\son\w+\s*=/gi, " data-stripped=");
+}
+
+const FencedHtmlContent = memo(({ html }: { html: string }) => {
+  const safeHtml = useMemo(() => sanitizeFencedHtml(html), [html]);
+  return (
+    <div
+      className="prose prose-lg dark:prose-invert max-w-none custom-html-content"
+      dangerouslySetInnerHTML={{ __html: safeHtml }}
+    />
+  );
+});
 FencedHtmlContent.displayName = "FencedHtmlContent";
 
 // ── Main ──────────────────────────────────────────────────────────────────

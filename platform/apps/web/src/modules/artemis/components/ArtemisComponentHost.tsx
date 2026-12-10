@@ -467,7 +467,13 @@ const ArtemisComponentHost: FC<ArtemisComponentHostProps> = ({
 
   const wrapperClass = `artemis-root artemis-root artemis-scoped-${componentId} relative w-full`;
 
-  const serverCss = hasServerCss ? initialCss! : null;
+  const sanitizeCss = (css: string) =>
+    css
+      .replace(/<\/style/gi, "\\3c /style")
+      .replace(/expression\s*\(/gi, "/* blocked */(")
+      .replace(/javascript\s*:/gi, "/* blocked */:");
+
+  const serverCss = hasServerCss ? sanitizeCss(initialCss!) : null;
 
   return (
     <ArtemisContext.Provider value={contextValue}>
@@ -481,13 +487,13 @@ const ArtemisComponentHost: FC<ArtemisComponentHostProps> = ({
       ) : null}
       {fetchedCss !== null && fetchedCss !== "" ? (
         <style
-          dangerouslySetInnerHTML={{ __html: fetchedCss }}
+          dangerouslySetInnerHTML={{ __html: sanitizeCss(fetchedCss) }}
           data-artemis-css={componentId}
         />
       ) : null}
       {unifiedExternalCss !== "" ? (
         <style
-          dangerouslySetInnerHTML={{ __html: unifiedExternalCss }}
+          dangerouslySetInnerHTML={{ __html: sanitizeCss(unifiedExternalCss) }}
           data-artemis-css={componentId}
         />
       ) : null}
