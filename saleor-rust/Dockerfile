@@ -1,6 +1,6 @@
 # saleor-rustify — multi-stage. Runtime is busybox:glibc (~4MB) +
 # the ~20MB release binary: total well under the 100MB Phase-2 budget.
-ARG RUST_VERSION=1.93
+ARG RUST_VERSION=1.97
 
 FROM rust:${RUST_VERSION}-bookworm AS builder
 WORKDIR /build

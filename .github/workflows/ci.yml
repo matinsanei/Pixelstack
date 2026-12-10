@@ -55,7 +55,7 @@ jobs:
         working-directory: saleor-rust
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@1.96.0
+      - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: saleor-rust
@@ -74,7 +74,7 @@ jobs:
         working-directory: platform/apps/cms/server/cms-engine
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@1.96.0
+      - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: platform/apps/cms/server/cms-engine
