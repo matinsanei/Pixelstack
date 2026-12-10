@@ -1,0 +1,150 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: pixelstack-critical-alerts
+    folder: PixelStack
+    interval: 1m
+    rules:
+      - uid: pixelstack-api-high-error-rate
+        title: APIHighErrorRate
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: sum(rate(http_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(http_requests_total[5m])), 1)
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params: [0.05]
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: [A]
+                  reducer:
+                    type: last
+              type: threshold
+              refId: C
+        for: 1m
+        annotations:
+          summary: "API 5xx error rate exceeds 5%"
+        labels:
+          severity: critical
+          service: api
+
+      - uid: pixelstack-db-pool-high
+        title: DBConnectionPoolHigh
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: sum(pg_stat_activity_count) / 200
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params: [0.8]
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: [A]
+                  reducer:
+                    type: last
+              type: threshold
+              refId: C
+        for: 2m
+        annotations:
+          summary: "PostgreSQL / PgBouncer connection pool usage > 80%"
+        labels:
+          severity: warning
+          service: postgres
+
+      - uid: pixelstack-slow-api-p95
+        title: SlowAPIResponseP95
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le))
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params: [0.5]
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: [A]
+                  reducer:
+                    type: last
+              type: threshold
+              refId: C
+        for: 2m
+        annotations:
+          summary: "API p95 latency exceeds 500ms"
+        labels:
+          severity: warning
+          service: api
+
+      - uid: pixelstack-service-down
+        title: ServiceDown
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 120
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: min(up) by (job)
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params: [1]
+                    type: lt
+                  operator:
+                    type: and
+                  query:
+                    params: [A]
+                  reducer:
+                    type: last
+              type: threshold
+              refId: C
+        for: 30s
+        annotations:
+          summary: "Target job {{ $labels.job }} is DOWN"
+        labels:
+          severity: critical
