@@ -6,6 +6,12 @@ name: pixelstack
 #   ./auto-resources.sh
 # ─────────────────────────────────────────────────────────────────────────────
 
+x-default-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "${DOCKER_LOG_MAX_SIZE:-20m}"
+    max-file: "${DOCKER_LOG_MAX_FILE:-5}"
+
 services:
   # ═══════════════════════════════════════════════════════════════════════════════
   # 1. Traefik Reverse Proxy (The Gateway)
@@ -116,6 +122,7 @@ services:
   # sits behind infra basicAuth like the other infra panels.
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
   lldap:
     image: lldap/lldap:stable
     container_name: pixelstack_lldap
@@ -157,6 +164,7 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    logging: *default-logging
   time-sync:
     image: alpine:3.20
     container_name: pixelstack_time_sync
@@ -206,6 +214,7 @@ services:
   # ==============================================================================
   # 1.3. Sonatype Nexus Registry (Dependency Cache & Artifact Management)
   # ==============================================================================
+    logging: *default-logging
   nexus:
     profiles: ["nexus"]  # disabled by default — enable with: docker compose --profile nexus up -d
     image: sonatype/nexus3:3.92.2
@@ -283,6 +292,7 @@ services:
   # --- Primary Node ---
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
   postgres-primary:
     image: postgres:16-alpine
     container_name: pixelstack_postgres_primary
@@ -336,6 +346,7 @@ services:
   # --- Replica 1 ---
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
   postgres-replica-1:
     image: postgres:16-alpine
     container_name: pixelstack_postgres_replica_1
@@ -386,6 +397,7 @@ services:
   # `./pixelstack up` derives COMPOSE_PROFILES from REPLICA_COUNT automatically.
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
   postgres-replica-2:
     profiles: ["replica-2"]
     image: postgres:16-alpine
@@ -435,6 +447,7 @@ services:
   # --- PgBouncer ---
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
   pgbouncer:
     image: edoburu/pgbouncer:latest
     container_name: pixelstack_pgbouncer
@@ -482,6 +495,7 @@ services:
   # --- Redis Master ---
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
   redis-master:
     image: redis:7.2-alpine
     container_name: pixelstack_redis_master
@@ -533,6 +547,7 @@ services:
   # --- Redis Replica 1 ---
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
   redis-replica-1:
     image: redis:7.2-alpine
     container_name: pixelstack_redis_replica_1
@@ -581,6 +596,7 @@ services:
   # --- Redis Replica 2 ---
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
   redis-replica-2:
     image: redis:7.2-alpine
     container_name: pixelstack_redis_replica_2
@@ -629,6 +645,7 @@ services:
   # --- Redis Sentinels ---
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
   redis-sentinel-1:
     image: redis:7.2-alpine
     container_name: pixelstack_redis_sentinel_1
@@ -661,6 +678,7 @@ services:
 
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
   redis-sentinel-2:
     image: redis:7.2-alpine
     container_name: pixelstack_redis_sentinel_2
@@ -693,6 +711,7 @@ services:
 
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
   redis-sentinel-3:
     image: redis:7.2-alpine
     container_name: pixelstack_redis_sentinel_3
@@ -797,6 +816,7 @@ services:
 
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
   rustfs-1:
     image: ${RUSTFS_IMAGE:-rustfs/rustfs:latest}
     container_name: pixelstack_rustfs_1
@@ -837,6 +857,7 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    logging: *default-logging
   rustfs-2:
     image: ${RUSTFS_IMAGE:-rustfs/rustfs:latest}
     container_name: pixelstack_rustfs_2
@@ -877,6 +898,7 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    logging: *default-logging
   rustfs-3:
     image: ${RUSTFS_IMAGE:-rustfs/rustfs:latest}
     container_name: pixelstack_rustfs_3
@@ -917,6 +939,7 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    logging: *default-logging
   rustfs-4:
     image: ${RUSTFS_IMAGE:-rustfs/rustfs:latest}
     container_name: pixelstack_rustfs_4
@@ -957,6 +980,7 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    logging: *default-logging
   rustfs-lb:
     image: nginx:alpine
     container_name: pixelstack_rustfs_lb
@@ -1019,6 +1043,7 @@ services:
   # Pull-only: image is built by GitHub Actions, never built on the server.
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
   custom-api-init:
     image: ghcr.io/matinsanei/pixelstack/custom-api:${IMAGE_TAG:-latest}
     container_name: pixelstack_custom_api_init
@@ -1064,6 +1089,7 @@ services:
 
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
   custom-api:
     # Pull-only: image is built by GitHub Actions, never built on the server.
     image: ghcr.io/matinsanei/pixelstack/custom-api:${IMAGE_TAG:-latest}
@@ -1256,6 +1282,7 @@ services:
   # on the server. Write path stays on Custom API (Node) until a later phase.
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
   social-rust:
     image: ghcr.io/matinsanei/pixelstack/social-rust:${SOCIAL_RUST_TAG:-latest}
     container_name: pixelstack_social_rust
@@ -1323,6 +1350,7 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    logging: *default-logging
   realtime:
     image: ghcr.io/matinsanei/pixelstack/social-rust:${SOCIAL_RUST_TAG:-latest}
     container_name: pixelstack_realtime
@@ -1391,6 +1419,7 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    logging: *default-logging
   plugin-guard:
     image: ghcr.io/matinsanei/pixelstack/social-rust:${SOCIAL_RUST_TAG:-latest}
     container_name: pixelstack_plugin_guard
@@ -1426,6 +1455,7 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    logging: *default-logging
   coturn:
     image: coturn/coturn:4.6.3-debian
     container_name: pixelstack_coturn
@@ -1466,6 +1496,7 @@ services:
 
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
   web-frontend:
     # Pull-only: image is built by GitHub Actions, never built on the server.
     image: ghcr.io/matinsanei/pixelstack/web-frontend:${IMAGE_TAG:-latest}
@@ -1588,6 +1619,7 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    logging: *default-logging
   admin-frontend:
     # Pull-only: image is built by GitHub Actions, never built on the server.
     image: ghcr.io/matinsanei/pixelstack/admin-vip:${IMAGE_TAG:-latest}
@@ -1645,6 +1677,7 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    logging: *default-logging
   saleor-api:
     image: ghcr.io/matinsanei/pixelstack/saleor-rust:${RUSTIFY_TAG:-latest}
     container_name: pixelstack_saleor_api
@@ -1765,6 +1798,7 @@ services:
   # public Python image. Pull-only (no build), runs once, then exits.
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
   saleor-rust-init:
     image: ghcr.io/saleor/saleor:3.23.33
     container_name: pixelstack_saleor_rust_init
@@ -1826,6 +1860,7 @@ services:
 
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
   saleor-rust:
     # Rust engine — public image from matinsanei/saleor-rustify (own repo CI).
     # Pull-only, never built on the server.
@@ -1884,6 +1919,7 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    logging: *default-logging
   saleor-rust-worker:
     # Pull-only public Rust image (see saleor-rust).
     image: ghcr.io/matinsanei/pixelstack/saleor-rust:${RUSTIFY_TAG:-latest}
@@ -1913,6 +1949,7 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    logging: *default-logging
   saleor-rust-beat:
     # Pull-only public Rust image (see saleor-rust).
     image: ghcr.io/matinsanei/pixelstack/saleor-rust:${RUSTIFY_TAG:-latest}
@@ -1941,6 +1978,7 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    logging: *default-logging
   saleor-dashboard:
     # PixelStack fork: full Persian (fa) locale + Vazirmatn font.
     # Built from matinsanei/saleor-dashboard@fa-complete-3.23.33.
@@ -1977,6 +2015,7 @@ services:
 
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
   saleor-db:
     image: library/postgres:15-alpine
     container_name: pixelstack_saleor_db
@@ -2016,6 +2055,7 @@ services:
 
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
   saleor-redis:
     image: library/redis:7.0-alpine
     container_name: pixelstack_saleor_redis
@@ -2040,6 +2080,7 @@ services:
   # ── shop1 worker (CUTOVER): Rust worker mode, was Django celery. ──
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
   saleor-worker:
     image: ghcr.io/matinsanei/pixelstack/saleor-rust:${RUSTIFY_TAG:-latest}
     container_name: pixelstack_saleor_worker
@@ -2089,6 +2130,7 @@ services:
   # ── shop1 beat (CUTOVER): Rust scheduler mode, was Django celery beat. ──
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
   saleor-beat:
     image: ghcr.io/matinsanei/pixelstack/saleor-rust:${RUSTIFY_TAG:-latest}
     container_name: pixelstack_saleor_beat
@@ -2126,6 +2168,7 @@ services:
 
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
   createbuckets:
     image: ${RUSTFS_IMAGE:-rustfs/rustfs:latest}
     container_name: pixelstack_rustfs_setup
@@ -2207,6 +2250,7 @@ services:
 
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
   mailpit:
     image: axllent/mailpit
     container_name: pixelstack_mailpit
@@ -2258,6 +2302,7 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    logging: *default-logging
   haproxy-lb:
     image: haproxy:3.0-alpine
     container_name: haproxy-lb
@@ -2362,6 +2407,7 @@ services:
 
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
   varnish-cache:
     image: varnish:7.5-alpine
     container_name: varnish-cache
@@ -2432,6 +2478,7 @@ services:
 
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
   nginx-static:
     image: fholzer/nginx-brotli:latest
     container_name: nginx-static
@@ -2658,6 +2705,7 @@ services:
   # --- PostgreSQL Backup Service ---
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
   postgres-backup:
     image: postgres:16-alpine
     container_name: pixelstack_postgres_backup
@@ -2912,6 +2960,7 @@ services:
 
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
   stoat-mongo:
     image: mongo:7.0
     container_name: pixelstack_stoat_mongo
@@ -2938,6 +2987,7 @@ services:
 
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
   stoat-rabbit:
     image: rabbitmq:4-management-alpine
     container_name: pixelstack_stoat_rabbit
@@ -2966,6 +3016,7 @@ services:
 
     security_opt:
       - no-new-privileges:true
+    logging: *default-logging
   stoat-api:
     # UNMODIFIED upstream image — our AGPL shield. Never fork; config only.
     image: ghcr.io/stoatchat/api:${STOAT_VERSION:-v0.15.7}
@@ -3018,6 +3069,7 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    logging: *default-logging
   stoat-events:
     image: ghcr.io/stoatchat/events:${STOAT_VERSION:-v0.15.7}
     container_name: pixelstack_stoat_events
@@ -3068,6 +3120,7 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    logging: *default-logging
 volumes:
   # --- Infrastructure ---
   postgres_primary_data:
