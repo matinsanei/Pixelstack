@@ -140,6 +140,12 @@ jobs:
       - uses: actions/checkout@v7
       - name: Validate docker-compose.yml
         run: docker compose -f docker-compose.yml config --quiet
+      - name: Syntax-check & ShellCheck operational scripts
+        run: |
+          shopt -s nullglob
+          files=(scripts/*.sh security/*.sh)
+          bash -n "${files[@]}"
+          shellcheck --severity=error "${files[@]}"
 
   k8s-cluster-simulation:
     needs: changes
