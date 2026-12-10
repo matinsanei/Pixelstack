@@ -28,6 +28,13 @@ function resolveBaseDomain(): string {
     }
   }
 
+  if (typeof window !== 'undefined' && window.location?.hostname) {
+    const h = window.location.hostname.replace(/^www\./, '');
+    if (h && h !== 'localhost' && h !== '127.0.0.1') {
+      return h;
+    }
+  }
+
   return '';
 }
 
@@ -57,6 +64,10 @@ function resolveWebsiteUrl(): string {
     } catch {
       /* fall through */
     }
+  }
+
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    return window.location.origin;
   }
 
   return '';
