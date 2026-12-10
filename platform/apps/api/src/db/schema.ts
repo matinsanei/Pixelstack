@@ -282,6 +282,9 @@ export const wallets = pgTable(
   (table) => ({
     userIdIdx: index("idx_wallets_user_id").on(table.userId),
     shopIdIdx: index("idx_wallets_shop_id").on(table.shopId),
+    balanceNonNegative: check("chk_wallets_balance_non_negative", sql`${table.balance} >= 0`),
+    lockedNonNegative: check("chk_wallets_locked_non_negative", sql`${table.lockedBalance} >= 0`),
+    lockedLeBalance: check("chk_wallets_locked_le_balance", sql`${table.lockedBalance} <= ${table.balance}`),
   }),
 );
 
@@ -322,6 +325,7 @@ export const walletTransactions = pgTable(
     status: walletTransactionStatusEnum("status").default("pending"),
     description: text("description"),
     referenceId: varchar("reference_id", { length: 255 }),
+    idempotencyKey: varchar("idempotency_key", { length: 255 }),
     metadata: jsonb("metadata").default({}),
     createdAt: timestamp("created_at").defaultNow(),
     completedAt: timestamp("completed_at"),
@@ -333,6 +337,10 @@ export const walletTransactions = pgTable(
       table.createdAt,
     ),
     shopIdIdx: index("idx_wallet_transactions_shop_id").on(table.shopId),
+    walletIdempotencyUniqueIdx: uniqueIndex("idx_wallet_transactions_wallet_idempotency").on(
+      table.walletId,
+      table.idempotencyKey,
+    ),
   }),
 );
 

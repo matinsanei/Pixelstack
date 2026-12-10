@@ -206,12 +206,17 @@ function stockConflictResponse(code: string, lines: StockLine[]): { error: strin
 
 export async function handleCheckout(req: Request, res: Response): Promise<void> {
   try {
-    const { gatewaySlug, shippingAddress, clientReferenceId } = req.body as {
+    const { gatewaySlug, shippingAddress, clientReferenceId: bodyClientRef } = req.body as {
       gatewaySlug?: string;
       shippingAddress?: any;
       clientReferenceId?: string;
       locale?: string;
     };
+    const headerIdempotencyKey =
+      typeof req.headers['idempotency-key'] === 'string'
+        ? req.headers['idempotency-key'].trim()
+        : undefined;
+    const clientReferenceId = (bodyClientRef?.trim() || headerIdempotencyKey || undefined);
     const locale = req.body?.locale === 'en' ? 'en' : 'fa';
     const userId = (req as any).user?.userId;
     const guestId = (req as any).guestId;
@@ -303,18 +308,32 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
 
       if (clientReferenceId) {
         const existingOrder = await tx.execute(sql`
-          SELECT id, order_number, currency FROM orders
+          SELECT id, order_number, currency, payment_status, total_amount, saleor_checkout_id, metadata
+          FROM orders
           WHERE client_reference_id = ${clientReferenceId}
-            AND payment_status IN ('unpaid', 'paid_but_saleor_failed')
-            AND NOT COALESCE((metadata->>'abandoned')::bool, false)
-            AND created_at > now() - interval '30 minutes'
           LIMIT 1
         `);
         if (existingOrder.rows.length > 0) {
-          logger.warn(`[PaymentCheckout] IDEMPOTENT: clientReferenceId=${clientReferenceId} already exists — abandoning stale order and creating a fresh one`);
+          const row = existingOrder.rows[0] as any;
+          if (row.payment_status === 'paid' || row.payment_status === 'paid_but_saleor_failed') {
+            return {
+              success: true,
+              data: {
+                orderId: String(row.id),
+                orderNumber: String(row.order_number),
+                saleorTotal: Number(row.total_amount || 0),
+                saleorCurrency: String(row.currency || 'IRR'),
+                checkoutId: String(row.saleor_checkout_id || ''),
+                status: String(row.payment_status),
+              },
+            };
+          }
+          logger.warn(`[PaymentCheckout] IDEMPOTENT: clientReferenceId=${clientReferenceId} already exists — abandoning stale order and releasing key`);
           await tx.execute(sql`
-            UPDATE orders SET metadata = COALESCE(metadata, '{}'::jsonb) || '{"abandoned": true}'::jsonb
-            WHERE id = ${String(existingOrder.rows[0]!.id)}::uuid AND payment_status IN ('unpaid', 'paid_but_saleor_failed')
+            UPDATE orders
+            SET client_reference_id = NULL,
+                metadata = COALESCE(metadata, '{}'::jsonb) || '{"abandoned": true}'::jsonb
+            WHERE id = ${String(row.id)}::uuid AND payment_status IN ('unpaid', 'paid_but_saleor_failed')
           `);
         }
       }

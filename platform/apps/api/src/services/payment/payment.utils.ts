@@ -49,9 +49,80 @@ export function buildReturnUrl(baseUrl: string, txId: string): string {
  * Verify HMAC signature (used by some gateways like ZarinPal).
  */
 export function verifyHmac(data: string, secret: string, signature: string): boolean {
+  if (!secret || !signature) return false;
   const expected = crypto.createHmac('sha256', secret).update(data).digest('hex');
-  if (expected.length !== signature.length) return false;
-  return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signature));
+  const normalizedSig = signature.startsWith('sha256=') ? signature.slice(7) : signature;
+  if (expected.length !== normalizedSig.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(normalizedSig));
+}
+
+/**
+ * Verify payment webhook HMAC-SHA256 signature and timestamp replay window.
+ * Fail-closed: requires a non-empty secret, a valid timestamp within maxAgeSeconds,
+ * and a constant-time HMAC match over `${timestamp}.${payload}` (or raw payload
+ * when the gateway signs the raw JSON body alongside the validated timestamp).
+ */
+export function verifyWebhookSignatureAndTimestamp(
+  headers: Record<string, string | string[] | undefined>,
+  payload: string,
+  secret: string,
+  maxAgeSeconds = 300,
+): { valid: boolean; reason?: string } {
+  if (!secret) {
+    return { valid: false, reason: 'webhook_secret_not_configured' };
+  }
+
+  const normalizedHeaders: Record<string, string> = {};
+  for (const [k, v] of Object.entries(headers || {})) {
+    if (typeof v === 'string') {
+      normalizedHeaders[k.toLowerCase()] = v;
+    } else if (Array.isArray(v) && v.length > 0 && typeof v[0] === 'string') {
+      normalizedHeaders[k.toLowerCase()] = v[0];
+    }
+  }
+
+  const signature =
+    normalizedHeaders['x-webhook-signature'] ||
+    normalizedHeaders['x-signature'] ||
+    normalizedHeaders['x-hub-signature-256'] ||
+    '';
+  if (!signature) {
+    return { valid: false, reason: 'missing_signature' };
+  }
+
+  const rawTs =
+    normalizedHeaders['x-webhook-timestamp'] ||
+    normalizedHeaders['x-timestamp'] ||
+    '';
+  if (!rawTs) {
+    return { valid: false, reason: 'missing_timestamp' };
+  }
+
+  let tsSeconds: number;
+  if (/^\d+$/.test(rawTs.trim())) {
+    const num = Number(rawTs.trim());
+    // Support both Unix seconds (10 digits) and Unix milliseconds (13 digits)
+    tsSeconds = num > 1e12 ? Math.floor(num / 1000) : num;
+  } else {
+    const parsedMs = Date.parse(rawTs);
+    if (!Number.isFinite(parsedMs)) {
+      return { valid: false, reason: 'invalid_timestamp' };
+    }
+    tsSeconds = Math.floor(parsedMs / 1000);
+  }
+
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  if (Math.abs(nowSeconds - tsSeconds) > maxAgeSeconds) {
+    return { valid: false, reason: 'timestamp_expired' };
+  }
+
+  const signedWithTimestamp = verifyHmac(`${rawTs.trim()}.${payload}`, secret, signature);
+  const signedRaw = verifyHmac(payload, secret, signature);
+  if (!signedWithTimestamp && !signedRaw) {
+    return { valid: false, reason: 'invalid_signature' };
+  }
+
+  return { valid: true };
 }
 
 /**
