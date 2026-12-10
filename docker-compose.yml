@@ -2018,8 +2018,9 @@ services:
       - RUST_LOG=${RUST_LOG:-info}
 
   createbuckets:
-    image: ${MC_IMAGE:-minio/mc:latest}
+    image: ${RUSTFS_IMAGE:-rustfs/rustfs:latest}
     container_name: pixelstack_minio_setup
+    user: "0:0"
     depends_on:
       minio-lb:
         condition: service_healthy
@@ -2033,17 +2034,17 @@ services:
         condition: service_healthy
     entrypoint: >
       /bin/sh -c "
-      sleep 10;
-      mc alias set mycluster http://minio-lb:9000 ${MINIO_ROOT_USER:-minioadmin} ${MINIO_ROOT_PASSWORD:-changeme_minio_password};
-      mc mb mycluster/saleor-media --ignore-existing;
-      mc anonymous set download mycluster/saleor-media;
-      mc mb mycluster/saleor-media-shop2 --ignore-existing;
-      mc anonymous set download mycluster/saleor-media-shop2;
-      mc mb mycluster/payload-uploads --ignore-existing;
-      mc anonymous set download mycluster/payload-uploads;
-      mc mb mycluster/hub-media --ignore-existing;
-      mc anonymous set download mycluster/hub-media;
-      mc mb mycluster/hub-private --ignore-existing;
+      until curl -sf http://minio-lb:9000/health >/dev/null 2>&1; do sleep 2; done;
+      rc alias set mycluster http://minio-lb:9000 ${MINIO_ROOT_USER:-minioadmin} ${MINIO_ROOT_PASSWORD:-changeme_minio_password};
+      rc mb --ignore-existing mycluster/saleor-media;
+      rc anonymous set download mycluster/saleor-media;
+      rc mb --ignore-existing mycluster/saleor-media-shop2;
+      rc anonymous set download mycluster/saleor-media-shop2;
+      rc mb --ignore-existing mycluster/payload-uploads;
+      rc anonymous set download mycluster/payload-uploads;
+      rc mb --ignore-existing mycluster/hub-media;
+      rc anonymous set download mycluster/hub-media;
+      rc mb --ignore-existing mycluster/hub-private;
       # hub-private: NO anonymous command — DM/room media reads are presigned
       # (HMAC SigV4). Never add `set download` here without rewriting the
       # presign pipeline first.
