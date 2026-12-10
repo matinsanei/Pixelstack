@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/sh
 
 # PostgreSQL Backup Cron Wrapper
 # Supports multiple PostgreSQL instances
@@ -37,15 +37,15 @@ setup_pgpass
 
 # Wait for PostgreSQL to be ready
 wait_for_pg() {
-    local host="$1"
-    local port="$2"
-    local user="$3"
-    local password="$4"
-    local label="$5"
+    host="$1"
+    port="$2"
+    user="$3"
+    password="$4"
+    label="$5"
 
     echo "  Waiting for ${label} (${host}:${port}) to be ready..."
 
-    local elapsed=0
+    elapsed=0
     while [ $elapsed -lt $WAIT_TIMEOUT ]; do
         if pg_isready -h "$host" -p "$port" -U "$user" -q 2>/dev/null; then
             echo "  ${label} is ready"
@@ -61,14 +61,14 @@ wait_for_pg() {
 
 # Function to backup a single database
 backup_db() {
-    local host="$1"
-    local port="$2"
-    local user="$3"
-    local password="$4"
-    local db="$5"
-    local label="$6"
-    local max_retries=3
-    local retry=0
+    host="$1"
+    port="$2"
+    user="$3"
+    password="$4"
+    db="$5"
+    label="$6"
+    max_retries=3
+    retry=0
 
     export PGPASSFILE=/root/.pgpass
 
@@ -89,8 +89,7 @@ backup_db() {
           --compress=9 \
           > "$TEMP_FILE" 2>"$TEMP_FILE.err"
 
-        local EXIT_CODE=$?
-        local SIZE
+        EXIT_CODE=$?
         SIZE=$(stat -c%s "$TEMP_FILE" 2>/dev/null || echo "0")
 
         if [ $EXIT_CODE -ne 0 ]; then
@@ -101,7 +100,6 @@ backup_db() {
         if [ $EXIT_CODE -eq 0 ] && [ "$SIZE" -gt 100 ]; then
             gzip -c "$TEMP_FILE" > "$BACKUP_FILE"
             rm -f "$TEMP_FILE"
-            local HUMAN_SIZE
             HUMAN_SIZE=$(du -h "$BACKUP_FILE" | cut -f1)
             echo "  ${label}/${db} backup completed ($HUMAN_SIZE)"
             return 0
