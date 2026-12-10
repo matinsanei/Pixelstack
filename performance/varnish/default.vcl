@@ -117,14 +117,21 @@ sub vcl_recv {
         return (pass);
     }
 
-    # Don't cache API
-    if (req.url ~ "^/api/") {
+    # Normalize host to lowercase and strip cache-poisoning override headers
+    if (req.http.host) {
+        set req.http.host = std.tolower(req.http.host);
+    }
+    unset req.http.X-Original-URL;
+    unset req.http.X-Rewrite-URL;
+
+    # Don't cache API, GraphQL, Admin, Auth, or edge probe endpoints
+    if (req.url ~ "^/(api|graphql|admin|auth|_edge)(/|$)") {
         return (pass);
     }
 
-    # Authenticated requests (any auth/session/token cookie) always bypass the
-    # shared cache — their pages are rendered fresh for the current user.
-    if (req.http.Authorization || req.http.Cookie ~ "auth|session|token") {
+    # Authenticated requests (any auth/session/token/jwt cookie or header) always bypass
+    # the shared cache — their pages are rendered fresh for the current user.
+    if (req.http.Authorization || req.http.X-API-Key || req.http.Cookie ~ "(?i)(auth|session|token|jwt|sid|csrf|connect\.sid)") {
         return (pass);
     }
 
@@ -173,6 +180,17 @@ sub vcl_hash {
         hash_data(req.http.host);
     } else {
         hash_data(server.ip);
+    }
+
+    # Isolate cache keys across tenants / forwarded hosts
+    if (req.http.X-Forwarded-Host) {
+        hash_data(std.tolower(req.http.X-Forwarded-Host));
+    }
+    if (req.http.X-Tenant-ID) {
+        hash_data(req.http.X-Tenant-ID);
+    }
+    if (req.http.X-Tenant-Slug) {
+        hash_data(req.http.X-Tenant-Slug);
     }
 
     # Include device type in hash (mobile vs desktop)
@@ -228,6 +246,13 @@ sub vcl_backend_response {
         set beresp.ttl = 30s;
         set beresp.http.Cache-Control = "public, max-age=30, s-maxage=30";
         unset beresp.http.Set-Cookie;
+        return (deliver);
+    }
+
+    # Never cache responses that set cookies or explicitly forbid shared caching
+    if (beresp.http.Set-Cookie || beresp.http.Cache-Control ~ "(?i)(private|no-store|no-cache)") {
+        set beresp.uncacheable = true;
+        set beresp.ttl = 0s;
         return (deliver);
     }
 
