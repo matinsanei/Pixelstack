@@ -153,15 +153,13 @@ export async function uploadSocialMedia(files: File[]): Promise<UploadedMedia[]>
     });
   }
 
-  if (videoEntries.length > 0) {
+  for (const { idx, file } of videoEntries) {
     const form = new FormData();
-    for (const { file } of videoEntries) form.append("files", file, file.name);
-    const { data } = await api.post<{ items: UploadedMedia[] }>(`${BASE}/media/video`, form, {
+    form.append("file", file, file.name);
+    const { data } = await api.post<{ item?: UploadedMedia }>(`${BASE}/media/video`, form, {
       headers: { "Content-Type": "multipart/form-data" },
     });
-    videoEntries.forEach(({ idx }, i) => {
-      results[idx] = data.items[i] ?? { error: "Upload failed", name: videoEntries[i].file.name };
-    });
+    results[idx] = data.item ?? { error: "Upload failed", name: file.name };
   }
 
   return results;

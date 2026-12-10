@@ -254,13 +254,16 @@ function VideoPlayer({
     const video = videoRef.current;
     if (!video || hidden) return;
 
+    let isVisible = false;
+
     const tryAutoPlay = () => {
       video.play().then(() => {
         setIsPlaying(true);
         window.dispatchEvent(new CustomEvent('video-play', { detail: { videoId } }));
-      }).catch(() => {
-        // Browsers block unmuted autoplay before user gesture; fall back to muted autoplay
-        if (!video.muted) {
+      }).catch((err: unknown) => {
+        const name = err instanceof Error ? err.name : '';
+        // Only retry muted if browser blocked unmuted autoplay (NotAllowedError) while still visible
+        if (name === 'NotAllowedError' && !video.muted && isVisible) {
           video.muted = true;
           setIsMuted(true);
           video.play().then(() => {
@@ -275,8 +278,10 @@ function VideoPlayer({
       (entries) => {
         entries.forEach((entry) => {
           if (entry.isIntersecting && entry.intersectionRatio >= 0.5) {
+            isVisible = true;
             tryAutoPlay();
           } else if (entry.intersectionRatio < 0.2) {
+            isVisible = false;
             // Pause when less than 20% visible
             video.pause();
             setIsPlaying(false);
