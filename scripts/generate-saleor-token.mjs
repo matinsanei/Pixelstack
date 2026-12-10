@@ -151,7 +151,7 @@ async function main() {
     const redisUrl = process.env.REDIS_URL || `redis://${redisPass}${process.env.REDIS_HOST || 'redis-master'}:${process.env.REDIS_PORT || 6379}`;
     const redis = new Redis(redisUrl, { lazyConnect: true, maxRetriesPerRequest: 1 });
     await redis.connect();
-    await redis.publish('secret:updated', JSON.stringify({ key: 'SALEOR_ADMIN_AUTH_TOKEN', value: token }));
+    await redis.publish('secret:updated', 'SALEOR_ADMIN_AUTH_TOKEN');
     console.log('✅ Successfully broadcasted secret:updated to Redis channel (all API workers updated immediately).');
     redis.disconnect();
   } catch (err) {
