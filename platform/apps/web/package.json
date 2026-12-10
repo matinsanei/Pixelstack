@@ -45,6 +45,7 @@
     "@xyflow/react": "^13.0.3",
     "axios": "^1.8.4",
     "clsx": "^2.1.1",
+    "dompurify": "^3.5.0",
     "embla-carousel-autoplay": "^8.1.8",
     "embla-carousel-react": "^8.1.8",
     "figma-squircle": "^1.1.0",
