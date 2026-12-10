@@ -140,20 +140,362 @@ function PluginPostBody({ pluginId }: { pluginId: string }) {
 
 // ── post card ───────────────────────────────────────────────────────────
 
+// Global mute state (persisted in localStorage)
+const MUTE_KEY = "video-muted";
+
+let memoryMuteState: boolean | null = null;
+
+function getGlobalMuteState(): boolean {
+  if (memoryMuteState !== null) return memoryMuteState;
+  if (typeof window === "undefined") return true;
+  try {
+    const saved = localStorage.getItem(MUTE_KEY);
+    return saved !== "false"; // default is muted
+  } catch {
+    return true;
+  }
+}
+
+function setGlobalMuteState(muted: boolean): void {
+  memoryMuteState = muted;
+  try {
+    localStorage.setItem(MUTE_KEY, String(muted));
+  } catch {
+    /* private mode */
+  }
+  if (typeof window !== "undefined") {
+    // Notify all videos about mute state change even if localStorage fails
+    window.dispatchEvent(new CustomEvent('global-mute-change', { detail: { muted } }));
+  }
+}
+
 /**
- * Spoiler image (Telegram parity): blurred + dotted veil until tapped.
- * First tap reveals in place, second opens full. Instant, no animation.
+ * Instagram-style video player: auto-play when 70% visible, tap to pause/play,
+ * global mute/unmute control, ensures only one video plays at a time.
+ */
+function VideoPlayer({ 
+  src, 
+  poster, 
+  mime, 
+  hidden, 
+  videoId 
+}: { 
+  src: string; 
+  poster: string; 
+  mime: string; 
+  hidden: boolean;
+  videoId: string;
+}) {
+  const videoRef = React.useRef<HTMLVideoElement>(null);
+  const [isPlaying, setIsPlaying] = React.useState(false);
+  const [isMuted, setIsMuted] = React.useState(getGlobalMuteState);
+  const [progress, setProgress] = React.useState(0);
+  const [showMuteButton, setShowMuteButton] = React.useState(true);
+  const progressRafRef = React.useRef<number | undefined>(undefined);
+  const muteButtonTimeoutRef = React.useRef<NodeJS.Timeout | undefined>(undefined);
+
+  // Auto-hide mute button after 6 seconds
+  React.useEffect(() => {
+    // Clear any existing timeout
+    if (muteButtonTimeoutRef.current) {
+      clearTimeout(muteButtonTimeoutRef.current);
+    }
+
+    // Always show button initially (when video loads or state changes)
+    setShowMuteButton(true);
+
+    // Hide after 6 seconds
+    muteButtonTimeoutRef.current = setTimeout(() => {
+      setShowMuteButton(false);
+    }, 6000);
+
+    return () => {
+      if (muteButtonTimeoutRef.current) {
+        clearTimeout(muteButtonTimeoutRef.current);
+      }
+    };
+  }, [isPlaying, isMuted]); // Reset timer when play/pause or mute state changes
+
+  // Listen for global mute state changes
+  React.useEffect(() => {
+    const handleGlobalMuteChange = (e: CustomEvent<{ muted: boolean }>) => {
+      setIsMuted(e.detail.muted);
+      if (videoRef.current) {
+        videoRef.current.muted = e.detail.muted;
+      }
+    };
+    
+    window.addEventListener('global-mute-change' as any, handleGlobalMuteChange as any);
+    return () => window.removeEventListener('global-mute-change' as any, handleGlobalMuteChange as any);
+  }, []);
+
+  // Set initial mute state
+  React.useEffect(() => {
+    if (videoRef.current) {
+      videoRef.current.muted = isMuted;
+    }
+  }, [isMuted]);
+
+  // Single video at a time: pause others when this one plays
+  React.useEffect(() => {
+    const handleOtherVideoPlay = (e: CustomEvent<{ videoId: string }>) => {
+      if (e.detail.videoId !== videoId && videoRef.current && !videoRef.current.paused) {
+        videoRef.current.pause();
+        setIsPlaying(false);
+      }
+    };
+
+    window.addEventListener('video-play' as any, handleOtherVideoPlay as any);
+    return () => window.removeEventListener('video-play' as any, handleOtherVideoPlay as any);
+  }, [videoId]);
+
+  // Intersection Observer: auto-play when >=50% visible (with muted fallback if browser blocks unmuted autoplay)
+  React.useEffect(() => {
+    const video = videoRef.current;
+    if (!video || hidden) return;
+
+    let isVisible = false;
+
+    const tryAutoPlay = () => {
+      video.play().then(() => {
+        setIsPlaying(true);
+        window.dispatchEvent(new CustomEvent('video-play', { detail: { videoId } }));
+      }).catch((err: unknown) => {
+        const name = err instanceof Error ? err.name : '';
+        // Only retry muted if browser blocked unmuted autoplay (NotAllowedError) while still visible
+        if (name === 'NotAllowedError' && !video.muted && isVisible) {
+          video.muted = true;
+          setIsMuted(true);
+          video.play().then(() => {
+            setIsPlaying(true);
+            window.dispatchEvent(new CustomEvent('video-play', { detail: { videoId } }));
+          }).catch(() => {});
+        }
+      });
+    };
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.5) {
+            isVisible = true;
+            tryAutoPlay();
+          } else if (entry.intersectionRatio < 0.2) {
+            isVisible = false;
+            // Pause when less than 20% visible
+            video.pause();
+            setIsPlaying(false);
+          }
+        });
+      },
+      { threshold: [0.2, 0.5] }
+    );
+
+    observer.observe(video);
+    return () => observer.disconnect();
+  }, [hidden, videoId]);
+
+  // Track progress with requestAnimationFrame for smooth updates
+  React.useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    const updateProgress = () => {
+      if (video.duration && !video.paused) {
+        setProgress((video.currentTime / video.duration) * 100);
+        progressRafRef.current = requestAnimationFrame(updateProgress);
+      }
+    };
+
+    const startProgress = () => {
+      if (progressRafRef.current) {
+        cancelAnimationFrame(progressRafRef.current);
+      }
+      progressRafRef.current = requestAnimationFrame(updateProgress);
+    };
+
+    const handlePlay = () => {
+      setIsPlaying(true);
+      startProgress();
+    };
+
+    const handleLoadedMetadata = () => {
+      if (!video.paused) {
+        startProgress();
+      }
+    };
+
+    const handlePause = () => {
+      setIsPlaying(false);
+      if (progressRafRef.current) {
+        cancelAnimationFrame(progressRafRef.current);
+      }
+    };
+
+    video.addEventListener('play', handlePlay);
+    video.addEventListener('playing', startProgress);
+    video.addEventListener('loadedmetadata', handleLoadedMetadata);
+    video.addEventListener('pause', handlePause);
+
+    return () => {
+      video.removeEventListener('play', handlePlay);
+      video.removeEventListener('playing', startProgress);
+      video.removeEventListener('loadedmetadata', handleLoadedMetadata);
+      video.removeEventListener('pause', handlePause);
+      if (progressRafRef.current) {
+        cancelAnimationFrame(progressRafRef.current);
+      }
+    };
+  }, []);
+
+  // Click to play/pause (Instagram-style); let first tap reveal spoiler
+  const handleVideoClick = (e: React.MouseEvent) => {
+    if (hidden) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const video = videoRef.current;
+    if (!video) return;
+
+    if (video.paused) {
+      video.play().then(() => {
+        setIsPlaying(true);
+        window.dispatchEvent(new CustomEvent('video-play', { detail: { videoId } }));
+      });
+    } else {
+      video.pause();
+      setIsPlaying(false);
+    }
+  };
+
+  // Toggle mute globally (affects all videos)
+  const handleMuteToggle = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const newMutedState = !isMuted;
+    setGlobalMuteState(newMutedState);
+    setIsMuted(newMutedState);
+    if (videoRef.current) {
+      videoRef.current.muted = newMutedState;
+    }
+  };
+
+  return (
+    <div className="relative w-full h-full">
+      <video
+        ref={videoRef}
+        src={src}
+        poster={poster}
+        className={`w-full h-full object-cover aspect-[4/3] ${hidden ? "media-spoiler-blur" : ""}`}
+        onClick={handleVideoClick}
+        playsInline
+        loop
+        muted={isMuted}
+        preload="metadata"
+      >
+        <source src={src} type={mime || "video/mp4"} />
+      </video>
+
+      {/* Progress bar - smooth with RAF updates */}
+      {!hidden && isPlaying && progress > 0 && (
+        <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-white/30">
+          <div 
+            className="h-full bg-white will-change-transform"
+            style={{ 
+              width: `${progress}%`,
+              transform: 'translateZ(0)' // Hardware acceleration
+            }}
+          />
+        </div>
+      )}
+
+      {/* Play/Pause indicator (shows only when paused) */}
+      {!hidden && !isPlaying && (
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+          <div className="bg-black/60 rounded-full p-4">
+            <Icon name="Play" size={32} className="text-white" weight="fill" />
+          </div>
+        </div>
+      )}
+
+      {/* Mute/Unmute button - only visible when paused, fades out after 6 seconds */}
+      {!hidden && !isPlaying && (
+        <button
+          onClick={handleMuteToggle}
+          className={`absolute bottom-3 right-3 bg-black/60 rounded-full p-2 hover:bg-black/80 transition-opacity duration-500 z-10 ${
+            showMuteButton ? 'opacity-100' : 'opacity-0'
+          }`}
+          aria-label={isMuted ? "Unmute" : "Mute"}
+        >
+          {isMuted ? (
+            // Muted - AudioLines with slash
+            <svg 
+              width="16" 
+              height="16" 
+              viewBox="0 0 24 24" 
+              fill="none" 
+              stroke="currentColor" 
+              strokeWidth="2" 
+              strokeLinecap="round" 
+              strokeLinejoin="round"
+              className="text-white"
+            >
+              <path d="M10 10v11"/>
+              <path d="M10 3v1.35"/>
+              <path d="M14 14v1"/>
+              <path d="M14 8v.35"/>
+              <path d="M18 5v7.35"/>
+              <path d="M2 10v3"/>
+              <path d="m2 2 20 20"/>
+              <path d="M22 10v3"/>
+              <path d="M6 6v11"/>
+            </svg>
+          ) : (
+            // Unmuted - AudioLines
+            <svg 
+              width="16" 
+              height="16" 
+              viewBox="0 0 24 24" 
+              fill="none" 
+              stroke="currentColor" 
+              strokeWidth="2" 
+              strokeLinecap="round" 
+              strokeLinejoin="round"
+              className="text-white"
+            >
+              <path d="M2 10v3"/>
+              <path d="M6 6v11"/>
+              <path d="M10 3v18"/>
+              <path d="M14 8v7"/>
+              <path d="M18 5v13"/>
+              <path d="M22 10v3"/>
+            </svg>
+          )}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Spoiler image or video (Telegram parity): blurred + dotted veil until tapped.
+ * First tap reveals in place. Uses div instead of <a> to avoid nested anchor issues.
  */
 function SpoilerImage({ media: m, single }: { media: SocialMedia; single: boolean }) {
   const [revealed, setRevealed] = useState(false);
   const [revealAt, setRevealAt] = useState<{ x: number; y: number } | null>(null);
-  const anchorRef = React.useRef<HTMLAnchorElement>(null);
+  const containerRef = React.useRef<HTMLDivElement>(null);
   const hidden = !!m.spoiler && !revealed;
+  
+  // Detect video by checking mime type OR file extension in URL as fallback
+  const isVideo = m.mime?.startsWith("video/") || 
+                  /\.(mp4|webm|mov|avi|mkv)(\?|$)/i.test(m.url);
+  
   // Telegram iris-out: particle field parts in a circle from the tap point.
-  const revealPhoto = (e: React.MouseEvent<HTMLAnchorElement>) => {
+  const revealMedia = (e: React.MouseEvent<HTMLDivElement>) => {
     e.preventDefault();
+    e.stopPropagation();
     if (revealAt) return;
-    const box = anchorRef.current;
+    const box = containerRef.current;
     if (!box) {
       setRevealed(true);
       return;
@@ -161,33 +503,54 @@ function SpoilerImage({ media: m, single }: { media: SocialMedia; single: boolea
     const rect = box.getBoundingClientRect();
     setRevealAt({ x: e.clientX - rect.left, y: e.clientY - rect.top });
   };
+
+  // Open media in new tab (images only)
+  const openMedia = (e: React.MouseEvent) => {
+    if (!hidden && !isVideo) {
+      e.stopPropagation();
+      window.open(m.url, '_blank', 'noreferrer');
+    }
+  };
+
+  const mediaElement = isVideo ? (
+    <VideoPlayer
+      src={m.url}
+      poster={m.thumbUrl}
+      mime={m.mime || "video/mp4"}
+      hidden={hidden}
+      videoId={m.id}
+    />
+  ) : (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={m.thumbUrl || m.url}
+      alt={m.spoiler ? "Spoiler image — tap to reveal" : "Post attachment"}
+      loading="lazy"
+      className={`w-full object-cover aspect-[4/3] ${hidden ? "media-spoiler-blur" : ""}`}
+      onClick={!hidden ? openMedia : undefined}
+    />
+  );
+
+  const spoilerLabel = isVideo ? "Spoiler video — tap to reveal" : "Spoiler image — tap to reveal";
+  
   return (
-    <a
-      ref={anchorRef}
-      href={m.url}
-      target="_blank"
-      rel="noreferrer"
-      onClick={hidden ? revealPhoto : undefined}
-      className="relative block overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-800"
+    <div
+      ref={containerRef}
+      onClick={hidden ? revealMedia : undefined}
+      className={`relative block overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-800 ${hidden ? "cursor-pointer" : ""}`}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={m.thumbUrl || m.url}
-        alt={m.spoiler ? "Spoiler image — tap to reveal" : "Post attachment"}
-        loading="lazy"
-        className={`w-full object-cover aspect-[4/3] ${hidden ? "media-spoiler-blur" : ""}`}
-      />
+      {mediaElement}
       {hidden && (
         <>
           <span aria-hidden="true" className="media-spoiler-veil pointer-events-none">
             <SpoilerMediaDots revealAt={revealAt} onDone={() => setRevealed(true)} />
           </span>
           <span className="absolute inset-x-0 bottom-2 mx-auto w-fit rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-bold text-white">
-            Spoiler — tap to reveal
+            {spoilerLabel}
           </span>
         </>
       )}
-    </a>
+    </div>
   );
 }
 
@@ -506,17 +869,26 @@ export function Composer() {
     const next = [...files];
     for (const f of Array.from(list)) {
       if (next.length >= 4) {
-        toast.error("Max 4 images per post.");
+        toast.error("Max 4 files per post.");
         break;
       }
-      if (!f.type.startsWith("image/") || f.type === "image/svg+xml") {
-        toast.error("Only photos (JPEG, PNG, WebP, GIF, AVIF).");
+      
+      // Accept supported images and videos (MP4, WebM)
+      const isImage = f.type.startsWith("image/") && f.type !== "image/svg+xml";
+      const isVideo = f.type === "video/mp4" || f.type === "video/webm";
+
+      if (!isImage && !isVideo) {
+        toast.error("Only photos (JPEG, PNG, WebP, GIF, AVIF) and videos (MP4, WebM).");
         continue;
       }
-      if (f.size > 8 * 1024 * 1024) {
-        toast.error(`${f.name} is over 8MB.`);
+
+      // Match backend limits: 8MB for images, 40MB for videos
+      const maxSize = isImage ? 8 * 1024 * 1024 : 40 * 1024 * 1024;
+      if (f.size > maxSize) {
+        toast.error(`${f.name} is over ${isImage ? '8MB' : '40MB'}.`);
         continue;
       }
+      
       next.push({ file: f, spoiler: false });
     }
     setFiles(next);
@@ -534,10 +906,19 @@ export function Composer() {
       setUploading(true);
       try {
         const items = await uploadSocialMedia(files.map((f) => f.file));
+        let failed = false;
         items.forEach((it, i) => {
-          if (it.id) mediaIds.push({ id: it.id, spoiler: files[i]?.spoiler ?? false });
-          else toast.error(it.error || `Could not upload ${it.name ?? "image"}.`);
+          if (it.id) {
+            mediaIds.push({ id: it.id, spoiler: files[i]?.spoiler ?? false });
+          } else {
+            failed = true;
+            toast.error(it.error || `Could not upload ${it.name ?? "attachment"}.`);
+          }
         });
+        if (failed) {
+          setUploading(false);
+          return;
+        }
       } catch {
         toast.error("Upload failed.");
         setUploading(false);
@@ -661,38 +1042,60 @@ export function Composer() {
 
         {files.length > 0 && (
           <div className="mt-2 grid grid-cols-4 gap-1.5">
-            {previews.map((src, i) => (
-              <div key={i} className="relative overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-700">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={src}
-                  alt="Attachment preview"
-                  className={`aspect-square w-full object-cover ${files[i]?.spoiler ? "blur-md" : ""}`}
-                />
-                <button
-                  onClick={() => toggleSpoiler(i)}
-                  aria-label={files[i]?.spoiler ? "Unmark spoiler" : "Mark as spoiler"}
-                  title={files[i]?.spoiler ? "Spoiler on" : "Mark as spoiler"}
-                  className="absolute left-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-white"
-                >
-                  <Icon name={files[i]?.spoiler ? "Eye" : "EyeOff"} size={12} />
-                </button>
-                <button
-                  onClick={() => removeFile(i)}
-                  aria-label="Remove image"
-                  className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-white"
-                >
-                  <Icon name="X" size={12} weight="bold" />
-                </button>
-              </div>
-            ))}
+            {files.map((f, i) => {
+              const isVideo = f.file.type.startsWith("video/");
+              const preview = previews[i];
+              
+              return (
+                <div key={i} className="relative overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-700">
+                  {isVideo ? (
+                    <video
+                      src={preview}
+                      className={`aspect-square w-full object-cover ${f.spoiler ? "blur-md" : ""}`}
+                      muted
+                      playsInline
+                      preload="metadata"
+                    />
+                  ) : (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={preview}
+                      alt="Attachment preview"
+                      className={`aspect-square w-full object-cover ${f.spoiler ? "blur-md" : ""}`}
+                    />
+                  )}
+                  {isVideo && (
+                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                      <div className="bg-black/60 rounded-full p-2">
+                        <Icon name="Play" size={16} className="text-white" />
+                      </div>
+                    </div>
+                  )}
+                  <button
+                    onClick={() => toggleSpoiler(i)}
+                    aria-label={f.spoiler ? "Unmark spoiler" : "Mark as spoiler"}
+                    title={f.spoiler ? "Spoiler on" : "Mark as spoiler"}
+                    className="absolute left-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-white z-10"
+                  >
+                    <Icon name={f.spoiler ? "Eye" : "EyeOff"} size={12} />
+                  </button>
+                  <button
+                    onClick={() => removeFile(i)}
+                    aria-label={`Remove ${isVideo ? "video" : "image"}`}
+                    className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-white z-10"
+                  >
+                    <Icon name="X" size={12} weight="bold" />
+                  </button>
+                </div>
+              );
+            })}
           </div>
         )}
 
         <input
           ref={fileRef}
           type="file"
-          accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+          accept="image/jpeg,image/png,image/webp,image/gif,image/avif,video/mp4,video/webm"
           multiple
           className="hidden"
           onChange={(e) => {
@@ -843,9 +1246,22 @@ function readFeedSort(): FeedSort {
 
 export function FeedList({ author, group }: { author?: string; group?: string }) {
   const isMainFeed = !author && !group;
-  // Lazy initializer: first-ever load starts on "new"; returning visitors get
-  // their persisted tab straight away (no hot-flash re-fetch after hydration).
-  const [tab, setTab] = useState<FeedSort>(() => (isMainFeed ? readFeedSort() : "hot"));
+  
+  // Always start with "hot" on SSR to prevent hydration mismatch.
+  // Client will update to saved preference after mount if needed.
+  const [tab, setTab] = useState<FeedSort>("hot");
+  const [mounted, setMounted] = useState(false);
+
+  // Restore saved tab preference after hydration
+  useEffect(() => {
+    setMounted(true);
+    if (isMainFeed) {
+      const saved = readFeedSort();
+      if (saved !== tab) {
+        setTab(saved);
+      }
+    }
+  }, [isMainFeed, tab]);
 
   const selectTab = (t: FeedSort) => {
     setTab(t);
@@ -866,6 +1282,41 @@ export function FeedList({ author, group }: { author?: string; group?: string })
   useEffect(() => {
     if (me.data) ensurePushWorker();
   }, [me.data]);
+
+  // Infinite scroll: auto-load more when user reaches bottom
+  // Uses debouncing and high rootMargin to prevent lag
+  const loadMoreRef = React.useRef<HTMLDivElement>(null);
+  const fetchTimeoutRef = React.useRef<NodeJS.Timeout | undefined>(undefined);
+  
+  useEffect(() => {
+    if (!loadMoreRef.current || !hasNextPage || isFetchingNextPage) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting && hasNextPage && !isFetchingNextPage) {
+          // Debounce: prevent multiple rapid calls
+          if (fetchTimeoutRef.current) {
+            clearTimeout(fetchTimeoutRef.current);
+          }
+          fetchTimeoutRef.current = setTimeout(() => {
+            fetchNextPage();
+          }, 100);
+        }
+      },
+      { 
+        rootMargin: '800px', // Load very early to prevent user seeing loading state
+        threshold: 0 
+      }
+    );
+
+    observer.observe(loadMoreRef.current);
+    return () => {
+      observer.disconnect();
+      if (fetchTimeoutRef.current) {
+        clearTimeout(fetchTimeoutRef.current);
+      }
+    };
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   const posts = data?.pages.flatMap((p) => p.posts) ?? [];
 
@@ -913,14 +1364,16 @@ export function FeedList({ author, group }: { author?: string; group?: string })
         ))}
       </div>
 
+      {/* Infinite scroll trigger + loading indicator */}
       {hasNextPage && (
-        <button
-          onClick={() => fetchNextPage()}
-          disabled={isFetchingNextPage}
-          className="w-full h-10 rounded-lg border border-zinc-200 dark:border-zinc-800 text-sm font-bold text-zinc-500 hover:bg-zinc-50 dark:hover:bg-white/5"
-        >
-          {isFetchingNextPage ? "Loading…" : "Load more"}
-        </button>
+        <div ref={loadMoreRef} className="flex items-center justify-center py-8">
+          {isFetchingNextPage && (
+            <div className="flex items-center gap-2 text-sm text-zinc-500">
+              <div className="h-4 w-4 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-600 dark:border-zinc-700 dark:border-t-zinc-400" />
+              Loading more posts…
+            </div>
+          )}
+        </div>
       )}
     </>
   );

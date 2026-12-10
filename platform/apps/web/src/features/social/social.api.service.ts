@@ -128,12 +128,41 @@ export interface UploadedMedia {
 }
 
 export async function uploadSocialMedia(files: File[]): Promise<UploadedMedia[]> {
-  const form = new FormData();
-  for (const f of files.slice(0, 4)) form.append("files", f, f.name);
-  const { data } = await api.post<{ items: UploadedMedia[] }>(`${BASE}/media`, form, {
-    headers: { "Content-Type": "multipart/form-data" },
+  const sliced = files.slice(0, 4);
+  const imageEntries: Array<{ idx: number; file: File }> = [];
+  const videoEntries: Array<{ idx: number; file: File }> = [];
+
+  sliced.forEach((file, idx) => {
+    if (file.type.startsWith("video/")) {
+      videoEntries.push({ idx, file });
+    } else {
+      imageEntries.push({ idx, file });
+    }
   });
-  return data.items;
+
+  const results: UploadedMedia[] = new Array(sliced.length);
+
+  if (imageEntries.length > 0) {
+    const form = new FormData();
+    for (const { file } of imageEntries) form.append("files", file, file.name);
+    const { data } = await api.post<{ items: UploadedMedia[] }>(`${BASE}/media`, form, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+    imageEntries.forEach(({ idx }, i) => {
+      results[idx] = data.items[i] ?? { error: "Upload failed", name: imageEntries[i].file.name };
+    });
+  }
+
+  for (const { idx, file } of videoEntries) {
+    const form = new FormData();
+    form.append("file", file, file.name);
+    const { data } = await api.post<{ item?: UploadedMedia }>(`${BASE}/media/video`, form, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+    results[idx] = data.item ?? { error: "Upload failed", name: file.name };
+  }
+
+  return results;
 }
 
 export async function togglePostVote(
