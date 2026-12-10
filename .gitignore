@@ -352,6 +352,10 @@ traefik/certs/*.crt
 strapi-deployments/
 strapi-freshs/
 
+# Load test outputs
+load-tests/results/*
+!load-tests/results/.gitkeep
+
 # =======================
 # Rust Build Outputs
 # =======================
