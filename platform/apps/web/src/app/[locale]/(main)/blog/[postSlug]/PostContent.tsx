@@ -4,7 +4,6 @@
 import React, { memo, useEffect, useMemo, useState } from "react";
 import DOMPurify from "dompurify";
 import ReactMarkdown from "react-markdown";
-import rehypeRaw from "rehype-raw";
 import remarkGfm from "remark-gfm";
 import remarkBreaks from "remark-breaks";
 import Image from "next/image";
@@ -282,11 +281,8 @@ FencedHtmlContent.displayName = "FencedHtmlContent";
 // ── Main ──────────────────────────────────────────────────────────────────
 const PostContent: React.FC<PostContentProps> = memo(
   ({ content, isFencedHtml, htmlContent }) => {
-    // rehype-sanitize was removed because it conflicts with the project vfile version
-    // rehypeRaw alone is enough; sanitize can happen server-side
-const rehypePlugins = useMemo(() => [rehypeRaw], []);
-const remarkPlugins = useMemo(() => [remarkGfm, remarkBreaks], []);
-
+    // Do not pass rehypeRaw without rehype-sanitize; raw HTML posts use FencedHtmlContent (DOMPurify).
+    const remarkPlugins = useMemo(() => [remarkGfm, remarkBreaks], []);
 
     if (isFencedHtml && htmlContent) {
       return <FencedHtmlContent html={htmlContent} />;
@@ -294,7 +290,6 @@ const remarkPlugins = useMemo(() => [remarkGfm, remarkBreaks], []);
 
     return (
       <ReactMarkdown
-        rehypePlugins={rehypePlugins}
         remarkPlugins={remarkPlugins}
         components={markdownComponents}
       >
