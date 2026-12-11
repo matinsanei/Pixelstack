@@ -25,6 +25,7 @@ services:
       # Replication settings
       POSTGRES_REPLICATION_USER: ${POSTGRES_REPL_USER:-replicator}
       POSTGRES_REPLICATION_PASSWORD: ${POSTGRES_REPL_PASSWORD:-replicator_secure_password}
+      POSTGRES_REPLICA_SLOTS: "replica_slot_1,replica_slot_2"
     ports:
       - "5432:5432"
     volumes:
@@ -74,15 +75,14 @@ services:
       POSTGRES_PRIMARY_PORT: 5432
       POSTGRES_REPLICATION_USER: ${POSTGRES_REPL_USER:-replicator}
       POSTGRES_REPLICATION_PASSWORD: ${POSTGRES_REPL_PASSWORD:-replicator_secure_password}
+      POSTGRES_REPLICA_SLOT: replica_slot_1
     ports:
       - "5433:5432"
     volumes:
       - postgres_replica_1_data:/var/lib/postgresql/data
       - ./postgres/config/postgresql.replica.conf:/etc/postgresql/postgresql.conf
-      - ./postgres/scripts/setup-replica.sh:/docker-entrypoint-initdb.d/setup-replica.sh
-    command: >
-      postgres
-      -c config_file=/etc/postgresql/postgresql.conf
+      - ./postgres/scripts/replica-entrypoint.sh:/usr/local/bin/replica-entrypoint.sh:ro
+    entrypoint: ["bash", "/usr/local/bin/replica-entrypoint.sh"]
     depends_on:
       postgres-primary:
         condition: service_healthy
@@ -120,15 +120,14 @@ services:
       POSTGRES_PRIMARY_PORT: 5432
       POSTGRES_REPLICATION_USER: ${POSTGRES_REPL_USER:-replicator}
       POSTGRES_REPLICATION_PASSWORD: ${POSTGRES_REPL_PASSWORD:-replicator_secure_password}
+      POSTGRES_REPLICA_SLOT: replica_slot_2
     ports:
       - "5434:5432"
     volumes:
       - postgres_replica_2_data:/var/lib/postgresql/data
       - ./postgres/config/postgresql.replica.conf:/etc/postgresql/postgresql.conf
-      - ./postgres/scripts/setup-replica.sh:/docker-entrypoint-initdb.d/setup-replica.sh
-    command: >
-      postgres
-      -c config_file=/etc/postgresql/postgresql.conf
+      - ./postgres/scripts/replica-entrypoint.sh:/usr/local/bin/replica-entrypoint.sh:ro
+    entrypoint: ["bash", "/usr/local/bin/replica-entrypoint.sh"]
     depends_on:
       postgres-primary:
         condition: service_healthy
@@ -308,9 +307,9 @@ services:
     image: redis:7.2-alpine
     container_name: pixelstack_redis_sentinel_1
     hostname: redis-sentinel-1
-    command: sh -c 'grep -v "^sentinel auth-pass" /etc/redis/sentinel.conf.orig > /tmp/sentinel.conf && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf'
+    command: sh -c 'grep -v "^sentinel auth-pass" /etc/redis/sentinel.conf.orig > /data/sentinel.conf && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /data/sentinel.conf && exec redis-sentinel /data/sentinel.conf'
     environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme_redis_password}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_secure_password_2025}
     ports:
       - "26379:26379"
     volumes:
@@ -329,9 +328,9 @@ services:
     image: redis:7.2-alpine
     container_name: pixelstack_redis_sentinel_2
     hostname: redis-sentinel-2
-    command: sh -c 'grep -v "^sentinel auth-pass" /etc/redis/sentinel.conf.orig > /tmp/sentinel.conf && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf'
+    command: sh -c 'grep -v "^sentinel auth-pass" /etc/redis/sentinel.conf.orig > /data/sentinel.conf && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /data/sentinel.conf && exec redis-sentinel /data/sentinel.conf'
     environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme_redis_password}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_secure_password_2025}
     ports:
       - "26380:26379"
     volumes:
@@ -350,9 +349,9 @@ services:
     image: redis:7.2-alpine
     container_name: pixelstack_redis_sentinel_3
     hostname: redis-sentinel-3
-    command: sh -c 'grep -v "^sentinel auth-pass" /etc/redis/sentinel.conf.orig > /tmp/sentinel.conf && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf'
+    command: sh -c 'grep -v "^sentinel auth-pass" /etc/redis/sentinel.conf.orig > /data/sentinel.conf && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /data/sentinel.conf && exec redis-sentinel /data/sentinel.conf'
     environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme_redis_password}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_secure_password_2025}
     ports:
       - "26381:26379"
     volumes:
