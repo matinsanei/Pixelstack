@@ -259,7 +259,7 @@ export const createApp = (): Express => {
   apiRouter.use("/catalog", browsingRateLimit.middleware(), smallBodyLimit, catalogRoutes);
   apiRouter.use("/catalog", browsingRateLimit.middleware(), smallBodyLimit, catalogCheckoutRoutes);
   // Tenant media library (authenticated; shop from request context, never params).
-  apiRouter.use("/media", authMiddleware, smallBodyLimit, mediaRoutes);
+  apiRouter.use("/media", authMiddleware, shopAdminMiddleware, smallBodyLimit, mediaRoutes);
   apiRouter.use("/search", searchRateLimit.middleware(), searchRoutes);
   apiRouter.use("/reviews", smallBodyLimit, reviewRoutes);
   apiRouter.use("/shops", browsingRateLimit.middleware(), smallBodyLimit, shopsRoutes);
