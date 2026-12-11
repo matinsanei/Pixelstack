@@ -23,6 +23,8 @@ export default function MediaLibrary() {
   const [loadError, setLoadError] = useState(null);
   const fileRef = useRef(null);
   const requestIdRef = useRef(0);
+  const selectedShopIdRef = useRef(shopId);
+  selectedShopIdRef.current = shopId;
 
   const loadShops = async () => {
     try {
@@ -43,7 +45,7 @@ export default function MediaLibrary() {
   };
 
   const loadItems = async (id) => {
-    if (!id) return;
+    if (!id || id !== selectedShopIdRef.current) return;
     const reqId = ++requestIdRef.current;
     setLoading(true);
     setLoadError(null);
