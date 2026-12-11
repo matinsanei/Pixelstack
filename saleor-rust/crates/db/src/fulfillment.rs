@@ -155,7 +155,7 @@ pub async fn create_fulfillment(
         .one(&txn)
         .await?
         .ok_or_else(|| fail("order not found"))?;
-    if order.status == "canceled" || order.status == "draft" {
+    if matches!(order.status.as_str(), "canceled" | "draft" | "expired") {
         return Err(fail(format!("order in status {} cannot be fulfilled", order.status)));
     }
     let seq = next_fulfillment_order(&txn, order_id).await?;
@@ -213,10 +213,14 @@ pub async fn create_fulfillment(
         } else {
             Some(match item.stock_id {
                 Some(sid) => {
+                    let vid = line.variant_id.ok_or_else(|| fail("line has no variant"))?;
                     let s = warehouse_stock::Entity::find_by_id(sid)
                         .one(&txn)
                         .await?
                         .ok_or_else(|| fail("stock not found"))?;
+                    if s.product_variant_id != vid {
+                        return Err(fail("stock does not belong to the order line's variant"));
+                    }
                     if s.quantity - s.quantity_allocated < item.quantity {
                         return Err(fail("insufficient stock in warehouse"));
                     }
@@ -334,8 +338,13 @@ pub async fn refund_fulfillment(
     items: &[FulfillItem],
     reason: &str,
 ) -> Result<FulfillmentView> {
-    use sea_orm::TransactionTrait;
+    use sea_orm::{sea_query::LockType, TransactionTrait};
     let txn = db.begin().await?;
+    order_order::Entity::find_by_id(order_id)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("order not found"))?;
     let id = refund_fulfillment_in(&txn, order_id, items, reason, true).await?;
     txn.commit().await?;
     view(db, id).await
@@ -398,7 +407,17 @@ pub async fn refund_fulfillment_in(
         // Default to the fulfilled lines' stock (Django restores the stock
         // the units were taken from).
         let stock_id = match item.stock_id {
-            Some(sid) => Some(sid),
+            Some(sid) => {
+                let vid = line.variant_id.ok_or_else(|| fail("line has no variant"))?;
+                let s = warehouse_stock::Entity::find_by_id(sid)
+                    .one(txn)
+                    .await?
+                    .ok_or_else(|| fail("stock not found"))?;
+                if s.product_variant_id != vid {
+                    return Err(fail("stock does not belong to the order line's variant"));
+                }
+                Some(sid)
+            }
             None => stock_of_fulfilled_line(txn, item.order_line_id).await?,
         };
         order_fulfillmentline::ActiveModel {
