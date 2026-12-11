@@ -134,7 +134,7 @@ export async function searchProducts(params) {
   const allowedSort = ['created_at', 'min_price', 'rating', 'name'];
   const sortCol = allowedSort.includes(sortBy) ? sortBy : 'created_at';
   const orderDir = sortDir === 'ASC' ? 'ASC' : 'DESC';
-  const orderClause = sql.raw(`ORDER BY ${sortCol} ${orderDir}, id ${orderDir}`);
+  const orderClause = sql.raw(`ORDER BY ${sortCol} ${orderDir} NULLS LAST, id ${orderDir}`);
 
   // Cursor pagination
   if (after) {
@@ -150,10 +150,15 @@ export async function searchProducts(params) {
         const decoded = JSON.parse(Buffer.from(after, 'base64url').toString('utf8'));
         const afterId = Number(decoded?.id);
         if (decoded && decoded.col === sortCol && Number.isFinite(afterId)) {
-          if (sortCol === 'created_at' && typeof decoded.v === 'string') {
+          if (sortCol === 'created_at' && typeof decoded.v === 'string' && Number.isFinite(Date.parse(decoded.v))) {
             conditions.push(sql`(created_at, id) ${cmpOp} (${decoded.v}::timestamptz, ${afterId})`);
-          } else if ((sortCol === 'min_price' || sortCol === 'rating') && Number.isFinite(Number(decoded.v))) {
-            conditions.push(sql`(${sql.raw(sortCol)}, id) ${cmpOp} (${Number(decoded.v)}, ${afterId})`);
+          } else if (sortCol === 'min_price' || sortCol === 'rating') {
+            if (decoded.v === null) {
+              conditions.push(sql`(${sql.raw(sortCol)} IS NULL AND id ${cmpOp} ${afterId})`);
+            } else if (typeof decoded.v !== 'boolean' && Number.isFinite(Number(decoded.v))) {
+              const numVal = Number(decoded.v);
+              conditions.push(sql`((${sql.raw(sortCol)}, id) ${cmpOp} (${numVal}, ${afterId}) OR ${sql.raw(sortCol)} IS NULL)`);
+            }
           } else if (sortCol === 'name' && typeof decoded.v === 'string') {
             conditions.push(sql`(name, id) ${cmpOp} (${decoded.v}, ${afterId})`);
           }
@@ -178,7 +183,9 @@ export async function searchProducts(params) {
       min_price, max_price, min_price_amount, max_price_amount, currency,
       thumbnail_url, thumbnail_alt,
       tax_rate, tax_class_name, charge_taxes, display_gross_prices, prices_entered_with_tax,
-      created_at, category_id, category_name, category_slug, category_path
+      created_at,
+      to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at_cursor,
+      category_id, category_name, category_slug, category_path
     FROM products_search_view
     ${whereClause}
     ${orderClause}
@@ -246,7 +253,7 @@ export async function searchProducts(params) {
       cursor: Buffer.from(
         JSON.stringify({
           col: sortCol,
-          v: sortCol === 'created_at' ? new Date(row.created_at).toISOString() : row[sortCol],
+          v: sortCol === 'created_at' ? (row.created_at_cursor || new Date(row.created_at).toISOString()) : row[sortCol],
           id: row.id,
         })
       ).toString('base64url'),
