@@ -37,6 +37,10 @@ export const paymentService = {
       sortOrder: row.sort_order,
     }));
 
+    if (process.env.NODE_ENV === 'production') {
+      gateways = gateways.filter((g: any) => g.slug !== 'mock');
+    }
+
     if (currency) {
       gateways = gateways.filter((g: any) =>
         !g.supportedCurrencies ||
@@ -57,6 +61,9 @@ export const paymentService = {
     const gateway = await getGateway(gatewaySlug);
     if (!gateway) {
       throw new Error(`Payment gateway not found: ${gatewaySlug}`);
+    }
+    if (gateway.adapter.slug === 'mock' && process.env.NODE_ENV === 'production') {
+      throw new Error('Mock payment gateway is disabled in production');
     }
 
     const orderResult = await db.execute(sql`
