@@ -19,11 +19,21 @@ export default function MediaLibrary() {
   const fileRef = useRef(null);
 
   const loadShops = async () => {
-    const res = await fetch(`${API}/api/admin/system/shops`, { headers: auth() });
-    const list = await res.json();
-    const arr = Array.isArray(list) ? list : [];
-    setShops(arr);
-    if (arr.length && !shopId) setShopId(arr[0].id);
+    try {
+      const res = await fetch(`${API}/api/admin/system/shops`, { headers: auth() });
+      const list = await res.json().catch(() => []);
+      if (!res.ok) throw new Error(list?.error || `Failed to load shops (${res.status})`);
+      const arr = Array.isArray(list) ? list : [];
+      setShops(arr);
+      if (arr.length && !shopId) {
+        setShopId(arr[0].id);
+      } else if (arr.length === 0) {
+        setLoading(false);
+      }
+    } catch (err) {
+      setMessage({ ok: false, text: err.message });
+      setLoading(false);
+    }
   };
 
   const loadItems = async (id) => {
@@ -33,9 +43,13 @@ export default function MediaLibrary() {
       const res = await fetch(`${API}/api/media/assets?limit=100`, {
         headers: { ...auth(), 'x-pixelstack-shop': id },
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Failed to load media (${res.status})`);
       setItems(Array.isArray(data.items) ? data.items : []);
       setBucket(data.bucket || '');
+    } catch (err) {
+      setMessage({ ok: false, text: err.message });
+      setItems([]);
     } finally {
       setLoading(false);
     }
@@ -75,14 +89,19 @@ export default function MediaLibrary() {
 
   const remove = async (row) => {
     if (!window.confirm(`Delete this file?\n${row.key}`)) return;
-    const res = await fetch(`${API}/api/media/assets/${row.id}`, {
-      method: 'DELETE',
-      headers: { ...auth(), 'x-pixelstack-shop': shopId },
-    });
-    if (res.ok) {
-      loadItems(shopId);
-    } else {
-      setMessage({ ok: false, text: 'Delete failed' });
+    try {
+      const res = await fetch(`${API}/api/media/assets/${row.id}`, {
+        method: 'DELETE',
+        headers: { ...auth(), 'x-pixelstack-shop': shopId },
+      });
+      if (res.ok) {
+        loadItems(shopId);
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setMessage({ ok: false, text: data.error || 'Delete failed' });
+      }
+    } catch (err) {
+      setMessage({ ok: false, text: err.message || 'Delete failed' });
     }
   };
 
