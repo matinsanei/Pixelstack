@@ -29,7 +29,7 @@ export default function MediaLibrary() {
   const loadShops = async () => {
     try {
       const res = await fetch(`${API}/api/admin/system/shops`, { headers: auth() });
-      const list = await res.json().catch(() => []);
+      const list = res.ok ? await res.json() : await res.json().catch(() => []);
       if (!res.ok) throw new Error(getErrorMessage(list, `Failed to load shops (${res.status})`));
       const arr = Array.isArray(list) ? list : [];
       setShops(arr);
@@ -53,7 +53,7 @@ export default function MediaLibrary() {
       const res = await fetch(`${API}/api/media/assets?limit=100`, {
         headers: { ...auth(), 'x-pixelstack-shop': id },
       });
-      const data = await res.json().catch(() => ({}));
+      const data = res.ok ? await res.json() : await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(getErrorMessage(data, `Failed to load media (${res.status})`));
       if (reqId !== requestIdRef.current) return;
       setItems(Array.isArray(data.items) ? data.items : []);
