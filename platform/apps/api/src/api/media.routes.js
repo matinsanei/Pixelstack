@@ -6,10 +6,12 @@
 import express from 'express';
 import multer from 'multer';
 import { currentShopId, mediaBucket } from '../config/shop-settings.js';
+import { adminAuthMiddleware } from '../middlewares/adminAuth.middleware.js';
 import { storeUpload, listAssets, deleteAsset } from '../services/media-store.service.js';
 import { logger } from '../utils/logger.js';
 
 const router = express.Router();
+router.use(adminAuthMiddleware);
 
 const upload = multer({
   storage: multer.memoryStorage(),
