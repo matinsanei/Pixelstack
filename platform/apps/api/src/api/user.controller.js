@@ -639,7 +639,7 @@ export const handleVerifyPhoneOtp = async (req, res, next) => {
     }
 
     // ✅ Verify OTP code
-    if (!codeManager.verifyCode(phone, code)) {
+    if (!(await codeManager.verifyCode(phone, code))) {
       const error = new Error('Invalid or expired verification code.');
       error.statusCode = 400;
       throw error;
