@@ -1470,6 +1470,13 @@ impl CheckoutMutation {
         if !ch_active {
             return Ok(fail("CHANNEL_INACTIVE", "channel is inactive".into()));
         }
+        saleor_rustify_db::checkout_store::refresh_checkout_discounts_and_totals(db, t)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        let (co, lines) = saleor_rustify_db::checkout_store::load_checkout(db, t)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+            .ok_or_else(|| Error::new("checkout not found"))?;
         // Full-coverage gate (Django CHECKOUT_NOT_FULLY_PAID): sum of charged
         // across this checkout's items must cover the total, unless the
         // channel allows unpaid orders or the total is zero.
@@ -1569,7 +1576,6 @@ impl CheckoutMutation {
                 }
             }
         }
-        let _ = saleor_rustify_db::checkout_store::refresh_checkout_discounts_and_totals(db, t).await;
         let out = match saleor_rustify_db::complete::complete_checkout(db, t).await {
             Ok(o) => o,
             Err(e) => {
