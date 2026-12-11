@@ -36,8 +36,8 @@ export const handleCreateReview = async (req, res, next) => {
 export const handleGetReviews = async (req, res, next) => {
   try {
     const { saleorProductId } = req.params;
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 20;
+    const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
 
     if (!saleorProductId) {
       const error = new Error('Product ID is required.');
@@ -174,14 +174,14 @@ export const getAllReviews = async (req, res, next) => {
 export const handleGetReviewsBySlug = async (req, res, next) => {
   try {
     const { productSlug } = req.params;
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 20;
+    const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
 
     if (!productSlug) {
       return res.status(400).json({ success: false, message: 'Product slug is required.' });
     }
 
-    const reviewsList = await reviewService.getApprovedReviews(productSlug); // The current function already supports slugs
+    const reviewsList = await reviewService.getApprovedReviews(productSlug, limit, (page - 1) * limit);
 
     res.status(200).json({
       success: true,
