@@ -162,12 +162,6 @@ export default function OrderSuccessPage() {
                     <span className="text-gray-500 dark:text-gray-400">{t('reference')}</span>
                     <span className="font-mono text-gray-900 dark:text-white text-xs">{guestOrderNumber}</span>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-500 dark:text-gray-400">{t('date')}</span>
-                    <span className="text-gray-900 dark:text-white">
-                      {new Date().toLocaleDateString(intlLocale, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                    </span>
-                  </div>
                 </div>
               </div>
             )}

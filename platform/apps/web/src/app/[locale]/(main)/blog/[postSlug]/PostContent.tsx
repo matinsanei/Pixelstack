@@ -16,8 +16,8 @@ const ALLOWED_HAST_TAGS = new Set([
   "a", "abbr", "b", "blockquote", "br", "caption", "code", "del", "details",
   "div", "em", "figcaption", "figure", "h1", "h2", "h3", "h4", "h5", "h6",
   "hr", "i", "img", "ins", "kbd", "li", "mark", "ol", "p", "pre", "q", "s",
-  "small", "span", "strong", "sub", "summary", "sup", "table", "tbody", "td",
-  "th", "thead", "tr", "u", "ul",
+  "section", "small", "span", "strong", "sub", "summary", "sup", "table",
+  "tbody", "td", "th", "thead", "tr", "u", "ul",
 ]);
 
 const ALLOWED_HAST_ATTRS = new Set([
@@ -29,12 +29,9 @@ const ALLOWED_HAST_ATTRS = new Set([
 function isSafeUrl(raw: unknown): boolean {
   if (typeof raw !== "string") return false;
   const trimmed = raw.trim();
-  if (!trimmed) return false;
-  if (trimmed.startsWith("/") || trimmed.startsWith("./") || trimmed.startsWith("../") || trimmed.startsWith("#")) {
-    return !trimmed.startsWith("//");
-  }
+  if (!trimmed || trimmed.startsWith("//")) return false;
   try {
-    const parsed = new URL(trimmed);
+    const parsed = new URL(trimmed, "https://placeholder.local");
     return parsed.protocol === "https:" || parsed.protocol === "http:" || parsed.protocol === "mailto:";
   } catch {
     return false;
@@ -47,6 +44,19 @@ function sanitizeHastTree(node: any): any {
 
   if (node.type === "element") {
     const tag = String(node.tagName || "").toLowerCase();
+    if (tag === "input") {
+      const props = node.properties || {};
+      const isDisabledCheckbox =
+        props.type === "checkbox" &&
+        (props.disabled === true || props.disabled === "" || props.disabled === "disabled");
+      if (!isDisabledCheckbox) return null;
+      node.properties = {
+        type: "checkbox",
+        disabled: true,
+        ...(props.checked !== undefined ? { checked: Boolean(props.checked) } : {}),
+      };
+      return node;
+    }
     if (!ALLOWED_HAST_TAGS.has(tag)) return null;
 
     const cleanProps: Record<string, any> = {};
