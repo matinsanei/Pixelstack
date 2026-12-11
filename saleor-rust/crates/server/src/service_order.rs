@@ -48,8 +48,9 @@ impl OrderService for OrderServiceImpl {
         &self,
         request: Request<GetOrderRequest>,
     ) -> Result<Response<GetOrderResponse>, Status> {
-        let id = request.into_inner().id;
         if let Some(db) = &self.db {
+            crate::access::authorize(db, request.metadata(), crate::access::MANAGE_ORDERS).await?;
+            let id = request.into_inner().id;
             let Ok(oid) = id.parse::<Uuid>() else {
                 return Ok(Response::new(GetOrderResponse {
                     order: None,
@@ -78,6 +79,7 @@ impl OrderService for OrderServiceImpl {
                 }
             }
         }
+        let id = request.into_inner().id;
         let store = crate::store::lock(&self.store)?;
         match store.orders.get(&id) {
             Some(o) => Ok(Response::new(GetOrderResponse {
@@ -95,8 +97,9 @@ impl OrderService for OrderServiceImpl {
         &self,
         request: Request<ListOrdersRequest>,
     ) -> Result<Response<ListOrdersResponse>, Status> {
-        let req = request.into_inner();
         if let Some(db) = &self.db {
+            crate::access::authorize(db, request.metadata(), crate::access::MANAGE_ORDERS).await?;
+            let req = request.into_inner();
             use saleor_rustify_db::entities::order_order;
             use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
             let first = if req.first <= 0 { 100 } else { (req.first as u64).min(1000) };
@@ -133,6 +136,7 @@ impl OrderService for OrderServiceImpl {
                 }),
             }));
         }
+        let req = request.into_inner();
         let store = crate::store::lock(&self.store)?;
         let mut orders: Vec<_> = store
             .orders
@@ -157,6 +161,7 @@ impl OrderService for OrderServiceImpl {
         request: Request<CreateFulfillmentRequest>,
     ) -> Result<Response<FulfillmentResponse>, Status> {
         let db = self.db()?;
+        crate::access::authorize(db, request.metadata(), crate::access::MANAGE_ORDERS).await?;
         let req = request.into_inner();
         let Ok(order_id) = req.order_id.parse::<Uuid>() else {
             return Ok(Response::new(FulfillmentResponse {
@@ -195,6 +200,7 @@ impl OrderService for OrderServiceImpl {
         request: Request<CancelFulfillmentRequest>,
     ) -> Result<Response<FulfillmentResponse>, Status> {
         let db = self.db()?;
+        crate::access::authorize(db, request.metadata(), crate::access::MANAGE_ORDERS).await?;
         let id: i32 = request.into_inner().fulfillment_id.parse().unwrap_or(-1);
         match fulfillment::cancel_fulfillment(db, id).await {
             Ok(f) => Ok(Response::new(FulfillmentResponse {
@@ -213,6 +219,7 @@ impl OrderService for OrderServiceImpl {
         request: Request<RefundFulfillmentRequest>,
     ) -> Result<Response<FulfillmentResponse>, Status> {
         let db = self.db()?;
+        crate::access::authorize(db, request.metadata(), crate::access::MANAGE_ORDERS).await?;
         let req = request.into_inner();
         let Ok(order_id) = req.order_id.parse::<Uuid>() else {
             return Ok(Response::new(FulfillmentResponse {
@@ -249,7 +256,9 @@ impl OrderService for OrderServiceImpl {
     async fn list_fulfillments(
         &self,
         request: Request<ListFulfillmentsRequest>,
-    ) -> Result<Response<ListFulfillmentsResponse>, Status> {        let db = self.db()?;
+    ) -> Result<Response<ListFulfillmentsResponse>, Status> {
+        let db = self.db()?;
+        crate::access::authorize(db, request.metadata(), crate::access::MANAGE_ORDERS).await?;
         let Ok(order_id) = request.into_inner().order_id.parse::<Uuid>() else {
             return Ok(Response::new(ListFulfillmentsResponse { fulfillments: vec![] }));
         };
