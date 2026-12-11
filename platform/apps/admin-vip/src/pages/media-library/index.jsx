@@ -6,6 +6,10 @@ const API = import.meta.env.VITE_ADMIN_API_URL || '';
 const auth = () => ({
   Authorization: `Bearer ${sessionStorage.getItem('pixelstack_admin_token')}`,
 });
+const getErrorMessage = (payload, fallback) =>
+  (typeof payload?.message === 'string' && payload.message) ||
+  (typeof payload?.error === 'string' && payload.error) ||
+  fallback;
 
 export default function MediaLibrary() {
   const [shops, setShops] = useState([]);
@@ -16,28 +20,53 @@ export default function MediaLibrary() {
   const [uploading, setUploading] = useState(false);
   const [copied, setCopied] = useState(null);
   const [message, setMessage] = useState(null);
+  const [loadError, setLoadError] = useState(null);
   const fileRef = useRef(null);
+  const requestIdRef = useRef(0);
+  const selectedShopIdRef = useRef(shopId);
+  selectedShopIdRef.current = shopId;
 
   const loadShops = async () => {
-    const res = await fetch(`${API}/api/admin/system/shops`, { headers: auth() });
-    const list = await res.json();
-    const arr = Array.isArray(list) ? list : [];
-    setShops(arr);
-    if (arr.length && !shopId) setShopId(arr[0].id);
+    try {
+      const res = await fetch(`${API}/api/admin/system/shops`, { headers: auth() });
+      const list = res.ok ? await res.json() : await res.json().catch(() => []);
+      if (!res.ok) throw new Error(getErrorMessage(list, `Failed to load shops (${res.status})`));
+      const arr = Array.isArray(list) ? list : [];
+      setShops(arr);
+      if (arr.length && !shopId) {
+        setShopId(arr[0].id);
+      } else if (arr.length === 0) {
+        setLoading(false);
+      }
+    } catch (err) {
+      setMessage({ ok: false, text: err.message });
+      setLoading(false);
+    }
   };
 
   const loadItems = async (id) => {
-    if (!id) return;
+    if (!id || id !== selectedShopIdRef.current) return;
+    const reqId = ++requestIdRef.current;
     setLoading(true);
+    setLoadError(null);
     try {
       const res = await fetch(`${API}/api/media/assets?limit=100`, {
         headers: { ...auth(), 'x-pixelstack-shop': id },
       });
-      const data = await res.json();
+      const data = res.ok ? await res.json() : await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(getErrorMessage(data, `Failed to load media (${res.status})`));
+      if (reqId !== requestIdRef.current) return;
       setItems(Array.isArray(data.items) ? data.items : []);
       setBucket(data.bucket || '');
+      setLoadError(null);
+    } catch (err) {
+      if (reqId !== requestIdRef.current) return;
+      setLoadError(err.message);
+      setItems([]);
     } finally {
-      setLoading(false);
+      if (reqId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -57,7 +86,7 @@ export default function MediaLibrary() {
         body: fd,
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Upload failed');
+      if (!res.ok) throw new Error(getErrorMessage(data, 'Upload failed'));
       const failed = (data.items || []).filter((i) => i.error);
       setMessage(
         failed.length
@@ -75,14 +104,19 @@ export default function MediaLibrary() {
 
   const remove = async (row) => {
     if (!window.confirm(`Delete this file?\n${row.key}`)) return;
-    const res = await fetch(`${API}/api/media/assets/${row.id}`, {
-      method: 'DELETE',
-      headers: { ...auth(), 'x-pixelstack-shop': shopId },
-    });
-    if (res.ok) {
-      loadItems(shopId);
-    } else {
-      setMessage({ ok: false, text: 'Delete failed' });
+    try {
+      const res = await fetch(`${API}/api/media/assets/${row.id}`, {
+        method: 'DELETE',
+        headers: { ...auth(), 'x-pixelstack-shop': shopId },
+      });
+      if (res.ok) {
+        loadItems(shopId);
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setMessage({ ok: false, text: getErrorMessage(data, 'Delete failed') });
+      }
+    } catch (err) {
+      setMessage({ ok: false, text: err.message || 'Delete failed' });
     }
   };
 
@@ -133,6 +167,7 @@ export default function MediaLibrary() {
         </button>
       </div>
 
+      <AdminMessage message={loadError ? { ok: false, text: loadError } : null} />
       <AdminMessage message={message} />
 
       {loading ? (
