@@ -410,9 +410,12 @@ impl AccountQuery {
         }
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let uid = saleor_rustify_core::auth::parse_user_global_id(&claims.user_id).unwrap_or(0);
-        let _user = saleor_rustify_db::entities::account_user::Entity::find_by_id(uid)
+        let user = saleor_rustify_db::entities::account_user::Entity::find_by_id(uid)
             .one(db).await.map_err(|e| Error::new(e.to_string()))?
             .ok_or_else(|| Error::new("user not found"))?;
+        if !user.is_active || user.jwt_token_key != claims.token {
+            return Ok(None);
+        }
         // Permissions: collect from direct + group grants (like server::access).
         assemble_user(db, uid, &claims.user_id).await.map(Some).map_err(Error::new)
     }
@@ -1036,14 +1039,11 @@ impl AccountMutation {
     /// `UpdateUserNavigationPins`): merges names/metadata into the same
     /// `account_user` row Django uses, returns refreshed `user`.
     async fn account_update(&self, ctx: &Context<'_>, input: AccountInput) -> Result<GqlAccountUpdate> {
-        let bearer = ctx.data_opt::<Bearer>().map(|b| b.0.as_str().to_string())
-            .or_else(|| ctx.data_opt::<GqlContext>().and_then(|g| g.bearer.clone()));
-        let Some(token) = bearer else {
-            return Ok(err_update("AUTHENTICATION_REQUIRED", "Authentication required"));
-        };
-        let claims = saleor_rustify_core::auth::decode(&token).map_err(|e| Error::new(format!("auth: {e}")))?;
-        let uid = saleor_rustify_core::auth::parse_user_global_id(&claims.user_id).unwrap_or(0);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
+        let (uid, claims_uid) = match requester(ctx, db).await {
+            Ok(v) => v,
+            Err(_) => return Ok(err_update("AUTHENTICATION_REQUIRED", "Authentication required")),
+        };
         let user = saleor_rustify_db::entities::account_user::Entity::find_by_id(uid)
             .one(db).await.map_err(|e| Error::new(e.to_string()))?
             .ok_or_else(|| Error::new("user not found"))?;
@@ -1059,7 +1059,7 @@ impl AccountMutation {
             }
             am.update(db).await.map_err(|e| Error::new(e.to_string()))?;
         }
-        let gql_user = assemble_user(db, uid, &claims.user_id).await.map_err(Error::new)?;
+        let gql_user = assemble_user(db, uid, &claims_uid).await.map_err(Error::new)?;
         Ok(GqlAccountUpdate { user: Some(gql_user), errors: vec![] })
     }
 
@@ -1070,6 +1070,9 @@ impl AccountMutation {
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let uid = saleor_rustify_core::auth::parse_user_global_id(&claims.user_id).unwrap_or(0);
         let user = saleor_rustify_db::entities::account_user::Entity::find_by_id(uid).one(db).await.map_err(|e| Error::new(e.to_string()))?.ok_or_else(|| Error::new("user not found"))?;
+        if !user.is_active {
+            return Ok(GqlTokenCreate { token: String::new(), refresh_token: String::new(), user: None, errors: vec![GqlAccountError { address_type: None, attributes: None, field: None, message: "User is inactive".into(), code: "INACTIVE".into() }] });
+        }
         // Rotate check: Django invalidates refresh if jwt_token_key changed.
         if user.jwt_token_key != claims.token {
             return Ok(GqlTokenCreate { token: String::new(), refresh_token: String::new(), user: None, errors: vec![GqlAccountError { address_type: None, attributes: None, field: None, message: "Token expired".into(), code: "EXPIRED".into() }] });
