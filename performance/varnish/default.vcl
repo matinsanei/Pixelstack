@@ -223,6 +223,13 @@ sub vcl_backend_response {
         return (retry);
     }
 
+    # Never cache non-200 responses (e.g., 404/403/429 or unexpected 3xx)
+    if (beresp.status != 200) {
+        set beresp.uncacheable = true;
+        set beresp.ttl = 0s;
+        return (deliver);
+    }
+
     # Static assets — cache for 1 year
     if (bereq.url ~ "\.(js|css|jpg|jpeg|png|gif|ico|svg|woff|woff2|ttf|eot|webp|avif)$") {
         set beresp.ttl = 365d;
@@ -318,6 +325,7 @@ sub vcl_deliver {
 # ═══════════════════════════════════════════════════════════════════════════════
 
 sub vcl_backend_error {
+    set beresp.http.Content-Type = "text/html; charset=utf-8";
     synthetic({"
 <!DOCTYPE html>
 <html lang="en">
