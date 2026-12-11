@@ -267,6 +267,7 @@ impl GiftCardService for GiftCardServiceImpl {
         req: Request<BalanceMutationRequest>,
     ) -> Result<Response<BalanceMutationResponse>, Status> {
         let db = self.db()?;
+        crate::access::authorize(db, req.metadata(), crate::access::MANAGE_GIFT_CARD).await?;
         let r = req.into_inner();
         let amount = Self::dec(&r.amount)?;
         let order_id = if r.order_id.is_empty() {
