@@ -42,7 +42,7 @@ services:
     networks:
       - redis-sentinel-network
     healthcheck:
-      test: ["CMD", "redis-cli", "--no-auth-warning", "-a", "${REDIS_PASSWORD:-redis_secret_password}", "ping"]
+      test: ["CMD", "redis-cli", "-e", "--no-auth-warning", "-a", "${REDIS_PASSWORD:-redis_secret_password}", "ping"]
       interval: 10s
       timeout: 3s
       retries: 5
@@ -84,7 +84,7 @@ services:
     depends_on:
       - redis-master
     healthcheck:
-      test: ["CMD", "redis-cli", "--no-auth-warning", "-a", "${REDIS_PASSWORD:-redis_secret_password}", "ping"]
+      test: ["CMD", "redis-cli", "-e", "--no-auth-warning", "-a", "${REDIS_PASSWORD:-redis_secret_password}", "ping"]
       interval: 10s
       timeout: 3s
       retries: 5
@@ -126,7 +126,7 @@ services:
     depends_on:
       - redis-master
     healthcheck:
-      test: ["CMD", "redis-cli", "--no-auth-warning", "-a", "${REDIS_PASSWORD:-redis_secret_password}", "ping"]
+      test: ["CMD", "redis-cli", "-e", "--no-auth-warning", "-a", "${REDIS_PASSWORD:-redis_secret_password}", "ping"]
       interval: 10s
       timeout: 3s
       retries: 5
@@ -148,7 +148,7 @@ services:
     restart: unless-stopped
     ports:
       - "26379:26379"
-    command: sh -c 'grep -v "^sentinel auth-pass" /etc/redis/sentinel.conf.orig > /data/sentinel.conf && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /data/sentinel.conf && exec redis-sentinel /data/sentinel.conf'
+    command: sh -c 'if [ ! -f /data/sentinel.conf ]; then cp /etc/redis/sentinel.conf.orig /data/sentinel.conf; fi && grep -v "^sentinel auth-pass" /data/sentinel.conf > /data/sentinel.conf.tmp && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /data/sentinel.conf.tmp && mv /data/sentinel.conf.tmp /data/sentinel.conf && exec redis-sentinel /data/sentinel.conf'
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_secret_password}
     volumes:
@@ -175,7 +175,7 @@ services:
     restart: unless-stopped
     ports:
       - "26380:26379"
-    command: sh -c 'grep -v "^sentinel auth-pass" /etc/redis/sentinel.conf.orig > /data/sentinel.conf && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /data/sentinel.conf && exec redis-sentinel /data/sentinel.conf'
+    command: sh -c 'if [ ! -f /data/sentinel.conf ]; then cp /etc/redis/sentinel.conf.orig /data/sentinel.conf; fi && grep -v "^sentinel auth-pass" /data/sentinel.conf > /data/sentinel.conf.tmp && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /data/sentinel.conf.tmp && mv /data/sentinel.conf.tmp /data/sentinel.conf && exec redis-sentinel /data/sentinel.conf'
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_secret_password}
     volumes:
@@ -202,7 +202,7 @@ services:
     restart: unless-stopped
     ports:
       - "26381:26379"
-    command: sh -c 'grep -v "^sentinel auth-pass" /etc/redis/sentinel.conf.orig > /data/sentinel.conf && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /data/sentinel.conf && exec redis-sentinel /data/sentinel.conf'
+    command: sh -c 'if [ ! -f /data/sentinel.conf ]; then cp /etc/redis/sentinel.conf.orig /data/sentinel.conf; fi && grep -v "^sentinel auth-pass" /data/sentinel.conf > /data/sentinel.conf.tmp && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /data/sentinel.conf.tmp && mv /data/sentinel.conf.tmp /data/sentinel.conf && exec redis-sentinel /data/sentinel.conf'
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_secret_password}
     volumes:
