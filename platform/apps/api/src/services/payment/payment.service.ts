@@ -174,10 +174,10 @@ export const paymentService = {
       if (String(row.gateway_id) !== String(gateway.dbId)) {
         throw new Error(`Payment gateway mismatch for transaction ${txId}`);
       }
-      if (gateway.slug === 'cod') {
+      if (gateway.adapter.slug === 'cod') {
         throw new Error('COD transactions cannot be settled via public callback');
       }
-      if (gateway.slug === 'mock' && process.env.NODE_ENV === 'production') {
+      if (gateway.adapter.slug === 'mock' && process.env.NODE_ENV === 'production') {
         throw new Error('Mock payment gateway is disabled in production');
       }
 
