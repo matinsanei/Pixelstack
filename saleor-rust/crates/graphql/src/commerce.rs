@@ -1822,6 +1822,7 @@ impl CommerceQuery {
 
     /// One webhook (Django `webhook`).
     async fn webhook(&self, ctx: &Context<'_>, id: ID) -> Result<Option<gen::Webhook>> {
+        let _ = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let hid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
         crate::apps::assemble_webhook(db, hid).await
