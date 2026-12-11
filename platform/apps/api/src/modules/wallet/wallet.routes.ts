@@ -22,8 +22,8 @@ router.get('/transactions', getTransactions);
 router.get('/statement', getStatement);
 router.get('/transactions/:id', getTransaction);
 router.post('/credit', adminAuthMiddleware, creditWallet);
-router.post('/debit', debitWallet);
-router.post('/lock', lockBalance);
-router.post('/unlock', unlockBalance);
+router.post('/debit', adminAuthMiddleware, debitWallet);
+router.post('/lock', adminAuthMiddleware, lockBalance);
+router.post('/unlock', adminAuthMiddleware, unlockBalance);
 
 export default router;
