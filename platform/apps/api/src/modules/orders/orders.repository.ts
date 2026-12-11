@@ -5,6 +5,16 @@ import type { CreateOrderDto } from './dto/create-order.dto.js';
 import type { UpdateOrderDto } from './dto/update-order.dto.js';
 import type { OrderQueryDto } from './dto/order-query.dto.js';
 
+export interface AdminUpdateOrderFields {
+  status?: 'pending' | 'confirmed' | 'processing' | 'shipped' | 'delivered' | 'cancelled' | 'refunded';
+  paymentStatus?: 'unpaid' | 'paid' | 'partially_paid' | 'refunded';
+  trackingNumber?: string;
+  estimatedDelivery?: string;
+  notes?: string;
+  cancelReason?: string;
+  metadata?: Record<string, unknown>;
+}
+
 export class OrdersRepository {
   async findAll(userId: string, query: OrderQueryDto) {
     const conditions = [eq(orders.userId, userId)];
@@ -79,11 +89,27 @@ export class OrdersRepository {
     return db.insert(orderItems).values(rows).returning();
   }
 
-  async update(id: string, data: UpdateOrderDto) {
-    const updateData: any = { ...data, updatedAt: new Date() };
-    if (data.estimatedDelivery) updateData.estimatedDelivery = new Date(data.estimatedDelivery);
-    if (data.status === 'cancelled') updateData.cancelledAt = new Date();
-    if (data.status === 'delivered') updateData.deliveredAt = new Date();
+  async update(id: string, data: UpdateOrderDto | AdminUpdateOrderFields) {
+    const updateData: Record<string, unknown> = { updatedAt: new Date() };
+    if (data.notes !== undefined) updateData.notes = data.notes;
+    if (data.metadata !== undefined) updateData.metadata = data.metadata;
+    if ('status' in data && data.status !== undefined) {
+      updateData.status = data.status;
+      if (data.status === 'cancelled') updateData.cancelledAt = new Date();
+      if (data.status === 'delivered') updateData.deliveredAt = new Date();
+    }
+    if ('paymentStatus' in data && data.paymentStatus !== undefined) {
+      updateData.paymentStatus = data.paymentStatus;
+    }
+    if ('trackingNumber' in data && data.trackingNumber !== undefined) {
+      updateData.trackingNumber = data.trackingNumber;
+    }
+    if ('estimatedDelivery' in data && data.estimatedDelivery !== undefined) {
+      updateData.estimatedDelivery = new Date(data.estimatedDelivery);
+    }
+    if ('cancelReason' in data && data.cancelReason !== undefined) {
+      updateData.cancelReason = data.cancelReason;
+    }
     const result = await db.update(orders).set(updateData).where(eq(orders.id, id)).returning();
     return result[0] ?? null;
   }

@@ -1,11 +1,9 @@
 import { Request, Response, NextFunction } from 'express';
 import { ordersService } from './orders.service.js';
-import { CreateOrderSchema, type OrderItemDto } from './dto/create-order.dto.js';
+import { isPlatformAdmin } from '../../middlewares/shopAdmin.middleware.js';
 import { UpdateOrderSchema, UpdateStatusSchema } from './dto/update-order.dto.js';
 import { OrderQuerySchema } from './dto/order-query.dto.js';
 import { z } from 'zod';
-
-void (0 as unknown as OrderItemDto); // type-reference to keep OrderItemDto in scope
 
 // Define schema for cancel order
 const CancelOrderSchema = z.object({
@@ -43,25 +41,11 @@ export const getOrder = async (req: Request, res: Response, next: NextFunction):
   }
 };
 
-export const createOrder = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-  try {
-    const userId = (req as any).user?.userId;
-    const parsed = CreateOrderSchema.safeParse(req.body);
-
-    if (!parsed.success) {
-      res.status(400).json({
-        success: false,
-        message: 'Validation failed',
-        errors: parsed.error.issues,
-      });
-      return;
-    }
-
-    const data = await ordersService.createOrder(userId, parsed.data);
-    res.status(201).json({ success: true, data });
-  } catch (error) {
-    next(error);
-  }
+export const createOrder = async (_req: Request, res: Response): Promise<void> => {
+  res.status(410).json({
+    success: false,
+    message: 'Direct order creation via POST /api/orders is deprecated. Use POST /api/payments/checkout instead.',
+  });
 };
 
 export const updateOrder = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
@@ -130,9 +114,12 @@ export const updateStatus = async (req: Request, res: Response, next: NextFuncti
       return;
     }
 
-    const data = await ordersService.updateStatus(req.params.id as string, userId, parsed.data);
+    const data = await ordersService.updateStatus(req.params.id as string, userId, parsed.data, {
+      isPlatformAdmin: isPlatformAdmin(req),
+    });
     res.status(200).json({ success: true, data });
-  } catch (error) {    next(error);
+  } catch (error) {
+    next(error);
   }
 };
 
