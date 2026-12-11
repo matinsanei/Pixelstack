@@ -4,12 +4,74 @@
 import React, { memo, useEffect, useMemo, useState } from "react";
 import DOMPurify from "dompurify";
 import ReactMarkdown from "react-markdown";
+import rehypeRaw from "rehype-raw";
 import remarkGfm from "remark-gfm";
 import remarkBreaks from "remark-breaks";
 import Image from "next/image";
 import type { Components } from "react-markdown";
 
 const FALLBACK_IMAGE = "/fallback-image.jpg";
+
+const ALLOWED_HAST_TAGS = new Set([
+  "a", "abbr", "b", "blockquote", "br", "caption", "code", "del", "details",
+  "div", "em", "figcaption", "figure", "h1", "h2", "h3", "h4", "h5", "h6",
+  "hr", "i", "img", "ins", "kbd", "li", "mark", "ol", "p", "pre", "q", "s",
+  "small", "span", "strong", "sub", "summary", "sup", "table", "tbody", "td",
+  "th", "thead", "tr", "u", "ul",
+]);
+
+const ALLOWED_HAST_ATTRS = new Set([
+  "align", "alt", "class", "className", "colSpan", "colspan", "dir", "height",
+  "href", "id", "lang", "rel", "rowSpan", "rowspan", "src", "target", "title",
+  "width",
+]);
+
+function isSafeUrl(raw: unknown): boolean {
+  if (typeof raw !== "string") return false;
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith("/") || trimmed.startsWith("./") || trimmed.startsWith("../") || trimmed.startsWith("#")) {
+    return !trimmed.startsWith("//");
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" || parsed.protocol === "http:" || parsed.protocol === "mailto:";
+  } catch {
+    return false;
+  }
+}
+
+function sanitizeHastTree(node: any): any {
+  if (!node || typeof node !== "object") return node;
+  if (node.type === "raw" || node.type === "comment") return null;
+
+  if (node.type === "element") {
+    const tag = String(node.tagName || "").toLowerCase();
+    if (!ALLOWED_HAST_TAGS.has(tag)) return null;
+
+    const cleanProps: Record<string, any> = {};
+    if (node.properties && typeof node.properties === "object") {
+      for (const [key, val] of Object.entries(node.properties)) {
+        const lower = key.toLowerCase();
+        if (lower.startsWith("on") || !ALLOWED_HAST_ATTRS.has(key)) continue;
+        if ((lower === "href" || lower === "src") && !isSafeUrl(val)) continue;
+        cleanProps[key] = val;
+      }
+    }
+    node.properties = cleanProps;
+  }
+
+  if (Array.isArray(node.children)) {
+    node.children = node.children.map(sanitizeHastTree).filter(Boolean);
+  }
+  return node;
+}
+
+function rehypeSanitizeSafe() {
+  return (tree: any) => {
+    sanitizeHastTree(tree);
+  };
+}
 
 interface PostContentProps {
   content: string;
@@ -281,8 +343,8 @@ FencedHtmlContent.displayName = "FencedHtmlContent";
 // ── Main ──────────────────────────────────────────────────────────────────
 const PostContent: React.FC<PostContentProps> = memo(
   ({ content, isFencedHtml, htmlContent }) => {
-    // Do not pass rehypeRaw without rehype-sanitize; raw HTML posts use FencedHtmlContent (DOMPurify).
     const remarkPlugins = useMemo(() => [remarkGfm, remarkBreaks], []);
+    const rehypePlugins = useMemo(() => [rehypeRaw, rehypeSanitizeSafe], []);
 
     if (isFencedHtml && htmlContent) {
       return <FencedHtmlContent html={htmlContent} />;
@@ -291,6 +353,7 @@ const PostContent: React.FC<PostContentProps> = memo(
     return (
       <ReactMarkdown
         remarkPlugins={remarkPlugins}
+        rehypePlugins={rehypePlugins}
         components={markdownComponents}
       >
         {content}
