@@ -415,7 +415,7 @@ spec:
   ports:
   - name: http
     port: 3002
-    targetPort: 3002
+    targetPort: 80
   type: ClusterIP
 
 ---
@@ -447,7 +447,7 @@ spec:
   ports:
   - name: http
     port: 3010
-    targetPort: 3010
+    targetPort: 5173
   type: ClusterIP
 
 ---
