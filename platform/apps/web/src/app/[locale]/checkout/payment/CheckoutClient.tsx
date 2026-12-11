@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/i18n/navigation';
 import Button from '@/shared/ui/Button';
 import PhoneVerificationForm from './PhoneVerificationForm';
 import { CartData, AddressData } from '@/shared/types';
@@ -658,17 +658,8 @@ interface OrderSummaryProps {
 const OrderSummary: React.FC<OrderSummaryProps> = ({ checkout, isReadyForPayment, isSubmitting, handleFinalizePayment }) => {
   const t = useTranslations('checkout');
   const fmt = useFormatAmount();
-  if (!checkout) return null;
-
-  // The storefront always shows GROSS (tax-included / final) amounts; the
-  // Saleor toggle only controls the VAT breakdown on the product page.
-  const subtotalDisplay =
-    checkout.grossSubtotal ??
-    (checkout.subtotalPrice.gross.amount ?? 0) + (checkout.tax ?? 0);
-  const showSeparateTax = false;
-  const voucherDiscount = checkout.discount?.amount ?? 0;
   const undiscountedGross = useMemo(() => {
-    if (!checkout.lines?.length) return 0;
+    if (!checkout?.lines?.length) return 0;
     return checkout.lines.reduce((sum: number, l: any) => {
       const p = l.product;
       if (!p) return sum;
@@ -685,7 +676,17 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({ checkout, isReadyForPayment
       const eff = unitOriginalGross > unitGross ? unitOriginalGross : unitGross;
       return sum + eff * l.quantity;
     }, 0);
-  }, [checkout.lines]);
+  }, [checkout?.lines]);
+
+  if (!checkout) return null;
+
+  // The storefront always shows GROSS (tax-included / final) amounts; the
+  // Saleor toggle only controls the VAT breakdown on the product page.
+  const subtotalDisplay =
+    checkout.grossSubtotal ??
+    (checkout.subtotalPrice.gross.amount ?? 0) + (checkout.tax ?? 0);
+  const showSeparateTax = false;
+  const voucherDiscount = checkout.discount?.amount ?? 0;
   const catalogueDiscount = Math.max(0, undiscountedGross - subtotalDisplay);
   const totalSavings = catalogueDiscount + voucherDiscount;
   const rawShipping = checkout.shippingPrice.gross.amount ?? 0;
@@ -1182,7 +1183,7 @@ const CheckoutClient: React.FC = () => {
         window.location.href = redirectUrl;
       } else if (transactionId) {
         // Gatesways without redirect (e.g. Cash On Delivery) will enter here
-        router.push(`/${locale}/order-success?txId=${transactionId}`);
+        router.push(`/order-success?txId=${transactionId}`);
       } else {
         throw new Error(t('noRedirectUrl'));
       }
@@ -1260,7 +1261,14 @@ const CheckoutClient: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           <div className="lg:col-span-2 space-y-6">
             {currentStep === 1 && (
-              <ShippingAddressForm onAddressUpdate={handleAddressUpdate} loading={addressUpdating || isAuthLoading} accessToken={accessToken} />
+              <div className="space-y-4">
+                {paymentError && (
+                  <div className="lg:hidden p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/30 rounded-xl text-red-800 dark:text-red-300 text-sm text-center" role="alert">
+                    {paymentError}
+                  </div>
+                )}
+                <ShippingAddressForm onAddressUpdate={handleAddressUpdate} loading={addressUpdating || isAuthLoading} accessToken={accessToken} />
+              </div>
             )}
             {currentStep === 2 && isAddressSubmitted && isPhoneVerificationRequired && (
               <div className="space-y-4">
@@ -1367,6 +1375,11 @@ const CheckoutClient: React.FC = () => {
             {currentStep === 4 && (
               <div className="space-y-4">
                 <PaymentMethods selectedMethod={paymentMethod} setSelectedMethod={setPaymentMethod} gateways={gateways} loading={gatewaysLoading} />
+                {paymentError && (
+                  <div className="lg:hidden p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/30 rounded-xl text-red-800 dark:text-red-300 text-sm text-center" role="alert">
+                    {paymentError}
+                  </div>
+                )}
                 {/* Bilingual Prev + hint for payment */}
                 <div className="flex gap-3">
                   <Button

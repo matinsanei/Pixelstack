@@ -39,7 +39,7 @@ export default function PaymentFailedPage() {
           <div className="text-center mb-8">
             <div className="relative inline-flex">
               <div className="absolute inset-0 rounded-full bg-red-400/20 dark:bg-red-500/10 animate-pulse"></div>
-              <div className="relative w-24 h-24 from-red-400 to-red-600 dark:from-red-500 dark:to-red-700 rounded-full flex items-center justify-center shadow-lg shadow-red-500/25 dark:shadow-red-500/10">
+              <div className="relative w-24 h-24 bg-gradient-to-br from-red-400 to-red-600 dark:from-red-500 dark:to-red-700 rounded-full flex items-center justify-center shadow-lg shadow-red-500/25 dark:shadow-red-500/10">
                 <Icon name="X" className="w-12 h-12 text-white" strokeWidth={3} />
               </div>
             </div>
