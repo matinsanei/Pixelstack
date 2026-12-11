@@ -37,6 +37,10 @@ export const paymentService = {
       sortOrder: row.sort_order,
     }));
 
+    if (process.env.NODE_ENV === 'production') {
+      gateways = gateways.filter((g: any) => g.slug !== 'mock');
+    }
+
     if (currency) {
       gateways = gateways.filter((g: any) =>
         !g.supportedCurrencies ||
@@ -57,6 +61,9 @@ export const paymentService = {
     const gateway = await getGateway(gatewaySlug);
     if (!gateway) {
       throw new Error(`Payment gateway not found: ${gatewaySlug}`);
+    }
+    if (gateway.adapter.slug === 'mock' && process.env.NODE_ENV === 'production') {
+      throw new Error('Mock payment gateway is disabled in production');
     }
 
     const orderResult = await db.execute(sql`
@@ -159,7 +166,7 @@ export const paymentService = {
     // double-processing TOCTOU described in the audit report.
     return await db.transaction(async (tx) => {
       const txResult = await tx.execute(sql`
-        SELECT t.id, t.order_id, t.gateway_tx_id, t.status, t.amount
+        SELECT t.id, t.order_id, t.gateway_id, t.gateway_tx_id, t.status, t.amount
         FROM payment_transactions t
         WHERE t.id = ${txId}
         FOR UPDATE
@@ -170,6 +177,16 @@ export const paymentService = {
       }
 
       const row = txResult.rows[0]!;
+
+      if (String(row.gateway_id) !== String(gateway.dbId)) {
+        throw new Error(`Payment gateway mismatch for transaction ${txId}`);
+      }
+      if (gateway.adapter.slug === 'cod') {
+        throw new Error('COD transactions cannot be settled via public callback');
+      }
+      if (gateway.adapter.slug === 'mock' && process.env.NODE_ENV === 'production') {
+        throw new Error('Mock payment gateway is disabled in production');
+      }
 
       if (row.status === 'success' || row.status === 'failed') {
         return { status: row.status as PaymentStatus, orderId: String(row.order_id) };
