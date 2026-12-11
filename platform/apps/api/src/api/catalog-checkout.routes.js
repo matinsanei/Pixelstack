@@ -54,8 +54,8 @@ router.post('/checkout', async (req, res) => {
     let currency = null;
     for (const it of items) {
       const slug = String(it.slug || '').trim();
-      const qty = Math.floor(Number(it.quantity) || 0);
-      if (!slug || qty < 1 || qty > 99) {
+      const qty = Number(it.quantity);
+      if (!slug || !Number.isInteger(qty) || qty < 1 || qty > 99) {
         return res.status(400).json({ error: `bad line: ${slug || '(empty)'}` });
       }
       const row = bySlug.get(slug);
@@ -78,6 +78,14 @@ router.post('/checkout', async (req, res) => {
     const subtotal = lines.reduce((s, l) => s + Number(l.unitPrice) * l.quantity, 0);
     if (!(subtotal > 0)) {
       return res.status(400).json({ error: 'order total must be positive' });
+    }
+
+    const gateways = await paymentService.getAvailableGateways(currency || undefined);
+    const gw = (gateway && gateways.find((g) => g.slug === gateway))
+      || gateways.find((g) => g.slug === 'zarinpal')
+      || gateways[0];
+    if (!gw) {
+      return res.status(503).json({ error: 'No payment gateway available' });
     }
 
     const [order] = await db
@@ -103,14 +111,13 @@ router.post('/checkout', async (req, res) => {
       })
       .returning({ id: orders.id, orderNumber: orders.orderNumber });
 
-    const gateways = await paymentService.getAvailableGateways(currency || undefined);
-    const gw = (gateway && gateways.some((g) => g.slug === gateway))
-      ? gateway
-      : (gateways.find((g) => g.slug === 'zarinpal') || gateways[0]);
-    if (!gw) {
-      return res.status(503).json({ error: 'No payment gateway available', orderId: order.id });
+    let init;
+    try {
+      init = await paymentService.initiatePayment(String(order.id), gw.slug, currency || undefined, 'fa');
+    } catch (payErr) {
+      await db.delete(orders).where(eq(orders.id, order.id)).catch(() => {});
+      throw payErr;
     }
-    const init = await paymentService.initiatePayment(String(order.id), gw.slug, currency || undefined, 'fa');
     return res.status(201).json({
       orderId: order.id,
       orderNumber: order.orderNumber,
