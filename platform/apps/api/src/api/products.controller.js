@@ -77,8 +77,10 @@ function normalizeProductParams(body) {
     }
   }
 
+  const clampedFirst = Math.min(Math.max(parseInt(first, 10) || 20, 1), 100);
+
   return {
-    first,
+    first: clampedFirst,
     after,
     sortBy,
     sortDir,
