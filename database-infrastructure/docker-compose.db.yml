@@ -307,7 +307,7 @@ services:
     image: redis:7.2-alpine
     container_name: pixelstack_redis_sentinel_1
     hostname: redis-sentinel-1
-    command: sh -c 'grep -v "^sentinel auth-pass" /etc/redis/sentinel.conf.orig > /data/sentinel.conf && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /data/sentinel.conf && exec redis-sentinel /data/sentinel.conf'
+    command: sh -c 'if [ ! -f /data/sentinel.conf ]; then cp /etc/redis/sentinel.conf.orig /data/sentinel.conf; fi && grep -v "^sentinel auth-pass" /data/sentinel.conf > /data/sentinel.conf.tmp && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /data/sentinel.conf.tmp && mv /data/sentinel.conf.tmp /data/sentinel.conf && exec redis-sentinel /data/sentinel.conf'
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_secure_password_2025}
     ports:
@@ -328,7 +328,7 @@ services:
     image: redis:7.2-alpine
     container_name: pixelstack_redis_sentinel_2
     hostname: redis-sentinel-2
-    command: sh -c 'grep -v "^sentinel auth-pass" /etc/redis/sentinel.conf.orig > /data/sentinel.conf && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /data/sentinel.conf && exec redis-sentinel /data/sentinel.conf'
+    command: sh -c 'if [ ! -f /data/sentinel.conf ]; then cp /etc/redis/sentinel.conf.orig /data/sentinel.conf; fi && grep -v "^sentinel auth-pass" /data/sentinel.conf > /data/sentinel.conf.tmp && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /data/sentinel.conf.tmp && mv /data/sentinel.conf.tmp /data/sentinel.conf && exec redis-sentinel /data/sentinel.conf'
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_secure_password_2025}
     ports:
@@ -349,7 +349,7 @@ services:
     image: redis:7.2-alpine
     container_name: pixelstack_redis_sentinel_3
     hostname: redis-sentinel-3
-    command: sh -c 'grep -v "^sentinel auth-pass" /etc/redis/sentinel.conf.orig > /data/sentinel.conf && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /data/sentinel.conf && exec redis-sentinel /data/sentinel.conf'
+    command: sh -c 'if [ ! -f /data/sentinel.conf ]; then cp /etc/redis/sentinel.conf.orig /data/sentinel.conf; fi && grep -v "^sentinel auth-pass" /data/sentinel.conf > /data/sentinel.conf.tmp && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /data/sentinel.conf.tmp && mv /data/sentinel.conf.tmp /data/sentinel.conf && exec redis-sentinel /data/sentinel.conf'
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_secure_password_2025}
     ports:
@@ -505,6 +505,11 @@ services:
       interval: 30s
       timeout: 20s
       retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: '0.8'
+          memory: 1G
 
   # ─────────────────────────────────────────────────────────────────
   # MinIO Node 3
@@ -531,6 +536,11 @@ services:
       interval: 30s
       timeout: 20s
       retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: '0.8'
+          memory: 1G
 
   # ─────────────────────────────────────────────────────────────────
   # MinIO Node 4
@@ -557,6 +567,11 @@ services:
       interval: 30s
       timeout: 20s
       retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: '0.8'
+          memory: 1G
 
   # ─────────────────────────────────────────────────────────────────
   # MinIO Load Balancer (Nginx)
