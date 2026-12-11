@@ -125,6 +125,47 @@ async fn grpc_giftcard_lifecycle() {
     assert_eq!(redeemed.amount_taken, "25.50");
     assert_eq!(redeemed.gift_card.unwrap().current_balance, "50.000");
 
+    // Unauthenticated refund is rejected and leaves balance unchanged.
+    let unauth_err = svc
+        .refund(Request::new(BalanceMutationRequest {
+            code: card.code.clone(),
+            amount: "5.50".into(),
+            order_id: String::new(),
+        }))
+        .await
+        .unwrap_err();
+    assert_eq!(unauth_err.code(), tonic::Code::Unauthenticated);
+
+    // Caller lacking MANAGE_GIFT_CARD is rejected and leaves balance unchanged.
+    let db = saleor_rustify_db::connect(&database_url()).await.unwrap();
+    let app_id = saleor_rustify_db::apps::create_app(&db, "ci-gc-unpriv-app", &["manage_orders"])
+        .await
+        .unwrap();
+    let (_, raw_token) = saleor_rustify_db::apps::create_app_token(&db, app_id, "t")
+        .await
+        .unwrap();
+    let mut unpriv_req = Request::new(BalanceMutationRequest {
+        code: card.code.clone(),
+        amount: "5.50".into(),
+        order_id: String::new(),
+    });
+    unpriv_req.metadata_mut().insert(
+        "authorization",
+        format!("Bearer {raw_token}").parse().unwrap(),
+    );
+    let perm_err = svc.refund(unpriv_req).await.unwrap_err();
+    assert_eq!(perm_err.code(), tonic::Code::PermissionDenied);
+    saleor_rustify_db::apps::delete_app(&db, app_id).await.unwrap();
+
+    let unchanged = svc
+        .get_by_code(Request::new(GetGiftCardRequest {
+            code: card.code.clone(),
+        }))
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(unchanged.gift_card.unwrap().current_balance, "50.000");
+
     // Refund back.
     let back = svc
         .refund(staff_req(BalanceMutationRequest {
