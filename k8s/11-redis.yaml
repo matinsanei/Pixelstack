@@ -32,7 +32,7 @@ spec:
         - --maxmemory
         - "768mb"
         - --maxmemory-policy
-        - allkeys-lru
+        - noeviction
         - --appendonly
         - "yes"
         - --appendfsync
@@ -130,7 +130,7 @@ spec:
         - --maxmemory
         - "768mb"
         - --maxmemory-policy
-        - allkeys-lru
+        - noeviction
         - --appendonly
         - "yes"
         env:
@@ -220,7 +220,7 @@ spec:
         - --maxmemory
         - "768mb"
         - --maxmemory-policy
-        - allkeys-lru
+        - noeviction
         - --appendonly
         - "yes"
         env:
