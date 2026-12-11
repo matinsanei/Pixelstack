@@ -30,6 +30,10 @@ vi.mock('../config/drizzle.js', () => ({
 vi.mock('../services/metrics.service.js', () => ({
   trackOrder: vi.fn(),
   trackRevenue: vi.fn(),
+  trackError: vi.fn(),
+  updateRedisConnectionStatus: vi.fn(),
+  updateCacheHitRate: vi.fn(),
+  trackCacheOperation: vi.fn(),
 }));
 
 vi.mock('../utils/logger.js', () => ({
