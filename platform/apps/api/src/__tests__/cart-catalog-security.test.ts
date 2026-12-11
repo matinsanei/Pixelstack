@@ -127,6 +127,29 @@ describe('Catalog checkout & Cart security fixes', () => {
       expect(mockInitiatePayment).toHaveBeenCalledWith('ord-1', 'idpay', 'IRT', 'fa');
       expect(status).toHaveBeenCalledWith(201);
     });
+
+    it('deletes the created order and returns 500 if initiatePayment rejects', async () => {
+      setupCatalogItem();
+      mockGetAvailableGateways.mockResolvedValue([{ slug: 'zarinpal', name: 'ZarinPal' }]);
+      mockDbInsert.mockReturnValue({
+        values: vi.fn().mockReturnValue({
+          returning: vi.fn().mockResolvedValue([{ id: 'ord-fail-1', orderNumber: 'ORD-FAIL-1' }]),
+        }),
+      });
+      const mockDeleteWhere = vi.fn().mockResolvedValue(undefined);
+      mockDbDelete.mockReturnValue({ where: mockDeleteWhere });
+      mockInitiatePayment.mockRejectedValue(new Error('Gateway timeout'));
+
+      const { status } = await invokeCheckout({
+        items: [{ slug: 'espresso', quantity: 1 }],
+        name: 'Test User',
+        phone: '09120000000',
+      });
+
+      expect(mockDbDelete).toHaveBeenCalled();
+      expect(mockDeleteWhere).toHaveBeenCalled();
+      expect(status).toHaveBeenCalledWith(500);
+    });
   });
 
   describe('Cart controller security', () => {
