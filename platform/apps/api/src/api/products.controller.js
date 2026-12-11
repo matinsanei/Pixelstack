@@ -77,7 +77,9 @@ function normalizeProductParams(body) {
     }
   }
 
-  const clampedFirst = Math.min(Math.max(parseInt(first, 10) || 20, 1), 100);
+  const parsedFirst = Number.parseInt(first, 10);
+  const normalizedFirst = Number.isFinite(parsedFirst) ? parsedFirst : 20;
+  const clampedFirst = Math.min(Math.max(normalizedFirst, 1), 100);
 
   return {
     first: clampedFirst,

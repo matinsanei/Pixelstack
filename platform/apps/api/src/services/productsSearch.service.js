@@ -130,14 +130,37 @@ export async function searchProducts(params) {
     }
   }
 
+  // Sort column validation
+  const allowedSort = ['created_at', 'min_price', 'rating', 'name'];
+  const sortCol = allowedSort.includes(sortBy) ? sortBy : 'created_at';
+  const orderDir = sortDir === 'ASC' ? 'ASC' : 'DESC';
+  const orderClause = sql.raw(`ORDER BY ${sortCol} ${orderDir}, id ${orderDir}`);
+
   // Cursor pagination
   if (after) {
-    const parsed = after.match(/^(\d{4}-\d{2}-\d{2}T[\d:.Z]+)_(\d+)$/);
-    if (parsed) {
-      const [, afterCreated, afterId] = parsed;
+    const cmpOp = sql.raw(orderDir === 'ASC' ? '>' : '<');
+    const legacyMatch = after.match(/^(\d{4}-\d{2}-\d{2}T[\d:.Z]+)_(\d+)$/);
+    if (legacyMatch && sortCol === 'created_at') {
+      const [, afterCreated, afterId] = legacyMatch;
       conditions.push(
-        sql`(created_at, id) < (${afterCreated}::timestamptz, ${Number(afterId)})`
+        sql`(created_at, id) ${cmpOp} (${afterCreated}::timestamptz, ${Number(afterId)})`
       );
+    } else {
+      try {
+        const decoded = JSON.parse(Buffer.from(after, 'base64url').toString('utf8'));
+        const afterId = Number(decoded?.id);
+        if (decoded && decoded.col === sortCol && Number.isFinite(afterId)) {
+          if (sortCol === 'created_at' && typeof decoded.v === 'string') {
+            conditions.push(sql`(created_at, id) ${cmpOp} (${decoded.v}::timestamptz, ${afterId})`);
+          } else if ((sortCol === 'min_price' || sortCol === 'rating') && Number.isFinite(Number(decoded.v))) {
+            conditions.push(sql`(${sql.raw(sortCol)}, id) ${cmpOp} (${Number(decoded.v)}, ${afterId})`);
+          } else if (sortCol === 'name' && typeof decoded.v === 'string') {
+            conditions.push(sql`(name, id) ${cmpOp} (${decoded.v}, ${afterId})`);
+          }
+        }
+      } catch {
+        // Ignore malformed cursor
+      }
     }
   }
 
@@ -145,12 +168,6 @@ export async function searchProducts(params) {
   const whereClause = conditions.length > 0
     ? sql` WHERE ${sql.join(conditions, sql` AND `)}`
     : sql``;
-
-  // Sort column validation
-  const allowedSort = ['created_at', 'min_price', 'rating', 'name'];
-  const sortCol = allowedSort.includes(sortBy) ? sortBy : 'created_at';
-  const orderDir = sortDir === 'ASC' ? 'ASC' : 'DESC';
-  const orderClause = sql.raw(`ORDER BY ${sortCol} ${orderDir}, id ${orderDir}`);
 
   const limitClause = sql` LIMIT ${first}`;
 
@@ -226,7 +243,13 @@ export async function searchProducts(params) {
       isAvailable: row.is_available,
       updatedAt: row.created_at,
       category: parseCategoryPath(row),
-      cursor: `${new Date(row.created_at).toISOString()}_${row.id}`,
+      cursor: Buffer.from(
+        JSON.stringify({
+          col: sortCol,
+          v: sortCol === 'created_at' ? new Date(row.created_at).toISOString() : row[sortCol],
+          id: row.id,
+        })
+      ).toString('base64url'),
     };
   });
 
