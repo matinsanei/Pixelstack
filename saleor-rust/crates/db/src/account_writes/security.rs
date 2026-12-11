@@ -29,11 +29,24 @@ pub async fn ensure_token_table(db: &DatabaseConnection) -> Result<()> {
            expires_at TIMESTAMPTZ NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())",
     )
     .await?;
-    exec_ddl(
-        db,
-        "ALTER TABLE rustygod_account_token ADD COLUMN IF NOT EXISTS token_lookup TEXT NOT NULL DEFAULT ''",
-    )
-    .await?;
+    let has_lookup = db
+        .query_one(sea_orm::Statement::from_string(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT 1 FROM information_schema.columns \
+             WHERE table_schema = current_schema() \
+               AND table_name = 'rustygod_account_token' \
+               AND column_name = 'token_lookup'"
+                .to_string(),
+        ))
+        .await?
+        .is_some();
+    if !has_lookup {
+        exec_ddl(
+            db,
+            "ALTER TABLE rustygod_account_token ADD COLUMN IF NOT EXISTS token_lookup TEXT NOT NULL DEFAULT ''",
+        )
+        .await?;
+    }
     exec_ddl(
         db,
         "CREATE INDEX IF NOT EXISTS idx_rustygod_account_token_lookup ON rustygod_account_token (kind, token_lookup)",
@@ -61,12 +74,14 @@ pub async fn issue_token(
     payload: &str,
 ) -> Result<String> {
     ensure_token_table(db).await?;
-    use rand::Rng;
-    const B: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-    let mut rng = rand::thread_rng();
-    let raw: String = (0..32)
-        .map(|_| B[rng.gen_range(0..B.len())] as char)
-        .collect();
+    let raw: String = {
+        use rand::Rng;
+        const B: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+        let mut rng = rand::thread_rng();
+        (0..32)
+            .map(|_| B[rng.gen_range(0..B.len())] as char)
+            .collect()
+    };
     let hash = saleor_rustify_core::auth::hash_password(&raw);
     let lookup = token_lookup_hash(&raw);
     db.execute(sea_orm::Statement::from_sql_and_values(
@@ -90,7 +105,7 @@ pub async fn consume_token(db: &DatabaseConnection, kind: &str, raw: &str) -> Re
         .query_all(sea_orm::Statement::from_sql_and_values(
             sea_orm::DatabaseBackend::Postgres,
             "SELECT token_hash, user_id, payload, expires_at FROM rustygod_account_token \
-             WHERE kind = $1 AND token_lookup = $2 AND expires_at > now() FOR UPDATE",
+             WHERE kind = $1 AND (token_lookup = $2 OR token_lookup = '') AND expires_at > now() FOR UPDATE",
             [kind.into(), lookup.into()],
         ))
         .await?;
