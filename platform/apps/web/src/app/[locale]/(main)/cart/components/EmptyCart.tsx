@@ -1,8 +1,7 @@
 "use client";
 
 import React, { useCallback } from "react";
-import { useRouter } from "next/navigation";
-import Link from "next/link";
+import { Link, useRouter } from "@/i18n/navigation";
 import Icon from "@/shared/ui/AppIcon";
 import Button from "@/shared/ui/Button";
 import Image from "next/image";
@@ -77,7 +76,7 @@ const EmptyCart: React.FC = () => {
           <Button
             variant="outline"
             size="lg"
-            onClick={() => router.push("/home-page")}
+            onClick={() => router.push("/")}
             iconName="Home"
             iconPosition="right"
           >
@@ -130,7 +129,7 @@ const EmptyCart: React.FC = () => {
             <div
               key={product.id}
               className="bg-surface border border-border rounded-lg overflow-hidden hover:shadow-elevation-2 transition-all duration-200 group cursor-pointer"
-              onClick={() => router.push(`/product-detail-page/${product.id}`)}
+              onClick={() => router.push(`/product/${product.id}`)}
             >
               <div className="aspect-[1/1] relative overflow-hidden bg-secondary-50">
                 <Image
