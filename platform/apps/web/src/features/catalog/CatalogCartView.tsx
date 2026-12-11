@@ -66,7 +66,7 @@ export function CatalogCartView({ locale }: { locale: string }) {
       if (data.redirectUrl) {
         window.location.href = data.redirectUrl;
       } else {
-        router.push(`/${locale}/order-success?order=${encodeURIComponent(data.orderNumber || '')}`);
+        router.push(`/order-success?order=${encodeURIComponent(data.orderNumber || '')}`);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'خطای ناشناخته');
