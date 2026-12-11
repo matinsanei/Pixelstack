@@ -865,8 +865,12 @@ pub async fn update_line_quantity(
     if quantity <= 0 {
         return delete_line(db, checkout_token, line_id).await;
     }
+    let unit = l.price_override.unwrap_or(l.undiscounted_unit_price_amount);
+    let new_total = unit * Decimal::from(quantity);
     let mut am: checkout_checkoutline::ActiveModel = l.into();
     am.quantity = Set(quantity);
+    am.total_price_net_amount = Set(new_total);
+    am.total_price_gross_amount = Set(new_total);
     am.update(db).await?;
     Ok(())
 }
