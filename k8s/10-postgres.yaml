@@ -88,14 +88,21 @@ spec:
           timeoutSeconds: 5
           failureThreshold: 3
       volumes:
-      - name: postgres-storage
-        emptyDir: {}
       - name: postgres-config
         configMap:
           name: postgres-config
       - name: postgres-hba
         configMap:
           name: postgres-config
+  volumeClaimTemplates:
+  - metadata:
+      name: postgres-storage
+    spec:
+      accessModes: [ "ReadWriteOnce" ]
+      storageClassName: fast-ssd
+      resources:
+        requests:
+          storage: 50Gi
 
 ---
 # PostgreSQL Replica 1 StatefulSet
@@ -116,6 +123,40 @@ spec:
         app: postgres-replica-1
         role: database
     spec:
+      initContainers:
+      - name: pg-basebackup
+        image: postgres:16-alpine
+        command:
+        - /bin/sh
+        - -c
+        - |
+          if [ ! -s /var/lib/postgresql/data/PG_VERSION ]; then
+            until pg_isready -h "$POSTGRES_PRIMARY_HOST" -p "$POSTGRES_PRIMARY_PORT" -U "$POSTGRES_REPLICATION_USER"; do
+              sleep 2
+            done
+            rm -rf /var/lib/postgresql/data/*
+            pg_basebackup -h "$POSTGRES_PRIMARY_HOST" -p "$POSTGRES_PRIMARY_PORT" -U "$POSTGRES_REPLICATION_USER" -D /var/lib/postgresql/data -Fp -Xs -P -R
+            chown -R postgres:postgres /var/lib/postgresql/data
+            chmod 0700 /var/lib/postgresql/data
+          fi
+        env:
+        - name: POSTGRES_PRIMARY_HOST
+          value: "postgres-primary"
+        - name: POSTGRES_PRIMARY_PORT
+          value: "5432"
+        - name: POSTGRES_REPLICATION_USER
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: POSTGRES_REPL_USER
+        - name: PGPASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: POSTGRES_REPL_PASSWORD
+        volumeMounts:
+        - name: postgres-storage
+          mountPath: /var/lib/postgresql/data
       containers:
       - name: postgres
         image: postgres:16-alpine
@@ -218,6 +259,40 @@ spec:
         app: postgres-replica-2
         role: database
     spec:
+      initContainers:
+      - name: pg-basebackup
+        image: postgres:16-alpine
+        command:
+        - /bin/sh
+        - -c
+        - |
+          if [ ! -s /var/lib/postgresql/data/PG_VERSION ]; then
+            until pg_isready -h "$POSTGRES_PRIMARY_HOST" -p "$POSTGRES_PRIMARY_PORT" -U "$POSTGRES_REPLICATION_USER"; do
+              sleep 2
+            done
+            rm -rf /var/lib/postgresql/data/*
+            pg_basebackup -h "$POSTGRES_PRIMARY_HOST" -p "$POSTGRES_PRIMARY_PORT" -U "$POSTGRES_REPLICATION_USER" -D /var/lib/postgresql/data -Fp -Xs -P -R
+            chown -R postgres:postgres /var/lib/postgresql/data
+            chmod 0700 /var/lib/postgresql/data
+          fi
+        env:
+        - name: POSTGRES_PRIMARY_HOST
+          value: "postgres-primary"
+        - name: POSTGRES_PRIMARY_PORT
+          value: "5432"
+        - name: POSTGRES_REPLICATION_USER
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: POSTGRES_REPL_USER
+        - name: PGPASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: POSTGRES_REPL_PASSWORD
+        volumeMounts:
+        - name: postgres-storage
+          mountPath: /var/lib/postgresql/data
       containers:
       - name: postgres
         image: postgres:16-alpine
