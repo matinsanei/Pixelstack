@@ -30,9 +30,9 @@ spec:
         - --masterauth
         - $(REDIS_PASSWORD)
         - --maxmemory
-        - "4gb"
+        - "768mb"
         - --maxmemory-policy
-        - allkeys-lru
+        - noeviction
         - --appendonly
         - "yes"
         - --appendfsync
@@ -128,9 +128,9 @@ spec:
         - redis-master
         - "6379"
         - --maxmemory
-        - "4gb"
+        - "768mb"
         - --maxmemory-policy
-        - allkeys-lru
+        - noeviction
         - --appendonly
         - "yes"
         env:
@@ -218,9 +218,9 @@ spec:
         - redis-master
         - "6379"
         - --maxmemory
-        - "4gb"
+        - "768mb"
         - --maxmemory-policy
-        - allkeys-lru
+        - noeviction
         - --appendonly
         - "yes"
         env:
