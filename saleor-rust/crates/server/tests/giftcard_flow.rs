@@ -127,11 +127,12 @@ async fn grpc_giftcard_lifecycle() {
 
     // Refund back.
     let back = svc
-        .refund(Request::new(BalanceMutationRequest {
+        .refund(staff_req(BalanceMutationRequest {
             code: card.code.clone(),
             amount: "5.50".into(),
             order_id: String::new(),
-        }))
+        })
+        .await)
         .await
         .unwrap()
         .into_inner();
