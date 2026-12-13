@@ -59,6 +59,15 @@ spec:
           limits:
             cpu: "800m"
             memory: "1Gi"
+        startupProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -c
+            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli -e ping
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 30
         livenessProbe:
           exec:
             command:
@@ -145,6 +154,15 @@ spec:
           limits:
             cpu: "600m"
             memory: "1Gi"
+        startupProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -c
+            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli -e ping
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 30
         livenessProbe:
           exec:
             command:
@@ -231,6 +249,15 @@ spec:
           limits:
             cpu: "600m"
             memory: "1Gi"
+        startupProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -c
+            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli -e ping
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 30
         livenessProbe:
           exec:
             command:
@@ -313,6 +340,15 @@ spec:
           limits:
             cpu: "200m"
             memory: "256Mi"
+        startupProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -c
+            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli -e ping
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 30
         livenessProbe:
           exec:
             command:
