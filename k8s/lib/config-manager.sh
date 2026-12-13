@@ -132,6 +132,7 @@ SALEOR_DB_PASSWORD=${SALEOR_DB_PASSWORD:-strongSaleorPassword123}
 # ───────────────────────────────────────────────────────────────────────────────
 # ───────────────────────────────────────────────────────────────────────────────
 REDIS_PASSWORD=${REDIS_PASSWORD:-redis_secure_password_2025}
+REDIS_COMMANDER_PASSWORD=${REDIS_COMMANDER_PASSWORD:-$(generate_password 20)}
 REDIS_HOST=${REDIS_HOST:-redis-master}
 REDIS_PORT=${REDIS_PORT:-6379}
 REDIS_MAX_CONNECTIONS=${REDIS_MAX_CONNECTIONS:-1000}

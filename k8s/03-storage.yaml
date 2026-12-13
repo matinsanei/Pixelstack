@@ -213,6 +213,14 @@ spec:
   hostPath:
     path: /mnt/data/pixelstack/clickhouse-1
     type: DirectoryOrCreate
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+      - matchExpressions:
+        - key: pixelstack.io/role
+          operator: In
+          values:
+          - data
 
 ---
 # Verdaccio Storage PV
@@ -294,6 +302,14 @@ spec:
   hostPath:
     path: /mnt/data/pixelstack/postgres-backup
     type: DirectoryOrCreate
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+      - matchExpressions:
+        - key: pixelstack.io/role
+          operator: In
+          values:
+          - data
 
 ---
 apiVersion: v1

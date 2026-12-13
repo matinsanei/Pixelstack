@@ -261,6 +261,7 @@ generate_secrets() {
         --from-literal=POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-postgres}" \
         --from-literal=POSTGRES_DB="${POSTGRES_DB:-pixelstack}" \
         --from-literal=REDIS_PASSWORD="${REDIS_PASSWORD:-redis123}" \
+        --from-literal=REDIS_COMMANDER_PASSWORD="${REDIS_COMMANDER_PASSWORD:-$(openssl rand -hex 16)}" \
         --from-literal=SALEOR_SECRET_KEY="${SALEOR_SECRET_KEY:-secret}" \
         --from-literal=SALEOR_DB_PASSWORD="${SALEOR_DB_PASSWORD:-saleor123}" \
         --from-literal=STRAPI_ADMIN_JWT_SECRET="${STRAPI_ADMIN_JWT_SECRET:-secret}" \

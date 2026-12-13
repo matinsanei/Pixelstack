@@ -74,8 +74,15 @@ install: check namespace secrets configmaps storage databases infrastructure bac
 	@echo "$(YELLOW)برای بررسی وضعیت: make status$(NC)"
 
 upgrade: ## بروزرسانی
+	$(KUBECTL) delete deployment cadvisor -n $(NAMESPACE) --ignore-not-found=true
 	$(KUBECTL) apply -f k8s/ --recursive
 	@echo "$(GREEN)بروزرسانی انجام شد$(NC)"
+
+migrate-overlay-selectors: ## مهاجرت selectorهای قدیمی custom-api پیش از اعمال Kustomize overlay
+	@if $(KUBECTL) get deployment custom-api -n $(NAMESPACE) -o jsonpath='{.spec.selector.matchLabels.environment}' 2>/dev/null | grep -q .; then \
+		echo "$(YELLOW)Deleting custom-api Deployment with legacy environment selector (PVCs/data preserved)...$(NC)"; \
+		$(KUBECTL) delete deployment custom-api -n $(NAMESPACE) --ignore-not-found=true; \
+	fi
 
 apply-all: ## اعمال همه فایل‌ها
 	$(KUBECTL) apply -f k8s/ --recursive
