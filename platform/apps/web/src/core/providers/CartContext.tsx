@@ -70,24 +70,38 @@ function transformCartResponse(data: { items: any[]; isGuest: boolean; userId?: 
 export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCart }) => {
   const { accessToken } = useAuth();
   const [cart, setCart] = useState<CartData | null>(initialCart || null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [pendingCount, setPendingCount] = useState(0);
+  const isLoading = pendingCount > 0;
   const [isCartLoaded, setIsCartLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const requestSeqRef = useRef(0);
+  const appliedSeqRef = useRef(0);
+
+  const beginRequest = useCallback(() => {
+    setPendingCount((c) => c + 1);
+    return ++requestSeqRef.current;
+  }, []);
+  const endRequest = useCallback(() => {
+    setPendingCount((c) => Math.max(0, c - 1));
+  }, []);
 
   // Item mutations now return the full cart snapshot (totals + discount). Use it
   // when available so the voucher discount and total update immediately on
   // add/remove/quantity-change; otherwise fall back to just refreshing the lines.
   const applyCartMutationPayload = useCallback(
-    (result: any) => {
-      const d = result?.data;
-      if (d && Array.isArray(d.items) && typeof d.total === 'number') {
-        setCart(transformCartResponse(d));
-      } else if (d && Array.isArray(d.items)) {
-        setCart((prev) =>
-          prev
-            ? { ...prev, lines: d.items as any[] }
-            : transformCartResponse({ items: d.items, isGuest: false }),
-        );
+    (result: any, seq: number) => {
+      if (seq >= appliedSeqRef.current) {
+        appliedSeqRef.current = seq;
+        const d = result?.data;
+        if (d && Array.isArray(d.items) && typeof d.total === 'number') {
+          setCart(transformCartResponse(d));
+        } else if (d && Array.isArray(d.items)) {
+          setCart((prev) =>
+            prev
+              ? { ...prev, lines: d.items as any[] }
+              : transformCartResponse({ items: d.items, isGuest: false }),
+          );
+        }
       }
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('cart-updated'));
@@ -107,7 +121,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
   }, []);
 
   const refreshCart = useCallback(async () => {
-    setIsLoading(true);
+    const seq = beginRequest();
     setError(null);
     try {
       const response = await fetch('/api/cart', {
@@ -118,7 +132,10 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
 
       if (!response.ok) {
         if (response.status === 404) {
-          setCart(null);
+          if (seq >= appliedSeqRef.current) {
+            appliedSeqRef.current = seq;
+            setCart(null);
+          }
           return;
         }
         const errorData = await response.json();
@@ -126,18 +143,21 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
       }
 
       const result = await response.json();
-      const cartData = result.data ? transformCartResponse(result.data) : result;
-      setCart(cartData);
+      if (seq >= appliedSeqRef.current) {
+        appliedSeqRef.current = seq;
+        const cartData = result.data ? transformCartResponse(result.data) : result;
+        setCart(cartData);
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to fetch cart';
       setError(message);
     } finally {
-      setIsLoading(false);
+      endRequest();
     }
-  }, [authHeaders]);
+  }, [authHeaders, beginRequest, endRequest]);
 
   const addToCart = useCallback(async (variantId: string, quantity: number, channel: string) => {
-    setIsLoading(true);
+    const seq = beginRequest();
     setError(null);
     try {
       const response = await fetch('/api/cart/items', {
@@ -153,18 +173,18 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
       }
 
       const result = await response.json();
-      applyCartMutationPayload(result);
+      applyCartMutationPayload(result, seq);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to add item to cart';
       setError(message);
       throw err;
     } finally {
-      setIsLoading(false);
+      endRequest();
     }
-  }, [authHeaders, applyCartMutationPayload]);
+  }, [authHeaders, applyCartMutationPayload, beginRequest, endRequest]);
 
   const removeFromCart = useCallback(async (variantId: string) => {
-    setIsLoading(true);
+    const seq = beginRequest();
     setError(null);
     try {
       const response = await fetch(`/api/cart/items/${encodeURIComponent(variantId)}`, {
@@ -179,18 +199,18 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
       }
 
       const result = await response.json();
-      applyCartMutationPayload(result);
+      applyCartMutationPayload(result, seq);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to remove item from cart';
       setError(message);
       throw err;
     } finally {
-      setIsLoading(false);
+      endRequest();
     }
-  }, [authHeaders, applyCartMutationPayload]);
+  }, [authHeaders, applyCartMutationPayload, beginRequest, endRequest]);
 
   const updateQuantity = useCallback(async (variantId: string, quantity: number) => {
-    setIsLoading(true);
+    const seq = beginRequest();
     setError(null);
     try {
       const response = await fetch(`/api/cart/items/${encodeURIComponent(variantId)}`, {
@@ -210,18 +230,18 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
       }
 
       const result = await response.json();
-      applyCartMutationPayload(result);
+      applyCartMutationPayload(result, seq);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to update quantity';
       setError(message);
       throw err;
     } finally {
-      setIsLoading(false);
+      endRequest();
     }
-  }, [authHeaders, applyCartMutationPayload]);
+  }, [authHeaders, applyCartMutationPayload, beginRequest, endRequest]);
 
   const clearCart = useCallback(async () => {
-    setIsLoading(true);
+    const seq = beginRequest();
     setError(null);
     try {
       const response = await fetch('/api/cart/clear', {
@@ -239,7 +259,10 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
         throw new Error(errorMessage);
       }
 
-      setCart(null);
+      if (seq >= appliedSeqRef.current) {
+        appliedSeqRef.current = seq;
+        setCart(null);
+      }
 
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('cart-updated'));
@@ -249,12 +272,12 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
       setError(message);
       throw err;
     } finally {
-      setIsLoading(false);
+      endRequest();
     }
-  }, [authHeaders]);
+  }, [authHeaders, beginRequest, endRequest]);
 
   const applyVoucher = useCallback(async (promoCode: string): Promise<{ discountAmount: number; voucherCode: string }> => {
-    setIsLoading(true);
+    const seq = beginRequest();
     setError(null);
     try {
       const response = await fetch('/api/cart/voucher', {
@@ -272,7 +295,10 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
 
       // Refresh full cart so totals update
       const cartData = result.data ? transformCartResponse(result.data) : null;
-      if (cartData) setCart(cartData);
+      if (cartData && seq >= appliedSeqRef.current) {
+        appliedSeqRef.current = seq;
+        setCart(cartData);
+      }
       if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('cart-updated'));
 
       return { discountAmount: result.data?.discountAmount ?? 0, voucherCode: result.data?.voucherCode ?? promoCode };
@@ -281,12 +307,12 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
       setError(message);
       throw err;
     } finally {
-      setIsLoading(false);
+      endRequest();
     }
-  }, [authHeaders]);
+  }, [authHeaders, beginRequest, endRequest]);
 
   const removeVoucher = useCallback(async (): Promise<void> => {
-    setIsLoading(true);
+    const seq = beginRequest();
     setError(null);
     try {
       const response = await fetch('/api/cart/voucher', {
@@ -302,16 +328,19 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
 
       const result = await response.json();
       const cartData = result.data ? transformCartResponse(result.data) : null;
-      if (cartData) setCart(cartData);
+      if (cartData && seq >= appliedSeqRef.current) {
+        appliedSeqRef.current = seq;
+        setCart(cartData);
+      }
       if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('cart-updated'));
     } catch (err) {
       const message = err instanceof Error ? err.message : 'خطا در حذف کد تخفیف';
       setError(message);
       throw err;
     } finally {
-      setIsLoading(false);
+      endRequest();
     }
-  }, [authHeaders]);
+  }, [authHeaders, beginRequest, endRequest]);
 
   // Initial cart load (skipped for catalog-mode shops — no commerce backend).
   const { mode: shopMode } = useShop();

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
 
 const MODEL_MAP: Record<string, string> = {
   'gemini-2-5-pro': 'gemini-3-flash-preview',
@@ -9,7 +10,36 @@ const MODEL_MAP: Record<string, string> = {
   'gpt-4o-mini': 'gemini-3.5-flash-lite',
 };
 
+const MAX_MESSAGES = 30;
+const MAX_CONTENT_CHARS = 8000;
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX_REQ = 20;
+const ipHits = new Map<string, { count: number; resetAt: number }>();
+
+function isRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const entry = ipHits.get(ip);
+  if (!entry || now > entry.resetAt) {
+    ipHits.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    return false;
+  }
+  entry.count += 1;
+  return entry.count > RATE_LIMIT_MAX_REQ;
+}
+
 export async function POST(req: Request) {
+  const cookieStore = await cookies();
+  const authHeader = req.headers.get('authorization');
+  const hasSession = Boolean(cookieStore.get('accessToken')?.value || authHeader?.startsWith('Bearer '));
+  if (!hasSession) {
+    return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+  }
+
+  const clientIp = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+  if (isRateLimited(clientIp)) {
+    return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 });
+  }
+
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return NextResponse.json(
@@ -31,8 +61,19 @@ export async function POST(req: Request) {
   }
 
   const messages = body.messages || [];
-  if (messages.length === 0) {
-    return NextResponse.json({ error: 'messages array is required' }, { status: 400 });
+  if (messages.length === 0 || messages.length > MAX_MESSAGES) {
+    return NextResponse.json(
+      { error: `messages array must contain 1..${MAX_MESSAGES} items` },
+      { status: 400 },
+    );
+  }
+  for (const m of messages) {
+    if (typeof m?.content !== 'string' || m.content.length > MAX_CONTENT_CHARS) {
+      return NextResponse.json(
+        { error: `Each message content must be <= ${MAX_CONTENT_CHARS} chars` },
+        { status: 400 },
+      );
+    }
   }
 
   const targetModel = MODEL_MAP[body.modelId || ''] || 'gemini-3.5-flash-lite';
@@ -69,9 +110,9 @@ export async function POST(req: Request) {
     });
 
     if (!upstream.ok || !upstream.body) {
-      const errText = await upstream.text().catch(() => '');
+      await upstream.text().catch(() => '');
       return NextResponse.json(
-        { error: `Gemini API error (${upstream.status})`, details: errText },
+        { error: `Gemini API error (${upstream.status})` },
         { status: upstream.status || 502 },
       );
     }
