@@ -16,6 +16,9 @@ use crate::models::MediaAsset;
 const MAX_UPLOAD_BYTES: usize = 25 * 1024 * 1024;
 const MAX_IMAGE_DIMENSION: u32 = 12_000;
 const MAX_DECODE_ALLOC: u64 = 256 * 1024 * 1024;
+const ALLOWED_RESIZE_WIDTHS: &[u32] = &[0, 160, 320, 480, 640, 800, 1024, 1280, 1600, 1920, 2560, 3840];
+const ALLOWED_RESIZE_HEIGHTS: &[u32] = &[0, 160, 320, 480, 640, 800, 1024, 1280, 1600, 2160];
+const ALLOWED_QUALITY_STEPS: &[u8] = &[60, 75, 80, 90, 100];
 
 const ALLOWED_EXTENSIONS: &[&str] = &[".png", ".jpg", ".jpeg", ".webp"];
 const EXTENSION_MIME: &[(&str, &str)] = &[
@@ -282,9 +285,16 @@ impl MediaService {
             bail!("Invalid image path");
         }
 
-        let target_w = query.w.or(query.width).unwrap_or(0).min(3840);
-        let target_h = query.h.or(query.height).unwrap_or(0).min(2160);
-        let quality = query.q.or(query.quality).unwrap_or(80).clamp(1, 100);
+        let snap = |val: u32, steps: &[u32]| -> u32 {
+            if val == 0 {
+                return 0;
+            }
+            *steps.iter().find(|&&s| s >= val).unwrap_or(steps.last().unwrap_or(&0))
+        };
+        let target_w = snap(query.w.or(query.width).unwrap_or(0).min(3840), ALLOWED_RESIZE_WIDTHS);
+        let target_h = snap(query.h.or(query.height).unwrap_or(0).min(2160), ALLOWED_RESIZE_HEIGHTS);
+        let raw_q = query.q.or(query.quality).unwrap_or(80).clamp(1, 100);
+        let quality = *ALLOWED_QUALITY_STEPS.iter().find(|&&s| s >= raw_q).unwrap_or(&100);
         let fit = match query.fit.as_deref() {
             Some("cover") => "cover",
             _ => "contain",
