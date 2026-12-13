@@ -84,6 +84,15 @@ pub async fn has_permission(
     user_id: i32,
     codename: &str,
 ) -> Result<bool> {
+    let Some(user) = account_user::Entity::find_by_id(user_id).one(db).await? else {
+        return Ok(false);
+    };
+    if !user.is_active || !user.is_staff {
+        return Ok(false);
+    }
+    if user.is_superuser {
+        return Ok(true);
+    }
     let Some(perm) = permission_permission::Entity::find()
         .filter(permission_permission::Column::Codename.eq(codename))
         .one(db)
