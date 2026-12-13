@@ -66,6 +66,11 @@ data:
       scrape_interval: 15s
       evaluation_interval: 15s
 
+    alerting:
+      alertmanagers:
+        - static_configs:
+            - targets: ['alertmanager:9093']
+
     scrape_configs:
       - job_name: 'prometheus'
         static_configs:
@@ -262,14 +267,13 @@ spec:
             memory: "256Mi"
 
 ---
-# Cadvisor Deployment
+# Cadvisor DaemonSet
 apiVersion: apps/v1
-kind: Deployment
+kind: DaemonSet
 metadata:
   name: cadvisor
   namespace: pixelstack
 spec:
-  replicas: 1
   selector:
     matchLabels:
       app: cadvisor
@@ -349,11 +353,23 @@ spec:
         - containerPort: 9187
           name: metrics
         env:
+        - name: POSTGRES_USER
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: POSTGRES_USER
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: POSTGRES_PASSWORD
+        - name: POSTGRES_DB
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: POSTGRES_DB
         - name: DATA_SOURCE_NAME
           value: "postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@postgres-svc:5432/$(POSTGRES_DB)?sslmode=disable"
-        envFrom:
-        - secretRef:
-            name: pixelstack-secrets
         resources:
           requests:
             cpu: "50m"
@@ -427,11 +443,20 @@ spec:
         - containerPort: 8081
           name: web
         env:
+        - name: REDIS_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: REDIS_PASSWORD
+        - name: HTTP_USER
+          value: "admin"
+        - name: HTTP_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: REDIS_COMMANDER_PASSWORD
         - name: REDIS_HOSTS
           value: "master:redis-master:6379:0:$(REDIS_PASSWORD)"
-        envFrom:
-        - secretRef:
-            name: pixelstack-secrets
         resources:
           requests:
             cpu: "50m"
@@ -522,53 +547,55 @@ spec:
             memory: "256Mi"
 
 ---
-# PostgreSQL Backup Deployment
-apiVersion: apps/v1
-kind: Deployment
+# PostgreSQL Backup CronJob
+apiVersion: batch/v1
+kind: CronJob
 metadata:
   name: postgres-backup
   namespace: pixelstack
 spec:
-  replicas: 1
-  selector:
-    matchLabels:
-      app: postgres-backup
-  template:
-    metadata:
-      labels:
-        app: postgres-backup
-        role: backup
+  schedule: "0 2 * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
     spec:
-      containers:
-      - name: postgres-backup
-        image: postgres:16-alpine
-        command: ["sleep", "infinity"]
-        env:
-        - name: POSTGRES_USER
-          valueFrom:
-            secretKeyRef:
-              name: pixelstack-secrets
-              key: POSTGRES_USER
-        - name: POSTGRES_PASSWORD
-          valueFrom:
-            secretKeyRef:
-              name: pixelstack-secrets
-              key: POSTGRES_PASSWORD
-        - name: POSTGRES_DB
-          valueFrom:
-            secretKeyRef:
-              name: pixelstack-secrets
-              key: POSTGRES_DB
-        volumeMounts:
-        - name: backup-storage
-          mountPath: /backups
-        resources:
-          requests:
-            cpu: "50m"
-            memory: "128Mi"
-          limits:
-            cpu: "500m"
-            memory: "512Mi"
-      volumes:
-      - name: backup-storage
-        emptyDir: {}
+      template:
+        metadata:
+          labels:
+            app: postgres-backup
+            role: backup
+        spec:
+          restartPolicy: OnFailure
+          containers:
+          - name: postgres-backup
+            image: postgres:16-alpine
+            command: ["/bin/sh", "-c", "PGPASSWORD=\"$POSTGRES_PASSWORD\" pg_dump -h postgres-primary -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" -Fc -f \"/backups/backup-$(date +%Y%m%d%H%M%S).dump\""]
+            env:
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: pixelstack-secrets
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: pixelstack-secrets
+                  key: POSTGRES_PASSWORD
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: pixelstack-secrets
+                  key: POSTGRES_DB
+            volumeMounts:
+            - name: backup-storage
+              mountPath: /backups
+            resources:
+              requests:
+                cpu: "50m"
+                memory: "128Mi"
+              limits:
+                cpu: "500m"
+                memory: "512Mi"
+          volumes:
+          - name: backup-storage
+            persistentVolumeClaim:
+              claimName: postgres-backup-pvc

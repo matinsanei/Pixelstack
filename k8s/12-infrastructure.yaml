@@ -226,10 +226,6 @@ spec:
           value: "info"
         - name: OPS_API_URL
           value: "http://ops-center:10101"
-        volumeMounts:
-        - name: docker-socket
-          mountPath: /var/run/docker.sock
-          readOnly: true
         resources:
           requests:
             cpu: "50m"
@@ -253,11 +249,6 @@ spec:
           periodSeconds: 20
           timeoutSeconds: 10
           failureThreshold: 3
-      volumes:
-      - name: docker-socket
-        hostPath:
-          path: /var/run/docker.sock
-          type: Socket
 
 ---
 # ClickHouse StatefulSet

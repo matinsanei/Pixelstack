@@ -56,24 +56,12 @@ spec:
   accessModes:
     - ReadWriteOnce
   storageClassName: fast-ssd
+  claimRef:
+    name: postgres-storage-postgres-replica-1-0
+    namespace: pixelstack
   hostPath:
     path: /mnt/data/pixelstack/postgres-replica-1
     type: DirectoryOrCreate
-
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: postgres-replica-1-pvc
-  namespace: pixelstack
-spec:
-  accessModes:
-    - ReadWriteOnce
-  storageClassName: fast-ssd
-  volumeName: postgres-replica-1-pv
-  resources:
-    requests:
-      storage: 50Gi
 
 ---
 # PostgreSQL Replica 2 PV
@@ -88,24 +76,12 @@ spec:
   accessModes:
     - ReadWriteOnce
   storageClassName: fast-ssd
+  claimRef:
+    name: postgres-storage-postgres-replica-2-0
+    namespace: pixelstack
   hostPath:
     path: /mnt/data/pixelstack/postgres-replica-2
     type: DirectoryOrCreate
-
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: postgres-replica-2-pvc
-  namespace: pixelstack
-spec:
-  accessModes:
-    - ReadWriteOnce
-  storageClassName: fast-ssd
-  volumeName: postgres-replica-2-pv
-  resources:
-    requests:
-      storage: 50Gi
 
 ---
 # Redis Master PV
@@ -120,24 +96,12 @@ spec:
   accessModes:
     - ReadWriteOnce
   storageClassName: fast-ssd
+  claimRef:
+    name: redis-storage-redis-master-0
+    namespace: pixelstack
   hostPath:
     path: /mnt/data/pixelstack/redis-master
     type: DirectoryOrCreate
-
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: redis-master-pvc
-  namespace: pixelstack
-spec:
-  accessModes:
-    - ReadWriteOnce
-  storageClassName: fast-ssd
-  volumeName: redis-master-pv
-  resources:
-    requests:
-      storage: 10Gi
 
 ---
 # Redis Replica 1 PV
@@ -152,24 +116,12 @@ spec:
   accessModes:
     - ReadWriteOnce
   storageClassName: fast-ssd
+  claimRef:
+    name: redis-storage-redis-replica-1-0
+    namespace: pixelstack
   hostPath:
     path: /mnt/data/pixelstack/redis-replica-1
     type: DirectoryOrCreate
-
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: redis-replica-1-pvc
-  namespace: pixelstack
-spec:
-  accessModes:
-    - ReadWriteOnce
-  storageClassName: fast-ssd
-  volumeName: redis-replica-1-pv
-  resources:
-    requests:
-      storage: 10Gi
 
 ---
 # Redis Replica 2 PV
@@ -184,24 +136,12 @@ spec:
   accessModes:
     - ReadWriteOnce
   storageClassName: fast-ssd
+  claimRef:
+    name: redis-storage-redis-replica-2-0
+    namespace: pixelstack
   hostPath:
     path: /mnt/data/pixelstack/redis-replica-2
     type: DirectoryOrCreate
-
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: redis-replica-2-pvc
-  namespace: pixelstack
-spec:
-  accessModes:
-    - ReadWriteOnce
-  storageClassName: fast-ssd
-  volumeName: redis-replica-2-pv
-  resources:
-    requests:
-      storage: 10Gi
 
 ---
 # MinIO Storage PV
@@ -248,24 +188,31 @@ spec:
   accessModes:
     - ReadWriteOnce
   storageClassName: fast-ssd
+  claimRef:
+    name: clickhouse-storage-clickhouse-0
+    namespace: pixelstack
   hostPath:
     path: /mnt/data/pixelstack/clickhouse
     type: DirectoryOrCreate
 
 ---
 apiVersion: v1
-kind: PersistentVolumeClaim
+kind: PersistentVolume
 metadata:
-  name: clickhouse-storage-clickhouse-0
+  name: clickhouse-pv-1
   namespace: pixelstack
 spec:
+  capacity:
+    storage: 50Gi
   accessModes:
     - ReadWriteOnce
   storageClassName: fast-ssd
-  volumeName: clickhouse-pv
-  resources:
-    requests:
-      storage: 50Gi
+  claimRef:
+    name: clickhouse-storage-clickhouse-1
+    namespace: pixelstack
+  hostPath:
+    path: /mnt/data/pixelstack/clickhouse-1
+    type: DirectoryOrCreate
 
 ---
 # Verdaccio Storage PV
@@ -330,3 +277,35 @@ spec:
   resources:
     requests:
       storage: 30Gi
+
+---
+# PostgreSQL Backup PV & PVC
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: postgres-backup-pv
+  namespace: pixelstack
+spec:
+  capacity:
+    storage: 50Gi
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: standard
+  hostPath:
+    path: /mnt/data/pixelstack/postgres-backup
+    type: DirectoryOrCreate
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-backup-pvc
+  namespace: pixelstack
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: standard
+  volumeName: postgres-backup-pv
+  resources:
+    requests:
+      storage: 50Gi
