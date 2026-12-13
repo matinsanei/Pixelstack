@@ -40,12 +40,9 @@ spec:
               echo "Strapi database initialization completed!"
           env:
             - name: POSTGRES_HOST
-              value: "postgres-svc"
+              value: "saleor-db"
             - name: POSTGRES_DB
-              valueFrom:
-                secretKeyRef:
-                  name: pixelstack-secrets
-                  key: POSTGRES_DB
+              value: "saleor"
             - name: POSTGRES_USER
               valueFrom:
                 secretKeyRef:
@@ -117,12 +114,9 @@ spec:
               echo "Saleor database initialization completed!"
           env:
             - name: POSTGRES_HOST
-              value: "postgres-svc"
+              value: "saleor-db"
             - name: POSTGRES_DB
-              valueFrom:
-                secretKeyRef:
-                  name: pixelstack-secrets
-                  key: POSTGRES_DB
+              value: "saleor"
             - name: POSTGRES_USER
               valueFrom:
                 secretKeyRef:
@@ -181,7 +175,7 @@ spec:
               echo "Saleor migration completed!"
           env:
             - name: DATABASE_URL
-              value: "postgres://saleor:$(SALEOR_DB_PASSWORD)@postgres-svc:5432/saleor"
+              value: "postgres://saleor:$(SALEOR_DB_PASSWORD)@saleor-db:5432/saleor"
             - name: SECRET_KEY
               valueFrom:
                 secretKeyRef:
