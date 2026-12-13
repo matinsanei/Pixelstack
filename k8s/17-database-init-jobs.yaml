@@ -40,9 +40,12 @@ spec:
               echo "Strapi database initialization completed!"
           env:
             - name: POSTGRES_HOST
-              value: "saleor-db"
+              value: "postgres-svc"
             - name: POSTGRES_DB
-              value: "saleor"
+              valueFrom:
+                secretKeyRef:
+                  name: pixelstack-secrets
+                  key: POSTGRES_DB
             - name: POSTGRES_USER
               valueFrom:
                 secretKeyRef:
