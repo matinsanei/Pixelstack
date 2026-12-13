@@ -307,15 +307,16 @@ const ALLOWED_VNODE_TAGS = new Set([
 ]);
 
 const BLOCKED_VNODE_PROPS = new Set([
-  'dangerouslySetInnerHTML',
-  'innerHTML',
-  'outerHTML',
+  'dangerouslysetinnerhtml',
+  'innerhtml',
+  'outerhtml',
+  'srcdoc',
   '__proto__',
   'constructor',
   'prototype',
 ]);
 
-const URL_PROPS = new Set(['href', 'src', 'action', 'formAction', 'cite', 'poster']);
+const URL_PROPS = new Set(['href', 'src', 'action', 'formaction', 'cite', 'poster']);
 
 function isSafeVNodeUrl(raw: unknown): boolean {
   if (typeof raw !== 'string') return false;
@@ -354,15 +355,16 @@ export function vnodeToReact(
 
   const safeProps: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(props)) {
-    if (BLOCKED_VNODE_PROPS.has(k)) continue;
+    const kl = k.toLowerCase();
+    if (BLOCKED_VNODE_PROPS.has(kl)) continue;
     if (typeof v === 'string' && /^__handler_\w+$/.test(v)) {
       if (resolveHandler && /^on[A-Z]/.test(k)) {
         safeProps[k] = (event: unknown) => resolveHandler(v)(synthEventPayload(event));
       }
       continue; // handler sentinel without a bridge → dropped
     }
-    if (k.toLowerCase().startsWith('on')) continue;
-    if (URL_PROPS.has(k) && !isSafeVNodeUrl(v)) continue;
+    if (kl.startsWith('on')) continue;
+    if (URL_PROPS.has(kl) && !isSafeVNodeUrl(v)) continue;
     safeProps[k] = v;
   }
 
