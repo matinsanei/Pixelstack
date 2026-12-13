@@ -301,6 +301,17 @@ pub async fn cancel_fulfillment(
 ) -> Result<FulfillmentView> {
     use sea_orm::TransactionTrait;
     let txn = db.begin().await?;
+    let order_id = order_fulfillment::Entity::find_by_id(fulfillment_id)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("fulfillment not found"))?
+        .order_id;
+    // Shared lock contract with create_fulfillment: order -> fulfillment -> order lines -> stock.
+    order_order::Entity::find_by_id(order_id)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("order not found"))?;
     let f = order_fulfillment::Entity::find_by_id(fulfillment_id)
         .lock(LockType::Update)
         .one(&txn)
@@ -313,13 +324,13 @@ pub async fn cancel_fulfillment(
     if matches!(f.status.as_str(), "refunded" | "returned" | "refunded_and_returned") {
         return Err(fail(format!("{} fulfillments cannot be canceled", f.status)));
     }
-    let order_id = f.order_id;
     let lines = order_fulfillmentline::Entity::find()
         .filter(order_fulfillmentline::Column::FulfillmentId.eq(fulfillment_id))
         .all(&txn)
         .await?;
     for fl in &lines {
         let line = order_orderline::Entity::find_by_id(fl.order_line_id)
+            .lock(LockType::Update)
             .one(&txn)
             .await?
             .ok_or_else(|| fail("order line not found"))?;
@@ -812,6 +823,17 @@ pub async fn cancel_fulfillment_to(
 ) -> Result<FulfillmentView> {
     use sea_orm::TransactionTrait;
     let txn = db.begin().await?;
+    let order_id = order_fulfillment::Entity::find_by_id(fulfillment_id)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("fulfillment not found"))?
+        .order_id;
+    // Shared lock contract with create_fulfillment: order -> fulfillment -> order lines -> stock.
+    order_order::Entity::find_by_id(order_id)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("order not found"))?;
     let f = order_fulfillment::Entity::find_by_id(fulfillment_id)
         .lock(LockType::Update)
         .one(&txn)
@@ -824,13 +846,13 @@ pub async fn cancel_fulfillment_to(
     if f.status == "refunded" || f.status == "returned" {
         return Err(fail(format!("{} fulfillments cannot be canceled", f.status)));
     }
-    let order_id = f.order_id;
     let lines = order_fulfillmentline::Entity::find()
         .filter(order_fulfillmentline::Column::FulfillmentId.eq(fulfillment_id))
         .all(&txn)
         .await?;
     for fl in &lines {
         let line = order_orderline::Entity::find_by_id(fl.order_line_id)
+            .lock(LockType::Update)
             .one(&txn)
             .await?
             .ok_or_else(|| fail("order line not found"))?;

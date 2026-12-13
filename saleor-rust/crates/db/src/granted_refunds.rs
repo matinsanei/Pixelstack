@@ -323,7 +323,7 @@ pub async fn execute_granted_refund_in(
 ) -> Result<bool> {
     use sea_orm::{sea_query::LockType, QuerySelect};
     order_ordergrantedrefund::Entity::find_by_id(grant_id)
-        .lock(LockType::Update)
+        .lock(LockType::NoKeyUpdate)
         .one(txn)
         .await?
         .ok_or_else(|| fail(format!("granted refund {grant_id} not found")))?;
