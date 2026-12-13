@@ -271,7 +271,7 @@ export function AiHubProvider({ children }: { children: React.ReactNode }) {
           modelId: model.id,
           systemPrompt,
           messages: [
-            ...priorMessages,
+            ...priorMessages.slice(-29),
             {
               role: 'user',
               content: replyTo

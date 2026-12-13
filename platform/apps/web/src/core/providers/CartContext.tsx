@@ -76,6 +76,8 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
   const [error, setError] = useState<string | null>(null);
   const requestSeqRef = useRef(0);
   const appliedSeqRef = useRef(0);
+  const activeMutationsRef = useRef(0);
+  const mutationSeqRef = useRef(0);
 
   const beginRequest = useCallback(() => {
     setPendingCount((c) => c + 1);
@@ -84,6 +86,16 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
   const endRequest = useCallback(() => {
     setPendingCount((c) => Math.max(0, c - 1));
   }, []);
+  const beginMutation = useCallback(() => {
+    activeMutationsRef.current += 1;
+    const seq = beginRequest();
+    mutationSeqRef.current = seq;
+    return seq;
+  }, [beginRequest]);
+  const endMutation = useCallback(() => {
+    activeMutationsRef.current = Math.max(0, activeMutationsRef.current - 1);
+    endRequest();
+  }, [endRequest]);
 
   // Item mutations now return the full cart snapshot (totals + discount). Use it
   // when available so the voucher discount and total update immediately on
@@ -132,7 +144,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
 
       if (!response.ok) {
         if (response.status === 404) {
-          if (seq >= appliedSeqRef.current) {
+          if (activeMutationsRef.current === 0 && seq > mutationSeqRef.current && seq >= appliedSeqRef.current) {
             appliedSeqRef.current = seq;
             setCart(null);
           }
@@ -143,7 +155,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
       }
 
       const result = await response.json();
-      if (seq >= appliedSeqRef.current) {
+      if (activeMutationsRef.current === 0 && seq > mutationSeqRef.current && seq >= appliedSeqRef.current) {
         appliedSeqRef.current = seq;
         const cartData = result.data ? transformCartResponse(result.data) : result;
         setCart(cartData);
@@ -157,7 +169,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
   }, [authHeaders, beginRequest, endRequest]);
 
   const addToCart = useCallback(async (variantId: string, quantity: number, channel: string) => {
-    const seq = beginRequest();
+    const seq = beginMutation();
     setError(null);
     try {
       const response = await fetch('/api/cart/items', {
@@ -179,12 +191,12 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
       setError(message);
       throw err;
     } finally {
-      endRequest();
+      endMutation();
     }
-  }, [authHeaders, applyCartMutationPayload, beginRequest, endRequest]);
+  }, [authHeaders, applyCartMutationPayload, beginMutation, endMutation]);
 
   const removeFromCart = useCallback(async (variantId: string) => {
-    const seq = beginRequest();
+    const seq = beginMutation();
     setError(null);
     try {
       const response = await fetch(`/api/cart/items/${encodeURIComponent(variantId)}`, {
@@ -205,12 +217,12 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
       setError(message);
       throw err;
     } finally {
-      endRequest();
+      endMutation();
     }
-  }, [authHeaders, applyCartMutationPayload, beginRequest, endRequest]);
+  }, [authHeaders, applyCartMutationPayload, beginMutation, endMutation]);
 
   const updateQuantity = useCallback(async (variantId: string, quantity: number) => {
-    const seq = beginRequest();
+    const seq = beginMutation();
     setError(null);
     try {
       const response = await fetch(`/api/cart/items/${encodeURIComponent(variantId)}`, {
@@ -236,12 +248,12 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
       setError(message);
       throw err;
     } finally {
-      endRequest();
+      endMutation();
     }
-  }, [authHeaders, applyCartMutationPayload, beginRequest, endRequest]);
+  }, [authHeaders, applyCartMutationPayload, beginMutation, endMutation]);
 
   const clearCart = useCallback(async () => {
-    const seq = beginRequest();
+    const seq = beginMutation();
     setError(null);
     try {
       const response = await fetch('/api/cart/clear', {
@@ -272,12 +284,12 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
       setError(message);
       throw err;
     } finally {
-      endRequest();
+      endMutation();
     }
-  }, [authHeaders, beginRequest, endRequest]);
+  }, [authHeaders, beginMutation, endMutation]);
 
   const applyVoucher = useCallback(async (promoCode: string): Promise<{ discountAmount: number; voucherCode: string }> => {
-    const seq = beginRequest();
+    const seq = beginMutation();
     setError(null);
     try {
       const response = await fetch('/api/cart/voucher', {
@@ -307,12 +319,12 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
       setError(message);
       throw err;
     } finally {
-      endRequest();
+      endMutation();
     }
-  }, [authHeaders, beginRequest, endRequest]);
+  }, [authHeaders, beginMutation, endMutation]);
 
   const removeVoucher = useCallback(async (): Promise<void> => {
-    const seq = beginRequest();
+    const seq = beginMutation();
     setError(null);
     try {
       const response = await fetch('/api/cart/voucher', {
@@ -338,9 +350,9 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
       setError(message);
       throw err;
     } finally {
-      endRequest();
+      endMutation();
     }
-  }, [authHeaders, beginRequest, endRequest]);
+  }, [authHeaders, beginMutation, endMutation]);
 
   // Initial cart load (skipped for catalog-mode shops — no commerce backend).
   const { mode: shopMode } = useShop();

@@ -12,12 +12,19 @@ const MODEL_MAP: Record<string, string> = {
 
 const MAX_MESSAGES = 30;
 const MAX_CONTENT_CHARS = 8000;
+const MAX_BODY_BYTES = 256 * 1024;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQ = 20;
+const API_BASE_URL = process.env.API_BASE_URL || 'http://custom-api:3000';
 const ipHits = new Map<string, { count: number; resetAt: number }>();
 
 function isRateLimited(ip: string): boolean {
   const now = Date.now();
+  if (ipHits.size > 1000) {
+    for (const [k, v] of ipHits.entries()) {
+      if (now > v.resetAt) ipHits.delete(k);
+    }
+  }
   const entry = ipHits.get(ip);
   if (!entry || now > entry.resetAt) {
     ipHits.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
@@ -30,14 +37,38 @@ function isRateLimited(ip: string): boolean {
 export async function POST(req: Request) {
   const cookieStore = await cookies();
   const authHeader = req.headers.get('authorization');
-  const hasSession = Boolean(cookieStore.get('accessToken')?.value || authHeader?.startsWith('Bearer '));
-  if (!hasSession) {
+  const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const sessionToken =
+    bearerToken ||
+    cookieStore.get('session-token')?.value ||
+    cookieStore.get('accessToken')?.value ||
+    '';
+  if (!sessionToken) {
     return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+  }
+
+  if (process.env.NEXT_PUBLIC_MOCKED !== '1') {
+    try {
+      const meRes = await fetch(`${API_BASE_URL}/api/auth/me`, {
+        headers: { Authorization: `Bearer ${sessionToken}` },
+        cache: 'no-store',
+      });
+      if (!meRes.ok) {
+        return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+      }
+    } catch {
+      return NextResponse.json({ error: 'Authentication service unavailable' }, { status: 503 });
+    }
   }
 
   const clientIp = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
   if (isRateLimited(clientIp)) {
     return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 });
+  }
+
+  const contentLength = Number(req.headers.get('content-length') || 0);
+  if (contentLength > MAX_BODY_BYTES) {
+    return NextResponse.json({ error: 'Request body too large' }, { status: 413 });
   }
 
   const apiKey = process.env.GEMINI_API_KEY;
@@ -55,7 +86,11 @@ export async function POST(req: Request) {
   };
 
   try {
-    body = await req.json();
+    const rawText = await req.text();
+    if (Buffer.byteLength(rawText, 'utf8') > MAX_BODY_BYTES) {
+      return NextResponse.json({ error: 'Request body too large' }, { status: 413 });
+    }
+    body = JSON.parse(rawText);
   } catch {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
