@@ -25,6 +25,7 @@ export default function FailoverTab() {
       const res = await fetch(`${API}/api/admin/system${action.endpoint}`, {
         method: 'POST',
         headers: auth(),
+        body: JSON.stringify({ confirm: true }),
       });
       const data = await res.json();
       if (res.ok) {

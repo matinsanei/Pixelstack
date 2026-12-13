@@ -107,6 +107,11 @@ sub vcl_recv {
         set req.http.X-Forwarded-For = client.ip;
     }
 
+    # Varnish-local health check (used by HAProxy backend varnish-cache)
+    if (req.url == "/varnish-health") {
+        return (synth(200, "OK"));
+    }
+
     # Health check
     if (req.url == "/health") {
         return (pass);
