@@ -65,7 +65,11 @@ export class TicketsRepository {
     return result[0];
   }
 
-  async findComments(ticketId: string) {
+  async findComments(ticketId: string, includeInternal = false) {
+    const whereClause = includeInternal
+      ? eq(ticketComments.ticketId, ticketId)
+      : and(eq(ticketComments.ticketId, ticketId), eq(ticketComments.isInternal, false));
+
     return db.select({
       id: ticketComments.id,
       ticketId: ticketComments.ticketId,
@@ -76,7 +80,7 @@ export class TicketsRepository {
       createdAt: ticketComments.createdAt,
     }).from(ticketComments)
       .leftJoin(users, eq(ticketComments.authorId, users.id))
-      .where(eq(ticketComments.ticketId, ticketId))
+      .where(whereClause)
       .orderBy(ticketComments.createdAt);
   }
 

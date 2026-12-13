@@ -28,6 +28,10 @@ export class TicketsService {
 
   async updateTicket(id: string, userId: string, dto: UpdateTicketDto, isAdmin = false) {
     await this.getTicket(id, userId, isAdmin);
+    if (!isAdmin) {
+      const { assignedTo: _assignedTo, status: _status, ...safeDto } = dto;
+      return ticketsRepository.update(id, safeDto);
+    }
     return ticketsRepository.update(id, dto);
   }
 
@@ -38,12 +42,17 @@ export class TicketsService {
 
   async addComment(ticketId: string, userId: string, content: string, isInternal = false) {
     await this.getTicket(ticketId, userId);
-    return ticketsRepository.addComment(ticketId, userId, content, isInternal);
+    if (isInternal) {
+      const err: any = new Error('Only admins can post internal comments');
+      err.statusCode = 403;
+      throw err;
+    }
+    return ticketsRepository.addComment(ticketId, userId, content, false);
   }
 
   async getComments(ticketId: string, userId: string, isAdmin = false) {
     await this.getTicket(ticketId, userId, isAdmin);
-    return ticketsRepository.findComments(ticketId);
+    return ticketsRepository.findComments(ticketId, isAdmin);
   }
 
   async assignTicket(id: string, agentId: string) {
