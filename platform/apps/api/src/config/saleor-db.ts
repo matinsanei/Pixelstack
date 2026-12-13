@@ -103,7 +103,10 @@ export const saleorDb = saleorDbFor();
 export function saleorDbForContext(): ReturnType<typeof drizzle> {
   let shopId = defaultShop().id;
   try {
-    shopId = RequestContextStore.get()?.shopId || defaultShop().id;
+    const rawId = RequestContextStore.get()?.shopId;
+    if (rawId && (rawId !== 'default' || getShop('default'))) {
+      shopId = rawId;
+    }
   } catch {
     // No ALS (scripts, early boot) → legacy default engine.
   }
