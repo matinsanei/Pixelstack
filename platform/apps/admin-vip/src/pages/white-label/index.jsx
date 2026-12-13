@@ -133,7 +133,9 @@ export default function WhiteLabel() {
           credentials: 'include',
           body: JSON.stringify({ value }),
         });
-        if (handleUnauthorized(res)) return;
+        if (handleUnauthorized(res)) {
+          throw new Error('Unauthorized');
+        }
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || `Save failed: ${key}`);
       };

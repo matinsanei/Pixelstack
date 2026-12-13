@@ -412,7 +412,7 @@ const InventoryMonitor = () => {
         ) : error ? (
           <div className="p-6 bg-red-500/10 border border-red-500/20 rounded-xl text-center">
             <p className="text-red-400 text-sm">{error}</p>
-            <button onClick={fetchProducts} className="mt-3 text-xs text-red-300 underline">{t('inventory:retry')}</button>
+            <button onClick={() => fetchProducts()} className="mt-3 text-xs text-red-300 underline">{t('inventory:retry')}</button>
           </div>
         ) : products.length === 0 ? (
           <div className="text-center py-12 sm:py-20 bg-white/[0.02] border border-white/5 rounded-xl">

@@ -205,6 +205,7 @@ const ProductCreationManagement = () => {
   const editingSteps = 7;
   const totalSteps = isEditing ? editingSteps : creationSteps;
   const [currentStep, setCurrentStep] = useState(1);
+  const [createdVariantId, setCreatedVariantId] = useState(null);
   
   const [productName, setProductName] = useState('');
   const [description, setDescription] = useState('');
@@ -396,7 +397,7 @@ const ProductCreationManagement = () => {
             const chRes = await updateChannelListing({ variables: { id: editId, input: channelListingInput } });
             assertNoErrors(chRes, 'productChannelListingUpdate', 'Failed to update channel listing');
 
-            const variantId = productData?.product?.variants?.[0]?.id;
+            const variantId = productData?.product?.variants?.[0]?.id || createdVariantId;
             
             if (!variantId) {
                 const productType = productData?.product?.productType;
@@ -424,6 +425,7 @@ const ProductCreationManagement = () => {
                     const errorMsg = variantResult.data?.productVariantCreate?.errors?.[0]?.message || "Unknown error";
                     throw new Error(`Failed to create product variant: ${errorMsg}`);
                 }
+                setCreatedVariantId(newVariantId);
                 
                 const pricingInput = Object.keys(prices).map(channelId => ({
                   channelId: channelId,
@@ -482,7 +484,7 @@ const ProductCreationManagement = () => {
   }, [
     saving, isEditing, productName, productTypeId, description, weight, dimensions, customMetadata,
     selectedCategories, selectedCollections, seoTitle, seoDescription, publishStatus,
-    editId, productData, sku, stock, trackInventory, selectedWarehouseId, prices, availableChannels,
+    editId, productData, createdVariantId, sku, stock, trackInventory, selectedWarehouseId, prices, availableChannels,
     createProduct, updateProduct, updateMetadata, updateChannelListing,
     createVariant, updateVariant, updateStocks, updateVariantPricing, navigate
   ]);
@@ -490,8 +492,14 @@ const ProductCreationManagement = () => {
 
   useEffect(() => {
     const handleKeyDown = (event) => {
-        const tag = document.activeElement?.tagName;
-        const isInputFocused = tag === 'INPUT' || tag === 'SELECT';
+        if (event.isComposing || event.keyCode === 229) return;
+        const activeEl = document.activeElement;
+        const tag = activeEl?.tagName;
+        const inputType = tag === 'INPUT' ? (activeEl.getAttribute('type') || 'text').toLowerCase() : '';
+        const isTextInput =
+          tag === 'INPUT' &&
+          !['file', 'checkbox', 'radio', 'button', 'submit', 'reset'].includes(inputType);
+        const isInputFocused = isTextInput || tag === 'SELECT';
         if (event.key === 'Enter' && !saving && isInputFocused) {
             event.preventDefault(); 
             if (!isEditing && currentStep < totalSteps) { 

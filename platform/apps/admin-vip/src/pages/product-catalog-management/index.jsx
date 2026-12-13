@@ -179,20 +179,22 @@ const ProductCatalogManagement = () => {
   const handleBulkAction = async (action, targetIds = selectedProducts) => {
     if (!targetIds || targetIds.length === 0) return;
     try {
+      let errs = [];
       if (action === 'publish' || action === 'unpublish') {
         const res = await bulkPublish({ variables: { ids: targetIds, isPublished: action === 'publish' } });
-        const errs = res?.data?.productBulkPublish?.errors;
-        if (errs?.length) throw new Error(errs.map((e) => e.message).join(', '));
+        errs = res?.data?.productBulkPublish?.errors || [];
       } else if (action === 'delete') {
         if (!window.confirm(`Are you sure you want to delete ${targetIds.length} product(s)?`)) {
           return;
         }
         const res = await bulkDelete({ variables: { ids: targetIds } });
-        const errs = res?.data?.productBulkDelete?.errors;
-        if (errs?.length) throw new Error(errs.map((e) => e.message).join(', '));
+        errs = res?.data?.productBulkDelete?.errors || [];
       }
       setSelectedProducts([]);
       refetch();
+      if (errs.length > 0) {
+        throw new Error(errs.map((e) => e.message).join(', '));
+      }
     } catch (err) {
       console.error(`Error during bulk ${action}:`, err);
       alert(`An error occurred: ${err.message}`);
