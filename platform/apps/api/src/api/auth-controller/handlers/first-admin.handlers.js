@@ -123,13 +123,17 @@ export const handleCreateFirstAdmin = async (req, res, next) => {
     }
 
     const sessionInfo = getSessionInfo(req);
-    await createSessionAndSetCookie(
-      res,
-      { id: newUser.id, roles: [newUser.role] },
-      sessionInfo,
-      req.headers['x-device-id'] || null,
-      'first-admin',
-    );
+    try {
+      await createSessionAndSetCookie(
+        res,
+        { id: newUser.id, roles: [newUser.role] },
+        sessionInfo,
+        req.headers['x-device-id'] || null,
+        'first-admin',
+      );
+    } catch (sessionError) {
+      logger.warn('[FirstAdmin] Admin created but initial session creation failed; caller must log in using recoveryToken:', sessionError);
+    }
 
     res.status(201).json({
       success: true,
