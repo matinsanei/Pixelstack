@@ -65,8 +65,9 @@ fn parse_segment(seg: &str) -> (i32, String) {
     let words: Vec<&str> = seg.split_whitespace().collect();
     if words.len() >= 2 {
         // "2x shirt", "2 x shirt", "2 shirt".
-        let (num, rest) = if words[0].ends_with(['x', '×']) && words[0].len() > 1 {
-            (&words[0][..words[0].len() - 1], &words[1..])
+        let stripped_x = words[0].strip_suffix(['x', '×']);
+        let (num, rest) = if let Some(prefix) = stripped_x.filter(|s| !s.is_empty()) {
+            (prefix, &words[1..])
         } else if words[0].chars().all(|c| c.is_ascii_digit()) {
             let rest = if words[1].eq_ignore_ascii_case("x") { &words[2.min(words.len() - 1)..] } else { &words[1..] };
             (words[0], rest)
@@ -95,18 +96,26 @@ async fn resolve_phrase(
     currency: &str,
     phrase: &str,
 ) -> Result<Option<(i32, String)>> {
-    // 1. SKU exact (case-insensitive).
+    // 1. SKU exact (case-insensitive, published and priced in channel).
+    let escaped_sku = phrase.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
     let rows = db
         .query_all(Statement::from_sql_and_values(
             sea_orm::DatabaseBackend::Postgres,
             "SELECT v.id, p.name FROM product_productvariant v \
              JOIN product_product p ON p.id = v.product_id \
-             WHERE v.sku ILIKE $1 LIMIT 2".to_string(),
-            [phrase.into()],
+             JOIN product_productchannellisting pcl ON pcl.product_id = p.id \
+             WHERE pcl.channel_id = $2 AND pcl.is_published \
+               AND v.sku ILIKE $1 ESCAPE '\\' LIMIT 2"
+                .to_string(),
+            [escaped_sku.into(), channel_id.into()],
         ))
         .await?;
     if let Some(r) = rows.first() {
-        return Ok(Some((r.try_get("", "id")?, r.try_get("", "name")?)));
+        let vid: i32 = r.try_get("", "id")?;
+        let pricing = saleor_rustify_db::catalog::checkout_pricing(db, channel_slug, &[vid]).await?;
+        if pricing.contains_key(&vid) {
+            return Ok(Some((vid, r.try_get("", "name")?)));
+        }
     }
     // 2. Product name substring, published in channel, best trigram first.
     let rows = db
