@@ -3614,7 +3614,6 @@ async fn delete_entry(
         entries.iter().position(|e| e.id == num_id)
     } else if let Some(loc) = req_locale {
         entries.iter().position(|e| e.document_id == id && e.locale.as_deref() == Some(loc))
-            .or_else(|| entries.iter().position(|e| e.document_id == id))
     } else {
         entries.iter().position(|e| e.document_id == id || e.id.to_string() == id)
     };
@@ -3624,7 +3623,9 @@ async fn delete_entry(
     }
 
     if entries.len() != before {
-        let _ = state.db.delete_entry(&uid, &id).await;
+        if let Some(ref de) = deleted_entry {
+            let _ = state.db.delete_entry(&uid, &de.id.to_string(), de.locale.as_deref()).await;
+        }
         let siblings = entries.clone();
         drop(entries_map);
         let _ = state.save_entries(&uid).await;
@@ -3655,7 +3656,6 @@ async fn publish_entry(
         entries.iter().position(|e| e.id == num_id)
     } else if let Some(loc) = req_locale {
         entries.iter().position(|e| e.document_id == id && e.locale.as_deref() == Some(loc))
-            .or_else(|| entries.iter().position(|e| e.document_id == id))
     } else {
         entries.iter().position(|e| e.document_id == id || e.id.to_string() == id)
     };
@@ -3709,7 +3709,6 @@ async fn unpublish_entry(
         entries.iter().position(|e| e.id == num_id)
     } else if let Some(loc) = req_locale {
         entries.iter().position(|e| e.document_id == id && e.locale.as_deref() == Some(loc))
-            .or_else(|| entries.iter().position(|e| e.document_id == id))
     } else {
         entries.iter().position(|e| e.document_id == id || e.id.to_string() == id)
     };
@@ -3845,7 +3844,7 @@ async fn bulk_delete_entries(
     if let Some(entries) = entries_map.get_mut(&uid) {
         let before = entries.len();
         for t in &targets {
-            let _ = state.db.delete_entry(&uid, t).await;
+            let _ = state.db.delete_entry(&uid, t, None).await;
         }
         entries.retain(|e| !targets.contains(&e.document_id) && !targets.contains(&e.id.to_string()));
         count = before - entries.len();
