@@ -415,12 +415,13 @@ describe("DEFAULT_MEMBER_PERMS regression", () => {
     const r = resolveMemberRights({
       spaceKind: "groups",
       memberRow: { role: "member", roleSlug: null, tag: null },
-      spaceUserPerms: { add_admins: true, ban_users: true, delete_messages: true },
+      spaceUserPerms: { add_admins: true, ban_users: true, delete_messages: true, pin_messages: true, change_info: true },
       roleRow: null,
     });
     expect(r.can("add_admins")).toBe(false);
     expect(r.can("ban_users")).toBe(false);
     expect(r.can("delete_messages")).toBe(false);
+    expect(r.can("pin_messages")).toBe(false);
     expect(r.can("change_info")).toBe(false);
   });
 

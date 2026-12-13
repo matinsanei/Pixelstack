@@ -110,7 +110,7 @@ function mergeUserPerms(spaceKind, userPerms) {
   const base = { ...(DEFAULT_MEMBER_PERMS[spaceKind] ?? DEFAULT_MEMBER_PERMS.groups) };
   if (!userPerms || typeof userPerms !== "object") return base;
   for (const [token, rawValue] of Object.entries(userPerms)) {
-    if (!MEMBER_PERMS.includes(token)) continue;
+    if (!MEMBER_PERMS.includes(token) || ADMIN_PERMS.includes(token)) continue;
     const value = boolish(rawValue);
     if (value === null) continue;
     base[token] = value;

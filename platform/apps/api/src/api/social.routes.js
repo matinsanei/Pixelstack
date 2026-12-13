@@ -5269,7 +5269,7 @@ router.patch("/:kind/:slug/settings", socialAuth, saveLimiter.middleware(), asyn
       }
       const clean = {};
       for (const [token, value] of Object.entries(req.body.userPerms)) {
-        if (!MEMBER_PERMS.includes(token)) continue;
+        if (!MEMBER_PERMS.includes(token) || ADMIN_PERMS.includes(token)) continue;
         const bool = value === false || value === 0 || value === "false" ? false : true;
         clean[token] = bool;
       }
