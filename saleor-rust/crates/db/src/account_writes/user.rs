@@ -94,7 +94,7 @@ pub async fn create_staff(
     .insert(&txn)
     .await?
     .id;
-    set_grants(&txn, id, &input.group_ids, &input.permissions).await?;
+    set_grants(&txn, id, Some(&input.group_ids), Some(&input.permissions)).await?;
     if !in_scope(&txn, req_id, id).await? {
         txn.rollback().await?;
         return Err(fail("you cannot manage users with out-of-scope permissions"));
@@ -146,7 +146,7 @@ pub async fn create_customer(
     .insert(&txn)
     .await?
     .id;
-    set_grants(&txn, id, &input.group_ids, &input.permissions).await?;
+    set_grants(&txn, id, Some(&input.group_ids), Some(&input.permissions)).await?;
     log_event(&txn, id, "account_created", None, json!({})).await?;
     txn.commit().await?;
     Ok(id)
@@ -187,6 +187,10 @@ pub async fn update_user(
         } else {
             "cannot manage a staff account here"
         }));
+    }
+    if !in_scope(&txn, req_id, target_id).await? {
+        txn.rollback().await?;
+        return Err(fail("you cannot manage users with out-of-scope permissions"));
     }
     if let Some(false) = patch.is_active {
         if target_id == req_id {
@@ -255,8 +259,8 @@ pub async fn update_user(
         set_grants(
             &txn,
             target_id,
-            patch.group_ids.as_deref().unwrap_or(&[]),
-            patch.permissions.as_deref().unwrap_or(&[]),
+            patch.group_ids.as_deref(),
+            patch.permissions.as_deref(),
         )
         .await?;
         if !in_scope(&txn, req_id, target_id).await? {
@@ -299,6 +303,10 @@ pub async fn delete_user(
         } else {
             "cannot delete a staff account here"
         }));
+    }
+    if !in_scope(&txn, req_id, target_id).await? {
+        txn.rollback().await?;
+        return Err(fail("you cannot delete users with out-of-scope permissions"));
     }
     if !manageable_after_removal(&txn, Some(target_id)).await? {
         txn.rollback().await?;
