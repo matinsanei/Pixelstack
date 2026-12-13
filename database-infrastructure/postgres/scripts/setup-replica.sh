@@ -16,19 +16,20 @@ done
 
 echo "✅ Primary database is ready!"
 
-# Check if this is a fresh installation
-if [ ! -s "$PGDATA/PG_VERSION" ]; then
-  echo "🆕 Fresh installation detected. Setting up replication..."
+# Check if this is not yet configured as a standby replica
+if [ ! -f "$PGDATA/standby.signal" ]; then
+  echo "🆕 Standby not configured. Setting up replication..."
   
   # Remove any existing data
-  rm -rf "$PGDATA"/*
+  rm -rf "${PGDATA:?}"/*
   
-  # Create base backup from primary
+  # Create base backup from primary using per-replica slot
   echo "📦 Creating base backup from primary..."
   PGPASSWORD="${POSTGRES_REPLICATION_PASSWORD}" pg_basebackup \
     -h "${POSTGRES_PRIMARY_HOST}" \
     -p "${POSTGRES_PRIMARY_PORT}" \
     -U "${POSTGRES_REPLICATION_USER}" \
+    -S "${POSTGRES_REPLICA_SLOT:-replica_slot_1}" \
     -D "$PGDATA" \
     -Fp \
     -Xs \

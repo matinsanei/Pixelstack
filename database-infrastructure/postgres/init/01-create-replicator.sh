@@ -9,8 +9,8 @@
 set -e
 
 REPL_USER="${POSTGRES_REPLICATION_USER:-replicator}"
-REPL_PASS="${POSTGRES_REPLICATION_PASSWORD:-replicator_secure_password}"
-REPLICA_SLOT="${POSTGRES_REPLICA_SLOT:-replica_slot}"
+REPL_PASS="${POSTGRES_REPLICATION_PASSWORD:?POSTGRES_REPLICATION_PASSWORD must be set}"
+REPLICA_SLOTS="${POSTGRES_REPLICA_SLOTS:-replica_slot replica_slot_1 replica_slot_2}"
 
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<-EOSQL
     DO \$\$
@@ -22,7 +22,11 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<-E
         END IF;
     END
     \$\$;
-
-    SELECT pg_create_physical_replication_slot('${REPLICA_SLOT}')
-    WHERE NOT EXISTS (SELECT 1 FROM pg_replication_slots WHERE slot_name = '${REPLICA_SLOT}');
 EOSQL
+
+for slot in ${REPLICA_SLOTS}; do
+    psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<-EOSQL
+        SELECT pg_create_physical_replication_slot('${slot}')
+        WHERE NOT EXISTS (SELECT 1 FROM pg_replication_slots WHERE slot_name = '${slot}');
+EOSQL
+done
