@@ -25,18 +25,28 @@ export const handleTrackEvents = async (req, res, next) => {
     if (Array.isArray(req.body.events)) {
       // Batch format: { events: [...], sessionId }
       const { events, sessionId } = req.body;
-      if (events.length === 0) {
-        throw new BadRequestError('A non-empty events array is required.');
+      if (events.length === 0 || events.length > 100) {
+        throw new BadRequestError('events must contain between 1 and 100 items.');
       }
       const resolvedSessionId = sessionId || `anon-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
-      eventsToInsert = events.map(event => ({
-        ...event,
-        sessionId: event.sessionId || event.session_id || resolvedSessionId,
-        eventType: event.eventType || event.event_type,
-        pageUrl: event.pageUrl || event.page_url || '/',
-        payload: event.metadata || event.payload || {},
-        userId,
-      }));
+      eventsToInsert = events.map((event) => {
+        if (!event || typeof event !== 'object') {
+          throw new BadRequestError('Each event must be an object.');
+        }
+        const eventType = event.eventType || event.event_type;
+        if (!eventType || typeof eventType !== 'string') {
+          throw new BadRequestError('Each event must include event_type.');
+        }
+        return {
+          sessionId: String(event.sessionId || event.session_id || resolvedSessionId),
+          eventType,
+          pageUrl: String(event.pageUrl || event.page_url || '/'),
+          payload: (event.metadata || event.payload) && typeof (event.metadata || event.payload) === 'object'
+            ? (event.metadata || event.payload)
+            : {},
+          userId,
+        };
+      });
     } else {
       // Single event format: { event_type, page_url, session_id?, metadata? }
       const { event_type, eventType, page_url, pageUrl, session_id, sessionId, metadata, payload } = req.body;
@@ -87,12 +97,7 @@ export const handleGetPageClickSummary = async (req, res, next) => {
       throw new BadRequestError('pageUrl query parameter is required.');
     }
     
-    const summary = await Event.aggregate([
-      { $match: { pageUrl: pageUrl, eventType: 'click' } },
-      { $group: { _id: '$payload.elementId', clickCount: { $sum: 1 } } },
-      { $project: { _id: 0, elementId: '$_id', clickCount: 1 } },
-      { $sort: { clickCount: -1 } }
-    ]);
+    const summary = await eventsRepository.getClickSummaryByPage(String(pageUrl));
 
     logger.info(`Click summary generated for page: ${pageUrl}`);
     res.status(200).json({ success: true, data: summary });
@@ -113,7 +118,7 @@ export const handleGetUserJourney = async (req, res, next) => {
             throw new BadRequestError('sessionId query parameter is required.');
         }
 
-        const journey = await Event.find({ sessionId: sessionId }).sort({ timestamp: 1 });
+        const journey = await eventsRepository.findBySession(String(sessionId));
 
         logger.info(`User journey retrieved for session: ${sessionId}`);
         res.status(200).json({ success: true, data: journey });
@@ -129,13 +134,7 @@ export const handleGetUserJourney = async (req, res, next) => {
  */
 export const handleGetPopularPages = async (req, res, next) => {
     try {
-        const popularPages = await Event.aggregate([
-            { $match: { eventType: 'page_view' } },
-            { $group: { _id: '$pageUrl', viewCount: { $sum: 1 } } },
-            { $project: { _id: 0, pageUrl: '$_id', viewCount: 1 } },
-            { $sort: { viewCount: -1 } },
-            { $limit: 20 }
-        ]);
+        const popularPages = await eventsRepository.getPopularPages(20);
 
         logger.info('Popular pages report generated.');
         res.status(200).json({ success: true, data: popularPages });
