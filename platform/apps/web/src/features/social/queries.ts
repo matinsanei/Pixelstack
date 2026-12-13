@@ -193,17 +193,10 @@ export function useVotePostMutation() {
         snapshots.push(() => qc.setQueryData(socialKeys.post(postId), prevPost));
       }
 
-      // Patch every feed page containing this post. We don't have a
-      // stable list of feed keys (sort/author/group vary), so walk the
-      // common combos and patch any cache entry that has pages.
-      const sorts: FeedSort[] = ["new", "hot"];
-      const feedKeys: Array<readonly unknown[]> = sorts.flatMap((s) => [
-        socialKeys.feed(s),
-        socialKeys.feed(s, undefined, undefined),
-      ]);
-
-      for (const key of feedKeys) {
-        const data = qc.getQueryData<{ pages: FeedPage[] }>(key as never);
+      // Patch every cached feed query (main, author, or group) exactly once.
+      for (const [key, data] of qc.getQueriesData<{ pages: FeedPage[] }>({
+        queryKey: ["social", "feed"],
+      })) {
         if (!data?.pages) continue;
         const prev = JSON.parse(JSON.stringify(data));
         const pages = data.pages.map((page) => ({
