@@ -13,9 +13,13 @@ export async function getArtemisComponentCode(
   // global fallback). Undefined = global library (legacy behavior).
   shopId?: string,
 ): Promise<{ code: string; css?: string }> {
+  const trimmedId = componentId.trim();
+  if (!trimmedId || trimmedId === '.' || trimmedId === '..' || trimmedId.includes('/') || trimmedId.includes('\\')) {
+    throw new Error(`Invalid Artemis componentId: '${componentId}'`);
+  }
   const artemisApiUrl = process.env.ARTEMIS_API_URL || 'http://artemis-api:3100';
   const shopParam = shopId ? `?shop=${encodeURIComponent(shopId)}` : '';
-  const endpoint = `${artemisApiUrl}/api/publish/component/${encodeURIComponent(componentId)}${shopParam}`;
+  const endpoint = `${artemisApiUrl}/api/publish/component/${encodeURIComponent(trimmedId)}${shopParam}`;
 
   logger.log(`[Artemis API] Fetching component ${componentId} from ${endpoint}`);
 
