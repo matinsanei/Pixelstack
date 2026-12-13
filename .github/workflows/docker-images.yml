@@ -29,11 +29,12 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
   changes:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
     steps:
@@ -57,6 +58,16 @@ jobs:
               - 'platform/apps/cms/**'
       - name: Compute changed service matrix
         id: set-matrix
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_SERVICE: ${{ inputs.service }}
+          GITHUB_REF: ${{ github.ref }}
+          CHG_SALEOR_RUST: ${{ steps.filter.outputs.saleor-rust }}
+          CHG_CUSTOM_API: ${{ steps.filter.outputs.custom-api }}
+          CHG_SOCIAL_RUST: ${{ steps.filter.outputs.social-rust }}
+          CHG_WEB_FRONTEND: ${{ steps.filter.outputs.web-frontend }}
+          CHG_ADMIN_VIP: ${{ steps.filter.outputs.admin-vip }}
+          CHG_AR_CMS: ${{ steps.filter.outputs.ar-cms }}
         run: |
           python3 - <<'EOF'
           import json, os
@@ -70,16 +81,16 @@ jobs:
               {"name": "ar-cms", "context": "platform/apps/cms/server/cms-engine", "dockerfile": "platform/apps/cms/Dockerfile"},
           ]
 
-          event = "${{ github.event_name }}"
-          req = "${{ inputs.service }}"
-          ref = "${{ github.ref }}"
+          event = os.environ.get("EVENT_NAME", "")
+          req = os.environ.get("INPUT_SERVICE", "")
+          ref = os.environ.get("GITHUB_REF", "")
           changed = {
-              "saleor-rust": "${{ steps.filter.outputs.saleor-rust }}" == "true",
-              "custom-api": "${{ steps.filter.outputs.custom-api }}" == "true",
-              "social-rust": "${{ steps.filter.outputs.social-rust }}" == "true",
-              "web-frontend": "${{ steps.filter.outputs.web-frontend }}" == "true",
-              "admin-vip": "${{ steps.filter.outputs.admin-vip }}" == "true",
-              "ar-cms": "${{ steps.filter.outputs.ar-cms }}" == "true",
+              "saleor-rust": os.environ.get("CHG_SALEOR_RUST") == "true",
+              "custom-api": os.environ.get("CHG_CUSTOM_API") == "true",
+              "social-rust": os.environ.get("CHG_SOCIAL_RUST") == "true",
+              "web-frontend": os.environ.get("CHG_WEB_FRONTEND") == "true",
+              "admin-vip": os.environ.get("CHG_ADMIN_VIP") == "true",
+              "ar-cms": os.environ.get("CHG_AR_CMS") == "true",
           }
 
           if ref.startswith("refs/tags/"):
@@ -98,6 +109,9 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.matrix != '[]' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     strategy:
       fail-fast: false
       matrix:

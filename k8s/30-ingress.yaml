@@ -8,7 +8,7 @@ metadata:
   annotations:
     kubernetes.io/ingress.class: traefik
     traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
-    traefik.ingress.kubernetes.io/router.middlewares: pixelstack-security@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: pixelstack-security@kubernetescrd,pixelstack-rate-limit@kubernetescrd,pixelstack-compression@kubernetescrd
 spec:
   rules:
   # Frontend Services

@@ -97,22 +97,26 @@ get_service_image_info() {
     local service_name="$1"
     
     # Extract image and build information from docker-compose
-    local image_name=$(docker-compose -f "${DOCKER_COMPOSE_FILE}" config | \
+    local image_name=$(docker compose -f "${DOCKER_COMPOSE_FILE}" config | \
         awk -v service="${service_name}:" '
             $0 ~ "^  " service {found=1} 
             found && /^  [a-zA-Z]/ && !/^  '"${service_name}"':/ {found=0}
             found && /^    image:/ {print $2; exit}
         ')
     
-    local build_context=$(docker-compose -f "${DOCKER_COMPOSE_FILE}" config | \
+    local build_context=$(docker compose -f "${DOCKER_COMPOSE_FILE}" config | \
         awk -v service="${service_name}:" '
             $0 ~ "^  " service {found=1}
             found && /^  [a-zA-Z]/ && !/^  '"${service_name}"':/ {found=0}
-            found && /^    build:/ {getline; if(/context:/) print $2; else print prev} 
-            {prev=$0}
+            found && /^    build:/ {
+                if (NF >= 2) {print $2; exit}
+                in_build=1; next
+            }
+            in_build && /^    [a-zA-Z]/ {exit}
+            in_build && /context:/ {print $2; exit}
         ')
     
-    local dockerfile=$(docker-compose -f "${DOCKER_COMPOSE_FILE}" config | \
+    local dockerfile=$(docker compose -f "${DOCKER_COMPOSE_FILE}" config | \
         awk -v service="${service_name}:" '
             $0 ~ "^  " service {found=1}
             found && /^  [a-zA-Z]/ && !/^  '"${service_name}"':/ {found=0}
@@ -273,17 +277,23 @@ build_images_parallel() {
         # Wait until concurrent builds are less than MAX
         while [[ ${current_building} -ge ${MAX_PARALLEL_BUILDS} ]]; do
             # Check process status
+            local remaining_pids=()
             for pid in "${pids[@]}"; do
                 if ! kill -0 "${pid}" 2>/dev/null; then
-                    wait "${pid}"
-                    local exit_code=$?
-                    ((current_building--))
+                    local exit_code=0
+                    wait "${pid}" || exit_code=$?
+                    ((current_building--)) || true
                     
                     if [[ ${exit_code} -eq 0 ]]; then
-                        ((success_count++))
+                        ((++success_count))
+                    else
+                        failed_builds+=("PID:${pid}")
                     fi
+                else
+                    remaining_pids+=("${pid}")
                 fi
             done
+            pids=("${remaining_pids[@]}")
             sleep 1
         done
         
@@ -416,8 +426,19 @@ save_image_cache() {
         echo "[]" > "${IMAGE_CACHE_FILE}"
     fi
     
-    # Add to cache file (simplified - use jq in production)
-    echo "${cache_entry}" >> "${IMAGE_CACHE_FILE}"
+    # Append entry to JSON array
+    python3 - "${IMAGE_CACHE_FILE}" "${cache_entry}" <<'PYEOF'
+import json, sys
+path, entry = sys.argv[1], json.loads(sys.argv[2])
+try:
+    data = json.load(open(path))
+    if not isinstance(data, list):
+        data = []
+except Exception:
+    data = []
+data.append(entry)
+json.dump(data, open(path, "w"), indent=2)
+PYEOF
 }
 
 # ══════════════════════════════════════════════════════════════════════════════
