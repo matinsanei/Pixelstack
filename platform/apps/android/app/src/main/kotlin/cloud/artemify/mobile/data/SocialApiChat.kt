@@ -357,6 +357,26 @@ internal suspend fun SocialApi.chatSavedMessages(): List<SavedChatMessage>? = gr
     getJson<SavedListWire>(API_ROOT + "/messages/saved").saved.orEmpty()
 }
 
+/** Persist a personal note in Saved Messages (POST /messages/saved). */
+internal suspend fun SocialApi.chatSavePersonalNote(body: String, clientId: String? = null): SocialMessage {
+    val payload = buildJsonObject {
+        put("body", body)
+        clientId?.let { put("clientId", it) }
+    }.toString().toRequestBody("application/json".toMediaType())
+    val request = Request.Builder()
+        .url(API_ROOT + "/messages/saved")
+        .post(payload)
+        .build()
+    return withContext(io) {
+        withSendRetries {
+            http.newCall(request).execute().use { response ->
+                val parsed: MessageOutWire = response.read()
+                parsed.message ?: throw IOException("saved message rejected")
+            }
+        }
+    }
+}
+
 /** Mute / block per thread (Native parity, server-enforced lists). */
 internal suspend fun SocialApi.chatSetThreadMuted(username: String, muted: Boolean): Unit = withContext(io) {
     val builder = Request.Builder()
