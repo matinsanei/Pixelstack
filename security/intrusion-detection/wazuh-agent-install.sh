@@ -56,7 +56,8 @@ if ! grep -q '/opt/pixelstack/traefik/logs/access.log' /var/ossec/etc/ossec.conf
       done=1
     }
     { print }
-  ' /var/ossec/etc/ossec.conf > "$TMP_CONF" && mv "$TMP_CONF" /var/ossec/etc/ossec.conf
+  ' /var/ossec/etc/ossec.conf > "$TMP_CONF"
+  mv "$TMP_CONF" /var/ossec/etc/ossec.conf
 fi
 
 systemctl enable wazuh-agent
