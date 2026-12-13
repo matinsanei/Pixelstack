@@ -9,7 +9,7 @@ export async function GET(
   try {
     const { productId } = await params;
     
-    if (!productId || !/^[a-zA-Z0-9_-]{1,128}$/.test(productId)) {
+    if (!productId || !/^[a-zA-Z0-9_=-]{1,128}$/.test(productId)) {
       return NextResponse.json(
         { error: 'Invalid product ID' },
         { status: 400 }
