@@ -5264,12 +5264,14 @@ router.patch("/:kind/:slug/settings", socialAuth, saveLimiter.middleware(), asyn
       patch.welcomeMessage = welcome || null;
     }
     if (req.body?.userPerms !== undefined && req.body.userPerms !== null) {
-      if (typeof req.body.userPerms !== "object") {
+      if (typeof req.body.userPerms !== "object" || Array.isArray(req.body.userPerms)) {
         return res.status(400).json({ success: false, error: "userPerms must be a permissions map." });
       }
       const clean = {};
       for (const [token, value] of Object.entries(req.body.userPerms)) {
-        if (!MEMBER_PERMS.includes(token) || token === "pin_messages" || token === "change_info") continue;
+        if (!MEMBER_PERMS.includes(token) || token === "pin_messages" || token === "change_info") {
+          return res.status(400).json({ success: false, error: `Invalid or restricted permission: ${token}` });
+        }
         const bool = value === false || value === 0 || value === "false" ? false : true;
         clean[token] = bool;
       }
