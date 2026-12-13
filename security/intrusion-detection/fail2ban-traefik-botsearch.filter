@@ -1,5 +1,5 @@
 # Fail2Ban filter for bot/scanner detection
 [Definition]
-failregex = ^.*"ClientHost":"<HOST>".*"RequestPath":"/(\.env|\.git|wp-admin|wp-login\.php|phpmyadmin|xmlrpc\.php)([/?#][^"]*)?".*$
-            ^.*"ClientHost":"<HOST>".*"(?:RequestUserAgent|UserAgent)":"[^"]*(?i:sqlmap|nikto|nmap|masscan|nessus)[^"]*".*$
+failregex = ^.*"ClientHost":"<HOST>".*"RequestPath":"/(\.env(?:\.[a-zA-Z0-9_-]+)?|\.git|wp-admin|wp-login\.php|phpmyadmin|xmlrpc\.php)([/?#][^"]*)?".*$
+            ^.*"ClientHost":"<HOST>".*"(?:request_User-Agent|RequestUserAgent|UserAgent)":"[^"]*(?i:sqlmap|nikto|nmap|masscan|nessus)[^"]*".*$
 ignoreregex =
