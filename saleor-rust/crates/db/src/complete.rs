@@ -166,16 +166,26 @@ pub async fn complete_checkout(
         return Ok(done);
     }
     let ch_slug = catalog::channel_slug_for_id(&txn, co.channel_id).await?;
+    checkout_store::refresh_totals(&txn, token).await?;
+    let co = checkout_checkout::Entity::find_by_id(token)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("checkout not found"))?;
 
     // Enforce payment or gift-card coverage before minting an order.
+    let mut has_txns = false;
     if co.total_gross_amount > Decimal::ZERO
         && co.authorize_status != "full"
         && co.charge_status != "full"
     {
-        let txns = crate::entities::payment_transactionitem::Entity::find()
-            .filter(crate::entities::payment_transactionitem::Column::CheckoutId.eq(token))
+        let txns = payment_transactionitem::Entity::find()
+            .filter(payment_transactionitem::Column::CheckoutId.eq(token))
+            .filter(payment_transactionitem::Column::Currency.eq(&co.currency))
+            .order_by_asc(payment_transactionitem::Column::Id)
+            .lock(LockType::Update)
             .all(&txn)
             .await?;
+        has_txns = !txns.is_empty();
         let txn_covered: Decimal = txns
             .iter()
             .map(|t| t.authorized_value + t.charged_value)
@@ -347,7 +357,9 @@ pub async fn complete_checkout(
         .filter(payment_payment::Column::CheckoutId.eq(token))
         .exec(&txn)
         .await?;
-    if let Some(order_row) = order_order::Entity::find_by_id(order_id).one(&txn).await? {
+    if has_txns && co.authorize_status != "full" && co.charge_status != "full" {
+        crate::payments::common::refresh_order_statuses(&txn, Some(order_id)).await?;
+    } else if let Some(order_row) = order_order::Entity::find_by_id(order_id).one(&txn).await? {
         let mut am: order_order::ActiveModel = order_row.into();
         am.authorize_status = Set(co.authorize_status.clone());
         am.charge_status = Set(co.charge_status.clone());
