@@ -89,7 +89,7 @@ groups:
       # Failed SSH Attempts (from Fail2Ban)
       # ─────────────────────────────────────────────────────────────────────────
       - alert: FailedSSHAttempts
-        expr: sum(fail2ban_failed_total{jail="sshd"}) > 5 or sum(increase(fail2ban_banned_total{jail="sshd"}[5m])) > 5
+        expr: sum(increase(fail2ban_failed_total{jail="sshd"}[5m])) > 5 or sum(increase(fail2ban_banned_total{jail="sshd"}[5m])) > 5
         for: 2m
         labels:
           severity: warning
