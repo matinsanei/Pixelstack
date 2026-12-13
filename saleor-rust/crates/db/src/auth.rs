@@ -84,15 +84,6 @@ pub async fn has_permission(
     user_id: i32,
     codename: &str,
 ) -> Result<bool> {
-    let Some(user) = account_user::Entity::find_by_id(user_id).one(db).await? else {
-        return Ok(false);
-    };
-    if !user.is_active || !user.is_staff {
-        return Ok(false);
-    }
-    if user.is_superuser {
-        return Ok(true);
-    }
     let Some(perm) = permission_permission::Entity::find()
         .filter(permission_permission::Column::Codename.eq(codename))
         .one(db)
@@ -100,6 +91,23 @@ pub async fn has_permission(
     else {
         return Ok(false);
     };
+    let Some((is_active, is_staff, is_superuser)) = account_user::Entity::find_by_id(user_id)
+        .select_only()
+        .column(account_user::Column::IsActive)
+        .column(account_user::Column::IsStaff)
+        .column(account_user::Column::IsSuperuser)
+        .into_tuple::<(bool, bool, bool)>()
+        .one(db)
+        .await?
+    else {
+        return Ok(false);
+    };
+    if !is_active || !is_staff {
+        return Ok(false);
+    }
+    if is_superuser {
+        return Ok(true);
+    }
     if account_user_user_permissions::Entity::find()
         .filter(account_user_user_permissions::Column::UserId.eq(user_id))
         .filter(account_user_user_permissions::Column::PermissionId.eq(perm.id))
