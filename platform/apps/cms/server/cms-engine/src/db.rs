@@ -349,7 +349,7 @@ impl Database {
     pub async fn create_token(&self, token: &mut ApiToken, category: &str) -> Result<()> {
         let perms_json = serde_json::to_string(&token.permissions)?;
         let lifespan_json = token.lifespan.as_ref().map(|v| v.to_string());
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let next_id = Self::next_sequence_id_tx(&mut tx, "cms_tokens").await?;
         token.id = next_id;
 
@@ -434,24 +434,40 @@ impl Database {
     }
 
     pub async fn next_admin_id(&self) -> Result<u64> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let next = Self::next_sequence_id_tx(&mut tx, "cms_admins").await?;
         tx.commit().await?;
         Ok(next)
     }
 
     pub async fn next_token_id(&self) -> Result<u64> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let next = Self::next_sequence_id_tx(&mut tx, "cms_tokens").await?;
         tx.commit().await?;
         Ok(next)
     }
 
     pub async fn next_entry_id(&self) -> Result<u64> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let next = Self::next_sequence_id_tx(&mut tx, "cms_entries").await?;
         tx.commit().await?;
         Ok(next)
+    }
+
+    pub async fn sync_sequence(&self, table: &str, last_id: u64) -> Result<()> {
+        sqlx::query(
+            r#"
+            INSERT INTO cms_sequences (name, last_id)
+            VALUES (?1, ?2)
+            ON CONFLICT(name) DO UPDATE SET
+                last_id = MAX(cms_sequences.last_id, ?2)
+            "#,
+        )
+        .bind(table)
+        .bind(last_id as i64)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
     }
 
     // ========================
