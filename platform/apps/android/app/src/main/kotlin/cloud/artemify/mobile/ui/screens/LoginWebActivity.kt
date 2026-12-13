@@ -2,6 +2,7 @@ package cloud.artemify.mobile.ui
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup
@@ -59,12 +60,27 @@ class LoginWebActivity : ComponentActivity() {
             ?.second
             ?.takeIf { it.isNotBlank() }
 
+    private fun isAllowedUrl(url: String?): Boolean {
+        val uri = runCatching { Uri.parse(url ?: return false) }.getOrNull() ?: return false
+        if (uri.scheme?.lowercase() != "https") return false
+        val host = uri.host?.lowercase() ?: return false
+        return host == "artemify.cloud" ||
+            host.endsWith(".artemify.cloud") ||
+            host == "accounts.google.com"
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        WebView.setWebContentsDebuggingEnabled(true)
+        if (cloud.artemify.mobile.BuildConfig.DEBUG) {
+            WebView.setWebContentsDebuggingEnabled(true)
+        }
 
         val url = intent.getStringExtra(EXTRA_URL) ?: LOGIN_URL
+        if (!isAllowedUrl(url)) {
+            finish()
+            return
+        }
         val bg = 0xFF000000.toInt()
         val fg = 0xFFFAFAFA.toInt()
         val muted = 0xFFA1A1AA.toInt()
@@ -104,6 +120,11 @@ class LoginWebActivity : ComponentActivity() {
             settings.javaScriptCanOpenWindowsAutomatically = true
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                    view: WebView,
+                    request: WebResourceRequest,
+                ): Boolean = !isAllowedUrl(request.url?.toString())
+
                 override fun onPageFinished(view: WebView, url: String?) {
                     capture()
                 }
@@ -133,8 +154,11 @@ class LoginWebActivity : ComponentActivity() {
                             v: WebView,
                             request: WebResourceRequest,
                         ): Boolean {
-                            capture()
-                            view.loadUrl(request.url.toString())
+                            val target = request.url?.toString()
+                            if (isAllowedUrl(target)) {
+                                capture()
+                                view.loadUrl(target!!)
+                            }
                             popup.destroy()
                             return true
                         }

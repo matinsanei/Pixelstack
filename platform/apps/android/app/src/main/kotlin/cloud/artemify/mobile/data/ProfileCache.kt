@@ -24,4 +24,8 @@ object ProfileCache {
     fun storeProfile(username: String?, profile: SocialProfile) {
         entries[username ?: "me"] = (entries[username ?: "me"] ?: Entry(profile)).copy(profile = profile)
     }
+
+    fun clear() {
+        entries.clear()
+    }
 }

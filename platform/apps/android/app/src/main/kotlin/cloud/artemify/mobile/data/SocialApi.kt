@@ -106,6 +106,12 @@ class SocialApi(
             }
     }
 
+    fun clearCookies() {
+        synchronized(cookieStore) {
+            cookieStore.clear()
+        }
+    }
+
     /** Replant a persisted refreshToken cookie (startup, after restarts). */
     fun restoreRefreshCookie(value: String?) {
         val raw = value?.trim().orEmpty()
@@ -136,7 +142,7 @@ class SocialApi(
         return try {
             http.newCall(request).execute().use { response ->
                 val text = response.body?.string().orEmpty()
-                android.util.Log.d("SocialApi", "POST /auth/refresh [${response.code}] response: $text")
+                android.util.Log.d("SocialApi", "POST /auth/refresh [${response.code}] (${text.length} bytes)")
                 if (!response.isSuccessful) return false
                 val payload = runCatching { org.json.JSONObject(text) }.getOrNull() ?: return false
                 if (payload.optBoolean("guest", false)) {

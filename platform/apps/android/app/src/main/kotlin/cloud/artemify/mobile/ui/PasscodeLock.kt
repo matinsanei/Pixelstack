@@ -57,26 +57,59 @@ object PasscodeManager {
     private const val PREFS = "arta_prefs"
     private const val KEY_ENABLED = "pref_passcode_lock"
     private const val KEY_PIN = "pref_passcode_pin"
+    private const val KEY_PIN_HASH = "pref_passcode_pin_hash"
+    private const val KEY_PIN_SALT = "pref_passcode_pin_salt"
     private const val KEY_TIMEOUT = "pref_passcode_timeout_sec"
+    private const val PBKDF2_ITERATIONS = 100_000
 
     val isLockedState = mutableStateOf(false)
     var lastBackgroundTime: Long = 0L
 
-    fun isEnabled(context: Context): Boolean {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return prefs.getBoolean(KEY_ENABLED, false) && !prefs.getString(KEY_PIN, null).isNullOrEmpty()
+    private fun hashPin(pin: String, salt: ByteArray): ByteArray {
+        val spec = javax.crypto.spec.PBEKeySpec(pin.toCharArray(), salt, PBKDF2_ITERATIONS, 256)
+        return javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+            .generateSecret(spec)
+            .encoded
     }
 
-    fun getPin(context: Context): String? {
-        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_PIN, null)
+    fun isEnabled(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val hasHashed = !prefs.getString(KEY_PIN_HASH, null).isNullOrEmpty() &&
+            !prefs.getString(KEY_PIN_SALT, null).isNullOrEmpty()
+        val hasLegacy = !prefs.getString(KEY_PIN, null).isNullOrEmpty()
+        return prefs.getBoolean(KEY_ENABLED, false) && (hasHashed || hasLegacy)
+    }
+
+    fun verifyPin(context: Context, candidate: String): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val hashB64 = prefs.getString(KEY_PIN_HASH, null)
+        val saltB64 = prefs.getString(KEY_PIN_SALT, null)
+        if (!hashB64.isNullOrEmpty() && !saltB64.isNullOrEmpty()) {
+            val salt = android.util.Base64.decode(saltB64, android.util.Base64.NO_WRAP)
+            val expected = android.util.Base64.decode(hashB64, android.util.Base64.NO_WRAP)
+            val actual = hashPin(candidate, salt)
+            return java.security.MessageDigest.isEqual(expected, actual)
+        }
+        val legacy = prefs.getString(KEY_PIN, null) ?: return false
+        val ok = java.security.MessageDigest.isEqual(
+            legacy.toByteArray(Charsets.UTF_8),
+            candidate.toByteArray(Charsets.UTF_8),
+        )
+        if (ok) {
+            setPin(context, candidate)
+        }
+        return ok
     }
 
     fun setPin(context: Context, pin: String) {
+        val salt = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+        val hash = hashPin(pin, salt)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_ENABLED, true)
-            .putString(KEY_PIN, pin)
+            .putString(KEY_PIN_HASH, android.util.Base64.encodeToString(hash, android.util.Base64.NO_WRAP))
+            .putString(KEY_PIN_SALT, android.util.Base64.encodeToString(salt, android.util.Base64.NO_WRAP))
+            .remove(KEY_PIN)
             .apply()
     }
 
@@ -85,6 +118,8 @@ object PasscodeManager {
             .edit()
             .putBoolean(KEY_ENABLED, false)
             .remove(KEY_PIN)
+            .remove(KEY_PIN_HASH)
+            .remove(KEY_PIN_SALT)
             .apply()
         isLockedState.value = false
     }
@@ -222,8 +257,7 @@ fun LockScreenOverlay(
         val next = enteredPin + d
         enteredPin = next
         if (next.length == 4) {
-            val correctPin = PasscodeManager.getPin(context)
-            if (correctPin != null && next == correctPin) {
+            if (PasscodeManager.verifyPin(context, next)) {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onUnlocked()
             } else {
