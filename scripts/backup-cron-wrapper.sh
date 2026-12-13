@@ -41,7 +41,7 @@ wait_for_pg() {
     host="$1"
     port="$2"
     user="$3"
-    password="$4"
+    # $4 (password) is read from PGPASSFILE rather than passed on the command line
     label="$5"
 
     echo "  Waiting for ${label} (${host}:${port}) to be ready..."
@@ -65,7 +65,7 @@ backup_db() {
     host="$1"
     port="$2"
     user="$3"
-    password="$4"
+    # $4 (password) is read from PGPASSFILE rather than passed on the command line
     db="$5"
     label="$6"
     max_retries=3
