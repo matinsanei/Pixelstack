@@ -1,7 +1,7 @@
 // Path: apps/api/src/api/analytics.controller.js
 
 import { eventsRepository } from '../repositories/events.repository.js';
-import { RequestContextStore } from '../middleware/request-context.middleware.js';
+import { RequestContextStore } from '../core/request-context.js';
 import { logger } from '../utils/logger.js';
 import { BadRequestError } from '../utils/ApiError.js';
 
