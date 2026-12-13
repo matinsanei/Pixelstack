@@ -464,7 +464,7 @@ async fn authenticate_admin(headers: &HeaderMap, state: &AppState) -> Option<Adm
             let admins = state.admins.read().await;
             if let Some(user) = admins
                 .iter()
-                .find(|u| (u.id == claims.user_id || u.document_id == claims.sub) && !u.blocked && u.is_active)
+                .find(|u| u.id == claims.user_id && u.document_id == claims.sub && !u.blocked && u.is_active)
             {
                 return Some(user.clone());
             }
@@ -1177,7 +1177,11 @@ async fn admin_register_admin(
             }
         }))).into_response();
     }
-    let next_id = (admins.len() as u64) + 1;
+    let next_id = state
+        .db
+        .next_admin_id()
+        .await
+        .unwrap_or_else(|_| admins.iter().map(|u| u.id).max().unwrap_or(0) + 1);
     let doc_id = uuid::Uuid::new_v4().to_string();
 
     let hashed_pass = match auth::hash_password(&raw_pass) {
@@ -1682,7 +1686,11 @@ async fn admin_create_user(
         }))).into_response();
     }
 
-    let next_id = admins.iter().map(|u| u.id).max().unwrap_or(0) + 1;
+    let next_id = state
+        .db
+        .next_admin_id()
+        .await
+        .unwrap_or_else(|_| admins.iter().map(|u| u.id).max().unwrap_or(0) + 1);
     let role = if wants_super {
         AdminRole {
             id: 1,
@@ -2149,7 +2157,11 @@ async fn admin_create_api_token(
     Json(payload): Json<HashMap<String, Value>>,
 ) -> impl IntoResponse {
     let mut tokens = state.api_tokens.write().await;
-    let next_id = (tokens.len() as u64) + 1;
+    let next_id = state
+        .db
+        .next_token_id()
+        .await
+        .unwrap_or_else(|_| tokens.iter().map(|t| t.id).max().unwrap_or(0) + 1);
     let now = chrono::Utc::now().to_rfc3339();
     let access_key = uuid::Uuid::new_v4().to_string().replace('-', "");
 
@@ -2222,7 +2234,7 @@ async fn admin_delete_api_token(
     State(state): State<Arc<AppState>>,
 ) -> impl IntoResponse {
     let mut tokens = state.api_tokens.write().await;
-    let _ = state.db.delete_token(id).await;
+    let _ = state.db.delete_token(id, "api").await;
     tokens.retain(|t| t.id != id);
     drop(tokens);
     let _ = state.save_tokens().await;
@@ -2262,7 +2274,11 @@ async fn admin_create_admin_token(
     Json(payload): Json<HashMap<String, Value>>,
 ) -> impl IntoResponse {
     let mut tokens = state.admin_tokens.write().await;
-    let next_id = (tokens.len() as u64) + 1;
+    let next_id = state
+        .db
+        .next_token_id()
+        .await
+        .unwrap_or_else(|_| tokens.iter().map(|t| t.id).max().unwrap_or(0) + 1);
     let now = chrono::Utc::now().to_rfc3339();
     let access_key = uuid::Uuid::new_v4().to_string().replace('-', "");
 
@@ -2332,7 +2348,7 @@ async fn admin_delete_admin_token(
     State(state): State<Arc<AppState>>,
 ) -> impl IntoResponse {
     let mut tokens = state.admin_tokens.write().await;
-    let _ = state.db.delete_token(id).await;
+    let _ = state.db.delete_token(id, "admin").await;
     tokens.retain(|t| t.id != id);
     drop(tokens);
     let _ = state.save_tokens().await;
@@ -2372,7 +2388,11 @@ async fn admin_create_transfer_token(
     Json(payload): Json<HashMap<String, Value>>,
 ) -> impl IntoResponse {
     let mut tokens = state.transfer_tokens.write().await;
-    let next_id = (tokens.len() as u64) + 1;
+    let next_id = state
+        .db
+        .next_token_id()
+        .await
+        .unwrap_or_else(|_| tokens.iter().map(|t| t.id).max().unwrap_or(0) + 1);
     let now = chrono::Utc::now().to_rfc3339();
     let access_key = uuid::Uuid::new_v4().to_string().replace('-', "");
 
@@ -2441,7 +2461,7 @@ async fn admin_delete_transfer_token(
     State(state): State<Arc<AppState>>,
 ) -> impl IntoResponse {
     let mut tokens = state.transfer_tokens.write().await;
-    let _ = state.db.delete_token(id).await;
+    let _ = state.db.delete_token(id, "transfer").await;
     tokens.retain(|t| t.id != id);
     drop(tokens);
     let _ = state.save_tokens().await;
@@ -3406,7 +3426,11 @@ async fn create_entry(
         return (StatusCode::OK, Json(format_entry_response(&updated, &siblings, &default_loc)));
     }
 
-    let next_id = (entries.len() as u64) + 1;
+    let next_id = state
+        .db
+        .next_entry_id()
+        .await
+        .unwrap_or_else(|_| entries.iter().map(|e| e.id).max().unwrap_or(0) + 1);
 
     let entry = ContentEntry {
         id: next_id,

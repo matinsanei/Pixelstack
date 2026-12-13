@@ -25,6 +25,9 @@ fn is_forbidden_ip(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => is_forbidden_ipv4(v4),
         IpAddr::V6(v6) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                return is_forbidden_ipv4(v4);
+            }
             v6.is_loopback()
                 || v6.is_unspecified()
                 || v6.is_unique_local()
@@ -34,9 +37,9 @@ fn is_forbidden_ip(ip: IpAddr) -> bool {
 }
 
 /// Reject non-HTTP schemes and any URL that resolves to localhost, a private
-/// range, or a link-local/cloud-metadata address. This is the SSRF gate for
-/// both outbound event dispatch and the admin "trigger test" action.
-pub async fn validate_url(raw: &str) -> Result<()> {
+/// range, or a link-local/cloud-metadata address. Returns `Some((host, addr))`
+/// when DNS was resolved so callers can pin the validated IP via `ClientBuilder::resolve`.
+pub async fn resolve_and_validate_url(raw: &str) -> Result<Option<(String, std::net::SocketAddr)>> {
     if raw.trim().is_empty() {
         bail!("Webhook URL is required");
     }
@@ -53,28 +56,46 @@ pub async fn validate_url(raw: &str) -> Result<()> {
         bail!("Webhook URL cannot target localhost");
     }
 
-    if let Ok(ip) = host.parse::<IpAddr>() {
+    let ip_candidate = host.trim_matches(|c| c == '[' || c == ']');
+    if let Ok(ip) = ip_candidate.parse::<IpAddr>() {
         if is_forbidden_ip(ip) {
             bail!("Webhook URL cannot target a private or link-local address");
         }
-        return Ok(());
+        return Ok(None);
     }
 
     let port = url.port_or_known_default().unwrap_or(80);
     let addrs = tokio::net::lookup_host((host, port))
         .await
         .map_err(|_| anyhow::anyhow!("Could not resolve webhook host"))?;
-    let mut resolved_any = false;
+    let mut first_safe: Option<std::net::SocketAddr> = None;
     for addr in addrs {
-        resolved_any = true;
         if is_forbidden_ip(addr.ip()) {
             bail!("Webhook URL resolves to a private or link-local address");
         }
+        if first_safe.is_none() {
+            first_safe = Some(addr);
+        }
     }
-    if !resolved_any {
+    let Some(pinned) = first_safe else {
         bail!("Could not resolve webhook host");
+    };
+    Ok(Some((host.to_string(), pinned)))
+}
+
+/// Backwards-compatible URL validation helper.
+pub async fn validate_url(raw: &str) -> Result<()> {
+    resolve_and_validate_url(raw).await.map(|_| ())
+}
+
+fn build_pinned_client(pinned: Option<(String, std::net::SocketAddr)>) -> Result<Client> {
+    let mut builder = Client::builder()
+        .timeout(Duration::from_secs(5))
+        .redirect(Policy::none());
+    if let Some((host, addr)) = pinned {
+        builder = builder.resolve(&host, addr);
     }
-    Ok(())
+    Ok(builder.build()?)
 }
 
 #[derive(Clone)]
@@ -126,12 +147,23 @@ impl WebhookDispatcher {
             });
 
             tokio::spawn(async move {
-                if let Err(e) = validate_url(&url).await {
-                    warn!("Skipping webhook dispatch to {}: {}", url, e);
-                    return;
-                }
+                let pinned = match resolve_and_validate_url(&url).await {
+                    Ok(p) => p,
+                    Err(e) => {
+                        warn!("Skipping webhook dispatch to {}: {}", url, e);
+                        return;
+                    }
+                };
+                let _ = client;
+                let pinned_client = match build_pinned_client(pinned) {
+                    Ok(c) => c,
+                    Err(e) => {
+                        error!("Failed to build webhook client for {}: {:?}", url, e);
+                        return;
+                    }
+                };
 
-                let mut req = client.post(&url).json(&payload);
+                let mut req = pinned_client.post(&url).json(&payload);
                 req = req.header("X-Strapi-Event", &event_name);
                 for (k, v) in headers {
                     if k.eq_ignore_ascii_case("host") || k.eq_ignore_ascii_case("content-length") {
@@ -155,7 +187,8 @@ impl WebhookDispatcher {
     /// Trigger a single webhook for testing purposes, returning status code,
     /// elapsed time and the response body (the caller must not echo the body).
     pub async fn trigger_test(&self, webhook: &Webhook) -> Result<(u16, String, u64)> {
-        validate_url(&webhook.url).await?;
+        let pinned = resolve_and_validate_url(&webhook.url).await?;
+        let pinned_client = build_pinned_client(pinned)?;
 
         let start = Instant::now();
         let payload = json!({
@@ -166,7 +199,7 @@ impl WebhookDispatcher {
             }
         });
 
-        let mut req = self.client.post(&webhook.url).json(&payload);
+        let mut req = pinned_client.post(&webhook.url).json(&payload);
         req = req.header("X-Strapi-Event", "trigger-test");
         for (k, v) in &webhook.headers {
             if k.eq_ignore_ascii_case("host") || k.eq_ignore_ascii_case("content-length") {

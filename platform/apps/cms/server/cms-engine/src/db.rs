@@ -220,8 +220,9 @@ impl Database {
             r#"
             INSERT INTO cms_admins (id, document_id, email, username, firstname, lastname, password_hash, is_active, blocked, prefered_language, roles_json, created_at, updated_at)
             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12)
-            ON CONFLICT(email) DO UPDATE SET
+            ON CONFLICT(id) DO UPDATE SET
                 document_id = excluded.document_id,
+                email = excluded.email,
                 username = excluded.username,
                 firstname = excluded.firstname,
                 lastname = excluded.lastname,
@@ -309,10 +310,12 @@ impl Database {
             r#"
             INSERT INTO cms_tokens (id, name, description, token_type, access_key, category, lifespan, expires_at, permissions_json, created_at, updated_at, last_used_at)
             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
-            ON CONFLICT(access_key) DO UPDATE SET
+            ON CONFLICT(id) DO UPDATE SET
                 name = excluded.name,
                 description = excluded.description,
                 token_type = excluded.token_type,
+                access_key = excluded.access_key,
+                category = excluded.category,
                 lifespan = excluded.lifespan,
                 expires_at = excluded.expires_at,
                 permissions_json = excluded.permissions_json,
@@ -338,12 +341,34 @@ impl Database {
         Ok(())
     }
 
-    pub async fn delete_token(&self, id: u64) -> Result<()> {
-        sqlx::query("DELETE FROM cms_tokens WHERE id = ?1")
+    pub async fn delete_token(&self, id: u64, category: &str) -> Result<()> {
+        sqlx::query("DELETE FROM cms_tokens WHERE id = ?1 AND category = ?2")
             .bind(id as i64)
+            .bind(category)
             .execute(&self.pool)
             .await?;
         Ok(())
+    }
+
+    pub async fn next_admin_id(&self) -> Result<u64> {
+        let next: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(id), 0) + 1 FROM cms_admins")
+            .fetch_one(&self.pool)
+            .await?;
+        Ok(next.max(1) as u64)
+    }
+
+    pub async fn next_token_id(&self) -> Result<u64> {
+        let next: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(id), 0) + 1 FROM cms_tokens")
+            .fetch_one(&self.pool)
+            .await?;
+        Ok(next.max(1) as u64)
+    }
+
+    pub async fn next_entry_id(&self) -> Result<u64> {
+        let next: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(id), 0) + 1 FROM cms_entries")
+            .fetch_one(&self.pool)
+            .await?;
+        Ok(next.max(1) as u64)
     }
 
     // ========================
