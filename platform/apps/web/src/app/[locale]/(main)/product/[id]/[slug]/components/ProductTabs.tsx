@@ -1,6 +1,7 @@
 "use client";
 
 import React, { memo, useEffect, useMemo, useRef, useState } from "react";
+import DOMPurify from "dompurify";
 import { useTranslations } from "next-intl";
 import ReactMarkdown from "react-markdown";
 import rehypeRaw from "rehype-raw";
@@ -25,6 +26,104 @@ export interface ProductTabsProductType {
 interface ProductTabsProps {
   product?: ProductTabsProductType;
 }
+
+const escapeHtml = (value: string): string =>
+  value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
+const safeHref = (raw?: string): string => {
+  if (!raw) return "#";
+  const trimmed = raw.trim();
+  if (!trimmed) return "#";
+  if (trimmed.startsWith("#") || (trimmed.startsWith("/") && !trimmed.startsWith("//"))) {
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "http:" || parsed.protocol === "https:" || parsed.protocol === "mailto:"
+      ? parsed.toString()
+      : "#";
+  } catch {
+    return "#";
+  }
+};
+
+const safeImgSrc = (raw?: string): string => {
+  if (!raw) return "";
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.toString() : "";
+  } catch {
+    return "";
+  }
+};
+
+const sanitizeHtmlFragment = (html: string): string => {
+  if (!html) return "";
+  if (typeof window !== "undefined") {
+    return DOMPurify.sanitize(html, { USE_PROFILES: { html: true } });
+  }
+  return html
+    .replace(/<\s*(script|style|iframe|object|embed|svg|math|base|meta|link)\b[^>]*>[\s\S]*?<\/\s*\1\s*>/gi, "")
+    .replace(/<\s*(script|style|iframe|object|embed|svg|math|base|meta|link)\b[^>]*\/?>/gi, "")
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+};
+
+const BLOCKED_HTML_TAGS = new Set([
+  "script",
+  "style",
+  "iframe",
+  "object",
+  "embed",
+  "svg",
+  "math",
+  "base",
+  "meta",
+  "link",
+  "form",
+  "textarea",
+  "button",
+]);
+
+const rehypeSanitizeSafe = () => (tree: any) => {
+  const walk = (node: any): any => {
+    if (!node || typeof node !== "object") return node;
+    if (node.type === "raw") return null;
+    if (node.type === "element") {
+      const tag = String(node.tagName || "").toLowerCase();
+      if (BLOCKED_HTML_TAGS.has(tag)) return null;
+      const props = node.properties ?? {};
+      const cleanProps: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(props)) {
+        const lower = k.toLowerCase();
+        if (lower.startsWith("on") || lower === "srcdoc" || lower === "formaction") continue;
+        if (lower === "href") {
+          cleanProps[k] = safeHref(typeof v === "string" ? v : "");
+          continue;
+        }
+        if (lower === "src") {
+          cleanProps[k] = safeImgSrc(typeof v === "string" ? v : "");
+          continue;
+        }
+        cleanProps[k] = v;
+      }
+      if (tag === "input" && cleanProps.type !== "checkbox") return null;
+      node.properties = cleanProps;
+    }
+    if (Array.isArray(node.children)) {
+      node.children = node.children.map(walk).filter(Boolean);
+    }
+    return node;
+  };
+  walk(tree);
+};
 
 // ─── Normalize any description shape into a Markdown string ────────────────
 // Accepts:
@@ -96,7 +195,7 @@ const editorJsBlocksToMarkdown = (blocks: any[]): string => {
         case "delimiter":
           return "---";
         case "raw":
-          return (data.html ?? "").trim();
+          return sanitizeHtmlFragment((data.html ?? "").trim());
         default:
           return (data.text ?? data.caption ?? data.message ?? "").trim();
       }
@@ -109,7 +208,7 @@ const editorJsBlocksToMarkdown = (blocks: any[]): string => {
 const saleorDocToHtml = (node: any): string => {
   if (!node) return "";
   if (node.type === "text") {
-    let text = node.text ?? "";
+    let text = escapeHtml(String(node.text ?? ""));
     for (const mark of node.marks ?? []) {
       switch (mark.type) {
         case "bold": text = `<strong>${text}</strong>`; break;
@@ -118,7 +217,7 @@ const saleorDocToHtml = (node: any): string => {
         case "strike": text = `<s>${text}</s>`; break;
         case "code": text = `<code>${text}</code>`; break;
         case "link":
-          text = `<a href="${mark.attrs?.href ?? ""}">${text}</a>`;
+          text = `<a href="${escapeHtml(safeHref(mark.attrs?.href))}">${text}</a>`;
           break;
       }
     }
@@ -126,9 +225,12 @@ const saleorDocToHtml = (node: any): string => {
   }
   const inner = (node.content ?? []).map(saleorDocToHtml).join("");
   switch (node.type) {
-    case "doc": return inner;
+    case "doc": return sanitizeHtmlFragment(inner);
     case "paragraph": return `<p>${inner || "<br>"}</p>`;
-    case "heading": { const l = node.attrs?.level || 2; return `<h${l}>${inner}</h${l}>`; }
+    case "heading": {
+      const l = Math.min(6, Math.max(1, Number(node.attrs?.level) || 2));
+      return `<h${l}>${inner}</h${l}>`;
+    }
     case "bulletList": return `<ul>${inner}</ul>`;
     case "orderedList": return `<ol>${inner}</ol>`;
     case "listItem": return `<li>${inner}</li>`;
@@ -136,7 +238,11 @@ const saleorDocToHtml = (node: any): string => {
     case "codeBlock": return `<pre><code>${inner}</code></pre>`;
     case "horizontalRule": return "<hr>";
     case "hardBreak": return "<br>";
-    case "image": return `<img src="${node.attrs?.src ?? ""}" alt="${node.attrs?.alt ?? ""}" />`;
+    case "image": {
+      const src = safeImgSrc(node.attrs?.src);
+      if (!src) return "";
+      return `<img src="${escapeHtml(src)}" alt="${escapeHtml(String(node.attrs?.alt ?? ""))}" />`;
+    }
     default: return inner;
   }
 };
@@ -243,16 +349,20 @@ export const markdownComponents: Components = {
   p: ({ children }) => (
     <p className="my-4 leading-8 text-gray-700 dark:text-[#BDBDBD] text-start">{children}</p>
   ),
-  a: ({ href, children }) => (
-    <a
-      href={href}
-      target={href?.startsWith("http") ? "_blank" : undefined}
-      rel={href?.startsWith("http") ? "noopener noreferrer" : undefined}
-      className="text-zinc-900 dark:text-[#C084FC] font-medium underline underline-offset-4 decoration-zinc-300 dark:decoration-zinc-500/40 hover:decoration-zinc-600 dark:hover:decoration-[#C084FC] transition-colors"
-    >
-      {children}
-    </a>
-  ),
+  a: ({ href, children }) => {
+    const safe = safeHref(href);
+    const isExternal = safe.startsWith("http://") || safe.startsWith("https://");
+    return (
+      <a
+        href={safe}
+        target={isExternal ? "_blank" : undefined}
+        rel={isExternal ? "noopener noreferrer" : undefined}
+        className="text-zinc-900 dark:text-[#C084FC] font-medium underline underline-offset-4 decoration-zinc-300 dark:decoration-zinc-500/40 hover:decoration-zinc-600 dark:hover:decoration-[#C084FC] transition-colors"
+      >
+        {children}
+      </a>
+    );
+  },
   strong: ({ children }) => (
     <strong className="font-bold text-gray-900 dark:text-[#E6E6E6]">{children}</strong>
   ),
@@ -313,22 +423,26 @@ export const markdownComponents: Components = {
       {children}
     </td>
   ),
-  img: ({ src, alt }) => (
-    <figure className="my-6">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={typeof src === "string" ? src : ""}
-        alt={alt ?? ""}
-        loading="lazy"
-        className="rounded-2xl shadow-md border border-gray-200 dark:border-white/10 max-w-full h-auto mx-auto"
-      />
-      {alt && (
-        <figcaption className="mt-2 text-center text-xs text-gray-400 dark:text-gray-500">
-          {alt}
-        </figcaption>
-      )}
-    </figure>
-  ),
+  img: ({ src, alt }) => {
+    const safeSrc = safeImgSrc(typeof src === "string" ? src : "");
+    if (!safeSrc) return null;
+    return (
+      <figure className="my-6">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={safeSrc}
+          alt={alt ?? ""}
+          loading="lazy"
+          className="rounded-2xl shadow-md border border-gray-200 dark:border-white/10 max-w-full h-auto mx-auto"
+        />
+        {alt && (
+          <figcaption className="mt-2 text-center text-xs text-gray-400 dark:text-gray-500">
+            {alt}
+          </figcaption>
+        )}
+      </figure>
+    );
+  },
   hr: () => (
     <div className="my-8 flex items-center gap-3" aria-hidden="true">
       <div className="flex-1 h-px bg-gray-200 dark:bg-white/10" />
@@ -352,7 +466,7 @@ const ProductDescription: React.FC<{
 }> = memo(({ content, fallback }) => {
   const markdown = useMemo(() => normalizeToMarkdown(content), [content]);
   const remarkPlugins = useMemo(() => [remarkGfm, remarkBreaks], []);
-  const rehypePlugins = useMemo(() => [rehypeRaw], []);
+  const rehypePlugins = useMemo(() => [rehypeRaw, rehypeSanitizeSafe], []);
 
   if (!markdown) {
     return <p className="text-gray-500 dark:text-[#9CA3AF]">{fallback}</p>;
