@@ -464,6 +464,7 @@ async fn resolve_crm_user_id(
     ctx: &Context<'_>,
     db: &sea_orm::DatabaseConnection,
     explicit_id: Option<&ID>,
+    other_user_perms: &[&str],
 ) -> Result<Option<i32>> {
     if bearer_token(ctx).is_none() {
         return match explicit_id {
@@ -478,7 +479,10 @@ async fn resolve_crm_user_id(
             let uid = saleor_rustify_db::catalog::parse_gid(&id.0)
                 .ok_or_else(|| Error::new("invalid user ID"))?;
             if caller_id != uid {
-                crate::account::require_any_perm(ctx, &["manage_users", "manage_orders"]).await?;
+                if other_user_perms.is_empty() {
+                    return Err(Error::new("forbidden: cannot access another customer's CRM data"));
+                }
+                crate::account::require_any_perm(ctx, other_user_perms).await?;
             }
             Ok(Some(uid))
         }
@@ -539,7 +543,7 @@ impl CrmQuery {
         user_id: Option<ID>,
     ) -> Result<Option<CustomerWallet>> {
         let db = ctx.data::<GqlContext>()?.db().map_err(|e| Error::new(e.to_string()))?;
-        let uid = match resolve_crm_user_id(ctx, db, user_id.as_ref()).await? {
+        let uid = match resolve_crm_user_id(ctx, db, user_id.as_ref(), &["manage_users", "handle_payments"]).await? {
             Some(u) => u,
             None => return Ok(None),
         };
@@ -591,7 +595,7 @@ impl CrmQuery {
         user_id: Option<ID>,
     ) -> Result<Vec<CustomerTicket>> {
         let db = ctx.data::<GqlContext>()?.db().map_err(|e| Error::new(e.to_string()))?;
-        let uid = match resolve_crm_user_id(ctx, db, user_id.as_ref()).await? {
+        let uid = match resolve_crm_user_id(ctx, db, user_id.as_ref(), &["manage_users", "manage_orders"]).await? {
             Some(u) => u,
             None => return Ok(vec![]),
         };
@@ -666,7 +670,7 @@ impl CrmMutation {
         let pid = saleor_rustify_db::catalog::parse_gid(&input.product_id.0)
             .ok_or_else(|| Error::new("invalid product ID"))?;
 
-        let uid = resolve_crm_user_id(ctx, db, None).await?
+        let uid = resolve_crm_user_id(ctx, db, None, &[]).await?
             .ok_or_else(|| Error::new("authentication required to submit a review"))?;
         let email = input.user_email.unwrap_or_else(|| "customer@example.com".to_string());
         let name = input.user_name.unwrap_or_else(|| "Customer".to_string());
@@ -746,7 +750,7 @@ impl CrmMutation {
         input: CreateTicketInput,
     ) -> Result<CustomerTicket> {
         let db = ctx.data::<GqlContext>()?.db().map_err(|e| Error::new(e.to_string()))?;
-        let uid = resolve_crm_user_id(ctx, db, None).await?
+        let uid = resolve_crm_user_id(ctx, db, None, &[]).await?
             .ok_or_else(|| Error::new("authentication required to open ticket"))?;
 
         let order_uuid = input
