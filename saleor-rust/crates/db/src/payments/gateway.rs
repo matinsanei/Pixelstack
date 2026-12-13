@@ -10,7 +10,10 @@ use super::{
     events::{report_event, report_event_in, NewEvent},
     transaction::{view, TxnView},
 };
-use crate::{entities::payment_transactionevent, Result};
+use crate::{
+    entities::{payment_transactionevent, payment_transactionitem},
+    DbError, Result,
+};
 
 /// What a PSP-driven action returned, beyond the transaction state.
 #[derive(Debug)]
@@ -40,11 +43,27 @@ pub async fn execute_via(
     if amount <= Decimal::ZERO {
         return Err(gateway_err(format!("{verb} amount must be positive")));
     }
-    // Pre-guards on SETTLED buckets (Django's clean_* equivalents). These
-    // read outside the write lock (best-effort under races, like Django's
-    // validation-then-act); the single-success + dedup guards inside
-    // report_event are the hard guarantees.
-    let cur = view(db, transaction_id).await?;
+    // Serialize per transaction_id under FOR UPDATE so concurrent callers
+    // cannot both pass the pre-guards and double-execute against the PSP.
+    use sea_orm::{sea_query::LockType, TransactionTrait};
+    let txn = db.begin().await?;
+    payment_transactionitem::Entity::find_by_id(transaction_id)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| {
+            DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(transaction_id.to_string()))
+        })?;
+    let cur = view(&txn, transaction_id).await?;
+    if cur.authorize_pending > Decimal::ZERO
+        || cur.charge_pending > Decimal::ZERO
+        || cur.refund_pending > Decimal::ZERO
+        || cur.cancel_pending > Decimal::ZERO
+    {
+        return Err(gateway_err(
+            "transaction has an operation in flight; wait for its callback (ALREADY_IN_PROGRESS)",
+        ));
+    }
     match action {
         PspAction::Authorize => {}
         PspAction::Charge => {
@@ -97,8 +116,8 @@ pub async fn execute_via(
     };
     match psp.execute(&req) {
         PspOutcome::Completed { psp_reference } => {
-            report_event(
-                db,
+            if let Err(e) = report_event_in(
+                &txn,
                 transaction_id,
                 &mk(
                     action.request_event(),
@@ -106,9 +125,13 @@ pub async fn execute_via(
                     Some(psp_reference.clone()),
                 ),
             )
-            .await?;
-            report_event(
-                db,
+            .await
+            {
+                let _ = txn.commit().await;
+                return Err(e);
+            }
+            if let Err(e) = report_event_in(
+                &txn,
                 transaction_id,
                 &mk(
                     action.success_event(),
@@ -116,19 +139,26 @@ pub async fn execute_via(
                     Some(psp_reference.clone()),
                 ),
             )
-            .await?;
-            if let Some(actions) = post_actions(action) {
-                set_actions(db, transaction_id, actions, Some(psp_reference)).await?;
+            .await
+            {
+                let _ = txn.commit().await;
+                return Err(e);
             }
+            if let Some(actions) = post_actions(action) {
+                set_actions(&txn, transaction_id, actions, Some(psp_reference)).await?;
+            }
+            txn.commit().await?;
+            let v = view(db, transaction_id).await?;
+            refresh_order_statuses(db, v.order_id).await?;
             Ok(PspOutcomeView {
-                txn: view(db, transaction_id).await?,
+                txn: v,
                 action_required: false,
                 redirect_url: None,
             })
         }
         PspOutcome::Pending { psp_reference } => {
-            report_event(
-                db,
+            if let Err(e) = report_event_in(
+                &txn,
                 transaction_id,
                 &mk(
                     action.request_event(),
@@ -136,9 +166,16 @@ pub async fn execute_via(
                     Some(psp_reference),
                 ),
             )
-            .await?;
+            .await
+            {
+                let _ = txn.commit().await;
+                return Err(e);
+            }
+            txn.commit().await?;
+            let v = view(db, transaction_id).await?;
+            refresh_order_statuses(db, v.order_id).await?;
             Ok(PspOutcomeView {
-                txn: view(db, transaction_id).await?,
+                txn: v,
                 action_required: false,
                 redirect_url: None,
             })
@@ -153,8 +190,8 @@ pub async fn execute_via(
                     "{verb} does not support customer challenges"
                 )));
             };
-            report_event(
-                db,
+            if let Err(e) = report_event_in(
+                &txn,
                 transaction_id,
                 &mk(
                     action.request_event(),
@@ -162,7 +199,11 @@ pub async fn execute_via(
                     Some(psp_reference.clone()),
                 ),
             )
-            .await?;
+            .await
+            {
+                let _ = txn.commit().await;
+                return Err(e);
+            }
             let mut chal = mk(
                 challenge,
                 format!("{idempotency_key}-3ds"),
@@ -170,9 +211,15 @@ pub async fn execute_via(
             );
             chal.message = message;
             chal.external_url = Some(redirect_url.clone());
-            report_event(db, transaction_id, &chal).await?;
+            if let Err(e) = report_event_in(&txn, transaction_id, &chal).await {
+                let _ = txn.commit().await;
+                return Err(e);
+            }
+            txn.commit().await?;
+            let v = view(db, transaction_id).await?;
+            refresh_order_statuses(db, v.order_id).await?;
             Ok(PspOutcomeView {
-                txn: view(db, transaction_id).await?,
+                txn: v,
                 action_required: true,
                 redirect_url: Some(redirect_url),
             })
@@ -187,7 +234,8 @@ pub async fn execute_via(
                 None,
             );
             fail.message = error.clone();
-            let _ = report_event(db, transaction_id, &fail).await;
+            let _ = report_event_in(&txn, transaction_id, &fail).await;
+            let _ = txn.commit().await;
             Err(gateway_err(format!(
                 "{verb} failed at {}: {error}",
                 psp.name()
@@ -525,7 +573,7 @@ pub async fn request_action(
         if let Some(ev) = payment_transactionevent::Entity::find()
             .filter(payment_transactionevent::Column::TransactionId.eq(transaction_id))
             .filter(
-                payment_transactionevent::Column::IdempotencyKey.eq(idempotency_key.to_string()),
+                payment_transactionevent::Column::IdempotencyKey.eq(format!("{idempotency_key}-req")),
             )
             .order_by_desc(payment_transactionevent::Column::Id)
             .one(db)
