@@ -190,7 +190,12 @@ class SocialApi(
         }
         .addInterceptor { chain ->
             val request = chain.request()
-            val usedToken = bearerToken
+            val usedToken = request.header("Authorization")
+                ?.let { header ->
+                    if (header.startsWith("Bearer ", ignoreCase = true)) header.substring(7) else header
+                }
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
             val response = chain.proceed(request)
             val path = request.url.encodedPath
             val isAuthSurface = path.endsWith("/refresh") || path.contains("/api/auth/")

@@ -51,12 +51,25 @@ fun CinemaSyncEffects(
         RtClient.frames.collect { frame ->
             if (frame !is RtFrame.Msg) return@collect
             val m = frame.msg
-            val roomRef = CinemaSessionManager.roomRef
-            if (roomRef.isNotBlank() && m.room != roomRef && !m.room.endsWith(":" + roomRef.removePrefix("g:").removePrefix("c:"))) {
+            val expectedRoom = CinemaSessionManager.roomRef.trim().ifBlank {
+                val slug = CinemaSessionManager.spaceSlug.trim()
+                if (slug.isBlank()) ""
+                else {
+                    val prefix = if (CinemaSessionManager.spaceKind == "channels") "c:" else "g:"
+                    "$prefix$slug"
+                }
+            }
+            if (expectedRoom.isBlank() || !m.room.trim().equals(expectedRoom, ignoreCase = true)) {
                 return@collect
             }
-            val host = CinemaSessionManager.state?.startedBy.orEmpty()
-            if (host.isNotBlank() && host != "me" && !m.from.equals(host, ignoreCase = true)) {
+            val rawHost = CinemaSessionManager.state?.startedBy?.trim().orEmpty()
+            val resolvedHost = if (rawHost.equals("me", ignoreCase = true)) {
+                loadSelfUsername(context)?.trim().orEmpty()
+                    .ifBlank { NotificationCenter.selfUsername.trim() }
+            } else {
+                rawHost.removePrefix("@")
+            }
+            if (resolvedHost.isBlank() || !m.from.trim().equals(resolvedHost, ignoreCase = true)) {
                 return@collect
             }
             val body = m.body

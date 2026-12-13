@@ -156,7 +156,7 @@ internal fun processFullEdit(
 
         val safePreviewW = previewWidthPx.coerceAtLeast(1f)
         val safePreviewH = previewHeightPx.coerceAtLeast(1f)
-        val fitScale = minOf(safePreviewW / rotated.width.coerceAtLeast(1), safePreviewH / rotated.height.coerceAtLeast(1))
+        val fitScale = minOf(safePreviewW / source.width.coerceAtLeast(1), safePreviewH / source.height.coerceAtLeast(1))
         val dispW = rotated.width * fitScale
         val dispH = rotated.height * fitScale
         val offsetX = (safePreviewW - dispW) / 2f
