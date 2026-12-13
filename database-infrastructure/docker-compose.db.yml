@@ -159,6 +159,7 @@ services:
     container_name: pixelstack_pgbouncer
     environment:
       DATABASE_URL: "postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}@postgres-primary:5432/${POSTGRES_DB:-pixelstack_db}"
+      PGPASSWORD: "${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}"
       POOL_MODE: transaction
       MAX_CLIENT_CONN: 10000
       DEFAULT_POOL_SIZE: 100
@@ -175,7 +176,7 @@ services:
       - db-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "PGPASSWORD=\"${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}\" psql -h localhost -U ${POSTGRES_USER:-pixelstack} -d pgbouncer -c 'SHOW STATS' || exit 1"]
+      test: ["CMD-SHELL", "psql -h 127.0.0.1 -p 5432 -U \"${POSTGRES_USER:-pixelstack}\" -d \"${POSTGRES_DB:-pixelstack_db}\" -c 'SELECT 1' >/dev/null || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 3
@@ -506,6 +507,11 @@ services:
       interval: 30s
       timeout: 20s
       retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: '0.8'
+          memory: 1G
 
   # ─────────────────────────────────────────────────────────────────
   # MinIO Node 3
@@ -532,6 +538,11 @@ services:
       interval: 30s
       timeout: 20s
       retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: '0.8'
+          memory: 1G
 
   # ─────────────────────────────────────────────────────────────────
   # MinIO Node 4
@@ -558,6 +569,11 @@ services:
       interval: 30s
       timeout: 20s
       retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: '0.8'
+          memory: 1G
 
   # ─────────────────────────────────────────────────────────────────
   # MinIO Load Balancer (Nginx)
