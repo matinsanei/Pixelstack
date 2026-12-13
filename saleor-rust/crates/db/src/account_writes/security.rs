@@ -20,18 +20,21 @@ async fn exec_ddl(db: &DatabaseConnection, sql: &str) -> Result<()> {
 }
 
 pub async fn ensure_token_table(db: &DatabaseConnection) -> Result<()> {
-    let has_lookup = db
+    let ready = db
         .query_one(sea_orm::Statement::from_string(
             sea_orm::DatabaseBackend::Postgres,
-            "SELECT 1 FROM information_schema.columns \
-             WHERE table_schema = current_schema() \
-               AND table_name = 'rustygod_account_token' \
-               AND column_name = 'token_lookup'"
+            "SELECT 1 FROM information_schema.columns c \
+             JOIN pg_indexes i ON i.schemaname = c.table_schema \
+               AND i.tablename = c.table_name \
+             WHERE c.table_schema = current_schema() \
+               AND c.table_name = 'rustygod_account_token' \
+               AND c.column_name = 'token_lookup' \
+               AND i.indexname = 'idx_rustygod_account_token_lookup'"
                 .to_string(),
         ))
         .await?
         .is_some();
-    if has_lookup {
+    if ready {
         return Ok(());
     }
     exec_ddl(
