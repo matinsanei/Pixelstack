@@ -201,7 +201,8 @@ pub async fn capture_order(
             continue;
         }
         let take = avail.min(left);
-        let key = format!("order-capture-{order_id}-{tid}");
+        let op_id = Uuid::new_v4();
+        let key = format!("order-capture-{order_id}-{tid}-{op_id}");
         crate::payments::charge(db, tid, take, &key).await?;
         captured += take;
         left -= take;
@@ -267,7 +268,8 @@ pub async fn refund_order(
             continue;
         }
         let take = avail.min(left);
-        let key = format!("order-refund-{order_id}-{tid}");
+        let op_id = Uuid::new_v4();
+        let key = format!("order-refund-{order_id}-{tid}-{op_id}");
         crate::payments::refund(db, tid, take, &key).await?;
         refunded += take;
         left -= take;
@@ -310,7 +312,8 @@ pub async fn void_order(
         let v = crate::payments::view(db, tid).await?;
         let avail = v.authorized;
         if avail > Decimal::ZERO {
-            let key = format!("order-void-{order_id}-{tid}");
+            let op_id = Uuid::new_v4();
+            let key = format!("order-void-{order_id}-{tid}-{op_id}");
             crate::payments::cancel(db, tid, avail, &key).await?;
             n += 1;
         }
