@@ -173,6 +173,11 @@ impl Database {
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS cms_sequences (
+                name TEXT PRIMARY KEY,
+                last_id INTEGER NOT NULL DEFAULT 0
+            );
             "#,
         )
         .execute(pool)
@@ -341,6 +346,38 @@ impl Database {
         Ok(())
     }
 
+    pub async fn create_token(&self, token: &mut ApiToken, category: &str) -> Result<()> {
+        let perms_json = serde_json::to_string(&token.permissions)?;
+        let lifespan_json = token.lifespan.as_ref().map(|v| v.to_string());
+        let mut tx = self.pool.begin().await?;
+        let next_id = Self::next_sequence_id_tx(&mut tx, "cms_tokens").await?;
+        token.id = next_id;
+
+        sqlx::query(
+            r#"
+            INSERT INTO cms_tokens (id, name, description, token_type, access_key, category, lifespan, expires_at, permissions_json, created_at, updated_at, last_used_at)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+            "#,
+        )
+        .bind(token.id as i64)
+        .bind(&token.name)
+        .bind(&token.description)
+        .bind(&token.token_type)
+        .bind(&token.access_key)
+        .bind(category)
+        .bind(lifespan_json)
+        .bind(&token.expires_at)
+        .bind(perms_json)
+        .bind(&token.created_at)
+        .bind(&token.updated_at)
+        .bind(&token.last_used_at)
+        .execute(&mut *tx)
+        .await?;
+
+        tx.commit().await?;
+        Ok(())
+    }
+
     pub async fn delete_token(&self, id: u64, category: &str) -> Result<()> {
         sqlx::query("DELETE FROM cms_tokens WHERE id = ?1 AND category = ?2")
             .bind(id as i64)
@@ -350,25 +387,71 @@ impl Database {
         Ok(())
     }
 
-    pub async fn next_admin_id(&self) -> Result<u64> {
-        let next: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(id), 0) + 1 FROM cms_admins")
-            .fetch_one(&self.pool)
+    async fn next_sequence_id_tx(
+        tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+        table: &str,
+    ) -> Result<u64> {
+        let current_max: i64 = match table {
+            "cms_admins" => sqlx::query_scalar("SELECT COALESCE(MAX(id), 0) FROM cms_admins")
+                .fetch_one(&mut **tx)
+                .await?,
+            "cms_tokens" => sqlx::query_scalar("SELECT COALESCE(MAX(id), 0) FROM cms_tokens")
+                .fetch_one(&mut **tx)
+                .await?,
+            "cms_entries" => sqlx::query_scalar("SELECT COALESCE(MAX(id), 0) FROM cms_entries")
+                .fetch_one(&mut **tx)
+                .await?,
+            _ => anyhow::bail!("Unknown sequence table: {}", table),
+        };
+        let seq_max: i64 = sqlx::query_scalar(
+            "SELECT COALESCE((SELECT seq FROM sqlite_sequence WHERE name = ?1), 0)",
+        )
+        .bind(table)
+        .fetch_one(&mut **tx)
+        .await
+        .unwrap_or(0);
+        let floor = current_max.max(seq_max).max(0);
+
+        sqlx::query(
+            r#"
+            INSERT INTO cms_sequences (name, last_id)
+            VALUES (?1, ?2 + 1)
+            ON CONFLICT(name) DO UPDATE SET
+                last_id = MAX(cms_sequences.last_id, ?2) + 1
+            "#,
+        )
+        .bind(table)
+        .bind(floor)
+        .execute(&mut **tx)
+        .await?;
+
+        let next: i64 = sqlx::query_scalar("SELECT last_id FROM cms_sequences WHERE name = ?1")
+            .bind(table)
+            .fetch_one(&mut **tx)
             .await?;
+
         Ok(next.max(1) as u64)
+    }
+
+    pub async fn next_admin_id(&self) -> Result<u64> {
+        let mut tx = self.pool.begin().await?;
+        let next = Self::next_sequence_id_tx(&mut tx, "cms_admins").await?;
+        tx.commit().await?;
+        Ok(next)
     }
 
     pub async fn next_token_id(&self) -> Result<u64> {
-        let next: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(id), 0) + 1 FROM cms_tokens")
-            .fetch_one(&self.pool)
-            .await?;
-        Ok(next.max(1) as u64)
+        let mut tx = self.pool.begin().await?;
+        let next = Self::next_sequence_id_tx(&mut tx, "cms_tokens").await?;
+        tx.commit().await?;
+        Ok(next)
     }
 
     pub async fn next_entry_id(&self) -> Result<u64> {
-        let next: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(id), 0) + 1 FROM cms_entries")
-            .fetch_one(&self.pool)
-            .await?;
-        Ok(next.max(1) as u64)
+        let mut tx = self.pool.begin().await?;
+        let next = Self::next_sequence_id_tx(&mut tx, "cms_entries").await?;
+        tx.commit().await?;
+        Ok(next)
     }
 
     // ========================

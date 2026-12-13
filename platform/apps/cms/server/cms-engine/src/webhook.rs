@@ -37,9 +37,9 @@ fn is_forbidden_ip(ip: IpAddr) -> bool {
 }
 
 /// Reject non-HTTP schemes and any URL that resolves to localhost, a private
-/// range, or a link-local/cloud-metadata address. Returns `Some((host, addr))`
-/// when DNS was resolved so callers can pin the validated IP via `ClientBuilder::resolve`.
-pub async fn resolve_and_validate_url(raw: &str) -> Result<Option<(String, std::net::SocketAddr)>> {
+/// range, or a link-local/cloud-metadata address. Returns `Some((host, addrs))`
+/// when DNS was resolved so callers can pin the validated IPs via `ClientBuilder::resolve_to_addrs`.
+pub async fn resolve_and_validate_url(raw: &str) -> Result<Option<(String, Vec<std::net::SocketAddr>)>> {
     if raw.trim().is_empty() {
         bail!("Webhook URL is required");
     }
@@ -68,19 +68,17 @@ pub async fn resolve_and_validate_url(raw: &str) -> Result<Option<(String, std::
     let addrs = tokio::net::lookup_host((host, port))
         .await
         .map_err(|_| anyhow::anyhow!("Could not resolve webhook host"))?;
-    let mut first_safe: Option<std::net::SocketAddr> = None;
+    let mut safe_addrs = Vec::new();
     for addr in addrs {
         if is_forbidden_ip(addr.ip()) {
             bail!("Webhook URL resolves to a private or link-local address");
         }
-        if first_safe.is_none() {
-            first_safe = Some(addr);
-        }
+        safe_addrs.push(addr);
     }
-    let Some(pinned) = first_safe else {
+    if safe_addrs.is_empty() {
         bail!("Could not resolve webhook host");
-    };
-    Ok(Some((host.to_string(), pinned)))
+    }
+    Ok(Some((host.to_string(), safe_addrs)))
 }
 
 /// Backwards-compatible URL validation helper.
@@ -88,12 +86,13 @@ pub async fn validate_url(raw: &str) -> Result<()> {
     resolve_and_validate_url(raw).await.map(|_| ())
 }
 
-fn build_pinned_client(pinned: Option<(String, std::net::SocketAddr)>) -> Result<Client> {
+fn build_pinned_client(pinned: Option<(String, Vec<std::net::SocketAddr>)>) -> Result<Client> {
     let mut builder = Client::builder()
         .timeout(Duration::from_secs(5))
-        .redirect(Policy::none());
-    if let Some((host, addr)) = pinned {
-        builder = builder.resolve(&host, addr);
+        .redirect(Policy::none())
+        .no_proxy();
+    if let Some((host, addrs)) = pinned {
+        builder = builder.resolve_to_addrs(&host, &addrs);
     }
     Ok(builder.build()?)
 }
