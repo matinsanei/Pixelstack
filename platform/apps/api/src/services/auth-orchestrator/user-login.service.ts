@@ -1,5 +1,5 @@
 // apps/api/src/services/auth-orchestrator/user-login.service.ts
-import { db, users, eq, and, currentShopId } from './config.js';
+import { db, users, eq, and, sql, currentShopId } from './config.js';
 import { platformProfiles } from '../../db/schema.js';
 import { comparePassword, toLegacyUser } from './helpers.js';
 import { logger } from '../../utils/logger.js';
@@ -62,12 +62,30 @@ export async function loginWithPhonePassword(
   try {
     logger.info(`[Auth] Login attempt for phone: ${phone.replace(/(\d{4})\d+(\d{2})/, '$1***$2')}`);
 
+    const canonicalPhone = phone.replace(/[\s()-]+/g, '').trim();
+    const shop = currentShopId();
+
     // Shop-scoped: credentials from another shop never match here.
-    const [user] = await db
+    let [user] = await db
       .select()
       .from(users)
-      .where(and(eq(users.phone, phone), eq(users.shopId, currentShopId())))
+      .where(and(eq(users.phone, canonicalPhone), eq(users.shopId, shop)))
       .limit(1);
+
+    if (!user) {
+      // Legacy fallback: existing accounts may have formatted phone values
+      // (e.g. "0912 345-6789") so users aren't locked out with 401.
+      [user] = await db
+        .select()
+        .from(users)
+        .where(
+          and(
+            sql`REGEXP_REPLACE(${users.phone}, '[\\s()-]+', '', 'g') = ${canonicalPhone}`,
+            eq(users.shopId, shop)
+          )
+        )
+        .limit(1);
+    }
 
     const hashToCompare = user?.passwordHash || DUMMY_HASH;
     const isPasswordValid = await comparePassword(password, hashToCompare);
