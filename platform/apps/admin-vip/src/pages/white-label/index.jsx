@@ -1,12 +1,24 @@
 import React, { useState, useEffect } from 'react';
 import { Palette, Save, RefreshCw, Store, Globe, Image as ImageIcon, KeyRound } from 'lucide-react';
 import { AdminPage, AdminCard, AdminMessage } from 'components/AdminShell';
+import { getAccessToken, removeAccessToken } from 'services/authStore';
 
 const API = import.meta.env.VITE_ADMIN_API_URL || '';
-const auth = () => ({
-  Authorization: `Bearer ${sessionStorage.getItem('pixelstack_admin_token')}`,
-  'Content-Type': 'application/json'
-});
+const auth = () => {
+  const token = getAccessToken();
+  return {
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    'Content-Type': 'application/json',
+  };
+};
+const handleUnauthorized = (res) => {
+  if (res.status === 401) {
+    removeAccessToken();
+    window.location.href = '/login';
+    return true;
+  }
+  return false;
+};
 
 // Editable per-shop fields. Secrets route through the masked environment
 // API (values never come back); profile fields (mode/locales/brand) route
@@ -39,11 +51,19 @@ export default function WhiteLabel() {
   const [message, setMessage] = useState(null);
 
   const loadShops = async () => {
-    const res = await fetch(`${API}/api/admin/system/shops`, { headers: auth() });
-    const data = await res.json();
-    const list = Array.isArray(data) ? data : [];
-    setShops(list);
-    if (list.length && !shopId) setShopId(list[0].id);
+    try {
+      const res = await fetch(`${API}/api/admin/system/shops`, { headers: auth(), credentials: 'include' });
+      if (handleUnauthorized(res)) return;
+      if (!res.ok) throw new Error('Failed to load shops');
+      const data = await res.json();
+      const list = Array.isArray(data) ? data : [];
+      setShops(list);
+      if (list.length && !shopId) setShopId(list[0].id);
+      else if (list.length === 0) setLoading(false);
+    } catch (e) {
+      setMessage({ ok: false, text: e.message || 'Failed to load shops' });
+      setLoading(false);
+    }
   };
 
   const loadShop = async (id) => {
@@ -51,9 +71,10 @@ export default function WhiteLabel() {
     setLoading(true);
     try {
       const [profRes, statRes] = await Promise.all([
-        fetch(`${API}/api/admin/system/shops`, { headers: auth() }),
-        fetch(`${API}/api/admin/system/shops/${id}/settings`, { headers: auth() }),
+        fetch(`${API}/api/admin/system/shops`, { headers: auth(), credentials: 'include' }),
+        fetch(`${API}/api/admin/system/shops/${id}/settings`, { headers: auth(), credentials: 'include' }),
       ]);
+      if (handleUnauthorized(profRes) || handleUnauthorized(statRes)) return;
       const list = await profRes.json();
       const p = (Array.isArray(list) ? list : []).find((s) => s.id === id);
       if (p) {
@@ -86,8 +107,10 @@ export default function WhiteLabel() {
       const res = await fetch(`${API}/api/admin/system/environment/${envKey(base)}`, {
         method: 'PUT',
         headers: auth(),
+        credentials: 'include',
         body: JSON.stringify({ value: value.trim() }),
       });
+      if (handleUnauthorized(res)) return;
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Save failed');
       setMessage({ ok: true, text: `${base} saved` });
@@ -107,8 +130,10 @@ export default function WhiteLabel() {
         const res = await fetch(`${API}/api/admin/system/environment/${key}`, {
           method: 'PUT',
           headers: auth(),
+          credentials: 'include',
           body: JSON.stringify({ value }),
         });
+        if (handleUnauthorized(res)) return;
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || `Save failed: ${key}`);
       };

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Header from '../../components/ui/Header';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import { useTranslation } from 'react-i18next';
@@ -95,19 +95,26 @@ const TicketManagement = () => {
 
   useEffect(() => { loadTickets(); }, [loadTickets]);
 
+  const activeTicketRequestRef = useRef(0);
+
   const loadTicketDetails = async (ticketId) => {
+    const reqId = ++activeTicketRequestRef.current;
     setDetailLoading(true);
     try {
       const [detail, comments] = await Promise.all([
         ticketApi.getTicket(ticketId),
         ticketApi.getComments(ticketId),
       ]);
+      if (reqId !== activeTicketRequestRef.current) return;
       setTicketDetails(detail);
       setTicketComments(Array.isArray(comments) ? comments : []);
     } catch (err) {
+      if (reqId !== activeTicketRequestRef.current) return;
       console.error('Error loading ticket details:', err);
     } finally {
-      setDetailLoading(false);
+      if (reqId === activeTicketRequestRef.current) {
+        setDetailLoading(false);
+      }
     }
   };
 

@@ -122,53 +122,76 @@ const InventoryMonitor = () => {
   const fetchCategories = useCallback(async () => {
     try {
       const token = getAccessToken();
+      const headers = token ? { Authorization: `Bearer ${token}` } : {};
       const res = await fetch(`${API_URL}/api/admin/inventory/categories`, {
-        headers: { Authorization: `Bearer ${token}` }, credentials: 'include',
+        headers, credentials: 'include',
       });
+      if (!res.ok) return;
       const data = await res.json();
       if (data.success) setCategories(data.data);
     } catch { /* ignore */ }
   }, []);
   useEffect(() => { fetchCategories(); }, [fetchCategories]);
 
-  const fetchStats = useCallback(async () => {
+  const fetchStats = useCallback(async (signal) => {
     setStatsLoading(true);
     try {
       const token = getAccessToken();
+      const headers = token ? { Authorization: `Bearer ${token}` } : {};
       const params = new URLSearchParams();
       if (debouncedSearch) params.set('search', debouncedSearch);
       if (categoryFilter !== 'all') params.set('category', categoryFilter);
       const res = await fetch(`${API_URL}/api/admin/inventory/stats?${params}`, {
-        headers: { Authorization: `Bearer ${token}` }, credentials: 'include',
+        headers, credentials: 'include', signal,
       });
+      if (!res.ok) return;
       const data = await res.json();
       if (data.success) setStats(data.data);
-    } catch { /* ignore */ }
-    finally { setStatsLoading(false); }
+    } catch (e) {
+      if (e?.name !== 'AbortError') { /* ignore */ }
+    }
+    finally {
+      if (!signal?.aborted) setStatsLoading(false);
+    }
   }, [debouncedSearch, categoryFilter]);
 
-  const fetchProducts = useCallback(async () => {
+  const fetchProducts = useCallback(async (signal) => {
     setLoading(true);
     setError(null);
     try {
       const token = getAccessToken();
+      const headers = token ? { Authorization: `Bearer ${token}` } : {};
       const params = new URLSearchParams({ page: String(page), limit: String(limit), sortBy, sortOrder });
       if (debouncedSearch) params.set('search', debouncedSearch);
       if (staleFilter !== 'all') params.set('stale', staleFilter);
       if (stockFilter !== 'all') params.set('stockStatus', stockFilter);
       if (categoryFilter !== 'all') params.set('category', categoryFilter);
       const res = await fetch(`${API_URL}/api/admin/inventory?${params}`, {
-        headers: { Authorization: `Bearer ${token}` }, credentials: 'include',
+        headers, credentials: 'include', signal,
       });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       if (data.success) { setProducts(data.data); setTotal(data.meta.total); }
       else setError(data.error || t('inventory:errorLoad'));
-    } catch (e) { setError(e.message || t('inventory:errorLoad')); }
-    finally { setLoading(false); }
+    } catch (e) {
+      if (e?.name === 'AbortError') return;
+      setError(e.message || t('inventory:errorLoad'));
+    }
+    finally {
+      if (!signal?.aborted) setLoading(false);
+    }
   }, [page, limit, debouncedSearch, staleFilter, stockFilter, categoryFilter, sortBy, sortOrder, t]);
 
-  useEffect(() => { fetchProducts(); }, [fetchProducts]);
-  useEffect(() => { fetchStats(); }, [fetchStats]);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchProducts(controller.signal);
+    return () => controller.abort();
+  }, [fetchProducts]);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchStats(controller.signal);
+    return () => controller.abort();
+  }, [fetchStats]);
 
   const totalPages = Math.ceil(total / limit);
   const toggleSort = (col) => {

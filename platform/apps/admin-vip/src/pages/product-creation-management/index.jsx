@@ -378,13 +378,23 @@ const ProductCreationManagement = () => {
               collections: selectedCollections,
               seo: { title: seoTitle, description: seoDescription },
             };
-            await updateProduct({ variables: { id: editId, input: productInput } });
-            await updateMetadata({ variables: { id: editId, input: fullMetadata } });
+            const assertNoErrors = (res, key, label) => {
+              const errs = res?.data?.[key]?.errors;
+              if (errs?.length) {
+                throw new Error(`${label}: ${errs.map((e) => e.message).join(', ')}`);
+              }
+            };
+
+            const upRes = await updateProduct({ variables: { id: editId, input: productInput } });
+            assertNoErrors(upRes, 'productUpdate', 'Failed to update product');
+            const metaRes = await updateMetadata({ variables: { id: editId, input: fullMetadata } });
+            assertNoErrors(metaRes, 'updateMetadata', 'Failed to update metadata');
             
             const channelListingInput = {
                 updateChannels: availableChannels.map(c => ({ channelId: c.id, isPublished: publishStatus }))
             };
-            await updateChannelListing({ variables: { id: editId, input: channelListingInput } });
+            const chRes = await updateChannelListing({ variables: { id: editId, input: channelListingInput } });
+            assertNoErrors(chRes, 'productChannelListingUpdate', 'Failed to update channel listing');
 
             const variantId = productData?.product?.variants?.[0]?.id;
             
@@ -420,20 +430,24 @@ const ProductCreationManagement = () => {
                   price: prices[channelId]?.price || 0,
                   costPrice: prices[channelId]?.costPrice || 0,
                 }));
-                await updateVariantPricing({ variables: { id: newVariantId, input: pricingInput } });
+                const prRes = await updateVariantPricing({ variables: { id: newVariantId, input: pricingInput } });
+                assertNoErrors(prRes, 'productVariantChannelListingUpdate', 'Failed to update pricing');
 
             } else {
-                await updateVariant({ variables: { id: variantId, input: { sku, trackInventory } } });
+                const uvRes = await updateVariant({ variables: { id: variantId, input: { sku, trackInventory } } });
+                assertNoErrors(uvRes, 'productVariantUpdate', 'Failed to update variant');
                 if(trackInventory){
                     const stockInput = [{ warehouse: selectedWarehouseId, quantity: parseInt(stock, 10) }];
-                    await updateStocks({ variables: { variantId: variantId, stocks: stockInput } });
+                    const stRes = await updateStocks({ variables: { variantId: variantId, stocks: stockInput } });
+                    assertNoErrors(stRes, 'productVariantStocksUpdate', 'Failed to update stocks');
                 }
                 const pricingInput = Object.keys(prices).map(channelId => ({
                   channelId: channelId,
                   price: prices[channelId]?.price || 0,
                   costPrice: prices[channelId]?.costPrice || 0,
                 }));
-                await updateVariantPricing({ variables: { id: variantId, input: pricingInput } });
+                const prRes = await updateVariantPricing({ variables: { id: variantId, input: pricingInput } });
+                assertNoErrors(prRes, 'productVariantChannelListingUpdate', 'Failed to update pricing');
             }
             alert('Product updated successfully!');
             navigate('/product-catalog-management');
@@ -468,7 +482,7 @@ const ProductCreationManagement = () => {
   }, [
     saving, isEditing, productName, productTypeId, description, weight, dimensions, customMetadata,
     selectedCategories, selectedCollections, seoTitle, seoDescription, publishStatus,
-    editId, productData, sku, selectedWarehouseId, prices, availableChannels,
+    editId, productData, sku, stock, trackInventory, selectedWarehouseId, prices, availableChannels,
     createProduct, updateProduct, updateMetadata, updateChannelListing,
     createVariant, updateVariant, updateStocks, updateVariantPricing, navigate
   ]);
@@ -476,12 +490,13 @@ const ProductCreationManagement = () => {
 
   useEffect(() => {
     const handleKeyDown = (event) => {
-        const isInputFocused = document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA' || document.activeElement.tagName === 'SELECT';
+        const tag = document.activeElement?.tagName;
+        const isInputFocused = tag === 'INPUT' || tag === 'SELECT';
         if (event.key === 'Enter' && !saving && isInputFocused) {
             event.preventDefault(); 
-            if (currentStep < totalSteps) { 
+            if (!isEditing && currentStep < totalSteps) { 
                 setCurrentStep(prevStep => prevStep + 1);
-            } else if (currentStep === totalSteps) {
+            } else {
                 handleSave();
             }
         }
@@ -490,7 +505,7 @@ const ProductCreationManagement = () => {
     return () => {
         document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [currentStep, saving, totalSteps, handleSave]);
+  }, [currentStep, saving, totalSteps, isEditing, handleSave]);
 
 
   const handleCancel = () => navigate('/product-catalog-management');

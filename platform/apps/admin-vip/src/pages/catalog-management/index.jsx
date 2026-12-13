@@ -1,12 +1,24 @@
 import React, { useState, useEffect } from 'react';
 import { LayoutGrid, Plus, Pencil, Trash2, Save, X, RefreshCw, Store, Eye, EyeOff, Receipt } from 'lucide-react';
 import { AdminPage, AdminMessage } from 'components/AdminShell';
+import { getAccessToken, removeAccessToken } from 'services/authStore';
 
 const API = import.meta.env.VITE_ADMIN_API_URL || '';
-const auth = () => ({
-  Authorization: `Bearer ${sessionStorage.getItem('pixelstack_admin_token')}`,
-  'Content-Type': 'application/json'
-});
+const auth = () => {
+  const token = getAccessToken();
+  return {
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    'Content-Type': 'application/json',
+  };
+};
+const handleUnauthorized = (res) => {
+  if (res.status === 401) {
+    removeAccessToken();
+    window.location.href = '/login';
+    return true;
+  }
+  return false;
+};
 
 const emptyForm = {
   slug: '',
@@ -66,18 +78,27 @@ export default function CatalogManagement() {
   const [orderStatus, setOrderStatus] = useState('');
 
   const loadShops = async () => {
-    const res = await fetch(`${API}/api/admin/system/shops`, { headers: auth() });
-    const list = await res.json();
-    const arr = Array.isArray(list) ? list : [];
-    setShops(arr);
-    if (arr.length && !shopId) setShopId(arr[0].id);
+    try {
+      const res = await fetch(`${API}/api/admin/system/shops`, { headers: auth(), credentials: 'include' });
+      if (handleUnauthorized(res)) return;
+      if (!res.ok) throw new Error('Failed to load shops');
+      const list = await res.json();
+      const arr = Array.isArray(list) ? list : [];
+      setShops(arr);
+      if (arr.length && !shopId) setShopId(arr[0].id);
+      else if (arr.length === 0) setLoading(false);
+    } catch (e) {
+      setMessage({ ok: false, text: e.message || 'Failed to load shops' });
+      setLoading(false);
+    }
   };
 
   const loadItems = async (id) => {
     if (!id) return;
     setLoading(true);
     try {
-      const res = await fetch(`${API}/api/admin/catalog?shop=${encodeURIComponent(id)}`, { headers: auth() });
+      const res = await fetch(`${API}/api/admin/catalog?shop=${encodeURIComponent(id)}`, { headers: auth(), credentials: 'include' });
+      if (handleUnauthorized(res)) return;
       const data = await res.json();
       setItems(Array.isArray(data.items) ? data.items : []);
     } finally {
@@ -93,7 +114,8 @@ export default function CatalogManagement() {
     if (!shopId) return;
     const q = new URLSearchParams({ shop: shopId });
     if (orderStatus) q.set('status', orderStatus);
-    const res = await fetch(`${API}/api/admin/catalog/orders/list?${q.toString()}`, { headers: auth() });
+    const res = await fetch(`${API}/api/admin/catalog/orders/list?${q.toString()}`, { headers: auth(), credentials: 'include' });
+    if (handleUnauthorized(res)) return;
     const data = await res.json();
     setOrders(Array.isArray(data.items) ? data.items : []);
   };
@@ -122,8 +144,10 @@ export default function CatalogManagement() {
       const res = await fetch(url, {
         method: isNew ? 'POST' : 'PATCH',
         headers: auth(),
+        credentials: 'include',
         body: JSON.stringify(toPayload(form)),
       });
+      if (handleUnauthorized(res)) return;
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Save failed');
       setMessage({ ok: true, text: isNew ? 'Item created' : 'Item updated' });
@@ -140,8 +164,9 @@ export default function CatalogManagement() {
     if (!window.confirm(`Delete "${row.slug}"?`)) return;
     const res = await fetch(
       `${API}/api/admin/catalog/${row.id}?shop=${encodeURIComponent(shopId)}`,
-      { method: 'DELETE', headers: auth() },
+      { method: 'DELETE', headers: auth(), credentials: 'include' },
     );
+    if (handleUnauthorized(res)) return;
     if (res.ok) {
       setMessage({ ok: true, text: 'Deleted' });
       loadItems(shopId);
