@@ -172,22 +172,32 @@ pub async fn complete_checkout(
         && co.authorize_status != "full"
         && co.charge_status != "full"
     {
-        let cards = crate::giftcards::checkout_cards(&txn, token).await?;
-        let today = Utc::now().date_naive();
-        let gc_total: Decimal = cards
+        let txns = crate::entities::payment_transactionitem::Entity::find()
+            .filter(crate::entities::payment_transactionitem::Column::CheckoutId.eq(token))
+            .all(&txn)
+            .await?;
+        let txn_covered: Decimal = txns
             .iter()
-            .filter(|c| {
-                c.currency == co.currency
-                    && saleor_rustify_core::giftcard::is_active_card(
-                        c.is_active,
-                        c.expiry_date,
-                        today,
-                    )
-            })
-            .map(|c| c.current_balance_amount)
+            .map(|t| t.authorized_value + t.charged_value)
             .sum();
-        if gc_total < co.total_gross_amount {
-            return Err(fail("checkout payment is not authorized or covered"));
+        if txn_covered < co.total_gross_amount {
+            let cards = crate::giftcards::checkout_cards(&txn, token).await?;
+            let today = Utc::now().date_naive();
+            let gc_total: Decimal = cards
+                .iter()
+                .filter(|c| {
+                    c.currency == co.currency
+                        && saleor_rustify_core::giftcard::is_active_card(
+                            c.is_active,
+                            c.expiry_date,
+                            today,
+                        )
+                })
+                .map(|c| c.current_balance_amount)
+                .sum();
+            if txn_covered + gc_total < co.total_gross_amount {
+                return Err(fail("checkout payment is not authorized or covered"));
+            }
         }
     }
 

@@ -198,6 +198,7 @@ async fn complete_rejects_unpaid_checkout() {
     let _guard = stock_guard();
     let db = db().await;
     let (token, _vid) = stocked_checkout(&db, 1).await;
+    checkout_store::refresh_totals(&db, token).await.unwrap();
     use sea_orm::ConnectionTrait;
     db.execute(sea_orm::Statement::from_sql_and_values(
         sea_orm::DatabaseBackend::Postgres,
