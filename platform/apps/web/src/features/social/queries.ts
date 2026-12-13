@@ -671,7 +671,7 @@ export interface SendMessageInput {
 
 export function useSendMessageMutation(username: string) {
   const qc = useQueryClient();
-  return useMutation({
+  const mutation = useMutation({
     mutationFn: (input: string | SendMessageInput) => {
       const { body, clientId } =
         typeof input === "string" ? { body: input, clientId: undefined } : input;
@@ -805,6 +805,21 @@ export function useSendMessageMutation(username: string) {
       if (payload.body) social.enqueueFailedSend(payload);
     },
   });
+  const normalize = (input: string | SendMessageInput): SendMessageInput =>
+    typeof input === "string"
+      ? { body: input, clientId: crypto.randomUUID() }
+      : { ...input, clientId: input.clientId || crypto.randomUUID() };
+  return {
+    ...mutation,
+    mutate: (
+      input: string | SendMessageInput,
+      options?: Parameters<typeof mutation.mutate>[1],
+    ) => mutation.mutate(normalize(input), options),
+    mutateAsync: (
+      input: string | SendMessageInput,
+      options?: Parameters<typeof mutation.mutateAsync>[1],
+    ) => mutation.mutateAsync(normalize(input), options),
+  };
 }
 
 // ── saved messages / thread settings / profile ────────────────────────
@@ -1017,7 +1032,7 @@ export interface SendRoomMessageInput {
  * ship). Fails loud with "broadcast only" state surfaced to the UI. */
 export function useSendRoomMessageMutation(room: string) {
   const qc = useQueryClient();
-  return useMutation({
+  const mutation = useMutation({
     mutationFn: (input: string | SendRoomMessageInput) => {
       const { body, clientId } =
         typeof input === "string" ? { body: input, clientId: undefined } : input;
@@ -1122,6 +1137,21 @@ export function useSendRoomMessageMutation(room: string) {
       if (payload.body && payload.clientId) social.enqueueFailedRoomSend(payload);
     },
   });
+  const normalize = (input: string | SendRoomMessageInput): SendRoomMessageInput =>
+    typeof input === "string"
+      ? { body: input, clientId: crypto.randomUUID() }
+      : { ...input, clientId: input.clientId || crypto.randomUUID() };
+  return {
+    ...mutation,
+    mutate: (
+      input: string | SendRoomMessageInput,
+      options?: Parameters<typeof mutation.mutate>[1],
+    ) => mutation.mutate(normalize(input), options),
+    mutateAsync: (
+      input: string | SendRoomMessageInput,
+      options?: Parameters<typeof mutation.mutateAsync>[1],
+    ) => mutation.mutateAsync(normalize(input), options),
+  };
 }
 
 /** Room reactions: optimistic toggle + replace with the server summary. */

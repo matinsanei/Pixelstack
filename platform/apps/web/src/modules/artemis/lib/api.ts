@@ -15,7 +15,7 @@ export async function getArtemisComponentCode(
 ): Promise<{ code: string; css?: string }> {
   const artemisApiUrl = process.env.ARTEMIS_API_URL || 'http://artemis-api:3100';
   const shopParam = shopId ? `?shop=${encodeURIComponent(shopId)}` : '';
-  const endpoint = `${artemisApiUrl}/api/publish/component/${componentId}${shopParam}`;
+  const endpoint = `${artemisApiUrl}/api/publish/component/${encodeURIComponent(componentId)}${shopParam}`;
 
   logger.log(`[Artemis API] Fetching component ${componentId} from ${endpoint}`);
 
