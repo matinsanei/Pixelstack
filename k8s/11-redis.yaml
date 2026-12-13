@@ -64,7 +64,7 @@ spec:
             command:
             - /bin/sh
             - -c
-            - redis-cli -p 26379 -e ping
+            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli -e ping
           periodSeconds: 5
           timeoutSeconds: 3
           failureThreshold: 30
@@ -159,7 +159,7 @@ spec:
             command:
             - /bin/sh
             - -c
-            - redis-cli -p 26379 -e ping
+            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli -e ping
           periodSeconds: 5
           timeoutSeconds: 3
           failureThreshold: 30
@@ -254,7 +254,7 @@ spec:
             command:
             - /bin/sh
             - -c
-            - redis-cli -p 26379 -e ping
+            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli -e ping
           periodSeconds: 5
           timeoutSeconds: 3
           failureThreshold: 30
