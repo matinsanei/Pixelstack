@@ -406,6 +406,24 @@ describe("DEFAULT_MEMBER_PERMS regression", () => {
     expect(DEFAULT_MEMBER_PERMS.groups.send_photo).toBe(true);
   });
 
+  it("groups default denies change_info and pin_messages (Issue #276)", () => {
+    expect(DEFAULT_MEMBER_PERMS.groups.change_info).toBe(false);
+    expect(DEFAULT_MEMBER_PERMS.groups.pin_messages).toBe(false);
+  });
+
+  it("ignores ADMIN_PERMS injected into spaceUserPerms for plain members (Issue #276)", () => {
+    const r = resolveMemberRights({
+      spaceKind: "groups",
+      memberRow: { role: "member", roleSlug: null, tag: null },
+      spaceUserPerms: { add_admins: true, ban_users: true, delete_messages: true },
+      roleRow: null,
+    });
+    expect(r.can("add_admins")).toBe(false);
+    expect(r.can("ban_users")).toBe(false);
+    expect(r.can("delete_messages")).toBe(false);
+    expect(r.can("change_info")).toBe(false);
+  });
+
   it("channels default is minimal (reactions + invite only)", () => {
     expect(DEFAULT_MEMBER_PERMS.channels.add_reactions).toBe(true);
     expect(DEFAULT_MEMBER_PERMS.channels.invite_users).toBe(true);

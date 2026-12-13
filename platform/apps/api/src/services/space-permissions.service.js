@@ -62,7 +62,11 @@ export const MEMBER_PERMS = [
 /** Telegram channel parity: subscribers get reactions/invites by default;
  * groups give members everything. */
 export const DEFAULT_MEMBER_PERMS = {
-  groups: Object.fromEntries(MEMBER_PERMS.map((p) => [p, true])),
+  groups: {
+    ...Object.fromEntries(MEMBER_PERMS.map((p) => [p, true])),
+    pin_messages: false,
+    change_info: false,
+  },
   channels: {
     add_reactions: true,
     invite_users: true,
@@ -108,7 +112,7 @@ function mergeUserPerms(spaceKind, userPerms) {
   const base = { ...(DEFAULT_MEMBER_PERMS[spaceKind] ?? DEFAULT_MEMBER_PERMS.groups) };
   if (!userPerms || typeof userPerms !== "object") return base;
   for (const [token, rawValue] of Object.entries(userPerms)) {
-    if (!MEMBER_PERMS.includes(token) && !ADMIN_PERMS.includes(token)) continue;
+    if (!MEMBER_PERMS.includes(token)) continue;
     const value = boolish(rawValue);
     if (value === null) continue;
     base[token] = value;

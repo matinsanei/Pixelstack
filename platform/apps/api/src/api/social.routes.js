@@ -5251,7 +5251,7 @@ router.patch("/:kind/:slug/settings", socialAuth, saveLimiter.middleware(), asyn
     const { kind, space } = loaded;
     const { memberRow, rights } = await spaceCallerContext(kind, space.id, req.userId, space.userPerms);
     if (!memberRow) return res.status(403).json({ success: false, error: "Members only." });
-    if (!rights.can("change_info")) {
+    if (!rights.isOwner && (!rights.isAdmin || !rights.can("change_info"))) {
       return res.status(403).json({ success: false, error: "You cannot change space settings." });
     }
     const patch = {};
@@ -5269,7 +5269,7 @@ router.patch("/:kind/:slug/settings", socialAuth, saveLimiter.middleware(), asyn
       }
       const clean = {};
       for (const [token, value] of Object.entries(req.body.userPerms)) {
-        if (!MEMBER_PERMS.includes(token) && !ADMIN_PERMS.includes(token)) continue;
+        if (!MEMBER_PERMS.includes(token)) continue;
         const bool = value === false || value === 0 || value === "false" ? false : true;
         clean[token] = bool;
       }
