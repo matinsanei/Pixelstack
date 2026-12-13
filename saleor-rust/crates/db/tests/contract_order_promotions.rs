@@ -235,6 +235,14 @@ async fn stocked_checkout(db: &DatabaseConnection, qty: i32) -> (Uuid, i32, Deci
         .await
         .unwrap();
     checkout_store::refresh_totals(db, token).await.unwrap();
+    use sea_orm::ConnectionTrait;
+    db.execute(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "UPDATE checkout_checkout SET authorize_status = 'full' WHERE token = $1",
+        [token.into()],
+    ))
+    .await
+    .unwrap();
     (token, vid, unit)
 }
 

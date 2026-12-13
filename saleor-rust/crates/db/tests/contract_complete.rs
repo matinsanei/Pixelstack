@@ -40,6 +40,14 @@ async fn stocked_checkout(db: &DatabaseConnection, qty: i32) -> (Uuid, i32) {
     checkout_store::add_line_row(db, token, vid, qty, unit, &currency, None)
         .await
         .unwrap();
+    use sea_orm::ConnectionTrait;
+    db.execute(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "UPDATE checkout_checkout SET authorize_status = 'full' WHERE token = $1",
+        [token.into()],
+    ))
+    .await
+    .unwrap();
     (token, vid)
 }
 
@@ -183,4 +191,22 @@ async fn complete_unknown_token_is_not_found() {
     let db = db().await;
     let err = complete::complete_checkout(&db, Uuid::new_v4()).await.unwrap_err();
     assert!(err.to_string().contains("not found"), "{err}");
+}
+
+#[tokio::test]
+async fn complete_rejects_unpaid_checkout() {
+    let _guard = stock_guard();
+    let db = db().await;
+    let (token, _vid) = stocked_checkout(&db, 1).await;
+    use sea_orm::ConnectionTrait;
+    db.execute(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "UPDATE checkout_checkout SET authorize_status = 'none', charge_status = 'none' WHERE token = $1",
+        [token.into()],
+    ))
+    .await
+    .unwrap();
+    let err = complete::complete_checkout(&db, token).await.unwrap_err();
+    assert!(err.to_string().contains("not authorized"), "{err}");
+    checkout_store::delete_checkout_row(&db, token).await.unwrap();
 }

@@ -89,6 +89,18 @@ async fn db_complete_mints_order_then_deletes_checkout() {
     assert_eq!(got.lines.len(), 1);
     assert_eq!(got.lines[0].quantity, 2);
 
+    // Authorize checkout before completing it.
+    let db = saleor_rustify_db::connect(&database_url()).await.unwrap();
+    let tok: uuid::Uuid = co.id.parse().unwrap();
+    use sea_orm::ConnectionTrait;
+    db.execute(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "UPDATE checkout_checkout SET authorize_status = 'full' WHERE token = $1",
+        [tok.into()],
+    ))
+    .await
+    .unwrap();
+
     let done = checkout_svc
         .complete_checkout(Request::new(CompleteCheckoutRequest {
             checkout_id: co.id.clone(),

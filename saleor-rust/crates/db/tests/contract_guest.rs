@@ -16,6 +16,14 @@ async fn guest_email_links_to_existing_user_on_complete() {
     let vid: i32 = products.iter().flat_map(|p| &p.variants).find(|v| v.quantity_available >= 1).unwrap().id.parse().unwrap();
     let pricing = catalog::checkout_pricing(&db, "default-channel", &[vid]).await.unwrap();
     checkout_store::add_line_row(&db, token, vid, 1, pricing[&vid].0.amount, &currency, None).await.unwrap();
+    use sea_orm::ConnectionTrait;
+    db.execute(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "UPDATE checkout_checkout SET authorize_status = 'full' WHERE token = $1",
+        [token.into()],
+    ))
+    .await
+    .unwrap();
     let out = complete::complete_checkout(&db, token).await.unwrap();
     let (header, _) = saleor_rustify_db::order_store::get_order_rows(&db, out.order_id).await.unwrap().unwrap();
     // The order should have user_id of admin (id 1-ish) – at least not None, and email matches.
@@ -57,6 +65,14 @@ async fn authenticated_checkout_links_user_and_addresses() {
     let vid: i32 = products.iter().flat_map(|p| &p.variants).find(|v| v.quantity_available >= 1).unwrap().id.parse().unwrap();
     let pricing = catalog::checkout_pricing(&db, "default-channel", &[vid]).await.unwrap();
     checkout_store::add_line_row(&db, token, vid, 1, pricing[&vid].0.amount, &currency, None).await.unwrap();
+    use sea_orm::ConnectionTrait;
+    db.execute(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "UPDATE checkout_checkout SET authorize_status = 'full' WHERE token = $1",
+        [token.into()],
+    ))
+    .await
+    .unwrap();
     let out = complete::complete_checkout(&db, token).await.unwrap();
     let order_user: Option<i32> = {
         use sea_orm::{EntityTrait, QuerySelect};

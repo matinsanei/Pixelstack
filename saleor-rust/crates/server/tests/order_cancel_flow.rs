@@ -72,6 +72,14 @@ async fn return_then_cancel_refused_then_full_return_over_rpc() {
     checkout_store::add_line_row(&db, token, vid, 2, pricing[&vid].0.amount, &currency, None)
         .await
         .unwrap();
+    use sea_orm::ConnectionTrait;
+    db.execute(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "UPDATE checkout_checkout SET authorize_status = 'full' WHERE token = $1",
+        [token.into()],
+    ))
+    .await
+    .unwrap();
     let done = complete::complete_checkout(&db, token).await.unwrap();
     let (header, lines) = order_store::get_order_rows(&db, done.order_id).await.unwrap().unwrap();
 
