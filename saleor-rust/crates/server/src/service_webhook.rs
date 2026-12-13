@@ -95,8 +95,78 @@ pub async fn deliver(
             }
         }
     }
+fn is_blocked_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => {
+            v4.is_loopback()
+                || v4.is_private()
+                || v4.is_link_local()
+                || v4.is_broadcast()
+                || v4.is_documentation()
+                || v4.is_unspecified()
+                || v4.is_multicast()
+                || (v4.octets()[0] == 100 && (v4.octets()[1] & 0b1100_0000) == 64) // CGNAT 100.64.0.0/10
+                || v4.octets()[0] == 0 // 0.0.0.0/8
+        }
+        std::net::IpAddr::V6(v6) => {
+            if let Some(mapped) = v6.to_ipv4_mapped() {
+                return is_blocked_ip(std::net::IpAddr::V4(mapped));
+            }
+            v6.is_loopback()
+                || v6.is_unspecified()
+                || v6.is_multicast()
+                || (v6.segments()[0] & 0xfe00) == 0xfc00 // ULA fc00::/7
+                || (v6.segments()[0] & 0xffc0) == 0xfe80 // link-local fe80::/10
+        }
+    }
+}
+
+async fn resolve_safe_webhook_target(raw_url: &str) -> Result<(String, std::net::SocketAddr), String> {
+    let parsed = reqwest::Url::parse(raw_url).map_err(|e| format!("invalid target_url: {e}"))?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err("unsupported webhook URL scheme".into());
+    }
+    let host = parsed
+        .host_str()
+        .ok_or_else(|| "webhook URL missing host".to_string())?
+        .to_string();
+    let lower = host.to_ascii_lowercase();
+    if lower == "localhost"
+        || lower.ends_with(".localhost")
+        || lower.ends_with(".local")
+        || lower.ends_with(".internal")
+    {
+        return Err("blocked internal webhook host".into());
+    }
+    let port = parsed
+        .port_or_known_default()
+        .ok_or_else(|| "webhook URL missing port".to_string())?;
+    if let Ok(ip) = host.trim_matches(|c| c == '[' || c == ']').parse::<std::net::IpAddr>() {
+        if is_blocked_ip(ip) {
+            return Err("blocked private/loopback webhook IP".into());
+        }
+        return Ok((host, std::net::SocketAddr::new(ip, port)));
+    }
+    let addrs: Vec<std::net::SocketAddr> = tokio::net::lookup_host((host.as_str(), port))
+        .await
+        .map_err(|e| format!("webhook DNS resolution failed: {e}"))?
+        .collect();
+    if addrs.is_empty() {
+        return Err("webhook host resolved to no addresses".into());
+    }
+    for addr in &addrs {
+        if is_blocked_ip(addr.ip()) {
+            return Err("blocked private/loopback webhook IP".into());
+        }
+    }
+    Ok((host, addrs[0]))
+}
+
+    let (host, resolved_addr) = resolve_safe_webhook_target(&delivery.target_url).await?;
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(10))
+        .redirect(reqwest::redirect::Policy::none())
+        .resolve(&host, resolved_addr)
         .build()
         .map_err(|e| e.to_string())?;
     let mut req = client.post(&delivery.target_url).body(delivery.payload.clone());

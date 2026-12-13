@@ -2,8 +2,8 @@ use std::collections::HashMap;
 use chrono::Utc;
 use rust_decimal::Decimal;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait,
-    PaginatorTrait, QueryFilter, QueryOrder, Set, TransactionTrait,
+    sea_query::LockType, ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait,
+    PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Set, TransactionTrait,
 };
 use uuid::Uuid;
 
@@ -43,9 +43,10 @@ impl<'a> MarketplaceOrderService<'a> {
     pub async fn checkout_cart_tx(&self, buyer_id: Uuid) -> Result<CheckoutResult> {
         let txn = self.db.begin().await?;
 
-        // 1. Find buyer cart
+        // 1. Find and lock buyer cart
         let cart = MarketplaceCart::find()
             .filter(marketplace_cart::Column::UserId.eq(buyer_id))
+            .lock(LockType::Update)
             .one(&txn)
             .await?
             .ok_or_else(|| DbError::Catalog("buyer does not have an active cart".into()))?;
@@ -59,10 +60,14 @@ impl<'a> MarketplaceOrderService<'a> {
             return Err(DbError::Catalog("cart is empty; cannot proceed to checkout".into()));
         }
 
-        // 2. Fetch variants & products for validation
-        let variant_ids: Vec<Uuid> = cart_items.iter().map(|i| i.product_variant_id).collect();
+        // 2. Fetch and lock variants in deterministic order & products for validation
+        let mut variant_ids: Vec<Uuid> = cart_items.iter().map(|i| i.product_variant_id).collect();
+        variant_ids.sort();
+        variant_ids.dedup();
         let variants = ProductVariant::find()
             .filter(product_variant::Column::Id.is_in(variant_ids))
+            .order_by_asc(product_variant::Column::Id)
+            .lock(LockType::Update)
             .all(&txn)
             .await?;
 
@@ -81,6 +86,9 @@ impl<'a> MarketplaceOrderService<'a> {
         // 3. Check stock & prepare inputs
         let mut cart_item_inputs = Vec::new();
         for item in &cart_items {
+            if item.quantity <= 0 {
+                return Err(DbError::Catalog("cart item quantity must be positive".into()));
+            }
             let variant = variant_map.get(&item.product_variant_id).ok_or_else(|| {
                 DbError::Catalog(format!("variant {} not found", item.product_variant_id))
             })?;
@@ -138,7 +146,7 @@ impl<'a> MarketplaceOrderService<'a> {
             id: Set(parent_order_id),
             buyer_id: Set(buyer_id),
             total_gross_amount: Set(split_calc.total_gross_amount),
-            payment_status: Set("PAID".to_string()),
+            payment_status: Set("PENDING".to_string()),
             created_at: Set(now),
         };
         let parent_order = parent_active.insert(&txn).await?;
