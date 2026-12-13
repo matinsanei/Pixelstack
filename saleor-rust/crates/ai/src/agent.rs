@@ -104,7 +104,9 @@ async fn resolve_phrase(
             "SELECT v.id, p.name FROM product_productvariant v \
              JOIN product_product p ON p.id = v.product_id \
              JOIN product_productchannellisting pcl ON pcl.product_id = p.id \
+             JOIN product_productvariantchannellisting pvcl ON pvcl.variant_id = v.id AND pvcl.channel_id = $2 \
              WHERE pcl.channel_id = $2 AND pcl.is_published \
+               AND pvcl.price_amount IS NOT NULL \
                AND v.sku ILIKE $1 ESCAPE '\\' LIMIT 2"
                 .to_string(),
             [escaped_sku.into(), channel_id.into()],
