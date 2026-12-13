@@ -50,7 +50,6 @@ pub struct AppState {
     pub media_assets: RwLock<Vec<MediaAsset>>,
     pub locales: RwLock<Vec<Locale>>,
     pub active_editors: RwLock<HashMap<String, Vec<ActiveEditor>>>,
-    /// Failed login attempts keyed by lowercased email: (count, first_attempt_unix).
     pub login_failures: RwLock<HashMap<String, (u32, i64)>>,
 }
 
@@ -59,56 +58,34 @@ impl AppState {
         let uploads_dir = data_dir.join("uploads");
         let _ = fs::create_dir_all(&uploads_dir);
 
-        // Never fall back to a hardcoded signing key. If JWT_SECRET is absent we
-        // generate an ephemeral, high-entropy secret: existing sessions are
-        // invalidated on restart, which is the safe failure mode.
-        let jwt_secret = match std::env::var("JWT_SECRET") {
-            Ok(secret) if secret.len() >= 32 => secret,
-            _ => {
-                let ephemeral = auth::random_secret();
-                tracing::warn!(
-                    "JWT_SECRET is missing or shorter than 32 chars; using an ephemeral secret. \
-                     Set JWT_SECRET to keep admin sessions across restarts."
-                );
-                ephemeral
-            }
-        };
-        let webhook_dispatcher = webhook::WebhookDispatcher::new();
-
-        // 1. Load admins from DB, fallback to admins.json or seed
+        // 1. Load admins from DB, fallback to JSON migration
         let mut admins = db.load_admins().await.unwrap_or_default();
         if admins.is_empty() {
             let admins_file = data_dir.join("admins.json");
             if admins_file.exists() {
                 if let Ok(c) = fs::read_to_string(&admins_file) {
                     if let Ok(file_admins) = serde_json::from_str::<Vec<AdminUser>>(&c) {
-                        for a in file_admins {
-                            let _ = db.upsert_admin(&a).await;
-                            admins.push(a);
+                        for a in &file_admins {
+                            let _ = db.upsert_admin(a).await;
                         }
+                        admins = file_admins;
                     }
                 }
             }
         }
-
-        let no_seed = std::env::var("CMS_NO_SEED")
-            .map(|v| v == "1" || v == "true")
-            .unwrap_or(false);
-        if admins.is_empty() && !no_seed {
-            // Seeding is opt-in and requires an explicit password. There is no
-            // built-in default credential. Legacy admins with an empty hash are
-            // left unusable rather than silently reset to a known password.
-            match std::env::var("CMS_SEED_ADMIN_PASSWORD") {
-                Ok(pass) if pass.len() >= 12 => {
-                    let email = std::env::var("CMS_SEED_ADMIN_EMAIL")
-                        .unwrap_or_else(|_| "matin@pixelstack.io".to_string());
+        // Optional bootstrap admin via environment variable; never hardcode credentials.
+        if admins.is_empty() {
+            if let Ok(seed_password) = std::env::var("CMS_SEED_ADMIN_PASSWORD") {
+                if seed_password.len() >= 10 {
+                    let seed_email = std::env::var("CMS_SEED_ADMIN_EMAIL")
+                        .unwrap_or_else(|_| "admin@pixelstack.local".to_string());
                     let default_admin = AdminUser {
                         id: 1,
                         document_id: uuid::Uuid::new_v4().to_string(),
-                        firstname: "Admin".to_string(),
-                        lastname: "".to_string(),
-                        username: email.clone(),
-                        email,
+                        firstname: "Super".to_string(),
+                        lastname: "Admin".to_string(),
+                        username: seed_email.clone(),
+                        email: seed_email.clone(),
                         is_active: true,
                         blocked: false,
                         prefered_language: Some("en".to_string()),
@@ -116,27 +93,40 @@ impl AppState {
                             id: 1,
                             name: "Super Admin".to_string(),
                             code: "strapi-super-admin".to_string(),
-                            description: "Super Admin".to_string(),
+                            description: "Super Administrators can access and manage all features and settings.".to_string(),
                             users_count: 1,
                         }],
-                        password_hash: auth::hash_password(&pass).unwrap_or_default(),
+                        password_hash: auth::hash_password(&seed_password)
+                            .unwrap_or_else(|_| "$2b$12$invalid".to_string()),
                     };
                     let _ = db.upsert_admin(&default_admin).await;
                     admins.push(default_admin);
+                    info!("Seeded initial administrator account ({}) from CMS_SEED_ADMIN_PASSWORD", seed_email);
+                } else {
+                    tracing::warn!("CMS_SEED_ADMIN_PASSWORD is shorter than 10 characters; ignoring seed");
                 }
-                _ => {
-                    tracing::warn!(
-                        "No admin account exists and CMS_SEED_ADMIN_PASSWORD is not set. \
-                         Provide CMS_SEED_ADMIN_PASSWORD or POST /admin/register-admin with \
-                         CMS_REGISTRATION_TOKEN to bootstrap the first super admin."
-                    );
-                }
+            } else {
+                info!("No admins configured; complete setup via POST /admin/register-admin with CMS_REGISTRATION_TOKEN");
             }
         }
 
+        // Load JWT secret from env or data_dir/jwt_secret.key
+        let jwt_secret = if let Ok(s) = std::env::var("CMS_JWT_SECRET") {
+            s
+        } else {
+            let secret_file = data_dir.join("jwt_secret.key");
+            if secret_file.exists() {
+                fs::read_to_string(&secret_file).unwrap_or_else(|_| uuid::Uuid::new_v4().to_string())
+            } else {
+                let s = format!("{}{}", uuid::Uuid::new_v4(), uuid::Uuid::new_v4()).replace('-', "");
+                let _ = fs::write(&secret_file, &s);
+                s
+            }
+        };
+
         // 2. Load schemas from DB, fallback to schemas_dir
         let mut schemas = db.load_content_types().await.unwrap_or_default();
-        if schemas.is_empty() && schemas_dir.exists() {
+        if schemas.is_empty() {
             if let Ok(dir_entries) = fs::read_dir(&schemas_dir) {
                 for entry in dir_entries.flatten() {
                     let path = entry.path();
@@ -180,7 +170,36 @@ impl AppState {
             let tokens_file = data_dir.join("tokens.json");
             if tokens_file.exists() {
                 if let Ok(c) = fs::read_to_string(&tokens_file) {
-                    if let Ok(pt) = serde_json::from_str::<PersistedTokens>(&c) {
+                    if let Ok(mut pt) = serde_json::from_str::<PersistedTokens>(&c) {
+                        let max_existing = pt
+                            .api_tokens
+                            .iter()
+                            .chain(pt.admin_tokens.iter())
+                            .chain(pt.transfer_tokens.iter())
+                            .map(|t| t.id)
+                            .max()
+                            .unwrap_or(0);
+                        let mut next_id = max_existing + 1;
+                        let mut seen_ids = std::collections::HashSet::new();
+                        let mut migrated = false;
+
+                        for t in pt
+                            .api_tokens
+                            .iter_mut()
+                            .chain(pt.admin_tokens.iter_mut())
+                            .chain(pt.transfer_tokens.iter_mut())
+                        {
+                            if t.id == 0 || !seen_ids.insert(t.id) {
+                                while seen_ids.contains(&next_id) {
+                                    next_id += 1;
+                                }
+                                t.id = next_id;
+                                seen_ids.insert(next_id);
+                                next_id += 1;
+                                migrated = true;
+                            }
+                        }
+
                         for t in &pt.api_tokens {
                             let _ = db.upsert_token(t, "api").await;
                         }
@@ -190,6 +209,19 @@ impl AppState {
                         for t in &pt.transfer_tokens {
                             let _ = db.upsert_token(t, "transfer").await;
                         }
+
+                        if let Some(&max_id) = seen_ids.iter().max() {
+                            let _ = db.sync_sequence("cms_tokens", max_id).await;
+                        }
+
+                        if migrated {
+                            if let Ok(json) = serde_json::to_string_pretty(&pt) {
+                                if let Err(e) = fs::write(&tokens_file, json) {
+                                    error!("Failed to persist migrated tokens.json: {:?}", e);
+                                }
+                            }
+                        }
+
                         api_tokens = pt.api_tokens;
                         admin_tokens = pt.admin_tokens;
                         transfer_tokens = pt.transfer_tokens;
@@ -253,24 +285,11 @@ impl AppState {
             HashMap::new()
         };
 
-        // 9. Load locales
+        // 9. Load Locales (i18n)
         let mut locales = db.load_locales().await.unwrap_or_default();
         if locales.is_empty() {
-            let locales_file = data_dir.join("locales.json");
-            if locales_file.exists() {
-                if let Ok(c) = fs::read_to_string(&locales_file) {
-                    if let Ok(file_locales) = serde_json::from_str::<Vec<Locale>>(&c) {
-                        for l in &file_locales {
-                            let _ = db.insert_locale(l).await;
-                        }
-                        locales = file_locales;
-                    }
-                }
-            }
-        }
-        if locales.is_empty() {
             let now = chrono::Utc::now().to_rfc3339();
-            let default_locale = Locale {
+            let default_en = Locale {
                 id: 1,
                 name: "English (en)".to_string(),
                 code: "en".to_string(),
@@ -278,8 +297,8 @@ impl AppState {
                 created_at: now.clone(),
                 updated_at: now,
             };
-            let _ = db.insert_locale(&default_locale).await;
-            locales.push(default_locale);
+            let _ = db.insert_locale(&default_en).await;
+            locales.push(default_en);
         }
 
         Self {
@@ -288,7 +307,7 @@ impl AppState {
             uploads_dir,
             db,
             jwt_secret,
-            webhook_dispatcher,
+            webhook_dispatcher: webhook::WebhookDispatcher::new(),
             schemas: RwLock::new(schemas),
             entries: RwLock::new(initial_entries),
             single_entries: RwLock::new(single_entries),
@@ -2135,37 +2154,43 @@ async fn admin_delete_webhook(
     (StatusCode::OK, Json(json!({ "data": { "id": id } })))
 }
 
-async fn admin_batch_delete_webhooks() -> impl IntoResponse {
-    Json(json!({ "data": {} }))
+async fn admin_batch_delete_webhooks(
+    State(state): State<Arc<AppState>>,
+    Json(payload): Json<HashMap<String, Value>>,
+) -> impl IntoResponse {
+    let ids = payload.get("ids").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+    let id_strings: Vec<String> = ids.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect();
+
+    let mut webhooks = state.webhooks.write().await;
+    for id in &id_strings {
+        let _ = state.db.delete_webhook(id).await;
+    }
+    webhooks.retain(|w| !id_strings.contains(&w.id));
+    drop(webhooks);
+    let _ = state.save_webhooks().await;
+    Json(json!({ "data": { "count": id_strings.len() } }))
 }
 
 async fn admin_trigger_webhook(
     Path(id): Path<String>,
     State(state): State<Arc<AppState>>,
 ) -> impl IntoResponse {
-    let webhook = {
-        let webhooks = state.webhooks.read().await;
-        webhooks.iter().find(|w| w.id == id).cloned()
-    };
-    let Some(wh) = webhook else {
-        return (StatusCode::NOT_FOUND, Json(json!({ "error": "Webhook not found" }))).into_response();
-    };
-    match state.webhook_dispatcher.trigger_test(&wh).await {
-        Ok((status, _body, elapsed_ms)) => {
-            (StatusCode::OK, Json(json!({ "data": { "statusCode": status, "elapsedMs": elapsed_ms } }))).into_response()
-        }
-        Err(e) => {
-            (StatusCode::BAD_REQUEST, Json(json!({ "error": { "status": 400, "name": "ApplicationError", "message": e.to_string() } }))).into_response()
-        }
+    let webhooks = state.webhooks.read().await;
+    if let Some(wh) = webhooks.iter().find(|w| w.id == id) {
+        let (status, msg) = state.webhook_dispatcher.test_trigger(wh).await;
+        return (StatusCode::OK, Json(json!({ "data": { "statusCode": status, "message": msg } })));
     }
+    (StatusCode::NOT_FOUND, Json(json!({ "error": "Webhook not found" })))
 }
 
 // ========================
-// API, ADMIN & TRANSFER TOKENS
+// API & TRANSFER TOKENS MANAGEMENT
 // ========================
 
+/// Mask raw token secrets on read/list responses while keeping the full
+/// `accessKey` visible only in the one-time create and regenerate responses.
 fn redact_token(token: &ApiToken) -> Value {
-    let mut val = serde_json::to_value(token).unwrap_or_else(|_| json!({}));
+    let mut val = serde_json::to_value(token).unwrap_or(json!({}));
     if let Some(obj) = val.as_object_mut() {
         let masked: String = token.access_key.chars().take(8).collect::<String>() + "…";
         obj.insert("accessKey".to_string(), json!(masked));
@@ -2214,10 +2239,7 @@ async fn admin_create_api_token(
     tokens.push(token.clone());
     drop(tokens);
     if let Err(e) = state.save_tokens().await {
-        error!("Failed to save tokens: {:?}", e);
-        return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
-            "error": { "status": 500, "name": "InternalServerError", "message": "Could not persist tokens" }
-        }))).into_response();
+        error!("Failed to persist tokens.json backup after DB commit: {:?}", e);
     }
 
     let mut val = serde_json::to_value(&token).unwrap_or(json!({}));
@@ -2262,10 +2284,7 @@ async fn admin_update_api_token(
         *t = updated.clone();
         drop(tokens);
         if let Err(e) = state.save_tokens().await {
-            error!("Failed to save tokens: {:?}", e);
-            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
-                "error": { "status": 500, "name": "InternalServerError", "message": "Could not persist tokens" }
-            }))).into_response();
+            error!("Failed to persist tokens.json backup after DB commit: {:?}", e);
         }
         return (StatusCode::OK, Json(json!({ "data": updated }))).into_response();
     }
@@ -2286,10 +2305,7 @@ async fn admin_delete_api_token(
     tokens.retain(|t| t.id != id);
     drop(tokens);
     if let Err(e) = state.save_tokens().await {
-        error!("Failed to save tokens: {:?}", e);
-        return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
-            "error": { "status": 500, "name": "InternalServerError", "message": "Could not persist tokens" }
-        }))).into_response();
+        error!("Failed to persist tokens.json backup after DB commit: {:?}", e);
     }
     (StatusCode::OK, Json(json!({ "data": { "id": id } }))).into_response()
 }
@@ -2313,10 +2329,7 @@ async fn admin_regenerate_api_token(
         *t = updated.clone();
         drop(tokens);
         if let Err(e) = state.save_tokens().await {
-            error!("Failed to save tokens: {:?}", e);
-            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
-                "error": { "status": 500, "name": "InternalServerError", "message": "Could not persist tokens" }
-            }))).into_response();
+            error!("Failed to persist tokens.json backup after DB commit: {:?}", e);
         }
         let mut val = serde_json::to_value(&updated).unwrap_or(json!({}));
         if let Some(obj) = val.as_object_mut() {
@@ -2368,10 +2381,7 @@ async fn admin_create_admin_token(
     tokens.push(token.clone());
     drop(tokens);
     if let Err(e) = state.save_tokens().await {
-        error!("Failed to save tokens: {:?}", e);
-        return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
-            "error": { "status": 500, "name": "InternalServerError", "message": "Could not persist tokens" }
-        }))).into_response();
+        error!("Failed to persist tokens.json backup after DB commit: {:?}", e);
     }
 
     let mut val = serde_json::to_value(&token).unwrap_or(json!({}));
@@ -2413,10 +2423,7 @@ async fn admin_update_admin_token(
         *t = updated.clone();
         drop(tokens);
         if let Err(e) = state.save_tokens().await {
-            error!("Failed to save tokens: {:?}", e);
-            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
-                "error": { "status": 500, "name": "InternalServerError", "message": "Could not persist tokens" }
-            }))).into_response();
+            error!("Failed to persist tokens.json backup after DB commit: {:?}", e);
         }
         return (StatusCode::OK, Json(json!({ "data": updated }))).into_response();
     }
@@ -2437,10 +2444,7 @@ async fn admin_delete_admin_token(
     tokens.retain(|t| t.id != id);
     drop(tokens);
     if let Err(e) = state.save_tokens().await {
-        error!("Failed to save tokens: {:?}", e);
-        return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
-            "error": { "status": 500, "name": "InternalServerError", "message": "Could not persist tokens" }
-        }))).into_response();
+        error!("Failed to persist tokens.json backup after DB commit: {:?}", e);
     }
     (StatusCode::OK, Json(json!({ "data": { "id": id } }))).into_response()
 }
@@ -2464,10 +2468,7 @@ async fn admin_regenerate_admin_token(
         *t = updated.clone();
         drop(tokens);
         if let Err(e) = state.save_tokens().await {
-            error!("Failed to save tokens: {:?}", e);
-            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
-                "error": { "status": 500, "name": "InternalServerError", "message": "Could not persist tokens" }
-            }))).into_response();
+            error!("Failed to persist tokens.json backup after DB commit: {:?}", e);
         }
         let mut val = serde_json::to_value(&updated).unwrap_or(json!({}));
         if let Some(obj) = val.as_object_mut() {
@@ -2518,10 +2519,7 @@ async fn admin_create_transfer_token(
     tokens.push(token.clone());
     drop(tokens);
     if let Err(e) = state.save_tokens().await {
-        error!("Failed to save tokens: {:?}", e);
-        return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
-            "error": { "status": 500, "name": "InternalServerError", "message": "Could not persist tokens" }
-        }))).into_response();
+        error!("Failed to persist tokens.json backup after DB commit: {:?}", e);
     }
 
     let mut val = serde_json::to_value(&token).unwrap_or(json!({}));
@@ -2563,10 +2561,7 @@ async fn admin_update_transfer_token(
         *t = updated.clone();
         drop(tokens);
         if let Err(e) = state.save_tokens().await {
-            error!("Failed to save tokens: {:?}", e);
-            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
-                "error": { "status": 500, "name": "InternalServerError", "message": "Could not persist tokens" }
-            }))).into_response();
+            error!("Failed to persist tokens.json backup after DB commit: {:?}", e);
         }
         return (StatusCode::OK, Json(json!({ "data": updated }))).into_response();
     }
@@ -2587,10 +2582,7 @@ async fn admin_delete_transfer_token(
     tokens.retain(|t| t.id != id);
     drop(tokens);
     if let Err(e) = state.save_tokens().await {
-        error!("Failed to save tokens: {:?}", e);
-        return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
-            "error": { "status": 500, "name": "InternalServerError", "message": "Could not persist tokens" }
-        }))).into_response();
+        error!("Failed to persist tokens.json backup after DB commit: {:?}", e);
     }
     (StatusCode::OK, Json(json!({ "data": { "id": id } }))).into_response()
 }
@@ -2614,10 +2606,7 @@ async fn admin_regenerate_transfer_token(
         *t = updated.clone();
         drop(tokens);
         if let Err(e) = state.save_tokens().await {
-            error!("Failed to save tokens: {:?}", e);
-            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
-                "error": { "status": 500, "name": "InternalServerError", "message": "Could not persist tokens" }
-            }))).into_response();
+            error!("Failed to persist tokens.json backup after DB commit: {:?}", e);
         }
         let mut val = serde_json::to_value(&updated).unwrap_or(json!({}));
         if let Some(obj) = val.as_object_mut() {
