@@ -9,7 +9,7 @@ global:
 alerting:
   alertmanagers:
     - static_configs:
-        - targets:
+      - targets:
             - 'pixelstack_alertmanager:9093'
       timeout: 10s
       api_version: v2
@@ -87,7 +87,7 @@ scrape_configs:
     params:
       module: [http_2xx]
     static_configs:
-        - targets:
+      - targets:
           - http://traefik:8080/ping
           - http://strapi:1337/
           - http://saleor-api:8000/
