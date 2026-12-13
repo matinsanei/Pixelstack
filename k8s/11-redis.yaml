@@ -64,7 +64,7 @@ spec:
             command:
             - /bin/sh
             - -c
-            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping
+            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli -e ping
           initialDelaySeconds: 5
           periodSeconds: 5
           timeoutSeconds: 3
@@ -74,7 +74,7 @@ spec:
             command:
             - /bin/sh
             - -c
-            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping
+            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli -e ping
           initialDelaySeconds: 5
           periodSeconds: 5
           timeoutSeconds: 3
@@ -150,7 +150,7 @@ spec:
             command:
             - /bin/sh
             - -c
-            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping
+            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli -e ping
           initialDelaySeconds: 5
           periodSeconds: 5
           timeoutSeconds: 3
@@ -160,7 +160,7 @@ spec:
             command:
             - /bin/sh
             - -c
-            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping
+            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli -e ping
           initialDelaySeconds: 5
           periodSeconds: 5
           timeoutSeconds: 3
@@ -236,7 +236,7 @@ spec:
             command:
             - /bin/sh
             - -c
-            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping
+            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli -e ping
           initialDelaySeconds: 5
           periodSeconds: 5
           timeoutSeconds: 3
@@ -246,7 +246,7 @@ spec:
             command:
             - /bin/sh
             - -c
-            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping
+            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli -e ping
           initialDelaySeconds: 5
           periodSeconds: 5
           timeoutSeconds: 3
@@ -282,7 +282,7 @@ spec:
       initContainers:
       - name: config-copy
         image: redis:7.2-alpine
-        command: ["sh", "-c", "until REDISCLI_AUTH=\"$REDIS_PASSWORD\" redis-cli -h redis-master -p 6379 ping; do echo waiting for redis-master; sleep 2; done; cp /etc/redis-config/sentinel.conf /etc/redis/sentinel.conf && echo \"sentinel auth-pass mymaster $REDIS_PASSWORD\" >> /etc/redis/sentinel.conf && chmod 666 /etc/redis/sentinel.conf"]
+        command: ["sh", "-c", "until REDISCLI_AUTH=\"$REDIS_PASSWORD\" redis-cli -e -h redis-master -p 6379 ping; do echo waiting for redis-master; sleep 2; done; cp /etc/redis-config/sentinel.conf /etc/redis/sentinel.conf && echo \"sentinel auth-pass mymaster $REDIS_PASSWORD\" >> /etc/redis/sentinel.conf && chmod 666 /etc/redis/sentinel.conf"]
         env:
         - name: REDIS_PASSWORD
           valueFrom:
