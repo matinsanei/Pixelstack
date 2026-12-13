@@ -23,6 +23,8 @@ internal fun processFullEdit(
     filter: ColorPreset,
     quality: ResizeQuality,
     strokes: List<StrokeLine>,
+    previewWidthPx: Float = 360f,
+    previewHeightPx: Float = 360f,
 ): File {
     // 1. First Rotate & Flip
     val totalRotation = rotation.toFloat() + fineRotation
@@ -152,12 +154,14 @@ internal fun processFullEdit(
             strokeJoin = Paint.Join.ROUND
         }
 
+        val scaleX = out.width / previewWidthPx.coerceAtLeast(1f)
+        val scaleY = out.height / previewHeightPx.coerceAtLeast(1f)
         for (st in strokes) {
             if (st.points.size < 2) continue
             val path = Path()
-            path.moveTo(st.points[0].x * (out.width / 360f), st.points[0].y * (out.height / 360f))
+            path.moveTo(st.points[0].x * scaleX, st.points[0].y * scaleY)
             for (i in 1 until st.points.size) {
-                path.lineTo(st.points[i].x * (out.width / 360f), st.points[i].y * (out.height / 360f))
+                path.lineTo(st.points[i].x * scaleX, st.points[i].y * scaleY)
             }
             when (st.kind) {
                 BrushKind.Pen -> {

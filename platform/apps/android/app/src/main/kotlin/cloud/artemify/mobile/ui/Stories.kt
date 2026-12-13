@@ -108,7 +108,7 @@ object StoriesStore {
         val clean = username.removePrefix("@").lowercase()
         val userStories = storiesState.value.filter { it.authorUsername.removePrefix("@").equals(clean, ignoreCase = true) }
         if (userStories.isEmpty()) return false
-        return userStories.all { !it.seen && !viewedStoryIds.contains(it.id) }
+        return userStories.any { !it.seen && !viewedStoryIds.contains(it.id) }
     }
 
     fun getStoriesFor(username: String): List<SpaceStory> {

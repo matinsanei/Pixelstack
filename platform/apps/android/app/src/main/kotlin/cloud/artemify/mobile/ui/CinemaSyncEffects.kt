@@ -50,7 +50,16 @@ fun CinemaSyncEffects(
         RtClient.want("cinema-sync", true)
         RtClient.frames.collect { frame ->
             if (frame !is RtFrame.Msg) return@collect
-            val body = frame.msg.body
+            val m = frame.msg
+            val roomRef = CinemaSessionManager.roomRef
+            if (roomRef.isNotBlank() && m.room != roomRef && !m.room.endsWith(":" + roomRef.removePrefix("g:").removePrefix("c:"))) {
+                return@collect
+            }
+            val host = CinemaSessionManager.state?.startedBy.orEmpty()
+            if (host.isNotBlank() && host != "me" && !m.from.equals(host, ignoreCase = true)) {
+                return@collect
+            }
+            val body = m.body
             if (!body.startsWith("[CinemaSync:")) return@collect
             val parts = body.removePrefix("[CinemaSync:").removeSuffix("]").split(":")
             if (parts.size >= 3) {
