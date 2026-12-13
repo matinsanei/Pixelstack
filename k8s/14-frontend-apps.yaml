@@ -151,7 +151,7 @@ spec:
       initContainers:
       - name: wait-for-artemis-api
         image: busybox:1.36
-        command: ['sh', '-c', 'until nc -z artemis-api 3100; do echo waiting for artemis-api; sleep 2; done;']
+        command: ['sh', '-c', 'until nc -z artemis-api 5000; do echo waiting for artemis-api; sleep 2; done;']
       containers:
       - name: artemis-frontend
         image: pixelstack-artemis-frontend:latest

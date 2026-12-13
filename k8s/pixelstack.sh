@@ -260,9 +260,17 @@ generate_secrets() {
         --from-literal=POSTGRES_USER="${POSTGRES_USER:-postgres}" \
         --from-literal=POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-postgres}" \
         --from-literal=POSTGRES_DB="${POSTGRES_DB:-pixelstack}" \
+        --from-literal=POSTGRES_REPL_USER="${POSTGRES_REPL_USER:-replicator}" \
+        --from-literal=POSTGRES_REPL_PASSWORD="${POSTGRES_REPL_PASSWORD:-$(openssl rand -hex 16)}" \
         --from-literal=REDIS_PASSWORD="${REDIS_PASSWORD:-redis123}" \
+        --from-literal=MINIO_ROOT_USER="${MINIO_ROOT_USER:-minioadmin}" \
+        --from-literal=MINIO_ROOT_PASSWORD="${MINIO_ROOT_PASSWORD:-$(openssl rand -hex 16)}" \
+        --from-literal=CLICKHOUSE_USER="${CLICKHOUSE_USER:-pixelstack}" \
+        --from-literal=CLICKHOUSE_PASSWORD="${CLICKHOUSE_PASSWORD:-$(openssl rand -hex 16)}" \
+        --from-literal=CLICKHOUSE_DB="${CLICKHOUSE_DB:-pixelstack_analytics}" \
         --from-literal=SALEOR_SECRET_KEY="${SALEOR_SECRET_KEY:-secret}" \
         --from-literal=SALEOR_DB_PASSWORD="${SALEOR_DB_PASSWORD:-saleor123}" \
+        --from-literal=SALEOR_SUPERUSER_PASSWORD="${SALEOR_SUPERUSER_PASSWORD:-$(openssl rand -hex 16)}" \
         --from-literal=STRAPI_ADMIN_JWT_SECRET="${STRAPI_ADMIN_JWT_SECRET:-secret}" \
         --from-literal=STRAPI_JWT_SECRET="${STRAPI_JWT_SECRET:-secret}" \
         --from-literal=STRAPI_TRANSFER_TOKEN_SALT="${STRAPI_TRANSFER_TOKEN_SALT:-secret}" \
@@ -275,7 +283,7 @@ generate_secrets() {
         --from-literal=CUSTOM_API_URL="http://custom-api:3000" \
         --from-literal=STRAPI_API_URL="http://strapi-enterprise:1337" \
         --from-literal=SALEOR_API_URL="http://saleor-api:8000" \
-        --from-literal=ARTEMIS_API_URL="http://artemis-api:3100" \
+        --from-literal=ARTEMIS_API_URL="http://artemis-api:5000" \
         --namespace="${NAMESPACE}" \
         --dry-run=client -o yaml | kubectl apply -f -
     
@@ -324,7 +332,6 @@ deploy_all() {
         "02-configmap.yaml"
         "03-storage.yaml"
         "04-app-configs.yaml"
-        "05-custom-api-config.yaml"
         "10-postgres.yaml"
         "11-redis.yaml"
         "12-infrastructure.yaml"
@@ -342,6 +349,11 @@ deploy_all() {
     
     for file in "${files[@]}"; do
         if [ -f "${file}" ]; then
+            if [ "${file}" = "51-cert-manager.yaml" ] && ! kubectl get crd certificates.cert-manager.io >/dev/null 2>&1; then
+                log_step "Installing cert-manager..."
+                kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.14.5/cert-manager.yaml
+                kubectl wait --for=condition=available --timeout=180s deployment/cert-manager-webhook -n cert-manager
+            fi
             log_step "Applying ${file}..."
             kubectl apply -f "${file}"
         else

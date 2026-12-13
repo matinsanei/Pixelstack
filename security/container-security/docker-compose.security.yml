@@ -232,9 +232,19 @@ services:
   stoat-api: {}
   stoat-events: {}
   stoat-mongo:
-    cap_drop: *id001
+    cap_drop:
+    - ALL
+    cap_add:
+    - SETUID
+    - SETGID
+    - CHOWN
   stoat-rabbit:
-    cap_drop: *id001
+    cap_drop:
+    - ALL
+    cap_add:
+    - SETUID
+    - SETGID
+    - CHOWN
   lldap: {}
   saleor-rust: {}
   saleor-rust-worker: {}

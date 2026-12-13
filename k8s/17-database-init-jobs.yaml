@@ -99,7 +99,7 @@ spec:
                 echo "User ${SALEOR_DB_USER} already exists"
               else
                 echo "Creating user ${SALEOR_DB_USER}..."
-                psql -v ON_ERROR_STOP=1 -h "${POSTGRES_HOST}" -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -v user="${SALEOR_DB_USER}" -v pass="${SALEOR_DB_PASSWORD}" -c "CREATE USER :\"user\" WITH PASSWORD :'pass';"
+                printf '%s\n' 'CREATE USER :"user" WITH PASSWORD :'\''pass'\'';' | psql -v ON_ERROR_STOP=1 -h "${POSTGRES_HOST}" -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -v user="${SALEOR_DB_USER}" -v pass="${SALEOR_DB_PASSWORD}"
               fi
               
               # Check if database exists

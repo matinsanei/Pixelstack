@@ -74,10 +74,11 @@ install: check namespace secrets configmaps storage databases infrastructure bac
 	@echo "$(YELLOW)برای بررسی وضعیت: make status$(NC)"
 
 upgrade: ## بروزرسانی
-	$(KUBECTL) apply -k k8s/overlays/prod
+	$(KUBECTL) apply -k k8s/
 	@echo "$(GREEN)بروزرسانی انجام شد$(NC)"
 
 apply-all: ## اعمال همه فایل‌ها
+	@$(KUBECTL) get secret pixelstack-secrets -n $(NAMESPACE) >/dev/null 2>&1 || $(KUBECTL) apply -f k8s/01-secrets.yaml
 	$(KUBECTL) apply -k k8s/
 
 delete: ## حذف همه منابع
@@ -151,7 +152,7 @@ dashboard: ## باز کردن Kubernetes Dashboard
 
 backup-secrets: ## Backup از Secrets
 	@umask 077 && mkdir -p backups && \
-	$(KUBECTL) get secrets -n $(NAMESPACE) -o yaml | gpg --symmetric --cipher-algo AES256 -o backups/secrets-backup-$$(date +%Y%m%d-%H%M%S).yaml.gpg
+	bash -c 'set -o pipefail; $(KUBECTL) get secrets -n $(NAMESPACE) -o yaml | gpg --symmetric --cipher-algo AES256 -o backups/secrets-backup-$$(date +%Y%m%d-%H%M%S).yaml.gpg'
 	@echo "$(GREEN)Backup ذخیره شد$(NC)"
 
 # Quick access shortcuts

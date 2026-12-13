@@ -117,8 +117,9 @@ Complete enterprise-grade monitoring infrastructure with Prometheus, Grafana, an
 ```bash
 cd database-infrastructure
 
-# Start all monitoring services
-docker-compose -f docker-compose.monitoring.yml up -d
+# Start all monitoring services (set GRAFANA_ADMIN_PASSWORD first)
+export GRAFANA_ADMIN_PASSWORD="change_this_grafana_password"
+docker compose -f docker-compose.monitoring.yml up -d
 
 # Check status
 docker-compose -f docker-compose.monitoring.yml ps
@@ -131,7 +132,7 @@ docker-compose -f docker-compose.monitoring.yml logs -f
 
 | Service | URL | Default Credentials |
 |---------|-----|---------------------|
-| **Grafana** | http://localhost:3001 | admin / admin |
+| **Grafana** | http://localhost:3001 | admin / $GRAFANA_ADMIN_PASSWORD |
 | **Prometheus** | http://localhost:9090 | - |
 | **AlertManager** | http://localhost:9093 | - |
 | **Node Exporter** | http://localhost:9100/metrics | - |
@@ -223,8 +224,8 @@ nano monitoring/prometheus/alerts/api-alerts.yml
 # Database alerts
 nano monitoring/prometheus/alerts/database-alerts.yml
 
-# Reload Prometheus config (no restart needed)
-curl -X POST http://localhost:9090/-/reload
+# Reload Prometheus config (SIGHUP)
+docker compose -f docker-compose.monitoring.yml kill -s SIGHUP prometheus
 ```
 
 **Configure Alert Receivers:**
