@@ -55,6 +55,8 @@ const formatUserSettings = (user) => ({
   createdAt: user.createdAt,
   lastLogin: user.lastLogin,
   // ✅ Extract preferences from metadata JSONB
+  secondaryEmail: user.metadata?.secondaryEmail || '',
+  secondaryEmailVerified: !!user.metadata?.secondaryEmailVerified,
   preferences: user.metadata?.preferences || {},
   notifications: user.metadata?.notifications || {},
   language: user.metadata?.language || 'fa',
@@ -464,6 +466,120 @@ export const handleVerifyEmailChange = async (req, res, next) => {
     });
   } catch (error) {
     logger.error('❌ [User] Error verifying email change:', error);
+    next(error);
+  }
+};
+
+/**
+ * Send a verification code to the user's secondary email address.
+ * @route POST /api/me/secondary-email/send-code
+ */
+export const handleSendSecondaryEmailCode = async (req, res, next) => {
+  try {
+    const { userId } = req.user;
+    const email = String(req.body.email || '').trim().toLowerCase();
+
+    if (!isValidEmail(email)) {
+      throw badRequest('A valid email address is required.');
+    }
+    if (email.length > 255) {
+      throw badRequest('Email is too long.');
+    }
+
+    const [user] = await db
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+
+    if (!user) {
+      const error = new Error('User not found.');
+      error.statusCode = 404;
+      throw error;
+    }
+    if (user.email && email === user.email.toLowerCase()) {
+      throw badRequest('Secondary email must be different from your primary email.');
+    }
+
+    const code = await codeManager.storeCode(`me:secondary-email:${userId}`);
+    await redisClient.set(`pending:secondary-email:${userId}`, email, 'EX', 900);
+    await emailService.sendVerificationCode(email, code);
+
+    logger.info(`✅ [User] Secondary email verification code sent for user ${userId}`);
+    res.status(200).json({ success: true, message: 'Verification code sent to your secondary email.' });
+  } catch (error) {
+    logger.error('❌ [User] Error sending secondary email code:', error);
+    next(error);
+  }
+};
+
+/**
+ * Confirm the code for the pending secondary email and save it in user metadata.
+ * Does not modify the primary email address.
+ * @route POST /api/me/secondary-email/verify
+ */
+export const handleVerifySecondaryEmail = async (req, res, next) => {
+  try {
+    const { userId } = req.user;
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const code = String(req.body.code || '').trim();
+
+    if (!isValidEmail(email)) {
+      throw badRequest('A valid email address is required.');
+    }
+
+    const pendingEmail = await redisClient.get(`pending:secondary-email:${userId}`);
+    if (!pendingEmail || pendingEmail !== email) {
+      throw badRequest('No pending secondary email verification for this address. Please request a new code.');
+    }
+
+    const ok = await codeManager.verifyCode(`me:secondary-email:${userId}`, code);
+    if (!ok) {
+      throw badRequest('Invalid or expired verification code.');
+    }
+
+    const result = await db.transaction(async (tx) => {
+      const [currentUser] = await tx
+        .select({ metadata: users.metadata })
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1);
+
+      if (!currentUser) {
+        const error = new Error('User not found.');
+        error.statusCode = 404;
+        throw error;
+      }
+
+      const updatedMetadata = {
+        ...(currentUser.metadata || {}),
+        secondaryEmail: email,
+        secondaryEmailVerified: true,
+      };
+
+      return tx
+        .update(users)
+        .set({ metadata: updatedMetadata, updatedAt: new Date() })
+        .where(eq(users.id, userId))
+        .returning();
+    });
+
+    if (result.length === 0) {
+      const error = new Error('Failed to save secondary email.');
+      error.statusCode = 500;
+      throw error;
+    }
+
+    await redisClient.del(`pending:secondary-email:${userId}`);
+
+    logger.info(`✅ [User] Secondary email verified for user ${userId}`);
+    res.status(200).json({
+      success: true,
+      message: 'Secondary email verified successfully.',
+      settings: formatUserSettings(result[0]),
+    });
+  } catch (error) {
+    logger.error('❌ [User] Error verifying secondary email:', error);
     next(error);
   }
 };

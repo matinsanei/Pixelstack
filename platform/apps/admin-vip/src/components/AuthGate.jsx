@@ -52,6 +52,7 @@ const AuthGate = ({ children }) => {
 
         if (meRes.ok) {
           const meData = await meRes.json();
+          if (cancelled) return;
           if (meData.success) {
             setState('authenticated');
             return;

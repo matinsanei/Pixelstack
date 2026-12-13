@@ -89,7 +89,7 @@ const AccountSettings = () => {
     }
     try {
       const token = getAccessToken();
-      const res = await fetch(`${API_URL}/api/users/email/send-code`, {
+      const res = await fetch(`${API_URL}/api/me/secondary-email/send-code`, {
         method: 'POST',
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -98,7 +98,8 @@ const AccountSettings = () => {
         credentials: 'include',
         body: JSON.stringify({ email: formData.secondaryEmail.trim() }),
       });
-      if (!res.ok) throw new Error('Failed to send verification code');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message || data.error || 'Failed to send verification code');
       setEnteredCode('');
       setShowVerificationModal(true);
     } catch (err) {
@@ -107,9 +108,13 @@ const AccountSettings = () => {
   };
 
   const handleVerifyCode = async () => {
+    if (!enteredCode.trim()) {
+      alert('Please enter the verification code.');
+      return;
+    }
     try {
       const token = getAccessToken();
-      const res = await fetch(`${API_URL}/api/users/email/verify-code`, {
+      const res = await fetch(`${API_URL}/api/me/secondary-email/verify`, {
         method: 'POST',
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -118,7 +123,8 @@ const AccountSettings = () => {
         credentials: 'include',
         body: JSON.stringify({ email: formData.secondaryEmail.trim(), code: enteredCode.trim() }),
       });
-      if (!res.ok) throw new Error('Invalid verification code.');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message || data.error || 'Invalid verification code.');
       alert('Email verified successfully!');
       setShowVerificationModal(false);
     } catch (err) {
@@ -146,7 +152,7 @@ const AccountSettings = () => {
     }
     try {
       const token = getAccessToken();
-      const res = await fetch(`${API_URL}/api/auth/change-password`, {
+      const res = await fetch(`${API_URL}/api/me/password`, {
         method: 'POST',
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),

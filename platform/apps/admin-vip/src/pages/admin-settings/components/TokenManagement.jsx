@@ -24,16 +24,34 @@ const TokenManagement = () => {
   ];
 
   const handleCreateToken = () => {
+    let expiresLabel = 'Never';
+    const expiresValue = String(newToken.expires || 'never').trim();
+    if (expiresValue !== 'never') {
+      const durationMatch = expiresValue.match(/^(\d+)d?$/);
+      if (durationMatch) {
+        const days = Number(durationMatch[1]);
+        if (days <= 0) {
+          alert('Expiration duration must be greater than 0 days.');
+          return;
+        }
+        expiresLabel = new Date(Date.now() + days * 86_400_000).toISOString().split('T')[0];
+      } else if (/^\d{4}-\d{2}-\d{2}$/.test(expiresValue)) {
+        const parsedDate = new Date(`${expiresValue}T00:00:00.000Z`);
+        const isValidDate = !Number.isNaN(parsedDate.getTime()) && parsedDate.toISOString().startsWith(expiresValue);
+        const today = new Date().toISOString().split('T')[0];
+        if (!isValidDate || expiresValue <= today) {
+          alert('Please choose a valid future expiration date.');
+          return;
+        }
+        expiresLabel = expiresValue;
+      } else {
+        alert('Invalid expiration value.');
+        return;
+      }
+    }
     const bytes = new Uint8Array(24);
     crypto.getRandomValues(bytes);
     const token = 'pxs_' + Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
-    let expiresLabel = 'Never';
-    if (newToken.expires !== 'never') {
-      const days = parseInt(newToken.expires, 10);
-      if (!Number.isNaN(days) && days > 0) {
-        expiresLabel = new Date(Date.now() + days * 86_400_000).toISOString().split('T')[0];
-      }
-    }
     const createdToken = {
       id: Date.now(),
       name: newToken.name,
