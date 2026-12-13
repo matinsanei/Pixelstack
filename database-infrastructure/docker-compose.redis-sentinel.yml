@@ -150,7 +150,7 @@ services:
       - "26379:26379"
     command: sh -c 'grep -v "^sentinel auth-pass" /etc/redis/sentinel.conf.orig > /tmp/sentinel.conf && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf'
     environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme_redis_password}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_secret_password}
     volumes:
       - ./redis/sentinel.conf:/etc/redis/sentinel.conf.orig:ro
       - redis-sentinel-1-data:/data
@@ -177,7 +177,7 @@ services:
       - "26380:26379"
     command: sh -c 'grep -v "^sentinel auth-pass" /etc/redis/sentinel.conf.orig > /tmp/sentinel.conf && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf'
     environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme_redis_password}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_secret_password}
     volumes:
       - ./redis/sentinel.conf:/etc/redis/sentinel.conf.orig:ro
       - redis-sentinel-2-data:/data
@@ -204,7 +204,7 @@ services:
       - "26381:26379"
     command: sh -c 'grep -v "^sentinel auth-pass" /etc/redis/sentinel.conf.orig > /tmp/sentinel.conf && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf'
     environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme_redis_password}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_secret_password}
     volumes:
       - ./redis/sentinel.conf:/etc/redis/sentinel.conf.orig:ro
       - redis-sentinel-3-data:/data
