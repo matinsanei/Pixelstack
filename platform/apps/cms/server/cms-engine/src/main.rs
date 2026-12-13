@@ -83,6 +83,9 @@ impl AppState {
                 if let Ok(c) = fs::read_to_string(&admins_file) {
                     if let Ok(file_admins) = serde_json::from_str::<Vec<AdminUser>>(&c) {
                         for a in file_admins {
+                            if a.password_hash.is_empty() {
+                                continue;
+                            }
                             let _ = db.upsert_admin(&a).await;
                             admins.push(a);
                         }

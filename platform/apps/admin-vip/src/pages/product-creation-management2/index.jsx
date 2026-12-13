@@ -112,12 +112,32 @@ const ProductCreationManagement = () => {
   ]);
 
   const handleAutoSave = async () => {
-    if (!hasUnsavedChanges) return;
+    if (!hasUnsavedChanges || !isEditing || !editId) return;
 
     try {
       setSaving(true);
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      await productApi.updateProduct(editId, {
+        name: productName,
+        description,
+        images,
+        primaryImageIndex,
+        price,
+        comparePrice,
+        currency,
+        sku,
+        stock,
+        trackInventory,
+        weight,
+        dimensions,
+        variants,
+        attributes,
+        selectedCategories,
+        selectedCollections,
+        seoTitle,
+        seoDescription,
+        publishStatus,
+        scheduledDate
+      });
       setLastSaved(new Date());
       setHasUnsavedChanges(false);
     } catch (error) {
@@ -171,8 +191,11 @@ const ProductCreationManagement = () => {
         scheduledDate
       };
 
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 2000));
+      if (isEditing && editId) {
+        await productApi.updateProduct(editId, productData);
+      } else {
+        await productApi.createProduct(productData);
+      }
       
       setLastSaved(new Date());
       setHasUnsavedChanges(false);

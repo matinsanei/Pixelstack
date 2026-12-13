@@ -60,7 +60,14 @@ const Login = () => {
 
         if (isPopup) {
           if (window.opener) {
-            window.opener.postMessage({ type: 'ADMIN_LOGIN_SUCCESS', accessToken: json.accessToken }, '*');
+            const domain = import.meta.env.VITE_DOMAIN_NAME;
+            const artemisOrigin =
+              import.meta.env.VITE_ARTEMIS_ORIGIN ||
+              (domain ? `https://artemis.${domain}` : window.location.origin);
+            window.opener.postMessage(
+              { type: 'ADMIN_LOGIN_SUCCESS', accessToken: json.accessToken },
+              artemisOrigin
+            );
           }
           return;
         }

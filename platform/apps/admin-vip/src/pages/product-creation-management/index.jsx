@@ -290,7 +290,7 @@ const ProductCreationManagement = () => {
       if (p.description) {
           try {
               const descJson = JSON.parse(p.description);
-              parsedDescription = descJson.content?.map(block => block.content?.map(inline => inline.text).join('') || '').join('\n');
+              parsedDescription = descJson.content?.map(block => block.content?.map(inline => inline.text).join('') || '').join('\n') || '';
           } catch (e) {
               parsedDescription = p.description;
           }
@@ -369,6 +369,13 @@ const ProductCreationManagement = () => {
     const filteredCustomMetadata = customMetadata.filter(m => m.key.trim() !== '' && m.value.trim() !== '');
     const fullMetadata = [...shippingMetadata, ...filteredCustomMetadata];
 
+    const assertMutationOk = (res, key, label) => {
+        const errs = res?.data?.[key]?.errors;
+        if (Array.isArray(errs) && errs.length > 0) {
+            throw new Error(`${label}: ${errs.map(e => e.message).filter(Boolean).join('; ') || 'Unknown error'}`);
+        }
+    };
+
     try {
         if (isEditing) {
             const productInput = {
@@ -378,13 +385,13 @@ const ProductCreationManagement = () => {
               collections: selectedCollections,
               seo: { title: seoTitle, description: seoDescription },
             };
-            await updateProduct({ variables: { id: editId, input: productInput } });
-            await updateMetadata({ variables: { id: editId, input: fullMetadata } });
+            assertMutationOk(await updateProduct({ variables: { id: editId, input: productInput } }), 'productUpdate', 'Failed to update product');
+            assertMutationOk(await updateMetadata({ variables: { id: editId, input: fullMetadata } }), 'updateMetadata', 'Failed to update metadata');
             
             const channelListingInput = {
                 updateChannels: availableChannels.map(c => ({ channelId: c.id, isPublished: publishStatus }))
             };
-            await updateChannelListing({ variables: { id: editId, input: channelListingInput } });
+            assertMutationOk(await updateChannelListing({ variables: { id: editId, input: channelListingInput } }), 'productChannelListingUpdate', 'Failed to update channel listing');
 
             const variantId = productData?.product?.variants?.[0]?.id;
             
@@ -420,20 +427,36 @@ const ProductCreationManagement = () => {
                   price: prices[channelId]?.price || 0,
                   costPrice: prices[channelId]?.costPrice || 0,
                 }));
-                await updateVariantPricing({ variables: { id: newVariantId, input: pricingInput } });
+                assertMutationOk(
+                  await updateVariantPricing({ variables: { id: newVariantId, input: pricingInput } }),
+                  'productVariantChannelListingUpdate',
+                  'Failed to update variant pricing'
+                );
 
             } else {
-                await updateVariant({ variables: { id: variantId, input: { sku, trackInventory } } });
-                if(trackInventory){
+                assertMutationOk(
+                  await updateVariant({ variables: { id: variantId, input: { sku, trackInventory } } }),
+                  'productVariantUpdate',
+                  'Failed to update product variant'
+                );
+                if (trackInventory && selectedWarehouseId) {
                     const stockInput = [{ warehouse: selectedWarehouseId, quantity: parseInt(stock, 10) }];
-                    await updateStocks({ variables: { variantId: variantId, stocks: stockInput } });
+                    assertMutationOk(
+                      await updateStocks({ variables: { variantId: variantId, stocks: stockInput } }),
+                      'productVariantStocksUpdate',
+                      'Failed to update variant stocks'
+                    );
                 }
                 const pricingInput = Object.keys(prices).map(channelId => ({
                   channelId: channelId,
                   price: prices[channelId]?.price || 0,
                   costPrice: prices[channelId]?.costPrice || 0,
                 }));
-                await updateVariantPricing({ variables: { id: variantId, input: pricingInput } });
+                assertMutationOk(
+                  await updateVariantPricing({ variables: { id: variantId, input: pricingInput } }),
+                  'productVariantChannelListingUpdate',
+                  'Failed to update variant pricing'
+                );
             }
             alert('Product updated successfully!');
             navigate('/product-catalog-management');
@@ -468,7 +491,7 @@ const ProductCreationManagement = () => {
   }, [
     saving, isEditing, productName, productTypeId, description, weight, dimensions, customMetadata,
     selectedCategories, selectedCollections, seoTitle, seoDescription, publishStatus,
-    editId, productData, sku, selectedWarehouseId, prices, availableChannels,
+    editId, productData, sku, trackInventory, stock, selectedWarehouseId, prices, availableChannels,
     createProduct, updateProduct, updateMetadata, updateChannelListing,
     createVariant, updateVariant, updateStocks, updateVariantPricing, navigate
   ]);
