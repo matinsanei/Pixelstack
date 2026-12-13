@@ -62,7 +62,9 @@ export const MEMBER_PERMS = [
 /** Telegram channel parity: subscribers get reactions/invites by default;
  * groups give members everything. */
 export const DEFAULT_MEMBER_PERMS = {
-  groups: Object.fromEntries(MEMBER_PERMS.map((p) => [p, true])),
+  groups: Object.fromEntries(
+    MEMBER_PERMS.map((p) => [p, p !== "pin_messages" && p !== "change_info"]),
+  ),
   channels: {
     add_reactions: true,
     invite_users: true,
@@ -104,11 +106,13 @@ function boolish(value) {
  * tokens (role rows) BUT membership maps are sparse-override style
  * (userPerms: missing token = its kind default). Resolve with the kind
  * defaults as the base, then apply the override map. */
+const BLOCKED_USER_OVERRIDE_PERMS = new Set(["pin_messages", "change_info"]);
+
 function mergeUserPerms(spaceKind, userPerms) {
   const base = { ...(DEFAULT_MEMBER_PERMS[spaceKind] ?? DEFAULT_MEMBER_PERMS.groups) };
   if (!userPerms || typeof userPerms !== "object") return base;
   for (const [token, rawValue] of Object.entries(userPerms)) {
-    if (!MEMBER_PERMS.includes(token) && !ADMIN_PERMS.includes(token)) continue;
+    if (!MEMBER_PERMS.includes(token) || BLOCKED_USER_OVERRIDE_PERMS.has(token)) continue;
     const value = boolish(rawValue);
     if (value === null) continue;
     base[token] = value;

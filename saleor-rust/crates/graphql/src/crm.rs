@@ -457,43 +457,36 @@ fn bearer_token(ctx: &Context<'_>) -> Option<String> {
         .or_else(|| ctx.data_opt::<GqlContext>().and_then(|g| g.bearer.clone()))
 }
 
-/// Identity of the caller, derived exclusively from a verified JWT. Raw
-/// bearer values are never treated as user IDs: `parse_gid` accepts integers
-/// and base64 GIDs, so a fallback there would let `Bearer 7` impersonate user
-/// 7 on wallet/ticket reads.
-fn caller_user_id(ctx: &Context<'_>) -> Option<i32> {
-    let token = bearer_token(ctx)?;
-    let claims = saleor_rustify_core::auth::decode(&token).ok()?;
-    saleor_rustify_db::catalog::parse_gid(&claims.user_id)
-}
-
-fn is_staff_caller(ctx: &Context<'_>) -> bool {
-    if let Some(t) = bearer_token(ctx) {
-        if let Ok(claims) = saleor_rustify_core::auth::decode(&t) {
-            return claims.is_staff;
-        }
-    }
-    false
-}
-
 /// Resolve which user's CRM data is being addressed. A caller may address
-/// themselves freely; addressing another user requires a staff token. This is
-/// the authorization gate for wallet, ticket and Customer 360 reads.
-fn resolve_crm_user_id(ctx: &Context<'_>, explicit_id: Option<&ID>) -> Result<Option<i32>> {
-    let caller_id = caller_user_id(ctx);
-    let is_staff = is_staff_caller(ctx);
+/// themselves freely after DB-verified token authentication; addressing another
+/// user requires `manage_users` or `manage_orders`.
+async fn resolve_crm_user_id(
+    ctx: &Context<'_>,
+    db: &sea_orm::DatabaseConnection,
+    explicit_id: Option<&ID>,
+    other_user_perms: &[&str],
+) -> Result<Option<i32>> {
+    if bearer_token(ctx).is_none() {
+        return match explicit_id {
+            Some(_) => Err(Error::new("authentication required")),
+            None => Ok(None),
+        };
+    }
+    let (caller_id, _) = crate::account::requester(ctx, db).await?;
 
     match explicit_id {
         Some(id) => {
             let uid = saleor_rustify_db::catalog::parse_gid(&id.0)
                 .ok_or_else(|| Error::new("invalid user ID"))?;
-            if is_staff || caller_id == Some(uid) {
-                Ok(Some(uid))
-            } else {
-                Err(Error::new("forbidden: cannot access another customer's CRM data"))
+            if caller_id != uid {
+                if other_user_perms.is_empty() {
+                    return Err(Error::new("forbidden: cannot access another customer's CRM data"));
+                }
+                crate::account::require_any_perm(ctx, other_user_perms).await?;
             }
+            Ok(Some(uid))
         }
-        None => Ok(caller_id),
+        None => Ok(Some(caller_id)),
     }
 }
 
@@ -550,7 +543,7 @@ impl CrmQuery {
         user_id: Option<ID>,
     ) -> Result<Option<CustomerWallet>> {
         let db = ctx.data::<GqlContext>()?.db().map_err(|e| Error::new(e.to_string()))?;
-        let uid = match resolve_crm_user_id(ctx, user_id.as_ref())? {
+        let uid = match resolve_crm_user_id(ctx, db, user_id.as_ref(), &["manage_users", "handle_payments"]).await? {
             Some(u) => u,
             None => return Ok(None),
         };
@@ -602,7 +595,7 @@ impl CrmQuery {
         user_id: Option<ID>,
     ) -> Result<Vec<CustomerTicket>> {
         let db = ctx.data::<GqlContext>()?.db().map_err(|e| Error::new(e.to_string()))?;
-        let uid = match resolve_crm_user_id(ctx, user_id.as_ref())? {
+        let uid = match resolve_crm_user_id(ctx, db, user_id.as_ref(), &["manage_users", "manage_orders"]).await? {
             Some(u) => u,
             None => return Ok(vec![]),
         };
@@ -677,7 +670,7 @@ impl CrmMutation {
         let pid = saleor_rustify_db::catalog::parse_gid(&input.product_id.0)
             .ok_or_else(|| Error::new("invalid product ID"))?;
 
-        let uid = resolve_crm_user_id(ctx, None)?
+        let uid = resolve_crm_user_id(ctx, db, None, &[]).await?
             .ok_or_else(|| Error::new("authentication required to submit a review"))?;
         let email = input.user_email.unwrap_or_else(|| "customer@example.com".to_string());
         let name = input.user_name.unwrap_or_else(|| "Customer".to_string());
@@ -757,7 +750,7 @@ impl CrmMutation {
         input: CreateTicketInput,
     ) -> Result<CustomerTicket> {
         let db = ctx.data::<GqlContext>()?.db().map_err(|e| Error::new(e.to_string()))?;
-        let uid = resolve_crm_user_id(ctx, None)?
+        let uid = resolve_crm_user_id(ctx, db, None, &[]).await?
             .ok_or_else(|| Error::new("authentication required to open ticket"))?;
 
         let order_uuid = input
@@ -799,11 +792,12 @@ impl CrmMutation {
             .await
             .map_err(|_| Error::new("ticket not found"))?;
 
-        let mut is_staff = is_staff_caller(ctx);
-        if !is_staff && details.ticket.user_id != caller_id {
+        let is_staff = if details.ticket.user_id != caller_id {
             crate::account::require_any_perm(ctx, &["manage_users", "manage_orders"]).await?;
-            is_staff = true;
-        }
+            true
+        } else {
+            crate::account::require_any_perm(ctx, &["manage_users", "manage_orders"]).await.is_ok()
+        };
 
         let msg_row = crm::reply_ticket(
             db,
