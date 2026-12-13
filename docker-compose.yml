@@ -3008,7 +3008,7 @@ services:
     hostname: stoat-rabbit
     environment:
       - RABBITMQ_DEFAULT_USER=${STOAT_RABBIT_USER:-stoat}
-      - RABBITMQ_DEFAULT_PASS=${STOAT_RABBIT_PASS:-}
+      - RABBITMQ_DEFAULT_PASS=${STOAT_RABBIT_PASS:-stoat_local_pass}
     volumes:
       - stoat_rabbit_data:/var/lib/rabbitmq
     networks:
