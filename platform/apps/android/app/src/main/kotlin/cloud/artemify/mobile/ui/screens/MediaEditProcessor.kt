@@ -154,14 +154,23 @@ internal fun processFullEdit(
             strokeJoin = Paint.Join.ROUND
         }
 
-        val scaleX = out.width / previewWidthPx.coerceAtLeast(1f)
-        val scaleY = out.height / previewHeightPx.coerceAtLeast(1f)
+        val safePreviewW = previewWidthPx.coerceAtLeast(1f)
+        val safePreviewH = previewHeightPx.coerceAtLeast(1f)
+        val fitScale = minOf(safePreviewW / rotated.width.coerceAtLeast(1), safePreviewH / rotated.height.coerceAtLeast(1))
+        val dispW = rotated.width * fitScale
+        val dispH = rotated.height * fitScale
+        val offsetX = (safePreviewW - dispW) / 2f
+        val offsetY = (safePreviewH - dispH) / 2f
+        val scaleX = out.width.toFloat() / cropped.width.coerceAtLeast(1)
+        val scaleY = out.height.toFloat() / cropped.height.coerceAtLeast(1)
+        fun mapPointX(px: Float): Float = (((px - offsetX) / fitScale) - startX) * scaleX
+        fun mapPointY(py: Float): Float = (((py - offsetY) / fitScale) - startY) * scaleY
         for (st in strokes) {
             if (st.points.size < 2) continue
             val path = Path()
-            path.moveTo(st.points[0].x * scaleX, st.points[0].y * scaleY)
+            path.moveTo(mapPointX(st.points[0].x), mapPointY(st.points[0].y))
             for (i in 1 until st.points.size) {
-                path.lineTo(st.points[i].x * scaleX, st.points[i].y * scaleY)
+                path.lineTo(mapPointX(st.points[i].x), mapPointY(st.points[i].y))
             }
             when (st.kind) {
                 BrushKind.Pen -> {
