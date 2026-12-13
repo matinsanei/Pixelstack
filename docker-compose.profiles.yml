@@ -12,6 +12,7 @@ services:
   lldap: { profiles: ["core"] }
   postgres-primary: { profiles: ["core"] }
   postgres-replica-1: { profiles: ["core"] }
+  postgres-replica-2: { profiles: ["core"] }
   pgbouncer: { profiles: ["core"] }
   redis-master: { profiles: ["core"] }
   redis-replica-1: { profiles: ["core"] }
@@ -58,3 +59,4 @@ services:
   # ── Tooling & Operations ──
   mailpit: { profiles: ["tooling"] }
   postgres-backup: { profiles: ["tooling"] }
+  nexus: { profiles: ["tooling"] }
