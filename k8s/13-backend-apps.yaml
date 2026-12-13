@@ -463,6 +463,21 @@ spec:
           storage: 30Gi
 
 ---
+# Saleor Redis PersistentVolumeClaim (standalone PVC so StatefulSet updates
+# do not mutate immutable spec.volumeClaimTemplates on existing clusters)
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: saleor-redis-pvc
+  namespace: pixelstack
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+
+---
 # Saleor Redis StatefulSet
 apiVersion: apps/v1
 kind: StatefulSet
@@ -522,7 +537,7 @@ spec:
             command:
             - /bin/sh
             - -c
-            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping
+            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli -e ping
           initialDelaySeconds: 5
           periodSeconds: 5
           timeoutSeconds: 3
@@ -534,11 +549,7 @@ spec:
           limits:
             cpu: "500m"
             memory: "512Mi"
-  volumeClaimTemplates:
-  - metadata:
-      name: saleor-redis-data
-    spec:
-      accessModes: [ "ReadWriteOnce" ]
-      resources:
-        requests:
-          storage: 1Gi
+      volumes:
+      - name: saleor-redis-data
+        persistentVolumeClaim:
+          claimName: saleor-redis-pvc
