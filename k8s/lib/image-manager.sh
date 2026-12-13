@@ -266,7 +266,7 @@ build_images_parallel() {
         # If build not needed, skip
         if [[ "${needs_build}" != "true" ]] || [[ -z "${build_context}" ]]; then
             log_info "Service ${service} does not need build (uses ready image)"
-            ((success_count++))
+            ((++success_count))
             continue
         fi
         
@@ -277,10 +277,10 @@ build_images_parallel() {
                 if ! kill -0 "${pid}" 2>/dev/null; then
                     wait "${pid}"
                     local exit_code=$?
-                    ((current_building--))
+                    ((--current_building))
                     
                     if [[ ${exit_code} -eq 0 ]]; then
-                        ((success_count++))
+                        ((++success_count))
                     fi
                 fi
             done
@@ -293,7 +293,7 @@ build_images_parallel() {
         ) &
         
         pids+=($!)
-        ((current_building++))
+        ((++current_building))
     done
     
     # Wait for all builds to complete

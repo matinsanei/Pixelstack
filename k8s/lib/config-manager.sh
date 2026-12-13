@@ -57,7 +57,7 @@ detect_environment() {
 
 generate_password() {
     local length="${1:-32}"
-    openssl rand -base64 48 | tr -dc 'a-zA-Z0-9!@#$%^&*()_+' | head -c"${length}"
+    openssl rand -base64 48 | tr -dc 'a-zA-Z0-9_-' | head -c"${length}"
 }
 
 generate_secret_key() {
@@ -118,20 +118,20 @@ ENVIRONMENT=${environment}
 # ───────────────────────────────────────────────────────────────────────────────
 # ───────────────────────────────────────────────────────────────────────────────
 POSTGRES_USER=${STRAPI_DB_USERNAME:-pixelstack}
-POSTGRES_PASSWORD=${STRAPI_DB_PASSWORD:-pixelstack_secure_password_2025}
+POSTGRES_PASSWORD=${STRAPI_DB_PASSWORD:-$(generate_password 32)}
 POSTGRES_DB=${STRAPI_DB_NAME:-pixelstack_db}
 POSTGRES_HOST=${STRAPI_DB_HOST:-postgres-primary}
 POSTGRES_PORT=${STRAPI_DB_PORT:-5432}
 
 # PostgreSQL Replication (generate only if not exists)
 POSTGRES_REPL_USER=replicator
-POSTGRES_REPL_PASSWORD=\${POSTGRES_REPL_PASSWORD:-$(generate_password 32)}
+POSTGRES_REPL_PASSWORD=${POSTGRES_REPL_PASSWORD:-$(generate_password 32)}
 
-SALEOR_DB_PASSWORD=${SALEOR_DB_PASSWORD:-strongSaleorPassword123}
+SALEOR_DB_PASSWORD=${SALEOR_DB_PASSWORD:-$(generate_password 32)}
 
 # ───────────────────────────────────────────────────────────────────────────────
 # ───────────────────────────────────────────────────────────────────────────────
-REDIS_PASSWORD=${REDIS_PASSWORD:-redis_secure_password_2025}
+REDIS_PASSWORD=${REDIS_PASSWORD:-$(generate_password 32)}
 REDIS_HOST=${REDIS_HOST:-redis-master}
 REDIS_PORT=${REDIS_PORT:-6379}
 REDIS_MAX_CONNECTIONS=${REDIS_MAX_CONNECTIONS:-1000}
@@ -144,29 +144,29 @@ REDIS_SENTINEL_HOSTS=${REDIS_SENTINEL_HOSTS:-redis-sentinel-1:26379,redis-sentin
 # MinIO Object Storage (generate if not in central .env)
 # ───────────────────────────────────────────────────────────────────────────────
 MINIO_ROOT_USER=minioadmin
-MINIO_ROOT_PASSWORD=\${MINIO_ROOT_PASSWORD:-$(generate_password 32)}
+MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:-$(generate_password 32)}
 MINIO_ENDPOINT=${INTERNAL_MEDIA_URL:-http://minio-lb:9000}
 
 # ───────────────────────────────────────────────────────────────────────────────
 # ───────────────────────────────────────────────────────────────────────────────
-JWT_SECRET=\${JWT_SECRET:-your-jwt-secret-here}
-JWT_ACCESS_SECRET=${JWT_ACCESS_SECRET:-super_secret_access_key}
-JWT_REFRESH_SECRET=${JWT_REFRESH_SECRET:-super_secret_refresh_key}
-API_TOKEN_SALT=\${API_TOKEN_SALT:-$(generate_secret_key)}
+JWT_SECRET=${JWT_SECRET:-$(generate_secret_key)}
+JWT_ACCESS_SECRET=${JWT_ACCESS_SECRET:-$(generate_secret_key)}
+JWT_REFRESH_SECRET=${JWT_REFRESH_SECRET:-$(generate_secret_key)}
+API_TOKEN_SALT=${API_TOKEN_SALT:-$(generate_secret_key)}
 
-STRAPI_ADMIN_JWT_SECRET=${STRAPI_ADMIN_JWT_SECRET:-your-admin-jwt-secret-key-here}
-STRAPI_API_TOKEN_SALT=${STRAPI_API_TOKEN_SALT:-your-api-token-salt-here}
-STRAPI_JWT_SECRET=${STRAPI_JWT_SECRET:-your-jwt-secret-key-here}
-STRAPI_TRANSFER_TOKEN_SALT=\${STRAPI_TRANSFER_TOKEN_SALT:-$(generate_secret_key)}
+STRAPI_ADMIN_JWT_SECRET=${STRAPI_ADMIN_JWT_SECRET:-$(generate_secret_key)}
+STRAPI_API_TOKEN_SALT=${STRAPI_API_TOKEN_SALT:-$(generate_secret_key)}
+STRAPI_JWT_SECRET=${STRAPI_JWT_SECRET:-$(generate_secret_key)}
+STRAPI_TRANSFER_TOKEN_SALT=${STRAPI_TRANSFER_TOKEN_SALT:-$(generate_secret_key)}
 STRAPI_API_TOKEN=${STRAPI_API_TOKEN:-$(generate_secret_key)$(generate_secret_key)}
 
-SALEOR_SECRET_KEY=${SALEOR_SECRET_KEY:-your-very-long-secret-key-here}
+SALEOR_SECRET_KEY=${SALEOR_SECRET_KEY:-$(generate_secret_key)}
 # Note: RSA_PRIVATE_KEY is multiline - handled specially in Secret creation
 #    Saleor Dashboard > Configuration > Apps > Create App > Generate Token
 SALEOR_ADMIN_AUTH_TOKEN=${SALEOR_ADMIN_AUTH_TOKEN:-dummy_token_for_now}
 
 CLICKHOUSE_USER=pixelstack
-CLICKHOUSE_PASSWORD=\${CLICKHOUSE_PASSWORD:-$(generate_password 32)}
+CLICKHOUSE_PASSWORD=${CLICKHOUSE_PASSWORD:-$(generate_password 32)}
 CLICKHOUSE_DB=pixelstack_analytics
 
 # ───────────────────────────────────────────────────────────────────────────────
@@ -196,9 +196,9 @@ ARTEMIS_API_URL=http://artemis-api:5000
 # Monitoring & Observability
 # ───────────────────────────────────────────────────────────────────────────────
 GRAFANA_USER=admin
-GRAFANA_PASSWORD=\${GRAFANA_PASSWORD:-$(generate_password 20)}
+GRAFANA_PASSWORD=${GRAFANA_PASSWORD:-$(generate_password 20)}
 PGADMIN_EMAIL=admin@pixelstack.com
-PGADMIN_PASSWORD=\${PGADMIN_PASSWORD:-$(generate_password 20)}
+PGADMIN_PASSWORD=${PGADMIN_PASSWORD:-$(generate_password 20)}
 
 # ───────────────────────────────────────────────────────────────────────────────
 # ───────────────────────────────────────────────────────────────────────────────
@@ -257,17 +257,17 @@ validate_config() {
     for var in "${required_vars[@]}"; do
         if [[ -z "${!var}" ]]; then
             log_error "Variable ${var} is not defined"
-            ((errors++))
+            ((++errors))
         elif [[ "${!var}" == "changeme" ]] || [[ "${!var}" == "password" ]]; then
             log_error "Variable ${var} has unsafe default value"
-            ((errors++))
+            ((++errors))
         fi
     done
     
     # Check password strength
     if [[ ${#POSTGRES_PASSWORD} -lt 16 ]]; then
         log_warn "PostgreSQL password is too short (minimum 16 characters recommended)"
-        ((errors++))
+        ((++errors))
     fi
     
     if [[ ${errors} -eq 0 ]]; then

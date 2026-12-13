@@ -9,7 +9,7 @@ metadata:
     tier: database
 spec:
   serviceName: postgres-sim
-  replicas: 2
+  replicas: 1
   selector:
     matchLabels:
       app: postgres-sim
@@ -68,6 +68,17 @@ spec:
             limits:
               cpu: "250m"
               memory: "256Mi"
+          volumeMounts:
+            - name: pgdata
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+    - metadata:
+        name: pgdata
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi
 ---
 apiVersion: v1
 kind: Service
@@ -102,7 +113,7 @@ metadata:
     app: redis-sim
     tier: cache
 spec:
-  replicas: 2
+  replicas: 1
   selector:
     matchLabels:
       app: redis-sim
@@ -327,6 +338,17 @@ spec:
     - port: 3000
       targetPort: 80
       name: http
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: web-sim-pdb
+  namespace: pixelstack
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: web-sim
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

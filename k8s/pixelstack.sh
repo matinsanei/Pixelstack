@@ -219,14 +219,14 @@ load_images() {
         if docker images -q "${image}" | grep -q .; then
             log_step "Loading ${image}..."
             if minikube image load "${image}"; then
-                ((loaded++))
+                ((++loaded))
             else
                 log_warn "Failed to load ${image}"
-                ((failed++))
+                ((++failed))
             fi
         else
             log_warn "Image ${image} not found locally"
-            ((failed++))
+            ((++failed))
         fi
     done
     
