@@ -44,7 +44,10 @@ const safeHref = (raw?: string): string => {
   }
   try {
     const parsed = new URL(trimmed);
-    return parsed.protocol === "http:" || parsed.protocol === "https:" || parsed.protocol === "mailto:"
+    return parsed.protocol === "http:" ||
+      parsed.protocol === "https:" ||
+      parsed.protocol === "mailto:" ||
+      parsed.protocol === "tel:"
       ? parsed.toString()
       : "#";
   } catch {
