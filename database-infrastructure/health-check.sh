@@ -4,7 +4,8 @@
 # Verifies the health and performance of all database infrastructure services
 # ═══════════════════════════════════════════════════════════════════
 
-set -e
+set -u
+REDIS_PASSWORD="${REDIS_PASSWORD:?REDIS_PASSWORD must be set}"
 
 # Terminal colors
 RED='\033[0;31m'
@@ -69,7 +70,7 @@ echo -e "${BLUE}2️⃣  Service Connectivity${NC}"
 
 test_service "PostgreSQL Primary Connection" "docker exec pixelstack_postgres_primary pg_isready -U pixelstack"
 test_service "PostgreSQL Primary Query" "docker exec pixelstack_postgres_primary psql -U pixelstack -d pixelstack_db -c 'SELECT 1' -t"
-test_service "Redis Master PING" "docker exec pixelstack_redis_master redis-cli -a redis_secure_password_2025 ping | grep -q PONG"
+test_service "Redis Master PING" "docker exec -e REDISCLI_AUTH='${REDIS_PASSWORD}' pixelstack_redis_master redis-cli ping | grep -q PONG"
 test_service "ClickHouse Query" "docker exec pixelstack_clickhouse_shard1 clickhouse-client --query 'SELECT 1'"
 test_service "MinIO Health" "curl -sf http://localhost:9000/minio/health/live"
 test_service "Prometheus API" "curl -sf http://localhost:9090/-/healthy"
@@ -85,7 +86,7 @@ echo -e "${BLUE}3️⃣  PostgreSQL Replication${NC}"
 echo -ne "${YELLOW}Checking replication status...${NC} "
 REPLICATION_COUNT=$(docker exec pixelstack_postgres_primary psql -U pixelstack -t -c "SELECT count(*) FROM pg_stat_replication;" | tr -d ' ')
 
-if [ "$REPLICATION_COUNT" -ge "1" ]; then
+if [ "${REPLICATION_COUNT:-0}" -ge "1" ]; then
     echo -e "${GREEN}✅ $REPLICATION_COUNT replica(s) connected${NC}"
     ((PASSED++))
 else
@@ -105,9 +106,9 @@ echo ""
 echo -e "${BLUE}4️⃣  Redis Replication${NC}"
 
 echo -ne "${YELLOW}Checking Redis replication...${NC} "
-REDIS_REPLICAS=$(docker exec pixelstack_redis_master redis-cli -a redis_secure_password_2025 INFO replication 2>/dev/null | grep connected_slaves | cut -d: -f2 | tr -d '\r')
+REDIS_REPLICAS=$(docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD}" pixelstack_redis_master redis-cli INFO replication 2>/dev/null | grep connected_slaves | cut -d: -f2 | tr -d '\r')
 
-if [ "$REDIS_REPLICAS" -ge "1" ]; then
+if [ "${REDIS_REPLICAS:-0}" -ge "1" ]; then
     echo -e "${GREEN}✅ $REDIS_REPLICAS replica(s) connected${NC}"
     ((PASSED++))
 else
@@ -117,8 +118,8 @@ fi
 
 # Redis Sentinel Status
 echo -ne "${YELLOW}Checking Sentinel status...${NC} "
-SENTINEL_STATUS=$(docker exec pixelstack_redis_sentinel_1 redis-cli -p 26379 SENTINEL master pixelstack-redis 2>/dev/null | grep -c "master")
-if [ "$SENTINEL_STATUS" -ge "1" ]; then
+SENTINEL_STATUS=$(docker exec pixelstack_redis_sentinel_1 redis-cli -p 26379 SENTINEL master "${REDIS_MASTER_NAME:-mymaster}" 2>/dev/null | grep -c "master" || true)
+if [ "${SENTINEL_STATUS:-0}" -ge "1" ]; then
     echo -e "${GREEN}✅ Sentinel is monitoring master${NC}"
     ((PASSED++))
 else
@@ -140,7 +141,7 @@ echo -e "${GREEN}$PG_CONNECTIONS${NC}"
 
 # Redis Memory Usage
 echo -ne "${YELLOW}Redis memory usage...${NC} "
-REDIS_MEMORY=$(docker exec pixelstack_redis_master redis-cli -a redis_secure_password_2025 INFO memory 2>/dev/null | grep used_memory_human | cut -d: -f2 | tr -d '\r')
+REDIS_MEMORY=$(docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD}" pixelstack_redis_master redis-cli INFO memory 2>/dev/null | grep used_memory_human | cut -d: -f2 | tr -d '\r')
 echo -e "${GREEN}$REDIS_MEMORY${NC}"
 
 # PostgreSQL Database Size
@@ -162,7 +163,7 @@ echo -e "${GREEN}$PG_TIME${NC}"
 
 # Redis Latency
 echo -ne "${YELLOW}Redis latency...${NC} "
-REDIS_LATENCY=$(docker exec pixelstack_redis_master redis-cli -a redis_secure_password_2025 --latency -i 1 -c 10 2>/dev/null | tail -1)
+REDIS_LATENCY=$(docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD}" pixelstack_redis_master timeout 3 redis-cli --latency -i 1 2>/dev/null | tail -1 || true)
 echo -e "${GREEN}$REDIS_LATENCY${NC}"
 
 echo ""

@@ -23,7 +23,7 @@ services:
     container_name: redis-master
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     command: >
       redis-server
       --maxmemory 1gb
@@ -42,7 +42,7 @@ services:
     networks:
       - redis-sentinel-network
     healthcheck:
-      test: ["CMD", "redis-cli", "--raw", "incr", "ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"${REDIS_PASSWORD:-redis_secret_password}\" redis-cli -e ping | grep -q PONG"]
       interval: 10s
       timeout: 3s
       retries: 5
@@ -63,10 +63,10 @@ services:
     container_name: redis-replica-1
     restart: unless-stopped
     ports:
-      - "6380:6379"
+      - "127.0.0.1:6380:6379"
     command: >
-      redis-server
-      --slaveof redis-master 6379
+      sh -c 'if [ ! -f /data/redis.conf ]; then printf "replicaof redis-master 6379\n" > /data/redis.conf; fi &&
+      exec redis-server /data/redis.conf
       --maxmemory 1gb
       --maxmemory-policy allkeys-lru
       --save ""
@@ -76,7 +76,7 @@ services:
       --timeout 300
       --requirepass ${REDIS_PASSWORD:-redis_secret_password}
       --masterauth ${REDIS_PASSWORD:-redis_secret_password}
-      --replica-read-only yes
+      --replica-read-only yes'
     volumes:
       - redis-replica-1-data:/data
     networks:
@@ -84,7 +84,7 @@ services:
     depends_on:
       - redis-master
     healthcheck:
-      test: ["CMD", "redis-cli", "--raw", "incr", "ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"${REDIS_PASSWORD:-redis_secret_password}\" redis-cli -e ping | grep -q PONG"]
       interval: 10s
       timeout: 3s
       retries: 5
@@ -105,10 +105,10 @@ services:
     container_name: redis-replica-2
     restart: unless-stopped
     ports:
-      - "6381:6379"
+      - "127.0.0.1:6381:6379"
     command: >
-      redis-server
-      --slaveof redis-master 6379
+      sh -c 'if [ ! -f /data/redis.conf ]; then printf "replicaof redis-master 6379\n" > /data/redis.conf; fi &&
+      exec redis-server /data/redis.conf
       --maxmemory 1gb
       --maxmemory-policy allkeys-lru
       --save ""
@@ -118,7 +118,7 @@ services:
       --timeout 300
       --requirepass ${REDIS_PASSWORD:-redis_secret_password}
       --masterauth ${REDIS_PASSWORD:-redis_secret_password}
-      --replica-read-only yes
+      --replica-read-only yes'
     volumes:
       - redis-replica-2-data:/data
     networks:
@@ -126,7 +126,7 @@ services:
     depends_on:
       - redis-master
     healthcheck:
-      test: ["CMD", "redis-cli", "--raw", "incr", "ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"${REDIS_PASSWORD:-redis_secret_password}\" redis-cli -e ping | grep -q PONG"]
       interval: 10s
       timeout: 3s
       retries: 5
@@ -147,8 +147,8 @@ services:
     container_name: redis-sentinel-1
     restart: unless-stopped
     ports:
-      - "26379:26379"
-    command: sh -c 'grep -v "^sentinel auth-pass" /etc/redis/sentinel.conf.orig > /tmp/sentinel.conf && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf'
+      - "127.0.0.1:26379:26379"
+    command: sh -c 'if [ ! -f /data/sentinel.conf ]; then grep -v "^sentinel auth-pass" /etc/redis/sentinel.conf.orig > /data/sentinel.conf && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /data/sentinel.conf; fi && exec redis-sentinel /data/sentinel.conf'
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_secret_password}
     volumes:
@@ -174,8 +174,8 @@ services:
     container_name: redis-sentinel-2
     restart: unless-stopped
     ports:
-      - "26380:26379"
-    command: sh -c 'grep -v "^sentinel auth-pass" /etc/redis/sentinel.conf.orig > /tmp/sentinel.conf && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf'
+      - "127.0.0.1:26380:26379"
+    command: sh -c 'if [ ! -f /data/sentinel.conf ]; then grep -v "^sentinel auth-pass" /etc/redis/sentinel.conf.orig > /data/sentinel.conf && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /data/sentinel.conf; fi && exec redis-sentinel /data/sentinel.conf'
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_secret_password}
     volumes:
@@ -201,8 +201,8 @@ services:
     container_name: redis-sentinel-3
     restart: unless-stopped
     ports:
-      - "26381:26379"
-    command: sh -c 'grep -v "^sentinel auth-pass" /etc/redis/sentinel.conf.orig > /tmp/sentinel.conf && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf'
+      - "127.0.0.1:26381:26379"
+    command: sh -c 'if [ ! -f /data/sentinel.conf ]; then grep -v "^sentinel auth-pass" /etc/redis/sentinel.conf.orig > /data/sentinel.conf && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /data/sentinel.conf; fi && exec redis-sentinel /data/sentinel.conf'
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_secret_password}
     volumes:
@@ -228,9 +228,11 @@ services:
     container_name: redis-commander
     restart: unless-stopped
     ports:
-      - "8081:8081"
+      - "127.0.0.1:8081:8081"
     environment:
       - REDIS_HOSTS=master:redis-master:6379:0:${REDIS_PASSWORD:-redis_secret_password},replica1:redis-replica-1:6379:0:${REDIS_PASSWORD:-redis_secret_password},replica2:redis-replica-2:6379:0:${REDIS_PASSWORD:-redis_secret_password}
+      - HTTP_USER=${REDIS_COMMANDER_USER:-admin}
+      - HTTP_PASSWORD=${REDIS_COMMANDER_PASSWORD:?REDIS_COMMANDER_PASSWORD must be set}
     networks:
       - redis-sentinel-network
     depends_on:

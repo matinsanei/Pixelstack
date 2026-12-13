@@ -59,7 +59,7 @@ http:
     monitoring-auth:
       basicAuth:
         users:
-          - "admin:$apr1$/bOwdMv2$5vk7mabHYsYrBUTR0/.hL."
+          - "${TRAEFIK_MONITORING_USERS}"
         removeHeader: true
         realm: "IgniteStack Monitoring"
 

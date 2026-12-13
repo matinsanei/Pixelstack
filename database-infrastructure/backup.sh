@@ -7,7 +7,8 @@
 set -e
 
 # Configuration
-BACKUP_DIR="/home/matin/PixelStack/database-infrastructure/backups"
+BACKUP_DIR="${BACKUP_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/backups}"
+REDIS_PASSWORD="${REDIS_PASSWORD:?REDIS_PASSWORD must be set}"
 DATE=$(date +%Y%m%d_%H%M%S)
 RETENTION_DAYS=7
 
@@ -47,7 +48,7 @@ echo -e "${GREEN}✅ PostgreSQL backup completed${NC}"
 echo -e "${YELLOW}📦 Backing up Redis...${NC}"
 
 # Trigger SAVE
-docker exec pixelstack_redis_master redis-cli -a "redis_secure_password_2025" SAVE > /dev/null 2>&1
+docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD}" pixelstack_redis_master redis-cli SAVE > /dev/null
 
 # Copy RDB file
 docker cp pixelstack_redis_master:/data/dump.rdb \
@@ -62,12 +63,15 @@ echo -e "${YELLOW}📦 Backing up ClickHouse...${NC}"
 
 # Export all databases
 docker exec pixelstack_clickhouse_shard1 clickhouse-client \
-  --query="SHOW DATABASES" | while read db; do
-    if [ "$db" != "system" ] && [ "$db" != "INFORMATION_SCHEMA" ]; then
+  --query="SHOW DATABASES" | while read -r db; do
+    if [ "$db" != "system" ] && [ "$db" != "information_schema" ] && [ "$db" != "INFORMATION_SCHEMA" ]; then
       echo "  Backing up database: $db"
       docker exec pixelstack_clickhouse_shard1 clickhouse-client \
-        --query="SELECT * FROM $db.* FORMAT Native" > \
-        "${BACKUP_DIR}/clickhouse/${db}_${DATE}.native"
+        --query="SHOW TABLES FROM \`$db\`" | while read -r tbl; do
+          docker exec pixelstack_clickhouse_shard1 clickhouse-client \
+            --query="SELECT * FROM \`$db\`.\`$tbl\` FORMAT Native" > \
+            "${BACKUP_DIR}/clickhouse/${db}_${tbl}_${DATE}.native"
+        done
     fi
   done
 
