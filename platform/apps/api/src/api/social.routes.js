@@ -409,6 +409,7 @@ async function loadSpaceKindMeta(rawKind, slug) {
             id: socialGroups.id,
             slug: socialGroups.slug,
             name: socialGroups.name,
+            visibility: socialGroups.visibility,
             userPerms: socialGroups.userPerms,
             slowModeSeconds: socialGroups.slowModeSeconds,
             welcomeMessage: socialGroups.welcomeMessage,
@@ -421,6 +422,7 @@ async function loadSpaceKindMeta(rawKind, slug) {
             id: socialChannels.id,
             slug: socialChannels.slug,
             name: socialChannels.name,
+            visibility: socialChannels.visibility,
             userPerms: socialChannels.userPerms,
             slowModeSeconds: socialChannels.slowModeSeconds,
             welcomeMessage: socialChannels.welcomeMessage,
@@ -3940,7 +3942,7 @@ router.post(
         const deny = postingDeniedFor(gate);
         if (deny) return res.status(deny.status).json({ success: false, error: deny.error });
         const requiredPerm = kind === "audio" ? "send_voice" : kind === "file" ? "send_file" : "send_photo";
-        if (!gate.rights.can(requiredPerm)) {
+        if (!gate.rights.isOwner && !gate.rights.isAdmin && !gate.rights.can(requiredPerm)) {
           return res.status(403).json({ success: false, error: `You are not allowed to send ${kind} here.` });
         }
 
@@ -5408,13 +5410,9 @@ function isDmCinemaParticipant(slug, profile) {
   const uname = profile.username.trim().toLowerCase();
   const normSlug = String(slug || "").trim().toLowerCase();
   if (!normSlug || !uname) return false;
-  if (normSlug.includes(":")) {
-    const parts = normSlug.split(":").filter(Boolean);
-    return parts.length >= 2 && parts.includes(uname);
-  }
-  if (normSlug.startsWith(`${uname}-`) && normSlug.length > uname.length + 1) return true;
-  if (normSlug.endsWith(`-${uname}`) && normSlug.length > uname.length + 1) return true;
-  return false;
+  const sep = normSlug.includes(":") ? ":" : "-";
+  const parts = normSlug.split(sep).map((p) => p.trim()).filter(Boolean);
+  return parts.length === 2 && parts.includes(uname);
 }
 
 // POST /:kind/:slug/cinema { action: "start"|"sync"|"stop", url?, title?, isPlaying?, positionSec? }

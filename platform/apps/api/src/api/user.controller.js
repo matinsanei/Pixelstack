@@ -26,8 +26,10 @@ const toEnDigits = (value) => {
 };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const PHONE_RE = /^\+?[0-9]{8,15}$/;
-const isValidEmail = (value) => typeof value === 'string' && EMAIL_RE.test(value.trim());
+const PHONE_RE = /^\+?[0-9]{7,15}$/;
+const normalizePhone = (value) => toEnDigits(value).replace(/[\s()-]+/g, '').trim();
+const isValidEmail = (value) =>
+  typeof value === 'string' && value.trim().length <= 254 && EMAIL_RE.test(value.trim());
 
 // 8–128 chars. Rules mirror what the frontend enforces, so the API stays the
 // single source of truth and never trusts client-side validation alone.
@@ -585,10 +587,10 @@ export const handleVerifyPhoneChange = async (req, res, next) => {
 export const handleSendPhoneVerificationOtp = async (req, res, next) => {
   try {
     const { userId } = req.user;
-    const phone = toEnDigits(req.body.phone);
+    const phone = normalizePhone(req.body.phone);
 
-    if (!phone) {
-      const error = new Error('Phone number is required.');
+    if (!phone || !PHONE_RE.test(phone)) {
+      const error = new Error('Valid phone number is required.');
       error.statusCode = 400;
       throw error;
     }
@@ -630,7 +632,7 @@ export const handleSendPhoneVerificationOtp = async (req, res, next) => {
 export const handleVerifyPhoneOtp = async (req, res, next) => {
   try {
     const { userId } = req.user;
-    const phone = toEnDigits(req.body.phone);
+    const phone = normalizePhone(req.body.phone);
     const code = req.body.code;
 
     if (!phone || !code) {
