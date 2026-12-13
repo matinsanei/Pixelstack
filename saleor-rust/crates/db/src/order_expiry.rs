@@ -18,14 +18,36 @@
 
 use chrono::Utc;
 use sea_orm::{
-    ConnectionTrait, DatabaseBackend, EntityTrait, Set, Statement,
-    TransactionTrait,
+    ColumnTrait, ConnectionTrait, DatabaseBackend, EntityTrait, PaginatorTrait, QueryFilter,
+    QuerySelect, Set, Statement, TransactionTrait,
 };
 use uuid::Uuid;
 
-use crate::{DbError, Result};
+use crate::{
+    entities::{order_order, payment_payment, payment_transactionitem},
+    DbError, Result,
+};
 
 const BATCH: u64 = 100;
+
+async fn has_any_payment(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<bool> {
+    let has_txn = payment_transactionitem::Entity::find()
+        .filter(payment_transactionitem::Column::OrderId.eq(order_id))
+        .count(txn)
+        .await
+        .map_err(DbError::SeaOrm)?
+        > 0;
+    if has_txn {
+        return Ok(true);
+    }
+    let has_pay = payment_payment::Entity::find()
+        .filter(payment_payment::Column::OrderId.eq(order_id))
+        .count(txn)
+        .await
+        .map_err(DbError::SeaOrm)?
+        > 0;
+    Ok(has_pay)
+}
 
 /// Expire stale UNCONFIRMED orders; returns orders expired.
 pub async fn expire_unconfirmed_orders(db: &sea_orm::DatabaseConnection) -> Result<usize> {
@@ -51,11 +73,15 @@ pub async fn expire_unconfirmed_orders(db: &sea_orm::DatabaseConnection) -> Resu
     let mut done = 0;
     for id in ids {
         let txn = db.begin().await.map_err(DbError::SeaOrm)?;
-        use crate::entities::order_order::Entity as OEnt;
-        let Some(o) = OEnt::find_by_id(id).one(&txn).await.map_err(DbError::SeaOrm)? else {
+        let Some(o) = order_order::Entity::find_by_id(id)
+            .lock_exclusive()
+            .one(&txn)
+            .await
+            .map_err(DbError::SeaOrm)?
+        else {
             continue;
         };
-        if o.status != "unconfirmed" {
+        if o.status != "unconfirmed" || has_any_payment(&txn, id).await? {
             continue; // raced a payment; leave it.
         }
         // 1. Status flip (Django's bulk update, per-order here for the
@@ -145,6 +171,17 @@ pub async fn delete_expired_orders(db: &sea_orm::DatabaseConnection) -> Result<u
     let mut done = 0;
     for id in ids {
         let txn = db.begin().await.map_err(DbError::SeaOrm)?;
+        let Some(o) = order_order::Entity::find_by_id(id)
+            .lock_exclusive()
+            .one(&txn)
+            .await
+            .map_err(DbError::SeaOrm)?
+        else {
+            continue;
+        };
+        if o.status != "expired" || has_any_payment(&txn, id).await? {
+            continue;
+        }
         // NoAction FKs → children first (Django collector order).
         for (table, col) in [
             ("warehouse_allocation", "order_line_id IN (SELECT id FROM order_orderline WHERE order_id = $1)"),

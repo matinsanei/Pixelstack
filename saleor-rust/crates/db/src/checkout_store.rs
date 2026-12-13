@@ -23,7 +23,7 @@ use rust_decimal::Decimal;
 use saleor_rustify_core::{checkout::Checkout, money::Money};
 use sea_orm::{
     sea_query::LockType, ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection,
-    EntityTrait, QueryFilter, QueryOrder, QuerySelect, Set, TransactionTrait,
+    EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Set, TransactionTrait,
 };
 use serde_json::json;
 use uuid::Uuid;
@@ -356,16 +356,15 @@ pub async fn add_lines_tx(
     currency: &str,
     items: &[NewLine],
 ) -> Result<()> {
-    use sea_orm::TransactionTrait;
     for item in items {
         validate_quantity(item.quantity)?;
     }
-    // Shared write-path validation (stock/publish/limits/channel): every
-    // writer funnels through here, GraphQL and gRPC alike.
-    if let Err(inv) = validate_lines(db, channel_id, &items.iter().map(|i| (i.variant_id, i.quantity)).collect::<Vec<_>>()).await {
-        return Err(DbError::SeaOrm(sea_orm::DbErr::Custom(inv.to_string())));
-    }
     let txn = db.begin().await?;
+    checkout_checkout::Entity::find_by_id(checkout_token)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| DbError::CheckoutNotFound(checkout_token.to_string()))?;
     for item in items {
         // Merge target: same non-gift variant, no override (overridden lines
         // stay separate, mirroring Django where differing `data`/override
@@ -377,11 +376,17 @@ pub async fn add_lines_tx(
             .filter(checkout_checkoutline::Column::IsGift.eq(false))
             .filter(checkout_checkoutline::Column::PriceOverride.is_null())
             .order_by_asc(checkout_checkoutline::Column::CreatedAt)
+            .lock(LockType::Update)
             .one(&txn)
             .await?;
         let line_id = match (existing, item.price_override) {
             (Some(line), None) => {
-                let qty = line.quantity + item.quantity;
+                let qty = line.quantity.checked_add(item.quantity).ok_or_else(|| {
+                    DbError::SeaOrm(sea_orm::DbErr::Custom("quantity overflow".to_string()))
+                })?;
+                if let Err(inv) = validate_lines(&txn, channel_id, &[(item.variant_id, qty)]).await {
+                    return Err(DbError::SeaOrm(sea_orm::DbErr::Custom(inv.to_string())));
+                }
                 let total = line.undiscounted_unit_price_amount * Decimal::from(qty);
                 let lid = line.id;
                 let mut am: checkout_checkoutline::ActiveModel = line.into();
@@ -392,6 +397,9 @@ pub async fn add_lines_tx(
                 lid
             }
             _ => {
+                if let Err(inv) = validate_lines(&txn, channel_id, &[(item.variant_id, item.quantity)]).await {
+                    return Err(DbError::SeaOrm(sea_orm::DbErr::Custom(inv.to_string())));
+                }
                 add_line_row(
                     &txn,
                     checkout_token,
@@ -571,7 +579,7 @@ pub async fn refresh_checkout_discounts_and_totals(
                 }
             }
         }
-        let _ = evaluate_line_promotion(db, co.channel_id, line.id, &co.currency).await;
+        evaluate_line_promotion(db, co.channel_id, line.id, &co.currency).await?;
     }
     refresh_totals(db, checkout_token).await?;
     Ok(())
@@ -708,6 +716,15 @@ pub async fn sweep_expired_checkouts(db: &DatabaseConnection) -> Result<u64> {
                 .one(&txn)
                 .await?;
             if locked.is_none() {
+                txn.rollback().await?;
+                continue;
+            }
+            let has_payment = crate::entities::payment_transactionitem::Entity::find()
+                .filter(crate::entities::payment_transactionitem::Column::CheckoutId.eq(token))
+                .count(&txn)
+                .await?
+                > 0;
+            if has_payment {
                 txn.rollback().await?;
                 continue;
             }
@@ -865,8 +882,18 @@ pub async fn update_line_quantity(
     if quantity <= 0 {
         return delete_line(db, checkout_token, line_id).await;
     }
+    let co = checkout_checkout::Entity::find_by_id(checkout_token)
+        .one(db)
+        .await?
+        .ok_or_else(|| DbError::CheckoutNotFound(checkout_token.to_string()))?;
+    if let Err(inv) = validate_lines(db, co.channel_id, &[(l.variant_id, quantity)]).await {
+        return Err(DbError::SeaOrm(sea_orm::DbErr::Custom(inv.to_string())));
+    }
+    let total = l.undiscounted_unit_price_amount * Decimal::from(quantity);
     let mut am: checkout_checkoutline::ActiveModel = l.into();
     am.quantity = Set(quantity);
+    am.total_price_net_amount = Set(total);
+    am.total_price_gross_amount = Set(total);
     am.update(db).await?;
     Ok(())
 }

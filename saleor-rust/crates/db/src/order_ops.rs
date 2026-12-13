@@ -24,7 +24,7 @@ use chrono::Utc;
 use rust_decimal::Decimal;
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait,
-    QueryFilter, QuerySelect, Set, TransactionTrait,
+    QueryFilter, QuerySelect, Set, TransactionTrait, sea_query::LockType,
 };
 use serde_json::json;
 use uuid::Uuid;
@@ -74,14 +74,16 @@ async fn write_event(
 
 async fn lock_order(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<order_order::Model> {
     order_order::Entity::find_by_id(order_id)
+        .lock(LockType::Update)
         .one(txn)
         .await?
         .ok_or_else(|| fail(format!("order {order_id} not found")))
 }
 
-/// Recompute header totals from lines (pre-tax: net == gross).
+/// Recompute header totals from lines, shipping, and order discounts (pre-tax: net == gross).
 async fn recalc_totals(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<()> {
-    let total: Decimal = order_orderline::Entity::find()
+    let order = lock_order(txn, order_id).await?;
+    let subtotal: Decimal = order_orderline::Entity::find()
         .filter(order_orderline::Column::OrderId.eq(order_id))
         .all(txn)
         .await?
@@ -92,14 +94,22 @@ async fn recalc_totals(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<()>
         .filter(order_orderline::Column::OrderId.eq(order_id))
         .count(txn)
         .await? as i32;
-    let order = lock_order(txn, order_id).await?;
+    let order_discounts: Decimal = discount_orderdiscount::Entity::find()
+        .filter(discount_orderdiscount::Column::OrderId.eq(order_id))
+        .all(txn)
+        .await?
+        .iter()
+        .map(|d| d.amount_value)
+        .sum();
+    let undiscounted_total = subtotal + order.shipping_price_gross_amount;
+    let total = (undiscounted_total - order_discounts).max(Decimal::ZERO);
     let mut am: order_order::ActiveModel = order.into();
     am.total_net_amount = Set(total);
     am.total_gross_amount = Set(total);
-    am.undiscounted_total_net_amount = Set(total);
-    am.undiscounted_total_gross_amount = Set(total);
-    am.subtotal_net_amount = Set(total);
-    am.subtotal_gross_amount = Set(total);
+    am.undiscounted_total_net_amount = Set(undiscounted_total);
+    am.undiscounted_total_gross_amount = Set(undiscounted_total);
+    am.subtotal_net_amount = Set(subtotal);
+    am.subtotal_gross_amount = Set(subtotal);
     am.lines_count = Set(count);
     am.updated_at = Set(Utc::now().into());
     am.update(txn).await?;
@@ -147,20 +157,26 @@ async fn am_channel(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<i32> {
 /// Refresh the order's money columns from its transaction sums (Django's
 /// `update_order_charge_status` also writes these, not just the statuses).
 pub async fn refresh_order_money(db: &sea_orm::DatabaseConnection, order_id: Uuid) -> Result<()> {
-    let txns = payment_transactionitem::Entity::find()
-        .filter(payment_transactionitem::Column::OrderId.eq(order_id))
-        .all(db)
-        .await?;
-    let authorized: Decimal = txns.iter().map(|t| t.authorized_value).sum();
-    let charged: Decimal = txns.iter().map(|t| t.charged_value).sum();
-    if let Some(order) = order_order::Entity::find_by_id(order_id).one(db).await? {
+    let txn = db.begin().await?;
+    if let Some(order) = order_order::Entity::find_by_id(order_id)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+    {
+        let txns = payment_transactionitem::Entity::find()
+            .filter(payment_transactionitem::Column::OrderId.eq(order_id))
+            .all(&txn)
+            .await?;
+        let authorized: Decimal = txns.iter().map(|t| t.authorized_value).sum();
+        let charged: Decimal = txns.iter().map(|t| t.charged_value).sum();
         let mut am: order_order::ActiveModel = order.into();
         am.total_authorized_amount = Set(authorized);
         am.total_charged_amount = Set(charged);
         am.updated_at = Set(Utc::now().into());
-        am.update(db).await?;
+        am.update(&txn).await?;
+        crate::payments::refresh_order_statuses(&txn, Some(order_id)).await?;
     }
-    crate::payments::refresh_order_statuses(db, Some(order_id)).await?;
+    txn.commit().await?;
     Ok(())
 }
 
@@ -201,7 +217,7 @@ pub async fn capture_order(
             continue;
         }
         let take = avail.min(left);
-        let key = format!("order-capture-{order_id}-{tid}");
+        let key = format!("order-capture-{order_id}-{tid}-{}", Uuid::new_v4());
         crate::payments::charge(db, tid, take, &key).await?;
         captured += take;
         left -= take;
@@ -267,7 +283,7 @@ pub async fn refund_order(
             continue;
         }
         let take = avail.min(left);
-        let key = format!("order-refund-{order_id}-{tid}");
+        let key = format!("order-refund-{order_id}-{tid}-{}", Uuid::new_v4());
         crate::payments::refund(db, tid, take, &key).await?;
         refunded += take;
         left -= take;
@@ -333,33 +349,36 @@ pub async fn mark_order_as_paid(
     transaction_reference: Option<String>,
     actor_id: Option<i32>,
 ) -> Result<()> {
-    let order = order_order::Entity::find_by_id(order_id)
-        .one(db)
-        .await?
-        .ok_or_else(|| fail(format!("order {order_id} not found")))?;
-    if order.status == "draft" {
-        return Err(fail("cannot mark a draft order as paid"));
-    }
-    let charged: Decimal = payment_transactionitem::Entity::find()
-        .select_only()
-        .column(payment_transactionitem::Column::ChargedValue)
-        .filter(payment_transactionitem::Column::OrderId.eq(order_id))
-        .into_tuple::<Decimal>()
-        .all(db)
-        .await?
-        .into_iter()
-        .sum();
-    let outstanding = order.total_gross_amount - charged;
-    if outstanding <= Decimal::ZERO {
-        return Err(fail("order is already paid"));
-    }
+    let (currency, outstanding) = {
+        let txn = db.begin().await?;
+        let order = lock_order(&txn, order_id).await?;
+        if order.status == "draft" {
+            return Err(fail("cannot mark a draft order as paid"));
+        }
+        let charged: Decimal = payment_transactionitem::Entity::find()
+            .select_only()
+            .column(payment_transactionitem::Column::ChargedValue)
+            .filter(payment_transactionitem::Column::OrderId.eq(order_id))
+            .into_tuple::<Decimal>()
+            .all(&txn)
+            .await?
+            .into_iter()
+            .sum();
+        let outstanding = order.total_gross_amount - charged;
+        if outstanding <= Decimal::ZERO {
+            return Err(fail("order is already paid"));
+        }
+        let currency = order.currency.clone();
+        txn.commit().await?;
+        (currency, outstanding)
+    };
     let key = format!("mark-paid-{order_id}");
     let created = crate::payments::create_transaction(
         db,
         &crate::payments::NewTransaction {
             checkout_id: None,
             order_id: Some(order_id),
-            currency: order.currency.clone(),
+            currency,
             name: String::new(),
             app_identifier: None,
             idempotency_key: Some(key.clone()),
@@ -460,6 +479,7 @@ pub async fn update_order(
     }
     am.updated_at = Set(Utc::now().into());
     am.update(&txn).await?;
+    recalc_totals(&txn, order_id).await?;
     write_event(&txn, order_id, "updated_address", json!({}), actor_id).await?;
     txn.commit().await?;
     Ok(())
@@ -509,6 +529,7 @@ pub async fn update_order_shipping(
     }
     am.updated_at = Set(Utc::now().into());
     am.update(&txn).await?;
+    recalc_totals(&txn, order_id).await?;
     write_event(&txn, order_id, "updated_address", json!({}), actor_id).await?;
     txn.commit().await?;
     Ok(())
@@ -690,6 +711,7 @@ pub async fn discount_add(
     }
     .insert(&txn)
     .await?;
+    recalc_totals(&txn, order_id).await?;
     write_event(&txn, order_id, "order_discount_added", json!({"discount_id": id.to_string()}), actor_id).await?;
     txn.commit().await?;
     Ok(id)
@@ -732,6 +754,7 @@ pub async fn discount_update(
         am.reason = Set(reason);
     }
     am.update(&txn).await?;
+    recalc_totals(&txn, oid).await?;
     write_event(&txn, oid, "order_discount_updated", json!({"discount_id": discount_id.to_string()}), actor_id).await?;
     txn.commit().await?;
     Ok(oid)
@@ -757,6 +780,7 @@ pub async fn discount_delete(
     }
     let am: discount_orderdiscount::ActiveModel = d.into();
     am.delete(&txn).await?;
+    recalc_totals(&txn, oid).await?;
     write_event(&txn, oid, "order_discount_deleted", json!({"discount_id": discount_id.to_string()}), actor_id).await?;
     txn.commit().await?;
     Ok(oid)
