@@ -275,7 +275,7 @@ generate_secrets() {
         --from-literal=CUSTOM_API_URL="http://custom-api:3000" \
         --from-literal=STRAPI_API_URL="http://strapi-enterprise:1337" \
         --from-literal=SALEOR_API_URL="http://saleor-api:8000" \
-        --from-literal=ARTEMIS_API_URL="http://artemis-api:5000" \
+        --from-literal=ARTEMIS_API_URL="http://artemis-api:3100" \
         --namespace="${NAMESPACE}" \
         --dry-run=client -o yaml | kubectl apply -f -
     
@@ -320,19 +320,24 @@ deploy_all() {
     log_header "Deploying Components"
     
     local files=(
-        "01-namespace.yaml"
-        "05-storage-classes.yaml"
-        "10-postgres-simple.yaml"
-        "11-pgbouncer.yaml"
-        "12-redis-cluster.yaml"
+        "00-namespace.yaml"
+        "02-configmap.yaml"
+        "03-storage.yaml"
+        "04-app-configs.yaml"
+        "05-custom-api-config.yaml"
+        "10-postgres.yaml"
+        "11-redis.yaml"
+        "12-infrastructure.yaml"
         "13-backend-apps.yaml"
         "14-frontend-apps.yaml"
-        "17-database-init-jobs.yaml"
         "15-monitoring-tools.yaml"
-        "16-minio-cluster.yaml"
-        "17-clickhouse.yaml"
+        "16-caching-loadbalancing.yaml"
+        "17-database-init-jobs.yaml"
         "20-services.yaml"
-        "25-ingress.yaml"
+        "30-ingress.yaml"
+        "40-autoscaling.yaml"
+        "50-network-policies.yaml"
+        "51-cert-manager.yaml"
     )
     
     for file in "${files[@]}"; do

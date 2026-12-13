@@ -69,16 +69,16 @@ network-policies: ## اعمال Network Policies
 cert-manager: ## پیکربندی SSL/TLS
 	$(KUBECTL) apply -f k8s/51-cert-manager.yaml
 
-install: check namespace secrets configmaps storage databases infrastructure backend frontend services ingress autoscaling ## نصب کامل
+install: check namespace secrets configmaps storage databases infrastructure backend frontend services ingress autoscaling network-policies cert-manager ## نصب کامل
 	@echo "$(GREEN)نصب با موفقیت انجام شد!$(NC)"
 	@echo "$(YELLOW)برای بررسی وضعیت: make status$(NC)"
 
 upgrade: ## بروزرسانی
-	$(KUBECTL) apply -f k8s/ --recursive
+	$(KUBECTL) apply -k k8s/overlays/prod
 	@echo "$(GREEN)بروزرسانی انجام شد$(NC)"
 
 apply-all: ## اعمال همه فایل‌ها
-	$(KUBECTL) apply -f k8s/ --recursive
+	$(KUBECTL) apply -k k8s/
 
 delete: ## حذف همه منابع
 	@echo "$(YELLOW)در حال حذف...$(NC)"
@@ -150,8 +150,8 @@ dashboard: ## باز کردن Kubernetes Dashboard
 	$(KUBECTL) proxy
 
 backup-secrets: ## Backup از Secrets
-	@mkdir -p backups
-	$(KUBECTL) get secrets -n $(NAMESPACE) -o yaml > backups/secrets-backup-$$(date +%Y%m%d-%H%M%S).yaml
+	@umask 077 && mkdir -p backups && \
+	$(KUBECTL) get secrets -n $(NAMESPACE) -o yaml | gpg --symmetric --cipher-algo AES256 -o backups/secrets-backup-$$(date +%Y%m%d-%H%M%S).yaml.gpg
 	@echo "$(GREEN)Backup ذخیره شد$(NC)"
 
 # Quick access shortcuts
