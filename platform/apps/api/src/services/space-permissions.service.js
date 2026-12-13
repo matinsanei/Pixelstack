@@ -62,11 +62,9 @@ export const MEMBER_PERMS = [
 /** Telegram channel parity: subscribers get reactions/invites by default;
  * groups give members everything. */
 export const DEFAULT_MEMBER_PERMS = {
-  groups: {
-    ...Object.fromEntries(MEMBER_PERMS.map((p) => [p, true])),
-    pin_messages: false,
-    change_info: false,
-  },
+  groups: Object.fromEntries(
+    MEMBER_PERMS.map((p) => [p, p !== "pin_messages" && p !== "change_info"]),
+  ),
   channels: {
     add_reactions: true,
     invite_users: true,
