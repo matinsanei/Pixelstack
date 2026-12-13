@@ -29,28 +29,35 @@ WAZUH_MANAGER="$WAZUH_MANAGER" WAZUH_AGENT_NAME="$WAZUH_AGENT_NAME" apt-get inst
 
 log_info "Configuring Wazuh agent for PixelStack..."
 
-cat >> /var/ossec/etc/ossec.conf << 'WAZUH_CONFIG'
-  <!-- File Integrity Monitoring -->
-  <syscheck>
-    <directories check_all="yes" realtime="yes">/etc/docker</directories>
-    <directories check_all="yes" realtime="yes">/opt/pixelstack/security</directories>
-    <directories check_all="yes" realtime="yes">/etc/fail2ban</directories>
-    <directories check_all="yes" realtime="yes">/etc/ssh</directories>
-    <directories check_all="yes" realtime="yes">/etc/iptables</directories>
-    <ignore>/etc/docker/daemon.json.bak</ignore>
-  </syscheck>
-
-  <!-- Log Analysis -->
-  <localfile>
-    <log_format>json</log_format>
-    <location>/opt/pixelstack/traefik/logs/access.log</location>
-  </localfile>
-
-  <!-- Docker Monitoring -->
-  <wodle name="docker-listener">
-    <disabled>no</disabled>
-  </wodle>
-WAZUH_CONFIG
+if ! grep -q '/opt/pixelstack/traefik/logs/access.log' /var/ossec/etc/ossec.conf; then
+  TMP_CONF=$(mktemp)
+  awk '
+    /<\/ossec_config>/ && !done {
+      print "  <!-- File Integrity Monitoring -->"
+      print "  <syscheck>"
+      print "    <directories check_all=\"yes\" realtime=\"yes\">/etc/docker</directories>"
+      print "    <directories check_all=\"yes\" realtime=\"yes\">/opt/pixelstack/security</directories>"
+      print "    <directories check_all=\"yes\" realtime=\"yes\">/etc/fail2ban</directories>"
+      print "    <directories check_all=\"yes\" realtime=\"yes\">/etc/ssh</directories>"
+      print "    <directories check_all=\"yes\" realtime=\"yes\">/etc/iptables</directories>"
+      print "    <ignore>/etc/docker/daemon.json.bak</ignore>"
+      print "  </syscheck>"
+      print ""
+      print "  <!-- Log Analysis -->"
+      print "  <localfile>"
+      print "    <log_format>json</log_format>"
+      print "    <location>/opt/pixelstack/traefik/logs/access.log</location>"
+      print "  </localfile>"
+      print ""
+      print "  <!-- Docker Monitoring -->"
+      print "  <wodle name=\"docker-listener\">"
+      print "    <disabled>no</disabled>"
+      print "  </wodle>"
+      done=1
+    }
+    { print }
+  ' /var/ossec/etc/ossec.conf > "$TMP_CONF" && mv "$TMP_CONF" /var/ossec/etc/ossec.conf
+fi
 
 systemctl enable wazuh-agent
 systemctl start wazuh-agent
