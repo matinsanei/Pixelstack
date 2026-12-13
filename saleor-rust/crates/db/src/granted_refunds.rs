@@ -179,6 +179,9 @@ pub async fn create_granted_refund_in(
             .one(txn)
             .await?
             .ok_or_else(|| fail(format!("transaction {txn_id} not found")))?;
+        if t.order_id != Some(order.id) {
+            return Err(fail("transaction does not belong to this order"));
+        }
         if t.charged_value < amount {
             return Err(fail(format!(
                 "cannot grant {amount}: only {} charged on transaction {txn_id}",
@@ -318,6 +321,12 @@ pub async fn execute_granted_refund_in(
     grant_id: i32,
     idempotency_key: &str,
 ) -> Result<bool> {
+    use sea_orm::{sea_query::LockType, QuerySelect};
+    order_ordergrantedrefund::Entity::find_by_id(grant_id)
+        .lock(LockType::Update)
+        .one(txn)
+        .await?
+        .ok_or_else(|| fail(format!("granted refund {grant_id} not found")))?;
     let current = view(txn, grant_id).await?;
     if current.status == "success" {
         return Ok(true);
@@ -489,6 +498,9 @@ pub async fn update_granted_refund(
                 .one(&txn)
                 .await?
                 .ok_or_else(|| fail(format!("transaction {tid} not found")))?;
+            if row.order_id != Some(order.id) {
+                return Err(fail("transaction does not belong to this order"));
+            }
             if row.currency != order.currency {
                 return Err(fail("transaction currency must match the order"));
             }
