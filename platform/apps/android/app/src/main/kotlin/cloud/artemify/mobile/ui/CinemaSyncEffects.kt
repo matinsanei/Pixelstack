@@ -45,19 +45,28 @@ fun CinemaSyncEffects(
     }
 
     // Realtime WebSocket Cinema Sync: Instant zero-latency broadcast for seek, play, pause, stop
-    LaunchedEffect(CinemaSessionManager.roomRef) {
+    LaunchedEffect(
+        CinemaSessionManager.roomRef,
+        CinemaSessionManager.spaceKind,
+        CinemaSessionManager.spaceSlug,
+    ) {
         RtClient.init(context)
         RtClient.want("cinema-sync", true)
         RtClient.frames.collect { frame ->
             if (frame !is RtFrame.Msg) return@collect
             val m = frame.msg
-            val expectedRoom = CinemaSessionManager.roomRef.trim().ifBlank {
-                val slug = CinemaSessionManager.spaceSlug.trim()
-                if (slug.isBlank()) ""
-                else {
-                    val prefix = if (CinemaSessionManager.spaceKind == "channels") "c:" else "g:"
-                    "$prefix$slug"
+            val kind = CinemaSessionManager.spaceKind.trim().lowercase()
+            val slug = CinemaSessionManager.spaceSlug.trim()
+            val expectedRoom = if (slug.isBlank()) {
+                ""
+            } else {
+                val prefix = when (kind) {
+                    "channels" -> "c:"
+                    "groups" -> "g:"
+                    "dm", "direct" -> "dm:"
+                    else -> ""
                 }
+                if (prefix.isEmpty()) "" else "$prefix$slug"
             }
             if (expectedRoom.isBlank() || !m.room.trim().equals(expectedRoom, ignoreCase = true)) {
                 return@collect

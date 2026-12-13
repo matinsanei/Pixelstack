@@ -60,12 +60,49 @@ object StoriesStore {
     val storiesState = androidx.compose.runtime.mutableStateOf<List<SpaceStory>>(emptyList())
     val viewedStoryIds = androidx.compose.runtime.mutableStateListOf<String>()
 
+    private val isoTimestampRegex = Regex(
+        """^(\d{4})-(\d{2})-(\d{2})[Tt ](\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(?:([Zz])|([+-])(\d{2}):?(\d{2})?)?$""",
+    )
+
+    private fun parseIsoTimestampMs(raw: String): Long? {
+        val match = isoTimestampRegex.matchEntire(raw) ?: return null
+        return runCatching {
+            val year = match.groupValues[1].toInt()
+            val month = match.groupValues[2].toInt()
+            val day = match.groupValues[3].toInt()
+            val hour = match.groupValues[4].toInt()
+            val minute = match.groupValues[5].toInt()
+            val second = match.groupValues[6].toInt()
+            val fracRaw = match.groupValues[7]
+            val millis = if (fracRaw.isEmpty()) {
+                0
+            } else {
+                fracRaw.padEnd(3, '0').take(3).toInt()
+            }
+            val offsetMs = if (match.groupValues[8].isNotEmpty() || match.groupValues[9].isEmpty()) {
+                0L
+            } else {
+                val sign = if (match.groupValues[9] == "-") -1L else 1L
+                val tzHours = match.groupValues[10].toInt()
+                val tzMinutes = match.groupValues[11].ifEmpty { "0" }.toInt()
+                sign * (tzHours * 3_600_000L + tzMinutes * 60_000L)
+            }
+            val cal = java.util.Calendar.getInstance(
+                java.util.TimeZone.getTimeZone("UTC"),
+                java.util.Locale.US,
+            )
+            cal.isLenient = false
+            cal.clear()
+            cal.set(year, month - 1, day, hour, minute, second)
+            cal.set(java.util.Calendar.MILLISECOND, millis)
+            cal.timeInMillis - offsetMs
+        }.getOrNull()
+    }
+
     private fun isExpired(story: SpaceStory, nowMs: Long = System.currentTimeMillis()): Boolean {
         val raw = story.expiresAt.trim()
         if (raw.isEmpty()) return false
-        val expiresMs = runCatching { java.time.Instant.parse(raw).toEpochMilli() }
-            .recoverCatching { java.time.OffsetDateTime.parse(raw).toInstant().toEpochMilli() }
-            .getOrNull() ?: return false
+        val expiresMs = parseIsoTimestampMs(raw) ?: return false
         return expiresMs <= nowMs
     }
 
