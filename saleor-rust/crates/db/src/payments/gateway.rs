@@ -2,7 +2,10 @@
 
 use rust_decimal::Decimal;
 use saleor_rustify_core::psp::{ManualPsp, Psp, PspAction, PspOutcome};
-use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, QuerySelect, Set};
+use sea_orm::{
+    sea_query::LockType, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, QuerySelect,
+    Set, TransactionTrait,
+};
 use uuid::Uuid;
 
 use super::{
@@ -10,7 +13,10 @@ use super::{
     events::{report_event, report_event_in, NewEvent},
     transaction::{view, TxnView},
 };
-use crate::{entities::payment_transactionevent, Result};
+use crate::{
+    entities::{payment_transactionevent, payment_transactionitem},
+    DbError, Result,
+};
 
 /// What a PSP-driven action returned, beyond the transaction state.
 #[derive(Debug)]
@@ -97,8 +103,43 @@ pub async fn execute_via(
     };
     match psp.execute(&req) {
         PspOutcome::Completed { psp_reference } => {
-            report_event(
-                db,
+            let txn = db.begin().await?;
+            let locked = payment_transactionitem::Entity::find_by_id(transaction_id)
+                .lock(LockType::Update)
+                .one(&txn)
+                .await?
+                .ok_or_else(|| {
+                    DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(transaction_id.to_string()))
+                })?;
+            match action {
+                PspAction::Authorize => {}
+                PspAction::Charge => {
+                    if amount > locked.authorized_value {
+                        return Err(gateway_err(format!(
+                            "cannot charge {amount}: only {} authorized",
+                            locked.authorized_value
+                        )));
+                    }
+                }
+                PspAction::Refund => {
+                    if amount > locked.charged_value {
+                        return Err(gateway_err(format!(
+                            "cannot refund {amount}: only {} charged and unrefunded",
+                            locked.charged_value
+                        )));
+                    }
+                }
+                PspAction::Cancel => {
+                    if amount > locked.authorized_value {
+                        return Err(gateway_err(format!(
+                            "cannot cancel {amount}: only {} authorized",
+                            locked.authorized_value
+                        )));
+                    }
+                }
+            }
+            report_event_in(
+                &txn,
                 transaction_id,
                 &mk(
                     action.request_event(),
@@ -107,8 +148,8 @@ pub async fn execute_via(
                 ),
             )
             .await?;
-            report_event(
-                db,
+            report_event_in(
+                &txn,
                 transaction_id,
                 &mk(
                     action.success_event(),
@@ -117,6 +158,7 @@ pub async fn execute_via(
                 ),
             )
             .await?;
+            txn.commit().await?;
             if let Some(actions) = post_actions(action) {
                 set_actions(db, transaction_id, actions, Some(psp_reference)).await?;
             }
