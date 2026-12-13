@@ -382,10 +382,22 @@ pub async fn mint_from_checkout(
     // Payable total minus the order-promotion discount (gifts already
     // contribute zero via domain total). Django's order total carries the
     // ORDER_PROMOTION discount the same way.
-    let mut total = checkout.total();
+    let mut total_amount = Decimal::ZERO;
+    for line in &checkout.lines {
+        if line.is_gift {
+            continue;
+        }
+        let vid: i32 = line.variant_id.parse().map_err(|_| {
+            DbError::SeaOrm(sea_orm::DbErr::Custom(format!("bad variant {}", line.variant_id)))
+        })?;
+        let (unit, _) = pricing.get(&vid).ok_or_else(|| {
+            DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(format!("variant {vid}")))
+        })?;
+        total_amount += unit.amount * Decimal::from(line.quantity);
+    }
     if let Ok(token) = checkout.id.parse::<Uuid>() {
         let promo = crate::order_promotions::order_promotion_total(db, token).await?;
-        total.amount = (total.amount - promo).max(Decimal::ZERO);
+        total_amount = (total_amount - promo).max(Decimal::ZERO);
     }
     let auto_confirm: Option<bool> = channel_channel::Entity::find_by_id(channel_id)
         .select_only()
@@ -410,7 +422,7 @@ pub async fn mint_from_checkout(
     };
     // All domain lines incl. gifts (carry_to_order adds the gift rows next).
     let (id, number) =
-        create_order_row(db, &new, total.amount, checkout.lines.len() as i32).await?;
+        create_order_row(db, &new, total_amount, checkout.lines.len() as i32).await?;
 
     let vids: Vec<i32> = checkout
         .lines
