@@ -87,7 +87,8 @@ scrape_configs:
     params:
       module: [http_2xx]
     static_configs:
-      - targets:
+        - targets:
+          - http://traefik:8080/ping
           - http://strapi:1337/
           - http://saleor-api:8000/
         labels:
