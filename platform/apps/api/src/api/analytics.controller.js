@@ -1,6 +1,7 @@
 // Path: apps/api/src/api/analytics.controller.js
 
 import { eventsRepository } from '../repositories/events.repository.js';
+import { RequestContextStore } from '../middleware/request-context.middleware.js';
 import { logger } from '../utils/logger.js';
 import { BadRequestError } from '../utils/ApiError.js';
 
@@ -18,6 +19,7 @@ export const handleTrackEvents = async (req, res, next) => {
   try {
     // If the user is logged in, authMiddleware sets their info on `req.user`
     const userId = req.user ? req.user.userId : null;
+    const shopId = RequestContextStore.get()?.shopId || 'default';
 
     let eventsToInsert;
 
@@ -45,6 +47,7 @@ export const handleTrackEvents = async (req, res, next) => {
             ? (event.metadata || event.payload)
             : {},
           userId,
+          shopId,
         };
       });
     } else {
@@ -64,6 +67,7 @@ export const handleTrackEvents = async (req, res, next) => {
         pageUrl: resolvedPageUrl || '/',
         payload: metadata || payload || {},
         userId,
+        shopId,
       }];
     }
 
@@ -118,7 +122,8 @@ export const handleGetUserJourney = async (req, res, next) => {
             throw new BadRequestError('sessionId query parameter is required.');
         }
 
-        const journey = await eventsRepository.findBySession(String(sessionId));
+        const limit = Math.min(Math.max(parseInt(String(req.query.limit || ''), 10) || 1000, 1), 5000);
+        const journey = await eventsRepository.findBySession(String(sessionId), limit);
 
         logger.info(`User journey retrieved for session: ${sessionId}`);
         res.status(200).json({ success: true, data: journey });

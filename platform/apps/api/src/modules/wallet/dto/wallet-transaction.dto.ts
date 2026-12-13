@@ -4,7 +4,7 @@ const PositiveCurrencyAmount = z
   .number()
   .finite()
   .min(0.01, 'Amount must be at least 0.01')
-  .refine((v) => Math.abs(v - Math.round(v * 100) / 100) <= 1e-9, {
+  .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) <= 1e-9, {
     message: 'Amount cannot have more than 2 decimal places',
   });
 

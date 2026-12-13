@@ -53,7 +53,7 @@ export class WalletService {
     if (
       !Number.isFinite(amount) ||
       amount < 0.01 ||
-      Math.abs(amount - Math.round(amount * 100) / 100) > 1e-9
+      Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-9
     ) {
       const err: any = new Error('Amount must be at least 0.01 with at most 2 decimal places');
       err.statusCode = 400;
