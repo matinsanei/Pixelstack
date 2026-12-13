@@ -1,5 +1,5 @@
 // admin-vip/src/pages/comment-management/comment-management/hooks/useCommentManagement.js
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   getPendingReviews,
@@ -44,27 +44,31 @@ export function useCommentManagement() {
   }, [comments, filter, searchTerm]);
 
   // Load comments
-const loadComments = useCallback(async () => {
-  setLoading(true);
-  setError(null);
-  try {
-    let data;
-    if (filter === 'all') {
-      data = await getAllReviews('all');
-    } else if (filter === 'pending') {
-      data = await getPendingReviews();
-    } else {
-      data = await getAllReviews(filter);
+  const loadSeqRef = useRef(0);
+  const loadComments = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
+    setLoading(true);
+    setError(null);
+    try {
+      let data;
+      if (filter === 'all') {
+        data = await getAllReviews('all');
+      } else if (filter === 'pending') {
+        data = await getPendingReviews();
+      } else {
+        data = await getAllReviews(filter);
+      }
+      if (seq !== loadSeqRef.current) return;
+      setComments(data ?? []);
+      setSelectedIds(new Set());
+    } catch (err) {
+      if (seq !== loadSeqRef.current) return;
+      setError(err.message || t('comments:errorLoad'));
+      setComments([]);
+    } finally {
+      if (seq === loadSeqRef.current) setLoading(false);
     }
-    setComments(data ?? []);
-    setSelectedIds(new Set());
-  } catch (err) {
-    setError(err.message || t('comments:errorLoad'));
-    setComments([]);
-  } finally {
-    setLoading(false);
-  }
-}, [filter]);
+  }, [filter, t]);
 
   useEffect(() => {
     loadComments();
@@ -91,20 +95,20 @@ const loadComments = useCallback(async () => {
 
   // Bulk actions
   const handleBulkApprove = async () => {
-    try {
-      await Promise.all(
-        Array.from(selectedIds).map((id) =>
-          updateReviewStatus(id, "approved")
-        )
-      );
+    const ids = Array.from(selectedIds);
+    const results = await Promise.allSettled(
+      ids.map((id) => updateReviewStatus(id, "approved"))
+    );
+    const succeeded = new Set(ids.filter((_, i) => results[i].status === "fulfilled"));
+    if (succeeded.size > 0) {
       setComments((prev) =>
-        prev.map((c) =>
-          selectedIds.has(c.id) ? { ...c, status: "approved" } : c
-        )
+        prev.map((c) => (succeeded.has(c.id) ? { ...c, status: "approved" } : c))
       );
-      setSelectedIds(new Set());
-    } catch (err) {
-      setError(t('comments:errorBulkApprove', { err: err.message }));
+      setSelectedIds((prev) => new Set([...prev].filter((id) => !succeeded.has(id))));
+    }
+    const failed = results.find((r) => r.status === "rejected");
+    if (failed) {
+      setError(t('comments:errorBulkApprove', { err: failed.reason?.message || 'Partial failure' }));
     }
   };
 
@@ -115,14 +119,16 @@ const loadComments = useCallback(async () => {
       )
     )
       return;
-    try {
-      await Promise.all(
-        Array.from(selectedIds).map((id) => deleteReview(id))
-      );
-      setComments((prev) => prev.filter((c) => !selectedIds.has(c.id)));
-      setSelectedIds(new Set());
-    } catch (err) {
-      setError(t('comments:errorBulkDelete', { err: err.message }));
+    const ids = Array.from(selectedIds);
+    const results = await Promise.allSettled(ids.map((id) => deleteReview(id)));
+    const succeeded = new Set(ids.filter((_, i) => results[i].status === "fulfilled"));
+    if (succeeded.size > 0) {
+      setComments((prev) => prev.filter((c) => !succeeded.has(c.id)));
+      setSelectedIds((prev) => new Set([...prev].filter((id) => !succeeded.has(id))));
+    }
+    const failed = results.find((r) => r.status === "rejected");
+    if (failed) {
+      setError(t('comments:errorBulkDelete', { err: failed.reason?.message || 'Partial failure' }));
     }
   };
 

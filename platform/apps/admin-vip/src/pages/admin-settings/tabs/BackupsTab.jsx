@@ -14,7 +14,10 @@ export default function BackupsTab() {
   const [statusMsg, setStatusMsg] = useState(null);
   const fileInputRef = useRef(null);
 
-  const auth = () => ({ Authorization: `Bearer ${sessionStorage.getItem('pixelstack_admin_token')}` });
+  const auth = () => {
+    const token = sessionStorage.getItem('pixelstack_admin_token');
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  };
 
   const fetchBackups = useCallback(async () => {
     setLoading(true);
@@ -32,7 +35,7 @@ export default function BackupsTab() {
     setStatusMsg({ type: 'info', text: 'Backup in progress...' });
     try {
       const res = await fetch(`${API}/api/admin/system/backups`, { method: 'POST', headers: auth() });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setStatusMsg({ type: 'success', text: `Backup created: ${data.id}` });
         fetchBackups();
@@ -58,7 +61,7 @@ export default function BackupsTab() {
         headers: auth(),
         body: formData,
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setStatusMsg({ type: 'success', text: `Imported: ${data.id}` });
         fetchBackups();
@@ -81,7 +84,7 @@ export default function BackupsTab() {
         method: 'POST',
         headers: auth(),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setStatusMsg({ type: 'success', text: `Restored from ${id}` });
       } else {
@@ -97,9 +100,15 @@ export default function BackupsTab() {
 
   const deleteBackup = async (id) => {
     try {
-      await fetch(`${API}/api/admin/system/backups/${id}`, { method: 'DELETE', headers: auth() });
+      const res = await fetch(`${API}/api/admin/system/backups/${id}`, { method: 'DELETE', headers: auth() });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || `Delete failed: ${res.status}`);
+      }
       fetchBackups();
-    } catch (e) { console.error(e); }
+    } catch (e) {
+      setStatusMsg({ type: 'error', text: e.message || 'Delete failed' });
+    }
   };
 
   const downloadBackup = async (backup) => {
@@ -115,7 +124,9 @@ export default function BackupsTab() {
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-    } catch (e) { console.error(e); }
+    } catch (e) {
+      setStatusMsg({ type: 'error', text: e.message || 'Download failed' });
+    }
   };
 
   return (
