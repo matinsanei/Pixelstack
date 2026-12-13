@@ -20,15 +20,6 @@ async fn exec_ddl(db: &DatabaseConnection, sql: &str) -> Result<()> {
 }
 
 pub async fn ensure_token_table(db: &DatabaseConnection) -> Result<()> {
-    exec_ddl(
-        db,
-        "CREATE TABLE IF NOT EXISTS rustygod_account_token (\
-           token_hash TEXT PRIMARY KEY, token_lookup TEXT NOT NULL DEFAULT '', \
-           user_id INTEGER NOT NULL REFERENCES account_user(id) DEFERRABLE INITIALLY DEFERRED,\
-           kind TEXT NOT NULL, payload TEXT NOT NULL DEFAULT '', \
-           expires_at TIMESTAMPTZ NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())",
-    )
-    .await?;
     let has_lookup = db
         .query_one(sea_orm::Statement::from_string(
             sea_orm::DatabaseBackend::Postgres,
@@ -40,13 +31,23 @@ pub async fn ensure_token_table(db: &DatabaseConnection) -> Result<()> {
         ))
         .await?
         .is_some();
-    if !has_lookup {
-        exec_ddl(
-            db,
-            "ALTER TABLE rustygod_account_token ADD COLUMN IF NOT EXISTS token_lookup TEXT NOT NULL DEFAULT ''",
-        )
-        .await?;
+    if has_lookup {
+        return Ok(());
     }
+    exec_ddl(
+        db,
+        "CREATE TABLE IF NOT EXISTS rustygod_account_token (\
+           token_hash TEXT PRIMARY KEY, token_lookup TEXT NOT NULL DEFAULT '', \
+           user_id INTEGER NOT NULL REFERENCES account_user(id) DEFERRABLE INITIALLY DEFERRED,\
+           kind TEXT NOT NULL, payload TEXT NOT NULL DEFAULT '', \
+           expires_at TIMESTAMPTZ NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())",
+    )
+    .await?;
+    exec_ddl(
+        db,
+        "ALTER TABLE rustygod_account_token ADD COLUMN IF NOT EXISTS token_lookup TEXT NOT NULL DEFAULT ''",
+    )
+    .await?;
     exec_ddl(
         db,
         "CREATE INDEX IF NOT EXISTS idx_rustygod_account_token_lookup ON rustygod_account_token (kind, token_lookup)",
@@ -104,8 +105,8 @@ pub async fn consume_token(db: &DatabaseConnection, kind: &str, raw: &str) -> Re
     let rows = txn
         .query_all(sea_orm::Statement::from_sql_and_values(
             sea_orm::DatabaseBackend::Postgres,
-            "SELECT token_hash, user_id, payload, expires_at FROM rustygod_account_token \
-             WHERE kind = $1 AND (token_lookup = $2 OR token_lookup = '') AND expires_at > now() FOR UPDATE",
+            "SELECT token_hash, user_id, payload FROM rustygod_account_token \
+             WHERE kind = $1 AND token_lookup = $2 AND expires_at > now() FOR UPDATE",
             [kind.into(), lookup.into()],
         ))
         .await?;
@@ -117,16 +118,56 @@ pub async fn consume_token(db: &DatabaseConnection, kind: &str, raw: &str) -> Re
             break;
         }
     }
-    let Some((hash, user_id, payload)) = hit else {
+    if let Some((hash, user_id, payload)) = hit {
+        txn.execute(sea_orm::Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "DELETE FROM rustygod_account_token WHERE token_hash = $1",
+            [hash.into()],
+        ))
+        .await?;
+        txn.commit().await?;
+        return Ok((user_id, payload));
+    }
+    txn.rollback().await?;
+
+    // Legacy fallback: tokens issued before `token_lookup` existed have token_lookup = ''.
+    // Verify candidates without locking the entire legacy set, then lock & consume only the match.
+    let legacy_rows = db
+        .query_all(sea_orm::Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT token_hash FROM rustygod_account_token \
+             WHERE kind = $1 AND token_lookup = '' AND expires_at > now()",
+            [kind.into()],
+        ))
+        .await?;
+    let mut matched_hash: Option<String> = None;
+    for r in legacy_rows {
+        let hash: String = r.try_get("", "token_hash")?;
+        if matches!(saleor_rustify_core::auth::verify_password(raw, &hash), saleor_rustify_core::auth::PasswordCheck::Ok) {
+            matched_hash = Some(hash);
+            break;
+        }
+    }
+    let Some(hash) = matched_hash else {
+        return Err(fail("invalid or expired token"));
+    };
+
+    let txn = db.begin().await?;
+    let row = txn
+        .query_one(sea_orm::Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "DELETE FROM rustygod_account_token \
+             WHERE token_hash = $1 AND kind = $2 AND expires_at > now() \
+             RETURNING user_id, payload",
+            [hash.into(), kind.into()],
+        ))
+        .await?;
+    let Some(row) = row else {
         txn.rollback().await?;
         return Err(fail("invalid or expired token"));
     };
-    txn.execute(sea_orm::Statement::from_sql_and_values(
-        sea_orm::DatabaseBackend::Postgres,
-        "DELETE FROM rustygod_account_token WHERE token_hash = $1",
-        [hash.into()],
-    ))
-    .await?;
+    let user_id: i32 = row.try_get("", "user_id")?;
+    let payload: String = row.try_get("", "payload")?;
     txn.commit().await?;
     Ok((user_id, payload))
 }
