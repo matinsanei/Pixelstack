@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use super::{
     common::{gateway_err, post_actions, refresh_order_statuses, set_actions},
-    events::{report_event, report_event_in, NewEvent},
+    events::{recalc_in, report_event, report_event_in, NewEvent},
     transaction::{view, TxnView},
 };
 use crate::{
@@ -60,6 +60,24 @@ pub async fn execute_via(
         || cur.refund_pending > Decimal::ZERO
         || cur.cancel_pending > Decimal::ZERO
     {
+        if let Some(challenge) = action.action_required_event() {
+            if let Some(chal) = payment_transactionevent::Entity::find()
+                .filter(payment_transactionevent::Column::TransactionId.eq(transaction_id))
+                .filter(payment_transactionevent::Column::Type.eq(challenge.to_string()))
+                .filter(
+                    payment_transactionevent::Column::IdempotencyKey
+                        .eq(format!("{idempotency_key}-3ds")),
+                )
+                .one(&txn)
+                .await?
+            {
+                return Ok(PspOutcomeView {
+                    txn: cur,
+                    action_required: true,
+                    redirect_url: chal.external_url,
+                });
+            }
+        }
         return Err(gateway_err(
             "transaction has an operation in flight; wait for its callback (ALREADY_IN_PROGRESS)",
         ));
@@ -141,13 +159,28 @@ pub async fn execute_via(
             )
             .await
             {
+                if let Ok(Some(req_ev)) = payment_transactionevent::Entity::find()
+                    .filter(payment_transactionevent::Column::TransactionId.eq(transaction_id))
+                    .filter(
+                        payment_transactionevent::Column::IdempotencyKey
+                            .eq(format!("{idempotency_key}-req")),
+                    )
+                    .one(&txn)
+                    .await
+                {
+                    use sea_orm::ActiveModelTrait;
+                    let mut am: payment_transactionevent::ActiveModel = req_ev.into();
+                    am.include_in_calculations = Set(false);
+                    let _ = am.update(&txn).await;
+                    let _ = recalc_in(&txn, transaction_id).await;
+                }
                 let _ = txn.commit().await;
                 return Err(e);
             }
-            if let Some(actions) = post_actions(action) {
-                set_actions(&txn, transaction_id, actions, Some(psp_reference)).await?;
-            }
             txn.commit().await?;
+            if let Some(actions) = post_actions(action) {
+                set_actions(db, transaction_id, actions, Some(psp_reference)).await?;
+            }
             let v = view(db, transaction_id).await?;
             refresh_order_statuses(db, v.order_id).await?;
             Ok(PspOutcomeView {
