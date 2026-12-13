@@ -46,20 +46,16 @@ iptables-save > /opt/pixelstack/backups/iptables-backup-$(date +%Y%m%d-%H%M%S).r
 # ═══════════════════════════════════════════════════════════════════════════════
 # 1. FLUSH EXISTING RULES (Clean Slate)
 # ═══════════════════════════════════════════════════════════════════════════════
-log_info "Flushing existing rules..."
-iptables -F
-iptables -X
-iptables -t nat -F
-iptables -t nat -X
-iptables -t mangle -F
-iptables -t mangle -X
+log_info "Flushing existing INPUT rules (preserving Docker chains & NAT)..."
+iptables -F INPUT
+iptables -F LOGGING 2>/dev/null || true
+iptables -X LOGGING 2>/dev/null || true
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# 2. DEFAULT POLICIES (Deny All, Allow Specific)
+# 2. DEFAULT POLICIES (Deny All INPUT, Allow Specific)
 # ═══════════════════════════════════════════════════════════════════════════════
 log_info "Setting default policies..."
 iptables -P INPUT DROP
-iptables -P FORWARD DROP
 iptables -P OUTPUT ACCEPT
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -132,14 +128,8 @@ iptables -A INPUT -p icmp --icmp-type echo-request -j DROP
 # ═══════════════════════════════════════════════════════════════════════════════
 log_info "Configuring Docker network rules..."
 
-# Allow Docker bridge networks
+# Allow Docker bridge networks (INPUT only; Docker manages FORWARD & isolation chains)
 iptables -A INPUT -i br-+ -j ACCEPT
-iptables -A FORWARD -i br-+ -j ACCEPT
-iptables -A FORWARD -o br-+ -j ACCEPT
-
-# Allow Docker containers to access internet
-iptables -A FORWARD -i docker0 -o eth0 -j ACCEPT
-iptables -A FORWARD -i eth0 -o docker0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
 
 # Block direct access to Docker daemon socket from containers
 iptables -A INPUT -i docker0 -p tcp --dport 2375 -j DROP
@@ -161,6 +151,7 @@ log_info "Saving iptables rules..."
 if command -v netfilter-persistent &> /dev/null; then
     netfilter-persistent save
 elif command -v iptables-save &> /dev/null; then
+    mkdir -p /etc/iptables
     iptables-save > /etc/iptables/rules.v4
 else
     log_warn "Could not find netfilter-persistent or iptables-save"

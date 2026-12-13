@@ -31,17 +31,23 @@ echo -e "\n${BLUE}📊 Container Status:${NC}"
 docker compose -f docker-compose.db.yml ps --format "table {{.Name}}\t{{.Status}}"
 
 # Quick tests
+if [ -f .env ]; then
+    set -a
+    # shellcheck disable=SC1091
+    . ./.env
+    set +a
+fi
 echo -e "\n${BLUE}🔍 Quick Tests:${NC}"
 docker exec pixelstack_postgres_primary pg_isready -U pixelstack >/dev/null 2>&1 && \
     echo -e "${GREEN}✅ PostgreSQL${NC}" || echo -e "${RED}❌ PostgreSQL${NC}"
-docker exec pixelstack_redis_master redis-cli -a "redis_secure_password_2025" --no-auth-warning ping >/dev/null 2>&1 && \
+docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD:-redis_secure_password_2025}" pixelstack_redis_master redis-cli --no-auth-warning ping >/dev/null 2>&1 && \
     echo -e "${GREEN}✅ Redis${NC}" || echo -e "${RED}❌ Redis${NC}"
-docker exec pixelstack_clickhouse_shard1 clickhouse-client --query "SELECT 1" >/dev/null 2>&1 && \
+docker exec pixelstack_clickhouse_shard1 clickhouse-client --password "${CLICKHOUSE_PASSWORD:-clickhouse_secure_password}" --query "SELECT 1" >/dev/null 2>&1 && \
     echo -e "${GREEN}✅ ClickHouse${NC}" || echo -e "${RED}❌ ClickHouse${NC}"
 
 # Access info
 echo -e "\n${BLUE}🎉 Access URLs:${NC}"
-echo "  • Grafana:         http://localhost:3000"
+echo "  • Grafana:         http://localhost:3002"
 echo "  • Prometheus:      http://localhost:9090"
 echo "  • pgAdmin:         http://localhost:5050"
 echo "  • Redis Commander: http://localhost:8081"

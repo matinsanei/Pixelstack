@@ -391,7 +391,7 @@ services:
       - db-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "clickhouse-client", "--query", "SELECT 1"]
+      test: ["CMD-SHELL", "clickhouse-client --password \"$${CLICKHOUSE_PASSWORD:-clickhouse_secure_password}\" --query 'SELECT 1'"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -430,7 +430,7 @@ services:
       - db-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "clickhouse-client", "--query", "SELECT 1"]
+      test: ["CMD-SHELL", "clickhouse-client --password \"$${CLICKHOUSE_PASSWORD:-clickhouse_secure_password}\" --query 'SELECT 1'"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -623,6 +623,7 @@ services:
       - grafana_data:/var/lib/grafana
       - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
       - ./monitoring/grafana/datasources:/etc/grafana/provisioning/datasources
+      - ./monitoring/grafana/provisioning/alerting:/etc/grafana/provisioning/alerting
     depends_on:
       - prometheus
     networks:
@@ -676,7 +677,7 @@ services:
       - "5050:80"
     volumes:
       - pgadmin_data:/var/lib/pgadmin
-      - ./postgres/pgadmin/servers.json:/pgadmin4/servers.json
+      - ./postgres/servers.json:/pgadmin4/servers.json:ro
     depends_on:
       - postgres-primary
     networks:

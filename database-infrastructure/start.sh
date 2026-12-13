@@ -107,7 +107,13 @@ fi
 
 # Redis connectivity test
 echo -e "${YELLOW}Testing Redis...${NC}"
-if docker exec pixelstack_redis_master redis-cli -a "redis_secure_password_2025" ping > /dev/null 2>&1; then
+if [ -f .env ]; then
+    set -a
+    # shellcheck disable=SC1091
+    . ./.env
+    set +a
+fi
+if docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD:-redis_secure_password_2025}" pixelstack_redis_master redis-cli --no-auth-warning ping > /dev/null 2>&1; then
     echo -e "${GREEN}✅ Redis Master is ready${NC}"
 else
     echo -e "${RED}❌ Redis Master is not ready${NC}"
@@ -129,11 +135,11 @@ echo "════════════════════════�
 echo -e "${NC}"
 
 echo -e "${GREEN}📊 Management Panels:${NC}"
-echo "  • Grafana:         http://localhost:3000"
+echo "  • Grafana:         http://localhost:3002"
 echo "  • Prometheus:      http://localhost:9090"
 echo "  • pgAdmin:         http://localhost:5050"
 echo "  • Redis Commander: http://localhost:8081"
-echo "  • MinIO Console:   http://localhost:9001"
+echo "  • MinIO Console:   http://localhost:5115"
 echo ""
 
 echo -e "${GREEN}🔌 Database Connections:${NC}"

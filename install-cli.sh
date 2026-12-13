@@ -73,18 +73,23 @@ read choice
 case $choice in
     1)
         echo ""
-        echo -e "${CYAN}${GEAR} Creating symlink...${NC}"
+        echo -e "${CYAN}${GEAR} Creating development launcher...${NC}"
         
         # Remove existing installation
         if [ -f "$INSTALL_PATH" ] || [ -L "$INSTALL_PATH" ]; then
             rm -f "$INSTALL_PATH"
         fi
         
-        # Create symlink
-        if ln -s "$CLI_SCRIPT" "$INSTALL_PATH"; then
-            echo -e "${GREEN}${CHECK} Symlink created successfully!${NC}"
+        # Install a launcher so PIXELSTACK_ROOT resolves to the repo directory
+        if cat > "$INSTALL_PATH" <<LAUNCHER
+#!/bin/bash
+exec "$CLI_SCRIPT" "\$@"
+LAUNCHER
+        then
+            chmod +x "$INSTALL_PATH"
+            echo -e "${GREEN}${CHECK} Development launcher created successfully!${NC}"
         else
-            echo -e "${RED}${CROSS} Failed to create symlink!${NC}"
+            echo -e "${RED}${CROSS} Failed to create launcher!${NC}"
             exit 1
         fi
         ;;
@@ -125,14 +130,18 @@ if [ "$EUID" -ne 0 ]; then
         echo -e "${YELLOW}⚠️  $HOME/.local/bin is not in your PATH${NC}"
         echo -e "${CYAN}${GEAR} Adding to your shell configuration...${NC}"
         
-        # Detect shell and add to appropriate config file
-        if [ -n "$ZSH_VERSION" ]; then
-            CONFIG_FILE="$HOME/.zshrc"
-        elif [ -n "$BASH_VERSION" ]; then
-            CONFIG_FILE="$HOME/.bashrc"
-        else
-            CONFIG_FILE="$HOME/.profile"
-        fi
+        # Detect user's login shell and add to appropriate config file
+        case "$(basename "${SHELL:-}")" in
+            zsh)
+                CONFIG_FILE="$HOME/.zshrc"
+                ;;
+            bash)
+                CONFIG_FILE="$HOME/.bashrc"
+                ;;
+            *)
+                CONFIG_FILE="$HOME/.profile"
+                ;;
+        esac
         
         echo "" >> "$CONFIG_FILE"
         echo "# PixelStack CLI Path" >> "$CONFIG_FILE"
@@ -157,14 +166,18 @@ if [[ $install_aliases =~ ^[Yy]$ ]]; then
         # Source the aliases setup
         source "$ALIASES_SCRIPT"
         
-        # Add aliases to shell config
-        if [ -n "$ZSH_VERSION" ]; then
-            CONFIG_FILE="$HOME/.zshrc"
-        elif [ -n "$BASH_VERSION" ]; then
-            CONFIG_FILE="$HOME/.bashrc"
-        else
-            CONFIG_FILE="$HOME/.profile"
-        fi
+        # Add aliases to user's login shell config
+        case "$(basename "${SHELL:-}")" in
+            zsh)
+                CONFIG_FILE="$HOME/.zshrc"
+                ;;
+            bash)
+                CONFIG_FILE="$HOME/.bashrc"
+                ;;
+            *)
+                CONFIG_FILE="$HOME/.profile"
+                ;;
+        esac
         
         echo "" >> "$CONFIG_FILE"
         echo "# PixelStack CLI Aliases" >> "$CONFIG_FILE"

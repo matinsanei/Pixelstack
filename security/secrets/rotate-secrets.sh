@@ -20,6 +20,13 @@ if [[ $EUID -ne 0 ]]; then
    exit 1
 fi
 
+if [[ -f .env ]]; then
+    set -a
+    # shellcheck disable=SC1091
+    source .env
+    set +a
+fi
+
 SERVICE="${1:-}"
 
 if [[ -z "$SERVICE" ]]; then
@@ -46,8 +53,8 @@ rotate_postgres() {
     # Update .env file
     sed -i.bak "s/POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$NEW_PASSWORD/" .env
     
-    # Restart services that use PostgreSQL
-    docker compose restart custom-api strapi-enterprise artemis-api
+    # Recreate services so they pick up the updated .env password
+    docker compose up -d --force-recreate custom-api strapi artemis-api
     
     log_info "PostgreSQL password rotated successfully!"
 }
@@ -57,15 +64,19 @@ rotate_redis() {
     
     NEW_PASSWORD=$(openssl rand -base64 32 | tr -d "=+/")
     
-    # Update Redis configuration
-    docker exec pixelstack_redis_master redis-cli CONFIG SET requirepass "$NEW_PASSWORD"
-    docker exec pixelstack_redis_master redis-cli -a "$REDIS_PASSWORD" CONFIG REWRITE
+    # Update Redis configuration (auth with current password, then rewrite with new password)
+    if [[ -n "${REDIS_PASSWORD:-}" ]]; then
+        docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD}" pixelstack_redis_master redis-cli CONFIG SET requirepass "$NEW_PASSWORD"
+    else
+        docker exec pixelstack_redis_master redis-cli CONFIG SET requirepass "$NEW_PASSWORD"
+    fi
+    docker exec -e REDISCLI_AUTH="$NEW_PASSWORD" pixelstack_redis_master redis-cli CONFIG REWRITE
     
     # Update .env
-    sed -i.bak "s/REDIS_PASSWORD=.*/REDIS_PASSWORD=$NEW_PASSWORD/" .env
+    sed -i.bak "s/^REDIS_PASSWORD=.*/REDIS_PASSWORD=$NEW_PASSWORD/" .env
     
-    # Restart services
-    docker compose restart custom-api authelia
+    # Recreate services so they pick up the updated .env password
+    docker compose up -d --force-recreate custom-api authelia
     
     log_info "Redis password rotated successfully!"
 }
@@ -81,8 +92,8 @@ rotate_minio() {
     sed -i.bak "s/MINIO_ROOT_USER=.*/MINIO_ROOT_USER=$NEW_USER/" .env
     sed -i.bak "s/MINIO_ROOT_PASSWORD=.*/MINIO_ROOT_PASSWORD=$NEW_PASSWORD/" .env
     
-    # Restart MinIO cluster
-    docker compose restart minio-1 minio-2 minio-3 minio-4 minio-lb
+    # Recreate object storage cluster
+    docker compose up -d --force-recreate rustfs-1 rustfs-2 rustfs-3 rustfs-4 rustfs-lb
     
     log_info "MinIO credentials rotated successfully!"
 }
@@ -98,7 +109,7 @@ rotate_authelia() {
     sed -i.bak "s/AUTHELIA_SESSION_SECRET=.*/AUTHELIA_SESSION_SECRET=$NEW_SESSION/" .env
     sed -i.bak "s/AUTHELIA_STORAGE_ENCRYPTION_KEY=.*/AUTHELIA_STORAGE_ENCRYPTION_KEY=$NEW_ENCRYPTION/" .env
     
-    docker compose restart authelia
+    docker compose up -d --force-recreate authelia
     
     log_info "Authelia secrets rotated successfully!"
 }
