@@ -896,15 +896,19 @@ impl CatalogQuery {
         }))
     }
 
-    /// Saleor `productVariant(id, sku, ...)`.
+    /// Saleor `productVariant(id, sku, channel, ...)`.
     async fn product_variant(
         &self,
         ctx: &Context<'_>,
         id: Option<ID>,
         sku: Option<String>,
+        channel: Option<String>,
     ) -> Result<Option<gen::ProductVariant>> {
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
+        let is_staff = crate::account::require_perm(ctx, "manage_products")
+            .await
+            .is_ok();
         let vid = match id
             .as_ref()
             .and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))
@@ -918,8 +922,36 @@ impl CatalogQuery {
                 None => return Ok(None),
             },
         };
+        if !is_staff {
+            let ch = channel.unwrap_or_else(saleor_rustify_db::catalog::fallback_channel_slug);
+            use sea_orm::{ConnectionTrait, Statement};
+            let published = db
+                .query_one(Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "SELECT 1 FROM product_productvariant v \
+                     JOIN product_productchannellisting pcl ON pcl.product_id = v.product_id \
+                     JOIN channel_channel ch ON ch.id = pcl.channel_id \
+                     WHERE v.id = $1 AND ch.slug = $2 AND pcl.is_published = TRUE \
+                     LIMIT 1"
+                        .to_string(),
+                    [vid.into(), ch.into()],
+                ))
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+                .is_some();
+            if !published {
+                return Ok(None);
+            }
+        }
         let out = assemble_variants(db, vec![vid]).await?;
-        Ok(out.into_iter().next().map(|(_, v)| v))
+        Ok(out.into_iter().next().map(|(_, mut v)| {
+            if !is_staff {
+                for l in &mut v.channel_listings {
+                    l.cost_price = None;
+                }
+            }
+            v
+        }))
     }
 
     /// Saleor `productVariants` list with filter/where/channel/ids/search.
@@ -937,12 +969,24 @@ impl CatalogQuery {
         before: Option<String>,
         last: Option<i32>,
     ) -> Result<Option<gen::ProductVariantCountableConnection>> {
-        let _ = (channel, sort_by, before, last);
+        let _ = (sort_by, before, last);
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
+        let is_staff = crate::account::require_perm(ctx, "manage_products")
+            .await
+            .is_ok();
         use saleor_rustify_db::entities::product_productvariant::Column as VCol;
         use sea_orm::{ColumnTrait, Condition, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
         let mut cond = Condition::all();
+        if !is_staff {
+            let ch = channel.unwrap_or_else(saleor_rustify_db::catalog::fallback_channel_slug);
+            cond = cond.add(sea_orm::sea_query::Expr::cust_with_values(
+                "product_id IN (SELECT pcl.product_id FROM product_productchannellisting pcl \
+                 JOIN channel_channel ch ON ch.id = pcl.channel_id \
+                 WHERE ch.slug = $1 AND pcl.is_published = TRUE)",
+                [ch],
+            ));
+        }
         // ids arg (direct GID list)
         if let Some(id_list) = ids.as_ref() {
             let list: Vec<i32> = id_list
@@ -1007,7 +1051,14 @@ impl CatalogQuery {
         let assembled = assemble_variants(db, page).await?;
         let edges = assembled
             .into_iter()
-            .map(|(_, v)| gen::ProductVariantCountableEdge { node: Some(v) })
+            .map(|(_, mut v)| {
+                if !is_staff {
+                    for l in &mut v.channel_listings {
+                        l.cost_price = None;
+                    }
+                }
+                gen::ProductVariantCountableEdge { node: Some(v) }
+            })
             .collect();
         Ok(Some(gen::ProductVariantCountableConnection {
             page_info: Some(crate::common::PageInfo {

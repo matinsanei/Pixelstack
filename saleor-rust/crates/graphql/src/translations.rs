@@ -617,6 +617,7 @@ impl TranslationQuery {
         last: Option<i32>,
     ) -> Result<Option<gen::TranslatableItemConnection>> {
         let _ = (before, last);
+        let _ = crate::account::require_perm(ctx, "manage_translations").await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let Some(table) = kind_table(&kind) else {
@@ -660,6 +661,7 @@ impl TranslationQuery {
         id: ID,
         kind: gen::TranslatableKinds,
     ) -> Result<Option<gen::TranslatableItem>> {
+        let _ = crate::account::require_perm(ctx, "manage_translations").await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let Some(eid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {

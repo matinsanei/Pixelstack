@@ -1812,6 +1812,7 @@ impl CommerceQuery {
     async fn warehouse(
         &self, ctx: &Context<'_>, id: Option<ID>, #[graphql(name = "externalReference")] external_reference: Option<String>,
     ) -> Result<Option<gen::Warehouse>> {
+        let _ = crate::account::require_any_perm(ctx, &["manage_products", "manage_orders", "manage_shipping"]).await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let wid = match resolve_warehouse_id(db, id.as_ref(), external_reference.as_deref()).await {
             Ok(w) => w,
@@ -1866,6 +1867,7 @@ impl CommerceQuery {
 
     /// One plugin by id (Django `plugin`: global or channel-scoped id).
     async fn plugin(&self, ctx: &Context<'_>, id: ID) -> Result<Option<gen::Plugin>> {
+        let _ = crate::account::require_perm(ctx, "manage_plugins").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         assemble_plugin(db, &id.0).await
     }
@@ -1878,6 +1880,7 @@ impl CommerceQuery {
         first: Option<i32>, after: Option<String>, before: Option<String>, last: Option<i32>,
     ) -> Result<Option<gen::PluginCountableConnection>> {
         let _ = (filter, sort_by, before, last);
+        let _ = crate::account::require_perm(ctx, "manage_plugins").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         use sea_orm::{ConnectionTrait, Statement};
         let rows = db.query_all(Statement::from_string(
@@ -2221,6 +2224,7 @@ impl CommerceQuery {
         filter: Option<gen::WarehouseFilterInput>, #[graphql(name = "sortBy")] sort_by: Option<gen::WarehouseSortingInput>,
         channel: Option<String>,
     ) -> Result<gen::WarehouseCountableConnection> {
+        let _ = crate::account::require_any_perm(ctx, &["manage_products", "manage_orders", "manage_shipping"]).await?;
         let _ = (before, last, filter, sort_by);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let off = after.and_then(|c| crate::common::decode_cursor(&c)).unwrap_or(0);
@@ -2293,6 +2297,7 @@ impl CommerceQuery {
     /// Saleor `stock(id)` / `stocks` — warehouse stock rows with channel
     /// visibility inherited from the variant (dashboard inventory views).
     async fn stock(&self, ctx: &Context<'_>, id: ID) -> Result<Option<gen::Stock>> {
+        let _ = crate::account::require_perm(ctx, "manage_products").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let Some(sid) = saleor_rustify_db::catalog::parse_gid(&id.0) else { return Ok(None) };
         stock_node(db, sid).await.map_err(Error::new)
@@ -2303,6 +2308,7 @@ impl CommerceQuery {
         first: Option<i32>, after: Option<String>, before: Option<String>, last: Option<i32>,
         filter: Option<gen::StockFilterInput>,
     ) -> Result<Option<GqlStockConnection>> {
+        let _ = crate::account::require_perm(ctx, "manage_products").await?;
         let _ = (before, last);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let off = after.and_then(|c| crate::common::decode_cursor(&c)).unwrap_or(0);

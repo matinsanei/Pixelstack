@@ -11,6 +11,31 @@ use crate::common::{decode_cursor, encode_cursor, PageInfo};
 use crate::context::GqlContext;
 use crate::gen;
 
+async fn ensure_caller_holds_perms(
+    db: &sea_orm::DatabaseConnection,
+    uid: i32,
+    perms: &[String],
+) -> std::result::Result<(), String> {
+    use sea_orm::EntityTrait;
+    let user = saleor_rustify_db::entities::account_user::Entity::find_by_id(uid)
+        .one(db)
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "user not found".to_string())?;
+    if user.is_superuser {
+        return Ok(());
+    }
+    for perm in perms {
+        if !saleor_rustify_db::auth::has_permission(db, uid, perm)
+            .await
+            .unwrap_or(false)
+        {
+            return Err(format!("you cannot grant out-of-scope permission: {perm}"));
+        }
+    }
+    Ok(())
+}
+
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "EventDeliveryAttemptCountableConnection")]
 pub struct GqlEventDeliveryAttemptConnection {
@@ -843,7 +868,7 @@ impl AppsMutation {
 
     /// Register an app manually (Django `appCreate`): row + first token.
     async fn app_create(&self, ctx: &Context<'_>, input: gen::AppInput) -> Result<gen::AppCreate> {
-        let _ = crate::account::require_perm(ctx, "manage_apps").await?;
+        let uid = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::AppCreate {
             auth_token: None,
@@ -855,6 +880,9 @@ impl AppsMutation {
             return Ok(err("name is required".into()));
         }
         let perms: Vec<String> = input.permissions.clone().unwrap_or_default().iter().map(|p| format!("{p:?}").to_lowercase()).collect();
+        if let Err(m) = ensure_caller_holds_perms(db, uid, &perms).await {
+            return Ok(err(m));
+        }
         let aid = match saleor_rustify_db::apps::create_app(db, &name, &perms.iter().map(|s| s.as_str()).collect::<Vec<_>>()).await {
             Ok(id) => id,
             Err(e) => return Ok(err(e.to_string())),
@@ -875,10 +903,15 @@ impl AppsMutation {
 
     /// Update an app (Django `appUpdate`).
     async fn app_update(&self, ctx: &Context<'_>, id: ID, input: gen::AppInput) -> Result<gen::AppUpdate> {
-        let _ = crate::account::require_perm(ctx, "manage_apps").await?;
+        let uid = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let aid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
         let perms = input.permissions.clone().map(|v| v.iter().map(|p| format!("{p:?}").to_lowercase()).collect::<Vec<_>>());
+        if let Some(ref p) = perms {
+            if let Err(m) = ensure_caller_holds_perms(db, uid, p).await {
+                return Ok(gen::AppUpdate { errors: vec![apperr(None, m)], app: None });
+            }
+        }
         match saleor_rustify_db::apps::update_app(db, aid, input.name.clone(), input.identifier.clone(), perms).await {
             Ok(()) => Ok(gen::AppUpdate { errors: vec![], app: mini_app(db, aid).await? }),
             Err(e) => Ok(gen::AppUpdate { errors: vec![apperr(None, e.to_string())], app: None }),
@@ -969,7 +1002,15 @@ impl AppsMutation {
     async fn app_fetch_manifest(&self, ctx: &Context<'_>, #[graphql(name = "manifestUrl")] manifest_url: String) -> Result<gen::AppFetchManifest> {
         let _ = crate::account::require_perm(ctx, "manage_apps").await?;
         let err = |m: String| gen::AppFetchManifest { manifest: None, errors: vec![apperr(None, m)] };
-        let body = match reqwest::get(&manifest_url).await {
+        let validated = match crate::net_security::validate_external_url(&manifest_url).await {
+            Ok(v) => v,
+            Err(e) => return Ok(err(format!("invalid manifest URL: {e}"))),
+        };
+        let client = match crate::net_security::build_pinned_client(&validated, std::time::Duration::from_secs(10)) {
+            Ok(c) => c,
+            Err(e) => return Ok(err(e)),
+        };
+        let body = match client.get(validated.url).send().await {
             Ok(r) => match r.json::<serde_json::Value>().await {
                 Ok(v) => v,
                 Err(e) => return Ok(err(format!("manifest is not valid JSON: {e}"))),
@@ -982,14 +1023,26 @@ impl AppsMutation {
     /// Install an app from a manifest (Django `appInstall`): fetch, create
     /// the app row + permissions, close the installation job.
     async fn app_install(&self, ctx: &Context<'_>, input: gen::AppInstallInput) -> Result<gen::AppInstall> {
-        let _ = crate::account::require_perm(ctx, "manage_apps").await?;
+        let uid = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::AppInstall { errors: vec![apperr(None, m)], app_installation: None };
+        let want: Vec<String> = input.permissions.clone().unwrap_or_default().iter().map(|p| format!("{p:?}").to_lowercase()).collect();
+        if let Err(m) = ensure_caller_holds_perms(db, uid, &want).await {
+            return Ok(err(m));
+        }
+        let validated = match crate::net_security::validate_external_url(&input.manifest_url).await {
+            Ok(v) => v,
+            Err(e) => return Ok(err(format!("invalid manifest URL: {e}"))),
+        };
+        let client = match crate::net_security::build_pinned_client(&validated, std::time::Duration::from_secs(10)) {
+            Ok(c) => c,
+            Err(e) => return Ok(err(e)),
+        };
         let job = match saleor_rustify_db::apps::open_installation(db, &input.app_name, &input.manifest_url).await {
             Ok(j) => j,
             Err(e) => return Ok(err(e.to_string())),
         };
-        let body = match reqwest::get(&input.manifest_url).await {
+        let body = match client.get(validated.url).send().await {
             Ok(r) => match r.json::<serde_json::Value>().await {
                 Ok(v) => v,
                 Err(e) => {
@@ -1003,7 +1056,6 @@ impl AppsMutation {
             }
         };
         // Requested permissions must cover the manifest's (Django parity).
-        let want: Vec<String> = input.permissions.clone().unwrap_or_default().iter().map(|p| format!("{p:?}").to_lowercase()).collect();
         let need: Vec<String> = body.get("permissions").and_then(|p| p.as_array()).map(|a| {
             a.iter().filter_map(|x| x.as_str()).map(|s| s.to_lowercase()).collect()
         }).unwrap_or_default();

@@ -28,6 +28,7 @@ pub mod common;
 pub mod context;
 pub mod crm;
 pub mod metadata;
+pub mod net_security;
 
 pub mod mail;
 pub mod marketplace;

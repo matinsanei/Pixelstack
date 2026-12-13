@@ -95,11 +95,12 @@ pub async fn deliver(
             }
         }
     }
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(10))
-        .build()
-        .map_err(|e| e.to_string())?;
-    let mut req = client.post(&delivery.target_url).body(delivery.payload.clone());
+    let validated = saleor_rustify_graphql::net_security::validate_external_url(&delivery.target_url).await?;
+    let client = saleor_rustify_graphql::net_security::build_pinned_client(
+        &validated,
+        std::time::Duration::from_secs(10),
+    )?;
+    let mut req = client.post(validated.url).body(delivery.payload.clone());
     for (k, v) in &headers {
         req = req.header(k, v);
     }
