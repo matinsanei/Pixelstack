@@ -78,10 +78,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("order id: {}", done.order_id);
 
     let mut orders = OrderServiceClient::connect("http://127.0.0.1:50051").await?;
+    let mut order_req = tonic::Request::new(GetOrderRequest {
+        id: done.order_id.clone(),
+    });
+    if let Ok(token) = std::env::var("SALEOR_STAFF_TOKEN").or_else(|_| std::env::var("SALEOR_API_TOKEN")) {
+        let header: tonic::metadata::MetadataValue<_> = format!("Bearer {token}").parse()?;
+        order_req.metadata_mut().insert("authorization", header);
+    } else if std::env::var("DATABASE_URL").is_ok() && std::env::var("RSA_PRIVATE_KEY").is_ok() {
+        let db = saleor_rustify_db::connect(&saleor_rustify_db::database_url()).await?;
+        if let Some((user, _)) = saleor_rustify_db::auth::find_for_login(&db, "admin@example.com").await? {
+            let pair = saleor_rustify_core::auth::mint_tokens(
+                "smoke",
+                &user.email,
+                user.id,
+                user.is_staff,
+                &user.jwt_token_key,
+            )?;
+            let header: tonic::metadata::MetadataValue<_> = format!("Bearer {}", pair.access).parse()?;
+            order_req.metadata_mut().insert("authorization", header);
+        }
+    }
     let order = orders
-        .get_order(GetOrderRequest {
-            id: done.order_id.clone(),
-        })
+        .get_order(order_req)
         .await?
         .into_inner()
         .order
