@@ -187,6 +187,21 @@ router.post('/restart/:service', async (req, res) => {
 // BACKUPS
 // =========================================================================
 
+function resolveBackupDir(rawId: string): string | null {
+  if (!rawId || rawId === '.' || rawId === '..' || rawId.startsWith('-')) {
+    return null;
+  }
+  if (!/^[a-zA-Z0-9._-]+$/.test(rawId)) {
+    return null;
+  }
+  const base = path.resolve(BACKUP_DIR);
+  const resolved = path.resolve(base, rawId);
+  if (!resolved.startsWith(base + path.sep)) {
+    return null;
+  }
+  return resolved;
+}
+
 router.get('/backups', async (_req, res) => {
   try {
     if (!fs.existsSync(BACKUP_DIR)) {
@@ -469,7 +484,10 @@ async function mcMirror(endpoint: string, accessKey: string, secretKey: string, 
 
 router.post('/backups/:id/restore', async (req, res) => {
   const { id } = req.params;
-  const backupDir = path.join(BACKUP_DIR, id);
+  const backupDir = resolveBackupDir(id);
+  if (!backupDir) {
+    return res.status(400).json({ error: 'Invalid backup id' });
+  }
 
   if (!fs.existsSync(backupDir)) {
     return res.status(404).json({ error: 'Backup not found' });
@@ -651,7 +669,10 @@ async function pgRestore(host: string, port: number, user: string, pass: string,
 
 router.delete('/backups/:id', async (req, res) => {
   const { id } = req.params;
-  const backupDir = path.join(BACKUP_DIR, id);
+  const backupDir = resolveBackupDir(id);
+  if (!backupDir) {
+    return res.status(400).json({ error: 'Invalid backup id' });
+  }
   if (!fs.existsSync(backupDir)) {
     return res.status(404).json({ error: 'Backup not found' });
   }
@@ -662,18 +683,23 @@ router.delete('/backups/:id', async (req, res) => {
 
 router.get('/backups/:id/download', (req, res) => {
   const { id } = req.params;
-  const backupDir = path.join(BACKUP_DIR, id);
+  const backupDir = resolveBackupDir(id);
+  if (!backupDir) {
+    res.status(400).json({ error: 'Invalid backup id' });
+    return;
+  }
 
   if (!fs.existsSync(backupDir)) {
     res.status(404).json({ error: 'Backup not found' });
     return;
   }
 
-  const archiveName = `pixelstack-backup-${id}.tar.gz`;
+  const safeId = path.basename(backupDir);
+  const archiveName = `pixelstack-backup-${safeId}.tar.gz`;
   res.setHeader('Content-Type', 'application/gzip');
   res.setHeader('Content-Disposition', `attachment; filename="${archiveName}"`);
 
-  const tar = spawn('tar', ['-czf', '-', '-C', BACKUP_DIR, id], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const tar = spawn('tar', ['-czf', '-', '-C', BACKUP_DIR, '--', safeId], { stdio: ['ignore', 'pipe', 'pipe'] });
   tar.stdout.pipe(res);
 
   tar.on('error', (err: Error) => {
