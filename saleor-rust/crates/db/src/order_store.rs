@@ -399,6 +399,7 @@ pub async fn mint_from_checkout(
         let promo = crate::order_promotions::order_promotion_total(db, token).await?;
         total_amount = (total_amount - promo).max(Decimal::ZERO);
     }
+    let total = Money::new(total_amount, currency.clone());
     let auto_confirm: Option<bool> = channel_channel::Entity::find_by_id(channel_id)
         .select_only()
         .column(channel_channel::Column::AutomaticallyConfirmAllNewOrders)
