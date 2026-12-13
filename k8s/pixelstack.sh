@@ -231,6 +231,10 @@ load_images() {
     done
     
     echo ""
+    if [[ ${failed} -gt 0 ]]; then
+        log_warn "Loaded: ${loaded}, Failed: ${failed}"
+        return 1
+    fi
     log_success "Loaded: ${loaded}, Failed: ${failed}"
 }
 
@@ -264,6 +268,7 @@ generate_secrets() {
         --from-literal=SALEOR_SECRET_KEY="${SALEOR_SECRET_KEY:-secret}" \
         --from-literal=SALEOR_DB_PASSWORD="${SALEOR_DB_PASSWORD:-saleor123}" \
         --from-literal=STRAPI_ADMIN_JWT_SECRET="${STRAPI_ADMIN_JWT_SECRET:-secret}" \
+        --from-literal=STRAPI_APP_KEYS="${STRAPI_APP_KEYS:-secret}" \
         --from-literal=STRAPI_JWT_SECRET="${STRAPI_JWT_SECRET:-secret}" \
         --from-literal=STRAPI_TRANSFER_TOKEN_SALT="${STRAPI_TRANSFER_TOKEN_SALT:-secret}" \
         --namespace="${NAMESPACE}" \

@@ -57,11 +57,24 @@ detect_environment() {
 
 generate_password() {
     local length="${1:-32}"
-    openssl rand -base64 48 | tr -dc 'a-zA-Z0-9_-' | head -c"${length}"
+    local raw val
+    raw=$(openssl rand -base64 48) || return 1
+    val=$(printf '%s' "${raw}" | tr -dc 'a-zA-Z0-9_-' | head -c"${length}")
+    if [[ ${#val} -lt "${length}" ]]; then
+        log_error "Failed to generate password of length ${length}"
+        return 1
+    fi
+    printf '%s' "${val}"
 }
 
 generate_secret_key() {
-    openssl rand -hex 32
+    local val
+    val=$(openssl rand -hex 32) || return 1
+    if [[ ${#val} -ne 64 ]]; then
+        log_error "Failed to generate 64-character secret key"
+        return 1
+    fi
+    printf '%s' "${val}"
 }
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -94,6 +107,40 @@ create_env_file() {
         RSA_PRIVATE_KEY=$(cat "${rsa_key_file}")
     fi
     
+    # Preserve existing SALEOR_DB_PASSWORD on regeneration to stay in sync with DB role
+    if [[ -z "${SALEOR_DB_PASSWORD:-}" ]] && [[ -f "${env_file}" ]]; then
+        local existing_saleor_pw
+        existing_saleor_pw=$(grep -E '^SALEOR_DB_PASSWORD=' "${env_file}" | head -n1 | cut -d= -f2- || true)
+        if [[ -n "${existing_saleor_pw}" ]]; then
+            SALEOR_DB_PASSWORD="${existing_saleor_pw}"
+        fi
+    fi
+
+    # Pre-generate any missing secrets/passwords before touching the target file
+    POSTGRES_PASSWORD="${STRAPI_DB_PASSWORD:-$(generate_password 32)}" || return 1
+    POSTGRES_REPL_PASSWORD="${POSTGRES_REPL_PASSWORD:-$(generate_password 32)}" || return 1
+    SALEOR_DB_PASSWORD="${SALEOR_DB_PASSWORD:-$(generate_password 32)}" || return 1
+    REDIS_PASSWORD="${REDIS_PASSWORD:-$(generate_password 32)}" || return 1
+    MINIO_ROOT_PASSWORD="${MINIO_ROOT_PASSWORD:-$(generate_password 32)}" || return 1
+    JWT_SECRET="${JWT_SECRET:-$(generate_secret_key)}" || return 1
+    JWT_ACCESS_SECRET="${JWT_ACCESS_SECRET:-$(generate_secret_key)}" || return 1
+    JWT_REFRESH_SECRET="${JWT_REFRESH_SECRET:-$(generate_secret_key)}" || return 1
+    API_TOKEN_SALT="${API_TOKEN_SALT:-$(generate_secret_key)}" || return 1
+    STRAPI_ADMIN_JWT_SECRET="${STRAPI_ADMIN_JWT_SECRET:-$(generate_secret_key)}" || return 1
+    STRAPI_API_TOKEN_SALT="${STRAPI_API_TOKEN_SALT:-$(generate_secret_key)}" || return 1
+    STRAPI_JWT_SECRET="${STRAPI_JWT_SECRET:-$(generate_secret_key)}" || return 1
+    STRAPI_TRANSFER_TOKEN_SALT="${STRAPI_TRANSFER_TOKEN_SALT:-$(generate_secret_key)}" || return 1
+    if [[ -z "${STRAPI_API_TOKEN:-}" ]]; then
+        local _tok1 _tok2
+        _tok1=$(generate_secret_key) || return 1
+        _tok2=$(generate_secret_key) || return 1
+        STRAPI_API_TOKEN="${_tok1}${_tok2}"
+    fi
+    SALEOR_SECRET_KEY="${SALEOR_SECRET_KEY:-$(generate_secret_key)}" || return 1
+    CLICKHOUSE_PASSWORD="${CLICKHOUSE_PASSWORD:-$(generate_password 32)}" || return 1
+    GRAFANA_PASSWORD="${GRAFANA_PASSWORD:-$(generate_password 20)}" || return 1
+    PGADMIN_PASSWORD="${PGADMIN_PASSWORD:-$(generate_password 20)}" || return 1
+
     # If file exists, create backup
     if [[ -f "${env_file}" ]]; then
         local backup="${env_file}.backup.$(date +%Y%m%d-%H%M%S)"
@@ -118,20 +165,20 @@ ENVIRONMENT=${environment}
 # ───────────────────────────────────────────────────────────────────────────────
 # ───────────────────────────────────────────────────────────────────────────────
 POSTGRES_USER=${STRAPI_DB_USERNAME:-pixelstack}
-POSTGRES_PASSWORD=${STRAPI_DB_PASSWORD:-$(generate_password 32)}
+POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
 POSTGRES_DB=${STRAPI_DB_NAME:-pixelstack_db}
 POSTGRES_HOST=${STRAPI_DB_HOST:-postgres-primary}
 POSTGRES_PORT=${STRAPI_DB_PORT:-5432}
 
 # PostgreSQL Replication (generate only if not exists)
 POSTGRES_REPL_USER=replicator
-POSTGRES_REPL_PASSWORD=${POSTGRES_REPL_PASSWORD:-$(generate_password 32)}
+POSTGRES_REPL_PASSWORD=${POSTGRES_REPL_PASSWORD}
 
-SALEOR_DB_PASSWORD=${SALEOR_DB_PASSWORD:-$(generate_password 32)}
+SALEOR_DB_PASSWORD=${SALEOR_DB_PASSWORD}
 
 # ───────────────────────────────────────────────────────────────────────────────
 # ───────────────────────────────────────────────────────────────────────────────
-REDIS_PASSWORD=${REDIS_PASSWORD:-$(generate_password 32)}
+REDIS_PASSWORD=${REDIS_PASSWORD}
 REDIS_HOST=${REDIS_HOST:-redis-master}
 REDIS_PORT=${REDIS_PORT:-6379}
 REDIS_MAX_CONNECTIONS=${REDIS_MAX_CONNECTIONS:-1000}
@@ -144,29 +191,29 @@ REDIS_SENTINEL_HOSTS=${REDIS_SENTINEL_HOSTS:-redis-sentinel-1:26379,redis-sentin
 # MinIO Object Storage (generate if not in central .env)
 # ───────────────────────────────────────────────────────────────────────────────
 MINIO_ROOT_USER=minioadmin
-MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:-$(generate_password 32)}
+MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD}
 MINIO_ENDPOINT=${INTERNAL_MEDIA_URL:-http://minio-lb:9000}
 
 # ───────────────────────────────────────────────────────────────────────────────
 # ───────────────────────────────────────────────────────────────────────────────
-JWT_SECRET=${JWT_SECRET:-$(generate_secret_key)}
-JWT_ACCESS_SECRET=${JWT_ACCESS_SECRET:-$(generate_secret_key)}
-JWT_REFRESH_SECRET=${JWT_REFRESH_SECRET:-$(generate_secret_key)}
-API_TOKEN_SALT=${API_TOKEN_SALT:-$(generate_secret_key)}
+JWT_SECRET=${JWT_SECRET}
+JWT_ACCESS_SECRET=${JWT_ACCESS_SECRET}
+JWT_REFRESH_SECRET=${JWT_REFRESH_SECRET}
+API_TOKEN_SALT=${API_TOKEN_SALT}
 
-STRAPI_ADMIN_JWT_SECRET=${STRAPI_ADMIN_JWT_SECRET:-$(generate_secret_key)}
-STRAPI_API_TOKEN_SALT=${STRAPI_API_TOKEN_SALT:-$(generate_secret_key)}
-STRAPI_JWT_SECRET=${STRAPI_JWT_SECRET:-$(generate_secret_key)}
-STRAPI_TRANSFER_TOKEN_SALT=${STRAPI_TRANSFER_TOKEN_SALT:-$(generate_secret_key)}
-STRAPI_API_TOKEN=${STRAPI_API_TOKEN:-$(generate_secret_key)$(generate_secret_key)}
+STRAPI_ADMIN_JWT_SECRET=${STRAPI_ADMIN_JWT_SECRET}
+STRAPI_API_TOKEN_SALT=${STRAPI_API_TOKEN_SALT}
+STRAPI_JWT_SECRET=${STRAPI_JWT_SECRET}
+STRAPI_TRANSFER_TOKEN_SALT=${STRAPI_TRANSFER_TOKEN_SALT}
+STRAPI_API_TOKEN=${STRAPI_API_TOKEN}
 
-SALEOR_SECRET_KEY=${SALEOR_SECRET_KEY:-$(generate_secret_key)}
+SALEOR_SECRET_KEY=${SALEOR_SECRET_KEY}
 # Note: RSA_PRIVATE_KEY is multiline - handled specially in Secret creation
 #    Saleor Dashboard > Configuration > Apps > Create App > Generate Token
 SALEOR_ADMIN_AUTH_TOKEN=${SALEOR_ADMIN_AUTH_TOKEN:-dummy_token_for_now}
 
 CLICKHOUSE_USER=pixelstack
-CLICKHOUSE_PASSWORD=${CLICKHOUSE_PASSWORD:-$(generate_password 32)}
+CLICKHOUSE_PASSWORD=${CLICKHOUSE_PASSWORD}
 CLICKHOUSE_DB=pixelstack_analytics
 
 # ───────────────────────────────────────────────────────────────────────────────
@@ -196,9 +243,9 @@ ARTEMIS_API_URL=http://artemis-api:5000
 # Monitoring & Observability
 # ───────────────────────────────────────────────────────────────────────────────
 GRAFANA_USER=admin
-GRAFANA_PASSWORD=${GRAFANA_PASSWORD:-$(generate_password 20)}
+GRAFANA_PASSWORD=${GRAFANA_PASSWORD}
 PGADMIN_EMAIL=admin@pixelstack.com
-PGADMIN_PASSWORD=${PGADMIN_PASSWORD:-$(generate_password 20)}
+PGADMIN_PASSWORD=${PGADMIN_PASSWORD}
 
 # ───────────────────────────────────────────────────────────────────────────────
 # ───────────────────────────────────────────────────────────────────────────────
@@ -252,7 +299,14 @@ validate_config() {
         "JWT_SECRET"
     )
     
-    source "${env_file}"
+    # Parse KEY=VALUE pairs safely without shell evaluation (preserves --from-env-file format)
+    local _line _key _val
+    while IFS= read -r _line || [[ -n "${_line}" ]]; do
+        [[ "${_line}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || continue
+        _key="${_line%%=*}"
+        _val="${_line#*=}"
+        printf -v "${_key}" '%s' "${_val}"
+    done < "${env_file}"
     
     for var in "${required_vars[@]}"; do
         if [[ -z "${!var}" ]]; then
@@ -384,7 +438,14 @@ RUST_LOG"
     
     # Extract public variables
     local temp_file=$(mktemp)
-    source "${env_file}"
+    # Parse KEY=VALUE pairs safely without shell evaluation (preserves --from-env-file format)
+    local _line _key _val
+    while IFS= read -r _line || [[ -n "${_line}" ]]; do
+        [[ "${_line}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || continue
+        _key="${_line%%=*}"
+        _val="${_line#*=}"
+        printf -v "${_key}" '%s' "${_val}"
+    done < "${env_file}"
     
     for var in ${public_vars}; do
         if [[ -n "${!var}" ]]; then

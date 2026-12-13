@@ -273,17 +273,23 @@ build_images_parallel() {
         # Wait until concurrent builds are less than MAX
         while [[ ${current_building} -ge ${MAX_PARALLEL_BUILDS} ]]; do
             # Check process status
+            local remaining_pids=()
             for pid in "${pids[@]}"; do
                 if ! kill -0 "${pid}" 2>/dev/null; then
-                    wait "${pid}"
-                    local exit_code=$?
-                    ((--current_building))
+                    local exit_code=0
+                    wait "${pid}" || exit_code=$?
+                    current_building=$((current_building - 1))
                     
                     if [[ ${exit_code} -eq 0 ]]; then
                         ((++success_count))
+                    else
+                        failed_builds+=("PID:${pid}")
                     fi
+                else
+                    remaining_pids+=("${pid}")
                 fi
             done
+            pids=("${remaining_pids[@]}")
             sleep 1
         done
         

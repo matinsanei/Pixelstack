@@ -20,6 +20,8 @@ spec:
         tier: database
         role: database
     spec:
+      nodeSelector:
+        pixelstack.io/role: data
       affinity:
         podAntiAffinity:
           preferredDuringSchedulingIgnoredDuringExecution:
