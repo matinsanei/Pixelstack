@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Image as ImageIcon, Upload, Trash2, Copy, Check, RefreshCw, Store } from 'lucide-react';
 import { AdminPage, AdminMessage } from 'components/AdminShell';
+import { getAccessToken } from 'services/authStore';
 
 const API = import.meta.env.VITE_ADMIN_API_URL || '';
-const auth = () => ({
-  Authorization: `Bearer ${sessionStorage.getItem('pixelstack_admin_token')}`,
-});
+const auth = () => {
+  const token = getAccessToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+};
 
 export default function MediaLibrary() {
   const [shops, setShops] = useState([]);
@@ -17,32 +19,83 @@ export default function MediaLibrary() {
   const [copied, setCopied] = useState(null);
   const [message, setMessage] = useState(null);
   const fileRef = useRef(null);
+  const itemsAbortRef = useRef(null);
 
-  const loadShops = async () => {
-    const res = await fetch(`${API}/api/admin/system/shops`, { headers: auth() });
-    const list = await res.json();
-    const arr = Array.isArray(list) ? list : [];
-    setShops(arr);
-    if (arr.length && !shopId) setShopId(arr[0].id);
-  };
-
-  const loadItems = async (id) => {
-    if (!id) return;
-    setLoading(true);
+  const loadShops = async (signal) => {
     try {
-      const res = await fetch(`${API}/api/media/assets?limit=100`, {
-        headers: { ...auth(), 'x-pixelstack-shop': id },
+      const res = await fetch(`${API}/api/admin/system/shops`, {
+        headers: auth(),
+        signal,
       });
-      const data = await res.json();
-      setItems(Array.isArray(data.items) ? data.items : []);
-      setBucket(data.bucket || '');
-    } finally {
+      if (!res.ok) {
+        if (res.status === 401) {
+          throw new Error('Unauthorized — please sign in again');
+        }
+        throw new Error(`Failed to load shops (${res.status})`);
+      }
+      const list = await res.json();
+      const arr = Array.isArray(list) ? list : [];
+      setShops(arr);
+      if (arr.length && !shopId) {
+        setShopId(arr[0].id);
+      } else if (!arr.length) {
+        setLoading(false);
+      }
+    } catch (err) {
+      if (err.name === 'AbortError') return;
+      setMessage({ ok: false, text: err.message || 'Failed to load shops' });
       setLoading(false);
     }
   };
 
-  useEffect(() => { loadShops(); }, []);
-  useEffect(() => { loadItems(shopId); }, [shopId]);
+  const loadItems = async (id) => {
+    if (!id) return;
+    if (itemsAbortRef.current) {
+      itemsAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    itemsAbortRef.current = controller;
+    const { signal } = controller;
+
+    setLoading(true);
+    try {
+      const res = await fetch(`${API}/api/media/assets?limit=100`, {
+        headers: { ...auth(), 'x-pixelstack-shop': id },
+        signal,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (res.status === 401) {
+          throw new Error('Unauthorized — please sign in again');
+        }
+        throw new Error(data.error || `Failed to load media (${res.status})`);
+      }
+      setItems(Array.isArray(data.items) ? data.items : []);
+      setBucket(data.bucket || '');
+    } catch (err) {
+      if (err.name === 'AbortError') return;
+      setMessage({ ok: false, text: err.message || 'Failed to load media' });
+    } finally {
+      if (!signal.aborted) {
+        setLoading(false);
+      }
+    }
+  };
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadShops(controller.signal);
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    loadItems(shopId);
+    return () => {
+      if (itemsAbortRef.current) {
+        itemsAbortRef.current.abort();
+      }
+    };
+  }, [shopId]);
 
   const upload = async (e) => {
     const files = e.target.files;
@@ -53,11 +106,16 @@ export default function MediaLibrary() {
       for (const f of files) fd.append('files', f);
       const res = await fetch(`${API}/api/media/assets`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${sessionStorage.getItem('pixelstack_admin_token')}`, 'x-pixelstack-shop': shopId },
+        headers: { ...auth(), 'x-pixelstack-shop': shopId },
         body: fd,
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Upload failed');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (res.status === 401) {
+          throw new Error('Unauthorized — please sign in again');
+        }
+        throw new Error(data.error || `Upload failed (${res.status})`);
+      }
       const failed = (data.items || []).filter((i) => i.error);
       setMessage(
         failed.length
@@ -75,14 +133,21 @@ export default function MediaLibrary() {
 
   const remove = async (row) => {
     if (!window.confirm(`Delete this file?\n${row.key}`)) return;
-    const res = await fetch(`${API}/api/media/assets/${row.id}`, {
-      method: 'DELETE',
-      headers: { ...auth(), 'x-pixelstack-shop': shopId },
-    });
-    if (res.ok) {
-      loadItems(shopId);
-    } else {
-      setMessage({ ok: false, text: 'Delete failed' });
+    try {
+      const res = await fetch(`${API}/api/media/assets/${row.id}`, {
+        method: 'DELETE',
+        headers: { ...auth(), 'x-pixelstack-shop': shopId },
+      });
+      if (res.ok) {
+        loadItems(shopId);
+      } else if (res.status === 401) {
+        setMessage({ ok: false, text: 'Unauthorized — please sign in again' });
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setMessage({ ok: false, text: data.error || `Delete failed (${res.status})` });
+      }
+    } catch (err) {
+      setMessage({ ok: false, text: err.message || 'Delete failed' });
     }
   };
 
