@@ -69,7 +69,7 @@ export async function dropSaleorPools(shopId: string): Promise<void> {
 
 export function saleorDbFor(shopId?: string): ReturnType<typeof drizzle> {
   // Fail-closed: unprovisioned shops throw instead of sharing a DB.
-  const cfg = requireShopSaleorDb(shopId || 'default');
+  const cfg = requireShopSaleorDb(shopId || defaultShop().id);
   const shop = (shopId && getShop(shopId)) || defaultShop();
   const key = `${shop.id}:${cfg.database}`;
   let db = dbs.get(key);
@@ -101,9 +101,9 @@ export const saleorDb = saleorDbFor();
  * Unprovisioned shops throw (ShopNotProvisionedError) instead of leaking.
  */
 export function saleorDbForContext(): ReturnType<typeof drizzle> {
-  let shopId = 'default';
+  let shopId = defaultShop().id;
   try {
-    shopId = RequestContextStore.get()?.shopId || 'default';
+    shopId = RequestContextStore.get()?.shopId || defaultShop().id;
   } catch {
     // No ALS (scripts, early boot) → legacy default engine.
   }
