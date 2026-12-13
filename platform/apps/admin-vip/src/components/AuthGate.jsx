@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { Navigate } from 'react-router-dom';
-import { getAccessToken } from 'services/authStore';
+import { Navigate, useLocation } from 'react-router-dom';
+import { getAccessToken, removeAccessToken } from 'services/authStore';
 import { Hexagon } from 'lucide-react';
 
 const API_URL = import.meta.env.VITE_ADMIN_API_URL || '';
 
 const AuthGate = ({ children }) => {
   const [state, setState] = useState('loading');
+  const { pathname } = useLocation();
 
   useEffect(() => {
     let cancelled = false;
@@ -19,6 +20,7 @@ const AuthGate = ({ children }) => {
         const setupRes = await fetch(`${API_URL}/api/auth/setup/status`, {
           credentials: 'include',
         });
+        if (!setupRes.ok) throw new Error('Setup status check failed');
         const setupData = await setupRes.json();
 
         if (cancelled) return;
@@ -54,6 +56,8 @@ const AuthGate = ({ children }) => {
             setState('authenticated');
             return;
           }
+        } else if (meRes.status === 401 || meRes.status === 403) {
+          removeAccessToken();
         }
       } catch {
         // network error — token invalid
@@ -65,7 +69,7 @@ const AuthGate = ({ children }) => {
 
     check();
     return () => { cancelled = true; };
-  }, []);
+  }, [pathname]);
 
   if (state === 'loading') {
     return (
