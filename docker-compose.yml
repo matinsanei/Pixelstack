@@ -3008,7 +3008,7 @@ services:
     hostname: stoat-rabbit
     environment:
       - RABBITMQ_DEFAULT_USER=${STOAT_RABBIT_USER:-stoat}
-      - RABBITMQ_DEFAULT_PASS=${STOAT_RABBIT_PASS:-stoat_local_pass}
+      - RABBITMQ_DEFAULT_PASS=${STOAT_RABBIT_PASS:-}
     volumes:
       - stoat_rabbit_data:/var/lib/rabbitmq
     networks:
@@ -3049,7 +3049,7 @@ services:
       REVOLT__DATABASE__MONGODB: "${REVOLT__DATABASE__MONGODB:-mongodb://stoat-mongo:27017}"
       REVOLT__RABBIT__HOST: "${REVOLT__RABBIT__HOST:-stoat-rabbit}"
       REVOLT__RABBIT__USERNAME: "${REVOLT__RABBIT__USERNAME:-${STOAT_RABBIT_USER:-stoat}}"
-      REVOLT__RABBIT__PASSWORD: "${REVOLT__RABBIT__PASSWORD:-${STOAT_RABBIT_PASS:-stoat_local_pass}}"
+      REVOLT__RABBIT__PASSWORD: "${REVOLT__RABBIT__PASSWORD:-${STOAT_RABBIT_PASS:-}}"
     # Connection strings live in Revolt.toml ([database]/[rabbit] sections) +
     # REVOLT__* overrides in stoat/secrets.env. Plain MONGODB=/REDIS= vars
     # are IGNORED by the binary — do not add them here.
@@ -3101,7 +3101,7 @@ services:
       REVOLT__DATABASE__MONGODB: "${REVOLT__DATABASE__MONGODB:-mongodb://stoat-mongo:27017}"
       REVOLT__RABBIT__HOST: "${REVOLT__RABBIT__HOST:-stoat-rabbit}"
       REVOLT__RABBIT__USERNAME: "${REVOLT__RABBIT__USERNAME:-${STOAT_RABBIT_USER:-stoat}}"
-      REVOLT__RABBIT__PASSWORD: "${REVOLT__RABBIT__PASSWORD:-${STOAT_RABBIT_PASS:-stoat_local_pass}}"
+      REVOLT__RABBIT__PASSWORD: "${REVOLT__RABBIT__PASSWORD:-${STOAT_RABBIT_PASS:-}}"
     # Connection strings live in Revolt.toml ([database]/[rabbit] sections) +
     # REVOLT__* overrides in stoat/secrets.env. Plain MONGODB=/REDIS= vars
     # are IGNORED by the binary — do not add them here.
