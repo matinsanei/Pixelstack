@@ -396,7 +396,6 @@ impl UploadsMutation {
             .await
             .map_err(|e| Error::new(e.to_string()))?
             .flatten();
-        clear_avatar(db, uid, current).await?;
         let rel =
             crate::storage::store_upload("user-avatars", &up.filename, &up.bytes, &mime)
                 .await
@@ -409,6 +408,7 @@ impl UploadsMutation {
             .into();
         am.avatar = Set(Some(rel));
         am.update(db).await.map_err(|e| Error::new(e.to_string()))?;
+        clear_avatar(db, uid, current).await?;
         let user = crate::account::assemble_user(db, uid, &uid.to_string())
             .await
             .map_err(Error::new)?;

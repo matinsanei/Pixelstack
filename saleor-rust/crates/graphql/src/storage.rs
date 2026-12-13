@@ -369,7 +369,7 @@ pub fn remote_filename(hint: &str, mime: &str) -> String {
         .nth(1)
         .filter(|s| !s.is_empty() && !s.contains('/') && s.len() <= 64)
         .unwrap_or(hint);
-    let stem = if stem.len() > 64 { &stem[..64] } else { stem };
+    let stem: String = stem.chars().take(64).collect();
     format!("{stem}{}", image_ext(mime))
 }
 
@@ -498,6 +498,16 @@ mod tests {
         assert_eq!(remote_filename("photo", "image/png"), "photo.png");
         assert_eq!(remote_filename("shot.bmp?x=1", "image/png"), "shot.png");
         assert_eq!(remote_filename("evil.exe", "image/jpeg"), "evil.jpg");
+        let utf8_stem = "é".repeat(40);
+        assert_eq!(
+            remote_filename(&utf8_stem, "image/png"),
+            format!("{utf8_stem}.png")
+        );
+        let long_utf8 = "é".repeat(70);
+        assert_eq!(
+            remote_filename(&long_utf8, "image/png"),
+            format!("{}.png", "é".repeat(64))
+        );
     }
 
     #[tokio::test]
