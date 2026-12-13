@@ -96,8 +96,8 @@ export const handleVerifyPhoneOtpAndLogin = async (req, res, next) => {
       // createUserByEmailAndComplete.
       const completeProfileToken = jwt.sign(
         email
-          ? { email, action: "complete-profile", shop: RequestContextStore.get().shopId || "default" }
-          : { phone, action: "complete-profile", shop: RequestContextStore.get().shopId || "default" },
+          ? { email, action: "complete-profile", purpose: "complete-profile", shop: RequestContextStore.get().shopId || "default" }
+          : { phone, action: "complete-profile", purpose: "complete-profile", shop: RequestContextStore.get().shopId || "default" },
         JWT_EMAIL_VERIFICATION_SECRET,
         { expiresIn: "1h" }
       );
@@ -115,7 +115,7 @@ export const handleVerifyPhoneOtpAndLogin = async (req, res, next) => {
       await userService.activateUserAccount(user.id);
 
       const completeProfileToken = jwt.sign(
-        { userId: user.id, action: "complete-profile", shop: RequestContextStore.get().shopId || "default" },
+        { userId: user.id, action: "complete-profile", purpose: "complete-profile", shop: RequestContextStore.get().shopId || "default" },
         JWT_EMAIL_VERIFICATION_SECRET,
         { expiresIn: "1h" }
       );

@@ -18,21 +18,8 @@ const REDIS_TIMEOUT_MS = 500;
 const MAX_TTL_SECONDS = 30 * 24 * 3600; // refresh-token lifetime cap
 const ROTATION_GRACE_SECONDS = 120;
 
-// Create revocation table in schema if not exists
-// (You'll need to add migration after this file)
-export const revokedTokens = sql`
-  CREATE TABLE IF NOT EXISTS jwt_revoked_tokens (
-    jti VARCHAR(36) PRIMARY KEY,
-    user_id UUID NOT NULL,
-    revoked_at TIMESTAMPTZ DEFAULT NOW(),
-    expires_at TIMESTAMPTZ NOT NULL,
-    reason VARCHAR(100),
-    created_at TIMESTAMPTZ DEFAULT NOW()
-  );
-  
-  CREATE INDEX idx_jwt_revoked_expires ON jwt_revoked_tokens(expires_at);
-  CREATE INDEX idx_jwt_revoked_user ON jwt_revoked_tokens(user_id);
-`;
+// Table `jwt_revoked_tokens` is defined in src/db/schema.ts (jwtRevokedTokens)
+// and created by drizzle/0067_silent_lizard.sql.
 
 interface RevocationStore {
   setex(key: string, seconds: number, value: string): Promise<unknown>;
@@ -108,19 +95,23 @@ export async function revokeTokenByJti(
   // Postgres: Fallback durable revocation
   // Hash the jti for storage (SHA-256)
   const tokenHash = crypto.createHash('sha256').update(jti).digest('hex');
-  
-  try {
-    await db.execute(sql`
-      INSERT INTO jwt_revoked_tokens (user_id, token_hash, expires_at, revoked_reason)
-      VALUES (${userId || null}, ${tokenHash}, ${expiresAt}, ${reason})
-      ON CONFLICT (token_hash) DO UPDATE SET
-        revoked_at = NOW(),
-        expires_at = ${expiresAt},
-        revoked_reason = ${reason}
-    `);
-    postgresOk = true;
-  } catch (error) {
-    logger.error('[REVOCATION] Postgres write failed:', error instanceof Error ? error.message : String(error));
+
+  if (userId) {
+    try {
+      await db.execute(sql`
+        INSERT INTO jwt_revoked_tokens (user_id, token_hash, expires_at, revoked_reason)
+        VALUES (${userId}, ${tokenHash}, ${expiresAt}, ${reason})
+        ON CONFLICT (token_hash) DO UPDATE SET
+          revoked_at = NOW(),
+          expires_at = ${expiresAt},
+          revoked_reason = ${reason}
+      `);
+      postgresOk = true;
+    } catch (error) {
+      logger.error('[REVOCATION] Postgres write failed:', error instanceof Error ? error.message : String(error));
+    }
+  } else {
+    logger.warn('[REVOCATION] Skipping Postgres revocation write: missing userId');
   }
 
   const success = redisOk || postgresOk;

@@ -27,6 +27,7 @@ const toEnDigits = (value) => {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const PHONE_RE = /^\+?[0-9]{8,15}$/;
+const isValidEmail = (value) => typeof value === 'string' && EMAIL_RE.test(value.trim());
 
 // 8–128 chars. Rules mirror what the frontend enforces, so the API stays the
 // single source of truth and never trusts client-side validation alone.
@@ -638,8 +639,14 @@ export const handleVerifyPhoneOtp = async (req, res, next) => {
       throw error;
     }
 
+    if (!PHONE_RE.test(phone)) {
+      const error = new Error('Invalid phone number.');
+      error.statusCode = 400;
+      throw error;
+    }
+
     // ✅ Verify OTP code
-    if (!codeManager.verifyCode(phone, code)) {
+    if (!(await codeManager.verifyCode(phone, code))) {
       const error = new Error('Invalid or expired verification code.');
       error.statusCode = 400;
       throw error;
