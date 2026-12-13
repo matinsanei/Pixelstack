@@ -617,6 +617,9 @@ spec:
           role: ingress
     - podSelector:
         matchLabels:
+          role: loadbalancer
+    - podSelector:
+        matchLabels:
           role: monitoring
   egress:
   - to:
@@ -644,7 +647,30 @@ spec:
   - Ingress
   - Egress
   ingress:
-  - {}
+  - ports:
+    - protocol: TCP
+      port: 80
+    - protocol: TCP
+      port: 443
+    - protocol: TCP
+      port: 9000
+    - protocol: TCP
+      port: 9001
+  - from:
+    - podSelector:
+        matchLabels:
+          role: monitoring
+    - podSelector:
+        matchLabels:
+          role: ingress
+    - podSelector:
+        matchLabels:
+          role: loadbalancer
+    ports:
+    - protocol: TCP
+      port: 8080
+    - protocol: TCP
+      port: 8404
   egress:
   - to:
     - podSelector:
@@ -701,6 +727,9 @@ spec:
     - podSelector:
         matchLabels:
           role: ingress
+    - podSelector:
+        matchLabels:
+          role: loadbalancer
     - podSelector:
         matchLabels:
           role: monitoring
