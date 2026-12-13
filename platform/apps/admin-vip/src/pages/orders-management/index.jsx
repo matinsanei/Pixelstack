@@ -76,14 +76,14 @@ const OrdersManagement = () => {
   const [sortOrder, setSortOrder] = useState('desc');
   const LIMIT = 20;
 
-  const fetchOrders = useCallback(async () => {
+  const fetchOrders = useCallback(async (signal) => {
     setLoading(true);
     setError(null);
     try {
       const token = getAccessToken();
       const params = new URLSearchParams({
+        page: String(page),
         limit: String(LIMIT),
-        offset: String((page - 1) * LIMIT),
         sortBy,
         sortOrder,
       });
@@ -94,16 +94,23 @@ const OrdersManagement = () => {
       const res = await fetch(`${API_URL}/api/admin/orders?${params}`, {
         headers: { Authorization: `Bearer ${token}` },
         credentials: 'include',
+        signal,
       });
+      if (res.status === 401) {
+        window.location.href = '/login';
+        return;
+      }
       const data = await res.json();
-      if (data.success) {
+      if (res.ok && data.success) {
         setOrders(data.data);
         setTotal(data.meta.total);
+      } else {
+        setError(data.error || data.message || t('orders:errorLoad'));
       }
-    } catch {
-      setError(t('orders:errorLoad'));
+    } catch (err) {
+      if (err?.name !== 'AbortError') setError(t('orders:errorLoad'));
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [page, search, statusFilter, paymentFilter, sortBy, sortOrder, t]);
 
@@ -127,13 +134,30 @@ const OrdersManagement = () => {
         headers: { Authorization: `Bearer ${token}` },
         credentials: 'include',
       });
+      if (res.status === 401) {
+        window.location.href = '/login';
+        return;
+      }
       const data = await res.json();
-      if (data.success) setSelectedOrder(data.data);
-    } catch { /* ignore */ }
+      if (res.ok && data.success) {
+        setSelectedOrder(data.data);
+      } else {
+        setError(data.error || data.message || t('orders:errorLoad'));
+      }
+    } catch {
+      setError(t('orders:errorLoad'));
+    }
     finally { setDetailLoading(false); }
   };
 
-  useEffect(() => { fetchOrders(); }, [fetchOrders]);
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => fetchOrders(controller.signal), search ? 250 : 0);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [fetchOrders, search]);
   useEffect(() => { fetchStats(); }, [fetchStats]);
 
   const totalPages = Math.ceil(total / LIMIT);

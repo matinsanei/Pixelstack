@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Header from '../../components/ui/Header';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import { useTranslation } from 'react-i18next';
@@ -83,6 +83,14 @@ const SocialModeration = () => {
   const [commentsLoading, setCommentsLoading] = useState({});
   // Space drill-down
   const [openRoom, setOpenRoom] = useState(null); // { room, title, kind }
+  const requestRef = useRef(null);
+
+  const nextSignal = () => {
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
+    return controller.signal;
+  };
 
   const showToast = (msg) => {
     setToast(msg);
@@ -90,6 +98,7 @@ const SocialModeration = () => {
   };
 
   const fetchPosts = useCallback(async (pg = 0, fQ = '', fUser = '') => {
+    const signal = nextSignal();
     setLoading(true);
     setError(null);
     try {
@@ -100,19 +109,26 @@ const SocialModeration = () => {
       const res = await fetch(`${API_URL}/api/admin/social/posts?${usp.toString()}`, {
         headers: { Authorization: `Bearer ${token}` },
         credentials: 'include',
+        signal,
       });
+      if (res.status === 401) {
+        window.location.href = '/login';
+        return;
+      }
       const data = await res.json();
       if (!data.success) throw new Error(data.error || data.message || 'Failed to load posts.');
       setPosts(data.posts || []);
       setPage(pg);
     } catch (e) {
+      if (e?.name === 'AbortError') return;
       setError(e.message);
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   }, []);
 
   const fetchSpaces = useCallback(async (kind, pg = 0, fQ = '') => {
+    const signal = nextSignal();
     setLoading(true);
     setError(null);
     try {
@@ -122,19 +138,26 @@ const SocialModeration = () => {
       const res = await fetch(`${API_URL}/api/admin/social/spaces?${usp.toString()}`, {
         headers: { Authorization: `Bearer ${token}` },
         credentials: 'include',
+        signal,
       });
+      if (res.status === 401) {
+        window.location.href = '/login';
+        return;
+      }
       const data = await res.json();
       if (!data.success) throw new Error(data.error || data.message || 'Failed to load spaces.');
       setSpaces(data.spaces || []);
       setPage(pg);
     } catch (e) {
+      if (e?.name === 'AbortError') return;
       setError(e.message);
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   }, []);
 
   const fetchRoomMessages = useCallback(async (room, pg = 0, fQ = '') => {
+    const signal = nextSignal();
     setLoading(true);
     setError(null);
     try {
@@ -144,19 +167,26 @@ const SocialModeration = () => {
       const res = await fetch(`${API_URL}/api/admin/social/rooms/${encodeURIComponent(room)}/messages?${usp.toString()}`, {
         headers: { Authorization: `Bearer ${token}` },
         credentials: 'include',
+        signal,
       });
+      if (res.status === 401) {
+        window.location.href = '/login';
+        return;
+      }
       const data = await res.json();
       if (!data.success) throw new Error(data.error || data.message || 'Failed to load messages.');
       setMessages(data.messages || []);
       setPage(pg);
     } catch (e) {
+      if (e?.name === 'AbortError') return;
       setError(e.message);
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   }, []);
 
   const switchSection = (key) => {
+    requestRef.current?.abort();
     setSection(key);
     setQ(''); setUsername('');
     setExpanded({}); setComments({});
@@ -166,7 +196,10 @@ const SocialModeration = () => {
     else fetchSpaces(key, 0, '');
   };
 
-  useEffect(() => { fetchPosts(0, '', ''); }, [fetchPosts]);
+  useEffect(() => {
+    fetchPosts(0, '', '');
+    return () => requestRef.current?.abort();
+  }, [fetchPosts]);
 
   const usernameParam = () => username.trim().toLowerCase().replace(/^@/, '');
 
@@ -213,6 +246,10 @@ const SocialModeration = () => {
         headers: { Authorization: `Bearer ${token}` },
         credentials: 'include',
       });
+      if (res.status === 401) {
+        window.location.href = '/login';
+        return;
+      }
       const data = await res.json();
       if (!data.success) throw new Error(data.error || data.message || 'Delete failed.');
       showToast(t('deletedPostToast', { who }));
@@ -234,6 +271,10 @@ const SocialModeration = () => {
         `${API_URL}/api/admin/social/rooms/${encodeURIComponent(openRoom.room)}/messages/${message.id}`,
         { method: 'DELETE', headers: { Authorization: `Bearer ${token}` }, credentials: 'include' },
       );
+      if (res.status === 401) {
+        window.location.href = '/login';
+        return;
+      }
       const data = await res.json();
       if (!data.success) throw new Error(data.error || data.message || 'Delete failed.');
       showToast(t('deletedMessageToast', { who }));
@@ -245,7 +286,8 @@ const SocialModeration = () => {
     }
   };
 
-  const handleDeleteSpace = async (space) => {
+  const handleDeleteSpace = async (e, space) => {
+    e.stopPropagation();
     if (section === 'dm' || openRoom) return;
     if (!window.confirm(t('confirmDeleteSpace', {
       name: sName(space),
@@ -259,6 +301,10 @@ const SocialModeration = () => {
         `${API_URL}/api/admin/social/spaces/${section}/${space.slug}`,
         { method: 'DELETE', headers: { Authorization: `Bearer ${token}` }, credentials: 'include' },
       );
+      if (res.status === 401) {
+        window.location.href = '/login';
+        return;
+      }
       const data = await res.json();
       if (!data.success) throw new Error(data.error || data.message || 'Delete failed.');
       showToast(t('deletedSpaceToast', { name: sName(space), msgs: data.deletedMessages, posts: data.deletedPosts }));
@@ -284,6 +330,10 @@ const SocialModeration = () => {
         `${API_URL}/api/admin/social/posts/${post.id}/comments/${comment.id}`,
         { method: 'DELETE', headers: { Authorization: `Bearer ${token}` }, credentials: 'include' },
       );
+      if (res.status === 401) {
+        window.location.href = '/login';
+        return;
+      }
       const data = await res.json();
       if (!data.success) throw new Error(data.error || data.message || 'Delete failed.');
       showToast(t('deletedCommentToast', { who }));
@@ -315,6 +365,10 @@ const SocialModeration = () => {
         headers: { Authorization: `Bearer ${token}` },
         credentials: 'include',
       });
+      if (res.status === 401) {
+        window.location.href = '/login';
+        return;
+      }
       const data = await res.json();
       if (!data.success) throw new Error(data.error || data.message || 'Failed to load comments.');
       setComments((c) => ({ ...c, [post.id]: data.comments || [] }));
@@ -524,10 +578,13 @@ const SocialModeration = () => {
               ) : (
                 <div className="space-y-3">
                   {spaces.map((s, i) => (
-                    <button
+                    <div
                       key={s.room || s.slug || i}
+                      role="button"
+                      tabIndex={0}
                       onClick={() => openSpace(s)}
-                      className="w-full text-left bg-white/[0.03] hover:bg-white/[0.06] border border-white/10 hover:border-indigo-500/30 rounded-xl p-4 transition-colors"
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openSpace(s); } }}
+                      className="w-full text-left cursor-pointer bg-white/[0.03] hover:bg-white/[0.06] border border-white/10 hover:border-indigo-500/30 rounded-xl p-4 transition-colors"
                     >
                       <div className="flex items-center gap-3">
                         {s.avatarUrl ? (
@@ -563,7 +620,7 @@ const SocialModeration = () => {
                         <div className="flex items-center gap-2 shrink-0">
                           {section !== 'dm' ? (
                             <button
-                              onClick={() => handleDeleteSpace(s)}
+                              onClick={(e) => handleDeleteSpace(e, s)}
                               disabled={busy}
                               title={t('deleteSpace')}
                               className="shrink-0 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 hover:border-red-500/40 text-red-400 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors disabled:opacity-50"
@@ -574,7 +631,7 @@ const SocialModeration = () => {
                           <ChevronRight className="w-4 h-4 text-neutral-600" />
                         </div>
                       </div>
-                    </button>
+                    </div>
                   ))}
                 </div>
               )

@@ -30,9 +30,10 @@ const ProductVariantsManager = ({
   };
 
   const removeAttribute = (attributeId) => {
-    onAttributesChange(attributes.filter(attr => attr.id !== attributeId));
+    const nextAttributes = attributes.filter(attr => attr.id !== attributeId);
+    onAttributesChange(nextAttributes);
     // Regenerate variants after removing attribute
-    generateVariants();
+    generateVariants(nextAttributes);
   };
 
   const updateAttributeValues = (attributeId, values) => {
@@ -44,8 +45,9 @@ const ProductVariantsManager = ({
     onAttributesChange(updatedAttributes);
   };
 
-  const generateVariants = () => {
-    if (attributes.length === 0) {
+  const generateVariants = (sourceAttributes) => {
+    const attrs = Array.isArray(sourceAttributes) ? sourceAttributes : attributes;
+    if (attrs.length === 0) {
       onVariantsChange([]);
       return;
     }
@@ -67,7 +69,7 @@ const ProductVariantsManager = ({
       return result;
     };
 
-    const attributeValueArrays = attributes.map(attr => 
+    const attributeValueArrays = attrs.map(attr => 
       attr.values.map(value => ({ attributeId: attr.id, attributeName: attr.name, value }))
     );
 
