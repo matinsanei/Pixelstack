@@ -583,7 +583,13 @@ const SocialModeration = () => {
                       role="button"
                       tabIndex={0}
                       onClick={() => openSpace(s)}
-                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openSpace(s); } }}
+                      onKeyDown={(e) => {
+                        if (e.target !== e.currentTarget) return;
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          openSpace(s);
+                        }
+                      }}
                       className="w-full text-left cursor-pointer bg-white/[0.03] hover:bg-white/[0.06] border border-white/10 hover:border-indigo-500/30 rounded-xl p-4 transition-colors"
                     >
                       <div className="flex items-center gap-3">

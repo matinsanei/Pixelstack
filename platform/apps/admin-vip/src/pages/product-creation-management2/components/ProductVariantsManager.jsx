@@ -83,21 +83,25 @@ const ProductVariantsManager = ({
         );
       });
 
+      const variantName = combination.map(({ value }) => value).join(' - ');
+      const nextAttributes = {};
+      combination.forEach(({ attributeId, value }) => {
+        nextAttributes[attributeId] = value;
+      });
+
       if (existingVariant) {
-        return existingVariant;
+        return {
+          ...existingVariant,
+          name: variantName,
+          attributes: nextAttributes,
+        };
       }
 
       // Create new variant
-      const variantName = combination.map(({ value }) => value).join(' - ');
-      const attributes = {};
-      combination.forEach(({ attributeId, value }) => {
-        attributes[attributeId] = value;
-      });
-
       return {
         id: Date.now() + index,
         name: variantName,
-        attributes,
+        attributes: nextAttributes,
         sku: '',
         price: 0,
         stock: 0,

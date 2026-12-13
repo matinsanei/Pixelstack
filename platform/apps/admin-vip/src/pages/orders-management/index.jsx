@@ -72,6 +72,7 @@ const OrdersManagement = () => {
   const [page, setPage] = useState(1);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState(null);
   const [sortBy, setSortBy] = useState('created_at');
   const [sortOrder, setSortOrder] = useState('desc');
   const LIMIT = 20;
@@ -128,6 +129,7 @@ const OrdersManagement = () => {
 
   const fetchOrderDetail = async (id) => {
     setDetailLoading(true);
+    setDetailError(null);
     try {
       const token = getAccessToken();
       const res = await fetch(`${API_URL}/api/admin/orders/${id}`, {
@@ -142,10 +144,10 @@ const OrdersManagement = () => {
       if (res.ok && data.success) {
         setSelectedOrder(data.data);
       } else {
-        setError(data.error || data.message || t('orders:errorLoad'));
+        setDetailError(data.error || data.message || t('orders:errorLoad'));
       }
     } catch {
-      setError(t('orders:errorLoad'));
+      setDetailError(t('orders:errorLoad'));
     }
     finally { setDetailLoading(false); }
   };
@@ -248,6 +250,14 @@ const OrdersManagement = () => {
             ))}
           </select>
         </div>
+
+        {/* Detail Error Banner */}
+        {detailError && (
+          <div className="mb-4 p-4 bg-red-500/10 border border-red-500/20 rounded-xl flex items-center justify-between gap-4">
+            <p className="text-sm text-red-400">{detailError}</p>
+            <button onClick={() => setDetailError(null)} className="text-xs text-red-300 hover:text-white">✕</button>
+          </div>
+        )}
 
         {/* Orders Table */}
         {loading ? (
