@@ -314,7 +314,7 @@ export const handleChangePassword = async (req, res, next) => {
       if (!verificationCode) {
         throw badRequest('A verification code is required to set a password.');
       }
-      const ok = await codeManager.verifyCode(`me:pw:${userId}`, verificationCode);
+      const ok = await codeManager.verifyCode(`me:pw:${userId}`, toEnDigits(verificationCode).trim());
       if (!ok) {
         throw badRequest('Invalid or expired verification code.');
       }
@@ -361,11 +361,11 @@ export const handleSendEmailChangeCode = async (req, res, next) => {
     const { userId } = req.user;
     const email = String(req.body.email || '').trim().toLowerCase();
 
-    if (!isValidEmail(email)) {
-      throw badRequest('A valid email address is required.');
-    }
     if (email.length > 255) {
       throw badRequest('Email is too long.');
+    }
+    if (!isValidEmail(email)) {
+      throw badRequest('A valid email address is required.');
     }
 
     const [user] = await db
@@ -416,8 +416,11 @@ export const handleVerifyEmailChange = async (req, res, next) => {
   try {
     const { userId } = req.user;
     const email = String(req.body.email || '').trim().toLowerCase();
-    const code = String(req.body.code || '');
+    const code = toEnDigits(req.body.code).trim();
 
+    if (email.length > 255) {
+      throw badRequest('Email is too long.');
+    }
     if (!isValidEmail(email)) {
       throw badRequest('A valid email address is required.');
     }
@@ -476,7 +479,7 @@ export const handleVerifyEmailChange = async (req, res, next) => {
 export const handleSendPhoneChangeCode = async (req, res, next) => {
   try {
     const { userId } = req.user;
-    const phone = toEnDigits(req.body.phone);
+    const phone = normalizePhone(req.body.phone);
 
     if (!PHONE_RE.test(phone)) {
       throw badRequest('A valid phone number is required.');
@@ -526,8 +529,8 @@ export const handleSendPhoneChangeCode = async (req, res, next) => {
 export const handleVerifyPhoneChange = async (req, res, next) => {
   try {
     const { userId } = req.user;
-    const phone = toEnDigits(req.body.phone);
-    const code = String(req.body.code || '');
+    const phone = normalizePhone(req.body.phone);
+    const code = toEnDigits(req.body.code).trim();
 
     if (!PHONE_RE.test(phone)) {
       throw badRequest('A valid phone number is required.');
@@ -585,15 +588,13 @@ export const handleVerifyPhoneChange = async (req, res, next) => {
  * @route POST /api/user/send-phone-otp
  */
 export const handleSendPhoneVerificationOtp = async (req, res, next) => {
+  const phone = normalizePhone(req.body.phone);
+  if (!phone || !PHONE_RE.test(phone)) {
+    return res.status(400).json({ success: false, message: 'Valid phone number is required.' });
+  }
+
   try {
     const { userId } = req.user;
-    const phone = normalizePhone(req.body.phone);
-
-    if (!phone || !PHONE_RE.test(phone)) {
-      const error = new Error('Valid phone number is required.');
-      error.statusCode = 400;
-      throw error;
-    }
 
     // ✅ Check if user exists
     const userResult = await db
@@ -633,7 +634,7 @@ export const handleVerifyPhoneOtp = async (req, res, next) => {
   try {
     const { userId } = req.user;
     const phone = normalizePhone(req.body.phone);
-    const code = req.body.code;
+    const code = toEnDigits(req.body.code).trim();
 
     if (!phone || !code) {
       const error = new Error('Phone and code are required.');
