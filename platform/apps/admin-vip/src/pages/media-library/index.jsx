@@ -63,6 +63,7 @@ export default function MediaLibrary() {
       if (reqId !== requestIdRef.current) return;
       setLoadError(err.message);
       setItems([]);
+      setBucket('');
     } finally {
       if (reqId === requestIdRef.current) {
         setLoading(false);
