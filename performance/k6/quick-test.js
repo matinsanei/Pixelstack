@@ -22,8 +22,7 @@ export const options = {
   
   thresholds: {
     'errors': ['rate<0.05'],                    // Less than 5% errors
-    'http_req_duration': ['p(95)<1000'],        // 95% under 1s
-    'http_req_duration': ['p(99)<3000'],        // 99% under 3s
+    'http_req_duration': ['p(95)<1000', 'p(99)<3000'],
     'api_response_time': ['p(95)<500'],         // API 95% under 500ms
   },
 };

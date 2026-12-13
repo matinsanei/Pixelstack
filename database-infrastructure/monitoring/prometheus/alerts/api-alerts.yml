@@ -11,7 +11,7 @@ groups:
     rules:
       # High Error Rate
       - alert: HighAPIErrorRate
-        expr: (rate(pixelstack_http_requests_total{status=~"5.."}[5m]) / rate(pixelstack_http_requests_total[5m])) > 0.05
+        expr: (sum(rate(pixelstack_http_requests_total{status=~"5.."}[5m])) / sum(rate(pixelstack_http_requests_total[5m]))) > 0.05
         for: 2m
         labels:
           severity: critical
@@ -83,7 +83,7 @@ groups:
 
       # High Cache Error Rate
       - alert: HighCacheErrorRate
-        expr: (rate(pixelstack_cache_operations_total{result="error"}[5m]) / rate(pixelstack_cache_operations_total[5m])) > 0.1
+        expr: (sum(rate(pixelstack_cache_operations_total{result="error"}[5m])) / sum(rate(pixelstack_cache_operations_total[5m]))) > 0.1
         for: 5m
         labels:
           severity: warning
@@ -111,7 +111,7 @@ groups:
 
       # High Database Error Rate
       - alert: HighDatabaseErrorRate
-        expr: (rate(pixelstack_db_queries_total{status="error"}[5m]) / rate(pixelstack_db_queries_total[5m])) > 0.05
+        expr: (sum(rate(pixelstack_db_queries_total{status="error"}[5m])) / sum(rate(pixelstack_db_queries_total[5m]))) > 0.05
         for: 2m
         labels:
           severity: critical
@@ -245,7 +245,7 @@ groups:
 
       # High Order Cancellation Rate
       - alert: HighOrderCancellationRate
-        expr: (rate(pixelstack_orders_total{status="cancelled"}[10m]) / rate(pixelstack_orders_total[10m])) > 0.2
+        expr: (sum(rate(pixelstack_orders_total{status="cancelled"}[10m])) / sum(rate(pixelstack_orders_total[10m]))) > 0.2
         for: 10m
         labels:
           severity: warning

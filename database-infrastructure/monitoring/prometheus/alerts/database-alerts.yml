@@ -19,7 +19,7 @@ groups:
 
       # High Connection Usage
       - alert: PostgreSQLHighConnections
-        expr: (pg_stat_database_numbackends / pg_settings_max_connections) * 100 > 80
+        expr: (sum by (instance) (pg_stat_database_numbackends) / pg_settings_max_connections) * 100 > 80
         for: 5m
         labels:
           severity: warning
@@ -39,7 +39,7 @@ groups:
 
       # Slow Queries
       - alert: PostgreSQLSlowQueries
-        expr: rate(pg_stat_statements_mean_time_seconds[5m]) > 1
+        expr: pg_stat_statements_mean_time_seconds > 1
         for: 5m
         labels:
           severity: warning

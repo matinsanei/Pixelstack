@@ -18,6 +18,15 @@ const requests = new Counter('requests');
 // Configuration
 const BASE_URL = __ENV.API_URL || 'http://localhost:3000';
 
+function safeJson(res, selector) {
+  if (!res || res.status !== 200 || !res.body) return undefined;
+  try {
+    return res.json(selector);
+  } catch (_) {
+    return undefined;
+  }
+}
+
 export const options = {
   stages: [
     // Ramp-up: 0 → 1000 users over 2 minutes
@@ -96,7 +105,7 @@ export function testHomepage() {
     const success = check(res, {
       'status is 200': (r) => r.status === 200,
       'response time < 200ms': (r) => r.timings.duration < 200,
-      'has layout data': (r) => r.json('data') !== undefined,
+      'has layout data': (r) => safeJson(r, 'data') !== undefined,
     });
     
     errorRate.add(!success);
@@ -130,7 +139,7 @@ export function testProductList() {
       'status is 200': (r) => r.status === 200,
       'response time < 300ms': (r) => r.timings.duration < 300,
       'has products': (r) => {
-        const data = r.json('data.products');
+        const data = safeJson(r, 'data.products');
         return Array.isArray(data) && data.length > 0;
       },
     });
@@ -166,7 +175,7 @@ export function testProductDetail() {
     const success = check(res, {
       'status is 200': (r) => r.status === 200,
       'response time < 250ms': (r) => r.timings.duration < 250,
-      'has product data': (r) => r.json('data') !== undefined,
+      'has product data': (r) => safeJson(r, 'data') !== undefined,
     });
     
     errorRate.add(!success);
@@ -195,7 +204,7 @@ export function testSearch() {
     const success = check(res, {
       'status is 200': (r) => r.status === 200,
       'response time < 150ms': (r) => r.timings.duration < 150,
-      'has results': (r) => r.json('data.products') !== undefined,
+      'has results': (r) => safeJson(r, 'data.products') !== undefined,
     });
     
     errorRate.add(!success);
@@ -221,7 +230,7 @@ export function testFilters() {
     const success = check(res, {
       'status is 200': (r) => r.status === 200,
       'response time < 200ms': (r) => r.timings.duration < 200,
-      'has filters': (r) => r.json('data') !== undefined,
+      'has filters': (r) => safeJson(r, 'data') !== undefined,
     });
     
     errorRate.add(!success);
