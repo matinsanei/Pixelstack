@@ -2,28 +2,7 @@ import React, { useState } from 'react';
 import { Plus, Trash2, Key, Copy, AlertTriangle, X } from 'lucide-react';
 
 const TokenManagement = () => {
-  const [tokens, setTokens] = useState([
-    {
-      id: 1,
-      name: 'Development API',
-      description: 'Token for development environment',
-      scopes: ['read:user', 'read:repo'],
-      created: '2024-01-15',
-      lastUsed: '2024-02-10',
-      expires: 'Never',
-      token: 'ghp_1234567890abcdef'
-    },
-    {
-      id: 2,
-      name: 'Production API',
-      description: 'Token for production deployment',
-      scopes: ['repo', 'workflow'],
-      created: '2024-01-20',
-      lastUsed: '2024-02-12',
-      expires: '2024-12-31',
-      token: 'ghp_abcdef1234567890'
-    }
-  ]);
+  const [tokens, setTokens] = useState([]);
 
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newToken, setNewToken] = useState({
@@ -45,7 +24,16 @@ const TokenManagement = () => {
   ];
 
   const handleCreateToken = () => {
-    const token = 'ghp_' + Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
+    const bytes = new Uint8Array(24);
+    crypto.getRandomValues(bytes);
+    const token = 'pxs_' + Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+    let expiresLabel = 'Never';
+    if (newToken.expires !== 'never') {
+      const days = parseInt(newToken.expires, 10);
+      if (!Number.isNaN(days) && days > 0) {
+        expiresLabel = new Date(Date.now() + days * 86_400_000).toISOString().split('T')[0];
+      }
+    }
     const createdToken = {
       id: Date.now(),
       name: newToken.name,
@@ -53,7 +41,7 @@ const TokenManagement = () => {
       scopes: newToken.scopes,
       created: new Date().toISOString().split('T')[0],
       lastUsed: 'Never',
-      expires: newToken.expires === 'never' ? 'Never' : newToken.expires,
+      expires: expiresLabel,
       token: token
     };
     setTokens([createdToken, ...tokens]);
