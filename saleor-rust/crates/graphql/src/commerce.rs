@@ -1710,7 +1710,7 @@ impl CommerceQuery {
 
     /// One legacy sale (Django `sale`, promotion-backed).
     async fn sale(&self, ctx: &Context<'_>, id: ID, channel: Option<String>) -> Result<Option<gen::Sale>> {
-        let _ = crate::account::require_perm(ctx, "manage_discounts").await?;
+        crate::account::require_user_or_app_perm(ctx, "manage_discounts").await?;
         let _ = channel;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let pid = crate::common::parse_uuid_gid(&id.0).unwrap_or(uuid::Uuid::nil());
@@ -1725,7 +1725,7 @@ impl CommerceQuery {
         channel: Option<String>,
         first: Option<i32>, after: Option<String>, before: Option<String>, last: Option<i32>,
     ) -> Result<Option<gen::SaleCountableConnection>> {
-        let _ = crate::account::require_perm(ctx, "manage_discounts").await?;
+        crate::account::require_user_or_app_perm(ctx, "manage_discounts").await?;
         let _ = (filter, sort_by, channel, before, last);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         use sea_orm::{ConnectionTrait, Statement};
@@ -2514,7 +2514,7 @@ impl CommerceQuery {
         first: Option<i32>, after: Option<String>, before: Option<String>, last: Option<i32>,
         channel: Option<String>, #[graphql(name = "where")] where_input: Option<gen::PromotionWhereInput>, #[graphql(name = "sortBy")] sort_by: Option<gen::PromotionSortingInput>,
     ) -> Result<gen::PromotionCountableConnection> {
-        let _ = crate::account::require_perm(ctx, "manage_discounts").await?;
+        crate::account::require_user_or_app_perm(ctx, "manage_discounts").await?;
         let _ = (before, last, where_input, sort_by);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let ch = channel.unwrap_or_else(saleor_rustify_db::catalog::fallback_channel_slug);
@@ -2546,7 +2546,7 @@ impl CommerceQuery {
         id: Option<ID>,
         #[graphql(name = "externalReference")] external_reference: Option<String>,
     ) -> Result<Option<gen::Promotion>> {
-        let _ = crate::account::require_perm(ctx, "manage_discounts").await?;
+        crate::account::require_user_or_app_perm(ctx, "manage_discounts").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let resolved_id = if let Some(i) = id {
             crate::common::parse_uuid_gid(&i.0)

@@ -212,6 +212,36 @@ pub(crate) async fn require_any_perm(ctx: &Context<'_>, codenames: &[&str]) -> R
     Err(Error::new(format!("permission denied: one of {} required", codenames.join("/"))))
 }
 
+/// Permission gate allowing either a staff user (or superuser) with `codename`,
+/// or an active app bearer token whose app holds `codename`.
+pub async fn require_user_or_app_perm(ctx: &Context<'_>, codename: &str) -> Result<()> {
+    let g = ctx.data::<GqlContext>()?;
+    let db = g.db()?;
+    if let Ok((uid, _)) = requester(ctx, db).await {
+        let user = saleor_rustify_db::entities::account_user::Entity::find_by_id(uid)
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+            .ok_or_else(|| Error::new("user not found"))?;
+        if user.is_superuser
+            || saleor_rustify_db::auth::has_permission(db, uid, codename)
+                .await
+                .unwrap_or(false)
+        {
+            return Ok(());
+        }
+        return Err(Error::new(format!("permission denied: {codename} required")));
+    }
+    let app_id = app_caller(ctx, db).await?;
+    let perms = saleor_rustify_db::apps::app_permissions(db, app_id)
+        .await
+        .map_err(|e| Error::new(e.to_string()))?;
+    if perms.iter().any(|p| p == codename) {
+        return Ok(());
+    }
+    Err(Error::new(format!("permission denied: {codename} required")))
+}
+
 fn lite_channel(c: &saleor_rustify_db::commerce::ChannelView) -> gen::Channel {
     gen::Channel {
         id: Some(ID(crate::common::gid("Channel", &c.id))),
