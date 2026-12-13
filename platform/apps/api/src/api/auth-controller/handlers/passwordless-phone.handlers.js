@@ -8,10 +8,17 @@ import { RequestContextStore } from "../../../core/request-context.js";
 import { logger } from "../../../utils/logger.js";
 
 const ipOf = (req) => req.ip || req.socket?.remoteAddress || "unknown";
+const toEnDigits = (value) => {
+  if (value == null) return "";
+  return String(value)
+    .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+};
+const normalizePhone = (value) => toEnDigits(value).replace(/[\s()-]+/g, "").trim();
 
 export const handleRequestPhoneOtp = async (req, res, next) => {
   try {
-    const { phone } = req.body;
+    const phone = normalizePhone(req.body.phone);
     if (!phone) {
       throw new Error("Phone number is required.");
     }
@@ -42,7 +49,9 @@ export const handleRequestPhoneOtp = async (req, res, next) => {
 
 export const handleVerifyPhoneOtpAndLogin = async (req, res, next) => {
   try {
-    const { phone, email, code, deviceId } = req.body;
+    const { email, deviceId } = req.body;
+    const phone = normalizePhone(req.body.phone);
+    const code = toEnDigits(req.body.code).trim();
     const identifier = email || phone;
     if (!identifier || !code || !deviceId) {
       const error = new Error("Phone/email, code, and deviceId are required.");

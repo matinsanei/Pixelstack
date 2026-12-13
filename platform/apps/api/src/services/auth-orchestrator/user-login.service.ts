@@ -187,7 +187,7 @@ export function classifyPasswordIdentifier(identifier: string): PasswordLoginKin
   // `@handle` is a username, not an address — strip the marker first.
   if (/^@[a-z0-9_.-]{1,39}$/i.test(value)) return 'username';
   if (value.includes('@')) return 'email';
-  if (/^\+?\d{6,15}$/.test(value.replace(/[\s-]/g, ''))) return 'phone';
+  if (/^\+?\d{6,15}$/.test(value.replace(/[\s()-]+/g, ''))) return 'phone';
   return 'username';
 }
 
@@ -207,6 +207,6 @@ export async function loginWithPassword(
   const value = toAsciiDigits(String(identifier || '').trim());
   const kind = classifyPasswordIdentifier(value);
   if (kind === 'email') return loginWithEmailPassword(value, password);
-  if (kind === 'phone') return loginWithPhonePassword(value.replace(/[\s-]/g, ''), password);
+  if (kind === 'phone') return loginWithPhonePassword(value.replace(/[\s()-]+/g, ''), password);
   return loginWithUsernamePassword(value, password);
 }
