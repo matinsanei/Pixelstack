@@ -9,15 +9,15 @@ export async function GET(
   try {
     const { productId } = await params;
     
-    if (!productId) {
+    if (!productId || !/^[a-zA-Z0-9_-]{1,128}$/.test(productId)) {
       return NextResponse.json(
-        { error: 'Product ID is required' },
+        { error: 'Invalid product ID' },
         { status: 400 }
       );
     }
 
     // Forward the request to the backend API
-    const response = await fetch(`${API_BASE_URL}/api/recommendations/related/${productId}`, {
+    const response = await fetch(`${API_BASE_URL}/api/recommendations/related/${encodeURIComponent(productId)}`, {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',
