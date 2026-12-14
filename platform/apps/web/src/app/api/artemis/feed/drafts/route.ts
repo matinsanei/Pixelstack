@@ -1,5 +1,5 @@
 import { getArtemisApiKey } from '@/modules/artemis/lib/api-key-runtime';
-import { getArtemisSession } from '@/modules/artemis/lib/session';
+import { getArtemisSession, ownerAssertionHeaders } from '@/modules/artemis/lib/artemis-auth';
 
 import { NextRequest, NextResponse } from 'next/server';
 
@@ -20,7 +20,7 @@ export async function POST(req: NextRequest) {
       headers: {
         'Content-Type': 'application/json',
         'x-api-key': apiKey,
-        Authorization: `Bearer ${session.accessToken}`,
+        ...ownerAssertionHeaders(session),
       },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(8000),
