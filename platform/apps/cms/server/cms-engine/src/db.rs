@@ -528,12 +528,14 @@ impl Database {
         Ok(())
     }
 
-    pub async fn delete_webhook(&self, id: &str) -> Result<()> {
-        sqlx::query("DELETE FROM cms_webhooks WHERE id = ?1")
+    /// Returns the number of removed rows, so callers can report how many
+    /// webhooks were really deleted (0 for an unknown or already-deleted id).
+    pub async fn delete_webhook(&self, id: &str) -> Result<u64> {
+        let res = sqlx::query("DELETE FROM cms_webhooks WHERE id = ?1")
             .bind(id)
             .execute(&self.pool)
             .await?;
-        Ok(())
+        Ok(res.rows_affected())
     }
 
     // ========================

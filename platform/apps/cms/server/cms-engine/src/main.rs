@@ -2262,23 +2262,30 @@ async fn admin_batch_delete_webhooks(
     let id_strings: Vec<String> = ids.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect();
 
     let mut webhooks = state.webhooks.write().await;
-    let mut deleted_ids = Vec::with_capacity(id_strings.len());
+    let mut deleted_ids: Vec<String> = Vec::with_capacity(id_strings.len());
     for id in &id_strings {
-        if let Err(e) = state.db.delete_webhook(id).await {
-            error!("Failed to delete webhook {}: {:?}", id, e);
-            if !deleted_ids.is_empty() {
-                webhooks.retain(|w| !deleted_ids.contains(&w.id));
-                drop(webhooks);
-                let _ = state.save_webhooks().await;
+        match state.db.delete_webhook(id).await {
+            // Unknown or duplicate id: nothing was removed, so do not count it.
+            Ok(0) => {}
+            Ok(_) => {
+                // Drop it from the cache as soon as the database delete
+                // succeeds: a request dropped mid-batch must not leave a
+                // deleted webhook cached.
+                webhooks.retain(|w| w.id != *id);
+                deleted_ids.push(id.clone());
             }
-            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
-                "error": { "status": 500, "name": "InternalServerError", "message": "Could not delete webhooks" }
-            }))).into_response();
+            Err(e) => {
+                error!("Failed to delete webhook {}: {:?}", id, e);
+                if !deleted_ids.is_empty() {
+                    webhooks.retain(|w| !deleted_ids.contains(&w.id));
+                    drop(webhooks);
+                    let _ = state.save_webhooks().await;
+                }
+                return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
+                    "error": { "status": 500, "name": "InternalServerError", "message": "Could not delete webhooks" }
+                }))).into_response();
+            }
         }
-        // Drop it from the cache as soon as the database delete succeeds: a
-        // request dropped mid-batch must not leave a deleted webhook cached.
-        webhooks.retain(|w| w.id != *id);
-        deleted_ids.push(id.clone());
     }
 
     let removed = deleted_ids.len();
