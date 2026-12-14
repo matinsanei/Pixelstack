@@ -29,8 +29,16 @@ WAZUH_MANAGER="$WAZUH_MANAGER" WAZUH_AGENT_NAME="$WAZUH_AGENT_NAME" apt-get inst
 
 log_info "Configuring Wazuh agent for PixelStack..."
 
-cat >> /var/ossec/etc/ossec.conf << 'WAZUH_CONFIG'
-  <!-- File Integrity Monitoring -->
+OSSEC_CONF="/var/ossec/etc/ossec.conf"
+python3 - "$OSSEC_CONF" << 'PYEOF'
+import re
+import sys
+from pathlib import Path
+
+conf_path = Path(sys.argv[1])
+content = conf_path.read_text(encoding="utf-8")
+
+snippet = """  <!-- File Integrity Monitoring -->
   <syscheck>
     <directories check_all="yes" realtime="yes">/etc/docker</directories>
     <directories check_all="yes" realtime="yes">/opt/pixelstack/security</directories>
@@ -50,7 +58,42 @@ cat >> /var/ossec/etc/ossec.conf << 'WAZUH_CONFIG'
   <wodle name="docker-listener">
     <disabled>no</disabled>
   </wodle>
-WAZUH_CONFIG
+"""
+
+parts = content.rsplit("</ossec_config>", 1)
+if len(parts) != 2:
+    raise SystemExit(f"Error: </ossec_config> not found in {conf_path}")
+
+before, after = parts
+traefik_log = "/opt/pixelstack/traefik/logs/access.log"
+has_in_before = traefik_log in before
+has_misplaced_after = bool(re.search(r"<(syscheck|localfile|wodle)\b", after))
+
+if has_in_before and not has_misplaced_after:
+    sys.exit(0)
+
+block_re = re.compile(
+    r"(?:[ \t]*<!--[^\n]*-->[ \t]*\n)?[ \t]*<(syscheck|localfile|wodle)\b[^>]*>.*?</\1>[ \t]*\n?",
+    re.DOTALL,
+)
+extracted = [m.group(0).strip("\n") for m in block_re.finditer(after)]
+cleaned_after = block_re.sub("", after)
+if cleaned_after and not cleaned_after.strip():
+    cleaned_after = "\n" if after.endswith("\n") else ""
+
+if not has_in_before:
+    if any(traefik_log in blk for blk in extracted):
+        insert = "\n\n".join(extracted) + "\n"
+    elif extracted:
+        insert = "\n\n".join(extracted) + "\n\n" + snippet
+    else:
+        insert = snippet
+    if before and not before.endswith("\n"):
+        before += "\n"
+    before = f"{before}\n{insert}"
+
+conf_path.write_text(f"{before}</ossec_config>{cleaned_after}", encoding="utf-8")
+PYEOF
 
 systemctl enable wazuh-agent
 systemctl start wazuh-agent
