@@ -106,7 +106,7 @@ get_service_image_info() {
     
     local build_context=$(docker-compose -f "${DOCKER_COMPOSE_FILE}" config | \
         awk -v service="${service_name}:" '
-            $0 ~ "^  " service {found=1}
+            $0 ~ "^  " service {found=1} 
             found && /^  [a-zA-Z]/ && !/^  '"${service_name}"':/ {found=0}
             found && /^    build:/ {getline; if(/context:/) print $2; else print prev} 
             {prev=$0}
@@ -114,7 +114,7 @@ get_service_image_info() {
     
     local dockerfile=$(docker-compose -f "${DOCKER_COMPOSE_FILE}" config | \
         awk -v service="${service_name}:" '
-            $0 ~ "^  " service {found=1}
+            $0 ~ "^  " service {found=1} 
             found && /^  [a-zA-Z]/ && !/^  '"${service_name}"':/ {found=0}
             found && /dockerfile:/ {print $2; exit}
         ')
@@ -266,25 +266,33 @@ build_images_parallel() {
         # If build not needed, skip
         if [[ "${needs_build}" != "true" ]] || [[ -z "${build_context}" ]]; then
             log_info "Service ${service} does not need build (uses ready image)"
-            ((success_count++))
+            ((++success_count))
             continue
         fi
         
         # Wait until concurrent builds are less than MAX
         while [[ ${current_building} -ge ${MAX_PARALLEL_BUILDS} ]]; do
+            local active_pids=()
             # Check process status
             for pid in "${pids[@]}"; do
                 if ! kill -0 "${pid}" 2>/dev/null; then
-                    wait "${pid}"
-                    local exit_code=$?
-                    ((current_building--))
+                    local exit_code=0
+                    wait "${pid}" || exit_code=$?
+                    ((current_building > 0)) && ((current_building--)) || true
                     
                     if [[ ${exit_code} -eq 0 ]]; then
-                        ((success_count++))
+                        ((++success_count))
+                    else
+                        failed_builds+=("PID:${pid}")
                     fi
+                else
+                    active_pids+=("${pid}")
                 fi
             done
-            sleep 1
+            pids=("${active_pids[@]}")
+            if [[ ${current_building} -ge ${MAX_PARALLEL_BUILDS} ]]; then
+                sleep 1
+            fi
         done
         
         # Start build in background
@@ -293,15 +301,17 @@ build_images_parallel() {
         ) &
         
         pids+=($!)
-        ((current_building++))
+        ((++current_building))
     done
     
     # Wait for all builds to complete
     log_step "Waiting for all builds to complete..."
     for pid in "${pids[@]}"; do
-        wait "${pid}"
-        local exit_code=$?
-        if [[ ${exit_code} -ne 0 ]]; then
+        local exit_code=0
+        wait "${pid}" || exit_code=$?
+        if [[ ${exit_code} -eq 0 ]]; then
+            ((++success_count))
+        else
             failed_builds+=("PID:${pid}")
         fi
     done

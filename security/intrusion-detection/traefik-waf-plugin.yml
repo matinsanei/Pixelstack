@@ -31,30 +31,40 @@ http:
             # Custom Rules
             - "SecRule REQUEST_HEADERS:User-Agent \"@contains sqlmap\" \"id:1001,phase:1,deny,status:403,msg:'SQL Injection Tool Detected'\""
             - "SecRule REQUEST_HEADERS:User-Agent \"@contains nikto\" \"id:1002,phase:1,deny,status:403,msg:'Security Scanner Detected'\""
-            - "SecRule REQUEST_URI \"@contains /\.env\" \"id:1003,phase:1,deny,status:403,msg:'Sensitive File Access Attempt'\""
-            - "SecRule REQUEST_URI \"@contains /\.git\" \"id:1004,phase:1,deny,status:403,msg:'Git Repository Access Attempt'\""
+            - "SecRule REQUEST_FILENAME \"@contains /.env\" \"id:1003,phase:1,t:urlDecodeUni,t:normalizePath,deny,status:403,msg:'Sensitive File Access Attempt'\""
+            - "SecRule REQUEST_FILENAME \"@contains /.git\" \"id:1004,phase:1,t:urlDecodeUni,t:normalizePath,deny,status:403,msg:'Git Repository Access Attempt'\""
             - "SecRule REQUEST_URI \"@contains wp-admin\" \"id:1005,phase:1,deny,status:403,msg:'WordPress Admin Access Attempt'\""
             - "SecRule REQUEST_URI \"@contains phpmyadmin\" \"id:1006,phase:1,deny,status:403,msg:'phpMyAdmin Access Attempt'\""
             
-            # Rate Limiting per IP
-            - "SecAction \"id:1100,phase:1,nolog,pass,initcol:ip=%{REMOTE_ADDR}\""
-            - "SecRule IP:REQUEST_COUNT \"@gt 100\" \"id:1101,phase:1,deny,status:429,msg:'Rate Limit Exceeded',setvar:ip.request_count=+1\""
+            # Note: Per-IP rate limiting is enforced via Traefik's native `waf-ratelimit`
+            # middleware below (Coraza v3.3.3 `initcol` is a no-op and does not persist state).
             
             # Block Common Attack Patterns
             - "SecRule ARGS \"@rx (?i:(?:union.*select|select.*from|insert.*into|delete.*from|drop.*table))\" \"id:2001,phase:2,deny,status:403,msg:'SQL Injection Attempt'\""
             - "SecRule ARGS \"@rx (?i:<script|javascript:|onerror=|onload=)\" \"id:2002,phase:2,deny,status:403,msg:'XSS Attempt'\""
             - "SecRule ARGS \"@rx (?i:\\.\\./|\\.\\.\\\\)\" \"id:2003,phase:2,deny,status:403,msg:'Path Traversal Attempt'\""
 
+    # Per-IP Rate Limiting (100 req/min average per client IP, returns 429 when exceeded).
+    # Keep burst small because Traefik's in-memory rateLimit expires idle buckets after ~2s,
+    # which would otherwise reset a large burst allowance across short gaps.
+    # For multi-replica deployments, configure `rateLimit.redis` to share state across instances.
+    waf-ratelimit:
+      rateLimit:
+        average: 100
+        burst: 10
+        period: 1m
+
     # Apply WAF to sensitive endpoints
     api-waf:
       chain:
         middlewares:
+          - waf-ratelimit
           - waf
-          - api-ratelimit
 
     admin-waf:
       chain:
         middlewares:
+          - waf-ratelimit
           - waf
           - authelia
           - monitoring-headers
