@@ -146,15 +146,18 @@ export default function OrderDetailClient({ orderId, locale }: Props) {
     }, [accessToken, orderId, t]);
 
     // ── Fetch gateways for picker ───────────────────────────────────────────────
-    const fetchGateways = useCallback(async () => {
+    const fetchGateways = useCallback(async (): Promise<any[]> => {
         try {
             const res = await fetch(`${API_BASE_URL}/api/payments/gateways`);
-            if (!res.ok) return;
+            if (!res.ok) return [];
             const json = await res.json();
             const gws = (json.data || []).filter((g: any) => g.slug !== "cod");
             setAvailableGateways(gws);
             if (gws.length > 0) setSelectedGateway(gws[0].slug);
-        } catch { }
+            return gws;
+        } catch {
+            return [];
+        }
     }, []);
 
     useEffect(() => {
@@ -204,11 +207,13 @@ export default function OrderDetailClient({ orderId, locale }: Props) {
         setResumeError(null);
         try {
             const body: any = { locale };
+            const gatewaysList = availableGateways.length > 0 ? availableGateways : await fetchGateways();
             const latestSlug = data.latestTransaction?.gatewaySlug;
-            const latestEligible = latestSlug && availableGateways.some((g) => g.slug === latestSlug)
+            const latestEligible = latestSlug && gatewaysList.some((g: any) => g.slug === latestSlug)
                 ? latestSlug
                 : undefined;
-            const gwSlug = gatewayOverride ?? (latestEligible || selectedGateway || undefined);
+            const fallbackGateway = selectedGateway || gatewaysList[0]?.slug || undefined;
+            const gwSlug = gatewayOverride ?? (latestEligible || fallbackGateway);
             if (gwSlug) body.gatewaySlug = gwSlug;
 
             const res = await fetch(`${API_BASE_URL}/api/payments/resume/${orderId}`, {

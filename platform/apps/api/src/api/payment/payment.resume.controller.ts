@@ -317,7 +317,9 @@ export async function resumePayment(req: Request, res: Response): Promise<void> 
         WHERE t.order_id = ${orderId}::uuid
           AND t.status   IN ('pending', 'processing')
           AND t.created_at > now() - interval '15 minutes'
+          AND g.is_active = true
           AND (${!isProd} OR g.slug != 'mock')
+          AND (${validatedGatewaySlug ?? null}::text IS NULL OR g.slug = ${validatedGatewaySlug ?? null})
         ORDER BY t.created_at DESC
         LIMIT 1
       `);
