@@ -1067,6 +1067,7 @@ async fn attribute_create_from(
             entity_type: entity_type.map(|s| s.to_string()),
             unit,
             value_required: a.value_required.unwrap_or(false),
+            is_variant_only: a.is_variant_only.unwrap_or(false),
             external_reference: None,
             reference_types: vec![],
         },
