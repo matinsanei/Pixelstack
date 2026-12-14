@@ -37,8 +37,14 @@ fi
 upsert_env_var() {
     local key="$1"
     local value="$2"
-    if grep -q "^${key}=" .env; then
-        sed -i "s|^${key}=.*|${key}=${value}|" .env
+    if [[ ! -f .env ]]; then
+        (umask 077 && : > .env)
+    fi
+    local escaped_val="${value//\\/\\\\}"
+    escaped_val="${escaped_val//&/\\&}"
+    escaped_val="${escaped_val//|/\\|}"
+    if grep -Eq "^[[:space:]]*(export[[:space:]]+)?${key}=" .env; then
+        sed -i -E "s|^([[:space:]]*(export[[:space:]]+)?)${key}=.*|\\1${key}=${escaped_val}|g" .env
     else
         printf '%s=%s\n' "$key" "$value" >> .env
     fi
