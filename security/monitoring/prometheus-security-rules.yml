@@ -89,7 +89,9 @@ groups:
       # Failed SSH Attempts (from Fail2Ban)
       # ─────────────────────────────────────────────────────────────────────────
       - alert: FailedSSHAttempts
-        expr: increase(fail2ban_failed_attempts_total[5m]) > 5
+        # Only SSH jails: the exporter also publishes traefik-auth and
+        # traefik-botsearch, which are not SSH attempts.
+        expr: sum(increase(fail2ban_failed_attempts_total{jail=~"ssh.*"}[5m])) > 5
         for: 2m
         labels:
           severity: warning

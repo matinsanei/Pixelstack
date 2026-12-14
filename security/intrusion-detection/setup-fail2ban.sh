@@ -28,6 +28,14 @@ log_info "Enabling and starting Fail2Ban..."
 systemctl enable fail2ban
 systemctl restart fail2ban
 
+# The exporter runs from /etc/cron.d, so cron must actually be running.
+# Without this check the metrics stop after the initial export.
+if ! systemctl is-active --quiet cron && ! systemctl is-active --quiet crond; then
+  log_info "Starting the cron service for the Fail2Ban exporter..."
+  systemctl enable --now cron 2>/dev/null || systemctl enable --now crond 2>/dev/null || \
+    log_info "WARNING: could not start cron; run export-fail2ban-metrics.sh from another scheduler"
+fi
+
 log_info "Installing Fail2Ban Prometheus textfile exporter..."
 install -m 0755 security/intrusion-detection/export-fail2ban-metrics.sh /usr/local/bin/export-fail2ban-metrics.sh
 mkdir -p /var/lib/node_exporter/textfile_collector
