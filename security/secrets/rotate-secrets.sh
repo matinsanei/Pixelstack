@@ -67,7 +67,7 @@ rotate_postgres() {
 
     local defined_services
     defined_services=$(get_compose_services)
-    mapfile -t recreate_services < <(filter_defined_services "$defined_services" custom-api strapi-enterprise artemis-api)
+    mapfile -t recreate_services < <(filter_defined_services "$defined_services" pgbouncer custom-api strapi strapi-enterprise artemis-api)
 
     # Generate new password
     NEW_PASSWORD=$(openssl rand -base64 32 | tr -d "=+/")
