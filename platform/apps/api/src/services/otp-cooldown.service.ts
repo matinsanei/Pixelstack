@@ -10,7 +10,7 @@
  * The frontend uses the returned `retryAfter` to render a live countdown and to
  * disable the resend/verify actions until the cooldown expires.
  */
-import { redisClient } from "./cache.service.js";
+import { authRedisClient as redisClient } from "./cache.service.js";
 import { logger } from "../utils/logger.js";
 import { RequestContextStore } from "../core/request-context.js";
 

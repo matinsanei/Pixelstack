@@ -82,6 +82,33 @@ const sentinelConfig = USE_SENTINEL
 // ===============================================
 export const redisClient = new RedisClient(sentinelConfig);
 
+// ===============================================
+// Auth Redis Client (separate capacity)
+// ===============================================
+// Cooldowns, OTP codes and token revocations must not compete with general
+// cache entries for memory: under cache pressure a rejected auth write used to
+// turn into a sign-in failure. When REDIS_AUTH_URL is set, auth keys live on a
+// dedicated server. Without it the main client is reused, so behaviour is
+// unchanged on single-Redis deployments.
+const authRedisUrl = process.env.REDIS_AUTH_URL;
+
+export const authRedisClient: RedisClient = authRedisUrl
+  ? new RedisClient(authRedisUrl, {
+      connectTimeout: 5000,
+      enableOfflineQueue: true,
+      maxRetriesPerRequest: 3,
+    })
+  : redisClient;
+
+if (authRedisUrl) {
+  authRedisClient.on('connect', () => {
+    console.log('✅ [Redis] Connected to the dedicated auth Redis');
+  });
+  authRedisClient.on('error', (err: Error) => {
+    console.error('❌ [Redis] Auth Redis error:', err.message);
+  });
+}
+
 // Event handlers
 redisClient.on('connect', () => {
   console.log('✅ [Redis] Connected to Redis Sentinel cluster');

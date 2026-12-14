@@ -48,8 +48,10 @@ export function __setRevocationStore(store: RevocationStore | null): void {
 
 async function resolveStore(): Promise<RevocationStore> {
   if (storeOverride) return storeOverride;
-  const { redisClient } = await import('./cache.service.js');
-  return redisClient as unknown as RevocationStore;
+  // Revocations share the dedicated auth Redis with OTP cooldowns, so general
+  // cache pressure cannot evict them.
+  const { authRedisClient } = await import('./cache.service.js');
+  return authRedisClient as unknown as RevocationStore;
 }
 
 async function withTimeout<T>(promise: Promise<T>): Promise<T | null> {
