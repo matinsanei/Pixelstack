@@ -33,8 +33,8 @@ use uuid::Uuid;
 use crate::{
     catalog, checkout_store,
     entities::{
-        account_user, checkout_checkout, order_order, order_orderevent, payment_payment,
-        payment_transactionitem, warehouse_reservation,
+        account_user, channel_channel, checkout_checkout, order_order, order_orderevent,
+        payment_payment, payment_transactionitem, warehouse_reservation,
     },
     giftcards, order_store, promotions, warehouses, webhooks,
     DbError, Result,
@@ -166,6 +166,54 @@ pub async fn complete_checkout(
         return Ok(done);
     }
     let ch_slug = catalog::channel_slug_for_id(&txn, co.channel_id).await?;
+
+    // Enforce payment / gift-card coverage before minting an order when total > 0.
+    if co.total_gross_amount > Decimal::ZERO {
+        let allow_unpaid = channel_channel::Entity::find_by_id(co.channel_id)
+            .select_only()
+            .column(channel_channel::Column::AllowUnpaidOrders)
+            .into_tuple::<bool>()
+            .one(&txn)
+            .await?
+            .unwrap_or(false);
+        let status_covered = co.authorize_status == "full"
+            || co.charge_status == "full"
+            || co.charge_status == "overcharged";
+        if !allow_unpaid && !status_covered {
+            let tx_covered: Decimal = payment_transactionitem::Entity::find()
+                .select_only()
+                .column(payment_transactionitem::Column::ChargedValue)
+                .column(payment_transactionitem::Column::AuthorizedValue)
+                .filter(payment_transactionitem::Column::CheckoutId.eq(token))
+                .into_tuple::<(Decimal, Decimal)>()
+                .all(&txn)
+                .await?
+                .into_iter()
+                .map(|(c, a)| c + a)
+                .sum();
+            let cards = giftcards::checkout_cards(&txn, token).await?;
+            let gc_total: Decimal = cards
+                .iter()
+                .filter(|c| {
+                    c.currency == co.currency
+                        && saleor_rustify_core::giftcard::is_active_card(
+                            c.is_active,
+                            c.expiry_date,
+                            Utc::now().date_naive(),
+                        )
+                })
+                .map(|c| c.current_balance_amount)
+                .sum();
+            let covered = tx_covered + gc_total;
+            if covered < co.total_gross_amount {
+                return Err(fail(format!(
+                    "payment required: checkout is not fully paid (covered {} of {})",
+                    covered, co.total_gross_amount
+                )));
+            }
+        }
+    }
+
     let domain = checkout_store::to_domain(&co, &lines, &ch_slug);
     let vids: Vec<i32> = lines.iter().map(|l| l.variant_id).collect();
     let pricing = catalog::checkout_pricing(&txn, &ch_slug, &vids).await?;
