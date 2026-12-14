@@ -93,6 +93,7 @@ interface ShippingAddressFormProps {
   onAddressUpdate: (address: AddressData) => void;
   loading: boolean;
   accessToken?: string | null;
+  error?: string | null;
 }
 
 // Shared input style for the shipping address form: higher contrast, larger
@@ -101,7 +102,7 @@ interface ShippingAddressFormProps {
 const SHIPPING_INPUT_CLS =
   "w-full h-11 bg-white dark:bg-[#1c1c22] border-gray-300 dark:border-white/15 rounded-xl focus:ring-2 focus:ring-zinc-400 focus:border-transparent transition-all duration-150 placeholder:text-gray-400 dark:placeholder:text-gray-500 dark:text-white text-base px-3.5";
 
-const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpdate, loading, accessToken }) => {
+const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpdate, loading, accessToken, error }) => {
   const t = useTranslations('checkout');
   const API_BASE_URL = typeof window === 'undefined'
     ? (process.env.API_BASE_URL || 'http://custom-api:3000')
@@ -416,6 +417,11 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
         />
         {errors.postalCode && <p className="text-red-500 text-xs mt-1 font-medium">{errors.postalCode}</p>}
       </div>
+      {error && (
+        <div className="lg:hidden mt-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/30 rounded-xl text-red-800 dark:text-red-300 text-sm text-center" role="alert">
+          {error}
+        </div>
+      )}
       <Button
         type="submit"
         fullWidth
@@ -1262,12 +1268,7 @@ const CheckoutClient: React.FC = () => {
           <div className="lg:col-span-2 space-y-6">
             {currentStep === 1 && (
               <div className="space-y-4">
-                {paymentError && (
-                  <div className="lg:hidden p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/30 rounded-xl text-red-800 dark:text-red-300 text-sm text-center" role="alert">
-                    {paymentError}
-                  </div>
-                )}
-                <ShippingAddressForm onAddressUpdate={handleAddressUpdate} loading={addressUpdating || isAuthLoading} accessToken={accessToken} />
+                <ShippingAddressForm onAddressUpdate={handleAddressUpdate} loading={addressUpdating || isAuthLoading} accessToken={accessToken} error={paymentError} />
               </div>
             )}
             {currentStep === 2 && isAddressSubmitted && isPhoneVerificationRequired && (
