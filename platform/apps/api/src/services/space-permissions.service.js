@@ -161,8 +161,14 @@ export function resolveMemberRights(ctx) {
     for (const [token, value] of Object.entries(memberPerms)) {
       if (perms[token] !== true) perms[token] = value;
     }
-    // Members side: admins keep the space defaults, always at least text.
-    const dm = { ...memberPerms, send_text: true };
+    // Members side: admins can post every kind. The channel default member
+    // map is sparse (reactions + invites only), so merging it alone would
+    // deny send_photo and friends to the very people allowed to broadcast
+    // there (see postingDeniedFor in social.routes.js).
+    const dm = {
+      ...memberPerms,
+      ...Object.fromEntries(MEMBER_PERMS.map((p) => [p, true])),
+    };
     return {
       isMember: true,
       isAdmin: true,

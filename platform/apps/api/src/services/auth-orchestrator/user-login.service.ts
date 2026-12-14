@@ -77,6 +77,16 @@ export async function loginWithPhonePassword(
         )
       );
 
+    // Deterministic order: the canonical row (phone stored without separators)
+    // first, then the rest by id. The OTP lookup resolves the canonical row
+    // first too, so one phone number never maps to two different accounts.
+    candidates.sort((a, b) => {
+      const aCanonical = String(a.phone ?? "") === canonicalPhone ? 0 : 1;
+      const bCanonical = String(b.phone ?? "") === canonicalPhone ? 0 : 1;
+      if (aCanonical !== bCanonical) return aCanonical - bCanonical;
+      return String(a.id).localeCompare(String(b.id));
+    });
+
     let user: typeof candidates[number] | undefined;
     let isPasswordValid = false;
     if (candidates.length === 0) {

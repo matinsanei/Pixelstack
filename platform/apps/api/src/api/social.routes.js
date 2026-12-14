@@ -5405,14 +5405,38 @@ router.get("/:kind/:slug/live", socialAuthOptional, async (req, res, next) => {
   }
 });
 
-function isDmCinemaParticipant(slug, profile) {
+/** DM room ids are the two usernames sorted and joined with ":" or "-"
+ * (the Android client joins with "-"). Usernames may contain hyphens, so a
+ * plain split on "-" cannot tell "alice-bob" from a pair. Instead, cut the
+ * slug at every boundary where the requester's own username could sit and
+ * accept only when the other side is a real username. */
+async function dmSlugHasCounterpart(normSlug, uname, sep) {
+  const candidates = [];
+  if (normSlug.startsWith(`${uname}${sep}`)) {
+    candidates.push(normSlug.slice(uname.length + sep.length));
+  }
+  if (normSlug.endsWith(`${sep}${uname}`)) {
+    candidates.push(normSlug.slice(0, normSlug.length - uname.length - sep.length));
+  }
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    const [row] = await db
+      .select({ id: platformProfiles.id })
+      .from(platformProfiles)
+      .where(sql`lower(${platformProfiles.username}) = ${candidate}`)
+      .limit(1);
+    if (row) return true;
+  }
+  return false;
+}
+
+async function isDmCinemaParticipant(slug, profile) {
   if (!profile?.username) return false;
   const uname = profile.username.trim().toLowerCase();
   const normSlug = String(slug || "").trim().toLowerCase();
   if (!normSlug || !uname) return false;
-  const sep = normSlug.includes(":") ? ":" : "-";
-  const parts = normSlug.split(sep).map((p) => p.trim()).filter(Boolean);
-  return parts.length === 2 && parts.includes(uname);
+  if (normSlug.includes(":")) return dmSlugHasCounterpart(normSlug, uname, ":");
+  return dmSlugHasCounterpart(normSlug, uname, "-");
 }
 
 // POST /:kind/:slug/cinema { action: "start"|"sync"|"stop", url?, title?, isPlaying?, positionSec? }
@@ -5458,7 +5482,7 @@ router.post("/:kind/:slug/cinema", socialAuth, async (req, res, next) => {
         return res.status(403).json({ success: false, error: "Only the Cinema host or an admin can stop playback." });
       }
     } else {
-      if (!isDmCinemaParticipant(slug, profile)) {
+      if (!(await isDmCinemaParticipant(slug, profile))) {
         return res.status(403).json({ success: false, error: "Not a participant of this DM." });
       }
       const existingRaw = await redisClient.get(redisKey).catch(() => null);
@@ -5577,7 +5601,7 @@ router.get("/:kind/:slug/cinema", socialAuthOptional, async (req, res, next) => 
       }
       const profile = await ownProfileOr409(req, res);
       if (!profile) return;
-      if (!isDmCinemaParticipant(slug, profile)) {
+      if (!(await isDmCinemaParticipant(slug, profile))) {
         return res.status(403).json({ success: false, error: "Not a participant of this DM." });
       }
     } else {
