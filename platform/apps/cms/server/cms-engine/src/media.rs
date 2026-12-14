@@ -7,7 +7,9 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::Cursor;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::SystemTime;
 use tracing::info;
 use uuid::Uuid;
 
@@ -16,10 +18,56 @@ use crate::models::MediaAsset;
 const MAX_UPLOAD_BYTES: usize = 25 * 1024 * 1024;
 const MAX_IMAGE_DIMENSION: u32 = 12_000;
 const MAX_DECODE_ALLOC: u64 = 256 * 1024 * 1024;
-const ALLOWED_RESIZE_WIDTHS: &[u32] = &[0, 160, 320, 480, 640, 800, 1024, 1280, 1600, 1920, 2560, 3840];
-const ALLOWED_RESIZE_HEIGHTS: &[u32] = &[0, 160, 320, 480, 640, 800, 1024, 1280, 1600, 2160];
+const ALLOWED_RESIZE_WIDTHS: &[u32] = &[0, 80, 160, 320, 480, 640, 800, 1024, 1280, 1600, 1920, 2560, 3840];
+const ALLOWED_RESIZE_HEIGHTS: &[u32] = &[0, 80, 160, 320, 480, 640, 800, 1024, 1280, 1600, 2160];
 const ALLOWED_QUALITY_STEPS: &[u8] = &[60, 75, 80, 90, 100];
 const MAX_CACHE_ENTRIES: usize = 4096;
+
+static CACHE_WRITE_LOCK: Mutex<()> = Mutex::new(());
+
+fn write_cache_entry(cache_dir: &Path, cached_path: &Path, data: &[u8]) {
+    let _guard = CACHE_WRITE_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+
+    if !cached_path.exists() {
+        if let Ok(read_dir) = fs::read_dir(cache_dir) {
+            let mut entries: Vec<(PathBuf, SystemTime)> = read_dir
+                .filter_map(|res| res.ok())
+                .filter_map(|entry| {
+                    let path = entry.path();
+                    let name = entry.file_name();
+                    if name.to_string_lossy().starts_with(".tmp_") {
+                        return None;
+                    }
+                    let meta = entry.metadata().ok()?;
+                    if !meta.is_file() {
+                        return None;
+                    }
+                    let mtime = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+                    Some((path, mtime))
+                })
+                .collect();
+
+            if entries.len() >= MAX_CACHE_ENTRIES {
+                entries.sort_by_key(|(_, mtime)| *mtime);
+                let evict_count = entries.len() - MAX_CACHE_ENTRIES + 1;
+                for (old_path, _) in entries.into_iter().take(evict_count) {
+                    let _ = fs::remove_file(old_path);
+                }
+            }
+        }
+    }
+
+    let tmp_path = cache_dir.join(format!(".tmp_{}", Uuid::new_v4()));
+    if fs::write(&tmp_path, data).is_ok() {
+        if fs::rename(&tmp_path, cached_path).is_err() {
+            let _ = fs::remove_file(&tmp_path);
+        }
+    } else {
+        let _ = fs::remove_file(&tmp_path);
+    }
+}
 
 const ALLOWED_EXTENSIONS: &[&str] = &[".png", ".jpg", ".jpeg", ".webp"];
 const EXTENSION_MIME: &[(&str, &str)] = &[
@@ -327,8 +375,7 @@ impl MediaService {
             _ => "image/webp",
         };
 
-        if cached_path.exists() {
-            let cached_bytes = fs::read(&cached_path)?;
+        if let Ok(cached_bytes) = fs::read(&cached_path) {
             return Ok((cached_bytes, mime_type));
         }
 
@@ -360,13 +407,8 @@ impl MediaService {
         processed.write_to(&mut out_bytes, img_fmt)?;
         let result = out_bytes.into_inner();
 
-        // Write to cache for future hits only if cache is within the entry cap
-        let cache_count = fs::read_dir(&cache_dir)
-            .map(|entries| entries.filter_map(|e| e.ok()).take(MAX_CACHE_ENTRIES).count())
-            .unwrap_or(MAX_CACHE_ENTRIES);
-        if cache_count < MAX_CACHE_ENTRIES {
-            let _ = fs::write(cached_path, &result);
-        }
+        // Write to cache for future hits, evicting oldest entries if at capacity
+        write_cache_entry(&cache_dir, &cached_path, &result);
 
         Ok((result, mime_type))
     }
