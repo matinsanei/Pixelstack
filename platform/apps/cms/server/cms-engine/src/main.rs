@@ -1474,6 +1474,7 @@ async fn admin_users_me_update(
     };
 
     if let Some(user) = admins.iter_mut().find(|u| u.id == current_id) {
+        let prev = user.clone();
         if let Some(fname) = payload.get("firstname").and_then(|v| v.as_str()) {
             user.firstname = fname.to_string();
         }
@@ -1488,7 +1489,13 @@ async fn admin_users_me_update(
             user.password_hash = hash;
         }
         let updated = user.clone();
-        let _ = state.db.upsert_admin(&updated).await;
+        if let Err(e) = state.db.upsert_admin(&updated).await {
+            *user = prev;
+            tracing::error!("Failed to persist admin profile update: {:?}", e);
+            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
+                "error": { "status": 500, "name": "InternalServerError", "message": "Failed to persist admin update" }
+            }))).into_response();
+        }
         drop(admins);
         let _ = state.save_admins().await;
         return (StatusCode::OK, Json(json!({ "data": updated }))).into_response();
@@ -1786,6 +1793,7 @@ async fn admin_update_user(
 
     let roles_snapshot = state.roles.read().await.clone();
     if let Some(user) = admins.iter_mut().find(|u| u.id.to_string() == id || u.document_id == id) {
+        let prev = user.clone();
         if let Some(fname) = payload.get("firstname").and_then(|v| v.as_str()) {
             user.firstname = fname.to_string();
         }
@@ -1828,7 +1836,13 @@ async fn admin_update_user(
             }
         }
         let updated = user.clone();
-        let _ = state.db.upsert_admin(&updated).await;
+        if let Err(e) = state.db.upsert_admin(&updated).await {
+            *user = prev;
+            tracing::error!("Failed to persist admin user update: {:?}", e);
+            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
+                "error": { "status": 500, "name": "InternalServerError", "message": "Failed to persist admin update" }
+            }))).into_response();
+        }
         drop(admins);
         let _ = state.save_admins().await;
         return (StatusCode::OK, Json(json!({ "data": updated }))).into_response();

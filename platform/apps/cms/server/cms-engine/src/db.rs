@@ -220,8 +220,9 @@ impl Database {
             r#"
             INSERT INTO cms_admins (id, document_id, email, username, firstname, lastname, password_hash, is_active, blocked, prefered_language, roles_json, created_at, updated_at)
             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12)
-            ON CONFLICT(email) DO UPDATE SET
+            ON CONFLICT(id) DO UPDATE SET
                 document_id = excluded.document_id,
+                email = excluded.email,
                 username = excluded.username,
                 firstname = excluded.firstname,
                 lastname = excluded.lastname,
