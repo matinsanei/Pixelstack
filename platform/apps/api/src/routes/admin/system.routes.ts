@@ -84,6 +84,9 @@ function normalizeTimestampKey(line: string): string | null {
   return `${new Date(ms).toISOString().slice(0, 19)}.${fracNs}Z`;
 }
 
+/** Buffered-output ceiling for spawned commands (same bound as run()). */
+const DEFAULT_MAX_OUTPUT_BYTES = 10 * 1024 * 1024;
+
 function spawnCmd(
   bin: string,
   args: string[],
@@ -147,12 +150,15 @@ function spawnCmd(
       reject(err);
     };
 
+    // Always cap the buffered output: a caller that reads all retained container
+    // logs (lines=-1) can otherwise fill the worker heap. run() uses the same
+    // 10 MiB bound.
+    const maxOutputBytes = opts.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES;
     const checkOutputLimit = (chunk: string): boolean => {
-      if (!opts.maxOutputBytes) return true;
       totalBytes += Buffer.byteLength(chunk, 'utf8');
-      if (totalBytes > opts.maxOutputBytes) {
+      if (totalBytes > maxOutputBytes) {
         child.kill('SIGKILL');
-        fail(new Error(`${bin} output exceeded ${opts.maxOutputBytes} bytes`));
+        fail(new Error(`${bin} output exceeded ${maxOutputBytes} bytes`));
         return false;
       }
       return true;
@@ -186,6 +192,9 @@ function spawnCmd(
       settled = true;
       clearTimeout(timer);
       if (code === 0 || opts.tolerateErrors) {
+        // With mergeStderr the stderr text is response data, not a diagnostic:
+        // logging it again would copy retrieved container errors back into the
+        // same container log.
         if (!opts.mergeStderr && stderr.trim()) logger.warn(`[${bin}] ${stderr.trim()}`);
         if (opts.mergeStderr) {
           if (stdoutBuf.length > 0) pushLine(stdoutBuf, false);
