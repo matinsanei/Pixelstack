@@ -336,6 +336,7 @@ export function AiComposerSheet() {
   // server chat session (ref first — callbacks must never read a stale id)
   const [chats, setChats] = useState<ServerChat[]>([]);
   const chatIdRef = useRef<string | null>(null);
+  const loadChatSeqRef = useRef(0);
   const [chatId, setChatId] = useState<string | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -398,6 +399,7 @@ export function AiComposerSheet() {
       // session id is the slug suffix, so the same session → the SAME slug
       // overwrote the previous build. Old chats stay reachable via history.
       chatIdRef.current = null;
+      loadChatSeqRef.current += 1;
       deploySessionId.current = null;
       lastPublish.current = null;
       setOpen(true);
@@ -476,9 +478,13 @@ export function AiComposerSheet() {
   }, [open, showHistory, chats.length]);
 
   const loadChat = useCallback(async (id: string) => {
+    const seq = ++loadChatSeqRef.current;
     try {
       const res = await fetch(`/api/artemis/ai/chats/${encodeURIComponent(id)}`);
+      if (seq !== loadChatSeqRef.current) return;
+      if (!res.ok) return;
       const data = await res.json();
+      if (seq !== loadChatSeqRef.current) return;
       const full: ServerChatFull | undefined = data?.session;
       if (!full) return;
       // Continue this chat deliberately: bind chat + give it a FRESH deploy
@@ -489,16 +495,22 @@ export function AiComposerSheet() {
       deploySessionId.current = null;
       const msgs = Array.isArray(full.messages) ? full.messages : [];
       setMessages(msgs.slice(-100));
-      const restored = typeof full.generatedCode === "string" && full.generatedCode.startsWith("{")
-        ? (JSON.parse(full.generatedCode) as { slug?: string; name?: string })
-        : null;
+      let restored: { slug?: string; name?: string } | null = null;
+      if (typeof full.generatedCode === "string" && full.generatedCode.startsWith("{")) {
+        try {
+          restored = JSON.parse(full.generatedCode) as { slug?: string; name?: string };
+        } catch {
+          restored = null;
+        }
+      }
       setShowHistory(false);
       if (msgs.some((m) => m.role === "user")) {
         if (restored?.slug) {
           // restore the published plugin (fresh metadata from the feed CMS)
           const pubData = await fetch("/api/artemis/feed/plugins")
-            .then((r) => r.json())
+            .then((r) => (r.ok ? r.json() : null))
             .catch(() => null);
+          if (seq !== loadChatSeqRef.current) return;
           const row = (pubData?.plugins ?? []).find((p: any) => p.slug === restored.slug);
           if (row) {
             const schemaProps: Record<string, { default?: unknown }> = row.schema?.properties ?? {};
