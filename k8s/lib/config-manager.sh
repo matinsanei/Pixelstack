@@ -57,11 +57,34 @@ detect_environment() {
 
 generate_password() {
     local length="${1:-32}"
-    openssl rand -base64 48 | tr -dc 'a-zA-Z0-9!@#$%^&*()_+' | head -c"${length}"
+    LC_ALL=C tr -dc 'a-zA-Z0-9_-' < /dev/urandom | head -c "${length}"
 }
 
 generate_secret_key() {
     openssl rand -hex 32
+}
+
+# Safely parse KEY=VALUE pairs from an env file without executing shell code
+load_env_file() {
+    local _load_env_file="$1"
+    local _load_env_line _load_env_key _load_env_value
+    while IFS= read -r _load_env_line || [[ -n "${_load_env_line}" ]]; do
+        _load_env_line="${_load_env_line%$'\r'}"
+        [[ -z "${_load_env_line}" || "${_load_env_line}" =~ ^[[:space:]]*# ]] && continue
+        if [[ "${_load_env_line}" =~ ^[[:space:]]*export[[:space:]]+(.*) ]]; then
+            _load_env_line="${BASH_REMATCH[1]}"
+        fi
+        if [[ "${_load_env_line}" =~ ^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
+            _load_env_key="${BASH_REMATCH[1]}"
+            _load_env_value="${BASH_REMATCH[2]}"
+            if [[ "${_load_env_value}" =~ ^\"(.*)\"$ ]]; then
+                _load_env_value="${BASH_REMATCH[1]}"
+            elif [[ "${_load_env_value}" =~ ^\'(.*)\'$ ]]; then
+                _load_env_value="${BASH_REMATCH[1]}"
+            fi
+            printf -v "${_load_env_key}" '%s' "${_load_env_value}"
+        fi
+    done < "${_load_env_file}"
 }
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -84,7 +107,7 @@ create_env_file() {
     
     # Load central environment
     log_info "Loading values from central .env: ${central_env}"
-    source "${central_env}"
+    load_env_file "${central_env}"
     
     # Load RSA Private Key from file if exists  
     local rsa_key_file="${PROJECT_ROOT}/private_key.pem"
@@ -125,7 +148,7 @@ POSTGRES_PORT=${STRAPI_DB_PORT:-5432}
 
 # PostgreSQL Replication (generate only if not exists)
 POSTGRES_REPL_USER=replicator
-POSTGRES_REPL_PASSWORD=\${POSTGRES_REPL_PASSWORD:-$(generate_password 32)}
+POSTGRES_REPL_PASSWORD=${POSTGRES_REPL_PASSWORD:-$(generate_password 32)}
 
 SALEOR_DB_PASSWORD=${SALEOR_DB_PASSWORD:-strongSaleorPassword123}
 
@@ -144,20 +167,20 @@ REDIS_SENTINEL_HOSTS=${REDIS_SENTINEL_HOSTS:-redis-sentinel-1:26379,redis-sentin
 # MinIO Object Storage (generate if not in central .env)
 # ───────────────────────────────────────────────────────────────────────────────
 MINIO_ROOT_USER=minioadmin
-MINIO_ROOT_PASSWORD=\${MINIO_ROOT_PASSWORD:-$(generate_password 32)}
+MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:-$(generate_password 32)}
 MINIO_ENDPOINT=${INTERNAL_MEDIA_URL:-http://minio-lb:9000}
 
 # ───────────────────────────────────────────────────────────────────────────────
 # ───────────────────────────────────────────────────────────────────────────────
-JWT_SECRET=\${JWT_SECRET:-your-jwt-secret-here}
+JWT_SECRET=${JWT_SECRET:-your-jwt-secret-here}
 JWT_ACCESS_SECRET=${JWT_ACCESS_SECRET:-super_secret_access_key}
 JWT_REFRESH_SECRET=${JWT_REFRESH_SECRET:-super_secret_refresh_key}
-API_TOKEN_SALT=\${API_TOKEN_SALT:-$(generate_secret_key)}
+API_TOKEN_SALT=${API_TOKEN_SALT:-$(generate_secret_key)}
 
 STRAPI_ADMIN_JWT_SECRET=${STRAPI_ADMIN_JWT_SECRET:-your-admin-jwt-secret-key-here}
 STRAPI_API_TOKEN_SALT=${STRAPI_API_TOKEN_SALT:-your-api-token-salt-here}
 STRAPI_JWT_SECRET=${STRAPI_JWT_SECRET:-your-jwt-secret-key-here}
-STRAPI_TRANSFER_TOKEN_SALT=\${STRAPI_TRANSFER_TOKEN_SALT:-$(generate_secret_key)}
+STRAPI_TRANSFER_TOKEN_SALT=${STRAPI_TRANSFER_TOKEN_SALT:-$(generate_secret_key)}
 STRAPI_API_TOKEN=${STRAPI_API_TOKEN:-$(generate_secret_key)$(generate_secret_key)}
 
 SALEOR_SECRET_KEY=${SALEOR_SECRET_KEY:-your-very-long-secret-key-here}
@@ -166,7 +189,7 @@ SALEOR_SECRET_KEY=${SALEOR_SECRET_KEY:-your-very-long-secret-key-here}
 SALEOR_ADMIN_AUTH_TOKEN=${SALEOR_ADMIN_AUTH_TOKEN:-dummy_token_for_now}
 
 CLICKHOUSE_USER=pixelstack
-CLICKHOUSE_PASSWORD=\${CLICKHOUSE_PASSWORD:-$(generate_password 32)}
+CLICKHOUSE_PASSWORD=${CLICKHOUSE_PASSWORD:-$(generate_password 32)}
 CLICKHOUSE_DB=pixelstack_analytics
 
 # ───────────────────────────────────────────────────────────────────────────────
@@ -196,9 +219,9 @@ ARTEMIS_API_URL=http://artemis-api:5000
 # Monitoring & Observability
 # ───────────────────────────────────────────────────────────────────────────────
 GRAFANA_USER=admin
-GRAFANA_PASSWORD=\${GRAFANA_PASSWORD:-$(generate_password 20)}
+GRAFANA_PASSWORD=${GRAFANA_PASSWORD:-$(generate_password 20)}
 PGADMIN_EMAIL=admin@pixelstack.com
-PGADMIN_PASSWORD=\${PGADMIN_PASSWORD:-$(generate_password 20)}
+PGADMIN_PASSWORD=${PGADMIN_PASSWORD:-$(generate_password 20)}
 
 # ───────────────────────────────────────────────────────────────────────────────
 # ───────────────────────────────────────────────────────────────────────────────
@@ -252,7 +275,7 @@ validate_config() {
         "JWT_SECRET"
     )
     
-    source "${env_file}"
+    load_env_file "${env_file}"
     
     for var in "${required_vars[@]}"; do
         if [[ -z "${!var}" ]]; then
@@ -384,7 +407,7 @@ RUST_LOG"
     
     # Extract public variables
     local temp_file=$(mktemp)
-    source "${env_file}"
+    load_env_file "${env_file}"
     
     for var in ${public_vars}; do
         if [[ -n "${!var}" ]]; then
