@@ -52,10 +52,10 @@ scrape_configs:
     scheme: http
     static_configs:
       - targets:
-          - 'minio-1:9000'
-          - 'minio-2:9000'
-          - 'minio-3:9000'
-          - 'minio-4:9000'
+          - 'rustfs-1:9000'
+          - 'rustfs-2:9000'
+          - 'rustfs-3:9000'
+          - 'rustfs-4:9000'
         labels:
           cluster: 'minio-cluster'
 
@@ -94,7 +94,7 @@ scrape_configs:
       module: [http_2xx]
     static_configs:
       - targets:
-          - http://strapi:1337/
+          - http://ar-cms:8088/
           - http://saleor-api:8000/
         labels:
           app: 'backend-services'
