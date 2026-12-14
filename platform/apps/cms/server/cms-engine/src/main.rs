@@ -327,10 +327,18 @@ impl AppState {
             let locales_file = data_dir.join("locales.json");
             if let Ok(c) = fs::read_to_string(&locales_file) {
                 if let Ok(file_locales) = serde_json::from_str::<Vec<Locale>>(&c) {
+                    let mut all_inserted = true;
                     for l in &file_locales {
-                        let _ = db.insert_locale(l).await;
+                        if let Err(e) = db.insert_locale(l).await {
+                            error!("Failed to migrate locale to DB: {:?}", e);
+                            all_inserted = false;
+                        }
                     }
-                    locales = db.load_locales().await.unwrap_or(file_locales);
+                    locales = if all_inserted {
+                        db.load_locales().await.unwrap_or(file_locales)
+                    } else {
+                        file_locales
+                    };
                 }
             }
         }
@@ -2284,7 +2292,14 @@ async fn admin_create_api_token(
     State(state): State<Arc<AppState>>,
     Json(payload): Json<HashMap<String, Value>>,
 ) -> impl IntoResponse {
+    let token_floor = {
+        let api_max = state.api_tokens.read().await.iter().map(|t| t.id).max().unwrap_or(0);
+        let admin_max = state.admin_tokens.read().await.iter().map(|t| t.id).max().unwrap_or(0);
+        let transfer_max = state.transfer_tokens.read().await.iter().map(|t| t.id).max().unwrap_or(0);
+        api_max.max(admin_max).max(transfer_max)
+    };
     let mut tokens = state.api_tokens.write().await;
+    let token_floor = token_floor.max(tokens.iter().map(|t| t.id).max().unwrap_or(0));
     let now = chrono::Utc::now().to_rfc3339();
     let access_key = uuid::Uuid::new_v4().to_string().replace('-', "");
 
@@ -2306,7 +2321,7 @@ async fn admin_create_api_token(
         permissions: Vec::new(),
     };
 
-    if let Err(e) = state.db.create_token(&mut token, "api").await {
+    if let Err(e) = state.db.create_token(&mut token, "api", token_floor).await {
         error!("Failed to create API token: {:?}", e);
         return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
             "error": { "status": 500, "name": "InternalServerError", "message": "Could not create API token" }
@@ -2426,7 +2441,14 @@ async fn admin_create_admin_token(
     State(state): State<Arc<AppState>>,
     Json(payload): Json<HashMap<String, Value>>,
 ) -> impl IntoResponse {
+    let token_floor = {
+        let api_max = state.api_tokens.read().await.iter().map(|t| t.id).max().unwrap_or(0);
+        let admin_max = state.admin_tokens.read().await.iter().map(|t| t.id).max().unwrap_or(0);
+        let transfer_max = state.transfer_tokens.read().await.iter().map(|t| t.id).max().unwrap_or(0);
+        api_max.max(admin_max).max(transfer_max)
+    };
     let mut tokens = state.admin_tokens.write().await;
+    let token_floor = token_floor.max(tokens.iter().map(|t| t.id).max().unwrap_or(0));
     let now = chrono::Utc::now().to_rfc3339();
     let access_key = uuid::Uuid::new_v4().to_string().replace('-', "");
 
@@ -2448,7 +2470,7 @@ async fn admin_create_admin_token(
         permissions: Vec::new(),
     };
 
-    if let Err(e) = state.db.create_token(&mut token, "admin").await {
+    if let Err(e) = state.db.create_token(&mut token, "admin", token_floor).await {
         error!("Failed to create admin token: {:?}", e);
         return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
             "error": { "status": 500, "name": "InternalServerError", "message": "Could not create admin token" }
@@ -2565,7 +2587,14 @@ async fn admin_create_transfer_token(
     State(state): State<Arc<AppState>>,
     Json(payload): Json<HashMap<String, Value>>,
 ) -> impl IntoResponse {
+    let token_floor = {
+        let api_max = state.api_tokens.read().await.iter().map(|t| t.id).max().unwrap_or(0);
+        let admin_max = state.admin_tokens.read().await.iter().map(|t| t.id).max().unwrap_or(0);
+        let transfer_max = state.transfer_tokens.read().await.iter().map(|t| t.id).max().unwrap_or(0);
+        api_max.max(admin_max).max(transfer_max)
+    };
     let mut tokens = state.transfer_tokens.write().await;
+    let token_floor = token_floor.max(tokens.iter().map(|t| t.id).max().unwrap_or(0));
     let now = chrono::Utc::now().to_rfc3339();
     let access_key = uuid::Uuid::new_v4().to_string().replace('-', "");
 
@@ -2586,7 +2615,7 @@ async fn admin_create_transfer_token(
         permissions: vec!["push".to_string(), "pull".to_string()],
     };
 
-    if let Err(e) = state.db.create_token(&mut token, "transfer").await {
+    if let Err(e) = state.db.create_token(&mut token, "transfer", token_floor).await {
         error!("Failed to create transfer token: {:?}", e);
         return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
             "error": { "status": 500, "name": "InternalServerError", "message": "Could not create transfer token" }

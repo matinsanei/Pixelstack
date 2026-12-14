@@ -346,11 +346,11 @@ impl Database {
         Ok(())
     }
 
-    pub async fn create_token(&self, token: &mut ApiToken, category: &str) -> Result<()> {
+    pub async fn create_token(&self, token: &mut ApiToken, category: &str, min_floor: u64) -> Result<()> {
         let perms_json = serde_json::to_string(&token.permissions)?;
         let lifespan_json = token.lifespan.as_ref().map(|v| v.to_string());
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
-        let next_id = Self::next_sequence_id_tx(&mut tx, "cms_tokens", 0).await?;
+        let next_id = Self::next_sequence_id_tx(&mut tx, "cms_tokens", min_floor).await?;
         token.id = next_id;
 
         sqlx::query(
