@@ -1,6 +1,8 @@
 {
   "name": "print-agent",
   "version": "1.0.0",
+  "license": "UNLICENSED",
+  "author": "Matin Sanei",
   "description": "Headless local print agent for PixelStack — polls the API for unprinted invoices and silently prints them to the Windows default/printer of choice.",
   "private": true,
   "type": "commonjs",

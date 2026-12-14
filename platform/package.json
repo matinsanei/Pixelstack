@@ -2,6 +2,8 @@
   "name": "Pixel-Stack-monorepo",
   "private": true,
   "version": "1.0.0",
+  "license": "UNLICENSED",
+  "author": "Matin Sanei",
   "workspaces": [
     "platform/apps/*"
   ],

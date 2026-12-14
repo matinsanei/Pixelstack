@@ -2,7 +2,9 @@
 name = "saleor-rustify-core"
 version = "0.1.0"
 edition = "2021"
-license = "AGPL-3.0-only"
+authors = ["Matin Sanei"]
+license = "UNLICENSED"
+publish = false
 
 [dependencies]
 serde = { workspace = true }
