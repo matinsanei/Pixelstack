@@ -412,8 +412,9 @@ export async function deleteAsset(shopId: string, id: string): Promise<boolean> 
     : row.url?.includes(`/${HUB_MEDIA_BUCKET}/`)
       ? HUB_MEDIA_BUCKET
       : mediaBucket(shopId);
+  const client = s3();
   try {
-    await s3().send(new DeleteObjectCommand({ Bucket: bucket, Key: row.key }));
+    await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: row.key }));
   } catch (err: any) {
     logger.warn(`[MediaStore] object delete failed (row still removed): ${err?.message || err}`);
   }
