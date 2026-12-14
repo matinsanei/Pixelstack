@@ -11,15 +11,15 @@ import { commerceHref, isExternalUrl } from "@/shared/utils/category-tree";
 
 const faNum = (n: number, locale: string) => n.toLocaleString(locale);
 
-function stripLocalePrefix(href: string): string {
+function splitLocalePrefix(href: string): { locale?: string; pathname: string } {
   for (const loc of routing.locales) {
-    if (href === `/${loc}`) return "/";
-    if (href.startsWith(`/${loc}/`)) return href.slice(loc.length + 1);
+    if (href === `/${loc}`) return { locale: loc, pathname: "/" };
+    if (href.startsWith(`/${loc}/`)) return { locale: loc, pathname: href.slice(loc.length + 1) };
     if (href.startsWith(`/${loc}?`) || href.startsWith(`/${loc}#`)) {
-      return `/${href.slice(loc.length + 1)}`;
+      return { locale: loc, pathname: `/${href.slice(loc.length + 1)}` };
     }
   }
-  return href;
+  return { pathname: href };
 }
 
 export default function CategoryAccordionIsland({
@@ -100,10 +100,12 @@ export default function CategoryAccordionIsland({
                 </a>
               );
             }
+            const { locale: hrefLocale, pathname } = splitLocalePrefix(href);
             return (
               <Link
                 key={l2.id}
-                href={stripLocalePrefix(href)}
+                href={pathname}
+                {...(hrefLocale ? { locale: hrefLocale } : {})}
                 className={pillClass}
               >
                 {l2.title}
