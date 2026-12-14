@@ -122,6 +122,43 @@ fn truncate_utf8(s: &str, max_bytes: usize) -> &str {
     &s[..end]
 }
 
+/// Characters that must never reach a storage key or a public URL: `#` and
+/// `?` end the path, `%` starts an escape, and the rest are unsafe in URLs.
+const RESERVED_URL_CHARS: &[char] = &[
+    ' ', '/', '#', '?', '%', '&', '+', '"', '<', '>', '\\', '|', '{', '}', '^', '[', ']', '`',
+];
+
+/// Replace reserved URL characters with `_` so a stored key is also a valid
+/// URL path segment. `a#b.jpg` would otherwise turn into `...#b_<hash>.jpg`
+/// and the browser would read the rest as a fragment.
+fn sanitize_segment(s: &str) -> String {
+    s.chars()
+        .map(|c| {
+            if c.is_control() || RESERVED_URL_CHARS.contains(&c) {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect()
+}
+
+/// Keep only a plain ASCII extension: cut at the first character that is not
+/// alphanumeric, so `a#b.jpg#fragment` yields `.jpg` and not `.jpg#fragmen`.
+fn sanitize_ext(ext: &str) -> String {
+    let body: String = ext
+        .trim_start_matches('.')
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric())
+        .take(EXT_MAX_BYTES)
+        .collect();
+    if body.is_empty() {
+        String::new()
+    } else {
+        format!(".{}", body.to_ascii_lowercase())
+    }
+}
+
 /// Django `file_upload/<name>_<hash><ext>` naming (spaces → `_`);
 /// returns the storage-relative path (what Django columns store).
 ///
@@ -138,18 +175,14 @@ pub fn rel_path(subdir: &str, filename: &str) -> String {
         Some(i) if i > 0 => (&base[..i], base[i..].to_lowercase()),
         _ => (base, String::new()),
     };
-    let clean: String = stem
-        .replace(' ', "_")
-        .chars()
-        .filter(|c| !c.is_control() && *c != '/' && *c != '\\')
-        .collect();
-    let stem = if clean.trim().is_empty() {
+    let clean = sanitize_segment(stem);
+    let stem = if clean.trim_matches('_').is_empty() {
         "upload".to_string()
     } else {
         clean
     };
     let stem = truncate_utf8(&stem, STEM_MAX_BYTES);
-    let ext = truncate_utf8(&ext, EXT_MAX_BYTES);
+    let ext = sanitize_ext(&ext);
     // 64-bit hash: a 32-bit suffix can collide for repeated uploads of the
     // same filename, which would overwrite an existing object.
     let hash = format!("{:016x}", rand::random::<u64>());
@@ -630,6 +663,24 @@ mod tests {
         assert!(fetch_remote_image(&format!("http://{addr}/missing.png")).await.is_err());
         assert!(fetch_remote_image("file:///etc/passwd").await.is_err());
         assert!(fetch_remote_image("ftp://x/y.png").await.is_err());
+    }
+
+    /// A remote name like `a%23b.jpg#fragment` decodes to `a#b.jpg#fragment`.
+    /// The stored key must not contain `#`, `?` or `%`, and the public URL
+    /// must not contain an unencoded `#` (it would become a fragment).
+    #[test]
+    fn reserved_url_chars_are_sanitized() {
+        let rel = rel_path("products", "a#b.jpg#fragment");
+        let comp = rel.rsplit('/').next().unwrap();
+        for bad in ['#', '?', '%'] {
+            assert!(!comp.contains(bad), "{bad} in {comp}");
+        }
+        assert!(comp.starts_with("a_b_"), "{comp}");
+        assert!(comp.ends_with(".jpg"), "extension must stop at the reserved char: {comp}");
+
+        let url = crate::common::media_url(&rel);
+        assert!(!url.contains('#'), "unencoded # in {url}");
+        assert!(!url.contains('?'), "unencoded ? in {url}");
     }
 
     #[test]
