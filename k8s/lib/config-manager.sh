@@ -142,6 +142,20 @@ load_env_file() {
                 _load_env_value="${_decoded}"
             elif [[ "${_load_env_value}" =~ ^\'(.*)\'$ ]]; then
                 _load_env_value="${BASH_REMATCH[1]}"
+            else
+                local _raw="${_load_env_value}"
+                local _decoded="" _j=0 _c=""
+                while [[ ${_j} -lt ${#_raw} ]]; do
+                    _c="${_raw:_j:1}"
+                    if [[ "${_c}" == '\' ]] && [[ $((_j + 1)) -lt ${#_raw} ]]; then
+                        _decoded+="${_raw:_j+1:1}"
+                        _j=$((_j + 2))
+                        continue
+                    fi
+                    _decoded+="${_c}"
+                    _j=$((_j + 1))
+                done
+                _load_env_value="${_decoded}"
             fi
             ENV_MAP["${_load_env_key}"]="${_load_env_value}"
         fi
