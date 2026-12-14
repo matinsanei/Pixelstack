@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import Header from '../../components/ui/Header';
 import LoadingSpinner from '../../components/LoadingSpinner';
@@ -73,6 +73,7 @@ const OrdersManagement = () => {
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState(null);
+  const detailReqRef = useRef(0);
   const [sortBy, setSortBy] = useState('created_at');
   const [sortOrder, setSortOrder] = useState('desc');
   const LIMIT = 20;
@@ -103,8 +104,16 @@ const OrdersManagement = () => {
       }
       const data = await res.json();
       if (res.ok && data.success) {
+        const nextTotal = Number(data.meta?.total) || 0;
+        const maxPage = Math.max(1, Math.ceil(nextTotal / LIMIT));
+        if (data.data.length === 0 && page > maxPage) {
+          // The last row on this page disappeared; go back to a valid page
+          // instead of hiding pagination behind an empty state.
+          setPage(maxPage);
+          return;
+        }
         setOrders(data.data);
-        setTotal(data.meta.total);
+        setTotal(nextTotal);
       } else {
         setError(data.error || data.message || t('orders:errorLoad'));
       }
@@ -128,6 +137,7 @@ const OrdersManagement = () => {
   }, []);
 
   const fetchOrderDetail = async (id) => {
+    const reqId = ++detailReqRef.current;
     setDetailLoading(true);
     setDetailError(null);
     try {
@@ -136,20 +146,22 @@ const OrdersManagement = () => {
         headers: { Authorization: `Bearer ${token}` },
         credentials: 'include',
       });
+      if (reqId !== detailReqRef.current) return;
       if (res.status === 401) {
         window.location.href = '/login';
         return;
       }
       const data = await res.json();
+      if (reqId !== detailReqRef.current) return;
       if (res.ok && data.success) {
         setSelectedOrder(data.data);
       } else {
         setDetailError(data.error || data.message || t('orders:errorLoad'));
       }
     } catch {
-      setDetailError(t('orders:errorLoad'));
+      if (reqId === detailReqRef.current) setDetailError(t('orders:errorLoad'));
     }
-    finally { setDetailLoading(false); }
+    finally { if (reqId === detailReqRef.current) setDetailLoading(false); }
   };
 
   useEffect(() => {
