@@ -53,7 +53,7 @@ echo -e "${YELLOW}📦 Backing up Redis...${NC}"
 
 # Trigger non-blocking BGSAVE and poll LASTSAVE until completion
 LAST_SAVE=$(docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD}" pixelstack_redis_master redis-cli LASTSAVE)
-docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD}" pixelstack_redis_master redis-cli BGSAVE > /dev/null
+docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD}" pixelstack_redis_master redis-cli -e BGSAVE > /dev/null
 
 REDIS_BGSAVE_TIMEOUT=300
 REDIS_BGSAVE_ELAPSED=0
