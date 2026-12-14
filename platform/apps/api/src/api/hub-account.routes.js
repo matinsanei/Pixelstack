@@ -364,11 +364,7 @@ const profileLookupLimiter = new RateLimiter({
   windowMs: 60 * 1000,
   max: 60,
   message: "Too many requests. Slow down.",
-  keyGenerator: (req) => {
-    const fwd = req.headers["x-forwarded-for"];
-    const first = Array.isArray(fwd) ? fwd[0] : String(fwd || "").split(",")[0].trim();
-    return `ratelimit:hub:profile:lookup:${first || req.socket?.remoteAddress || "unknown"}`;
-  },
+  keyGenerator: (req) => `ratelimit:hub:profile:lookup:${ipOf(req)}`,
 });
 
 // GET /api/hub/profile/me — the caller's own platform profile (or null).
