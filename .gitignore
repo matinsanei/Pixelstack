@@ -424,3 +424,4 @@ k8s/cluster-restore*.yaml
 .claude/
 *kubeconfig*
 verdaccio/storage/
+traefik/monitoring_htpasswd
