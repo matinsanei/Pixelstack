@@ -84,9 +84,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Ok(token) = std::env::var("SALEOR_STAFF_TOKEN").or_else(|_| std::env::var("SALEOR_API_TOKEN")) {
         let header: tonic::metadata::MetadataValue<_> = format!("Bearer {token}").parse()?;
         order_req.metadata_mut().insert("authorization", header);
-    } else if std::env::var("DATABASE_URL").is_ok()
-        || std::env::var("RUSTIFY_DATABASE_URL").is_ok()
-    {
+    } else {
         let pem = if let Ok(k) = std::env::var("RSA_PRIVATE_KEY") {
             Some(k)
         } else if let Ok(path) = std::env::var("RSA_PRIVATE_KEY_FILE") {
@@ -95,6 +93,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             None
         };
         if let Some(pem) = pem {
+            // Try the resolved URL (env var or `database_url()` default). A
+            // failed connect means in-memory mode — leave the request
+            // headerless so the smoke run still works.
             if let Ok(db) = saleor_rustify_db::connect(&saleor_rustify_db::database_url()).await {
                 if let Some((user, _)) = saleor_rustify_db::auth::find_for_login(&db, "admin@example.com").await? {
                     let pair = saleor_rustify_core::auth::mint_tokens_with_key(
