@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Button from '../../../components/ui/Button';
 import Icon from '../../../components/AppIcon';
 
@@ -24,12 +24,20 @@ const LicenseManagement = () => {
   const [validationResult, setValidationResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState(null);
   const [currentLicense, setCurrentLicense] = useState(null);
+  const copyTimeoutRef = useRef(null);
 
   // Fetch hardware ID on component mount
   useEffect(() => {
     fetchHardwareId();
     loadSavedLicense();
+    return () => {
+      if (copyTimeoutRef.current) {
+        clearTimeout(copyTimeoutRef.current);
+      }
+    };
   }, []);
 
   const fetchHardwareId = async () => {
@@ -158,15 +166,24 @@ const LicenseManagement = () => {
   const copyHardwareId = async () => {
     if (!hardwareId) return;
     if (!navigator?.clipboard?.writeText) {
-      setError('Clipboard API is not available in this browser context.');
+      setCopied(false);
+      setCopyError('Clipboard API is not available in this browser context.');
       return;
     }
     try {
       await navigator.clipboard.writeText(hardwareId);
-      setError(null);
+      setCopyError(null);
+      setCopied(true);
+      if (copyTimeoutRef.current) {
+        clearTimeout(copyTimeoutRef.current);
+      }
+      copyTimeoutRef.current = setTimeout(() => {
+        setCopied(false);
+      }, 2000);
     } catch (err) {
       console.error('Failed to copy hardware ID:', err);
-      setError('Failed to copy hardware ID to clipboard.');
+      setCopied(false);
+      setCopyError('Failed to copy hardware ID to clipboard.');
     }
   };
 
@@ -262,11 +279,12 @@ const LicenseManagement = () => {
         <div className="flex items-center justify-between mb-2">
           <h3 className="text-sm font-medium text-gray-900">Hardware ID</h3>
           <button
+            type="button"
             onClick={copyHardwareId}
             className="text-xs text-blue-600 hover:text-blue-800 flex items-center"
           >
-            <Icon name="clipboard" className="w-4 h-4 mr-1" />
-            Copy
+            <Icon name={copied ? 'check' : 'clipboard'} className="w-4 h-4 mr-1" />
+            {copied ? 'Copied' : 'Copy'}
           </button>
         </div>
         <p className="text-xs text-gray-600 mb-2">
@@ -275,6 +293,9 @@ const LicenseManagement = () => {
         <div className="bg-white border border-gray-300 rounded px-3 py-2 font-mono text-sm text-gray-800 break-all">
           {hardwareId || 'Loading...'}
         </div>
+        {copyError && (
+          <p className="mt-2 text-xs text-red-600">{copyError}</p>
+        )}
       </div>
 
       {/* License Validation Form */}
