@@ -96,6 +96,9 @@ rotate_postgres() {
     
     # Update .env file
     sed -i "s/POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$NEW_PASSWORD/" .env
+    # Export so later rotations (e.g. `all`) reuse the new credential instead
+    # of an old value inherited from the operator's shell.
+    export POSTGRES_PASSWORD="$NEW_PASSWORD"
     
     # Recreate services that use PostgreSQL to pick up updated .env
     if [[ ${#recreate_services[@]} -gt 0 ]]; then
@@ -128,6 +131,7 @@ rotate_redis() {
     
     # Update .env
     sed -i "s/REDIS_PASSWORD=.*/REDIS_PASSWORD=$NEW_PASSWORD/" .env
+    export REDIS_PASSWORD="$NEW_PASSWORD"
     
     # Recreate Redis master (persists --requirepass/--masterauth from .env) and all defined Redis credential consumers
     REDIS_PASSWORD="$NEW_PASSWORD" docker compose up -d --no-deps --force-recreate "${recreate_services[@]}"
@@ -154,6 +158,8 @@ rotate_minio() {
     # Update .env
     sed -i "s/MINIO_ROOT_USER=.*/MINIO_ROOT_USER=$NEW_USER/" .env
     sed -i "s/MINIO_ROOT_PASSWORD=.*/MINIO_ROOT_PASSWORD=$NEW_PASSWORD/" .env
+    export MINIO_ROOT_USER="$NEW_USER"
+    export MINIO_ROOT_PASSWORD="$NEW_PASSWORD"
     
     # Recreate MinIO cluster to pick up updated .env
     MINIO_ROOT_USER="$NEW_USER" MINIO_ROOT_PASSWORD="$NEW_PASSWORD" docker compose up -d --no-deps --force-recreate "${recreate_services[@]}"
@@ -178,6 +184,9 @@ rotate_authelia() {
     sed -i "s/AUTHELIA_JWT_SECRET=.*/AUTHELIA_JWT_SECRET=$NEW_JWT/" .env
     sed -i "s/AUTHELIA_SESSION_SECRET=.*/AUTHELIA_SESSION_SECRET=$NEW_SESSION/" .env
     sed -i "s/AUTHELIA_STORAGE_ENCRYPTION_KEY=.*/AUTHELIA_STORAGE_ENCRYPTION_KEY=$NEW_ENCRYPTION/" .env
+    export AUTHELIA_JWT_SECRET="$NEW_JWT"
+    export AUTHELIA_SESSION_SECRET="$NEW_SESSION"
+    export AUTHELIA_STORAGE_ENCRYPTION_KEY="$NEW_ENCRYPTION"
     
     docker compose up -d --no-deps --force-recreate authelia
     
