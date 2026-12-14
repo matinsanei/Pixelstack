@@ -175,16 +175,19 @@ pub async fn complete_checkout(
     // Enforce payment or gift-card coverage before minting an order, unless the
     // channel explicitly allows unpaid orders (GraphQL skips its own check for
     // that policy and delegates here).
+    // Select only the flag: a full-model read of channel_channel decodes the
+    // INTERVAL columns into String and fails before this check.
     let allow_unpaid_orders = crate::entities::channel_channel::Entity::find_by_id(co.channel_id)
+        .select_only()
+        .column(crate::entities::channel_channel::Column::AllowUnpaidOrders)
+        .into_tuple::<bool>()
         .one(&txn)
         .await?
-        .map(|channel| channel.allow_unpaid_orders)
         .unwrap_or(false);
-    if co.total_gross_amount > Decimal::ZERO
-        && !allow_unpaid_orders
-        && co.authorize_status != "full"
-        && co.charge_status != "full"
-    {
+    // The stored statuses can still read "none" for a checkout that the
+    // payment service has fully authorized or charged, so the transaction rows
+    // are the source of truth here, not the header statuses.
+    if co.total_gross_amount > Decimal::ZERO && !allow_unpaid_orders {
         let txns = payment_transactionitem::Entity::find()
             .filter(payment_transactionitem::Column::CheckoutId.eq(token))
             .filter(payment_transactionitem::Column::Currency.eq(&co.currency))
