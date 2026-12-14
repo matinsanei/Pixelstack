@@ -1,7 +1,7 @@
 use chrono::Utc;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait,
-    QueryFilter, Set, TransactionTrait,
+    sea_query::LockType, ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait,
+    QueryFilter, QuerySelect, Set, TransactionTrait,
 };
 use uuid::Uuid;
 
@@ -58,9 +58,10 @@ impl<'a> CartService<'a> {
 
         let txn = self.db.begin().await?;
 
-        // 1. Get or create cart
+        // 1. Get or create cart (lock before touching items to match checkout_cart_tx)
         let cart = match MarketplaceCart::find()
             .filter(marketplace_cart::Column::UserId.eq(user_id))
+            .lock(LockType::Update)
             .one(&txn)
             .await?
         {
@@ -134,6 +135,7 @@ impl<'a> CartService<'a> {
 
         let cart = MarketplaceCart::find()
             .filter(marketplace_cart::Column::UserId.eq(user_id))
+            .lock(LockType::Update)
             .one(&txn)
             .await?
             .ok_or_else(|| DbError::Catalog("cart not found".into()))?;

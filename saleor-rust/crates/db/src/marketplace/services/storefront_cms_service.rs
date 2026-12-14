@@ -1,7 +1,7 @@
 use chrono::Utc;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait,
-    QueryFilter, QueryOrder, QuerySelect, Set, TransactionTrait,
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseBackend, DatabaseConnection,
+    EntityTrait, QueryFilter, QueryOrder, QuerySelect, Set, Statement, TransactionTrait,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -247,33 +247,64 @@ impl<'a> StorefrontCmsService<'a> {
                         Some("price_asc") | Some("price_desc")
                     );
                     let detailed = if is_price_sort {
-                        let products = query.all(self.db).await?;
-                        let pids: Vec<Uuid> = products.iter().map(|p| p.id).collect();
-                        let mut all_detailed = self.fetch_products_with_details(vendor.id, &pids).await?;
-                        let min_price = |item: &serde_json::Value| -> rust_decimal::Decimal {
-                            item.get("variants")
-                                .and_then(|v| v.as_array())
+                        let invalid_cat = category_filter
+                            .as_deref()
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .map(|s| Uuid::parse_str(s).ok());
+                        if matches!(invalid_cat, Some(None)) {
+                            Vec::new()
+                        } else {
+                            let cat_id = invalid_cat.flatten();
+                            let desc = sort_by.as_deref() == Some("price_desc");
+                            let order_dir = if desc { "DESC" } else { "ASC" };
+                            let mut sql = String::from(
+                                "SELECT p.id FROM products p \
+                                 LEFT JOIN product_variants v ON v.product_id = p.id \
+                                 WHERE p.vendor_id = $1 AND p.is_published = TRUE",
+                            );
+                            let mut values: Vec<sea_orm::Value> = vec![vendor.id.into()];
+                            if let Some(cid) = cat_id {
+                                values.push(cid.into());
+                                sql.push_str(&format!(" AND p.category_id = ${}", values.len()));
+                            }
+                            values.push((limit as i64).into());
+                            let limit_idx = values.len();
+                            values.push((offset as i64).into());
+                            let offset_idx = values.len();
+                            sql.push_str(&format!(
+                                " GROUP BY p.id \
+                                  ORDER BY COALESCE(MIN(v.price_amount), 999999999999) {order_dir}, p.id ASC \
+                                  LIMIT ${limit_idx} OFFSET ${offset_idx}"
+                            ));
+                            let rows = self
+                                .db
+                                .query_all(Statement::from_sql_and_values(
+                                    DatabaseBackend::Postgres,
+                                    sql,
+                                    values,
+                                ))
+                                .await?;
+                            let pids: Vec<Uuid> = rows
                                 .into_iter()
-                                .flatten()
-                                .filter_map(|v| {
-                                    v.get("price_amount")
-                                        .and_then(|p| p.as_str())
-                                        .and_then(|s| s.parse::<rust_decimal::Decimal>().ok())
-                                })
-                                .min()
-                                .unwrap_or(rust_decimal::Decimal::MAX)
-                        };
-                        let desc = sort_by.as_deref() == Some("price_desc");
-                        all_detailed.sort_by(|a, b| {
-                            let pa = min_price(a);
-                            let pb = min_price(b);
-                            if desc { pb.cmp(&pa) } else { pa.cmp(&pb) }
-                        });
-                        all_detailed
-                            .into_iter()
-                            .skip(offset as usize)
-                            .take(limit as usize)
-                            .collect()
+                                .filter_map(|r| r.try_get::<Uuid>("", "id").ok())
+                                .collect();
+                            let items = self.fetch_products_with_details(vendor.id, &pids).await?;
+                            let mut by_id: std::collections::HashMap<String, serde_json::Value> =
+                                items
+                                    .into_iter()
+                                    .filter_map(|item| {
+                                        let id = item
+                                            .get("id")
+                                            .and_then(|v| v.as_str())
+                                            .map(str::to_string);
+                                        id.map(|id| (id, item))
+                                    })
+                                    .collect();
+                            pids.iter()
+                                .filter_map(|id| by_id.remove(&id.to_string()))
+                                .collect()
+                        }
                     } else {
                         query = match sort_by.as_deref() {
                             Some("popular") | Some("sales_desc") => {

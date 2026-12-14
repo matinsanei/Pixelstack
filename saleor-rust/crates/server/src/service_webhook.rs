@@ -147,10 +147,14 @@ async fn resolve_safe_webhook_target(raw_url: &str) -> Result<(String, std::net:
         }
         return Ok((host, std::net::SocketAddr::new(ip, port)));
     }
-    let addrs: Vec<std::net::SocketAddr> = tokio::net::lookup_host((host.as_str(), port))
-        .await
-        .map_err(|e| format!("webhook DNS resolution failed: {e}"))?
-        .collect();
+    let addrs: Vec<std::net::SocketAddr> = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        tokio::net::lookup_host((host.as_str(), port)),
+    )
+    .await
+    .map_err(|_| "webhook DNS resolution timed out".to_string())?
+    .map_err(|e| format!("webhook DNS resolution failed: {e}"))?
+    .collect();
     if addrs.is_empty() {
         return Err("webhook host resolved to no addresses".into());
     }
@@ -162,10 +166,20 @@ async fn resolve_safe_webhook_target(raw_url: &str) -> Result<(String, std::net:
     Ok((host, addrs[0]))
 }
 
-    let (host, resolved_addr) = resolve_safe_webhook_target(&delivery.target_url).await?;
+    let (host, resolved_addr) = match resolve_safe_webhook_target(&delivery.target_url).await {
+        Ok(target) => target,
+        Err(reason) => {
+            let req_headers = format!("{headers:?}");
+            let msg: String = reason.chars().take(4000).collect();
+            return webhooks::record_attempt(db, id, None, None, &req_headers, &msg, "")
+                .await
+                .map_err(|e| e.to_string());
+        }
+    };
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(10))
         .redirect(reqwest::redirect::Policy::none())
+        .no_proxy()
         .resolve(&host, resolved_addr)
         .build()
         .map_err(|e| e.to_string())?;

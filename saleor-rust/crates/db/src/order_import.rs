@@ -360,8 +360,9 @@ pub async fn import_order(db: &sea_orm::DatabaseConnection, o: &ImportOrder, act
         .await?;
     }
     if discount_total > Decimal::ZERO {
-        let discounted_total = (total - discount_total).max(Decimal::ZERO);
-        let discounted_subtotal = ((total - o.shipping_price) - discount_total).max(Decimal::ZERO);
+        let merchandise = (total - o.shipping_price).max(Decimal::ZERO);
+        let discounted_subtotal = (merchandise - discount_total).max(Decimal::ZERO);
+        let discounted_total = discounted_subtotal + o.shipping_price;
         if let Some(row) = order_order::Entity::find_by_id(id).one(&txn).await? {
             let mut am: order_order::ActiveModel = row.into();
             am.total_net_amount = Set(discounted_total);
@@ -480,11 +481,9 @@ pub async fn import_order(db: &sea_orm::DatabaseConnection, o: &ImportOrder, act
             am.update(&txn).await?;
         }
     }
-    txn.commit().await?;
-    // Transactions must land after the order row commits (FK). Book them now.
     for tr in &o.transactions {
-        let item = crate::payments::create_transaction(
-            db,
+        let item = crate::payments::transaction::create_transaction_in(
+            &txn,
             &crate::payments::NewTransaction {
                 checkout_id: None,
                 order_id: Some(id),
@@ -503,8 +502,8 @@ pub async fn import_order(db: &sea_orm::DatabaseConnection, o: &ImportOrder, act
             ("cancel_success", tr.canceled),
         ] {
             if amt > Decimal::ZERO {
-                crate::payments::report_event(
-                    db,
+                crate::payments::report_event_in(
+                    &txn,
                     item.id,
                     &crate::payments::NewEvent {
                         event_type: typ.to_string(),
@@ -522,7 +521,8 @@ pub async fn import_order(db: &sea_orm::DatabaseConnection, o: &ImportOrder, act
             }
         }
     }
-    crate::order_ops::refresh_order_money(db, id).await?;
+    crate::order_ops::refresh_order_money(&txn, id).await?;
+    txn.commit().await?;
     let _ = actor_id;
     Ok(id)
 }
