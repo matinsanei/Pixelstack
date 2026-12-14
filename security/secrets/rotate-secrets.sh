@@ -58,19 +58,18 @@ rotate_redis() {
     CURRENT_REDIS_PASSWORD=$(grep -E '^REDIS_PASSWORD=' .env | cut -d= -f2- || true)
     NEW_PASSWORD=$(openssl rand -base64 32 | tr -d "=+/")
     
-    # Update Redis configuration
+    # Update live Redis configuration before modifying .env (fail fast on auth/server errors)
     if [[ -n "$CURRENT_REDIS_PASSWORD" ]]; then
-        docker exec pixelstack_redis_master redis-cli -a "$CURRENT_REDIS_PASSWORD" CONFIG SET requirepass "$NEW_PASSWORD"
+        docker exec pixelstack_redis_master redis-cli -e -a "$CURRENT_REDIS_PASSWORD" CONFIG SET requirepass "$NEW_PASSWORD"
     else
-        docker exec pixelstack_redis_master redis-cli CONFIG SET requirepass "$NEW_PASSWORD"
+        docker exec pixelstack_redis_master redis-cli -e CONFIG SET requirepass "$NEW_PASSWORD"
     fi
-    docker exec pixelstack_redis_master redis-cli -a "$NEW_PASSWORD" CONFIG REWRITE
     
     # Update .env
     sed -i "s/REDIS_PASSWORD=.*/REDIS_PASSWORD=$NEW_PASSWORD/" .env
     
-    # Recreate services to pick up updated .env
-    docker compose up -d --no-deps --force-recreate custom-api authelia
+    # Recreate Redis master (persists --requirepass/--masterauth from .env) and all Redis credential consumers
+    docker compose up -d --no-deps --force-recreate redis-master custom-api authelia redis-replica-1 redis-replica-2 redis-sentinel-1 redis-sentinel-2 redis-sentinel-3 realtime
     
     log_info "Redis password rotated successfully!"
 }
