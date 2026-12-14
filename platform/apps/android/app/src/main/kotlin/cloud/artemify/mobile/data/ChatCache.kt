@@ -172,7 +172,7 @@ object ChatCache {
         File(context.filesDir, "chat_cache")
 
     private fun outboxDir(context: Context): File =
-        File(cacheDir(context), "outbox")
+        File(context.filesDir, "chat_outbox")
 
     private fun sanitize(username: String): String =
         username.replace(Regex("[^a-zA-Z0-9_-]"), "_")
