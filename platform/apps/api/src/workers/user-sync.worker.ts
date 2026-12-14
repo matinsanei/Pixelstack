@@ -41,10 +41,12 @@ if (cluster.isPrimary) {
 
                 // 3. Optional Checkout Creation pre-flight
                 if (createCheckout) {
-                    const { createCheckoutWithLines } = await import('../services/cart-service/index.js');
                     const cartRes = await db.execute(sql`SELECT id, items, metadata FROM carts WHERE user_id = ${userId}::uuid LIMIT 1`);
                     const cart = cartRes.rows[0];
-                    if (cart && Array.isArray((cart as any).items) && (cart as any).items.length > 0) {
+                    if (cart && (cart as any).metadata?.saleorCheckoutId) {
+                        logger.info(`[UserSyncWorker] Cart ${cart.id} already has checkout ${(cart as any).metadata.saleorCheckoutId}; skipping pre-flight initialization`);
+                    } else if (cart && Array.isArray((cart as any).items) && (cart as any).items.length > 0) {
+                        const { createCheckoutWithLines } = await import('../services/cart-service/index.js');
                         const { enrichCartItems } = await import('../services/cartLocal.service.js');
                         const enrichedItems = await enrichCartItems((cart as any).items);
                         const lines = enrichedItems.map((item: any) => ({
