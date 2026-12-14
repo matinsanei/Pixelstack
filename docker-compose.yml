@@ -2317,6 +2317,30 @@ services:
     cap_drop:
       - ALL
     logging: *default-logging
+  haproxy-auth-init:
+    image: alpine:3.20
+    container_name: haproxy-auth-init
+    restart: "no"
+    environment:
+      HAPROXY_STATS_USER: "${HAPROXY_STATS_USER:-prometheus}"
+      HAPROXY_STATS_PASS: "${HAPROXY_STATS_PASS:-}"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        mkdir -p /auth
+        printf '%s' "$${HAPROXY_STATS_USER:-prometheus}" > /auth/stats_user
+        if [ -n "$${HAPROXY_STATS_PASS:-}" ]; then
+          printf '%s' "$$HAPROXY_STATS_PASS" > /auth/stats_pass
+        elif [ ! -s /auth/stats_pass ]; then
+          head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > /auth/stats_pass
+        fi
+        chown -R 99:99 /auth
+        chmod 0755 /auth
+        chmod 0644 /auth/stats_user /auth/stats_pass
+    volumes:
+      - haproxy_stats_auth:/auth
+
   haproxy-lb:
     image: haproxy:3.0-alpine
     container_name: haproxy-lb
@@ -2327,19 +2351,15 @@ services:
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
-        mkdir -p /etc/haproxy/auth
+        set -eu
         if [ -z "$$HAPROXY_STATS_PASS" ]; then
-          if [ -s /etc/haproxy/auth/stats_pass ]; then
-            export HAPROXY_STATS_PASS="$$(cat /etc/haproxy/auth/stats_pass)"
-          else
-            export HAPROXY_STATS_PASS="$$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-            printf '%s' "$$HAPROXY_STATS_PASS" > /etc/haproxy/auth/stats_pass
-            chmod 0644 /etc/haproxy/auth/stats_pass
-          fi
-        else
-          printf '%s' "$$HAPROXY_STATS_PASS" > /etc/haproxy/auth/stats_pass
-          chmod 0644 /etc/haproxy/auth/stats_pass
+          HAPROXY_STATS_PASS="$$(cat /etc/haproxy/auth/stats_pass 2>/dev/null || true)"
         fi
+        if [ -z "$$HAPROXY_STATS_PASS" ]; then
+          echo "HAProxy stats password is missing" >&2
+          exit 1
+        fi
+        export HAPROXY_STATS_PASS
         exec /usr/local/bin/docker-entrypoint.sh haproxy -f /usr/local/etc/haproxy/haproxy.cfg
     ports:
       - "127.0.0.1:8080:80" # HAProxy HTTP - Alternative direct access
@@ -2426,6 +2446,8 @@ services:
     #   retries: 3
     #   start_period: 30s
     depends_on:
+      haproxy-auth-init:
+        condition: service_completed_successfully
       varnish-cache:
         condition: service_healthy
       nginx-static:
@@ -3182,6 +3204,7 @@ volumes:
   nginx_cache:
   haproxy_logs:
   haproxy_stats_auth:
+    name: pixelstack_haproxy_stats_auth
 
   # --- Application Specific ---
   # mongodb_data: Removed - migrated to PostgreSQL

@@ -27,7 +27,7 @@ scrape_configs:
     metrics_path: '/metrics'
     scrape_interval: 5s
     basic_auth:
-      username: 'prometheus'
+      username_file: '/etc/prometheus/auth/stats_user'
       password_file: '/etc/prometheus/auth/stats_pass'
 
   # ═════════════════════════════════════════════════════════════════════════
