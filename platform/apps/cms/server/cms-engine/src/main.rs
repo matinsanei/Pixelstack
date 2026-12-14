@@ -193,6 +193,11 @@ impl AppState {
                 }
             }
         }
+        if let Some(max_entry_id) = initial_entries.values().flatten().map(|e| e.id).max() {
+            if max_entry_id > 0 {
+                let _ = db.sync_sequence("cms_entries", max_entry_id).await;
+            }
+        }
 
         // 4. Load tokens
         let (mut api_tokens, mut admin_tokens, mut transfer_tokens) =
@@ -331,7 +336,7 @@ impl AppState {
         }
         if locales.is_empty() {
             let now = chrono::Utc::now().to_rfc3339();
-            let default_en = Locale {
+            let mut default_en = Locale {
                 id: 1,
                 name: "English (en)".to_string(),
                 code: "en".to_string(),
@@ -339,7 +344,9 @@ impl AppState {
                 created_at: now.clone(),
                 updated_at: now,
             };
-            let _ = db.insert_locale(&default_en).await;
+            if let Ok(id) = db.insert_locale(&default_en).await {
+                default_en.id = id;
+            }
             locales.push(default_en);
         }
 
@@ -2203,12 +2210,12 @@ async fn admin_batch_delete_webhooks(
     let ids = payload.get("ids").and_then(|v| v.as_array()).cloned().unwrap_or_default();
     let id_strings: Vec<String> = ids.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect();
 
+    let mut webhooks = state.webhooks.write().await;
     let mut deleted_ids = Vec::with_capacity(id_strings.len());
     for id in &id_strings {
         if let Err(e) = state.db.delete_webhook(id).await {
             error!("Failed to delete webhook {}: {:?}", id, e);
             if !deleted_ids.is_empty() {
-                let mut webhooks = state.webhooks.write().await;
                 webhooks.retain(|w| !deleted_ids.contains(&w.id));
                 drop(webhooks);
                 let _ = state.save_webhooks().await;
@@ -2220,7 +2227,6 @@ async fn admin_batch_delete_webhooks(
         deleted_ids.push(id.clone());
     }
 
-    let mut webhooks = state.webhooks.write().await;
     let before = webhooks.len();
     webhooks.retain(|w| !deleted_ids.contains(&w.id));
     let removed = before - webhooks.len();
@@ -3607,23 +3613,31 @@ async fn create_entry(
         .unwrap_or_else(|| default_loc.clone());
 
     let mut entries_map = state.entries.write().await;
-    let entries = entries_map.entry(uid.clone()).or_default();
 
     // If entry with (document_id, locale) already exists, update it
-    if let Some(existing) = entries.iter_mut().find(|e| e.document_id == doc_id && e.locale.as_deref() == Some(&locale)) {
-        for (k, v) in payload {
-            existing.fields.insert(k, v);
+    if let Some(entries) = entries_map.get_mut(&uid) {
+        if let Some(existing) = entries.iter_mut().find(|e| e.document_id == doc_id && e.locale.as_deref() == Some(&locale)) {
+            for (k, v) in payload {
+                existing.fields.insert(k, v);
+            }
+            existing.updated_at = now.clone();
+            let updated = existing.clone();
+            let _ = state.db.upsert_entry(&uid, &updated).await;
+            let siblings = entries.clone();
+            drop(entries_map);
+            let _ = state.save_entries(&uid).await;
+            return (StatusCode::OK, Json(format_entry_response(&updated, &siblings, &default_loc))).into_response();
         }
-        existing.updated_at = now.clone();
-        let updated = existing.clone();
-        let _ = state.db.upsert_entry(&uid, &updated).await;
-        let siblings = entries.clone();
-        drop(entries_map);
-        let _ = state.save_entries(&uid).await;
-        return (StatusCode::OK, Json(format_entry_response(&updated, &siblings, &default_loc))).into_response();
     }
 
-    let next_id = match state.db.next_entry_id().await {
+    let max_cached_id = entries_map
+        .values()
+        .flatten()
+        .map(|e| e.id)
+        .max()
+        .unwrap_or(0);
+
+    let next_id = match state.db.next_entry_id(max_cached_id).await {
         Ok(id) => id,
         Err(e) => {
             error!("Failed to allocate entry ID: {:?}", e);
@@ -3650,6 +3664,7 @@ async fn create_entry(
             "error": { "status": 500, "name": "InternalServerError", "message": "Could not persist entry" }
         }))).into_response();
     }
+    let entries = entries_map.entry(uid.clone()).or_default();
     entries.push(entry.clone());
     let siblings = entries.clone();
     drop(entries_map);

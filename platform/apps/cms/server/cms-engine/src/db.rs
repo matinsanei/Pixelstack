@@ -350,7 +350,7 @@ impl Database {
         let perms_json = serde_json::to_string(&token.permissions)?;
         let lifespan_json = token.lifespan.as_ref().map(|v| v.to_string());
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
-        let next_id = Self::next_sequence_id_tx(&mut tx, "cms_tokens").await?;
+        let next_id = Self::next_sequence_id_tx(&mut tx, "cms_tokens", 0).await?;
         token.id = next_id;
 
         sqlx::query(
@@ -390,6 +390,7 @@ impl Database {
     async fn next_sequence_id_tx(
         tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
         table: &str,
+        min_floor: u64,
     ) -> Result<u64> {
         let current_max: i64 = match table {
             "cms_admins" => sqlx::query_scalar("SELECT COALESCE(MAX(id), 0) FROM cms_admins")
@@ -410,7 +411,8 @@ impl Database {
         .fetch_one(&mut **tx)
         .await
         .unwrap_or(0);
-        let floor = current_max.max(seq_max).max(0);
+        let min_floor_i64 = i64::try_from(min_floor).unwrap_or(i64::MAX);
+        let floor = current_max.max(seq_max).max(min_floor_i64).max(0);
 
         sqlx::query(
             r#"
@@ -435,21 +437,21 @@ impl Database {
 
     pub async fn next_admin_id(&self) -> Result<u64> {
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
-        let next = Self::next_sequence_id_tx(&mut tx, "cms_admins").await?;
+        let next = Self::next_sequence_id_tx(&mut tx, "cms_admins", 0).await?;
         tx.commit().await?;
         Ok(next)
     }
 
     pub async fn next_token_id(&self) -> Result<u64> {
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
-        let next = Self::next_sequence_id_tx(&mut tx, "cms_tokens").await?;
+        let next = Self::next_sequence_id_tx(&mut tx, "cms_tokens", 0).await?;
         tx.commit().await?;
         Ok(next)
     }
 
-    pub async fn next_entry_id(&self) -> Result<u64> {
+    pub async fn next_entry_id(&self, min_floor: u64) -> Result<u64> {
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
-        let next = Self::next_sequence_id_tx(&mut tx, "cms_entries").await?;
+        let next = Self::next_sequence_id_tx(&mut tx, "cms_entries", min_floor).await?;
         tx.commit().await?;
         Ok(next)
     }
