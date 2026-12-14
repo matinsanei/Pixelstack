@@ -118,21 +118,14 @@ fn build_pinned_client(pinned: Option<(String, Vec<std::net::SocketAddr>)>) -> R
     Ok(builder.build()?)
 }
 
-#[derive(Clone)]
-pub struct WebhookDispatcher {
-    client: Client,
-}
+/// Every request goes through `build_pinned_client`, which pins the DNS
+/// result, disables redirects and ignores `*_PROXY` env vars.
+#[derive(Clone, Default)]
+pub struct WebhookDispatcher;
 
 impl WebhookDispatcher {
     pub fn new() -> Self {
-        let client = Client::builder()
-            .timeout(Duration::from_secs(5))
-            // Never follow redirects: a public URL must not be able to bounce
-            // the request into the internal network.
-            .redirect(Policy::none())
-            .build()
-            .unwrap_or_default();
-        Self { client }
+        Self
     }
 
     /// Dispatch an event asynchronously to all matching enabled webhooks
@@ -154,7 +147,6 @@ impl WebhookDispatcher {
                 continue;
             }
 
-            let client = self.client.clone();
             let url = wh.url.clone();
             let headers = wh.headers.clone();
             let event_name = event.to_string();
@@ -174,7 +166,6 @@ impl WebhookDispatcher {
                         return;
                     }
                 };
-                let _ = client;
                 let pinned_client = match build_pinned_client(pinned) {
                     Ok(c) => c,
                     Err(e) => {
