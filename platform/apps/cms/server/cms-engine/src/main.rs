@@ -111,16 +111,47 @@ impl AppState {
         }
 
         // Load JWT secret from env or data_dir/jwt_secret.key
-        let jwt_secret = if let Ok(s) = std::env::var("CMS_JWT_SECRET") {
+        let env_secret = std::env::var("CMS_JWT_SECRET")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| s.len() >= 32);
+        let jwt_secret = if let Some(s) = env_secret {
             s
         } else {
+            if std::env::var("CMS_JWT_SECRET").is_ok() {
+                tracing::warn!("CMS_JWT_SECRET is missing or shorter than 32 characters; ignoring it");
+            }
             let secret_file = data_dir.join("jwt_secret.key");
-            if secret_file.exists() {
-                fs::read_to_string(&secret_file).unwrap_or_else(|_| uuid::Uuid::new_v4().to_string())
-            } else {
-                let s = format!("{}{}", uuid::Uuid::new_v4(), uuid::Uuid::new_v4()).replace('-', "");
-                let _ = fs::write(&secret_file, &s);
-                s
+            match fs::read_to_string(&secret_file).map(|s| s.trim().to_string()) {
+                Ok(s) if s.len() >= 32 => s,
+                _ => {
+                    let s = format!("{}{}", uuid::Uuid::new_v4(), uuid::Uuid::new_v4()).replace('-', "");
+                    let write_res = {
+                        #[cfg(unix)]
+                        {
+                            use std::io::Write;
+                            use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+                            fs::OpenOptions::new()
+                                .write(true)
+                                .create(true)
+                                .truncate(true)
+                                .mode(0o600)
+                                .open(&secret_file)
+                                .and_then(|mut f| {
+                                    f.write_all(s.as_bytes())?;
+                                    fs::set_permissions(&secret_file, fs::Permissions::from_mode(0o600))
+                                })
+                        }
+                        #[cfg(not(unix))]
+                        {
+                            fs::write(&secret_file, &s)
+                        }
+                    };
+                    if let Err(e) = write_res {
+                        tracing::error!("Failed to persist jwt_secret.key: {:?}", e);
+                    }
+                    s
+                }
             }
         };
 
@@ -287,6 +318,17 @@ impl AppState {
 
         // 9. Load Locales (i18n)
         let mut locales = db.load_locales().await.unwrap_or_default();
+        if locales.is_empty() {
+            let locales_file = data_dir.join("locales.json");
+            if let Ok(c) = fs::read_to_string(&locales_file) {
+                if let Ok(file_locales) = serde_json::from_str::<Vec<Locale>>(&c) {
+                    for l in &file_locales {
+                        let _ = db.insert_locale(l).await;
+                    }
+                    locales = db.load_locales().await.unwrap_or(file_locales);
+                }
+            }
+        }
         if locales.is_empty() {
             let now = chrono::Utc::now().to_rfc3339();
             let default_en = Locale {
@@ -2161,26 +2203,54 @@ async fn admin_batch_delete_webhooks(
     let ids = payload.get("ids").and_then(|v| v.as_array()).cloned().unwrap_or_default();
     let id_strings: Vec<String> = ids.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect();
 
-    let mut webhooks = state.webhooks.write().await;
+    let mut deleted_ids = Vec::with_capacity(id_strings.len());
     for id in &id_strings {
-        let _ = state.db.delete_webhook(id).await;
+        if let Err(e) = state.db.delete_webhook(id).await {
+            error!("Failed to delete webhook {}: {:?}", id, e);
+            if !deleted_ids.is_empty() {
+                let mut webhooks = state.webhooks.write().await;
+                webhooks.retain(|w| !deleted_ids.contains(&w.id));
+                drop(webhooks);
+                let _ = state.save_webhooks().await;
+            }
+            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
+                "error": { "status": 500, "name": "InternalServerError", "message": "Could not delete webhooks" }
+            }))).into_response();
+        }
+        deleted_ids.push(id.clone());
     }
-    webhooks.retain(|w| !id_strings.contains(&w.id));
+
+    let mut webhooks = state.webhooks.write().await;
+    let before = webhooks.len();
+    webhooks.retain(|w| !deleted_ids.contains(&w.id));
+    let removed = before - webhooks.len();
     drop(webhooks);
     let _ = state.save_webhooks().await;
-    Json(json!({ "data": { "count": id_strings.len() } }))
+    Json(json!({ "data": { "count": removed } })).into_response()
 }
 
 async fn admin_trigger_webhook(
     Path(id): Path<String>,
     State(state): State<Arc<AppState>>,
 ) -> impl IntoResponse {
-    let webhooks = state.webhooks.read().await;
-    if let Some(wh) = webhooks.iter().find(|w| w.id == id) {
-        let (status, msg) = state.webhook_dispatcher.test_trigger(wh).await;
-        return (StatusCode::OK, Json(json!({ "data": { "statusCode": status, "message": msg } })));
+    let wh = {
+        let webhooks = state.webhooks.read().await;
+        webhooks.iter().find(|w| w.id == id).cloned()
+    };
+    let Some(wh) = wh else {
+        return (StatusCode::NOT_FOUND, Json(json!({ "error": "Webhook not found" })));
+    };
+    match state.webhook_dispatcher.trigger_test(&wh).await {
+        Ok((status, _body, elapsed_ms)) => (StatusCode::OK, Json(json!({
+            "data": { "statusCode": status, "elapsedMs": elapsed_ms }
+        }))),
+        Err(e) => {
+            error!("Webhook test trigger failed for {}: {:?}", wh.id, e);
+            (StatusCode::OK, Json(json!({
+                "data": { "statusCode": 502, "message": "Webhook request failed" }
+            })))
+        }
     }
-    (StatusCode::NOT_FOUND, Json(json!({ "error": "Webhook not found" })))
 }
 
 // ========================
