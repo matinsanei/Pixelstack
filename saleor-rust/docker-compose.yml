@@ -1,6 +1,22 @@
 # One-command demo (Phase 2): Postgres + rustygod-saleor.
 #
+# Fresh volume startup (POSTGRES_USER and POSTGRES_PASSWORD must be URL-safe,
+# avoiding reserved characters such as #, @, /, :, %, ?, and whitespace because
+# RUSTIFY_DATABASE_URL interpolates them without percent-encoding):
+#
 #   POSTGRES_PASSWORD=devpass docker compose up --build
+#
+# Existing `saleor-pg` volume (data-preserving credential migration):
+#   PostgreSQL only applies POSTGRES_PASSWORD on initial volume creation.
+#   To update the stored password on an existing `saleor-pg` volume without
+#   deleting data:
+#     1. Start only the database:
+#          docker compose up -d db
+#     2. Update the role password inside PostgreSQL:
+#          docker compose exec db psql -U "${POSTGRES_USER:-saleor}" -d saleor \
+#            -c "ALTER USER \"${POSTGRES_USER:-saleor}\" WITH PASSWORD '<new-url-safe-password>';"
+#     3. Start the remaining services with the matching password:
+#          POSTGRES_PASSWORD='<new-url-safe-password>' docker compose up --build
 #
 # gRPC on :50051, Prometheus metrics on :9000. The database starts EMPTY —
 # point it at Saleor data one of two ways:
@@ -24,7 +40,7 @@ services:
     ports:
       - "127.0.0.1:5434:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-saleor}"]
+      test: ["CMD", "pg_isready", "-U", "${POSTGRES_USER:-saleor}"]
       interval: 3s
       timeout: 2s
       retries: 20
@@ -35,6 +51,7 @@ services:
       db:
         condition: service_healthy
     environment:
+      # Requires URL-safe POSTGRES_USER / POSTGRES_PASSWORD (no #, @, /, :, %, ?, or spaces)
       RUSTIFY_DATABASE_URL: postgres://${POSTGRES_USER:-saleor}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@db:5432/saleor
       RUSTIFY_ADDR: 0.0.0.0:50051
       RUSTIFY_METRICS_ADDR: 0.0.0.0:9000
@@ -50,6 +67,7 @@ services:
         condition: service_healthy
     command: ["worker"]
     environment:
+      # Requires URL-safe POSTGRES_USER / POSTGRES_PASSWORD (no #, @, /, :, %, ?, or spaces)
       RUSTIFY_DATABASE_URL: postgres://${POSTGRES_USER:-saleor}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@db:5432/saleor
       RUSTIFY_WORKER_SECS: 10
 
@@ -61,6 +79,7 @@ services:
         condition: service_healthy
     command: ["beat"]
     environment:
+      # Requires URL-safe POSTGRES_USER / POSTGRES_PASSWORD (no #, @, /, :, %, ?, or spaces)
       RUSTIFY_DATABASE_URL: postgres://${POSTGRES_USER:-saleor}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@db:5432/saleor
 
 volumes:
