@@ -27,6 +27,19 @@ function scopePrefix(): string {
 
 const ATTEMPT_WINDOW_SECONDS = 60 * 60; // attempt counters slide over 1 hour
 
+function normalizeIdentifier(raw: string): string {
+  const ascii = String(raw || "")
+    .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+    .trim()
+    .toLowerCase();
+  if (ascii.includes("@")) return ascii;
+  const stripped = ascii.replace(/[\s()-]+/g, "");
+  if (stripped.startsWith("+98")) return `0${stripped.slice(3)}`;
+  if (stripped.startsWith("0098")) return `0${stripped.slice(4)}`;
+  return stripped;
+}
+
 export interface CooldownResult {
   /** true → request is allowed to proceed (code sent / verify attempt counted). */
   allowed: boolean;
@@ -38,6 +51,7 @@ export interface OtpCooldown {
   checkAndRecordAttempt(identifier: string, ip: string): Promise<CooldownResult>;
   getCooldownRemaining(identifier: string, ip: string): Promise<number>;
   resetAttemptCooldown(identifier: string, ip: string): Promise<void>;
+  consumeVerifiedRelogin(identifier: string, ip: string): Promise<void>;
 }
 
 function createCooldown(
@@ -45,12 +59,12 @@ function createCooldown(
   baseSeconds: number,
   maxSeconds: number
 ): OtpCooldown {
-  const attemptKey = (id: string) => `otp:${name}:attempts:${scopePrefix()}${String(id).toLowerCase()}`;
+  const attemptKey = (id: string) => `otp:${name}:attempts:${scopePrefix()}${normalizeIdentifier(id)}`;
   const attemptIpKey = (ip: string) => `otp:${name}:attempts:ip:${ip}`;
-  const cooldownKey = (id: string) => `otp:${name}:cooldown:${scopePrefix()}${String(id).toLowerCase()}`;
+  const cooldownKey = (id: string) => `otp:${name}:cooldown:${scopePrefix()}${normalizeIdentifier(id)}`;
   const cooldownIpKey = (ip: string) => `otp:${name}:cooldown:ip:${ip}`;
   const verifiedReloginKey = (id: string, ip: string) =>
-    `otp:${name}:verified:${scopePrefix()}${String(id).toLowerCase()}:ip:${ip}`;
+    `otp:${name}:verified:${scopePrefix()}${normalizeIdentifier(id)}:ip:${ip}`;
 
   const delayForAttempt = (attempt: number): number =>
     Math.min(baseSeconds * Math.pow(2, attempt - 1), maxSeconds);
@@ -94,13 +108,14 @@ function createCooldown(
       const [idCount, ipCount, isVerifiedRelogin] = await Promise.all([
         incrementWithTtl(attemptKey(identifier)),
         incrementWithTtl(attemptIpKey(ip)),
-        consumeVerifiedRelogin(identifier, ip),
+        hasVerifiedRelogin(identifier, ip),
       ]);
 
       // A cooldown already active → reject with the remaining seconds.
       // A one-time verified-relogin marker scoped to (identifier, ip) bypasses
       // the shared IP cooldown so a recently verified user can re-login
       // immediately after logout without clearing the IP bucket for other targets.
+      // The marker is only consumed by the caller after the send succeeds.
       const [idTtl, ipTtl] = await Promise.all([
         ttlOf(cooldownKey(identifier)),
         ttlOf(cooldownIpKey(ip)),
@@ -125,23 +140,33 @@ function createCooldown(
         delayForAttempt(ipCount)
       );
 
-      // Arm the cooldown for the next request.
-      await Promise.all([
+      // Arm the cooldown for the next request, never shortening an active IP TTL.
+      const setOps: Promise<unknown>[] = [
         redisClient.set(cooldownKey(identifier), "1", "EX", newDelay),
-        redisClient.set(cooldownIpKey(ip), "1", "EX", newDelay),
-      ]);
+      ];
+      if (newDelay > ipTtl) {
+        setOps.push(redisClient.set(cooldownIpKey(ip), "1", "EX", newDelay));
+      }
+      await Promise.all(setOps);
 
       logger.debug(`[OTP:${name}] Attempt recorded for ${identifier} — next in ${newDelay}s`);
       return { allowed: true, retryAfterSeconds: newDelay };
     },
 
     async getCooldownRemaining(identifier, ip): Promise<number> {
-      const [idTtl, ipTtl, isVerifiedRelogin] = await Promise.all([
+      const [idTtl, ipTtl] = await Promise.all([
         ttlOf(cooldownKey(identifier)),
         ttlOf(cooldownIpKey(ip)),
-        hasVerifiedRelogin(identifier, ip),
       ]);
-      return Math.max(idTtl, isVerifiedRelogin ? 0 : ipTtl, 0);
+      if (ipTtl > 0) {
+        const bypassed = await consumeVerifiedRelogin(identifier, ip);
+        return Math.max(idTtl, bypassed ? 0 : ipTtl, 0);
+      }
+      return Math.max(idTtl, 0);
+    },
+
+    async consumeVerifiedRelogin(identifier, ip): Promise<void> {
+      await consumeVerifiedRelogin(identifier, ip);
     },
 
     async resetAttemptCooldown(identifier, ip): Promise<void> {

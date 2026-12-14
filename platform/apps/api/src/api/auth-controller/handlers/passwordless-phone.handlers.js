@@ -29,6 +29,7 @@ export const handleRequestPhoneOtp = async (req, res, next) => {
     await userService.findUserByEmailOrPhone({ phone });
     const code = await injectedServices.codes.storeCode(phone);
     await injectedServices.sms.sendVerificationCode(phone, code);
+    await otpSendCooldown.consumeVerifiedRelogin(phone, ipOf(req));
 
     res.status(200).json({
       success: true,

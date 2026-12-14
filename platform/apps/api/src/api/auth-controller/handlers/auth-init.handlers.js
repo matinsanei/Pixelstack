@@ -30,6 +30,7 @@ export const handleAuthenticationInitiation = async (req, res, next) => {
     }
 
     await userService.initiateAuthProcess(identifier, injectedServices);
+    await otpSendCooldown.consumeVerifiedRelogin(identifier, ipOf(req));
 
     res.status(200).json({
       success: true,
