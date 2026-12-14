@@ -186,6 +186,8 @@ pub async fn complete_checkout(
                 .column(payment_transactionitem::Column::AuthorizedValue)
                 .filter(payment_transactionitem::Column::CheckoutId.eq(token))
                 .filter(payment_transactionitem::Column::Currency.eq(co.currency.as_str()))
+                .order_by_asc(payment_transactionitem::Column::Id)
+                .lock(LockType::Update)
                 .into_tuple::<(Decimal, Decimal)>()
                 .all(&txn)
                 .await?
@@ -218,7 +220,7 @@ pub async fn complete_checkout(
                     (captured - refunded).max(Decimal::ZERO)
                 })
                 .sum();
-            let cards = giftcards::checkout_cards(&txn, token).await?;
+            let cards = giftcards::checkout_cards_for_update(&txn, token).await?;
             let gc_total: Decimal = cards
                 .iter()
                 .filter(|c| {
@@ -300,7 +302,7 @@ pub async fn complete_checkout(
     // Cover base: the MINTED order total (post order-promotion discount),
     // not the pre-discount domain total — Django charges gift cards on the
     // discounted total too.
-    let cards = giftcards::checkout_cards(&txn, token).await?;
+    let cards = giftcards::checkout_cards_for_update(&txn, token).await?;
     if !cards.is_empty() {
         let minted_total: Decimal = order_store::get_order_rows(&txn, order_id)
             .await?
@@ -325,9 +327,21 @@ pub async fn complete_checkout(
             }
             let take = card.current_balance_amount.min(remaining);
             if take > Decimal::ZERO {
-                giftcards::redeem_for_order_tx(&txn, &card.code, Some(order_id), take, co.user_id)
-                    .await?;
-                remaining -= take;
+                let taken = giftcards::redeem_for_order_tx(
+                    &txn,
+                    &card.code,
+                    Some(order_id),
+                    take,
+                    co.user_id,
+                )
+                .await?;
+                if taken < take {
+                    return Err(fail(format!(
+                        "gift card {} balance insufficient during redemption (needed {}, got {})",
+                        card.code, take, taken
+                    )));
+                }
+                remaining -= taken;
             }
         }
     }

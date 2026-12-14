@@ -278,6 +278,21 @@ pub async fn checkout_cards(
         .await?)
 }
 
+/// Cards attached to a checkout, locked `FOR UPDATE` in code order so
+/// coverage checks and subsequent redemptions hold row locks until commit.
+pub async fn checkout_cards_for_update(
+    txn: &impl ConnectionTrait,
+    checkout_token: Uuid,
+) -> Result<Vec<giftcard_giftcard::Model>> {
+    Ok(giftcard_giftcard::Entity::find()
+        .inner_join(checkout_checkout_gift_cards::Entity)
+        .filter(checkout_checkout_gift_cards::Column::CheckoutId.eq(checkout_token))
+        .order_by_asc(giftcard_giftcard::Column::Code)
+        .lock(LockType::Update)
+        .all(txn)
+        .await?)
+}
+
 /// Sum of *active* attached balances — mirrors
 /// `Checkout.get_total_gift_cards_balance`.
 pub async fn checkout_balance(
