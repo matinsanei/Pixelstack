@@ -4,12 +4,17 @@
 # Backup PostgreSQL, Redis, ClickHouse, MinIO
 # ═══════════════════════════════════════════════════════════════════
 
-set -e
+set -euo pipefail
 
 # Configuration
 BACKUP_DIR="/home/matin/PixelStack/database-infrastructure/backups"
 DATE=$(date +%Y%m%d_%H%M%S)
 RETENTION_DAYS=7
+
+REDIS_PASSWORD="${REDIS_PASSWORD:-redis_secure_password_2025}"
+CLICKHOUSE_PASSWORD="${CLICKHOUSE_PASSWORD:-clickhouse_secure_password}"
+MINIO_ROOT_USER="${MINIO_ROOT_USER:-minioadmin}"
+MINIO_ROOT_PASSWORD="${MINIO_ROOT_PASSWORD:-minio_secure_password_2025}"
 
 # Colors
 GREEN='\033[0;32m'
@@ -46,8 +51,26 @@ echo -e "${GREEN}✅ PostgreSQL backup completed${NC}"
 # ═══════════════════════════════════════════════════════════════════
 echo -e "${YELLOW}📦 Backing up Redis...${NC}"
 
-# Trigger SAVE
-docker exec pixelstack_redis_master redis-cli -a "redis_secure_password_2025" SAVE > /dev/null 2>&1
+# Trigger non-blocking BGSAVE and poll LASTSAVE until completion
+LAST_SAVE=$(docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD}" pixelstack_redis_master redis-cli LASTSAVE)
+docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD}" pixelstack_redis_master redis-cli BGSAVE > /dev/null
+
+REDIS_BGSAVE_TIMEOUT=300
+REDIS_BGSAVE_ELAPSED=0
+CURRENT_SAVE="${LAST_SAVE}"
+while [ "${REDIS_BGSAVE_ELAPSED}" -lt "${REDIS_BGSAVE_TIMEOUT}" ]; do
+  CURRENT_SAVE=$(docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD}" pixelstack_redis_master redis-cli LASTSAVE)
+  if [ "${CURRENT_SAVE}" != "${LAST_SAVE}" ]; then
+    break
+  fi
+  sleep 1
+  REDIS_BGSAVE_ELAPSED=$((REDIS_BGSAVE_ELAPSED + 1))
+done
+
+if [ "${CURRENT_SAVE}" = "${LAST_SAVE}" ]; then
+  echo "Redis BGSAVE timed out after ${REDIS_BGSAVE_TIMEOUT}s" >&2
+  exit 1
+fi
 
 # Copy RDB file
 docker cp pixelstack_redis_master:/data/dump.rdb \
@@ -60,30 +83,36 @@ echo -e "${GREEN}✅ Redis backup completed${NC}"
 # ═══════════════════════════════════════════════════════════════════
 echo -e "${YELLOW}📦 Backing up ClickHouse...${NC}"
 
-# Export all databases
+# Export all user tables across non-system databases
 docker exec pixelstack_clickhouse_shard1 clickhouse-client \
-  --query="SHOW DATABASES" | while read db; do
-    if [ "$db" != "system" ] && [ "$db" != "INFORMATION_SCHEMA" ]; then
-      echo "  Backing up database: $db"
-      docker exec pixelstack_clickhouse_shard1 clickhouse-client \
-        --query="SELECT * FROM $db.* FORMAT Native" > \
-        "${BACKUP_DIR}/clickhouse/${db}_${DATE}.native"
-    fi
+  --password="${CLICKHOUSE_PASSWORD}" \
+  --query="SELECT database, name FROM system.tables WHERE database NOT IN ('system', 'INFORMATION_SCHEMA', 'information_schema') FORMAT TabSeparated" | \
+  while IFS=$'\t' read -r db table; do
+    [ -z "${db}" ] && continue
+    echo "  Backing up table: ${db}.${table}"
+    mkdir -p "${BACKUP_DIR}/clickhouse/${db}"
+    docker exec pixelstack_clickhouse_shard1 clickhouse-client \
+      --password="${CLICKHOUSE_PASSWORD}" \
+      --query="SELECT * FROM \`${db}\`.\`${table}\` FORMAT Native" > \
+      "${BACKUP_DIR}/clickhouse/${db}/${table}_${DATE}.native"
   done
 
 echo -e "${GREEN}✅ ClickHouse backup completed${NC}"
 
 # ═══════════════════════════════════════════════════════════════════
-# MinIO Backup (Metadata)
+# MinIO Backup
 # ═══════════════════════════════════════════════════════════════════
-echo -e "${YELLOW}📦 Backing up MinIO metadata...${NC}"
+echo -e "${YELLOW}📦 Backing up MinIO buckets and objects...${NC}"
 
-# Note: For full MinIO backup, use mc mirror or similar tools
-# This is a basic metadata backup
-docker cp pixelstack_minio_1:/data1/.minio.sys \
-  "${BACKUP_DIR}/minio/minio_metadata_${DATE}" 2>/dev/null || true
+docker run --rm --network container:pixelstack_minio_1 \
+  -e MINIO_ROOT_USER="${MINIO_ROOT_USER}" \
+  -e MINIO_ROOT_PASSWORD="${MINIO_ROOT_PASSWORD}" \
+  -e DATE="${DATE}" \
+  -v "${BACKUP_DIR}/minio:/backup" \
+  --entrypoint /bin/sh \
+  minio/mc -c 'mc alias set pixelstack http://localhost:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" && mc mirror --overwrite pixelstack "/backup/minio_${DATE}"'
 
-echo -e "${GREEN}✅ MinIO metadata backup completed${NC}"
+echo -e "${GREEN}✅ MinIO backup completed${NC}"
 
 # ═══════════════════════════════════════════════════════════════════
 # Compress Backups
