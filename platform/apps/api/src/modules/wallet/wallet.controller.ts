@@ -197,6 +197,39 @@ export const unlockBalance = async (
 };
 
 // -------------------------------------------------------------
+// Unlock Balance for another user (admin only)
+// -------------------------------------------------------------
+export const adminUnlockBalance = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const targetUserId = typeof req.params.userId === 'string' ? req.params.userId : '';
+    if (!targetUserId) {
+      res.status(400).json({ success: false, message: 'userId is required' });
+      return;
+    }
+    const parsed = LockBalanceSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        message: 'Validation failed',
+        errors: parsed.error.issues
+      });
+      return;
+    }
+
+    const data = await walletService.unlockBalance(targetUserId, parsed.data);
+
+    res.status(200).json({ success: true, data });
+    return;
+  } catch (error) {
+    next(error);
+  }
+};
+
+// -------------------------------------------------------------
 // Wallet Statement
 // -------------------------------------------------------------
 export const getStatement = async (
