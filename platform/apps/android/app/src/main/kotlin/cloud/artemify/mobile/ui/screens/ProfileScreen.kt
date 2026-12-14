@@ -137,6 +137,7 @@ fun ProfileScreen(
             return@rememberLauncherForActivityResult
         }
         scope.launch {
+            val sessionGen = ProfileCache.currentSession()
             val staged = File(context.cacheDir, "arta-stage-" + System.currentTimeMillis() + ".img")
             try {
                 uploadBusy = true
@@ -150,7 +151,7 @@ fun ProfileScreen(
                         profile = profile?.copy(coverUrl = url)
                     }
                 }
-                profile?.let { person -> ProfileCache.storeProfile(viewUsername, person) }
+                profile?.let { person -> ProfileCache.storeProfile(viewUsername, person, expectedSession = sessionGen) }
                 Toast.makeText(context, "Updated", Toast.LENGTH_SHORT).show()
             } catch (err: Exception) {
                 Toast.makeText(context, err.message ?: "Upload failed", Toast.LENGTH_LONG).show()

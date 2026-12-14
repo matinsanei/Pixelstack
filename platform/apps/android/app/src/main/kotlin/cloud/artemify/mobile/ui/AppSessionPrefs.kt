@@ -94,7 +94,11 @@ fun loadSessionToken(context: Context): String? {
     val raw = prefs.getString(PREF_TOKEN, null) ?: return null
     val dec = decryptSecret(raw)
     if (dec != null && !raw.startsWith(ENC_PREFIX)) {
-        saveSessionToken(context, dec)
+        val migrated = runCatching { saveSessionToken(context, dec) }
+        if (migrated.isFailure) {
+            Log.w("AuthFlow", "Legacy session token encryption migration failed", migrated.exceptionOrNull())
+            return null
+        }
     }
     return dec
 }
@@ -114,7 +118,11 @@ internal fun loadRefreshCookie(context: Context): String? {
     val raw = prefs.getString(PREF_REFRESH, null) ?: return null
     val dec = decryptSecret(raw)
     if (dec != null && !raw.startsWith(ENC_PREFIX)) {
-        saveRefreshCookie(context, dec)
+        val migrated = runCatching { saveRefreshCookie(context, dec) }
+        if (migrated.isFailure) {
+            Log.w("AuthFlow", "Legacy refresh cookie encryption migration failed", migrated.exceptionOrNull())
+            return null
+        }
     }
     return dec
 }

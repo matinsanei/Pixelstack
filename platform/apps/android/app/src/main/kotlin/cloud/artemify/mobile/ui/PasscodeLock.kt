@@ -66,10 +66,50 @@ object PasscodeManager {
     var lastBackgroundTime: Long = 0L
 
     private fun hashPin(pin: String, salt: ByteArray): ByteArray {
-        val spec = javax.crypto.spec.PBEKeySpec(pin.toCharArray(), salt, PBKDF2_ITERATIONS, 256)
-        return javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-            .generateSecret(spec)
-            .encoded
+        return try {
+            val spec = javax.crypto.spec.PBEKeySpec(pin.toCharArray(), salt, PBKDF2_ITERATIONS, 256)
+            javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                .generateSecret(spec)
+                .encoded
+        } catch (_: java.security.NoSuchAlgorithmException) {
+            // PBKDF2WithHmacSHA256 is only built-in from API 26; fall back to
+            // RFC 8018 PBKDF2-HMAC-SHA256 using HmacSHA256 (available since API 1) on API 24/25.
+            pbkdf2HmacSha256(pin.toByteArray(Charsets.UTF_8), salt, PBKDF2_ITERATIONS, 32)
+        }
+    }
+
+    private fun pbkdf2HmacSha256(
+        password: ByteArray,
+        salt: ByteArray,
+        iterations: Int,
+        keyLengthBytes: Int,
+    ): ByteArray {
+        val mac = javax.crypto.Mac.getInstance("HmacSHA256")
+        mac.init(javax.crypto.spec.SecretKeySpec(password, "HmacSHA256"))
+        val macLen = mac.macLength
+        val blocks = (keyLengthBytes + macLen - 1) / macLen
+        val out = ByteArray(blocks * macLen)
+        val intBlock = ByteArray(4)
+        for (blockIndex in 1..blocks) {
+            intBlock[0] = (blockIndex ushr 24).toByte()
+            intBlock[1] = (blockIndex ushr 16).toByte()
+            intBlock[2] = (blockIndex ushr 8).toByte()
+            intBlock[3] = blockIndex.toByte()
+            mac.reset()
+            mac.update(salt)
+            mac.update(intBlock)
+            var u = mac.doFinal()
+            val t = u.copyOf()
+            for (iter in 2..iterations) {
+                mac.reset()
+                u = mac.doFinal(u)
+                for (j in t.indices) {
+                    t[j] = (t[j].toInt() xor u[j].toInt()).toByte()
+                }
+            }
+            System.arraycopy(t, 0, out, (blockIndex - 1) * macLen, macLen)
+        }
+        return out.copyOf(keyLengthBytes)
     }
 
     fun isEnabled(context: Context): Boolean {

@@ -106,7 +106,14 @@ class SocialApi(
             }
     }
 
+    private val sessionLock = Any()
+    @Volatile
+    private var sessionGeneration: Long = 0L
+
     fun clearCookies() {
+        synchronized(sessionLock) {
+            sessionGeneration += 1L
+        }
         synchronized(cookieStore) {
             cookieStore.clear()
         }
@@ -134,6 +141,7 @@ class SocialApi(
      * answer 401 (sign-out is then handled by the caller's graceful paths).
      */
     private fun blockingRefresh(): Boolean {
+        val startGen = sessionGeneration
         android.util.Log.d("SocialApi", "Attempting token refresh at $AUTH_ROOT/refresh...")
         val request = Request.Builder()
             .url(AUTH_ROOT + "/refresh")
@@ -151,7 +159,13 @@ class SocialApi(
                 }
                 val access = payload.optString("accessToken")
                 if (access.isBlank()) return false
-                bearerToken = access
+                synchronized(sessionLock) {
+                    if (sessionGeneration != startGen) {
+                        android.util.Log.i("SocialApi", "Discarding token refresh completed after sign-out.")
+                        return false
+                    }
+                    bearerToken = access
+                }
                 android.util.Log.i("SocialApi", "Token refresh successful, new bearer acquired.")
                 onAccessTokenRotated?.invoke(access)
                 true
