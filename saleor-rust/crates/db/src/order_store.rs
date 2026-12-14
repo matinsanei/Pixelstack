@@ -27,7 +27,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::{
-    entities::{order_order, order_orderevent, order_orderline, product_product, product_producttype, product_productvariant},
+    entities::{checkout_checkout, order_order, order_orderevent, order_orderline, product_product, product_producttype, product_productvariant},
     DbError, Result,
 };
 
@@ -379,13 +379,30 @@ pub async fn mint_from_checkout(
 
     let email = checkout.email.clone();
     let currency = checkout.currency.clone();
-    // Payable total minus the order-promotion discount (gifts already
-    // contribute zero via domain total). Django's order total carries the
-    // ORDER_PROMOTION discount the same way.
+    // Prefer the checkout row's refreshed total: it already carries line
+    // and order promotion/voucher discounts (order promotions are evaluated
+    // by the totals refresh). Minting from the pre-discount domain total
+    // would charge more than the completion gate accepted. Fall back to
+    // the domain total when the checkout row is already gone (direct mint).
     let mut total = checkout.total();
+    let mut stored_total = false;
     if let Ok(token) = checkout.id.parse::<Uuid>() {
-        let promo = crate::order_promotions::order_promotion_total(db, token).await?;
-        total.amount = (total.amount - promo).max(Decimal::ZERO);
+        stored_total = checkout_checkout::Entity::find_by_id(token)
+            .select_only()
+            .column(checkout_checkout::Column::TotalGrossAmount)
+            .into_tuple::<Decimal>()
+            .one(db)
+            .await?
+            .is_some_and(|amount| {
+                total.amount = amount;
+                true
+            });
+    }
+    if !stored_total {
+        if let Ok(token) = checkout.id.parse::<Uuid>() {
+            let promo = crate::order_promotions::order_promotion_total(db, token).await?;
+            total.amount = (total.amount - promo).max(Decimal::ZERO);
+        }
     }
     let auto_confirm: Option<bool> = channel_channel::Entity::find_by_id(channel_id)
         .select_only()

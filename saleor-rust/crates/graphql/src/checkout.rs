@@ -1473,10 +1473,34 @@ impl CheckoutMutation {
         saleor_rustify_db::checkout_store::refresh_checkout_discounts_and_totals(db, t)
             .await
             .map_err(|e| Error::new(e.to_string()))?;
-        let (co, lines) = saleor_rustify_db::checkout_store::load_checkout(db, t)
+        let (co, lines) = match saleor_rustify_db::checkout_store::load_checkout(db, t)
             .await
             .map_err(|e| Error::new(e.to_string()))?
-            .ok_or_else(|| Error::new("checkout not found"))?;
+        {
+            Some(pair) => pair,
+            None => {
+                // A concurrent completion can delete the checkout between
+                // the refresh and this reload. Answer the retry with the
+                // minted order instead of a spurious 404.
+                if let Some((oid, number, status, total, currency)) =
+                    saleor_rustify_db::complete::find_completed_order(db, t)
+                        .await
+                        .map_err(|e| Error::new(e.to_string()))?
+                {
+                    return Ok(GqlCheckoutCompletePayload {
+                        order: Some(GqlCheckoutCompleteOrder {
+                            id: ID(crate::common::gid("Order", oid)),
+                            number: number.to_string(),
+                            status,
+                            total: taxed(total, &currency),
+                        }),
+                        confirmation_needed: false,
+                        errors: vec![],
+                    });
+                }
+                return Ok(fail("NOT_FOUND", "checkout not found".into()));
+            }
+        };
         // Full-coverage gate (Django CHECKOUT_NOT_FULLY_PAID): sum of charged
         // across this checkout's items must cover the total, unless the
         // channel allows unpaid orders or the total is zero.
@@ -1975,7 +1999,11 @@ impl CheckoutMutation {
         }
         // Totals failures fail the mutation loudly (store contract):
         // serving a stale total would charge the wrong amount downstream.
-        if let Err(e) = saleor_rustify_db::checkout_store::refresh_totals(db, t).await {
+        // The full refresh also re-evaluates line promotions for the new
+        // quantities (a plain totals refresh would keep the old discount).
+        if let Err(e) =
+            saleor_rustify_db::checkout_store::refresh_checkout_discounts_and_totals(db, t).await
+        {
             return Ok(CheckoutLinesUpdate {
                 checkout: None,
                 errors: ckerrs(
