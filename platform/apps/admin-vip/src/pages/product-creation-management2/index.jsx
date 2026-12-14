@@ -90,6 +90,15 @@ const ProductCreationManagement = () => {
     }
   }, [isEditing, editId]);
 
+  // A key of the current form values. It restarts the auto-save timer on every
+  // edit, so the timer never runs with a stale snapshot of the form.
+  const autoSaveSnapshotKey = JSON.stringify({
+    productName, description, images, primaryImageIndex, price, comparePrice,
+    currency, sku, stock, trackInventory, weight, dimensions, variants,
+    attributes, selectedCategories, selectedCollections, seoTitle,
+    seoDescription, publishStatus, scheduledDate,
+  });
+
   // Auto-save functionality
   useEffect(() => {
     if (autoSaveEnabled && hasUnsavedChanges && !saving) {
@@ -99,7 +108,8 @@ const ProductCreationManagement = () => {
 
       return () => clearTimeout(autoSaveTimer);
     }
-  }, [hasUnsavedChanges, autoSaveEnabled, saving]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasUnsavedChanges, autoSaveEnabled, saving, autoSaveSnapshotKey]);
 
   // Mark as having unsaved changes when form data changes
   useEffect(() => {

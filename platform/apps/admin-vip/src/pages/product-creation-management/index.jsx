@@ -357,6 +357,12 @@ const ProductCreationManagement = () => {
         alert('Product Name and Type are required.');
         return;
     }
+    // Stock can only be written to a warehouse. Saving while inventory
+    // tracking is on without one would silently drop the stock value.
+    if (trackInventory && !selectedWarehouseId) {
+        alert('Select a warehouse before saving stock, or turn inventory tracking off.');
+        return;
+    }
     setSaving(true);
     
     const descriptionJson = JSON.stringify({ type: 'doc', content: description.split('\n').map(line => ({ type: 'paragraph', content: [{ type: 'text', text: line }] })) });

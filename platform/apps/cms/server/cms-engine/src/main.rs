@@ -75,15 +75,33 @@ impl AppState {
         };
         let webhook_dispatcher = webhook::WebhookDispatcher::new();
 
-        // 1. Load admins from DB, fallback to admins.json or seed
-        let mut admins = db.load_admins().await.unwrap_or_default();
-        if admins.is_empty() {
+        // 1. Load admins from DB, fallback to admins.json or seed.
+        // A failed read is not an empty table: seeding after a transient error
+        // could replace an existing administrator's password, so the seed path
+        // is skipped in that case.
+        let (mut admins, admin_load_failed) = match db.load_admins().await {
+            Ok(a) => (a, false),
+            Err(e) => {
+                tracing::error!(
+                    "cannot load administrators from the database ({e});                      continuing without the admins.json fallback and without seeding"
+                );
+                (Vec::new(), true)
+            }
+        };
+        if admins.is_empty() && !admin_load_failed {
             let admins_file = data_dir.join("admins.json");
             if admins_file.exists() {
                 if let Ok(c) = fs::read_to_string(&admins_file) {
                     if let Ok(file_admins) = serde_json::from_str::<Vec<AdminUser>>(&c) {
                         for a in file_admins {
-                            if a.password_hash.is_empty() {
+                            // Only real bcrypt hashes are usable; a redacted or
+                            // malformed hash would create an account that can
+                            // never log in.
+                            if !a.password_hash.starts_with("$2") {
+                                tracing::warn!(
+                                    "skipping admin {} from admins.json: password_hash is not a bcrypt hash",
+                                    a.email
+                                );
                                 continue;
                             }
                             let _ = db.upsert_admin(&a).await;
@@ -97,7 +115,7 @@ impl AppState {
         let no_seed = std::env::var("CMS_NO_SEED")
             .map(|v| v == "1" || v == "true")
             .unwrap_or(false);
-        if admins.is_empty() && !no_seed {
+        if admins.is_empty() && !no_seed && !admin_load_failed {
             // Seeding is opt-in and requires an explicit password. There is no
             // built-in default credential. Legacy admins with an empty hash are
             // left unusable rather than silently reset to a known password.
