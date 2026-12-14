@@ -1,5 +1,9 @@
 import { getArtemisApiKey } from '@/modules/artemis/lib/api-key-runtime';
-import { getArtemisSession, ownerAssertionHeaders } from '@/modules/artemis/lib/artemis-auth';
+import {
+  assertCredentialSafeArtemisUrl,
+  getArtemisSession,
+  ownerAssertionHeaders,
+} from '@/modules/artemis/lib/artemis-auth';
 
 import { NextRequest, NextResponse } from 'next/server';
 
@@ -11,7 +15,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const artemisUrl = process.env.ARTEMIS_API_URL || 'http://artemis-api:3100';
+  let artemisUrl: string;
+  try {
+    artemisUrl = assertCredentialSafeArtemisUrl(
+      process.env.ARTEMIS_API_URL || 'http://artemis-api:3100',
+    );
+  } catch (err) {
+    console.error('[artemis/drafts] unsafe ARTEMIS_API_URL', err);
+    return NextResponse.json({ error: 'Artemis is not configured for a secure hop' }, { status: 500 });
+  }
   const apiKey = getArtemisApiKey();
   try {
     const body = await req.json();
