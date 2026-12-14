@@ -414,14 +414,14 @@ fun ChatScreen(
         }
     }
 
-    val initialOutbox = remember(username, isSavedMessages) {
+    val initialOutbox = remember(username, selfUser, isSavedMessages) {
         if (isSavedMessages) cloud.artemify.mobile.data.ChatCache.getOutbox(context, "core:saved-messages")
         else emptyList()
     }
-    val pending = remember(username) {
+    val pending = remember(username, selfUser) {
         mutableStateListOf<SocialMessage>().apply { addAll(initialOutbox) }
     }
-    val failedClientIds = remember(username) {
+    val failedClientIds = remember(username, selfUser) {
         mutableStateListOf<String>().apply {
             initialOutbox.mapNotNullTo(this) { it.clientId ?: it.id }
         }
@@ -580,6 +580,10 @@ fun ChatScreen(
     }
 
     fun sendTextMessage(outgoing: String) {
+        if (isSavedMessages && loadSelfUsername(context).isNullOrBlank()) {
+            android.widget.Toast.makeText(context, "Sign in required to sync Saved Messages", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
         val tempId = (if (isSavedMessages) "saved-" else "tmp-") + System.currentTimeMillis() + "-" + (0..9999).random()
         val temporary = SocialMessage(
             id = tempId,
@@ -905,6 +909,10 @@ fun ChatScreen(
     fun sendEncodedBody(body: String) {
         unseenCount = 0
         unreadIds = emptyList()
+        if (isSavedMessages && loadSelfUsername(context).isNullOrBlank()) {
+            android.widget.Toast.makeText(context, "Sign in required to sync Saved Messages", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
         val tempId = (if (isSavedMessages) "saved-" else "tmp-") + System.currentTimeMillis() + "-" + (0..9999).random()
         val temporary = SocialMessage(
             id = tempId,
