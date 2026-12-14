@@ -27,7 +27,12 @@ log_info "Starting PixelStack kernel hardening..."
 log_info "Applying sysctl security parameters..."
 cp security/kernel-hardening/sysctl-security.conf /etc/sysctl.d/99-pixelstack-security.conf
 modprobe br_netfilter 2>/dev/null || log_warn "br_netfilter module not available; bridge sysctl keys may be skipped"
-sysctl --system || sysctl -p /etc/sysctl.d/99-pixelstack-security.conf || true
+SYSCTL_OK=1
+sysctl --system || log_warn "sysctl --system encountered errors; applying PixelStack sysctl config directly"
+if ! sysctl -p /etc/sysctl.d/99-pixelstack-security.conf; then
+    log_warn "Some sysctl parameters from /etc/sysctl.d/99-pixelstack-security.conf failed to apply"
+    SYSCTL_OK=0
+fi
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # 2. Disable Unused Kernel Modules
@@ -138,7 +143,11 @@ echo ""
 echo "═══════════════════════════════════════════════════════════════"
 echo "  PixelStack Kernel Hardening Status"
 echo "═══════════════════════════════════════════════════════════════"
-echo "  ✅ Sysctl parameters applied"
+if [[ "${SYSCTL_OK}" -eq 1 ]]; then
+    echo "  ✅ Sysctl parameters applied"
+else
+    echo "  ⚠️  Sysctl parameters partially applied (check warnings above)"
+fi
 echo "  ✅ Unused kernel modules disabled"
 echo "  ✅ Auditd configured and running"
 echo "  ✅ System limits increased"
