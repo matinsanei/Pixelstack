@@ -55,29 +55,75 @@ pub async fn execute_via(
             DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(transaction_id.to_string()))
         })?;
     let cur = view(&txn, transaction_id).await?;
+    let req_key = format!("{idempotency_key}-req");
+    let ok_key = format!("{idempotency_key}-ok");
+    let chal_key = format!("{idempotency_key}-3ds");
+    if payment_transactionevent::Entity::find()
+        .filter(payment_transactionevent::Column::TransactionId.eq(transaction_id))
+        .filter(payment_transactionevent::Column::Type.eq(action.success_event()))
+        .filter(payment_transactionevent::Column::IdempotencyKey.eq(ok_key.clone()))
+        .one(&txn)
+        .await?
+        .is_some()
+    {
+        return Ok(PspOutcomeView {
+            txn: cur,
+            action_required: false,
+            redirect_url: None,
+        });
+    }
+    if let Some(challenge) = action.action_required_event() {
+        if let Some(chal) = payment_transactionevent::Entity::find()
+            .filter(payment_transactionevent::Column::TransactionId.eq(transaction_id))
+            .filter(payment_transactionevent::Column::Type.eq(challenge.to_string()))
+            .filter(payment_transactionevent::Column::IdempotencyKey.eq(chal_key.clone()))
+            .one(&txn)
+            .await?
+        {
+            let settled = match chal.psp_reference.as_ref() {
+                Some(psp_ref) => payment_transactionevent::Entity::find()
+                    .filter(payment_transactionevent::Column::TransactionId.eq(transaction_id))
+                    .filter(
+                        payment_transactionevent::Column::PspReference.eq(psp_ref.clone()),
+                    )
+                    .filter(
+                        payment_transactionevent::Column::Type.is_in([
+                            action.success_event().to_string(),
+                            action.failure_event().to_string(),
+                        ]),
+                    )
+                    .one(&txn)
+                    .await?
+                    .is_some(),
+                None => false,
+            };
+            return Ok(PspOutcomeView {
+                txn: cur,
+                action_required: !settled,
+                redirect_url: if settled { None } else { chal.external_url },
+            });
+        }
+    }
+    if payment_transactionevent::Entity::find()
+        .filter(payment_transactionevent::Column::TransactionId.eq(transaction_id))
+        .filter(payment_transactionevent::Column::Type.eq(action.request_event()))
+        .filter(payment_transactionevent::Column::IdempotencyKey.eq(req_key.clone()))
+        .filter(payment_transactionevent::Column::IncludeInCalculations.eq(true))
+        .one(&txn)
+        .await?
+        .is_some()
+    {
+        return Ok(PspOutcomeView {
+            txn: cur,
+            action_required: false,
+            redirect_url: None,
+        });
+    }
     if cur.authorize_pending > Decimal::ZERO
         || cur.charge_pending > Decimal::ZERO
         || cur.refund_pending > Decimal::ZERO
         || cur.cancel_pending > Decimal::ZERO
     {
-        if let Some(challenge) = action.action_required_event() {
-            if let Some(chal) = payment_transactionevent::Entity::find()
-                .filter(payment_transactionevent::Column::TransactionId.eq(transaction_id))
-                .filter(payment_transactionevent::Column::Type.eq(challenge.to_string()))
-                .filter(
-                    payment_transactionevent::Column::IdempotencyKey
-                        .eq(format!("{idempotency_key}-3ds")),
-                )
-                .one(&txn)
-                .await?
-            {
-                return Ok(PspOutcomeView {
-                    txn: cur,
-                    action_required: true,
-                    redirect_url: chal.external_url,
-                });
-            }
-        }
         return Err(gateway_err(
             "transaction has an operation in flight; wait for its callback (ALREADY_IN_PROGRESS)",
         ));
@@ -139,7 +185,7 @@ pub async fn execute_via(
                 transaction_id,
                 &mk(
                     action.request_event(),
-                    format!("{idempotency_key}-req"),
+                    req_key.clone(),
                     Some(psp_reference.clone()),
                 ),
             )
@@ -148,35 +194,41 @@ pub async fn execute_via(
                 let _ = txn.commit().await;
                 return Err(e);
             }
+            let sp = txn.begin().await?;
             if let Err(e) = report_event_in(
-                &txn,
+                &sp,
                 transaction_id,
                 &mk(
                     action.success_event(),
-                    format!("{idempotency_key}-ok"),
+                    ok_key.clone(),
                     Some(psp_reference.clone()),
                 ),
             )
             .await
             {
-                if let Ok(Some(req_ev)) = payment_transactionevent::Entity::find()
-                    .filter(payment_transactionevent::Column::TransactionId.eq(transaction_id))
-                    .filter(
-                        payment_transactionevent::Column::IdempotencyKey
-                            .eq(format!("{idempotency_key}-req")),
-                    )
-                    .one(&txn)
-                    .await
-                {
-                    use sea_orm::ActiveModelTrait;
-                    let mut am: payment_transactionevent::ActiveModel = req_ev.into();
-                    am.include_in_calculations = Set(false);
-                    let _ = am.update(&txn).await;
-                    let _ = recalc_in(&txn, transaction_id).await;
+                if matches!(e, DbError::SeaOrm(sea_orm::DbErr::Custom(_))) {
+                    sp.commit().await?;
+                    if let Some(req_ev) = payment_transactionevent::Entity::find()
+                        .filter(payment_transactionevent::Column::TransactionId.eq(transaction_id))
+                        .filter(payment_transactionevent::Column::Type.eq(action.request_event()))
+                        .filter(payment_transactionevent::Column::IdempotencyKey.eq(req_key.clone()))
+                        .one(&txn)
+                        .await?
+                    {
+                        use sea_orm::ActiveModelTrait;
+                        let mut am: payment_transactionevent::ActiveModel = req_ev.into();
+                        am.include_in_calculations = Set(false);
+                        am.update(&txn).await?;
+                        recalc_in(&txn, transaction_id).await?;
+                    }
+                    txn.commit().await?;
+                } else {
+                    let _ = sp.rollback().await;
+                    let _ = txn.commit().await;
                 }
-                let _ = txn.commit().await;
                 return Err(e);
             }
+            sp.commit().await?;
             txn.commit().await?;
             if let Some(actions) = post_actions(action) {
                 set_actions(db, transaction_id, actions, Some(psp_reference)).await?;
