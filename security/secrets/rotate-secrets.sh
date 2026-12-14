@@ -34,6 +34,16 @@ if [[ -z "$SERVICE" ]]; then
     exit 1
 fi
 
+upsert_env_var() {
+    local key="$1"
+    local value="$2"
+    if grep -q "^${key}=" .env; then
+        sed -i "s|^${key}=.*|${key}=${value}|" .env
+    else
+        printf '%s=%s\n' "$key" "$value" >> .env
+    fi
+}
+
 get_compose_services() {
     local services
     if ! services=$(docker compose config --services); then
@@ -95,7 +105,7 @@ rotate_postgres() {
     docker exec pixelstack_postgres_primary psql -U pixelstack -c "ALTER USER pixelstack WITH PASSWORD '$NEW_PASSWORD';"
     
     # Update .env file
-    sed -i "s/POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$NEW_PASSWORD/" .env
+    upsert_env_var POSTGRES_PASSWORD "$NEW_PASSWORD"
     # Export so later rotations (e.g. `all`) reuse the new credential instead
     # of an old value inherited from the operator's shell.
     export POSTGRES_PASSWORD="$NEW_PASSWORD"
@@ -121,16 +131,28 @@ rotate_redis() {
     
     CURRENT_REDIS_PASSWORD="${REDIS_PASSWORD:-$(parse_env_value REDIS_PASSWORD .env)}"
     NEW_PASSWORD=$(openssl rand -base64 32 | tr -d "=+/")
-    
+
+    # Refuse rotation if Sentinel failover promoted another node and redis-master is currently a replica
+    local redis_role
+    if [[ -n "$CURRENT_REDIS_PASSWORD" ]]; then
+        redis_role=$(docker exec pixelstack_redis_master redis-cli -e -a "$CURRENT_REDIS_PASSWORD" ROLE | head -n 1 | tr -d '\r')
+    else
+        redis_role=$(docker exec pixelstack_redis_master redis-cli -e ROLE | head -n 1 | tr -d '\r')
+    fi
+    if [[ "$redis_role" != "master" ]]; then
+        log_error "pixelstack_redis_master reports role '${redis_role:-unknown}' (failover active); aborting Redis rotation to avoid undoing Sentinel failover."
+        exit 1
+    fi
+
     # Update live Redis configuration before modifying .env (fail fast on auth/server errors)
     if [[ -n "$CURRENT_REDIS_PASSWORD" ]]; then
         docker exec pixelstack_redis_master redis-cli -e -a "$CURRENT_REDIS_PASSWORD" CONFIG SET requirepass "$NEW_PASSWORD"
     else
         docker exec pixelstack_redis_master redis-cli -e CONFIG SET requirepass "$NEW_PASSWORD"
     fi
-    
+
     # Update .env
-    sed -i "s/REDIS_PASSWORD=.*/REDIS_PASSWORD=$NEW_PASSWORD/" .env
+    upsert_env_var REDIS_PASSWORD "$NEW_PASSWORD"
     export REDIS_PASSWORD="$NEW_PASSWORD"
     
     # Recreate Redis master (persists --requirepass/--masterauth from .env) and all defined Redis credential consumers
@@ -156,8 +178,8 @@ rotate_minio() {
     NEW_PASSWORD=$(openssl rand -base64 32 | tr -d "=+/")
     
     # Update .env
-    sed -i "s/MINIO_ROOT_USER=.*/MINIO_ROOT_USER=$NEW_USER/" .env
-    sed -i "s/MINIO_ROOT_PASSWORD=.*/MINIO_ROOT_PASSWORD=$NEW_PASSWORD/" .env
+    upsert_env_var MINIO_ROOT_USER "$NEW_USER"
+    upsert_env_var MINIO_ROOT_PASSWORD "$NEW_PASSWORD"
     export MINIO_ROOT_USER="$NEW_USER"
     export MINIO_ROOT_PASSWORD="$NEW_PASSWORD"
     
@@ -181,9 +203,9 @@ rotate_authelia() {
     NEW_SESSION=$(openssl rand -hex 32)
     NEW_ENCRYPTION=$(openssl rand -hex 32)
     
-    sed -i "s/AUTHELIA_JWT_SECRET=.*/AUTHELIA_JWT_SECRET=$NEW_JWT/" .env
-    sed -i "s/AUTHELIA_SESSION_SECRET=.*/AUTHELIA_SESSION_SECRET=$NEW_SESSION/" .env
-    sed -i "s/AUTHELIA_STORAGE_ENCRYPTION_KEY=.*/AUTHELIA_STORAGE_ENCRYPTION_KEY=$NEW_ENCRYPTION/" .env
+    upsert_env_var AUTHELIA_JWT_SECRET "$NEW_JWT"
+    upsert_env_var AUTHELIA_SESSION_SECRET "$NEW_SESSION"
+    upsert_env_var AUTHELIA_STORAGE_ENCRYPTION_KEY "$NEW_ENCRYPTION"
     export AUTHELIA_JWT_SECRET="$NEW_JWT"
     export AUTHELIA_SESSION_SECRET="$NEW_SESSION"
     export AUTHELIA_STORAGE_ENCRYPTION_KEY="$NEW_ENCRYPTION"
