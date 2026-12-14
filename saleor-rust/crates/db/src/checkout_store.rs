@@ -504,8 +504,6 @@ pub async fn refresh_totals(
         .await?;
     let lines_sum: Decimal = lines.iter().map(|l| l.total_price_gross_amount).sum();
     let promo = crate::promotions::checkout_promotion_total(db, checkout_token).await?;
-    let line_vouchers = crate::promotions::lines_voucher_total(db, checkout_token).await?;
-    let subtotal = (lines_sum - promo - line_vouchers).max(Decimal::ZERO);
     let shipping = match co.shipping_method_id {
         Some(mid) => shipping_method_price(db, mid, co.channel_id)
             .await?
@@ -514,7 +512,16 @@ pub async fn refresh_totals(
     };
 
     // Dynamically re-evaluate active voucher against new subtotal and shipping price
-    crate::promotions::revalidate_and_refresh_voucher(db, checkout_token, subtotal, shipping).await?;
+    let subtotal_before_voucher = (lines_sum - promo).max(Decimal::ZERO);
+    crate::promotions::revalidate_and_refresh_voucher(
+        db,
+        checkout_token,
+        subtotal_before_voucher,
+        shipping,
+    )
+    .await?;
+    let line_vouchers = crate::promotions::lines_voucher_total(db, checkout_token).await?;
+    let subtotal = (lines_sum - promo - line_vouchers).max(Decimal::ZERO);
 
     let order_promo = crate::order_promotions::order_promotion_total(db, checkout_token).await?;
     let order_vouchers = crate::promotions::checkout_voucher_total(db, checkout_token).await?;
@@ -1061,10 +1068,12 @@ pub async fn remove_voucher_code(
         return Ok(false);
     }
     if co.voucher_code.is_none() {
+        crate::promotions::clear_voucher_discounts(db, checkout_token).await?;
         return Ok(false);
     }
     let mut am: checkout_checkout::ActiveModel = co.into();
     am.voucher_code = Set(None);
     am.update(db).await?;
+    crate::promotions::clear_voucher_discounts(db, checkout_token).await?;
     Ok(true)
 }
