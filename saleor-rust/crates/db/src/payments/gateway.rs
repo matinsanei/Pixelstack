@@ -23,6 +23,31 @@ pub struct PspOutcomeView {
     pub redirect_url: Option<String>,
 }
 
+/// Mark a previously inserted request event as excluded from calculations
+/// and recompute transaction buckets (used when a paired follow-up event
+/// fails with an audit-preserving `Custom` error).
+async fn deactivate_request_in(
+    txn: &impl sea_orm::ConnectionTrait,
+    transaction_id: i32,
+    request_type: &str,
+    req_key: &str,
+) -> Result<()> {
+    if let Some(req_ev) = payment_transactionevent::Entity::find()
+        .filter(payment_transactionevent::Column::TransactionId.eq(transaction_id))
+        .filter(payment_transactionevent::Column::Type.eq(request_type))
+        .filter(payment_transactionevent::Column::IdempotencyKey.eq(req_key))
+        .one(txn)
+        .await?
+    {
+        use sea_orm::ActiveModelTrait;
+        let mut am: payment_transactionevent::ActiveModel = req_ev.into();
+        am.include_in_calculations = Set(false);
+        am.update(txn).await?;
+        recalc_in(txn, transaction_id).await?;
+    }
+    Ok(())
+}
+
 /// The engine: validate → consult PSP → persist outcome as events.
 pub async fn execute_via(
     db: &DatabaseConnection,
@@ -239,19 +264,8 @@ pub async fn execute_via(
             {
                 if matches!(e, DbError::SeaOrm(sea_orm::DbErr::Custom(_))) {
                     sp.commit().await?;
-                    if let Some(req_ev) = payment_transactionevent::Entity::find()
-                        .filter(payment_transactionevent::Column::TransactionId.eq(transaction_id))
-                        .filter(payment_transactionevent::Column::Type.eq(action.request_event()))
-                        .filter(payment_transactionevent::Column::IdempotencyKey.eq(req_key.clone()))
-                        .one(&txn)
-                        .await?
-                    {
-                        use sea_orm::ActiveModelTrait;
-                        let mut am: payment_transactionevent::ActiveModel = req_ev.into();
-                        am.include_in_calculations = Set(false);
-                        am.update(&txn).await?;
-                        recalc_in(&txn, transaction_id).await?;
-                    }
+                    deactivate_request_in(&txn, transaction_id, action.request_event(), &req_key)
+                        .await?;
                     txn.commit().await?;
                 } else {
                     let _ = sp.rollback().await;
@@ -329,8 +343,15 @@ pub async fn execute_via(
             chal.external_url = Some(redirect_url.clone());
             let sp = txn.begin().await?;
             if let Err(e) = report_event_in(&sp, transaction_id, &chal).await {
-                let _ = sp.rollback().await;
-                let _ = txn.commit().await;
+                if matches!(e, DbError::SeaOrm(sea_orm::DbErr::Custom(_))) {
+                    sp.commit().await?;
+                    deactivate_request_in(&txn, transaction_id, action.request_event(), &req_key)
+                        .await?;
+                    txn.commit().await?;
+                } else {
+                    let _ = sp.rollback().await;
+                    let _ = txn.rollback().await;
+                }
                 return Err(e);
             }
             sp.commit().await?;
