@@ -71,43 +71,55 @@ function createCooldown(
 
   return {
     async checkAndRecordAttempt(identifier, ip): Promise<CooldownResult> {
-      const [idCount, ipCount] = await Promise.all([
-        incrementWithTtl(attemptKey(identifier)),
-        incrementWithTtl(attemptIpKey(ip)),
-      ]);
+      try {
+        const [idCount, ipCount] = await Promise.all([
+          incrementWithTtl(attemptKey(identifier)),
+          incrementWithTtl(attemptIpKey(ip)),
+        ]);
 
-      // A cooldown already active → reject with the remaining seconds.
-      const [idTtl, ipTtl] = await Promise.all([
-        ttlOf(cooldownKey(identifier)),
-        ttlOf(cooldownIpKey(ip)),
-      ]);
-      if (idTtl > 0 || ipTtl > 0) {
-        return { allowed: false, retryAfterSeconds: Math.max(idTtl, ipTtl) };
-      }
+        // A cooldown already active → reject with the remaining seconds.
+        const [idTtl, ipTtl] = await Promise.all([
+          ttlOf(cooldownKey(identifier)),
+          ttlOf(cooldownIpKey(ip)),
+        ]);
+        if (idTtl > 0 || ipTtl > 0) {
+          return { allowed: false, retryAfterSeconds: Math.max(idTtl, ipTtl) };
+        }
 
-      // First attempt in the window must never be blocked: a fresh identifier
-      // AND a fresh IP starting a session always succeeds with no cooldown, so
-      // a legitimate first login is never "limited after one request". Only
-      // REPEAT attempts within the window arm the growing delay (which is the
-      // actual purpose of this service — throttling resends/retries).
-      if (idCount === 1 && ipCount === 1) {
+        // First attempt in the window must never be blocked: a fresh identifier
+        // AND a fresh IP starting a session always succeeds with no cooldown, so
+        // a legitimate first login is never "limited after one request". Only
+        // REPEAT attempts within the window arm the growing delay (which is the
+        // actual purpose of this service — throttling resends/retries).
+        if (idCount === 1 && ipCount === 1) {
+          return { allowed: true, retryAfterSeconds: 0 };
+        }
+
+        // Repeat attempt — cooldown grows with every attempt on either bucket.
+        const newDelay = Math.max(
+          delayForAttempt(idCount),
+          delayForAttempt(ipCount)
+        );
+
+        // Arm the cooldown for the next request.
+        await Promise.all([
+          redisClient.set(cooldownKey(identifier), "1", "EX", newDelay),
+          redisClient.set(cooldownIpKey(ip), "1", "EX", newDelay),
+        ]);
+
+        logger.debug(`[OTP:${name}] Attempt recorded for ${identifier} — next in ${newDelay}s`);
+        return { allowed: true, retryAfterSeconds: newDelay };
+      } catch (error) {
+        // Redis is the cooldown store; under memory pressure (noeviction) the
+        // counter/cooldown writes can be rejected. Never turn that cache
+        // failure into an HTTP 500 that blocks sign-in — degrade gracefully.
+        logger.error(
+          `[OTP:${name}] Cooldown store unavailable, allowing attempt: ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        );
         return { allowed: true, retryAfterSeconds: 0 };
       }
-
-      // Repeat attempt — cooldown grows with every attempt on either bucket.
-      const newDelay = Math.max(
-        delayForAttempt(idCount),
-        delayForAttempt(ipCount)
-      );
-
-      // Arm the cooldown for the next request.
-      await Promise.all([
-        redisClient.set(cooldownKey(identifier), "1", "EX", newDelay),
-        redisClient.set(cooldownIpKey(ip), "1", "EX", newDelay),
-      ]);
-
-      logger.debug(`[OTP:${name}] Attempt recorded for ${identifier} — next in ${newDelay}s`);
-      return { allowed: true, retryAfterSeconds: newDelay };
     },
 
     async getCooldownRemaining(identifier, ip): Promise<number> {

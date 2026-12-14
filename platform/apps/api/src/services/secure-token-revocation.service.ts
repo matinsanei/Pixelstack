@@ -147,24 +147,29 @@ export async function isTokenRevoked(
     // Try Redis first (fast path)
     const store = await resolveStore();
     const redisBound = await withTimeout(store.exists(`${REVOKED_PREFIX}${jti}`));
-    
-    if (redisBound !== null) {
-      return Number(redisBound) > 0;
+
+    if (Number(redisBound) > 0) {
+      return true;
     }
-    
-    // Redis timed out: check Postgres as fallback
-    logger.warn('[REVOCATION] Redis timeout, checking Postgres fallback');
-    
+
+    // Redis miss (0) or timeout (null): the hot store is not authoritative for
+    // an absent key — Redis may have failed to persist the revocation write
+    // (e.g. OOM under noeviction). Always confirm against the durable table so
+    // a revoked token can never be accepted just because its key is missing.
+    if (redisBound === null) {
+      logger.warn('[REVOCATION] Redis timeout, checking Postgres fallback');
+    }
+
     // Hash the jti for lookup (SHA-256)
     const tokenHash = crypto.createHash('sha256').update(jti).digest('hex');
-    
+
     const result = await db.execute(sql`
       SELECT 1 FROM jwt_revoked_tokens
       WHERE token_hash = ${tokenHash}
       AND expires_at > NOW()
       LIMIT 1
     `);
-    
+
     const found = (result as any).rows?.length > 0;
     if (found) {
       logger.warn(`[REVOCATION] Token ${jti} found in Postgres fallback — marking revoked`);
