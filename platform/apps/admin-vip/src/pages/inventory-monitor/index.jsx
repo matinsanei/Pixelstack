@@ -133,7 +133,13 @@ const InventoryMonitor = () => {
   }, []);
   useEffect(() => { fetchCategories(); }, [fetchCategories]);
 
-  const fetchStats = useCallback(async (signal) => {
+  const statsAbortRef = useRef(null);
+
+  const fetchStats = useCallback(async () => {
+    statsAbortRef.current?.abort();
+    const controller = new AbortController();
+    statsAbortRef.current = controller;
+    const { signal } = controller;
     setStatsLoading(true);
     try {
       const token = getAccessToken();
@@ -193,9 +199,8 @@ const InventoryMonitor = () => {
     return () => productsAbortRef.current?.abort();
   }, [fetchProducts]);
   useEffect(() => {
-    const controller = new AbortController();
-    fetchStats(controller.signal);
-    return () => controller.abort();
+    fetchStats();
+    return () => statsAbortRef.current?.abort();
   }, [fetchStats]);
 
   const totalPages = Math.ceil(total / limit);

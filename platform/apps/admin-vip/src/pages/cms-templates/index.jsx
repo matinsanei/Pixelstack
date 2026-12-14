@@ -83,7 +83,6 @@ export default function CmsTemplates() {
         credentials: 'include',
         body: JSON.stringify({ name: name.trim() || 'Untitled template', blocks }),
       });
-      if (handleUnauthorized(res)) return;
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || data.message || 'Save failed');
       setMessage({ ok: true, text: `Template '${data.template.name}' activated — new shops will use it.` });
@@ -103,7 +102,6 @@ export default function CmsTemplates() {
         headers: auth(),
         credentials: 'include',
       });
-      if (handleUnauthorized(res)) return;
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || data.message || 'Activate failed');
       setMessage({ ok: true, text: 'Template version activated.' });
@@ -132,7 +130,6 @@ export default function CmsTemplates() {
         `${API}/api/admin/cms-templates/seed/${encodeURIComponent(shop)}${q}`,
         { method: 'POST', headers: auth(), credentials: 'include' }
       );
-      if (handleUnauthorized(res)) return;
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || data.message || 'Seed failed');
       setMessage({

@@ -110,7 +110,6 @@ export default function WhiteLabel() {
         credentials: 'include',
         body: JSON.stringify({ value: value.trim() }),
       });
-      if (handleUnauthorized(res)) return;
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Save failed');
       setMessage({ ok: true, text: `${base} saved` });
@@ -133,8 +132,9 @@ export default function WhiteLabel() {
           credentials: 'include',
           body: JSON.stringify({ value }),
         });
-        if (handleUnauthorized(res)) {
-          throw new Error('Unauthorized');
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.error || `Save failed (${res.status})`);
         }
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || `Save failed: ${key}`);

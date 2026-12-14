@@ -147,7 +147,6 @@ export default function CatalogManagement() {
         credentials: 'include',
         body: JSON.stringify(toPayload(form)),
       });
-      if (handleUnauthorized(res)) return;
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Save failed');
       setMessage({ ok: true, text: isNew ? 'Item created' : 'Item updated' });
@@ -166,7 +165,6 @@ export default function CatalogManagement() {
       `${API}/api/admin/catalog/${row.id}?shop=${encodeURIComponent(shopId)}`,
       { method: 'DELETE', headers: auth(), credentials: 'include' },
     );
-    if (handleUnauthorized(res)) return;
     if (res.ok) {
       setMessage({ ok: true, text: 'Deleted' });
       loadItems(shopId);
