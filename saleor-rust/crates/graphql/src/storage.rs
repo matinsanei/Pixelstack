@@ -103,8 +103,32 @@ pub fn media_dir() -> std::path::PathBuf {
         .unwrap_or_else(|_| std::path::PathBuf::from("../saleor/saleor-core/media"))
 }
 
+/// Byte budget for the stem. Most filesystems allow 255 *bytes* per path
+/// component; `_<16 hex>` plus a rendition suffix (`_thumbnail_128.png`) and
+/// a long extension must still fit, so the stem is capped well below it.
+const STEM_MAX_BYTES: usize = 180;
+/// Byte budget for the extension (a hostile name can carry a huge one).
+const EXT_MAX_BYTES: usize = 12;
+
+/// Cut `s` to at most `max_bytes` without splitting a UTF-8 character.
+fn truncate_utf8(s: &str, max_bytes: usize) -> &str {
+    if s.len() <= max_bytes {
+        return s;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}
+
 /// Django `file_upload/<name>_<hash><ext>` naming (spaces → `_`);
 /// returns the storage-relative path (what Django columns store).
+///
+/// The stem is truncated at a UTF-8 boundary to `STEM_MAX_BYTES` bytes, so a
+/// filename made of multi-byte characters (for example 70 emoji) cannot
+/// exceed the filesystem's 255-byte component limit once the hash, the
+/// extension and a rendition suffix are appended.
 pub fn rel_path(subdir: &str, filename: &str) -> String {
     let base = std::path::Path::new(filename)
         .file_name()
@@ -124,7 +148,11 @@ pub fn rel_path(subdir: &str, filename: &str) -> String {
     } else {
         clean
     };
-    let hash = format!("{:08x}", rand::random::<u32>());
+    let stem = truncate_utf8(&stem, STEM_MAX_BYTES);
+    let ext = truncate_utf8(&ext, EXT_MAX_BYTES);
+    // 64-bit hash: a 32-bit suffix can collide for repeated uploads of the
+    // same filename, which would overwrite an existing object.
+    let hash = format!("{:016x}", rand::random::<u64>());
     format!("{subdir}/{stem}_{hash}{ext}")
 }
 
@@ -354,11 +382,43 @@ pub async fn fetch_remote_image(url: &str) -> Result<(Vec<u8>, String, String), 
         .rsplit('/')
         .next()
         .filter(|s| !s.is_empty())
-        .unwrap_or("remote")
-        .to_string();
+        .unwrap_or("remote");
+    // Decode percent escapes so the stored key matches the path the media URL
+    // requests. Serving decodes the request path, so a key left as
+    // `a%20b.jpg` would be looked up as `a b_.jpg` and return 404.
+    let hint = percent_decode(hint)
+        .chars()
+        .filter(|c| !c.is_control() && *c != '/' && *c != '\\')
+        .collect::<String>();
+    let hint = if hint.trim().is_empty() {
+        "remote".to_string()
+    } else {
+        hint
+    };
     let mime = crate::uploads::check_file(&hint, &bytes, true)
         .map_err(|e| format!("fetched file is not a usable image: {e}"))?;
     Ok((bytes.to_vec(), hint, mime))
+}
+
+/// Decode `%XX` escapes in a URL path segment (UTF-8 safe, lossy on invalid
+/// bytes). Invalid escapes are kept verbatim.
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).ok();
+            if let Some(v) = hex.and_then(|h| u8::from_str_radix(h, 16).ok()) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// Extension for a sniffed image mime (remote URLs often carry no extension;
@@ -580,7 +640,7 @@ mod tests {
         let hash = rel
             .trim_start_matches("products/My_Shoe_")
             .trim_end_matches(".jpg");
-        assert_eq!(hash.len(), 8, "{rel}");
+        assert_eq!(hash.len(), 16, "{rel}");
         assert!(hash.chars().all(|c| c.is_ascii_hexdigit()), "{rel}");
     }
 

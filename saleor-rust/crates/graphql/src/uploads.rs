@@ -430,7 +430,7 @@ impl UploadsMutation {
         let g = ctx.data::<crate::context::GqlContext>()?;
         let db = g.db()?;
         let uid = staff_user(ctx, db).await?;
-        use saleor_rustify_db::entities::account_user::{Column as _, Entity as UEnt};
+        use saleor_rustify_db::entities::account_user::Entity as UEnt;
         let row = UEnt::find_by_id(uid)
             .one(db)
             .await
