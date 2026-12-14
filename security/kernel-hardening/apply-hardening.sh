@@ -26,7 +26,8 @@ log_info "Starting PixelStack kernel hardening..."
 # ═══════════════════════════════════════════════════════════════════════════════
 log_info "Applying sysctl security parameters..."
 cp security/kernel-hardening/sysctl-security.conf /etc/sysctl.d/99-pixelstack-security.conf
-sysctl -p /etc/sysctl.d/99-pixelstack-security.conf
+modprobe br_netfilter 2>/dev/null || log_warn "br_netfilter module not available; bridge sysctl keys may be skipped"
+sysctl --system || sysctl -p /etc/sysctl.d/99-pixelstack-security.conf || true
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # 2. Disable Unused Kernel Modules
