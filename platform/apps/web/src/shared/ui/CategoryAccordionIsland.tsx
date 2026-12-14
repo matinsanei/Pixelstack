@@ -3,6 +3,7 @@
 // Shared L1 accordion island (island architecture — no dividers).
 // Pills either link out (commerce) or drill in-page via onSelectSlug.
 
+import NextLink from "next/link";
 import { Link } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
 import Icon from "@/shared/ui/AppIcon";
@@ -98,6 +99,16 @@ export default function CategoryAccordionIsland({
                 >
                   {l2.title}
                 </a>
+              );
+            }
+            const editorLiteralPath =
+              typeof (l2 as { link?: string | null }).link === "string" &&
+              (l2 as { link?: string | null }).link!.startsWith("/");
+            if (editorLiteralPath) {
+              return (
+                <NextLink key={l2.id} href={href} className={pillClass}>
+                  {l2.title}
+                </NextLink>
               );
             }
             const { locale: hrefLocale, pathname } = splitLocalePrefix(href);
