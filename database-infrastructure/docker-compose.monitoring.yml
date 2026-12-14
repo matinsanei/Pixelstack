@@ -195,11 +195,37 @@ services:
       - alertmanager-data:/alertmanager
     networks:
       - monitoring-network
+      - pixelstack-network
     deploy:
       resources:
         limits:
           memory: 256MB
           cpus: '0.25'
+
+  # ========================================
+  # Blackbox Exporter - HTTP Probe Metrics
+  # ========================================
+  blackbox-exporter:
+    image: prom/blackbox-exporter:latest
+    container_name: pixelstack_blackbox_exporter
+    restart: unless-stopped
+    command:
+      - '--config.file=/etc/blackbox_exporter/blackbox.yml'
+    volumes:
+      - ./monitoring/blackbox/blackbox.yml:/etc/blackbox_exporter/blackbox.yml:ro
+    networks:
+      - monitoring-network
+      - pixelstack-network
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:9115/metrics"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 128MB
+          cpus: '0.1'
 
 networks:
   monitoring-network:

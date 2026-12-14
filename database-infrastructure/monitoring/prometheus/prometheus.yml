@@ -94,7 +94,8 @@ scrape_configs:
       module: [http_2xx]
     static_configs:
       - targets:
-          - http://ar-cms:8088/
+          - http://traefik:8080/ping
+          - http://ar-cms:8088/_health
           - http://saleor-api:8000/
         labels:
           app: 'backend-services'

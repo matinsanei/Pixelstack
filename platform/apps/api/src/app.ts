@@ -210,6 +210,26 @@ export const createApp = (): Express => {
     cacheMonitoringRouter,
   );
 
+  // 8b. Alertmanager internal webhook receiver (Docker network only)
+  app.post("/api/internal/alerts/webhook", (req, res) => {
+    if (req.headers["x-forwarded-for"] || req.ips.length > 0) {
+      res.status(403).json({ error: "Access denied. Internal endpoint only." });
+      return;
+    }
+    const payload = req.body as {
+      status?: string;
+      alerts?: Array<{ status?: string; labels?: Record<string, string> }>;
+    } | undefined;
+    const alerts = Array.isArray(payload?.alerts) ? payload.alerts : [];
+    const alertNames = alerts
+      .map((a) => a.labels?.alertname)
+      .filter((name): name is string => Boolean(name));
+    logger.warn(
+      `[Alertmanager] status=${payload?.status ?? "unknown"} count=${alerts.length} alerts=${alertNames.join(",") || "none"}`,
+    );
+    res.status(200).json({ received: true, alerts: alerts.length });
+  });
+
   // 9. Main API router
   const apiRouter = express.Router();
 
