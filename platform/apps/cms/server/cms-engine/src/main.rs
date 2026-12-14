@@ -419,15 +419,25 @@ impl AppState {
         let api = self.api_tokens.read().await;
         let admin = self.admin_tokens.read().await;
         let transfer = self.transfer_tokens.read().await;
-        for t in api.iter() {
-            self.db.upsert_token(t, "api").await?;
+
+        // A failed replay of one token must not skip the JSON snapshot: the
+        // file is the backup of state that is already committed in memory.
+        let mut first_error: Option<anyhow::Error> = None;
+        for (list, category) in [
+            (&*api, "api"),
+            (&*admin, "admin"),
+            (&*transfer, "transfer"),
+        ] {
+            for t in list.iter() {
+                if let Err(e) = self.db.upsert_token(t, category).await {
+                    error!("Failed to persist token {} ({}): {:?}", t.id, category, e);
+                    if first_error.is_none() {
+                        first_error = Some(e);
+                    }
+                }
+            }
         }
-        for t in admin.iter() {
-            self.db.upsert_token(t, "admin").await?;
-        }
-        for t in transfer.iter() {
-            self.db.upsert_token(t, "transfer").await?;
-        }
+
         let pt = PersistedTokens {
             api_tokens: api.clone(),
             admin_tokens: admin.clone(),
@@ -436,7 +446,11 @@ impl AppState {
         let json = serde_json::to_string_pretty(&pt)?;
         let tokens_file = self.data_dir.join("tokens.json");
         fs::write(tokens_file, json)?;
-        Ok(())
+
+        match first_error {
+            Some(e) => Err(e),
+            None => Ok(()),
+        }
     }
 
     pub async fn save_entries(&self, uid: &str) -> anyhow::Result<()> {
