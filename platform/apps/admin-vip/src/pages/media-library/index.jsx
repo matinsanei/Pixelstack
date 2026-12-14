@@ -14,12 +14,17 @@ export default function MediaLibrary() {
   const [shopId, setShopId] = useState('');
   const [items, setItems] = useState([]);
   const [bucket, setBucket] = useState('');
+  const [mediaShopId, setMediaShopId] = useState('');
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [copied, setCopied] = useState(null);
   const [message, setMessage] = useState(null);
   const fileRef = useRef(null);
   const itemsAbortRef = useRef(null);
+  const activeShopIdRef = useRef(shopId);
+  const loadedShopIdRef = useRef('');
+
+  activeShopIdRef.current = shopId;
 
   const loadShops = async (signal) => {
     try {
@@ -49,7 +54,7 @@ export default function MediaLibrary() {
   };
 
   const loadItems = async (id) => {
-    if (!id) return;
+    if (!id || id !== activeShopIdRef.current) return;
     if (itemsAbortRef.current) {
       itemsAbortRef.current.abort();
     }
@@ -57,23 +62,34 @@ export default function MediaLibrary() {
     itemsAbortRef.current = controller;
     const { signal } = controller;
 
+    if (loadedShopIdRef.current !== id) {
+      loadedShopIdRef.current = '';
+      setMediaShopId('');
+      setItems([]);
+      setBucket('');
+    }
+
     setLoading(true);
     try {
       const res = await fetch(`${API}/api/media/assets?limit=100`, {
         headers: { ...auth(), 'x-pixelstack-shop': id },
         signal,
       });
-      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         if (res.status === 401) {
           throw new Error('Unauthorized — please sign in again');
         }
+        const data = await res.json().catch(() => ({}));
         throw new Error(data.error || `Failed to load media (${res.status})`);
       }
+      const data = await res.json();
+      if (signal.aborted || id !== activeShopIdRef.current) return;
+      loadedShopIdRef.current = id;
+      setMediaShopId(id);
       setItems(Array.isArray(data.items) ? data.items : []);
       setBucket(data.bucket || '');
     } catch (err) {
-      if (err.name === 'AbortError') return;
+      if (err.name === 'AbortError' || signal.aborted || id !== activeShopIdRef.current) return;
       setMessage({ ok: false, text: err.message || 'Failed to load media' });
     } finally {
       if (!signal.aborted) {
@@ -100,29 +116,33 @@ export default function MediaLibrary() {
   const upload = async (e) => {
     const files = e.target.files;
     if (!files || !files.length) return;
+    const targetShopId = shopId;
     setUploading(true);
     try {
       const fd = new FormData();
       for (const f of files) fd.append('files', f);
       const res = await fetch(`${API}/api/media/assets`, {
         method: 'POST',
-        headers: { ...auth(), 'x-pixelstack-shop': shopId },
+        headers: { ...auth(), 'x-pixelstack-shop': targetShopId },
         body: fd,
       });
-      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         if (res.status === 401) {
           throw new Error('Unauthorized — please sign in again');
         }
+        const data = await res.json().catch(() => ({}));
         throw new Error(data.error || `Upload failed (${res.status})`);
       }
+      const data = await res.json();
       const failed = (data.items || []).filter((i) => i.error);
       setMessage(
         failed.length
           ? { ok: false, text: failed.map((f) => `${f.name}: ${f.error}`).join('; ') }
           : { ok: true, text: `${(data.items || []).length} file(s) uploaded` },
       );
-      loadItems(shopId);
+      if (activeShopIdRef.current === targetShopId) {
+        loadItems(targetShopId);
+      }
     } catch (err) {
       setMessage({ ok: false, text: err.message });
     } finally {
@@ -133,13 +153,16 @@ export default function MediaLibrary() {
 
   const remove = async (row) => {
     if (!window.confirm(`Delete this file?\n${row.key}`)) return;
+    const targetShopId = shopId;
     try {
       const res = await fetch(`${API}/api/media/assets/${row.id}`, {
         method: 'DELETE',
-        headers: { ...auth(), 'x-pixelstack-shop': shopId },
+        headers: { ...auth(), 'x-pixelstack-shop': targetShopId },
       });
       if (res.ok) {
-        loadItems(shopId);
+        if (activeShopIdRef.current === targetShopId) {
+          loadItems(targetShopId);
+        }
       } else if (res.status === 401) {
         setMessage({ ok: false, text: 'Unauthorized — please sign in again' });
       } else {
@@ -160,6 +183,9 @@ export default function MediaLibrary() {
       setMessage({ ok: false, text: 'Copy failed — select the URL manually' });
     }
   };
+
+  const visibleItems = mediaShopId === shopId ? items : [];
+  const visibleBucket = mediaShopId === shopId ? bucket : '';
 
   return (
     <AdminPage
@@ -187,7 +213,7 @@ export default function MediaLibrary() {
           <RefreshCw className="w-4 h-4" /> Reload
         </button>
         <span className="flex-1" />
-        {bucket && <span className="text-xs text-neutral-500 font-mono">{bucket}</span>}
+        {visibleBucket && <span className="text-xs text-neutral-500 font-mono">{visibleBucket}</span>}
         <input ref={fileRef} type="file" multiple accept="image/*,video/mp4,video/webm" onChange={upload} className="hidden" />
         <button
           onClick={() => fileRef.current && fileRef.current.click()}
@@ -202,11 +228,11 @@ export default function MediaLibrary() {
 
       {loading ? (
         <p className="mt-6 text-sm text-neutral-400">Loading…</p>
-      ) : items.length === 0 ? (
+      ) : visibleItems.length === 0 ? (
         <p className="mt-6 text-sm text-neutral-500">No files yet — upload the first one.</p>
       ) : (
         <div className="mt-4 grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-3">
-          {items.map((row) => (
+          {visibleItems.map((row) => (
             <div key={row.id} className="bg-white/[0.03] border border-white/10 rounded-xl overflow-hidden">
               <div className="aspect-square bg-black/30 flex items-center justify-center overflow-hidden">
                 {row.mime && row.mime.startsWith('image/') ? (
