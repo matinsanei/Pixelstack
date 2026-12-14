@@ -2,11 +2,21 @@ import React, { useState, useEffect } from 'react';
 import Button from '../../../components/ui/Button';
 import Icon from '../../../components/AppIcon';
 
-const OPERATIONS_API_URL = (
-  import.meta.env.VITE_OPERATIONS_API_URL ||
-  import.meta.env.VITE_ADMIN_API_URL ||
-  ''
-).replace(/\/+$/, '');
+const getOperationsApiUrl = () => {
+  const configured = import.meta.env.VITE_OPERATIONS_API_URL;
+  if (configured) {
+    return configured.replace(/\/+$/, '');
+  }
+  if (typeof window !== 'undefined') {
+    const { hostname } = window.location;
+    if (hostname === 'localhost' || hostname === '127.0.0.1') {
+      return `http://${hostname}:10101`;
+    }
+  }
+  return import.meta.env.DEV ? 'http://localhost:10101' : '';
+};
+
+const OPERATIONS_API_URL = getOperationsApiUrl();
 
 const LicenseManagement = () => {
   const [licenseKey, setLicenseKey] = useState('');
