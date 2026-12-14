@@ -8,6 +8,7 @@ import Image from "next/image";
 import { useTranslations, useLocale } from "next-intl";
 import { formatMoney, intlLocale } from "@/lib/format-money";
 import api from "@/services/api";
+import { useShop } from "@/core/providers/ShopContext";
 import { productHref } from "@/shared/utils/product-url";
 import type { Product } from "@/shared/types/filters";
 
@@ -37,6 +38,7 @@ const EmptyCart: React.FC = () => {
   const router = useRouter();
   const t = useTranslations('cart');
   const locale = useLocale();
+  const shop = useShop();
 
   const categories: Category[] = [
     { name: "Plastic Containers", icon: "Package", path: "/products", description: "Food storage and meal containers" },
@@ -50,7 +52,11 @@ const EmptyCart: React.FC = () => {
   useEffect(() => {
     let cancelled = false;
     api
-      .post("/api/products", { first: 3 })
+      // Bind the request to the active storefront: without this header the API
+      // resolves the default channel and can return another shop's catalog.
+      .post("/api/products", { first: 3 }, {
+        headers: { "x-pixelstack-channel": shop.channelSlug },
+      })
       .then((res) => {
         if (cancelled) return;
         const list = res.data?.data?.products;
@@ -64,14 +70,14 @@ const EmptyCart: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [shop.channelSlug]);
 
   // Live catalog results: format with the product's own gross amount and
   // currency, the same presentation the storefront ProductCard uses.
   const formatPrice = useCallback(
     (price: number | null | undefined, currency?: string | null) =>
-      formatMoney(price, currency, intlLocale(locale)),
-    [locale],
+      formatMoney(price, currency, intlLocale(locale), shop.settings?.currency),
+    [locale, shop.settings?.currency],
   );
 
   return (
@@ -185,9 +191,9 @@ const EmptyCart: React.FC = () => {
                           {formatPrice(product.grossPrice ?? product.price, product.currency)}
                         </span>
 
-                        {product.originalPrice && (
+                        {(product.originalPriceGross ?? product.originalPrice) && (
                           <span className="text-sm text-secondary-500 line-through">
-                            {formatPrice(product.originalPrice, product.currency)}
+                            {formatPrice(product.originalPriceGross ?? product.originalPrice, product.currency)}
                           </span>
                         )}
                       </div>
