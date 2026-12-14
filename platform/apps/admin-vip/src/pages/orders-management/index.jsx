@@ -255,7 +255,14 @@ const OrdersManagement = () => {
         {detailError && (
           <div className="mb-4 p-4 bg-red-500/10 border border-red-500/20 rounded-xl flex items-center justify-between gap-4">
             <p className="text-sm text-red-400">{detailError}</p>
-            <button onClick={() => setDetailError(null)} className="text-xs text-red-300 hover:text-white">✕</button>
+            <button
+              type="button"
+              onClick={() => setDetailError(null)}
+              aria-label={t('orders:dismissError')}
+              className="text-xs text-red-300 hover:text-white"
+            >
+              ✕
+            </button>
           </div>
         )}
 
