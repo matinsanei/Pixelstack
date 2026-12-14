@@ -30,7 +30,7 @@ const normalizePhoneNumber = (phone) => {
   return cleaned;
 };
 
-const MagicForm = ({ updateState, onPhoneSubmit }) => {
+const MagicForm = ({ formState = {}, updateState, onPhoneSubmit }) => {
   const [magicData, setMagicData] = useState({ identifier: '' });
   const api = useAxios();
 
@@ -171,12 +171,12 @@ const MagicForm = ({ updateState, onPhoneSubmit }) => {
         </span>
       </div>
 
-      {updateState.error && (
+      {formState?.error && (
         <p
           className="text-red-600 text-sm text-center font-semibold"
           role="alert"
         >
-          {updateState.error}
+          {formState.error}
         </p>
       )}
 
@@ -185,7 +185,7 @@ const MagicForm = ({ updateState, onPhoneSubmit }) => {
         variant="primary"
         size="lg"
         fullWidth
-        loading={updateState.loading}
+        loading={Boolean(formState?.loading)}
         className="font-semibold text-base h-10"
         aria-label="Send login link or verification code"
       >

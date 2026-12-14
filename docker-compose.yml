@@ -65,6 +65,8 @@ services:
       - "--accesslog=true"
       - "--accesslog.format=json"
       - "--accesslog.filepath=/logs/access.log"
+      - "--accesslog.fields.headers.defaultmode=drop"
+      - "--accesslog.fields.headers.names.User-Agent=keep"
       # ── Prometheus Metrics (disabled) ──────────────────────────────────────
       # - "--metrics.prometheus=true"
       # - "--metrics.prometheus.addrouterslabels=true"

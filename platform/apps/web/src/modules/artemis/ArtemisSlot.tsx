@@ -51,7 +51,7 @@ export function ArtemisSlot({ id, componentProps, initialCode = null, initialCss
         // The `/api/artemis-proxy/*` route never existed — the live route is
         // /api/artemis/component/[id] and it returns `{ code }` (always 200;
         // `code: null` means empty slot, not an error).
-        const response = await fetch(`/api/artemis/component/${id}`);
+        const response = await fetch(`/api/artemis/component/${encodeURIComponent(id)}`);
         if (!response.ok) throw new Error('Component not found or server error.');
         const { code } = await response.json();
         if (!code) throw new Error('Component slot is empty.');

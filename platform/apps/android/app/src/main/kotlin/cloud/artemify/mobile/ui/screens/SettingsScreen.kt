@@ -533,24 +533,15 @@ fun SettingsScreen(
                                     onOpenPrivacy = { privacyOpen = true },
                                     photoPolicy = photoPolicy,
                                     onPhotoPolicyToggle = {
-                                        val next = when (photoPolicy) {
-                                            "everybody" -> "contacts"
-                                            "contacts" -> "nobody"
-                                            else -> "everybody"
-                                        }
-                                        photoPolicy = next
-                                        prefs.edit().putString("pref_photo_privacy", next).apply()
-                                        flash("Photo visibility: $next")
+                                        flash("Profile photo visibility is not yet supported by the server")
                                     },
                                     readReceipts = readReceipts,
                                     onReadReceiptsChange = { v ->
-                                        readReceipts = v
-                                        prefs.edit().putBoolean("pref_read_receipts", v).apply()
+                                        flash("Read receipt privacy cannot be changed yet; server sync is required")
                                     },
                                     forwardLink = forwardLink,
                                     onForwardLinkChange = { v ->
-                                        forwardLink = v
-                                        prefs.edit().putBoolean("pref_forward_link", v).apply()
+                                        flash("Forwarding privacy is not yet supported by the server")
                                     },
                                 )
                             }
