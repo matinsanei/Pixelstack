@@ -659,9 +659,10 @@ interface OrderSummaryProps {
   isReadyForPayment: boolean;
   isSubmitting: boolean;
   handleFinalizePayment: () => void;
+  paymentError?: string | null;
 }
 
-const OrderSummary: React.FC<OrderSummaryProps> = ({ checkout, isReadyForPayment, isSubmitting, handleFinalizePayment }) => {
+const OrderSummary: React.FC<OrderSummaryProps> = ({ checkout, isReadyForPayment, isSubmitting, handleFinalizePayment, paymentError }) => {
   const t = useTranslations('checkout');
   const fmt = useFormatAmount();
   const undiscountedGross = useMemo(() => {
@@ -771,6 +772,11 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({ checkout, isReadyForPayment
       </div>
 
       <div className="space-y-2">
+        {paymentError && (
+          <div className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/30 rounded-xl text-red-800 dark:text-red-300 text-sm text-center" role="alert">
+            {paymentError}
+          </div>
+        )}
         <Button
           size="lg"
           fullWidth
@@ -1376,11 +1382,6 @@ const CheckoutClient: React.FC = () => {
             {currentStep === 4 && (
               <div className="space-y-4">
                 <PaymentMethods selectedMethod={paymentMethod} setSelectedMethod={setPaymentMethod} gateways={gateways} loading={gatewaysLoading} />
-                {paymentError && (
-                  <div className="lg:hidden p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/30 rounded-xl text-red-800 dark:text-red-300 text-sm text-center" role="alert">
-                    {paymentError}
-                  </div>
-                )}
                 {/* Bilingual Prev + hint for payment */}
                 <div className="flex gap-3">
                   <Button
@@ -1406,13 +1407,8 @@ const CheckoutClient: React.FC = () => {
               isReadyForPayment={!!isReadyForPayment}
               isSubmitting={isSubmitting}
               handleFinalizePayment={handleFinalizePayment}
+              paymentError={paymentError}
             />
-
-            {paymentError && (
-              <div className="mt-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/30 rounded-xl text-red-800 dark:text-red-300 text-center">
-                {paymentError}
-              </div>
-            )}
           </div>
         </div>
       </div>
