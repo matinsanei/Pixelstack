@@ -120,12 +120,17 @@ export { HUB_MEDIA_BUCKET, HUB_PRIVATE_BUCKET };
 const MINIO_ENDPOINT = process.env.MINIO_ENDPOINT || 'http://minio-lb:9000';
 
 function s3() {
+  const accessKeyId = process.env.MINIO_ROOT_USER;
+  const secretAccessKey = process.env.MINIO_ROOT_PASSWORD;
+  if (!accessKeyId || !secretAccessKey) {
+    throw new Error('MINIO_ROOT_USER and MINIO_ROOT_PASSWORD must be configured');
+  }
   return new S3Client({
     endpoint: MINIO_ENDPOINT,
     region: 'us-east-1',
     credentials: {
-      accessKeyId: process.env.MINIO_ROOT_USER || 'minioadmin',
-      secretAccessKey: process.env.MINIO_ROOT_PASSWORD || 'minio_secure_password_2025',
+      accessKeyId,
+      secretAccessKey,
     },
     forcePathStyle: true,
   });
@@ -402,7 +407,11 @@ export async function deleteAsset(shopId: string, id: string): Promise<boolean> 
     .limit(1);
   const row = rows[0];
   if (!row) return false;
-  const bucket = mediaBucket(shopId);
+  const bucket = row.url?.includes(`/${HUB_PRIVATE_BUCKET}/`)
+    ? HUB_PRIVATE_BUCKET
+    : row.url?.includes(`/${HUB_MEDIA_BUCKET}/`)
+      ? HUB_MEDIA_BUCKET
+      : mediaBucket(shopId);
   try {
     await s3().send(new DeleteObjectCommand({ Bucket: bucket, Key: row.key }));
   } catch (err: any) {
