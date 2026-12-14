@@ -1,6 +1,7 @@
 // apps/api/src/services/auth-orchestrator/auth-initiation.service.ts
 import { shopProfile, type AuthMethod } from '../../config/shop-settings.js';
 import { logger } from '../../utils/logger.js';
+import { normalizeIdentifier } from '../../utils/phone-normalize.js';
 import type { InjectedServices } from './types.js';
 
 /** Methods enabled for this shop (fail-open to today's email+OTP behavior). */
@@ -21,10 +22,13 @@ function rejectDisabledMethod(kind: 'otp' | 'email'): never {
 }
 
 export async function initiateAuthProcess(
-  identifier: string,
+  rawIdentifier: string,
   injectedServices: InjectedServices
 ): Promise<void> {
   try {
+    // Same canonical form as the verification step, otherwise a phone typed
+    // with spaces or dashes stores a code key nobody can verify.
+    const identifier = normalizeIdentifier(rawIdentifier);
     const isEmail = identifier.includes('@');
     const methods = enabledAuthMethods();
 
