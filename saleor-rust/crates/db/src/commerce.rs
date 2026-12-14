@@ -524,16 +524,21 @@ pub async fn reserve_stock(
         .await?
         .ok_or_else(|| DbError::SeaOrm(sea_orm::DbErr::RecordNotFound("stock".into())))?;
     let now: sea_orm::prelude::DateTimeWithTimeZone = Utc::now().into();
-    let active_reserved: i32 = warehouse_reservation::Entity::find()
+    let active_reserved: i64 = warehouse_reservation::Entity::find()
+        .select_only()
+        .expr(sea_orm::sea_query::Expr::cust(
+            "COALESCE(SUM(quantity_reserved), 0)::bigint",
+        ))
         .filter(warehouse_reservation::Column::StockId.eq(stock.id))
         .filter(warehouse_reservation::Column::CheckoutLineId.ne(checkout_line_id))
         .filter(warehouse_reservation::Column::ReservedUntil.gt(now))
-        .all(&txn)
+        .into_tuple::<i64>()
+        .one(&txn)
         .await?
-        .iter()
-        .map(|r| r.quantity_reserved)
-        .sum();
-    if stock.quantity - stock.quantity_allocated - active_reserved < quantity {
+        .unwrap_or(0);
+    if i64::from(stock.quantity) - i64::from(stock.quantity_allocated) - active_reserved
+        < i64::from(quantity)
+    {
         return Err(DbError::SeaOrm(sea_orm::DbErr::Custom(
             "insufficient stock".into(),
         )));
