@@ -31,8 +31,9 @@ fn fail(msg: impl Into<String>) -> DbError {
     DbError::Catalog(msg.into())
 }
 
-/// Django `slugify`: lowercase, non-alphanumeric runs become one hyphen.
-pub fn slugify(s: &str) -> String {
+/// Normalize a slug: lowercase, non-alphanumeric runs become one hyphen
+/// (without the `"x"` fallback used by [`slugify`]).
+pub fn normalize_slug(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut dash = false;
     for c in s.to_lowercase().chars() {
@@ -47,6 +48,12 @@ pub fn slugify(s: &str) -> String {
     while out.ends_with('-') {
         out.pop();
     }
+    out
+}
+
+/// Django `slugify`: lowercase, non-alphanumeric runs become one hyphen.
+pub fn slugify(s: &str) -> String {
+    let out = normalize_slug(s);
     if out.is_empty() { "x".to_string() } else { out }
 }
 
