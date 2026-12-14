@@ -262,6 +262,7 @@ pub struct AttributeCreate {
     pub entity_type: Option<String>,
     pub unit: Option<String>,
     pub value_required: bool,
+    pub is_variant_only: bool,
     pub external_reference: Option<String>,
     /// Reference page/product type ids (stored when entity_type is set).
     pub reference_types: Vec<i32>,
@@ -347,7 +348,7 @@ pub async fn create_attribute(db: &impl ConnectionTrait, input: &AttributeCreate
         value_required: Set(input.value_required),
         external_reference: Set(input.external_reference.clone()),
         visible_in_storefront: Set(true),
-        is_variant_only: Set(false),
+        is_variant_only: Set(input.is_variant_only),
         filterable_in_storefront: Set(false),
         filterable_in_dashboard: Set(false),
         available_in_grid: Set(false),
