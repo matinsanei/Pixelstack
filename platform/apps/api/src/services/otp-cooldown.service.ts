@@ -27,6 +27,51 @@ function scopePrefix(): string {
 
 const ATTEMPT_WINDOW_SECONDS = 60 * 60; // attempt counters slide over 1 hour
 
+/**
+ * In-process fallback for a Redis outage. Without it, a rejected Redis write
+ * silently disabled throttling for the whole OTP flow, which is a brute-force
+ * opening. The fallback is per worker and bounded, and Redis stays the shared
+ * source of truth whenever it answers.
+ */
+const FALLBACK_MAX_ENTRIES = 10_000;
+const fallbackAttempts = new Map<string, { count: number; expiresAt: number }>();
+const fallbackCooldowns = new Map<string, number>();
+
+function fallbackPrune(now: number) {
+  if (fallbackAttempts.size <= FALLBACK_MAX_ENTRIES && fallbackCooldowns.size <= FALLBACK_MAX_ENTRIES) {
+    return;
+  }
+  for (const [k, v] of fallbackAttempts) {
+    if (v.expiresAt <= now) fallbackAttempts.delete(k);
+  }
+  for (const [k, at] of fallbackCooldowns) {
+    if (at <= now) fallbackCooldowns.delete(k);
+  }
+}
+
+function fallbackIncrement(key: string): number {
+  const now = Date.now();
+  fallbackPrune(now);
+  const entry = fallbackAttempts.get(key);
+  const next =
+    entry && entry.expiresAt > now
+      ? { count: entry.count + 1, expiresAt: entry.expiresAt }
+      : { count: 1, expiresAt: now + ATTEMPT_WINDOW_SECONDS * 1000 };
+  fallbackAttempts.set(key, next);
+  return next.count;
+}
+
+function fallbackArm(key: string, seconds: number) {
+  fallbackCooldowns.set(key, Date.now() + seconds * 1000);
+}
+
+function fallbackRemaining(key: string): number {
+  const at = fallbackCooldowns.get(key) ?? 0;
+  const left = Math.ceil((at - Date.now()) / 1000);
+  return left > 0 ? left : 0;
+}
+
+
 export interface CooldownResult {
   /** true → request is allowed to proceed (code sent / verify attempt counted). */
   allowed: boolean;
@@ -101,11 +146,26 @@ function createCooldown(
           delayForAttempt(ipCount)
         );
 
-        // Arm the cooldown for the next request.
-        await Promise.all([
+        // Arm the cooldown for the next request. allSettled keeps the delay
+        // when only one of the two writes succeeds.
+        const armed = await Promise.allSettled([
           redisClient.set(cooldownKey(identifier), "1", "EX", newDelay),
           redisClient.set(cooldownIpKey(ip), "1", "EX", newDelay),
         ]);
+        for (const r of armed) {
+          if (r.status === "rejected") {
+            logger.error(
+              `[OTP:${name}] Cooldown write rejected: ${
+                r.reason instanceof Error ? r.reason.message : String(r.reason)
+              }`
+            );
+          }
+        }
+        if (armed.every((r) => r.status === "rejected")) {
+          // Redis rejected both writes: keep the throttle in this worker.
+          fallbackArm(cooldownKey(identifier), newDelay);
+          fallbackArm(cooldownIpKey(ip), newDelay);
+        }
 
         logger.debug(`[OTP:${name}] Attempt recorded for ${identifier} — next in ${newDelay}s`);
         return { allowed: true, retryAfterSeconds: newDelay };
@@ -114,11 +174,28 @@ function createCooldown(
         // counter/cooldown writes can be rejected. Never turn that cache
         // failure into an HTTP 500 that blocks sign-in — degrade gracefully.
         logger.error(
-          `[OTP:${name}] Cooldown store unavailable, allowing attempt: ${
+          `[OTP:${name}] Cooldown store unavailable, using the in-process fallback: ${
             error instanceof Error ? error.message : String(error)
           }`
         );
-        return { allowed: true, retryAfterSeconds: 0 };
+        // Count the attempt and apply the same growing delay locally, so a
+        // Redis outage cannot remove the identifier backoff entirely.
+        const idCount = fallbackIncrement(attemptKey(identifier));
+        const ipCount = fallbackIncrement(attemptIpKey(ip));
+        const existing = Math.max(
+          fallbackRemaining(cooldownKey(identifier)),
+          fallbackRemaining(cooldownIpKey(ip))
+        );
+        if (existing > 0) {
+          return { allowed: false, retryAfterSeconds: existing };
+        }
+        if (idCount === 1 && ipCount === 1) {
+          return { allowed: true, retryAfterSeconds: 0 };
+        }
+        const delay = Math.max(delayForAttempt(idCount), delayForAttempt(ipCount));
+        fallbackArm(cooldownKey(identifier), delay);
+        fallbackArm(cooldownIpKey(ip), delay);
+        return { allowed: true, retryAfterSeconds: delay };
       }
     },
 
