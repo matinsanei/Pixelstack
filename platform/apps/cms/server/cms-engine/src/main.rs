@@ -321,12 +321,29 @@ impl AppState {
         Ok(())
     }
 
-    pub async fn persist_schema(&self, schema: &ContentTypeSchema) -> anyhow::Result<()> {
+    async fn restore_schema_db(&self, uid: &str, prior: Option<&ContentTypeSchema>) {
+        let res = match prior {
+            Some(prev) => self.db.upsert_content_type(prev).await,
+            None => self.db.delete_content_type(uid).await,
+        };
+        if let Err(err) = res {
+            tracing::error!("Failed to roll back schema {} in DB: {}", uid, err);
+        }
+    }
+
+    pub async fn persist_schema(
+        &self,
+        schema: &ContentTypeSchema,
+        prior: Option<&ContentTypeSchema>,
+    ) -> anyhow::Result<()> {
         let file_name = safe_schema_filename(&schema.info.singular_name)?;
-        let _ = self.db.upsert_content_type(schema).await;
-        let path = self.schemas_dir.join(file_name);
         let formatted = serde_json::to_string_pretty(schema)?;
-        fs::write(&path, formatted)?;
+        self.db.upsert_content_type(schema).await?;
+        let path = self.schemas_dir.join(file_name);
+        if let Err(err) = atomic_write_file(&path, formatted.as_bytes()) {
+            self.restore_schema_db(&schema.uid, prior).await;
+            return Err(err.into());
+        }
         info!("Persisted schema to DB and file: {:?}", path);
         Ok(())
     }
@@ -542,6 +559,33 @@ async fn require_admin(
         }
         None => unauthorized("Missing or invalid credentials").into_response(),
     }
+}
+
+fn atomic_write_file(path: &StdPath, contents: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let parent = path.parent().ok_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::InvalidInput, "Missing parent directory")
+    })?;
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("schema.json");
+    let tmp_path = parent.join(format!(".{}.{}.tmp", file_name, uuid::Uuid::new_v4()));
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp_path)?;
+    if let Err(err) = file.write_all(contents).and_then(|_| file.sync_all()) {
+        drop(file);
+        let _ = fs::remove_file(&tmp_path);
+        return Err(err);
+    }
+    drop(file);
+    if let Err(err) = fs::rename(&tmp_path, path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(err);
+    }
+    Ok(())
 }
 
 /// Schema file names are derived from the singular name, so they must be a
@@ -2925,20 +2969,39 @@ struct CreateContentTypePayload {
     content_type: ContentTypeSchema,
 }
 
+fn schema_persistence_error_response(err: anyhow::Error) -> Response {
+    let message = err.to_string();
+    if message.starts_with("Invalid schema name:") {
+        (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": { "status": 400, "name": "ValidationError", "message": message } })),
+        )
+            .into_response()
+    } else {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": { "status": 500, "name": "InternalServerError", "message": message } })),
+        )
+            .into_response()
+    }
+}
+
 async fn create_or_update_content_type(
     State(state): State<Arc<AppState>>,
     Json(payload): Json<CreateContentTypePayload>,
 ) -> impl IntoResponse {
     let schema = payload.content_type;
     let mut schemas = state.schemas.write().await;
-    let _ = state.persist_schema(&schema).await;
+    if let Err(e) = state.persist_schema(&schema, schemas.get(&schema.uid)).await {
+        return schema_persistence_error_response(e);
+    }
     schemas.insert(schema.uid.clone(), schema.clone());
 
     (StatusCode::OK, Json(json!({
         "data": {
             "uid": schema.uid
         }
-    })))
+    }))).into_response()
 }
 
 async fn get_content_type_by_uid(
@@ -2961,14 +3024,16 @@ async fn update_content_type_by_uid(
     schema.uid = uid.clone();
 
     let mut schemas = state.schemas.write().await;
-    let _ = state.persist_schema(&schema).await;
+    if let Err(e) = state.persist_schema(&schema, schemas.get(&uid)).await {
+        return schema_persistence_error_response(e);
+    }
     schemas.insert(uid.clone(), schema);
 
     (StatusCode::OK, Json(json!({
         "data": {
             "uid": uid
         }
-    })))
+    }))).into_response()
 }
 
 async fn delete_content_type(
@@ -3002,29 +3067,42 @@ async fn update_schema_batch(
         .and_then(|ct| ct.as_array());
 
     if let Some(list) = raw_cts {
+        let mut pending: Vec<ContentTypeSchema> = Vec::new();
+        let mut pending_idx_by_uid: HashMap<String, usize> = HashMap::new();
         for item in list {
             if let Ok(schema) = serde_json::from_value::<ContentTypeSchema>(item.clone()) {
-                let _ = state.persist_schema(&schema).await;
-                schemas.insert(schema.uid.clone(), schema);
+                if let Err(e) = safe_schema_filename(&schema.info.singular_name) {
+                    return schema_persistence_error_response(e);
+                }
+                if let Some(&idx) = pending_idx_by_uid.get(&schema.uid) {
+                    pending[idx] = schema;
+                } else {
+                    pending_idx_by_uid.insert(schema.uid.clone(), pending.len());
+                    pending.push(schema);
+                }
             } else if let Some(uid) = item.get("uid").and_then(|u| u.as_str()) {
-                let mut existing = schemas.get(uid).cloned().unwrap_or_else(|| {
-                    let singular = item.get("singularName").and_then(|s| s.as_str()).unwrap_or("entry");
-                    let plural = item.get("pluralName").and_then(|p| p.as_str()).unwrap_or("entries");
-                    let display = item.get("displayName").and_then(|d| d.as_str()).unwrap_or(singular);
-                    let kind = item.get("kind").and_then(|k| k.as_str()).unwrap_or("collectionType").to_string();
-                    ContentTypeSchema {
-                        uid: uid.to_string(),
-                        kind,
-                        info: ContentTypeInfo {
-                            singular_name: singular.to_string(),
-                            plural_name: plural.to_string(),
-                            display_name: display.to_string(),
-                            description: None,
-                        },
-                        options: Some(json!({ "draftAndPublish": true })),
-                        attributes: HashMap::new(),
-                    }
-                });
+                let mut existing = pending_idx_by_uid
+                    .get(uid)
+                    .map(|&idx| pending[idx].clone())
+                    .or_else(|| schemas.get(uid).cloned())
+                    .unwrap_or_else(|| {
+                        let singular = item.get("singularName").and_then(|s| s.as_str()).unwrap_or("entry");
+                        let plural = item.get("pluralName").and_then(|p| p.as_str()).unwrap_or("entries");
+                        let display = item.get("displayName").and_then(|d| d.as_str()).unwrap_or(singular);
+                        let kind = item.get("kind").and_then(|k| k.as_str()).unwrap_or("collectionType").to_string();
+                        ContentTypeSchema {
+                            uid: uid.to_string(),
+                            kind,
+                            info: ContentTypeInfo {
+                                singular_name: singular.to_string(),
+                                plural_name: plural.to_string(),
+                                display_name: display.to_string(),
+                                description: None,
+                            },
+                            options: Some(json!({ "draftAndPublish": true })),
+                            attributes: HashMap::new(),
+                        }
+                    });
 
                 if let Some(disp) = item.get("displayName").and_then(|d| d.as_str()) {
                     existing.info.display_name = disp.to_string();
@@ -3057,13 +3135,93 @@ async fn update_schema_batch(
                     }
                 }
 
-                let _ = state.persist_schema(&existing).await;
-                schemas.insert(existing.uid.clone(), existing);
+                if let Err(e) = safe_schema_filename(&existing.info.singular_name) {
+                    return schema_persistence_error_response(e);
+                }
+                if let Some(&idx) = pending_idx_by_uid.get(uid) {
+                    pending[idx] = existing;
+                } else {
+                    pending_idx_by_uid.insert(existing.uid.clone(), pending.len());
+                    pending.push(existing);
+                }
             }
+        }
+
+        let mut prior_files_by_path: HashMap<PathBuf, Option<Vec<u8>>> = HashMap::new();
+        let mut pending_with_paths: Vec<(&ContentTypeSchema, PathBuf)> =
+            Vec::with_capacity(pending.len());
+        for schema in &pending {
+            let file_name = match safe_schema_filename(&schema.info.singular_name) {
+                Ok(name) => name,
+                Err(e) => return schema_persistence_error_response(e),
+            };
+            let file_path = state.schemas_dir.join(file_name);
+            if !prior_files_by_path.contains_key(&file_path) {
+                let prior_bytes = match fs::read(&file_path) {
+                    Ok(bytes) => Some(bytes),
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+                    Err(e) => return schema_persistence_error_response(e.into()),
+                };
+                prior_files_by_path.insert(file_path.clone(), prior_bytes);
+            }
+            pending_with_paths.push((schema, file_path));
+        }
+
+        struct AppliedDbUndo {
+            uid: String,
+            prior_db: Option<ContentTypeSchema>,
+        }
+        struct AppliedFileUndo {
+            file_path: PathBuf,
+            prior_file_bytes: Option<Vec<u8>>,
+        }
+
+        let mut applied_db: Vec<AppliedDbUndo> = Vec::new();
+        let mut applied_files: Vec<AppliedFileUndo> = Vec::new();
+
+        for (schema, file_path) in pending_with_paths {
+            let prior_db = schemas.get(&schema.uid);
+            if let Err(e) = state.persist_schema(schema, prior_db).await {
+                state.restore_schema_db(&schema.uid, prior_db).await;
+                for undo in applied_db.into_iter().rev() {
+                    state.restore_schema_db(&undo.uid, undo.prior_db.as_ref()).await;
+                }
+                for undo in applied_files.into_iter().rev() {
+                    match undo.prior_file_bytes {
+                        Some(bytes) => {
+                            if let Err(rb_err) = atomic_write_file(&undo.file_path, &bytes) {
+                                tracing::error!("Failed to roll back schema file {:?}: {}", undo.file_path, rb_err);
+                            }
+                        }
+                        None => {
+                            if let Err(rb_err) = fs::remove_file(&undo.file_path) {
+                                if rb_err.kind() != std::io::ErrorKind::NotFound {
+                                    tracing::error!("Failed to remove rolled back schema file {:?}: {}", undo.file_path, rb_err);
+                                }
+                            }
+                        }
+                    }
+                }
+                return schema_persistence_error_response(e);
+            }
+
+            applied_db.push(AppliedDbUndo {
+                uid: schema.uid.clone(),
+                prior_db: prior_db.cloned(),
+            });
+            if let Some(prior_file_bytes) = prior_files_by_path.remove(&file_path) {
+                applied_files.push(AppliedFileUndo {
+                    file_path,
+                    prior_file_bytes,
+                });
+            }
+        }
+        for schema in pending {
+            schemas.insert(schema.uid.clone(), schema);
         }
     }
 
-    (StatusCode::OK, Json(json!({ "data": {}, "success": true })))
+    (StatusCode::OK, Json(json!({ "data": {}, "success": true }))).into_response()
 }
 
 async fn ctb_get_components() -> impl IntoResponse {
