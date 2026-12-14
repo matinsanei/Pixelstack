@@ -26,6 +26,8 @@ WORKLOADS=(
     "deployment/alertmanager:20"
 )
 
+FAILED=0
+
 for item in "${WORKLOADS[@]}"; do
     IFS=':' read -r workload delay <<< "$item"
     
@@ -35,9 +37,17 @@ for item in "${WORKLOADS[@]}"; do
     fi
 
     if [ "$workload" = "statefulset/postgres-primary" ]; then
-        pgdata_vol_name=$(kubectl get "$workload" -n pixelstack -o jsonpath='{.spec.template.spec.containers[0].volumeMounts[?(@.mountPath=="/var/lib/postgresql/data")].name}')
+        if ! pgdata_vol_name=$(kubectl get "$workload" -n pixelstack -o jsonpath='{.spec.template.spec.containers[0].volumeMounts[?(@.mountPath=="/var/lib/postgresql/data")].name}'); then
+            echo "❌ Failed to inspect $workload" >&2
+            FAILED=1
+            continue
+        fi
         pgdata_vol_name="${pgdata_vol_name:-postgres-storage}"
-        pgdata_emptydir=$(kubectl get "$workload" -n pixelstack -o jsonpath="{.spec.template.spec.volumes[?(@.name==\"$pgdata_vol_name\")].emptyDir}")
+        if ! pgdata_emptydir=$(kubectl get "$workload" -n pixelstack -o jsonpath="{.spec.template.spec.volumes[?(@.name==\"$pgdata_vol_name\")].emptyDir}"); then
+            echo "❌ Failed to inspect $workload" >&2
+            FAILED=1
+            continue
+        fi
         if [ -n "$pgdata_emptydir" ]; then
             echo "⚠️  Refusing to patch $workload: PGDATA volume '$pgdata_vol_name' uses emptyDir, so a RollingUpdate rollout would wipe database data." >&2
             continue
@@ -45,25 +55,50 @@ for item in "${WORKLOADS[@]}"; do
     fi
     
     echo "⚙️  Patching $workload (initialDelaySeconds: $delay)..."
+    workload_failed=0
     
     # Patch readiness probe if defined
-    readiness_probe=$(kubectl get "$workload" -n pixelstack -o jsonpath='{.spec.template.spec.containers[0].readinessProbe}')
+    if ! readiness_probe=$(kubectl get "$workload" -n pixelstack -o jsonpath='{.spec.template.spec.containers[0].readinessProbe}'); then
+        echo "❌ Failed to inspect readinessProbe for $workload" >&2
+        FAILED=1
+        continue
+    fi
     if [ -n "$readiness_probe" ]; then
-        kubectl patch "$workload" -n pixelstack --type='json' -p="[
+        if ! kubectl patch "$workload" -n pixelstack --type='json' -p="[
             {\"op\": \"replace\", \"path\": \"/spec/template/spec/containers/0/readinessProbe/initialDelaySeconds\", \"value\": $delay}
-        ]"
+        ]"; then
+            echo "❌ Failed to patch readinessProbe for $workload" >&2
+            FAILED=1
+            workload_failed=1
+        fi
     fi
     
     # Patch liveness probe if defined
-    liveness_probe=$(kubectl get "$workload" -n pixelstack -o jsonpath='{.spec.template.spec.containers[0].livenessProbe}')
+    if ! liveness_probe=$(kubectl get "$workload" -n pixelstack -o jsonpath='{.spec.template.spec.containers[0].livenessProbe}'); then
+        echo "❌ Failed to inspect livenessProbe for $workload" >&2
+        FAILED=1
+        continue
+    fi
     if [ -n "$liveness_probe" ]; then
-        kubectl patch "$workload" -n pixelstack --type='json' -p="[
+        if ! kubectl patch "$workload" -n pixelstack --type='json' -p="[
             {\"op\": \"replace\", \"path\": \"/spec/template/spec/containers/0/livenessProbe/initialDelaySeconds\", \"value\": $((delay + 30))}
-        ]"
+        ]"; then
+            echo "❌ Failed to patch livenessProbe for $workload" >&2
+            FAILED=1
+            workload_failed=1
+        fi
     fi
     
-    echo "✅ $workload patched"
+    if [ "$workload_failed" -eq 0 ]; then
+        echo "✅ $workload patched"
+    fi
 done
+
+if [ "$FAILED" -ne 0 ]; then
+    echo "" >&2
+    echo "❌ Some workloads failed to patch." >&2
+    exit 1
+fi
 
 echo ""
 echo "All probe configs optimized!"
