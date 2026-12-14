@@ -807,6 +807,168 @@ async fn increment_code_used(db: &impl sea_orm::ConnectionTrait, code: &str) -> 
     Ok(())
 }
 
+/// Delete all checkout-level and line-level voucher discount rows for a checkout.
+pub async fn clear_voucher_discounts(
+    db: &impl sea_orm::ConnectionTrait,
+    checkout_token: Uuid,
+) -> Result<()> {
+    use crate::entities::checkout_checkoutline;
+    discount_checkoutdiscount::Entity::delete_many()
+        .filter(discount_checkoutdiscount::Column::CheckoutId.eq(checkout_token))
+        .filter(discount_checkoutdiscount::Column::Type.eq("voucher"))
+        .exec(db)
+        .await?;
+
+    let line_ids: Vec<Uuid> = checkout_checkoutline::Entity::find()
+        .select_only()
+        .column(checkout_checkoutline::Column::Id)
+        .filter(checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
+        .into_tuple::<Uuid>()
+        .all(db)
+        .await?;
+    if !line_ids.is_empty() {
+        discount_checkoutlinediscount::Entity::delete_many()
+            .filter(discount_checkoutlinediscount::Column::LineId.is_in(line_ids))
+            .filter(
+                discount_checkoutlinediscount::Column::Type
+                    .eq("voucher")
+                    .or(discount_checkoutlinediscount::Column::UniqueType.eq("voucher")),
+            )
+            .exec(db)
+            .await?;
+    }
+    Ok(())
+}
+
+async fn recalc_specific_product_voucher_lines(
+    db: &impl sea_orm::ConnectionTrait,
+    checkout_token: Uuid,
+    v: &discount_voucher::Model,
+    code: &str,
+    listing: &discount_voucherchannellisting::Model,
+) -> Result<(usize, Decimal)> {
+    use crate::entities::{
+        checkout_checkoutline, discount_voucher_products, discount_voucher_variants,
+        product_productvariant,
+    };
+    let lines = checkout_checkoutline::Entity::find()
+        .filter(checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
+        .all(db)
+        .await?;
+    let line_ids: Vec<Uuid> = lines.iter().map(|l| l.id).collect();
+    if !line_ids.is_empty() {
+        discount_checkoutlinediscount::Entity::delete_many()
+            .filter(discount_checkoutlinediscount::Column::LineId.is_in(line_ids))
+            .filter(
+                discount_checkoutlinediscount::Column::Type
+                    .eq("voucher")
+                    .or(discount_checkoutlinediscount::Column::UniqueType.eq("voucher")),
+            )
+            .exec(db)
+            .await?;
+    }
+    let var_ids: Vec<i32> = discount_voucher_variants::Entity::find()
+        .select_only()
+        .column(discount_voucher_variants::Column::ProductvariantId)
+        .filter(discount_voucher_variants::Column::VoucherId.eq(v.id))
+        .into_tuple::<i32>()
+        .all(db)
+        .await?;
+    let prod_ids: Vec<i32> = discount_voucher_products::Entity::find()
+        .select_only()
+        .column(discount_voucher_products::Column::ProductId)
+        .filter(discount_voucher_products::Column::VoucherId.eq(v.id))
+        .into_tuple::<i32>()
+        .all(db)
+        .await?;
+
+    let mut total = Decimal::ZERO;
+    let mut matched = 0usize;
+    for line in &lines {
+        if line.is_gift {
+            continue;
+        }
+        if !(var_ids.contains(&line.variant_id)) && prod_ids.is_empty() {
+            continue;
+        }
+        if !prod_ids.is_empty() {
+            let pid: Option<i32> = product_productvariant::Entity::find_by_id(line.variant_id)
+                .select_only()
+                .column(product_productvariant::Column::ProductId)
+                .into_tuple::<i32>()
+                .one(db)
+                .await?;
+            if pid.map(|p| !prod_ids.contains(&p)).unwrap_or(true)
+                && !var_ids.contains(&line.variant_id)
+            {
+                continue;
+            }
+        }
+        let unit = line
+            .price_override
+            .unwrap_or(line.undiscounted_unit_price_amount);
+        let discounted = match v.discount_value_type.as_str() {
+            "fixed" => saleor_rustify_core::discount::apply_fixed(unit, listing.discount_value),
+            "percentage" => saleor_rustify_core::discount::apply_percentage(
+                unit,
+                listing.discount_value,
+                &listing.currency,
+            ),
+            _ => unit,
+        };
+        let amount = ((unit - discounted).max(Decimal::ZERO)) * Decimal::from(line.quantity);
+        if amount > Decimal::ZERO {
+            matched += 1;
+            total += amount;
+            discount_checkoutlinediscount::ActiveModel {
+                id: Set(Uuid::new_v4()),
+                created_at: Set(Utc::now().into()),
+                r#type: Set("voucher".to_string()),
+                value_type: Set(v.discount_value_type.clone()),
+                value: Set(listing.discount_value),
+                amount_value: Set(amount),
+                currency: Set(listing.currency.clone()),
+                line_id: Set(Some(line.id)),
+                voucher_id: Set(Some(v.id)),
+                voucher_code: Set(Some(code.to_string())),
+                unique_type: Set(Some("voucher".to_string())),
+                ..Default::default()
+            }
+            .insert(db)
+            .await?;
+        }
+    }
+    Ok((matched, total))
+}
+
+/// Synchronize active voucher discounts against current checkout lines and voucher_code.
+pub async fn sync_checkout_voucher_discounts(
+    db: &impl sea_orm::ConnectionTrait,
+    checkout_token: Uuid,
+) -> Result<()> {
+    let Some(co) = checkout_checkout::Entity::find_by_id(checkout_token).one(db).await? else {
+        return Ok(());
+    };
+    if co.voucher_code.as_deref().map(str::trim).unwrap_or("").is_empty() {
+        clear_voucher_discounts(db, checkout_token).await?;
+        return Ok(());
+    }
+    let lines = crate::entities::checkout_checkoutline::Entity::find()
+        .filter(crate::entities::checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
+        .all(db)
+        .await?;
+    let lines_sum: Decimal = lines.iter().map(|l| l.total_price_gross_amount).sum();
+    let promo = checkout_promotion_total(db, checkout_token).await?;
+    let subtotal = (lines_sum - promo).max(Decimal::ZERO);
+    let shipping = match co.shipping_method_id {
+        Some(mid) => crate::checkout_store::shipping_method_price(db, mid, co.channel_id)
+            .await?
+            .unwrap_or(Decimal::ZERO),
+        None => Decimal::ZERO,
+    };
+    revalidate_and_refresh_voucher(db, checkout_token, subtotal, shipping).await
+}
+
 /// Dynamically re-validates and re-calculates active voucher discount when cart lines change.
 /// If minimum spend is no longer met, or voucher expired, drops the voucher cleanly.
 /// If percentage discount, recalculates amount against current subtotal.
@@ -819,7 +981,8 @@ pub async fn revalidate_and_refresh_voucher(
     let Some(co) = checkout_checkout::Entity::find_by_id(checkout_token).one(db).await? else {
         return Ok(());
     };
-    let Some(ref code) = co.voucher_code else {
+    let Some(ref code) = co.voucher_code.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string) else {
+        clear_voucher_discounts(db, checkout_token).await?;
         return Ok(());
     };
 
@@ -921,6 +1084,16 @@ pub async fn revalidate_and_refresh_voucher(
                 am.update(db).await?;
             }
         }
+        "specific_product" => {
+            let _ = recalc_specific_product_voucher_lines(
+                db,
+                checkout_token,
+                &v,
+                &code_row.code,
+                &listing,
+            )
+            .await?;
+        }
         _ => {}
     }
 
@@ -931,11 +1104,7 @@ async fn clear_voucher_from_checkout(
     db: &impl sea_orm::ConnectionTrait,
     checkout_token: Uuid,
 ) -> Result<()> {
-    discount_checkoutdiscount::Entity::delete_many()
-        .filter(discount_checkoutdiscount::Column::CheckoutId.eq(checkout_token))
-        .filter(discount_checkoutdiscount::Column::Type.eq("voucher"))
-        .exec(db)
-        .await?;
+    clear_voucher_discounts(db, checkout_token).await?;
 
     if let Some(co) = checkout_checkout::Entity::find_by_id(checkout_token).one(db).await? {
         let mut am: checkout_checkout::ActiveModel = co.into();
