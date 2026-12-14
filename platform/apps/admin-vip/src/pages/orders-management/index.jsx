@@ -74,11 +74,15 @@ const OrdersManagement = () => {
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState(null);
   const detailReqRef = useRef(0);
+  // Refresh calls fetchOrders directly, so a response from a page the user
+  // has already left must not clamp or replace the current page.
+  const listReqRef = useRef(0);
   const [sortBy, setSortBy] = useState('created_at');
   const [sortOrder, setSortOrder] = useState('desc');
   const LIMIT = 20;
 
   const fetchOrders = useCallback(async (signal) => {
+    const reqId = ++listReqRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -103,6 +107,7 @@ const OrdersManagement = () => {
         return;
       }
       const data = await res.json();
+      if (reqId !== listReqRef.current) return;
       if (res.ok && data.success) {
         const nextTotal = Number(data.meta?.total) || 0;
         const maxPage = Math.max(1, Math.ceil(nextTotal / LIMIT));

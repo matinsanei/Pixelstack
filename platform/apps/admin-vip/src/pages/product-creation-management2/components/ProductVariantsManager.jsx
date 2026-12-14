@@ -78,8 +78,13 @@ const ProductVariantsManager = ({
     const newVariants = combinations.map((combination, index) => {
       // Check if variant already exists
       const existingVariant = variants.find(variant => {
-        return combination.every(({ attributeId, value }) => 
-          variant.attributes[attributeId] === value
+        const variantAttrs = variant.attributes || {};
+        // The combination must match EXACTLY: a subset match would reuse a
+        // variant that still carries a deleted attribute (e.g. Size) and would
+        // keep showing it after the user removed that attribute.
+        if (Object.keys(variantAttrs).length !== combination.length) return false;
+        return combination.every(({ attributeId, value }) =>
+          variantAttrs[attributeId] === value
         );
       });
 
