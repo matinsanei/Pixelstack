@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
+import net from 'node:net';
+import tls from 'node:tls';
 
 const MODEL_MAP: Record<string, string> = {
   'gemini-2-5-pro': 'gemini-3-flash-preview',
@@ -15,10 +17,87 @@ const MAX_CONTENT_CHARS = 8000;
 const MAX_BODY_BYTES = 256 * 1024;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQ = 20;
+const AUTH_TIMEOUT_MS = 10_000;
 const API_BASE_URL = process.env.API_BASE_URL || 'http://custom-api:3000';
 const ipHits = new Map<string, { count: number; resetAt: number }>();
 
-function isRateLimited(ip: string): boolean {
+function encodeRespCommand(parts: string[]): string {
+  return `*${parts.length}\r\n` + parts.map((p) => `$${Buffer.byteLength(p, 'utf8')}\r\n${p}\r\n`).join('');
+}
+
+async function redisAtomicRateLimit(ip: string): Promise<boolean | null> {
+  const redisUrl = process.env.REDIS_URL;
+  if (!redisUrl) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(redisUrl);
+  } catch {
+    return null;
+  }
+  const host = parsed.hostname || '127.0.0.1';
+  const port = Number(parsed.port || (parsed.protocol === 'rediss:' ? 6380 : 6379));
+  const password = parsed.password ? decodeURIComponent(parsed.password) : '';
+  const username = parsed.username ? decodeURIComponent(parsed.username) : '';
+  const dbIndex = parsed.pathname && parsed.pathname.length > 1 ? parsed.pathname.slice(1) : '';
+  const key = `rl:ai-chat:${ip}`;
+  const lua = "local c = redis.call('INCR', KEYS[1]); if c == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]); end; return c";
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (val: boolean | null) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      resolve(val);
+    };
+    const socket =
+      parsed.protocol === 'rediss:'
+        ? tls.connect({ host, port, servername: host })
+        : net.createConnection({ host, port });
+
+    const timer = setTimeout(() => done(null), 500);
+    let buffer = '';
+    let expectedResponses = 1;
+
+    socket.on('error', () => {
+      clearTimeout(timer);
+      done(null);
+    });
+
+    socket.on('connect', () => {
+      let cmds = '';
+      if (password) {
+        cmds += encodeRespCommand(username ? ['AUTH', username, password] : ['AUTH', password]);
+        expectedResponses += 1;
+      }
+      if (dbIndex && dbIndex !== '0') {
+        cmds += encodeRespCommand(['SELECT', dbIndex]);
+        expectedResponses += 1;
+      }
+      cmds += encodeRespCommand(['EVAL', lua, '1', key, String(RATE_LIMIT_WINDOW_MS)]);
+      socket.write(cmds);
+    });
+
+    socket.on('data', (chunk) => {
+      buffer += chunk.toString('utf8');
+      const lines = buffer.split('\r\n');
+      if (lines.length - 1 < expectedResponses) return;
+      clearTimeout(timer);
+      const lastLine = lines[expectedResponses - 1];
+      if (lastLine?.startsWith(':')) {
+        const count = Number(lastLine.slice(1));
+        done(Number.isFinite(count) ? count > RATE_LIMIT_MAX_REQ : null);
+      } else {
+        done(null);
+      }
+    });
+  });
+}
+
+async function isRateLimited(ip: string): Promise<boolean> {
+  const sharedResult = await redisAtomicRateLimit(ip);
+  if (sharedResult !== null) return sharedResult;
+
   const now = Date.now();
   if (ipHits.size > 1000) {
     for (const [k, v] of ipHits.entries()) {
@@ -48,21 +127,26 @@ export async function POST(req: Request) {
   }
 
   if (process.env.NEXT_PUBLIC_MOCKED !== '1') {
+    const authController = new AbortController();
+    const authTimeout = setTimeout(() => authController.abort(), AUTH_TIMEOUT_MS);
     try {
       const meRes = await fetch(`${API_BASE_URL}/api/auth/me`, {
         headers: { Authorization: `Bearer ${sessionToken}` },
         cache: 'no-store',
+        signal: authController.signal,
       });
       if (!meRes.ok) {
         return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
       }
     } catch {
       return NextResponse.json({ error: 'Authentication service unavailable' }, { status: 503 });
+    } finally {
+      clearTimeout(authTimeout);
     }
   }
 
   const clientIp = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
-  if (isRateLimited(clientIp)) {
+  if (await isRateLimited(clientIp)) {
     return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 });
   }
 
@@ -93,6 +177,16 @@ export async function POST(req: Request) {
     body = JSON.parse(rawText);
   } catch {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+  }
+
+  if (
+    body.systemPrompt !== undefined &&
+    (typeof body.systemPrompt !== 'string' || body.systemPrompt.length > MAX_CONTENT_CHARS)
+  ) {
+    return NextResponse.json(
+      { error: `systemPrompt must be a string <= ${MAX_CONTENT_CHARS} chars` },
+      { status: 400 },
+    );
   }
 
   const messages = body.messages || [];

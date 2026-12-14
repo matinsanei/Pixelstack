@@ -370,10 +370,20 @@ export async function proxy(request: NextRequest) {
       const url = request.nextUrl.clone();
       url.pathname = `/${shopDefault}${pathname === '/' ? '' : pathname}`;
       const rewritten = applyNoIndex(NextResponse.rewrite(url, { request: { headers: shopHeaders } }));
-      for (const rule of CACHE_POLICY) {
-        if (rule.pattern.test(url.pathname)) {
-          rewritten.headers.set('Cache-Control', rule.value);
-          break;
+      const hasAuthCreds = Boolean(
+        request.headers.get('authorization') ||
+          request.cookies.get('session-token') ||
+          request.cookies.get('accessToken') ||
+          request.cookies.get('refreshToken'),
+      );
+      if (hasAuthCreds) {
+        rewritten.headers.set('Cache-Control', 'private, no-store');
+      } else {
+        for (const rule of CACHE_POLICY) {
+          if (rule.pattern.test(url.pathname)) {
+            rewritten.headers.set('Cache-Control', rule.value);
+            break;
+          }
         }
       }
       return applySecurityHeaders(withShopHeaders(rewritten));

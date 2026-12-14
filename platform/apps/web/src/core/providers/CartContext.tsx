@@ -75,9 +75,12 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
   const [isCartLoaded, setIsCartLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const requestSeqRef = useRef(0);
-  const appliedSeqRef = useRef(0);
+  const appliedMutationSeqRef = useRef(0);
+  const appliedRefreshSeqRef = useRef(0);
   const activeMutationsRef = useRef(0);
   const mutationSeqRef = useRef(0);
+  const needsReconcileRef = useRef(false);
+  const refreshCartRef = useRef<(() => Promise<void>) | null>(null);
 
   const beginRequest = useCallback(() => {
     setPendingCount((c) => c + 1);
@@ -95,15 +98,21 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
   const endMutation = useCallback(() => {
     activeMutationsRef.current = Math.max(0, activeMutationsRef.current - 1);
     endRequest();
+    if (activeMutationsRef.current === 0 && needsReconcileRef.current) {
+      needsReconcileRef.current = false;
+      void refreshCartRef.current?.();
+    }
   }, [endRequest]);
 
   // Item mutations now return the full cart snapshot (totals + discount). Use it
   // when available so the voucher discount and total update immediately on
   // add/remove/quantity-change; otherwise fall back to just refreshing the lines.
+  // Mutations only compare against appliedMutationSeqRef so a concurrent GET
+  // sequence never discards a newer mutation's server snapshot.
   const applyCartMutationPayload = useCallback(
     (result: any, seq: number) => {
-      if (seq >= appliedSeqRef.current) {
-        appliedSeqRef.current = seq;
+      if (seq >= appliedMutationSeqRef.current) {
+        appliedMutationSeqRef.current = seq;
         const d = result?.data;
         if (d && Array.isArray(d.items) && typeof d.total === 'number') {
           setCart(transformCartResponse(d));
@@ -144,9 +153,11 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
 
       if (!response.ok) {
         if (response.status === 404) {
-          if (activeMutationsRef.current === 0 && seq > mutationSeqRef.current && seq >= appliedSeqRef.current) {
-            appliedSeqRef.current = seq;
+          if (activeMutationsRef.current === 0 && seq > mutationSeqRef.current && seq >= appliedRefreshSeqRef.current) {
+            appliedRefreshSeqRef.current = seq;
             setCart(null);
+          } else if (activeMutationsRef.current > 0 || seq <= mutationSeqRef.current) {
+            needsReconcileRef.current = true;
           }
           return;
         }
@@ -155,10 +166,12 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
       }
 
       const result = await response.json();
-      if (activeMutationsRef.current === 0 && seq > mutationSeqRef.current && seq >= appliedSeqRef.current) {
-        appliedSeqRef.current = seq;
+      if (activeMutationsRef.current === 0 && seq > mutationSeqRef.current && seq >= appliedRefreshSeqRef.current) {
+        appliedRefreshSeqRef.current = seq;
         const cartData = result.data ? transformCartResponse(result.data) : result;
         setCart(cartData);
+      } else if (activeMutationsRef.current > 0 || seq <= mutationSeqRef.current) {
+        needsReconcileRef.current = true;
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to fetch cart';
@@ -167,6 +180,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
       endRequest();
     }
   }, [authHeaders, beginRequest, endRequest]);
+  refreshCartRef.current = refreshCart;
 
   const addToCart = useCallback(async (variantId: string, quantity: number, channel: string) => {
     const seq = beginMutation();
@@ -271,8 +285,8 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
         throw new Error(errorMessage);
       }
 
-      if (seq >= appliedSeqRef.current) {
-        appliedSeqRef.current = seq;
+      if (seq >= appliedMutationSeqRef.current) {
+        appliedMutationSeqRef.current = seq;
         setCart(null);
       }
 
@@ -307,8 +321,8 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
 
       // Refresh full cart so totals update
       const cartData = result.data ? transformCartResponse(result.data) : null;
-      if (cartData && seq >= appliedSeqRef.current) {
-        appliedSeqRef.current = seq;
+      if (cartData && seq >= appliedMutationSeqRef.current) {
+        appliedMutationSeqRef.current = seq;
         setCart(cartData);
       }
       if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('cart-updated'));
@@ -340,8 +354,8 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
 
       const result = await response.json();
       const cartData = result.data ? transformCartResponse(result.data) : null;
-      if (cartData && seq >= appliedSeqRef.current) {
-        appliedSeqRef.current = seq;
+      if (cartData && seq >= appliedMutationSeqRef.current) {
+        appliedMutationSeqRef.current = seq;
         setCart(cartData);
       }
       if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('cart-updated'));
