@@ -364,13 +364,25 @@ fn image_ext(mime: &str) -> &'static str {
 /// Filename for a fetched remote: keep the URL hint's stem, force the
 /// sniffed extension (the hint's ext is untrusted / often absent).
 pub fn remote_filename(hint: &str, mime: &str) -> String {
+    let ext = image_ext(mime);
     let stem = hint
         .rsplit('.')
         .nth(1)
         .filter(|s| !s.is_empty() && !s.contains('/') && s.len() <= 64)
         .unwrap_or(hint);
-    let stem: String = stem.chars().take(64).collect();
-    format!("{stem}{}", image_ext(mime))
+    // Keep both <= 64 chars and <= (255 - 9 - ext.len()) bytes so
+    // rel_path's `_{8hex}{ext}` stays within the 255-byte filesystem limit.
+    let max_bytes = 255usize.saturating_sub(9 + ext.len());
+    let mut bytes = 0usize;
+    let stem: String = stem
+        .chars()
+        .take(64)
+        .take_while(|c| {
+            bytes += c.len_utf8();
+            bytes <= max_bytes
+        })
+        .collect();
+    format!("{stem}{ext}")
 }
 
 /// GET bytes by storage-relative key: S3 object or local-disk file.
@@ -498,6 +510,14 @@ mod tests {
         assert_eq!(remote_filename("photo", "image/png"), "photo.png");
         assert_eq!(remote_filename("shot.bmp?x=1", "image/png"), "shot.png");
         assert_eq!(remote_filename("evil.exe", "image/jpeg"), "evil.jpg");
+        let emojis = "🦀".repeat(70);
+        let out = remote_filename(&format!("{emojis}.jpg"), "image/jpeg");
+        assert!(out.ends_with(".jpg"));
+        let out_stem = out.trim_end_matches(".jpg");
+        assert!(out_stem.chars().count() <= 64);
+        let rel = rel_path("products", &out);
+        let comp = rel.rsplit('/').next().unwrap();
+        assert!(comp.len() <= 255, "component len {} > 255: {comp}", comp.len());
     }
 
     #[tokio::test]

@@ -400,7 +400,10 @@ impl UploadsMutation {
             crate::storage::store_upload("user-avatars", &up.filename, &up.bytes, &mime)
                 .await
                 .map_err(Error::new)?;
-        clear_avatar(db, uid, current).await?;
+        if let Err(e) = clear_avatar(db, uid, current).await {
+            crate::storage::delete_upload(&rel).await;
+            return Err(e);
+        }
         let mut am: saleor_rustify_db::entities::account_user::ActiveModel = UEnt::find_by_id(uid)
             .one(db)
             .await
@@ -423,7 +426,7 @@ impl UploadsMutation {
         let g = ctx.data::<crate::context::GqlContext>()?;
         let db = g.db()?;
         let uid = staff_user(ctx, db).await?;
-        use saleor_rustify_db::entities::account_user::Entity as UEnt;
+        use saleor_rustify_db::entities::account_user::{Column as _, Entity as UEnt};
         let row = UEnt::find_by_id(uid)
             .one(db)
             .await
