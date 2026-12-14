@@ -9,26 +9,68 @@ export default function DatabaseTab() {
   const [dbStatus, setDbStatus] = useState(null);
   const [tables, setTables] = useState([]);
   const [activeDb, setActiveDb] = useState('pixelstack_db');
+  const [error, setError] = useState(null);
 
   const fetchStatus = useCallback(async () => {
     try {
       const res = await fetch(`${API}/api/admin/system/db/status`, { headers: auth() });
-      if (isJsonResponse(res)) setDbStatus(await res.json());
-    } catch (e) { console.error(e); }
+      if (!res.ok) {
+        setError(
+          res.status === 401
+            ? 'Unauthorized (401): please sign in again.'
+            : `Failed to load database status (HTTP ${res.status})`
+        );
+        return;
+      }
+      if (!isJsonResponse(res)) {
+        setError('Unexpected response format from server.');
+        return;
+      }
+      setDbStatus(await res.json());
+    } catch (e) {
+      console.error(e);
+      setError(e.message || 'Failed to load database status.');
+    }
   }, []);
 
   const fetchTables = useCallback(async () => {
     try {
       const res = await fetch(`${API}/api/admin/system/db/tables?db=${encodeURIComponent(activeDb)}`, { headers: auth() });
-      if (isJsonResponse(res)) { const d = await res.json(); setTables(d.tables || []); }
-    } catch (e) { console.error(e); }
+      if (!res.ok) {
+        setError(
+          res.status === 401
+            ? 'Unauthorized (401): please sign in again.'
+            : `Failed to load database tables (HTTP ${res.status})`
+        );
+        return;
+      }
+      if (!isJsonResponse(res)) {
+        setError('Unexpected response format from server.');
+        return;
+      }
+      const d = await res.json();
+      setTables(d.tables || []);
+    } catch (e) {
+      console.error(e);
+      setError(e.message || 'Failed to load database tables.');
+    }
   }, [activeDb]);
 
-  useEffect(() => { fetchStatus(); fetchTables(); }, [fetchStatus, fetchTables]);
+  useEffect(() => {
+    setError(null);
+    fetchStatus();
+    fetchTables();
+  }, [fetchStatus, fetchTables]);
 
   return (
     <div className="space-y-6">
       <h2 className="text-xl font-semibold text-white">Database Management</h2>
+
+      {error && (
+        <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+          {error}
+        </div>
+      )}
 
       {/* Status */}
       {dbStatus && (

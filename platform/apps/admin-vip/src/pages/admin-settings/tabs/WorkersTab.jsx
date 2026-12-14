@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { RefreshCw, Cpu } from 'lucide-react';
 
 const API = import.meta.env.VITE_ADMIN_API_URL || '';
@@ -8,27 +8,63 @@ export default function WorkersTab() {
   const [workers, setWorkers] = useState(null);
   const [scaling, setScaling] = useState(false);
   const [targetCount, setTargetCount] = useState(4);
+  const [error, setError] = useState(null);
+  const timeoutRef = useRef(null);
 
   const fetchWorkers = useCallback(async () => {
+    setError(null);
     try {
       const res = await fetch(`${API}/api/admin/system/workers`, { headers: auth() });
-      if (res.ok) setWorkers(await res.json());
-    } catch (e) { console.error(e); }
+      if (!res.ok) {
+        setError(
+          res.status === 401
+            ? 'Unauthorized (401): please sign in again.'
+            : `Failed to load workers (HTTP ${res.status})`
+        );
+        return;
+      }
+      setWorkers(await res.json());
+    } catch (e) {
+      console.error(e);
+      setError(e.message || 'Failed to load workers.');
+    }
   }, []);
 
-  useEffect(() => { fetchWorkers(); }, [fetchWorkers]);
+  useEffect(() => {
+    fetchWorkers();
+    return () => {
+      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    };
+  }, [fetchWorkers]);
 
   const scale = async () => {
     setScaling(true);
+    setError(null);
     try {
-      await fetch(`${API}/api/admin/system/workers/scale`, {
+      const res = await fetch(`${API}/api/admin/system/workers/scale`, {
         method: 'POST',
         headers: auth(),
         body: JSON.stringify({ count: targetCount }),
       });
-      setTimeout(fetchWorkers, 5000);
-    } catch (e) { console.error(e); }
-    setScaling(false);
+      if (!res.ok) {
+        setError(
+          res.status === 401
+            ? 'Unauthorized (401): please sign in again.'
+            : `Failed to scale workers (HTTP ${res.status})`
+        );
+        return;
+      }
+      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+      timeoutRef.current = setTimeout(() => {
+        timeoutRef.current = null;
+        fetchWorkers();
+      }, 5000);
+    } catch (e) {
+      console.error(e);
+      setError(e.message || 'Failed to scale workers.');
+    } finally {
+      setScaling(false);
+    }
   };
 
   return (
@@ -39,6 +75,12 @@ export default function WorkersTab() {
           <RefreshCw className="w-4 h-4" /> Refresh
         </button>
       </div>
+
+      {error && (
+        <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+          {error}
+        </div>
+      )}
 
       {/* Worker count */}
       <div className="rounded-xl border border-white/10 bg-white/[0.02] p-4">

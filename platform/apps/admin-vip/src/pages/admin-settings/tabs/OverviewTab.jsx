@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { RefreshCw, RotateCcw, Server } from 'lucide-react';
 
 const API = import.meta.env.VITE_ADMIN_API_URL || '';
@@ -13,8 +13,11 @@ export default function OverviewTab() {
   const [resources, setResources] = useState(null);
   const [loading, setLoading] = useState(true);
   const [restarting, setRestarting] = useState(null);
+  const [error, setError] = useState(null);
+  const timeoutRef = useRef(null);
 
   const fetchStatus = useCallback(async () => {
+    setError(null);
     try {
       const token = sessionStorage.getItem('pixelstack_admin_token');
       const headers = { Authorization: `Bearer ${token}` };
@@ -22,25 +25,59 @@ export default function OverviewTab() {
         fetch(`${API}/api/admin/system/status`, { headers }),
         fetch(`${API}/api/admin/system/resources`, { headers }),
       ]);
+      if (!svcRes.ok || !resRes.ok) {
+        const failedRes = !svcRes.ok ? svcRes : resRes;
+        setError(
+          failedRes.status === 401
+            ? 'Unauthorized (401): please sign in again.'
+            : `Failed to load system status (HTTP ${failedRes.status})`
+        );
+      }
       if (svcRes.ok) setServices(await svcRes.json());
       if (resRes.ok) setResources(await resRes.json());
-    } catch (e) { console.error(e); }
-    setLoading(false);
+    } catch (e) {
+      console.error(e);
+      setError(e.message || 'Failed to load system status.');
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  useEffect(() => { fetchStatus(); }, [fetchStatus]);
+  useEffect(() => {
+    fetchStatus();
+    return () => {
+      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    };
+  }, [fetchStatus]);
 
   const restart = async (service) => {
     setRestarting(service);
+    setError(null);
     try {
       const token = sessionStorage.getItem('pixelstack_admin_token');
-      await fetch(`${API}/api/admin/system/restart/${service}`, {
+      const res = await fetch(`${API}/api/admin/system/restart/${service}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });
-      setTimeout(fetchStatus, 3000);
-    } catch (e) { console.error(e); }
-    setRestarting(null);
+      if (!res.ok) {
+        setError(
+          res.status === 401
+            ? 'Unauthorized (401): please sign in again.'
+            : `Failed to restart ${service} (HTTP ${res.status})`
+        );
+        return;
+      }
+      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+      timeoutRef.current = setTimeout(() => {
+        timeoutRef.current = null;
+        fetchStatus();
+      }, 3000);
+    } catch (e) {
+      console.error(e);
+      setError(e.message || `Failed to restart ${service}.`);
+    } finally {
+      setRestarting(null);
+    }
   };
 
   const online = services.filter((s) => s.status === 'online').length;
@@ -54,6 +91,12 @@ export default function OverviewTab() {
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
         </button>
       </div>
+
+      {error && (
+        <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+          {error}
+        </div>
+      )}
 
       {/* Summary cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
