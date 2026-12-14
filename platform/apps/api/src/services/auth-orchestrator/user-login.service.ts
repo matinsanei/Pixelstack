@@ -65,30 +65,34 @@ export async function loginWithPhonePassword(
     const canonicalPhone = phone.replace(/[\s()-]+/g, '').trim();
     const shop = currentShopId();
 
-    // Shop-scoped: credentials from another shop never match here.
-    let [user] = await db
+    // Shop-scoped: check both canonical and legacy formatted phone rows so
+    // collisions between "0912 345-6789" and "09123456789" don't lock out either account.
+    const candidates = await db
       .select()
       .from(users)
-      .where(and(eq(users.phone, canonicalPhone), eq(users.shopId, shop)))
-      .limit(1);
-
-    if (!user) {
-      // Legacy fallback: existing accounts may have formatted phone values
-      // (e.g. "0912 345-6789") so users aren't locked out with 401.
-      [user] = await db
-        .select()
-        .from(users)
-        .where(
-          and(
-            sql`REGEXP_REPLACE(${users.phone}, '[\\s()-]+', '', 'g') = ${canonicalPhone}`,
-            eq(users.shopId, shop)
-          )
+      .where(
+        and(
+          sql`REGEXP_REPLACE(${users.phone}, '[\\s()-]+', '', 'g') = ${canonicalPhone}`,
+          eq(users.shopId, shop)
         )
-        .limit(1);
-    }
+      );
 
-    const hashToCompare = user?.passwordHash || DUMMY_HASH;
-    const isPasswordValid = await comparePassword(password, hashToCompare);
+    let user: typeof candidates[number] | undefined;
+    let isPasswordValid = false;
+    if (candidates.length === 0) {
+      await comparePassword(password, DUMMY_HASH);
+    } else {
+      for (const candidate of candidates) {
+        const matched = await comparePassword(password, candidate.passwordHash || DUMMY_HASH);
+        if (matched && !user) {
+          user = candidate;
+          isPasswordValid = true;
+        }
+      }
+      if (!user) {
+        user = candidates[0];
+      }
+    }
 
     if (!user || !isPasswordValid) {
       const error = new Error(GENERIC_ERROR);

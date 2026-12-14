@@ -120,6 +120,55 @@ export class EventsRepository {
   }
 
   /**
+   * Click summary from events table by pageUrl
+   */
+  async getClickSummaryByPage(pageUrl: string) {
+    try {
+      return await executeRead(async (db) => {
+        const result = await db
+          .select({
+            elementId: sql<string>`${events.payload}->>'elementId'`,
+            clickCount: sql<number>`count(*)::int`,
+          })
+          .from(events)
+          .where(and(eq(events.pageUrl, pageUrl), eq(events.eventType, 'click')))
+          .groupBy(sql`${events.payload}->>'elementId'`)
+          .orderBy(desc(sql`count(*)`));
+
+        return result;
+      });
+    } catch (error) {
+      logger.error(`Failed to get click summary for ${pageUrl}:`, error);
+      throw error;
+    }
+  }
+
+  /**
+   * Popular pages by page_view count
+   */
+  async getPopularPages(limit = 20) {
+    try {
+      return await executeRead(async (db) => {
+        const result = await db
+          .select({
+            pageUrl: events.pageUrl,
+            viewCount: sql<number>`count(*)::int`,
+          })
+          .from(events)
+          .where(eq(events.eventType, 'page_view'))
+          .groupBy(events.pageUrl)
+          .orderBy(desc(sql`count(*)`))
+          .limit(limit);
+
+        return result;
+      });
+    } catch (error) {
+      logger.error('Failed to get popular pages:', error);
+      throw error;
+    }
+  }
+
+  /**
    * Click statistics by page
    */
   async getClickStatsByPage(pageUrl: string) {

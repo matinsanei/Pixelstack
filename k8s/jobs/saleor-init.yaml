@@ -28,7 +28,11 @@ spec:
             python manage.py migrate
             
             echo "🌱 Populating database with initial data..."
-            python manage.py populatedb --createsuperuser --superuser_password admin123
+            if [ -z "$SALEOR_SUPERUSER_PASSWORD" ]; then
+              echo "ERROR: SALEOR_SUPERUSER_PASSWORD must be set" >&2
+              exit 1
+            fi
+            python manage.py populatedb --createsuperuser --superuser_password "$SALEOR_SUPERUSER_PASSWORD"
             
             echo "🌐 Configuring site domain..."
             python manage.py shell -c "
@@ -80,8 +84,11 @@ spec:
               secretKeyRef:
                 name: pixelstack-secrets
                 key: SALEOR_DB_PASSWORD
+          - name: SALEOR_SUPERUSER_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: pixelstack-secrets
+                key: SALEOR_SUPERUSER_PASSWORD
         envFrom:
           - configMapRef:
               name: pixelstack-config
-          - secretRef:
-              name: pixelstack-secrets
