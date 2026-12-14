@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use super::common::{
     email_taken, fail, identity, in_scope, manageable_after_removal, new_token_key, set_grants,
+    user_perm_codes,
 };
 use super::event::log_event;
 use crate::{
@@ -256,6 +257,14 @@ pub async fn update_user(
         am.update(&txn).await?;
     }
     if patch.group_ids.is_some() || patch.permissions.is_some() {
+        let req_ident = identity(&txn, req_id)
+            .await?
+            .ok_or_else(|| fail("requester not found"))?;
+        let req_prior_perms: std::collections::HashSet<String> = if req_ident.is_superuser {
+            std::collections::HashSet::new()
+        } else {
+            user_perm_codes(&txn, req_id).await?.into_iter().collect()
+        };
         set_grants(
             &txn,
             target_id,
@@ -263,9 +272,16 @@ pub async fn update_user(
             patch.permissions.as_deref(),
         )
         .await?;
-        if !in_scope(&txn, req_id, target_id).await? {
-            txn.rollback().await?;
-            return Err(fail("you cannot manage users with out-of-scope permissions"));
+        if !req_ident.is_superuser {
+            if tgt.is_superuser
+                || user_perm_codes(&txn, target_id)
+                    .await?
+                    .iter()
+                    .any(|code| !req_prior_perms.contains(code))
+            {
+                txn.rollback().await?;
+                return Err(fail("you cannot manage users with out-of-scope permissions"));
+            }
         }
         if !manageable_after_removal(&txn, None).await? {
             txn.rollback().await?;
