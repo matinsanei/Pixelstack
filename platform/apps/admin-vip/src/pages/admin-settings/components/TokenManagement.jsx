@@ -2,28 +2,7 @@ import React, { useState } from 'react';
 import { Plus, Trash2, Key, Copy, AlertTriangle, X } from 'lucide-react';
 
 const TokenManagement = () => {
-  const [tokens, setTokens] = useState([
-    {
-      id: 1,
-      name: 'Development API',
-      description: 'Token for development environment',
-      scopes: ['read:user', 'read:repo'],
-      created: '2024-01-15',
-      lastUsed: '2024-02-10',
-      expires: 'Never',
-      token: 'ghp_1234567890abcdef'
-    },
-    {
-      id: 2,
-      name: 'Production API',
-      description: 'Token for production deployment',
-      scopes: ['repo', 'workflow'],
-      created: '2024-01-20',
-      lastUsed: '2024-02-12',
-      expires: '2024-12-31',
-      token: 'ghp_abcdef1234567890'
-    }
-  ]);
+  const [tokens, setTokens] = useState([]);
 
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newToken, setNewToken] = useState({
@@ -45,7 +24,19 @@ const TokenManagement = () => {
   ];
 
   const handleCreateToken = () => {
-    const token = 'ghp_' + Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
+    const bytes = new Uint8Array(24);
+    crypto.getRandomValues(bytes);
+    const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+    const token = 'pxs_' + hex;
+    let expiresDisplay = 'Never';
+    if (newToken.expires !== 'never') {
+      const days = Number(newToken.expires);
+      if (Number.isFinite(days) && days > 0) {
+        expiresDisplay = new Date(Date.now() + days * 86400000).toISOString().split('T')[0];
+      } else {
+        expiresDisplay = newToken.expires;
+      }
+    }
     const createdToken = {
       id: Date.now(),
       name: newToken.name,
@@ -53,7 +44,7 @@ const TokenManagement = () => {
       scopes: newToken.scopes,
       created: new Date().toISOString().split('T')[0],
       lastUsed: 'Never',
-      expires: newToken.expires === 'never' ? 'Never' : newToken.expires,
+      expires: expiresDisplay,
       token: token
     };
     setTokens([createdToken, ...tokens]);
@@ -218,7 +209,7 @@ const TokenManagement = () => {
                   <option value="30">30 days</option>
                   <option value="60">60 days</option>
                   <option value="90">90 days</option>
-                  <option value="2024-12-31">Custom date</option>
+                  <option value="365">1 year</option>
                 </select>
               </div>
 

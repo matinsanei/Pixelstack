@@ -28,8 +28,35 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  // Only allow relative inner URLs (open-redirect guard).
-  if (!url.startsWith('/')) {
+  const expectedSecret = process.env.PREVIEW_SECRET;
+  if (expectedSecret) {
+    const secret = searchParams.get('secret');
+    if (!secret || secret !== expectedSecret) {
+      return NextResponse.json(
+        { error: 'Invalid preview secret' },
+        { status: 401 }
+      );
+    }
+  }
+
+  // Only allow relative same-origin inner URLs (open-redirect guard).
+  const publicUrl = process.env.PREVIEW_PUBLIC_URL || WEBSITE_URL || req.nextUrl.origin;
+  let target: URL;
+  try {
+    const base = new URL(publicUrl);
+    target = new URL(url, base);
+    if (
+      !url.startsWith('/') ||
+      url.startsWith('//') ||
+      url.includes('\\') ||
+      target.origin !== base.origin
+    ) {
+      return NextResponse.json(
+        { error: 'Invalid url parameter' },
+        { status: 400 }
+      );
+    }
+  } catch {
     return NextResponse.json(
       { error: 'Invalid url parameter' },
       { status: 400 }
@@ -39,9 +66,7 @@ export async function GET(req: NextRequest) {
   const draft = await draftMode();
   draft.enable();
 
-  const publicUrl = process.env.PREVIEW_PUBLIC_URL || WEBSITE_URL || '';
-
-  const response = NextResponse.redirect(new URL(url, publicUrl));
+  const response = NextResponse.redirect(target);
 
   response.cookies.set('preview_status', 'draft', {
     httpOnly: true,

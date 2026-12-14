@@ -54,7 +54,7 @@ export const getApprovedReviews = async (productIdOrSlug, limit = 20, offset = 0
   let query = db.select()
     .from(reviews)
     .where(and(eq(reviews.productId, productIdOrSlug), eq(reviews.status, 'approved')))
-    .orderBy(desc(reviews.createdAt))
+    .orderBy(desc(reviews.createdAt), desc(reviews.id))
     .limit(limit)
     .offset(offset);
 
@@ -67,7 +67,7 @@ export const getApprovedReviews = async (productIdOrSlug, limit = 20, offset = 0
       reviewsList = await db.select()
         .from(reviews)
         .where(and(eq(reviews.productId, saleorProductId), eq(reviews.status, 'approved')))
-        .orderBy(desc(reviews.createdAt))
+        .orderBy(desc(reviews.createdAt), desc(reviews.id))
         .limit(limit)
         .offset(offset);
     } catch (e) {

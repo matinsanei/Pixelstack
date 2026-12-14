@@ -626,6 +626,7 @@ const SocialModeration = () => {
                         <div className="flex items-center gap-2 shrink-0">
                           {section !== 'dm' ? (
                             <button
+                              type="button"
                               onClick={(e) => handleDeleteSpace(e, s)}
                               disabled={busy}
                               title={t('deleteSpace')}
