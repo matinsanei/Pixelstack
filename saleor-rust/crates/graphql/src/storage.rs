@@ -344,8 +344,11 @@ pub async fn fetch_remote_image(url: &str) -> Result<(Vec<u8>, String, String), 
         return Err(format!("remote file exceeds the {limit}-byte limit"));
     }
     // Reuse the multipart validation (magic-bytes sniff, images only).
+    // Drop both query and fragment before taking the basename. A `#` left in
+    // the hint would be stored in the key and treated by browsers as a
+    // fragment, breaking the served URL.
     let hint = url
-        .split('?')
+        .split(|c| c == '?' || c == '#')
         .next()
         .unwrap_or("remote")
         .rsplit('/')

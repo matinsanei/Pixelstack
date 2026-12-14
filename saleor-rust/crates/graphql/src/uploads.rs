@@ -18,7 +18,7 @@
 //! (default 20MiB) — the OOM guard.
 
 use async_graphql::*;
-use sea_orm::{ActiveModelTrait, ColumnTrait, EntityTrait, QueryFilter, QuerySelect, Set};
+use sea_orm::{ActiveModelTrait, ConnectionTrait, EntityTrait, QuerySelect, Set};
 
 use crate::gen;
 
@@ -286,25 +286,25 @@ async fn clear_avatar(
     uid: i32,
     current: Option<String>,
 ) -> Result<(), Error> {
-    use saleor_rustify_db::entities::thumbnail_thumbnail::{Column as TCol, Entity as TEnt};
     if let Some(rel) = current.filter(|s| !s.trim().is_empty()) {
         crate::storage::delete_upload(&rel).await;
     }
-    let thumbs: Vec<String> = TEnt::find()
-        .select_only()
-        .column(TCol::Image)
-        .filter(TCol::UserId.eq(uid))
-        .into_tuple()
-        .all(db)
+    // Delete the rows and capture their file keys in one atomic statement.
+    // A thumbnail render that inserts before this DELETE is included and its
+    // file removed; one that inserts afterwards keeps both its row and file —
+    // no row can be deleted without its key being returned for cleanup.
+    let deleted = db
+        .query_all(sea_orm::Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "DELETE FROM thumbnail_thumbnail WHERE user_id = $1 RETURNING image",
+            [uid.into()],
+        ))
         .await
         .map_err(|e| Error::new(e.to_string()))?;
-    TEnt::delete_many()
-        .filter(TCol::UserId.eq(uid))
-        .exec(db)
-        .await
-        .map_err(|e| Error::new(e.to_string()))?;
-    for t in thumbs {
-        crate::storage::delete_upload(&t).await;
+    for row in deleted {
+        if let Ok(t) = row.try_get::<String>("", "image") {
+            crate::storage::delete_upload(&t).await;
+        }
     }
     Ok(())
 }
