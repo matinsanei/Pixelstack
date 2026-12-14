@@ -32,12 +32,14 @@ export const handleSendPhoneCode = async (req, res, next) => {
 
     const code = await injectedServices.codes.storeCode(phone);
     await injectedServices.sms.sendVerificationCode(phone, code);
-    await otpSendCooldown.consumeVerifiedRelogin(phone, clientIp);
+        await otpSendCooldown.consumeVerifiedRelogin(phone, clientIp, cooldown.verifiedReloginToken);
+    const retryAfterSeconds =
+      cooldown.verifiedReloginToken ? await otpSendCooldown.getCooldownRemaining(phone, clientIp) : cooldown.retryAfterSeconds;
 
     res.status(200).json({
       success: true,
       message: "Verification code sent.",
-      retryAfter: cooldown.retryAfterSeconds,
+      retryAfter: retryAfterSeconds,
     });
   } catch (error) {
     next(error);

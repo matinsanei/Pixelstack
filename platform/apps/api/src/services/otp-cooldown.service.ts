@@ -10,6 +10,7 @@
  * The frontend uses the returned `retryAfter` to render a live countdown and to
  * disable the resend/verify actions until the cooldown expires.
  */
+import { randomUUID } from "node:crypto";
 import { redisClient } from "./cache.service.js";
 import { logger } from "../utils/logger.js";
 import { RequestContextStore } from "../core/request-context.js";
@@ -45,13 +46,16 @@ export interface CooldownResult {
   allowed: boolean;
   /** Seconds to wait before the next attempt (0 when allowed and none pending). */
   retryAfterSeconds: number;
+  /** Present when a verified-relogin marker authorized this send; pass it to
+   *  consumeVerifiedRelogin after the send actually succeeds. */
+  verifiedReloginToken?: string | null;
 }
 
 export interface OtpCooldown {
   checkAndRecordAttempt(identifier: string, ip: string): Promise<CooldownResult>;
   getCooldownRemaining(identifier: string, ip: string): Promise<number>;
   resetAttemptCooldown(identifier: string, ip: string): Promise<void>;
-  consumeVerifiedRelogin(identifier: string, ip: string): Promise<void>;
+  consumeVerifiedRelogin(identifier: string, ip: string, token?: string | null): Promise<void>;
 }
 
 function createCooldown(
@@ -85,42 +89,56 @@ function createCooldown(
     }
   };
 
-  const consumeVerifiedRelogin = async (identifier: string, ip: string): Promise<boolean> => {
-    if (!ip) return false;
+  const consumeVerifiedRelogin = async (
+    identifier: string,
+    ip: string,
+    token?: string | null
+  ): Promise<boolean> => {
+    if (!ip || !token) return false;
     try {
-      return (await redisClient.del(verifiedReloginKey(identifier, ip))) > 0;
+      // Delete only the marker that authorized this send; a newer marker
+      // (created by a later verification) must remain valid.
+      const deleted = await redisClient.eval(
+        "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end",
+        1,
+        verifiedReloginKey(identifier, ip),
+        token
+      );
+      return Number(deleted) > 0;
     } catch {
       return false;
     }
   };
 
-  const hasVerifiedRelogin = async (identifier: string, ip: string): Promise<boolean> => {
-    if (!ip) return false;
+  const readVerifiedRelogin = async (identifier: string, ip: string): Promise<string | null> => {
+    if (!ip) return null;
     try {
-      return Boolean(await redisClient.get(verifiedReloginKey(identifier, ip)));
+      const value = await redisClient.get(verifiedReloginKey(identifier, ip));
+      return typeof value === "string" && value ? value : null;
     } catch {
-      return false;
+      return null;
     }
   };
 
   return {
     async checkAndRecordAttempt(identifier, ip): Promise<CooldownResult> {
-      const [idCount, ipCount, isVerifiedRelogin] = await Promise.all([
+      const [idCount, ipCount, verifiedReloginToken] = await Promise.all([
         incrementWithTtl(attemptKey(identifier)),
         incrementWithTtl(attemptIpKey(ip)),
-        hasVerifiedRelogin(identifier, ip),
+        readVerifiedRelogin(identifier, ip),
       ]);
 
       // A cooldown already active → reject with the remaining seconds.
       // A one-time verified-relogin marker scoped to (identifier, ip) bypasses
       // the shared IP cooldown so a recently verified user can re-login
       // immediately after logout without clearing the IP bucket for other targets.
-      // The marker is only consumed by the caller after the send succeeds.
+      // The marker is consumed by the caller only after the send succeeds, and
+      // only when it is the exact marker that authorized this bypass.
       const [idTtl, ipTtl] = await Promise.all([
         ttlOf(cooldownKey(identifier)),
         ttlOf(cooldownIpKey(ip)),
       ]);
-      const effectiveIpTtl = isVerifiedRelogin ? -2 : ipTtl;
+      const effectiveIpTtl = verifiedReloginToken ? -2 : ipTtl;
       if (idTtl > 0 || effectiveIpTtl > 0) {
         return { allowed: false, retryAfterSeconds: Math.max(idTtl, effectiveIpTtl) };
       }
@@ -130,8 +148,12 @@ function createCooldown(
       // a legitimate first login is never "limited after one request". Only
       // REPEAT attempts within the window arm the growing delay (which is the
       // actual purpose of this service — throttling resends/retries).
-      if (idCount === 1 && (ipCount === 1 || isVerifiedRelogin)) {
-        return { allowed: true, retryAfterSeconds: 0 };
+      if (idCount === 1 && (ipCount === 1 || verifiedReloginToken)) {
+        return {
+          allowed: true,
+          retryAfterSeconds: 0,
+          verifiedReloginToken: verifiedReloginToken ?? null,
+        };
       }
 
       // Repeat attempt — cooldown grows with every attempt on either bucket.
@@ -150,7 +172,11 @@ function createCooldown(
       await Promise.all(setOps);
 
       logger.debug(`[OTP:${name}] Attempt recorded for ${identifier} — next in ${newDelay}s`);
-      return { allowed: true, retryAfterSeconds: newDelay };
+      return {
+        allowed: true,
+        retryAfterSeconds: newDelay,
+        verifiedReloginToken: verifiedReloginToken ?? null,
+      };
     },
 
     async getCooldownRemaining(identifier, ip): Promise<number> {
@@ -158,15 +184,12 @@ function createCooldown(
         ttlOf(cooldownKey(identifier)),
         ttlOf(cooldownIpKey(ip)),
       ]);
-      if (ipTtl > 0) {
-        const bypassed = await consumeVerifiedRelogin(identifier, ip);
-        return Math.max(idTtl, bypassed ? 0 : ipTtl, 0);
-      }
-      return Math.max(idTtl, 0);
+      // Do not consume the marker here; it must authorize only a real send.
+      return Math.max(idTtl, ipTtl, 0);
     },
 
-    async consumeVerifiedRelogin(identifier, ip): Promise<void> {
-      await consumeVerifiedRelogin(identifier, ip);
+    async consumeVerifiedRelogin(identifier, ip, token): Promise<void> {
+      await consumeVerifiedRelogin(identifier, ip, token);
     },
 
     async resetAttemptCooldown(identifier, ip): Promise<void> {
@@ -178,7 +201,14 @@ function createCooldown(
         redisClient.del(cooldownKey(identifier)),
       ];
       if (ip) {
-        ops.push(redisClient.set(verifiedReloginKey(identifier, ip), "1", "EX", maxSeconds));
+        ops.push(
+          redisClient.set(
+            verifiedReloginKey(identifier, ip),
+            randomUUID(),
+            "EX",
+            maxSeconds
+          )
+        );
       }
       await Promise.all(ops);
     },
