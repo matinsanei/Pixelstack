@@ -113,7 +113,7 @@ load_env_file() {
                         _in_single=1
                     elif [[ "${_ch}" == '"' ]]; then
                         _in_double=1
-                    elif [[ "${_ch}" == '#' ]]; then
+                    elif [[ "${_ch}" == '#' ]] && { [[ ${_i} -eq 0 ]] || [[ "${_load_env_value:_i-1:1}" =~ [[:space:]] ]]; }; then
                         _load_env_value="${_load_env_value:0:_i}"
                         break
                     fi
@@ -533,11 +533,6 @@ Usage:
     $0 secrets [environment]       Create Kubernetes Secrets
     $0 compare <env1> <env2>       Compare two environments
     $0 detect                      Detect current environment
-
-Acceptable environments:
-    - development
-    - staging
-    - production
 EOF
             ;;
     esac
