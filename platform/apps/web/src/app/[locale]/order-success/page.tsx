@@ -16,6 +16,7 @@ export default function OrderSuccessPage() {
   const router = useRouter();
   const { accessToken } = useAuth();
   const txId = searchParams.get('txId');
+  const guestOrderNumber = searchParams.get('order');
   const [order, setOrder] = useState<any>(null);
   const [orderDetail, setOrderDetail] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -142,6 +143,24 @@ export default function OrderSuccessPage() {
                     <span className="text-gray-900 dark:text-white">
                       {new Date().toLocaleDateString(intlLocale, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                     </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Guest / COD Order Reference Card */}
+            {!order && guestOrderNumber && (
+              <div className="bg-gray-50 dark:bg-[#2a2a30] rounded-2xl p-5 mb-6 border border-gray-100 dark:border-white/5">
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-2">
+                    <Icon name="Package" className="w-4 h-4 text-zinc-900 dark:text-white" />
+                    <span className="text-sm font-semibold text-gray-900 dark:text-white">{t('orderDetails')}</span>
+                  </div>
+                </div>
+                <div className="space-y-3 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-gray-500 dark:text-gray-400">{t('reference')}</span>
+                    <span className="font-mono text-gray-900 dark:text-white text-xs">{guestOrderNumber}</span>
                   </div>
                 </div>
               </div>
