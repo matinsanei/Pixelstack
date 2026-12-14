@@ -1435,7 +1435,13 @@ async fn admin_users_me_update(
     let mut admins = state.admins.write().await;
     let current_id = auth_user.0.id;
 
-    if let Some(email) = payload.get("email").and_then(|v| v.as_str()) {
+    let next_email = payload.get("email").and_then(|v| v.as_str()).map(|s| s.trim().to_string());
+    if let Some(ref email) = next_email {
+        if email.is_empty() {
+            return (StatusCode::BAD_REQUEST, Json(json!({
+                "error": { "status": 400, "name": "ValidationError", "message": "Email cannot be empty" }
+            }))).into_response();
+        }
         if admins
             .iter()
             .any(|u| u.id != current_id && u.email.eq_ignore_ascii_case(email))
@@ -1474,9 +1480,9 @@ async fn admin_users_me_update(
         if let Some(lname) = payload.get("lastname").and_then(|v| v.as_str()) {
             user.lastname = lname.to_string();
         }
-        if let Some(email) = payload.get("email").and_then(|v| v.as_str()) {
-            user.email = email.to_string();
-            user.username = email.to_string();
+        if let Some(email) = next_email {
+            user.email = email.clone();
+            user.username = email;
         }
         if let Some(hash) = new_hash {
             user.password_hash = hash;
@@ -1762,7 +1768,13 @@ async fn admin_update_user(
 
     let mut admins = state.admins.write().await;
 
-    if let Some(email) = payload.get("email").and_then(|v| v.as_str()) {
+    let next_email = payload.get("email").and_then(|v| v.as_str()).map(|s| s.trim().to_string());
+    if let Some(ref email) = next_email {
+        if email.is_empty() {
+            return (StatusCode::BAD_REQUEST, Json(json!({
+                "error": { "status": 400, "name": "ValidationError", "message": "Email cannot be empty" }
+            }))).into_response();
+        }
         if admins.iter().any(|u| {
             u.id.to_string() != id && u.document_id != id && u.email.eq_ignore_ascii_case(email)
         }) {
@@ -1780,9 +1792,9 @@ async fn admin_update_user(
         if let Some(lname) = payload.get("lastname").and_then(|v| v.as_str()) {
             user.lastname = lname.to_string();
         }
-        if let Some(email) = payload.get("email").and_then(|v| v.as_str()) {
-            user.email = email.to_string();
-            user.username = email.to_string();
+        if let Some(email) = next_email {
+            user.email = email.clone();
+            user.username = email;
         }
         if let Some(blocked) = payload.get("blocked").and_then(|v| v.as_bool()) {
             user.blocked = blocked;
