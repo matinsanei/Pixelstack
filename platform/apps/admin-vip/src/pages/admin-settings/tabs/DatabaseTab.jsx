@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Database, AlertTriangle } from 'lucide-react';
 
 const API = import.meta.env.VITE_ADMIN_API_URL || '';
@@ -10,11 +10,14 @@ export default function DatabaseTab() {
   const [tables, setTables] = useState([]);
   const [activeDb, setActiveDb] = useState('pixelstack_db');
   const [error, setError] = useState(null);
+  const isMountedRef = useRef(true);
+  const requestSeqRef = useRef(0);
 
-  const fetchStatus = useCallback(async (signal) => {
+  const fetchStatus = useCallback(async (signal, seq) => {
+    const isStale = () => !isMountedRef.current || signal?.aborted || seq !== requestSeqRef.current;
     try {
       const res = await fetch(`${API}/api/admin/system/db/status`, { headers: auth(), signal });
-      if (signal?.aborted) return;
+      if (isStale()) return;
       if (!res.ok) {
         setError(
           res.status === 401
@@ -28,19 +31,20 @@ export default function DatabaseTab() {
         return;
       }
       const data = await res.json();
-      if (signal?.aborted) return;
+      if (isStale()) return;
       setDbStatus(data);
     } catch (e) {
-      if (e.name === 'AbortError' || signal?.aborted) return;
+      if (e.name === 'AbortError' || isStale()) return;
       console.error(e);
       setError(e.message || 'Failed to load database status.');
     }
   }, []);
 
-  const fetchTables = useCallback(async (signal) => {
+  const fetchTables = useCallback(async (signal, seq) => {
+    const isStale = () => !isMountedRef.current || signal?.aborted || seq !== requestSeqRef.current;
     try {
       const res = await fetch(`${API}/api/admin/system/db/tables?db=${encodeURIComponent(activeDb)}`, { headers: auth(), signal });
-      if (signal?.aborted) return;
+      if (isStale()) return;
       if (!res.ok) {
         setError(
           res.status === 401
@@ -54,21 +58,26 @@ export default function DatabaseTab() {
         return;
       }
       const d = await res.json();
-      if (signal?.aborted) return;
+      if (isStale()) return;
       setTables(d.tables || []);
     } catch (e) {
-      if (e.name === 'AbortError' || signal?.aborted) return;
+      if (e.name === 'AbortError' || isStale()) return;
       console.error(e);
       setError(e.message || 'Failed to load database tables.');
     }
   }, [activeDb]);
 
   useEffect(() => {
+    isMountedRef.current = true;
+    const seq = ++requestSeqRef.current;
     const controller = new AbortController();
     setError(null);
-    fetchStatus(controller.signal);
-    fetchTables(controller.signal);
-    return () => controller.abort();
+    fetchStatus(controller.signal, seq);
+    fetchTables(controller.signal, seq);
+    return () => {
+      isMountedRef.current = false;
+      controller.abort();
+    };
   }, [fetchStatus, fetchTables]);
 
   return (
