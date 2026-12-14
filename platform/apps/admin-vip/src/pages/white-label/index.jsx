@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Palette, Save, RefreshCw, Store, Globe, Image as ImageIcon, KeyRound } from 'lucide-react';
 import { AdminPage, AdminCard, AdminMessage } from 'components/AdminShell';
-import { getAccessToken, removeAccessToken } from 'services/authStore';
+import { getAccessToken, removeAccessToken, handleUnauthorizedResponse } from 'services/authStore';
 
 const API = import.meta.env.VITE_ADMIN_API_URL || '';
 const auth = () => {
@@ -111,6 +111,10 @@ export default function WhiteLabel() {
         body: JSON.stringify({ value: value.trim() }),
       });
       const data = await res.json();
+      if (res.status === 401) {
+        // The entered secret stays in the field while the user signs in.
+        throw new Error(handleUnauthorizedResponse(data));
+      }
       if (!res.ok) throw new Error(data.error || 'Save failed');
       setMessage({ ok: true, text: `${base} saved` });
       setValues((v) => ({ ...v, [base]: '' }));

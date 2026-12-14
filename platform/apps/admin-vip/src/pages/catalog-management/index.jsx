@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { LayoutGrid, Plus, Pencil, Trash2, Save, X, RefreshCw, Store, Eye, EyeOff, Receipt } from 'lucide-react';
 import { AdminPage, AdminMessage } from 'components/AdminShell';
-import { getAccessToken, removeAccessToken } from 'services/authStore';
+import { getAccessToken, removeAccessToken, handleUnauthorizedResponse } from 'services/authStore';
 
 const API = import.meta.env.VITE_ADMIN_API_URL || '';
 const auth = () => {
@@ -148,6 +148,10 @@ export default function CatalogManagement() {
         body: JSON.stringify(toPayload(form)),
       });
       const data = await res.json();
+      if (res.status === 401) {
+        // The draft stays in the form while we send the user to sign in.
+        throw new Error(handleUnauthorizedResponse(data));
+      }
       if (!res.ok) throw new Error(data.error || 'Save failed');
       setMessage({ ok: true, text: isNew ? 'Item created' : 'Item updated' });
       setEditing(null);
@@ -165,6 +169,11 @@ export default function CatalogManagement() {
       `${API}/api/admin/catalog/${row.id}?shop=${encodeURIComponent(shopId)}`,
       { method: 'DELETE', headers: auth(), credentials: 'include' },
     );
+    if (res.status === 401) {
+      const body = await res.json().catch(() => null);
+      setMessage({ ok: false, text: handleUnauthorizedResponse(body) });
+      return;
+    }
     if (res.ok) {
       setMessage({ ok: true, text: 'Deleted' });
       loadItems(shopId);

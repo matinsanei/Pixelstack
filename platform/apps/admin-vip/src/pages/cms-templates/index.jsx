@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { LayoutTemplate, Save, RefreshCw, History, Rocket, RotateCcw } from 'lucide-react';
 import { AdminPage, AdminCard, AdminMessage, adminInputCls, adminBtnCls, adminBtnPrimaryCls } from 'components/AdminShell';
-import { getAccessToken, removeAccessToken } from 'services/authStore';
+import { getAccessToken, removeAccessToken, handleUnauthorizedResponse } from 'services/authStore';
 
 const API = import.meta.env.VITE_ADMIN_API_URL || '';
 const auth = () => {
@@ -84,6 +84,10 @@ export default function CmsTemplates() {
         body: JSON.stringify({ name: name.trim() || 'Untitled template', blocks }),
       });
       const data = await res.json();
+      if (res.status === 401) {
+        // Keep the unsaved template in the editor while the user signs in.
+        throw new Error(handleUnauthorizedResponse(data));
+      }
       if (!res.ok) throw new Error(data.error || data.message || 'Save failed');
       setMessage({ ok: true, text: `Template '${data.template.name}' activated — new shops will use it.` });
       await load();
@@ -103,6 +107,7 @@ export default function CmsTemplates() {
         credentials: 'include',
       });
       const data = await res.json();
+      if (res.status === 401) throw new Error(handleUnauthorizedResponse(data));
       if (!res.ok) throw new Error(data.error || data.message || 'Activate failed');
       setMessage({ ok: true, text: 'Template version activated.' });
       await load();
@@ -131,6 +136,7 @@ export default function CmsTemplates() {
         { method: 'POST', headers: auth(), credentials: 'include' }
       );
       const data = await res.json();
+      if (res.status === 401) throw new Error(handleUnauthorizedResponse(data));
       if (!res.ok) throw new Error(data.error || data.message || 'Seed failed');
       setMessage({
         ok: true,
