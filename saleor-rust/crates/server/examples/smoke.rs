@@ -95,18 +95,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             None
         };
         if let Some(pem) = pem {
-            let db = saleor_rustify_db::connect(&saleor_rustify_db::database_url()).await?;
-            if let Some((user, _)) = saleor_rustify_db::auth::find_for_login(&db, "admin@example.com").await? {
-                let pair = saleor_rustify_core::auth::mint_tokens_with_key(
-                    &pem,
-                    "smoke",
-                    &user.email,
-                    user.id,
-                    user.is_staff,
-                    &user.jwt_token_key,
-                )?;
-                let header: tonic::metadata::MetadataValue<_> = format!("Bearer {}", pair.access).parse()?;
-                order_req.metadata_mut().insert("authorization", header);
+            if let Ok(db) = saleor_rustify_db::connect(&saleor_rustify_db::database_url()).await {
+                if let Some((user, _)) = saleor_rustify_db::auth::find_for_login(&db, "admin@example.com").await? {
+                    let pair = saleor_rustify_core::auth::mint_tokens_with_key(
+                        &pem,
+                        "smoke",
+                        &user.email,
+                        user.id,
+                        user.is_staff,
+                        &user.jwt_token_key,
+                    )?;
+                    let header: tonic::metadata::MetadataValue<_> = format!("Bearer {}", pair.access).parse()?;
+                    order_req.metadata_mut().insert("authorization", header);
+                }
             }
         }
     }
