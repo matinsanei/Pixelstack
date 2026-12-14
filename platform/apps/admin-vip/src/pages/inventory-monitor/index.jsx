@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import Header from '../../components/ui/Header';
 import LoadingSpinner from '../../components/LoadingSpinner';
@@ -155,7 +155,13 @@ const InventoryMonitor = () => {
     }
   }, [debouncedSearch, categoryFilter]);
 
-  const fetchProducts = useCallback(async (signal) => {
+  const productsAbortRef = useRef(null);
+
+  const fetchProducts = useCallback(async () => {
+    productsAbortRef.current?.abort();
+    const controller = new AbortController();
+    productsAbortRef.current = controller;
+    const { signal } = controller;
     setLoading(true);
     setError(null);
     try {
@@ -178,14 +184,13 @@ const InventoryMonitor = () => {
       setError(e.message || t('inventory:errorLoad'));
     }
     finally {
-      if (!signal?.aborted) setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   }, [page, limit, debouncedSearch, staleFilter, stockFilter, categoryFilter, sortBy, sortOrder, t]);
 
   useEffect(() => {
-    const controller = new AbortController();
-    fetchProducts(controller.signal);
-    return () => controller.abort();
+    fetchProducts();
+    return () => productsAbortRef.current?.abort();
   }, [fetchProducts]);
   useEffect(() => {
     const controller = new AbortController();
