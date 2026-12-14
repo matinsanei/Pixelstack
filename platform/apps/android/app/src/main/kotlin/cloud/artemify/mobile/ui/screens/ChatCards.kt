@@ -74,6 +74,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
 
 /**
  * Disk-cached Lottie fetch with bounded retries + process-wide composition
@@ -93,6 +95,24 @@ internal fun isAllowedArtemifyUrl(url: String): Boolean {
 internal fun safeCacheKey(url: String): String {
     val digest = MessageDigest.getInstance("SHA-256").digest(url.toByteArray(Charsets.UTF_8))
     return digest.joinToString("") { "%02x".format(it) }
+}
+
+private val giftHttpClient: OkHttpClient by lazy {
+    AppGraph.api.http.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
+}
+
+internal suspend fun fetchGiftText(url: String): String {
+    check(isAllowedArtemifyUrl(url)) { "Disallowed gift URL" }
+    return withContext(Dispatchers.IO) {
+        val req = Request.Builder().url(url).build()
+        giftHttpClient.newCall(req).execute().use { resp ->
+            check(resp.isSuccessful) { "HTTP " + resp.code }
+            resp.body?.string() ?: ""
+        }
+    }
 }
 
 internal fun giftPreviewFile(ctx: Context, url: String): File =
@@ -122,7 +142,7 @@ internal fun cachedLottieComposition(url: String?): LottieComposition? {
                 if (file.exists() && file.length() > 0L) {
                     file.readText()
                 } else {
-                    AppGraph.api.fetchText(url).also { file.writeText(it) }
+                    fetchGiftText(url).also { file.writeText(it) }
                 }
             }.getOrNull()
         }
@@ -903,7 +923,6 @@ object ChatAudioPlayer {
  * renders bare — one emoji is jumbo, two-three large.
  */
 /* Body encoders (web chat-media parity): composition forms → flat text. */
-
 
 
 
