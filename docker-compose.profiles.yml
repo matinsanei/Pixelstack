@@ -12,7 +12,7 @@ services:
   lldap: { profiles: ["core"] }
   postgres-primary: { profiles: ["core"] }
   postgres-replica-1: { profiles: ["core"] }
-  postgres-replica-2: { profiles: ["core"] }
+  postgres-replica-2: { profiles: ["replica-2"] }
   pgbouncer: { profiles: ["core"] }
   redis-master: { profiles: ["core"] }
   redis-replica-1: { profiles: ["core"] }
