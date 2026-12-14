@@ -104,6 +104,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 tracing::info!("CRM migrations applied successfully");
             }
+            if let Err(e) = saleor_rustify_db::account_writes::ensure_token_table(&pool).await {
+                tracing::error!("failed to initialize account token schema: {e}");
+            } else {
+                tracing::info!("account token schema ready");
+            }
             Some(pool)
         }
         Err(e) => {

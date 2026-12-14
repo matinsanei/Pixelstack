@@ -1,9 +1,14 @@
 //! Security utilities: one-time tokens, login throttling, and maintenance pruning.
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::common::fail;
 use crate::{DbError, Result};
+
+/// The token table DDL takes `ACCESS EXCLUSIVE`; run it at startup (and at
+/// most once per process) instead of on every token request.
+static TOKEN_SCHEMA_READY: AtomicBool = AtomicBool::new(false);
 
 fn token_lookup_hash(raw: &str) -> String {
     use sha2::{Digest, Sha256};
@@ -17,6 +22,9 @@ fn token_lookup_hash(raw: &str) -> String {
 }
 
 pub async fn ensure_token_table(db: &DatabaseConnection) -> Result<()> {
+    if TOKEN_SCHEMA_READY.load(Ordering::Acquire) {
+        return Ok(());
+    }
     let stmts = [
         "CREATE TABLE IF NOT EXISTS rustygod_account_token (\
            token_hash TEXT PRIMARY KEY, token_lookup TEXT NOT NULL DEFAULT '', \
@@ -39,6 +47,7 @@ pub async fn ensure_token_table(db: &DatabaseConnection) -> Result<()> {
             Err(e) => return Err(DbError::SeaOrm(e)),
         }
     }
+    TOKEN_SCHEMA_READY.store(true, Ordering::Release);
     Ok(())
 }
 
@@ -85,7 +94,7 @@ pub async fn consume_token(db: &DatabaseConnection, kind: &str, raw: &str) -> Re
     ensure_token_table(db).await?;
     let lookup = token_lookup_hash(raw);
     let txn = db.begin().await?;
-    let rows = txn
+    let mut rows = txn
         .query_all(sea_orm::Statement::from_sql_and_values(
             sea_orm::DatabaseBackend::Postgres,
             "SELECT token_hash, user_id, payload, expires_at FROM rustygod_account_token \
@@ -93,6 +102,21 @@ pub async fn consume_token(db: &DatabaseConnection, kind: &str, raw: &str) -> Re
             [kind.into(), lookup.into()],
         ))
         .await?;
+    if rows.is_empty() {
+        // Pre-upgrade rows have an empty lookup (the PBKDF2 hash cannot be
+        // reversed to backfill SHA256(raw)). Bound the legacy scan to
+        // unexpired rows of this kind; new tokens always carry a lookup, so
+        // this set only shrinks as the 7-day lifetime expires.
+        rows = txn
+            .query_all(sea_orm::Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "SELECT token_hash, user_id, payload, expires_at FROM rustygod_account_token \
+                 WHERE kind = $1 AND token_lookup = '' AND expires_at > now() \
+                 ORDER BY created_at DESC LIMIT 20 FOR UPDATE",
+                [kind.into()],
+            ))
+            .await?;
+    }
     let mut hit: Option<(String, i32, String)> = None;
     for r in rows {
         let hash: String = r.try_get("", "token_hash")?;
