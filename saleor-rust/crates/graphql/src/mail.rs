@@ -282,31 +282,34 @@ mod tests {
             port: 1025,
             from: "noreply@example.com".to_string(),
         };
-        assert!(send_mail_with(
+        let err = send_mail_with(
             cfg,
             "user@example.com\r\nBcc: attacker@example.com",
             "subj",
-            "body"
+            "body",
         )
         .await
-        .is_err());
+        .unwrap_err();
+        assert_eq!(err.message, "mail error: invalid recipient email");
 
         let cfg_nul = SmtpConfig {
             host: "127.0.0.1".to_string(),
             port: 1025,
             from: "noreply@example.com".to_string(),
         };
-        assert!(send_mail_with(cfg_nul, "user@example.com\0", "subj", "body")
+        let err = send_mail_with(cfg_nul, "user@example.com\0", "subj", "body")
             .await
-            .is_err());
+            .unwrap_err();
+        assert_eq!(err.message, "mail error: invalid recipient email");
 
         let bad_from = SmtpConfig {
             host: "127.0.0.1".to_string(),
             port: 1025,
             from: "noreply@example.com\r\nX-Injected: 1".to_string(),
         };
-        assert!(send_mail_with(bad_from, "user@example.com", "subj", "body")
+        let err = send_mail_with(bad_from, "user@example.com", "subj", "body")
             .await
-            .is_err());
+            .unwrap_err();
+        assert_eq!(err.message, "mail error: invalid sender email");
     }
 }
