@@ -367,11 +367,14 @@ export function requireShopNode(shopId: string): ShopNode {
   // Catalog/showcase shops (page-builder only) need NO Saleor worker at
   // all — zero RAM, zero DB. Forcing them through worker provisioning
   // would waste the exact capacity this architecture is saving.
-  const maybeCatalog = BY_ID.get(id);
+  const maybeCatalog = findById(id);
   if (maybeCatalog && maybeCatalog.mode === "catalog") {
     return { shopId: id, engineUrl: "", dbName: "" };
   }
-  const shop = BY_ID.get(id) ?? defaultShop();
+  const shop = id ? findById(id) : defaultShop();
+  if (!shop) {
+    throw new ShopNotProvisionedError(id, "engine (engineUrl)");
+  }
   if (shop.id === defaultShop().id || shop.hasOwnEngine) {
     return {
       shopId: shop.id,
@@ -385,7 +388,13 @@ export function requireShopNode(shopId: string): ShopNode {
 export function requireShopSaleorDb(shopId: string): ShopSaleorDb {
   const id = (shopId || "").trim();
   const override = getNodeOverride(id);
-  const shop = BY_ID.get(id) ?? defaultShop();
+  const shop = id ? findById(id) : defaultShop();
+  if (!shop) {
+    if (override) {
+      return { ...defaultShop().saleorDb, database: override.dbName };
+    }
+    throw new ShopNotProvisionedError(id, "database (saleorDb)");
+  }
   const base =
     shop.id === defaultShop().id || shop.hasOwnSaleorDb
       ? shop.saleorDb

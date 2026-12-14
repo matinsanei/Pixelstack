@@ -18,10 +18,10 @@ const requests = new Counter('requests');
 // Configuration
 const BASE_URL = __ENV.API_URL || 'http://localhost:3000';
 
-function safeJson(res, selector) {
-  if (!res || res.status !== 200 || !res.body) return undefined;
+function safeJson(r, selector) {
+  if (!r || r.status !== 200 || !r.body) return undefined;
   try {
-    return res.json(selector);
+    return r.json(selector);
   } catch (_) {
     return undefined;
   }

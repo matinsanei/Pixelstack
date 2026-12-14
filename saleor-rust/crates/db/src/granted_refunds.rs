@@ -17,8 +17,8 @@
 use chrono::Utc;
 use rust_decimal::Decimal;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter,
-    QueryOrder, QuerySelect, Set, TransactionTrait,
+    sea_query::LockType, ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait,
+    QueryFilter, QueryOrder, QuerySelect, Set, TransactionTrait,
 };
 
 use crate::{
@@ -179,6 +179,12 @@ pub async fn create_granted_refund_in(
             .one(txn)
             .await?
             .ok_or_else(|| fail(format!("transaction {txn_id} not found")))?;
+        if t.order_id != Some(order.id) {
+            return Err(fail(format!(
+                "transaction {txn_id} does not belong to order {}",
+                order.id
+            )));
+        }
         if t.charged_value < amount {
             return Err(fail(format!(
                 "cannot grant {amount}: only {} charged on transaction {txn_id}",
@@ -318,14 +324,18 @@ pub async fn execute_granted_refund_in(
     grant_id: i32,
     idempotency_key: &str,
 ) -> Result<bool> {
-    let current = view(txn, grant_id).await?;
-    if current.status == "success" {
+    let row = order_ordergrantedrefund::Entity::find_by_id(grant_id)
+        .lock(LockType::Update)
+        .one(txn)
+        .await?
+        .ok_or_else(|| fail(format!("granted refund {grant_id} not found")))?;
+    if row.status == "success" {
         return Ok(true);
     }
-    let Some(txn_id) = current.transaction_item_id else {
+    let Some(txn_id) = row.transaction_item_id else {
         return Err(fail("granted refund has no transaction linked"));
     };
-    payments::refund_in(txn, txn_id, current.amount, idempotency_key, Some(grant_id)).await?;
+    payments::refund_in(txn, txn_id, row.amount_value, idempotency_key, Some(grant_id)).await?;
     refresh_grant_status(txn, grant_id).await?;
     Ok(false)
 }
@@ -489,6 +499,12 @@ pub async fn update_granted_refund(
                 .one(&txn)
                 .await?
                 .ok_or_else(|| fail(format!("transaction {tid} not found")))?;
+            if row.order_id != Some(order.id) {
+                return Err(fail(format!(
+                    "transaction {tid} does not belong to order {}",
+                    order.id
+                )));
+            }
             if row.currency != order.currency {
                 return Err(fail("transaction currency must match the order"));
             }

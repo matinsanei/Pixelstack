@@ -22,13 +22,22 @@ export const options = {
   
   thresholds: {
     'errors': ['rate<0.05'],                    // Less than 5% errors
-    'http_req_duration': ['p(95)<1000', 'p(99)<3000'],
+    'http_req_duration': ['p(95)<1000', 'p(99)<3000'], // 95% under 1s, 99% under 3s
     'api_response_time': ['p(95)<500'],         // API 95% under 500ms
   },
 };
 
 const BASE_URL = __ENV.BASE_URL || 'http://pixelstack.cloud';
 const API_URL = __ENV.API_URL || 'http://api.pixelstack.cloud';
+
+function safeJson(r, selector) {
+  if (r.status !== 200) return undefined;
+  try {
+    return r.json(selector);
+  } catch (_) {
+    return undefined;
+  }
+}
 
 export default function() {
   // Test 1: Homepage
@@ -61,7 +70,7 @@ export default function() {
     
     const result = check(res, {
       'API status 200': (r) => r.status === 200,
-      'API has data': (r) => r.json('data') !== undefined,
+      'API has data': (r) => safeJson(r, 'data') !== undefined,
       'API response fast': (r) => r.timings.duration < 1000,
     });
     
