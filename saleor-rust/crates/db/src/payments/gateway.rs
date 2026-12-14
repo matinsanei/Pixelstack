@@ -171,8 +171,9 @@ pub async fn execute_via(
     let outcome = psp.execute(&req);
     match outcome {
         PspOutcome::Completed { psp_reference } => {
-            report_event(
-                db,
+            let txn = db.begin().await?;
+            report_event_in(
+                &txn,
                 transaction_id,
                 &mk(
                     action.request_event(),
@@ -181,8 +182,8 @@ pub async fn execute_via(
                 ),
             )
             .await?;
-            report_event(
-                db,
+            report_event_in(
+                &txn,
                 transaction_id,
                 &mk(
                     action.success_event(),
@@ -191,6 +192,7 @@ pub async fn execute_via(
                 ),
             )
             .await?;
+            txn.commit().await?;
             refresh_order_statuses(db, order_id).await?;
             if let Some(actions) = post_actions(action) {
                 set_actions(db, transaction_id, actions, Some(psp_reference)).await?;
