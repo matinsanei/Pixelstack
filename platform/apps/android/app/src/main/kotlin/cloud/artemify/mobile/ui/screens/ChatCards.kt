@@ -67,6 +67,7 @@ import com.airbnb.lottie.RenderMode
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.rememberLottieComposition
 import java.io.File
+import java.security.MessageDigest
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -82,16 +83,28 @@ import kotlinx.coroutines.withContext
  */
 private val giftComps = java.util.concurrent.ConcurrentHashMap<String, LottieComposition>()
 
+internal fun isAllowedArtemifyUrl(url: String): Boolean {
+    val parsed = runCatching { Uri.parse(url) }.getOrNull() ?: return false
+    if (!parsed.scheme.equals("https", ignoreCase = true)) return false
+    val host = parsed.host?.lowercase(Locale.ROOT) ?: return false
+    return host == "artemify.cloud" || host.endsWith(".artemify.cloud")
+}
+
+internal fun safeCacheKey(url: String): String {
+    val digest = MessageDigest.getInstance("SHA-256").digest(url.toByteArray(Charsets.UTF_8))
+    return digest.joinToString("") { "%02x".format(it) }
+}
+
 internal fun giftPreviewFile(ctx: Context, url: String): File =
     File(
         File(ctx.cacheDir, "gifts/previews"),
         // v4: 180px width with optimized quality settings
-        "v4_" + url.substringAfterLast('/').substringBeforeLast('.') + ".png",
+        "v4_${safeCacheKey(url)}.png",
     )
 
 @Composable
 internal fun cachedLottieComposition(url: String?): LottieComposition? {
-    if (url == null) return null
+    if (url == null || !isAllowedArtemifyUrl(url)) return null
     giftComps[url]?.let { return it }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var raw by androidx.compose.runtime.remember(url) { androidx.compose.runtime.mutableStateOf<String?>(null) }
@@ -105,7 +118,7 @@ internal fun cachedLottieComposition(url: String?): LottieComposition? {
             runCatching {
                 val dir = File(ctx.cacheDir, "gifts")
                 dir.mkdirs()
-                val file = File(dir, url.substringAfterLast('/'))
+                val file = File(dir, "${safeCacheKey(url)}.json")
                 if (file.exists() && file.length() > 0L) {
                     file.readText()
                 } else {
@@ -890,6 +903,7 @@ object ChatAudioPlayer {
  * renders bare — one emoji is jumbo, two-three large.
  */
 /* Body encoders (web chat-media parity): composition forms → flat text. */
+
 
 
 
