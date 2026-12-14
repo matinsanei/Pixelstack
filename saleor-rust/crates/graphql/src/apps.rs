@@ -854,8 +854,8 @@ impl AppsMutation {
         if name.trim().is_empty() {
             return Ok(err("name is required".into()));
         }
-        let perms: Vec<String> = input.permissions.clone().unwrap_or_default().iter().map(|p| format!("{p:?}").to_lowercase()).collect();
-        let aid = match saleor_rustify_db::apps::create_app(db, &name, &perms.iter().map(|s| s.as_str()).collect::<Vec<_>>()).await {
+        let perms: Vec<&'static str> = input.permissions.clone().unwrap_or_default().iter().map(|p| crate::common::permission_enum_codename(*p)).collect();
+        let aid = match saleor_rustify_db::apps::create_app(db, &name, &perms).await {
             Ok(id) => id,
             Err(e) => return Ok(err(e.to_string())),
         };
@@ -878,7 +878,7 @@ impl AppsMutation {
         let _ = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let aid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
-        let perms = input.permissions.clone().map(|v| v.iter().map(|p| format!("{p:?}").to_lowercase()).collect::<Vec<_>>());
+        let perms = input.permissions.clone().map(|v| v.iter().map(|p| crate::common::permission_enum_codename(*p).to_string()).collect::<Vec<_>>());
         match saleor_rustify_db::apps::update_app(db, aid, input.name.clone(), input.identifier.clone(), perms).await {
             Ok(()) => Ok(gen::AppUpdate { errors: vec![], app: mini_app(db, aid).await? }),
             Err(e) => Ok(gen::AppUpdate { errors: vec![apperr(None, e.to_string())], app: None }),
@@ -1003,16 +1003,16 @@ impl AppsMutation {
             }
         };
         // Requested permissions must cover the manifest's (Django parity).
-        let want: Vec<String> = input.permissions.clone().unwrap_or_default().iter().map(|p| format!("{p:?}").to_lowercase()).collect();
+        let want: Vec<&'static str> = input.permissions.clone().unwrap_or_default().iter().map(|p| crate::common::permission_enum_codename(*p)).collect();
         let need: Vec<String> = body.get("permissions").and_then(|p| p.as_array()).map(|a| {
             a.iter().filter_map(|x| x.as_str()).map(|s| s.to_lowercase()).collect()
         }).unwrap_or_default();
-        if need.iter().any(|n| !want.contains(n)) {
+        if need.iter().any(|n| !want.contains(&n.as_str())) {
             let _ = saleor_rustify_db::apps::finish_installation(db, job, "failed", Some("manifest permissions exceed granted permissions".to_string())).await;
             return Ok(err("manifest permissions exceed granted permissions".into()));
         }
         let name = body.get("name").and_then(|v| v.as_str()).unwrap_or(&input.app_name).to_string();
-        let aid = match saleor_rustify_db::apps::create_app(db, &name, &want.iter().map(|s| s.as_str()).collect::<Vec<_>>()).await {
+        let aid = match saleor_rustify_db::apps::create_app(db, &name, &want).await {
             Ok(id) => id,
             Err(e) => {
                 let _ = saleor_rustify_db::apps::finish_installation(db, job, "failed", Some(e.to_string())).await;

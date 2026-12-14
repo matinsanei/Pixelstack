@@ -1690,7 +1690,7 @@ impl AccountMutation {
         let gi = saleor_rustify_db::account_writes::GroupInput {
             name: input.name.clone(),
             permission_codenames: input.add_permissions.as_ref().map(|v| v.as_slice()).unwrap_or(&[])
-                .iter().map(|p| format!("{p:?}").to_lowercase()).collect(),
+                .iter().map(|p| crate::common::permission_enum_codename(*p).to_string()).collect(),
             user_ids: crate::catalog::gid_vec(input.add_users.clone()),
             channel_ids: crate::catalog::gid_vec(input.add_channels.clone()),
             restricted_access_to_channels: input.restricted_access_to_channels.unwrap_or(false),
@@ -1712,7 +1712,7 @@ impl AccountMutation {
             return Ok(err("bad group id".into()));
         };
         let codes = |v: Option<Vec<gen::PermissionEnum>>| v.as_ref().map(|x| x.as_slice()).unwrap_or(&[])
-            .iter().map(|p| format!("{p:?}").to_lowercase()).collect::<Vec<_>>();
+            .iter().map(|p| crate::common::permission_enum_codename(*p).to_string()).collect::<Vec<_>>();
         let patch = saleor_rustify_db::account_writes::GroupPatch {
             name: input.name.clone(),
             add_permissions: codes(input.add_permissions.clone()),
