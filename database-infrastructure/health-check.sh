@@ -117,8 +117,10 @@ fi
 
 # Redis Sentinel Status
 echo -ne "${YELLOW}Checking Sentinel status...${NC} "
-SENTINEL_STATUS=$(docker exec pixelstack_redis_sentinel_1 redis-cli -p 26379 SENTINEL master pixelstack-redis 2>/dev/null | grep -c "master")
-if [ "$SENTINEL_STATUS" -ge "1" ]; then
+if SENTINEL_OUTPUT=$(docker exec pixelstack_redis_sentinel_1 redis-cli -p 26379 SENTINEL master mymaster 2>/dev/null) \
+    && [ -n "$SENTINEL_OUTPUT" ] \
+    && ! printf '%s\n' "$SENTINEL_OUTPUT" | grep -q "^ERR" \
+    && printf '%s\n' "$SENTINEL_OUTPUT" | tr -d '\r' | grep -qx "mymaster"; then
     echo -e "${GREEN}✅ Sentinel is monitoring master${NC}"
     PASSED=$((PASSED + 1))
 else
