@@ -73,8 +73,12 @@ impl AppState {
                 }
             }
         }
-        // Optional bootstrap admin via environment variable; never hardcode credentials.
-        if admins.is_empty() {
+        // Optional bootstrap admin via environment variable; never hardcode
+        // credentials. CMS_NO_SEED=1 disables every seed path, including this one.
+        let seed_disabled = std::env::var("CMS_NO_SEED")
+            .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+            .unwrap_or(false);
+        if admins.is_empty() && !seed_disabled {
             if let Ok(seed_password) = std::env::var("CMS_SEED_ADMIN_PASSWORD") {
                 if seed_password.len() >= 10 {
                     let seed_email = std::env::var("CMS_SEED_ADMIN_EMAIL")
@@ -1709,18 +1713,39 @@ async fn admin_sessions_revoke_all() -> impl IntoResponse {
 // ROLES & USERS MANAGEMENT
 // ========================
 
-async fn admin_list_users(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+async fn admin_list_users(
+    State(state): State<Arc<AppState>>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
     let admins = state.admins.read().await;
     let list: Vec<AdminUser> = admins.clone();
     let total = list.len();
 
+    // The admin panel asks for page/pageSize; the reported page size must be
+    // the one actually applied, otherwise the table hides or repeats rows.
+    let page = params
+        .get("page")
+        .and_then(|v| v.parse::<usize>().ok())
+        .filter(|v| *v > 0)
+        .unwrap_or(1);
+    let page_size = params
+        .get("pageSize")
+        .or_else(|| params.get("page_size"))
+        .and_then(|v| v.parse::<usize>().ok())
+        .filter(|v| *v > 0)
+        .unwrap_or(10)
+        .min(100);
+    let page_count = if total == 0 { 1 } else { total.div_ceil(page_size) };
+    let start = (page - 1) * page_size;
+    let results: Vec<AdminUser> = list.iter().skip(start).take(page_size).cloned().collect();
+
     Json(json!({
         "data": {
-            "results": list,
+            "results": results,
             "pagination": {
-                "page": 1,
-                "pageSize": 10,
-                "pageCount": 1,
+                "page": page,
+                "pageSize": page_size,
+                "pageCount": page_count,
                 "total": total
             }
         }
