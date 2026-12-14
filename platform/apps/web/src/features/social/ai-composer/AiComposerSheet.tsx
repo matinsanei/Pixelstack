@@ -348,6 +348,7 @@ export function AiComposerSheet() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputText, setInputText] = useState("");
   const [streaming, setStreaming] = useState(false);
+  const streamingRef = useRef(false);
   const [streamDelta, setStreamDelta] = useState("");
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -447,8 +448,8 @@ export function AiComposerSheet() {
   }, []);
 
   // debounced write-through of messages to the server chat session
-  const scheduleSave = useCallback((next: ChatMessage[]) => {
-    const cid = chatIdRef.current;
+  const scheduleSave = useCallback((next: ChatMessage[], targetChatId?: string | null) => {
+    const cid = targetChatId ?? chatIdRef.current;
     if (!cid) return;
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
@@ -478,13 +479,14 @@ export function AiComposerSheet() {
   }, [open, showHistory, chats.length]);
 
   const loadChat = useCallback(async (id: string) => {
+    if (streamingRef.current) return;
     const seq = ++loadChatSeqRef.current;
     try {
       const res = await fetch(`/api/artemis/ai/chats/${encodeURIComponent(id)}`);
-      if (seq !== loadChatSeqRef.current) return;
+      if (seq !== loadChatSeqRef.current || streamingRef.current) return;
       if (!res.ok) return;
       const data = await res.json();
-      if (seq !== loadChatSeqRef.current) return;
+      if (seq !== loadChatSeqRef.current || streamingRef.current) return;
       const full: ServerChatFull | undefined = data?.session;
       if (!full) return;
       const msgs = Array.isArray(full.messages) ? full.messages : [];
@@ -506,7 +508,7 @@ export function AiComposerSheet() {
         const pubData = await fetch("/api/artemis/feed/plugins")
           .then((r) => (r.ok ? r.json() : null))
           .catch(() => null);
-        if (seq !== loadChatSeqRef.current) return;
+        if (seq !== loadChatSeqRef.current || streamingRef.current) return;
         const row = (pubData?.plugins ?? []).find((p: any) => p.slug === restored.slug);
         if (row) {
           const schemaProps: Record<string, { default?: unknown }> = row.schema?.properties ?? {};
@@ -745,8 +747,11 @@ export function AiComposerSheet() {
 
   const sendMessage = useCallback(async (overrideText?: string) => {
     const trimmed = (overrideText ?? inputText).trim();
-    if (!trimmed || streaming || publishing) return;
+    if (!trimmed || streaming || streamingRef.current || publishing) return;
 
+    // Invalidate any pending history restore so it cannot overwrite this send's chat.
+    loadChatSeqRef.current += 1;
+    streamingRef.current = true;
     const chatPromised = ensureChat();
     const userMsg: ChatMessage = { role: "user", content: trimmed };
     const history = [...messages, userMsg];
@@ -767,6 +772,7 @@ export function AiComposerSheet() {
           { role: "assistant", content: "AI is not connected yet. Add your AI key under Dashboard → AI, then come back." },
         ]);
         setConnectHint(true);
+        streamingRef.current = false;
         setStreaming(false);
         return;
       }
@@ -777,8 +783,8 @@ export function AiComposerSheet() {
       const parsed = parseFilesBlock(finalText);
       const prose = finalText.replace(/```artemis-files[\s\S]*?```/g, "").trim();
       setMessages((m) => [...m, { role: "assistant", content: prose || (parsed ? "Here's what I built:" : "OK.") }]);
-      await chatPromised;
-      scheduleSave([...history, { role: "assistant", content: prose }]);
+      const targetChatId = await chatPromised;
+      scheduleSave([...history, { role: "assistant", content: prose }], targetChatId);
 
       if (parsed) {
         // Generation done — the USER decides when to deploy.
@@ -803,6 +809,7 @@ export function AiComposerSheet() {
         setAiReady(false);
       }
     } finally {
+      streamingRef.current = false;
       setStreaming(false);
       setStreamDelta("");
     }
