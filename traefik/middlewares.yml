@@ -56,10 +56,10 @@ http:
 
 
 
+    # Provisioned per environment via mounted htpasswd secret (never commit dev credentials here).
     monitoring-auth:
       basicAuth:
-        users:
-          - "admin:$apr1$/bOwdMv2$5vk7mabHYsYrBUTR0/.hL."
+        usersFile: "/run/secrets/monitoring_htpasswd"
         removeHeader: true
         realm: "IgniteStack Monitoring"
 
