@@ -71,7 +71,7 @@ object ChatCache {
     }
 
     fun getOutbox(context: Context, username: String): List<SocialMessage> {
-        val key = sanitize(username)
+        val key = outboxKey(context, username)
         synchronized(outboxLock) {
             outboxMem[key]?.let { return it }
             val loaded = try {
@@ -91,7 +91,7 @@ object ChatCache {
     }
 
     fun addOutbox(context: Context, username: String, message: SocialMessage) {
-        val key = sanitize(username)
+        val key = outboxKey(context, username)
         synchronized(outboxLock) {
             val current = outboxMem[key] ?: getOutbox(context, username)
             val next = current.filterNot {
@@ -104,7 +104,7 @@ object ChatCache {
 
     fun removeOutbox(context: Context, username: String, ids: Set<String>) {
         if (ids.isEmpty()) return
-        val key = sanitize(username)
+        val key = outboxKey(context, username)
         var changed = false
         synchronized(outboxLock) {
             val current = outboxMem[key] ?: getOutbox(context, username)
@@ -120,11 +120,20 @@ object ChatCache {
     }
 
     fun clearOutbox(context: Context, username: String) {
-        val key = sanitize(username)
+        val key = outboxKey(context, username)
         synchronized(outboxLock) {
             outboxMem[key] = emptyList()
         }
         persistOutbox(context, key)
+    }
+
+    fun clearAllOutbox(context: Context) {
+        synchronized(outboxLock) {
+            outboxMem.clear()
+            try {
+                outboxDir(context).deleteRecursively()
+            } catch (_: Throwable) {}
+        }
     }
 
     private fun persistOutbox(context: Context, key: String) {
@@ -153,15 +162,15 @@ object ChatCache {
     fun clear(context: Context, username: String? = null) {
         if (username != null) {
             val key = sanitize(username)
+            val obKey = outboxKey(context, username)
             mem.remove(key)
-            synchronized(outboxLock) { outboxMem.remove(key) }
+            synchronized(outboxLock) { outboxMem.remove(obKey) }
             try {
                 File(cacheDir(context), "$key.json").delete()
-                File(outboxDir(context), "$key.json").delete()
+                File(outboxDir(context), "$obKey.json").delete()
             } catch (_: Throwable) {}
         } else {
             mem.clear()
-            synchronized(outboxLock) { outboxMem.clear() }
             try {
                 cacheDir(context).deleteRecursively()
             } catch (_: Throwable) {}
@@ -173,6 +182,15 @@ object ChatCache {
 
     private fun outboxDir(context: Context): File =
         File(context.filesDir, "chat_outbox")
+
+    private fun outboxKey(context: Context, username: String): String {
+        val account = cloud.artemify.mobile.ui.loadSelfUsername(context)
+            ?.trim()
+            ?.lowercase()
+            .orEmpty()
+            .ifEmpty { "anonymous" }
+        return "${sanitize(account)}__${sanitize(username)}"
+    }
 
     private fun sanitize(username: String): String =
         username.replace(Regex("[^a-zA-Z0-9_-]"), "_")
