@@ -113,58 +113,66 @@ pub async fn execute_via(
         related_granted_refund_id: None,
         external_url: None,
     };
-    // Reserve capacity under the row lock before dispatching to the PSP and
-    // hold the lock through the (synchronous) call so concurrent
-    // captures/refunds/voids serialize instead of all passing the check.
-    let txn = db.begin().await?;
-    let locked = payment_transactionitem::Entity::find_by_id(transaction_id)
-        .lock(LockType::Update)
-        .one(&txn)
-        .await?
-        .ok_or_else(|| {
-            DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(transaction_id.to_string()))
-        })?;
-    // Concurrent same-key replay: the first attempt may have committed while
-    // this call waited for the lock.
-    if success_event_exists(&txn, transaction_id, idempotency_key).await? {
-        txn.rollback().await?;
-        return Ok(PspOutcomeView {
-            txn: view(db, transaction_id).await?,
-            action_required: false,
-            redirect_url: None,
-        });
-    }
-    match action {
-        PspAction::Authorize => {}
-        PspAction::Charge => {
-            if amount > locked.authorized_value {
-                return Err(gateway_err(format!(
-                    "cannot charge {amount}: only {} authorized",
-                    locked.authorized_value
-                )));
+    // Short transaction 1: reserve capacity under the row lock and record the
+    // request, then commit. No database lock is held while the PSP is called:
+    // holding this row lock across an external wait blocks every other payment
+    // operation on the same transaction.
+    let order_id = {
+        let txn = db.begin().await?;
+        let locked = payment_transactionitem::Entity::find_by_id(transaction_id)
+            .lock(LockType::Update)
+            .one(&txn)
+            .await?
+            .ok_or_else(|| {
+                DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(transaction_id.to_string()))
+            })?;
+        // Concurrent same-key replay: the first attempt may have committed
+        // while this call waited for the lock.
+        if success_event_exists(&txn, transaction_id, idempotency_key).await? {
+            txn.rollback().await?;
+            return Ok(PspOutcomeView {
+                txn: view(db, transaction_id).await?,
+                action_required: false,
+                redirect_url: None,
+            });
+        }
+        match action {
+            PspAction::Authorize => {}
+            PspAction::Charge => {
+                if amount > locked.authorized_value {
+                    return Err(gateway_err(format!(
+                        "cannot charge {amount}: only {} authorized",
+                        locked.authorized_value
+                    )));
+                }
+            }
+            PspAction::Refund => {
+                if amount > locked.charged_value {
+                    return Err(gateway_err(format!(
+                        "cannot refund {amount}: only {} charged and unrefunded",
+                        locked.charged_value
+                    )));
+                }
+            }
+            PspAction::Cancel => {
+                if amount > locked.authorized_value {
+                    return Err(gateway_err(format!(
+                        "cannot cancel {amount}: only {} authorized",
+                        locked.authorized_value
+                    )));
+                }
             }
         }
-        PspAction::Refund => {
-            if amount > locked.charged_value {
-                return Err(gateway_err(format!(
-                    "cannot refund {amount}: only {} charged and unrefunded",
-                    locked.charged_value
-                )));
-            }
-        }
-        PspAction::Cancel => {
-            if amount > locked.authorized_value {
-                return Err(gateway_err(format!(
-                    "cannot cancel {amount}: only {} authorized",
-                    locked.authorized_value
-                )));
-            }
-        }
-    }
-    match psp.execute(&req) {
+        let order_id = locked.order_id;
+        txn.commit().await?;
+        order_id
+    };
+    // The PSP call runs outside any database transaction.
+    let outcome = psp.execute(&req);
+    match outcome {
         PspOutcome::Completed { psp_reference } => {
-            report_event_in(
-                &txn,
+            report_event(
+                db,
                 transaction_id,
                 &mk(
                     action.request_event(),
@@ -173,8 +181,8 @@ pub async fn execute_via(
                 ),
             )
             .await?;
-            report_event_in(
-                &txn,
+            report_event(
+                db,
                 transaction_id,
                 &mk(
                     action.success_event(),
@@ -183,8 +191,7 @@ pub async fn execute_via(
                 ),
             )
             .await?;
-            txn.commit().await?;
-            refresh_order_statuses(db, locked.order_id).await?;
+            refresh_order_statuses(db, order_id).await?;
             if let Some(actions) = post_actions(action) {
                 set_actions(db, transaction_id, actions, Some(psp_reference)).await?;
             }
@@ -195,8 +202,8 @@ pub async fn execute_via(
             })
         }
         PspOutcome::Pending { psp_reference } => {
-            report_event_in(
-                &txn,
+            report_event(
+                db,
                 transaction_id,
                 &mk(
                     action.request_event(),
@@ -205,8 +212,7 @@ pub async fn execute_via(
                 ),
             )
             .await?;
-            txn.commit().await?;
-            refresh_order_statuses(db, locked.order_id).await?;
+            refresh_order_statuses(db, order_id).await?;
             Ok(PspOutcomeView {
                 txn: view(db, transaction_id).await?,
                 action_required: false,
@@ -219,13 +225,12 @@ pub async fn execute_via(
             message,
         } => {
             let Some(challenge) = action.action_required_event() else {
-                txn.rollback().await?;
                 return Err(gateway_err(format!(
                     "{verb} does not support customer challenges"
                 )));
             };
-            report_event_in(
-                &txn,
+            report_event(
+                db,
                 transaction_id,
                 &mk(
                     action.request_event(),
@@ -241,9 +246,8 @@ pub async fn execute_via(
             );
             chal.message = message;
             chal.external_url = Some(redirect_url.clone());
-            report_event_in(&txn, transaction_id, &chal).await?;
-            txn.commit().await?;
-            refresh_order_statuses(db, locked.order_id).await?;
+            report_event(db, transaction_id, &chal).await?;
+            refresh_order_statuses(db, order_id).await?;
             Ok(PspOutcomeView {
                 txn: view(db, transaction_id).await?,
                 action_required: true,
@@ -260,9 +264,8 @@ pub async fn execute_via(
                 None,
             );
             fail.message = error.clone();
-            let _ = report_event_in(&txn, transaction_id, &fail).await;
-            txn.commit().await?;
-            refresh_order_statuses(db, locked.order_id).await?;
+            let _ = report_event(db, transaction_id, &fail).await;
+            refresh_order_statuses(db, order_id).await?;
             Err(gateway_err(format!(
                 "{verb} failed at {}: {error}",
                 psp.name()
