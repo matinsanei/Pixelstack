@@ -588,6 +588,9 @@ export const handleVerifyPhoneChange = async (req, res, next) => {
  * @route POST /api/user/send-phone-otp
  */
 export const handleSendPhoneVerificationOtp = async (req, res, next) => {
+  if (typeof req.body?.phone !== 'string') {
+    return res.status(400).json({ success: false, message: 'Valid phone number is required.' });
+  }
   const phone = normalizePhone(req.body.phone);
   if (!phone || !PHONE_RE.test(phone)) {
     return res.status(400).json({ success: false, message: 'Valid phone number is required.' });
