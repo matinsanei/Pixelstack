@@ -1773,7 +1773,48 @@ async fn admin_update_user(
     }
 
     let roles_snapshot = state.roles.read().await.clone();
+    let active_super_count = admins
+        .iter()
+        .filter(|u| is_super_admin(u) && u.is_active && !u.blocked)
+        .count();
+
     if let Some(user) = admins.iter_mut().find(|u| u.id.to_string() == id || u.document_id == id) {
+        let was_active_super = is_super_admin(user) && user.is_active && !user.blocked;
+        let next_blocked = payload.get("blocked").and_then(|v| v.as_bool()).unwrap_or(user.blocked);
+        let next_active = payload
+            .get("isActive")
+            .or_else(|| payload.get("is_active"))
+            .and_then(|v| v.as_bool())
+            .unwrap_or(user.is_active);
+        let mut next_roles_opt: Option<Vec<AdminRole>> = None;
+        if let Some(roles_val) = payload.get("roles").and_then(|v| v.as_array()) {
+            let mut next_roles = Vec::new();
+            for role_ref in roles_val {
+                let found = if let Some(code) = role_ref.as_str() {
+                    roles_snapshot.iter().find(|r| r.code == code)
+                } else if let Some(role_id) = role_ref.as_u64() {
+                    roles_snapshot.iter().find(|r| r.id == role_id)
+                } else {
+                    None
+                };
+                if let Some(role) = found {
+                    next_roles.push(role.clone());
+                }
+            }
+            if !next_roles.is_empty() {
+                next_roles_opt = Some(next_roles);
+            }
+        }
+        let will_be_super = next_roles_opt
+            .as_ref()
+            .map(|r| r.iter().any(|role| role.code == "strapi-super-admin"))
+            .unwrap_or_else(|| is_super_admin(user));
+        if was_active_super && active_super_count <= 1 && (next_blocked || !next_active || !will_be_super) {
+            return (StatusCode::BAD_REQUEST, Json(json!({
+                "error": { "status": 400, "name": "ValidationError", "message": "Cannot demote, block, or deactivate the last active super admin" }
+            }))).into_response();
+        }
+
         if let Some(fname) = payload.get("firstname").and_then(|v| v.as_str()) {
             user.firstname = fname.to_string();
         }
@@ -1797,23 +1838,8 @@ async fn admin_update_user(
         if let Some(hash) = new_hash {
             user.password_hash = hash;
         }
-        if let Some(roles_val) = payload.get("roles").and_then(|v| v.as_array()) {
-            let mut next_roles = Vec::new();
-            for role_ref in roles_val {
-                let found = if let Some(code) = role_ref.as_str() {
-                    roles_snapshot.iter().find(|r| r.code == code)
-                } else if let Some(role_id) = role_ref.as_u64() {
-                    roles_snapshot.iter().find(|r| r.id == role_id)
-                } else {
-                    None
-                };
-                if let Some(role) = found {
-                    next_roles.push(role.clone());
-                }
-            }
-            if !next_roles.is_empty() {
-                user.roles = next_roles;
-            }
+        if let Some(next_roles) = next_roles_opt {
+            user.roles = next_roles;
         }
         let updated = user.clone();
         let _ = state.db.upsert_admin(&updated).await;
