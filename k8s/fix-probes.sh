@@ -33,6 +33,16 @@ for item in "${WORKLOADS[@]}"; do
         echo "⏭️  Skipping $workload (worker/no probes)"
         continue
     fi
+
+    if [ "$workload" = "statefulset/postgres-primary" ]; then
+        pgdata_vol_name=$(kubectl get "$workload" -n pixelstack -o jsonpath='{.spec.template.spec.containers[0].volumeMounts[?(@.mountPath=="/var/lib/postgresql/data")].name}')
+        pgdata_vol_name="${pgdata_vol_name:-postgres-storage}"
+        pgdata_emptydir=$(kubectl get "$workload" -n pixelstack -o jsonpath="{.spec.template.spec.volumes[?(@.name==\"$pgdata_vol_name\")].emptyDir}")
+        if [ -n "$pgdata_emptydir" ]; then
+            echo "⚠️  Refusing to patch $workload: PGDATA volume '$pgdata_vol_name' uses emptyDir, so a RollingUpdate rollout would wipe database data." >&2
+            continue
+        fi
+    fi
     
     echo "⚙️  Patching $workload (initialDelaySeconds: $delay)..."
     
