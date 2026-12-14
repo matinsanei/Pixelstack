@@ -688,8 +688,15 @@ export const handleVerifyPhoneOtp = async (req, res, next) => {
       throw dbError;
     }
 
-    // Success: consume the one-time code.
-    await codeManager.consumeCode(bindingId, code);
+    // Success: the database update is already committed, so a failed code
+    // cleanup must not turn this into an error response.
+    try {
+      await codeManager.consumeCode(bindingId, code);
+    } catch (cleanupError) {
+      logger.warn(
+        `[User] Phone verification committed but code cleanup failed for ${bindingId}: ${cleanupError.message}`
+      );
+    }
 
     const updatedUser = result[0];
 

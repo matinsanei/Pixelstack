@@ -39,6 +39,19 @@ export const verifyCode = async (identifier, code, scope) => {
 };
 
 /**
+ * KEYS[1] = code key, KEYS[2] = claim key.
+ * ARGV[1] = submitted code, ARGV[2] = claim lock seconds.
+ * Returns 1 only when the stored code matches and this caller won the claim.
+ */
+const CLAIM_SCRIPT = `
+local stored = redis.call('GET', KEYS[1])
+if not stored or stored ~= ARGV[1] then return 0 end
+local ok = redis.call('SET', KEYS[2], '1', 'NX', 'EX', tonumber(ARGV[2]))
+if ok then return 1 end
+return 0
+`;
+
+/**
  * Validate a code WITHOUT consuming it and acquire a short-lived claim so only
  * one in-flight request can act on it. The code is kept until `consumeCode`
  * succeeds, allowing a retry when the downstream database update fails.
@@ -48,17 +61,14 @@ export const verifyCode = async (identifier, code, scope) => {
 export const claimCode = async (identifier, code, scope, lockSeconds = 30) => {
   const ns = scope || RequestContextStore.get().shopId || 'default';
   const codeKey = `code:${ns}:${identifier}`;
-  const storedCode = await redisClient.get(codeKey);
-  if (!storedCode || storedCode !== code) return false;
   try {
-    const claimed = await redisClient.set(
-      `${codeKey}:claim`,
-      '1',
-      'NX',
-      'EX',
-      lockSeconds,
-    );
-    return claimed === 'OK';
+    // Compare and claim in one round trip: a separate GET would leave a window
+    // where two requests both see the same code and both win a claim.
+    const claimed = await redisClient.eval(CLAIM_SCRIPT, {
+      keys: [codeKey, `${codeKey}:claim`],
+      arguments: [String(code), String(lockSeconds)],
+    });
+    return Number(claimed) === 1;
   } catch {
     return false;
   }
