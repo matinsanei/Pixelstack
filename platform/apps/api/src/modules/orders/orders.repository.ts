@@ -97,6 +97,18 @@ export class OrdersRepository {
     return result[0];
   }
 
+  async updateStatusWithHistory(id: string, status: NonNullable<UpdateOrderDto['status']>, changedBy: string, comment?: string) {
+    return db.transaction(async (tx) => {
+      const updateData: any = { status, updatedAt: new Date() };
+      if (status === 'cancelled') updateData.cancelledAt = new Date();
+      if (status === 'delivered') updateData.deliveredAt = new Date();
+      const [updated] = await tx.update(orders).set(updateData).where(eq(orders.id, id)).returning();
+      if (!updated) return null;
+      await tx.insert(orderStatusHistory).values({ orderId: id, status, changedBy, comment: comment ?? null });
+      return updated;
+    });
+  }
+
   async findStatusHistory(orderId: string) {
     return db.select().from(orderStatusHistory)
       .where(eq(orderStatusHistory.orderId, orderId))

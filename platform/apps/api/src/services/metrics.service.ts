@@ -284,7 +284,7 @@ export function updateRedisConnectionStatus(
 /**
  * Track business metric - order
  */
-export function trackOrder(status: 'pending' | 'confirmed' | 'completed' | 'cancelled') {
+export function trackOrder(status: 'pending' | 'confirmed' | 'completed' | 'delivered' | 'cancelled') {
   orderTotal.inc({ status });
 }
 

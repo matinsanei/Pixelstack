@@ -176,8 +176,7 @@ const order = await db.transaction(async (tx) => {
       throw err;
     }
 
-    const updated = await ordersRepository.update(id, { status: dto.status });
-    await ordersRepository.addStatusHistory(id, dto.status, userId, dto.comment);
+    const updated = await ordersRepository.updateStatusWithHistory(id, dto.status, userId, dto.comment);
     if (dto.status === 'delivered') {
       trackOrder('delivered');
     }
