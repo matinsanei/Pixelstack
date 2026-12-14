@@ -1,4 +1,38 @@
 ---
+# Prometheus ServiceAccount
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prometheus
+  namespace: pixelstack
+
+---
+# Prometheus Service Discovery ClusterRole
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: prometheus-sd
+rules:
+- apiGroups: [""]
+  resources: ["nodes", "nodes/proxy", "services", "endpoints", "pods"]
+  verbs: ["get", "list", "watch"]
+
+---
+# Prometheus Service Discovery ClusterRoleBinding
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: prometheus-sd
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: prometheus-sd
+subjects:
+- kind: ServiceAccount
+  name: prometheus
+  namespace: pixelstack
+
+---
 # Prometheus Deployment
 apiVersion: apps/v1
 kind: Deployment
@@ -16,6 +50,7 @@ spec:
         app: prometheus
         role: monitoring
     spec:
+      serviceAccountName: prometheus
       containers:
       - name: prometheus
         image: prom/prometheus:latest
@@ -468,7 +503,10 @@ spec:
         - name: PGADMIN_DEFAULT_EMAIL
           value: "admin@pixelstack.com"
         - name: PGADMIN_DEFAULT_PASSWORD
-          value: "admin123"
+          valueFrom:
+            secretKeyRef:
+              name: pixelstack-secrets
+              key: PGADMIN_PASSWORD
         - name: PGADMIN_LISTEN_PORT
           value: "80"
         - name: PGADMIN_CONFIG_CHECK_EMAIL_DELIVERABILITY
