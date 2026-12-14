@@ -1045,8 +1045,8 @@ async fn attribute_create_from(
         None => "dropdown",
     };
     let entity_type = a.entity_type.as_ref().map(|e| match e {
-        gen::AttributeEntityTypeEnum::PAGE => "page",
-        gen::AttributeEntityTypeEnum::PRODUCT => "product",
+        gen::AttributeEntityTypeEnum::PAGE => "Page",
+        gen::AttributeEntityTypeEnum::PRODUCT => "Product",
         gen::AttributeEntityTypeEnum::PRODUCTVARIANT => "product-variant",
         gen::AttributeEntityTypeEnum::CATEGORY => "category",
         gen::AttributeEntityTypeEnum::COLLECTION => "collection",
@@ -1058,7 +1058,7 @@ async fn attribute_create_from(
             name: a.name.clone(),
             slug: a.slug.clone(),
             input_type: input_type.to_string(),
-            attr_type: "product".to_string(),
+            attr_type: "product-type".to_string(),
             entity_type: entity_type.map(|s| s.to_string()),
             unit,
             value_required: a.value_required.unwrap_or(false),
