@@ -18,6 +18,7 @@ export default function MediaLibrary() {
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [copied, setCopied] = useState(null);
+  const [loadError, setLoadError] = useState(null);
   const [message, setMessage] = useState(null);
   const fileRef = useRef(null);
   const itemsAbortRef = useRef(null);
@@ -40,6 +41,7 @@ export default function MediaLibrary() {
       }
       const list = await res.json();
       const arr = Array.isArray(list) ? list : [];
+      setLoadError(null);
       setShops(arr);
       if (arr.length && !shopId) {
         setShopId(arr[0].id);
@@ -48,7 +50,7 @@ export default function MediaLibrary() {
       }
     } catch (err) {
       if (err.name === 'AbortError') return;
-      setMessage({ ok: false, text: err.message || 'Failed to load shops' });
+      setLoadError({ ok: false, text: err.message || 'Failed to load shops' });
       setLoading(false);
     }
   };
@@ -67,6 +69,7 @@ export default function MediaLibrary() {
       setMediaShopId('');
       setItems([]);
       setBucket('');
+      setLoadError(null);
     }
 
     setLoading(true);
@@ -85,12 +88,13 @@ export default function MediaLibrary() {
       const data = await res.json();
       if (signal.aborted || id !== activeShopIdRef.current) return;
       loadedShopIdRef.current = id;
+      setLoadError(null);
       setMediaShopId(id);
       setItems(Array.isArray(data.items) ? data.items : []);
       setBucket(data.bucket || '');
     } catch (err) {
       if (err.name === 'AbortError' || signal.aborted || id !== activeShopIdRef.current) return;
-      setMessage({ ok: false, text: err.message || 'Failed to load media' });
+      setLoadError({ ok: false, text: err.message || 'Failed to load media' });
     } finally {
       if (!signal.aborted) {
         setLoading(false);
@@ -224,6 +228,7 @@ export default function MediaLibrary() {
         </button>
       </div>
 
+      <AdminMessage message={loadError} />
       <AdminMessage message={message} />
 
       {loading ? (
