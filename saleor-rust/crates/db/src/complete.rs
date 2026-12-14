@@ -204,6 +204,7 @@ pub async fn complete_checkout(
                     "fully-charged",
                     "partially-refunded",
                 ]))
+                .lock(LockType::Update)
                 .into_tuple::<(Decimal, String)>()
                 .all(&txn)
                 .await?
