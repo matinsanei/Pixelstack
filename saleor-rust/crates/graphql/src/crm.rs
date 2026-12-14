@@ -471,7 +471,7 @@ async fn staff_flags(
         .into_tuple::<(bool, bool)>()
         .one(db)
         .await
-        .map_err(|e| Error::new(e.to_string()))?
+        .map_err(|_| Error::new("authorization check failed"))?
         .ok_or_else(|| Error::new("user not found"))
 }
 
@@ -508,7 +508,7 @@ async fn has_any_staff_perm(
     for c in codenames {
         if saleor_rustify_db::auth::has_permission(db, uid, c)
             .await
-            .map_err(|e| Error::new(e.to_string()))?
+            .map_err(|_| Error::new("authorization check failed"))?
         {
             return Ok(true);
         }
