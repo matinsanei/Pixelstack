@@ -408,6 +408,18 @@ pub async fn fetch_remote_image(url: &str) -> Result<(Vec<u8>, String, String), 
     // Drop both query and fragment before taking the basename. A `#` left in
     // the hint would be stored in the key and treated by browsers as a
     // fragment, breaking the served URL.
+    let hint = remote_filename_hint(url);
+    let mime = crate::uploads::check_file(&hint, &bytes, true)
+        .map_err(|e| format!("fetched file is not a usable image: {e}"))?;
+    Ok((bytes.to_vec(), hint, mime))
+}
+
+/// Filename hint for a remote media URL: the last path segment, percent-decoded
+/// and stripped of characters that would break the stored key or the served
+/// URL. Query and fragment are dropped first, and any `#` or `?` that only
+/// appears AFTER decoding (`a%23b.jpg`) is removed too — otherwise the key
+/// would carry a fragment separator and browsers would cut the media URL there.
+fn remote_filename_hint(url: &str) -> String {
     let hint = url
         .split(|c| c == '?' || c == '#')
         .next()
@@ -421,16 +433,13 @@ pub async fn fetch_remote_image(url: &str) -> Result<(Vec<u8>, String, String), 
     // `a%20b.jpg` would be looked up as `a b_.jpg` and return 404.
     let hint = percent_decode(hint)
         .chars()
-        .filter(|c| !c.is_control() && *c != '/' && *c != '\\')
+        .filter(|c| !c.is_control() && *c != '/' && *c != '\\' && *c != '#' && *c != '?')
         .collect::<String>();
-    let hint = if hint.trim().is_empty() {
+    if hint.trim().is_empty() {
         "remote".to_string()
     } else {
         hint
-    };
-    let mime = crate::uploads::check_file(&hint, &bytes, true)
-        .map_err(|e| format!("fetched file is not a usable image: {e}"))?;
-    Ok((bytes.to_vec(), hint, mime))
+    }
 }
 
 /// Decode `%XX` escapes in a URL path segment (UTF-8 safe, lossy on invalid
@@ -574,6 +583,30 @@ mod tests {
             secret_key: "testsecret".into(),
             public_base: "https://media.example.com/saleor-media".into(),
         }
+    }
+
+    #[test]
+    fn hint_drops_decoded_fragment_and_query_chars() {
+        // A `#` that only appears after decoding must not reach the key: the
+        // stored media URL would be cut at that character.
+        assert_eq!(
+            remote_filename_hint("https://cdn.example.com/a%23b.jpg#fragment"),
+            "ab.jpg"
+        );
+        assert_eq!(
+            remote_filename_hint("https://cdn.example.com/a%3Fb.jpg?x=1"),
+            "ab.jpg"
+        );
+        // Plain names and spaces still round-trip.
+        assert_eq!(
+            remote_filename_hint("https://cdn.example.com/a%20b.jpg"),
+            "a b.jpg"
+        );
+        assert_eq!(
+            remote_filename_hint("https://cdn.example.com/dir/photo.png"),
+            "photo.png"
+        );
+        assert_eq!(remote_filename_hint("https://cdn.example.com/"), "remote");
     }
 
     /// SigV4 cross-check: expected signature computed INDEPENDENTLY with
