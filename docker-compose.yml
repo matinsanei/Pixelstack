@@ -2375,7 +2375,7 @@ services:
       - "traefik.http.routers.haproxy-stats.entrypoints=websecure"
       - "traefik.http.routers.haproxy-stats.tls=true"
       - "traefik.http.services.haproxy-stats.loadbalancer.server.port=8404"
-      - "traefik.http.services.haproxy-stats.service=haproxy-stats"
+      - "traefik.http.routers.haproxy-stats.service=haproxy-stats"
 
       - "traefik.docker.network=pixelstack-network"
 
