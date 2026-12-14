@@ -487,14 +487,7 @@ export function AiComposerSheet() {
       if (seq !== loadChatSeqRef.current) return;
       const full: ServerChatFull | undefined = data?.session;
       if (!full) return;
-      // Continue this chat deliberately: bind chat + give it a FRESH deploy
-      // workspace so a follow-up publish never lands on the previous build's
-      // session id (sessionId feeds the slug suffix).
-      setChatId(full.id);
-      chatIdRef.current = full.id;
-      deploySessionId.current = null;
       const msgs = Array.isArray(full.messages) ? full.messages : [];
-      setMessages(msgs.slice(-100));
       let restored: { slug?: string; name?: string } | null = null;
       if (typeof full.generatedCode === "string" && full.generatedCode.startsWith("{")) {
         try {
@@ -503,38 +496,55 @@ export function AiComposerSheet() {
           restored = null;
         }
       }
-      setShowHistory(false);
-      if (msgs.some((m) => m.role === "user")) {
-        if (restored?.slug) {
-          // restore the published plugin (fresh metadata from the feed CMS)
-          const pubData = await fetch("/api/artemis/feed/plugins")
-            .then((r) => (r.ok ? r.json() : null))
-            .catch(() => null);
-          if (seq !== loadChatSeqRef.current) return;
-          const row = (pubData?.plugins ?? []).find((p: any) => p.slug === restored.slug);
-          if (row) {
-            const schemaProps: Record<string, { default?: unknown }> = row.schema?.properties ?? {};
-            const nextProps: Record<string, string | number | boolean> = {};
-            for (const [k, def] of Object.entries(schemaProps)) {
-              const d = def?.default;
-              nextProps[k] = (typeof d === "string" || typeof d === "number" || typeof d === "boolean" ? d : "") as string | number | boolean;
-            }
-            setPublished({
+      let nextBuild: {
+        published: PublishResult;
+        props: Record<string, string | number | boolean>;
+        caption: string;
+      } | null = null;
+      if (msgs.some((m) => m.role === "user") && restored?.slug) {
+        // restore the published plugin (fresh metadata from the feed CMS)
+        const pubData = await fetch("/api/artemis/feed/plugins")
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null);
+        if (seq !== loadChatSeqRef.current) return;
+        const row = (pubData?.plugins ?? []).find((p: any) => p.slug === restored.slug);
+        if (row) {
+          const schemaProps: Record<string, { default?: unknown }> = row.schema?.properties ?? {};
+          const nextProps: Record<string, string | number | boolean> = {};
+          for (const [k, def] of Object.entries(schemaProps)) {
+            const d = def?.default;
+            nextProps[k] = (typeof d === "string" || typeof d === "number" || typeof d === "boolean" ? d : "") as string | number | boolean;
+          }
+          nextBuild = {
+            published: {
               slug: restored.slug,
               component_id: row.component_id || restored.slug,
               name: row.name || restored.name || restored.slug,
               version: Number(row.live_version || 1),
               schema: row.schema ?? { properties: {} },
               defaults: {},
-            });
-            setProps(nextProps);
-            setCaption(msgs.filter((m) => m.role === "user").slice(-1)[0]?.content.slice(0, 200) ?? "");
-            setStep("build");
-            return;
-          }
+            },
+            props: nextProps,
+            caption: msgs.filter((m) => m.role === "user").slice(-1)[0]?.content.slice(0, 200) ?? "",
+          };
         }
       }
-      setStep("chat");
+      // Continue this chat deliberately: bind chat + give it a FRESH deploy
+      // workspace so a follow-up publish never lands on the previous build's
+      // session id (sessionId feeds the slug suffix).
+      setChatId(full.id);
+      chatIdRef.current = full.id;
+      deploySessionId.current = null;
+      setMessages(msgs.slice(-100));
+      setShowHistory(false);
+      if (nextBuild) {
+        setPublished(nextBuild.published);
+        setProps(nextBuild.props);
+        setCaption(nextBuild.caption);
+        setStep("build");
+      } else {
+        setStep("chat");
+      }
     } catch {
       /* history load is best-effort */
     }
