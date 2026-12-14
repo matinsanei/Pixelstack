@@ -1,10 +1,16 @@
 import { getArtemisApiKey } from '@/modules/artemis/lib/api-key-runtime';
+import { getArtemisSession } from '@/modules/artemis/lib/session';
 
 import { NextRequest, NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
+  const session = await getArtemisSession();
+  if (!session?.accessToken) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
   const artemisUrl = process.env.ARTEMIS_API_URL || 'http://artemis-api:3100';
   const apiKey = getArtemisApiKey();
   try {
@@ -14,13 +20,14 @@ export async function POST(req: NextRequest) {
       headers: {
         'Content-Type': 'application/json',
         'x-api-key': apiKey,
+        Authorization: `Bearer ${session.accessToken}`,
       },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(8000),
     });
     const data = await res.json();
     return NextResponse.json(data, { status: res.status });
-  } catch (e: any) {
-    return NextResponse.json({ error: e.message || 'Failed to create draft' }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: 'Failed to create draft' }, { status: 500 });
   }
 }
