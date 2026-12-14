@@ -1410,7 +1410,10 @@ const CheckoutClient: React.FC = () => {
               isReadyForPayment={!!isReadyForPayment}
               isSubmitting={isSubmitting}
               handleFinalizePayment={handleFinalizePayment}
-              paymentError={paymentError}
+              // One live region at a time: on the payment step the error sits
+              // right above Pay; before that the inline banner next to the form
+              // action shows it. Rendering both would announce it twice.
+              paymentError={currentStep === 4 ? paymentError : null}
             />
           </div>
         </div>
