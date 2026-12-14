@@ -1,8 +1,9 @@
 # One-command demo (Phase 2): Postgres + rustygod-saleor.
 #
-# Fresh volume startup (POSTGRES_USER and POSTGRES_PASSWORD must be URL-safe,
-# avoiding reserved characters such as #, @, /, :, %, ?, and whitespace because
-# RUSTIFY_DATABASE_URL interpolates them without percent-encoding):
+# Fresh volume startup. POSTGRES_USER / POSTGRES_PASSWORD may contain reserved
+# URL characters (#, @, /, :, %, ?, whitespace): the application builds its
+# connection URL from the separate POSTGRES_* fields below and percent-encodes
+# each component instead of interpolating them raw.
 #
 #   POSTGRES_PASSWORD=devpass docker compose up --build
 #
@@ -11,12 +12,19 @@
 #   To update the stored password on an existing `saleor-pg` volume without
 #   deleting data:
 #     1. Start only the database:
-#          POSTGRES_PASSWORD='<new-url-safe-password>' docker compose up -d db
+#          POSTGRES_PASSWORD='<new-password>' docker compose up -d db
 #     2. Update the role password inside PostgreSQL (using the container's POSTGRES_USER):
-#          POSTGRES_PASSWORD='<new-url-safe-password>' docker compose exec db sh -c \
-#            'psql -U "$POSTGRES_USER" -d saleor -c "ALTER USER \"$POSTGRES_USER\" WITH PASSWORD '\''<new-url-safe-password>'\'';"'
+#          POSTGRES_PASSWORD='<new-password>' docker compose exec db sh -c \
+#            'psql -U "$POSTGRES_USER" -d saleor -c "ALTER USER \"$POSTGRES_USER\" WITH PASSWORD '\''<new-password>'\'';"'
 #     3. Start the remaining services with the matching password:
-#          POSTGRES_PASSWORD='<new-url-safe-password>' docker compose up --build
+#          POSTGRES_PASSWORD='<new-password>' docker compose up --build
+#
+#   Note: the PostgreSQL image only applies POSTGRES_PASSWORD when the volume
+#   is first created. Host-side Rust clients (e.g. the contract tests under
+#   saleor-rust/crates/db/tests) default to
+#   postgres://saleor:saleor@localhost:5434/saleor; after a non-default
+#   rotation, export a matching RUSTIFY_DATABASE_URL (or POSTGRES_* variables)
+#   for those processes too.
 #
 # gRPC on :50051, Prometheus metrics on :9000. The database starts EMPTY —
 # point it at Saleor data one of two ways:
@@ -51,8 +59,12 @@ services:
       db:
         condition: service_healthy
     environment:
-      # Requires URL-safe POSTGRES_USER / POSTGRES_PASSWORD (no #, @, /, :, %, ?, or spaces)
-      RUSTIFY_DATABASE_URL: postgres://${POSTGRES_USER:-saleor}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@db:5432/saleor
+      # Connection URL is built (and percent-encoded) from these fields.
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: saleor
+      POSTGRES_USER: ${POSTGRES_USER:-saleor}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
       RUSTIFY_ADDR: 0.0.0.0:50051
       RUSTIFY_METRICS_ADDR: 0.0.0.0:9000
     ports:
@@ -67,8 +79,12 @@ services:
         condition: service_healthy
     command: ["worker"]
     environment:
-      # Requires URL-safe POSTGRES_USER / POSTGRES_PASSWORD (no #, @, /, :, %, ?, or spaces)
-      RUSTIFY_DATABASE_URL: postgres://${POSTGRES_USER:-saleor}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@db:5432/saleor
+      # Connection URL is built (and percent-encoded) from these fields.
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: saleor
+      POSTGRES_USER: ${POSTGRES_USER:-saleor}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
       RUSTIFY_WORKER_SECS: 10
 
   # Saleor's celery beat: periodic scheduler (CELERY_BEAT_SCHEDULE).
@@ -79,8 +95,12 @@ services:
         condition: service_healthy
     command: ["beat"]
     environment:
-      # Requires URL-safe POSTGRES_USER / POSTGRES_PASSWORD (no #, @, /, :, %, ?, or spaces)
-      RUSTIFY_DATABASE_URL: postgres://${POSTGRES_USER:-saleor}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@db:5432/saleor
+      # Connection URL is built (and percent-encoded) from these fields.
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: saleor
+      POSTGRES_USER: ${POSTGRES_USER:-saleor}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
 
 volumes:
   saleor-pg:

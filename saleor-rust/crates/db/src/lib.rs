@@ -109,11 +109,51 @@ pub async fn connect(database_url: &str) -> Result<DatabaseConnection> {
     Ok(Database::connect(opt).await?)
 }
 
+/// Percent-encode a URL component. Only RFC 3986 unreserved characters are
+/// passed through, so credentials containing reserved characters (`#`, `@`,
+/// `/`, `:`, `%`, `?`, …) produce a parseable connection URL.
+fn percent_encode_component(value: &str) -> String {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                out.push(byte as char);
+            }
+            _ => {
+                out.push('%');
+                out.push(HEX[(byte >> 4) as usize] as char);
+                out.push(HEX[(byte & 0x0f) as usize] as char);
+            }
+        }
+    }
+    out
+}
+
+/// Build the connection URL from individual `POSTGRES_*` variables, encoding
+/// each component. Returns `None` when the minimum fields are absent.
+fn database_url_from_parts() -> Option<String> {
+    let user = std::env::var("POSTGRES_USER").ok()?;
+    let password = std::env::var("POSTGRES_PASSWORD").ok()?;
+    let host = std::env::var("POSTGRES_HOST").unwrap_or_else(|_| "db".to_string());
+    let port = std::env::var("POSTGRES_PORT").unwrap_or_else(|_| "5432".to_string());
+    let database = std::env::var("POSTGRES_DB").unwrap_or_else(|_| "saleor".to_string());
+
+    Some(format!(
+        "postgres://{}:{}@{}:{}/{}",
+        percent_encode_component(&user),
+        percent_encode_component(&password),
+        host,
+        port,
+        percent_encode_component(&database),
+    ))
+}
+
 pub fn database_url() -> String {
     std::env::var("RUSTIFY_DATABASE_URL")
         .or_else(|_| std::env::var("DATABASE_URL"))
         .or_else(|_| std::env::var("SALEOR_DATABASE_URL"))
-        .unwrap_or_else(|_| {
-            "postgres://saleor:saleor@localhost:5434/saleor".to_string()
-        })
+        .ok()
+        .or_else(database_url_from_parts)
+        .unwrap_or_else(|| "postgres://saleor:saleor@localhost:5434/saleor".to_string())
 }

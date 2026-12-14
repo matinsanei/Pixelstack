@@ -522,12 +522,7 @@ async fn manage_py(extra: &[String], cmd: &[&str]) -> Result<(), Box<dyn std::er
         .args(extra)
         .current_dir(&dir)
         .env("DJANGO_SETTINGS_MODULE", "saleor.settings")
-        .env(
-            "DATABASE_URL",
-            std::env::var("DATABASE_URL")
-                .or_else(|_| std::env::var("RUSTIFY_DATABASE_URL"))
-                .unwrap_or_default(),
-        )
+        .env("DATABASE_URL", saleor_rustify_db::database_url())
         .stdin(std::process::Stdio::inherit())
         .stdout(std::process::Stdio::inherit())
         .stderr(std::process::Stdio::inherit())
