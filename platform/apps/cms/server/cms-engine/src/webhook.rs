@@ -36,6 +36,27 @@ fn is_forbidden_ip(ip: IpAddr) -> bool {
     }
 }
 
+/// Host, port and path only. Credentials in the userinfo section and the query
+/// string never reach a log line.
+pub fn redact_url(raw: &str) -> String {
+    match Url::parse(raw) {
+        Ok(url) => {
+            let mut out = String::from(url.scheme());
+            out.push_str("://");
+            if let Some(host) = url.host_str() {
+                out.push_str(host);
+            }
+            if let Some(port) = url.port() {
+                out.push(':');
+                out.push_str(&port.to_string());
+            }
+            out.push_str(url.path());
+            out
+        }
+        Err(_) => "<invalid url>".to_string(),
+    }
+}
+
 /// Reject non-HTTP schemes and any URL that resolves to localhost, a private
 /// range, or a link-local/cloud-metadata address. Returns `Some((host, addrs))`
 /// when DNS was resolved so callers can pin the validated IPs via `ClientBuilder::resolve_to_addrs`.
@@ -149,7 +170,7 @@ impl WebhookDispatcher {
                 let pinned = match resolve_and_validate_url(&url).await {
                     Ok(p) => p,
                     Err(e) => {
-                        warn!("Skipping webhook dispatch to {}: {}", url, e);
+                        warn!("Skipping webhook dispatch to {}: {}", redact_url(&url), e);
                         return;
                     }
                 };
@@ -157,7 +178,7 @@ impl WebhookDispatcher {
                 let pinned_client = match build_pinned_client(pinned) {
                     Ok(c) => c,
                     Err(e) => {
-                        error!("Failed to build webhook client for {}: {:?}", url, e);
+                        error!("Failed to build webhook client for {}: {:?}", redact_url(&url), e);
                         return;
                     }
                 };
@@ -173,10 +194,10 @@ impl WebhookDispatcher {
 
                 match req.send().await {
                     Ok(resp) => {
-                        info!("Webhook dispatched to {} - Status: {}", url, resp.status());
+                        info!("Webhook dispatched to {} - Status: {}", redact_url(&url), resp.status());
                     }
                     Err(e) => {
-                        error!("Failed to dispatch webhook to {}: {:?}", url, e);
+                        error!("Failed to dispatch webhook to {}: {:?}", redact_url(&url), e);
                     }
                 }
             });

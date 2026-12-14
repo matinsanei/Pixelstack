@@ -115,8 +115,12 @@ impl AppState {
         }
 
         // Load JWT secret from env or data_dir/jwt_secret.key
+        // CMS_JWT_SECRET is the explicit override; the legacy JWT_SECRET name
+        // stays valid so existing installations keep their signing key and
+        // their admin sessions.
         let env_secret = std::env::var("CMS_JWT_SECRET")
             .ok()
+            .or_else(|| std::env::var("JWT_SECRET").ok())
             .map(|s| s.trim().to_string())
             .filter(|s| s.len() >= 32);
         let jwt_secret = if let Some(s) = env_secret {
@@ -2257,12 +2261,13 @@ async fn admin_batch_delete_webhooks(
                 "error": { "status": 500, "name": "InternalServerError", "message": "Could not delete webhooks" }
             }))).into_response();
         }
+        // Drop it from the cache as soon as the database delete succeeds: a
+        // request dropped mid-batch must not leave a deleted webhook cached.
+        webhooks.retain(|w| w.id != *id);
         deleted_ids.push(id.clone());
     }
 
-    let before = webhooks.len();
-    webhooks.retain(|w| !deleted_ids.contains(&w.id));
-    let removed = before - webhooks.len();
+    let removed = deleted_ids.len();
     drop(webhooks);
     let _ = state.save_webhooks().await;
     Json(json!({ "data": { "count": removed } })).into_response()
