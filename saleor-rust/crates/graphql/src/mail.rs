@@ -13,11 +13,33 @@
 
 use async_graphql::Error;
 
+const SMTP_IO_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
 type Result<T> = std::result::Result<T, Error>;
 
 fn mail_err(msg: impl Into<String>) -> Error {
     Error::new(format!("mail error: {}", msg.into()))
 }
+
+/// RFC 3986 percent-encoding for URL query parameter values.
+fn percent_encode(input: &str) -> String {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let mut out = String::with_capacity(input.len());
+    for &b in input.as_bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                out.push(b as char);
+            }
+            _ => {
+                out.push('%');
+                out.push(HEX[(b >> 4) as usize] as char);
+                out.push(HEX[(b & 0x0F) as usize] as char);
+            }
+        }
+    }
+    out
+}
+
 pub struct SmtpConfig {
     pub host: String,
     pub port: u16,
@@ -46,29 +68,38 @@ pub async fn send_mail(to: &str, subject: &str, body: &str) -> Result<()> {
 
 pub async fn send_mail_with(cfg: SmtpConfig, to: &str, subject: &str, body: &str) -> Result<()> {
     let to = to.trim();
-    if to.is_empty() || !to.contains('@') {
+    if to.is_empty() || !to.contains('@') || to.contains(['\r', '\n', '\0']) {
         return Err(mail_err("invalid recipient email"));
+    }
+    let from = cfg.from.trim();
+    if from.is_empty() || from.contains(['\r', '\n', '\0']) {
+        return Err(mail_err("invalid sender email"));
     }
     let clean = |s: &str| s.replace(['\r', '\n'], " ");
     let subject = clean(subject);
     let date = chrono::Utc::now().to_rfc2822();
     let msg = format!(
-        "From: {}\r\nTo: {to}\r\nSubject: {subject}\r\nDate: {date}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{body}\r\n",
-        cfg.from
+        "From: {from}\r\nTo: {to}\r\nSubject: {subject}\r\nDate: {date}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{body}\r\n"
     );
     use tokio::io::{AsyncBufReadExt, BufReader};
-    let stream = tokio::net::TcpStream::connect((cfg.host.as_str(), cfg.port))
-        .await
-        .map_err(|e| mail_err(format!("smtp connect failed: {e}")))?;
+    let stream = tokio::time::timeout(
+        SMTP_IO_TIMEOUT,
+        tokio::net::TcpStream::connect((cfg.host.as_str(), cfg.port)),
+    )
+    .await
+    .map_err(|_| mail_err("smtp connect timed out"))?
+    .map_err(|e| mail_err(format!("smtp connect failed: {e}")))?;
     let (rh, mut wh) = stream.into_split();
     let mut rd = BufReader::new(rh);
     let mut line = String::new();
     let mut greeting = String::new();
-    rd.read_line(&mut greeting).await.map_err(|e| mail_err(format!("smtp read failed: {e}")))?;
+    tokio::time::timeout(SMTP_IO_TIMEOUT, rd.read_line(&mut greeting))
+        .await
+        .map_err(|_| mail_err("smtp greeting timed out"))?
+        .map_err(|e| mail_err(format!("smtp read failed: {e}")))?;
     if !greeting.starts_with("220") {
         return Err(mail_err(format!("smtp bad greeting: {}", greeting.trim())));
     }
-    let from = cfg.from.clone();
     smtp_cmd(&mut wh, &mut rd, &mut line, "EHLO saleor-rustify\r\n", "250").await?;
     smtp_cmd(&mut wh, &mut rd, &mut line, &format!("MAIL FROM:<{from}>\r\n"), "250").await?;
     smtp_cmd(&mut wh, &mut rd, &mut line, &format!("RCPT TO:<{to}>\r\n"), "250").await?;
@@ -89,9 +120,15 @@ async fn smtp_cmd(
     want: &str,
 ) -> std::result::Result<(), Error> {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
-    wh.write_all(s.as_bytes()).await.map_err(|e| mail_err(format!("smtp write failed: {e}")))?;
+    tokio::time::timeout(SMTP_IO_TIMEOUT, wh.write_all(s.as_bytes()))
+        .await
+        .map_err(|_| mail_err("smtp write timed out"))?
+        .map_err(|e| mail_err(format!("smtp write failed: {e}")))?;
     line.clear();
-    rd.read_line(line).await.map_err(|e| mail_err(format!("smtp read failed: {e}")))?;
+    tokio::time::timeout(SMTP_IO_TIMEOUT, rd.read_line(line))
+        .await
+        .map_err(|_| mail_err("smtp read timed out"))?
+        .map_err(|e| mail_err(format!("smtp read failed: {e}")))?;
     if !line.starts_with(want) {
         return Err(mail_err(format!("smtp unexpected reply: {}", line.trim())));
     }
@@ -101,7 +138,8 @@ async fn smtp_cmd(
 /// Confirmation email (Django `send_account_confirmation_email`): link
 /// carries the confirm token; redirect base comes from the storefront.
 pub async fn send_confirmation(to: &str, redirect_url: &str, token: &str) -> Result<()> {
-    let link = format!("{}/confirm?token={token}", redirect_url.trim_end_matches('/'));
+    let token_enc = percent_encode(token);
+    let link = format!("{}/confirm?token={token_enc}", redirect_url.trim_end_matches('/'));
     send_mail(
         to,
         "Confirm your account",
@@ -112,7 +150,12 @@ pub async fn send_confirmation(to: &str, redirect_url: &str, token: &str) -> Res
 
 /// Password-reset email (Django `send_password_reset_email`).
 pub async fn send_password_reset(to: &str, redirect_url: &str, token: &str, email: &str) -> Result<()> {
-    let link = format!("{}/reset-password?token={token}&email={email}", redirect_url.trim_end_matches('/'));
+    let token_enc = percent_encode(token);
+    let email_enc = percent_encode(email);
+    let link = format!(
+        "{}/reset-password?token={token_enc}&email={email_enc}",
+        redirect_url.trim_end_matches('/')
+    );
     send_mail(
         to,
         "Reset your password",
@@ -215,5 +258,55 @@ pub async fn notify_order(
     };
     if let Err(e) = send_mail(&email, &subject, &body).await {
         tracing::warn!(order = %order_id, to = %email, error = ?e, "order notice: SMTP send failed");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn percent_encode_rfc3986() {
+        assert_eq!(percent_encode("abc-123_XYZ.~"), "abc-123_XYZ.~");
+        assert_eq!(
+            percent_encode("user+tag&admin=1@example.com"),
+            "user%2Btag%26admin%3D1%40example.com"
+        );
+        assert_eq!(percent_encode("a b/c?d#e%f"), "a%20b%2Fc%3Fd%23e%25f");
+    }
+
+    #[tokio::test]
+    async fn send_mail_with_rejects_crlf_and_nul_in_addresses() {
+        let cfg = SmtpConfig {
+            host: "127.0.0.1".to_string(),
+            port: 1025,
+            from: "noreply@example.com".to_string(),
+        };
+        assert!(send_mail_with(
+            cfg,
+            "user@example.com\r\nBcc: attacker@example.com",
+            "subj",
+            "body"
+        )
+        .await
+        .is_err());
+
+        let cfg_nul = SmtpConfig {
+            host: "127.0.0.1".to_string(),
+            port: 1025,
+            from: "noreply@example.com".to_string(),
+        };
+        assert!(send_mail_with(cfg_nul, "user@example.com\0", "subj", "body")
+            .await
+            .is_err());
+
+        let bad_from = SmtpConfig {
+            host: "127.0.0.1".to_string(),
+            port: 1025,
+            from: "noreply@example.com\r\nX-Injected: 1".to_string(),
+        };
+        assert!(send_mail_with(bad_from, "user@example.com", "subj", "body")
+            .await
+            .is_err());
     }
 }
