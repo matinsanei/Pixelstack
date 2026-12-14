@@ -146,17 +146,28 @@ export default function OrderDetailClient({ orderId, locale }: Props) {
     }, [accessToken, orderId, t]);
 
     // ── Fetch gateways for picker ───────────────────────────────────────────────
-    const fetchGateways = useCallback(async (): Promise<any[]> => {
+    // Returns null when the list cannot be loaded, so callers never mistake a
+    // failed request for "no gateways available".
+    const fetchGateways = useCallback(async (currency?: string): Promise<any[] | null> => {
         try {
             const res = await fetch(`${API_BASE_URL}/api/payments/gateways`);
-            if (!res.ok) return [];
+            if (!res.ok) return null;
             const json = await res.json();
-            const gws = (json.data || []).filter((g: any) => g.slug !== "cod");
+            const gws = (json.data || [])
+                .filter((g: any) => g.slug !== "cod")
+                // Only offer gateways that transact the order currency: a
+                // mismatch would send the amount to the wrong currency.
+                .filter((g: any) =>
+                    !currency ||
+                    !Array.isArray(g.supportedCurrencies) ||
+                    g.supportedCurrencies.length === 0 ||
+                    g.supportedCurrencies.includes(currency)
+                );
             setAvailableGateways(gws);
             if (gws.length > 0) setSelectedGateway(gws[0].slug);
             return gws;
         } catch {
-            return [];
+            return null;
         }
     }, []);
 
@@ -207,7 +218,12 @@ export default function OrderDetailClient({ orderId, locale }: Props) {
         setResumeError(null);
         try {
             const body: any = { locale };
-            const gatewaysList = availableGateways.length > 0 ? availableGateways : await fetchGateways();
+            const gatewaysList = availableGateways.length > 0
+                ? availableGateways
+                : await fetchGateways(data?.order?.currency);
+            if (!gatewaysList) {
+                throw new Error("Could not load payment gateways. Please retry.");
+            }
             const latestSlug = data.latestTransaction?.gatewaySlug;
             const latestEligible = latestSlug && gatewaysList.some((g: any) => g.slug === latestSlug)
                 ? latestSlug
@@ -474,18 +490,16 @@ export default function OrderDetailClient({ orderId, locale }: Props) {
                     <div className="flex gap-2 flex-wrap">
                         {/* Main CTA */}
                         <button
-                            onClick={async () => {
-                                if (resumeReason === "no_transaction") {
-                                    // Fetch gateways if not loaded yet, then pay
-                                    if (availableGateways.length === 0) {
-                                        await fetchGateways();
-                                    }
-                                    // selectedGateway will be set by fetchGateways if empty
-                                    handleResumePayment(selectedGateway || undefined);
-                                } else {
-                                    handleResumePayment();
-                                }
-                            }}
+                            onClick={() =>
+                                // The handler loads the gateway list once when it
+                                // is still empty, so a second fetch cannot fail
+                                // after the first one succeeded.
+                                handleResumePayment(
+                                    resumeReason === "no_transaction"
+                                        ? selectedGateway || undefined
+                                        : undefined
+                                )
+                            }
                             disabled={resuming}
                             className="flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white font-semibold text-sm transition-all transform hover:scale-[1.01] active:scale-[0.99] shadow-md hover:shadow-lg"
                         >
@@ -500,7 +514,7 @@ export default function OrderDetailClient({ orderId, locale }: Props) {
                         {/* Change gateway button (only if prev tx exists) */}
                         {latestTransaction && !showGatewayPicker && resumeReason !== "no_transaction" && (
                             <button
-                                onClick={() => { fetchGateways(); setShowGatewayPicker(true); }}
+                                onClick={() => { fetchGateways(data?.order?.currency); setShowGatewayPicker(true); }}
                                 className="px-4 py-3 rounded-xl bg-white dark:bg-[#2a2a30] border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 text-sm font-medium hover:bg-amber-50 dark:hover:bg-amber-900/20 transition-colors"
                             >
                                 {t("unpaid.changeGateway")}
