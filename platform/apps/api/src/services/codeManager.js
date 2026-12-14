@@ -39,6 +39,50 @@ export const verifyCode = async (identifier, code, scope) => {
 };
 
 /**
+ * Validate a code WITHOUT consuming it and acquire a short-lived claim so only
+ * one in-flight request can act on it. The code is kept until `consumeCode`
+ * succeeds, allowing a retry when the downstream database update fails.
+ *
+ * @returns {Promise<boolean>} true when the code matches and the claim was won.
+ */
+export const claimCode = async (identifier, code, scope, lockSeconds = 30) => {
+  const ns = scope || RequestContextStore.get().shopId || 'default';
+  const codeKey = `code:${ns}:${identifier}`;
+  const storedCode = await redisClient.get(codeKey);
+  if (!storedCode || storedCode !== code) return false;
+  try {
+    const claimed = await redisClient.set(
+      `${codeKey}:claim`,
+      '1',
+      'NX',
+      'EX',
+      lockSeconds,
+    );
+    return claimed === 'OK';
+  } catch {
+    return false;
+  }
+};
+
+/** Release a claim after a failed downstream operation, keeping the code. */
+export const releaseCodeClaim = async (identifier, scope) => {
+  const ns = scope || RequestContextStore.get().shopId || 'default';
+  await redisClient.del(`code:${ns}:${identifier}:claim`);
+};
+
+/** Consume a claimed code after the downstream operation succeeded. */
+export const consumeCode = async (identifier, code, scope) => {
+  const ns = scope || RequestContextStore.get().shopId || 'default';
+  const codeKey = `code:${ns}:${identifier}`;
+  const storedCode = await redisClient.get(codeKey);
+  if (storedCode && storedCode === code) {
+    await redisClient.del(codeKey);
+  }
+  await redisClient.del(`${codeKey}:claim`);
+  return storedCode === code;
+};
+
+/**
  * Stores a nonce to prevent token replay.
  * @param {string} jti - unique JWT ID.
  */
