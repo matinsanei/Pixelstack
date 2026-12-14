@@ -295,9 +295,25 @@ pub async fn cancel_fulfillment(
     db: &DatabaseConnection,
     fulfillment_id: i32,
 ) -> Result<FulfillmentView> {
-    use sea_orm::TransactionTrait;
+    use sea_orm::{sea_query::LockType, QuerySelect, TransactionTrait};
     let txn = db.begin().await?;
+    let order_id: Uuid = order_fulfillment::Entity::find_by_id(fulfillment_id)
+        .select_only()
+        .column(order_fulfillment::Column::OrderId)
+        .into_tuple::<Uuid>()
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("fulfillment not found"))?;
+    order_order::Entity::find_by_id(order_id)
+        .select_only()
+        .column(order_order::Column::Id)
+        .lock(LockType::Update)
+        .into_tuple::<Uuid>()
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("order not found"))?;
     let f = order_fulfillment::Entity::find_by_id(fulfillment_id)
+        .lock(LockType::Update)
         .one(&txn)
         .await?
         .ok_or_else(|| fail("fulfillment not found"))?;
@@ -338,10 +354,13 @@ pub async fn refund_fulfillment(
     items: &[FulfillItem],
     reason: &str,
 ) -> Result<FulfillmentView> {
-    use sea_orm::{sea_query::LockType, TransactionTrait};
+    use sea_orm::{sea_query::LockType, QuerySelect, TransactionTrait};
     let txn = db.begin().await?;
     order_order::Entity::find_by_id(order_id)
+        .select_only()
+        .column(order_order::Column::Id)
         .lock(LockType::Update)
+        .into_tuple::<Uuid>()
         .one(&txn)
         .await?
         .ok_or_else(|| fail("order not found"))?;
@@ -728,9 +747,25 @@ pub async fn approve_fulfillment(
     fulfillment_id: i32,
     allow_exceeded: bool,
 ) -> Result<FulfillmentView> {
-    use sea_orm::TransactionTrait;
+    use sea_orm::{sea_query::LockType, QuerySelect, TransactionTrait};
     let txn = db.begin().await?;
+    let order_id: Uuid = order_fulfillment::Entity::find_by_id(fulfillment_id)
+        .select_only()
+        .column(order_fulfillment::Column::OrderId)
+        .into_tuple::<Uuid>()
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("fulfillment not found"))?;
+    order_order::Entity::find_by_id(order_id)
+        .select_only()
+        .column(order_order::Column::Id)
+        .lock(LockType::Update)
+        .into_tuple::<Uuid>()
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("order not found"))?;
     let f = order_fulfillment::Entity::find_by_id(fulfillment_id)
+        .lock(LockType::Update)
         .one(&txn)
         .await?
         .ok_or_else(|| fail("fulfillment not found"))?;
@@ -817,9 +852,25 @@ pub async fn cancel_fulfillment_to(
     fulfillment_id: i32,
     warehouse_id: Option<Uuid>,
 ) -> Result<FulfillmentView> {
-    use sea_orm::TransactionTrait;
+    use sea_orm::{sea_query::LockType, QuerySelect, TransactionTrait};
     let txn = db.begin().await?;
+    let order_id: Uuid = order_fulfillment::Entity::find_by_id(fulfillment_id)
+        .select_only()
+        .column(order_fulfillment::Column::OrderId)
+        .into_tuple::<Uuid>()
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("fulfillment not found"))?;
+    order_order::Entity::find_by_id(order_id)
+        .select_only()
+        .column(order_order::Column::Id)
+        .lock(LockType::Update)
+        .into_tuple::<Uuid>()
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("order not found"))?;
     let f = order_fulfillment::Entity::find_by_id(fulfillment_id)
+        .lock(LockType::Update)
         .one(&txn)
         .await?
         .ok_or_else(|| fail("fulfillment not found"))?;
