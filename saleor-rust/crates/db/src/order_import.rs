@@ -335,14 +335,25 @@ pub async fn import_order(db: &sea_orm::DatabaseConnection, o: &ImportOrder, act
             .await?;
         }
     }
+    // Discounts never exceed the merchandise value: shipping is not discounted
+    // and the stored header must keep `total = subtotal + shipping`.
+    let merchandise = (total - o.shipping_price).max(Decimal::ZERO);
+    let mut remaining_merchandise = merchandise;
     let mut discount_total = Decimal::ZERO;
     for d in &o.discounts {
-        let amt = if d.value_type.eq_ignore_ascii_case("percentage") {
+        let raw = if d.value_type.eq_ignore_ascii_case("percentage") {
+            // ROUND_HALF_UP at the order currency's precision, as in
+            // `saleor_rustify_core::discount`.
             let pct = d.value.min(Decimal::from(100));
-            (total * pct / Decimal::from(100)).round_dp(2)
+            (total * pct / Decimal::from(100)).round_dp_with_strategy(
+                saleor_rustify_core::discount::currency_precision(&o.currency),
+                rust_decimal::RoundingStrategy::MidpointAwayFromZero,
+            )
         } else {
             d.value
         };
+        let amt = raw.max(Decimal::ZERO).min(remaining_merchandise);
+        remaining_merchandise -= amt;
         discount_total += amt;
         discount_orderdiscount::ActiveModel {
             id: Set(Uuid::new_v4()),
@@ -360,7 +371,6 @@ pub async fn import_order(db: &sea_orm::DatabaseConnection, o: &ImportOrder, act
         .await?;
     }
     if discount_total > Decimal::ZERO {
-        let merchandise = (total - o.shipping_price).max(Decimal::ZERO);
         let discounted_subtotal = (merchandise - discount_total).max(Decimal::ZERO);
         let discounted_total = discounted_subtotal + o.shipping_price;
         if let Some(row) = order_order::Entity::find_by_id(id).one(&txn).await? {
