@@ -49,6 +49,8 @@ function createCooldown(
   const attemptIpKey = (ip: string) => `otp:${name}:attempts:ip:${ip}`;
   const cooldownKey = (id: string) => `otp:${name}:cooldown:${scopePrefix()}${String(id).toLowerCase()}`;
   const cooldownIpKey = (ip: string) => `otp:${name}:cooldown:ip:${ip}`;
+  const verifiedReloginKey = (id: string, ip: string) =>
+    `otp:${name}:verified:${scopePrefix()}${String(id).toLowerCase()}:ip:${ip}`;
 
   const delayForAttempt = (attempt: number): number =>
     Math.min(baseSeconds * Math.pow(2, attempt - 1), maxSeconds);
@@ -69,20 +71,43 @@ function createCooldown(
     }
   };
 
+  const consumeVerifiedRelogin = async (identifier: string, ip: string): Promise<boolean> => {
+    if (!ip) return false;
+    try {
+      return (await redisClient.del(verifiedReloginKey(identifier, ip))) > 0;
+    } catch {
+      return false;
+    }
+  };
+
+  const hasVerifiedRelogin = async (identifier: string, ip: string): Promise<boolean> => {
+    if (!ip) return false;
+    try {
+      return Boolean(await redisClient.get(verifiedReloginKey(identifier, ip)));
+    } catch {
+      return false;
+    }
+  };
+
   return {
     async checkAndRecordAttempt(identifier, ip): Promise<CooldownResult> {
-      const [idCount, ipCount] = await Promise.all([
+      const [idCount, ipCount, isVerifiedRelogin] = await Promise.all([
         incrementWithTtl(attemptKey(identifier)),
         incrementWithTtl(attemptIpKey(ip)),
+        consumeVerifiedRelogin(identifier, ip),
       ]);
 
       // A cooldown already active → reject with the remaining seconds.
+      // A one-time verified-relogin marker scoped to (identifier, ip) bypasses
+      // the shared IP cooldown so a recently verified user can re-login
+      // immediately after logout without clearing the IP bucket for other targets.
       const [idTtl, ipTtl] = await Promise.all([
         ttlOf(cooldownKey(identifier)),
         ttlOf(cooldownIpKey(ip)),
       ]);
-      if (idTtl > 0 || ipTtl > 0) {
-        return { allowed: false, retryAfterSeconds: Math.max(idTtl, ipTtl) };
+      const effectiveIpTtl = isVerifiedRelogin ? -2 : ipTtl;
+      if (idTtl > 0 || effectiveIpTtl > 0) {
+        return { allowed: false, retryAfterSeconds: Math.max(idTtl, effectiveIpTtl) };
       }
 
       // First attempt in the window must never be blocked: a fresh identifier
@@ -90,7 +115,7 @@ function createCooldown(
       // a legitimate first login is never "limited after one request". Only
       // REPEAT attempts within the window arm the growing delay (which is the
       // actual purpose of this service — throttling resends/retries).
-      if (idCount === 1 && ipCount === 1) {
+      if (idCount === 1 && (ipCount === 1 || isVerifiedRelogin)) {
         return { allowed: true, retryAfterSeconds: 0 };
       }
 
@@ -111,20 +136,26 @@ function createCooldown(
     },
 
     async getCooldownRemaining(identifier, ip): Promise<number> {
-      const [idTtl, ipTtl] = await Promise.all([
+      const [idTtl, ipTtl, isVerifiedRelogin] = await Promise.all([
         ttlOf(cooldownKey(identifier)),
         ttlOf(cooldownIpKey(ip)),
+        hasVerifiedRelogin(identifier, ip),
       ]);
-      return Math.max(idTtl, ipTtl, 0);
+      return Math.max(idTtl, isVerifiedRelogin ? 0 : ipTtl, 0);
     },
 
-    async resetAttemptCooldown(identifier, _ip): Promise<void> {
+    async resetAttemptCooldown(identifier, ip): Promise<void> {
       // Do not delete global IP-level rate-limit/cooldown keys on single-target
-      // success; scope reset strictly to the verified identifier.
-      await Promise.all([
+      // success; scope reset strictly to the verified identifier and grant a
+      // one-time re-login marker scoped to (identifier, ip).
+      const ops: Promise<unknown>[] = [
         redisClient.del(attemptKey(identifier)),
         redisClient.del(cooldownKey(identifier)),
-      ]);
+      ];
+      if (ip) {
+        ops.push(redisClient.set(verifiedReloginKey(identifier, ip), "1", "EX", maxSeconds));
+      }
+      await Promise.all(ops);
     },
   };
 }
