@@ -73,10 +73,27 @@ function dockerExec(container: string, cmd: string): Promise<string> {
  * `-c DROP` (psql: "ERROR: syntax error at end of input LINE 1: DROP") and leaving an
  * empty token behind ("/bin/sh: : Permission denied"). Used for backup/restore.
  */
+const ISO_TS_RE = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})(?:\s|$)/;
+
+function normalizeTimestampKey(line: string): string | null {
+  const m = ISO_TS_RE.exec(line);
+  if (!m) return null;
+  const ms = Date.parse(`${m[1]}${m[3]}`);
+  if (Number.isNaN(ms)) return null;
+  const fracNs = (m[2] || '').padEnd(9, '0').slice(0, 9);
+  return `${new Date(ms).toISOString().slice(0, 19)}.${fracNs}Z`;
+}
+
 function spawnCmd(
   bin: string,
   args: string[],
-  opts: { timeout?: number; env?: Record<string, string>; tolerateErrors?: boolean; mergeStderr?: boolean } = {}
+  opts: {
+    timeout?: number;
+    env?: Record<string, string>;
+    tolerateErrors?: boolean;
+    mergeStderr?: boolean;
+    maxOutputBytes?: number;
+  } = {}
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const timeout = opts.timeout || 60000;
@@ -85,28 +102,109 @@ function spawnCmd(
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+
+    let settled = false;
+    let totalBytes = 0;
     let stdout = '';
     let stderr = '';
-    const timer = setTimeout(() => {
-      child.kill('SIGKILL');
-      reject(new Error(`${bin} timed out after ${timeout}ms with args: ${args.join(' ')}`));
-    }, timeout);
+    let stdoutBuf = '';
+    let stderrBuf = '';
+    let seqCounter = 0;
+    let lastStdoutTs: string | null = null;
+    let lastStderrTs: string | null = null;
+    const mergedRecords: Array<{ ts: string | null; seq: number; line: string }> = [];
 
-    child.stdout.on('data', (d) => { stdout += d.toString(); });
-    child.stderr.on('data', (d) => {
-      const s = d.toString();
-      stderr += s;
-      if (opts.mergeStderr) stdout += s;
-    });
-    child.on('error', (err) => {
+    const pushLine = (line: string, isStderr: boolean) => {
+      const parsed = normalizeTimestampKey(line);
+      const ts = parsed !== null ? parsed : (isStderr ? lastStderrTs : lastStdoutTs);
+      if (parsed !== null) {
+        if (isStderr) lastStderrTs = parsed;
+        else lastStdoutTs = parsed;
+      }
+      mergedRecords.push({ ts, seq: seqCounter++, line });
+    };
+
+    const consumeLines = (chunk: string, isStderr: boolean) => {
+      if (isStderr) {
+        stderrBuf += chunk;
+        const parts = stderrBuf.split('\n');
+        stderrBuf = parts.pop() ?? '';
+        for (const line of parts) pushLine(line, true);
+      } else {
+        stdoutBuf += chunk;
+        const parts = stdoutBuf.split('\n');
+        stdoutBuf = parts.pop() ?? '';
+        for (const line of parts) pushLine(line, false);
+      }
+    };
+
+    const fail = (err: Error) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
       reject(err);
+    };
+
+    const checkOutputLimit = (chunk: string): boolean => {
+      if (!opts.maxOutputBytes) return true;
+      totalBytes += Buffer.byteLength(chunk, 'utf8');
+      if (totalBytes > opts.maxOutputBytes) {
+        child.kill('SIGKILL');
+        fail(new Error(`${bin} output exceeded ${opts.maxOutputBytes} bytes`));
+        return false;
+      }
+      return true;
+    };
+
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      fail(new Error(`${bin} timed out after ${timeout}ms with args: ${args.join(' ')}`));
+    }, timeout);
+
+    child.stdout.on('data', (chunk: string) => {
+      if (!checkOutputLimit(chunk)) return;
+      if (opts.mergeStderr) {
+        consumeLines(chunk, false);
+      } else {
+        stdout += chunk;
+      }
+    });
+    child.stderr.on('data', (chunk: string) => {
+      if (!checkOutputLimit(chunk)) return;
+      stderr += chunk;
+      if (opts.mergeStderr) {
+        consumeLines(chunk, true);
+      }
+    });
+    child.on('error', (err) => {
+      fail(err);
     });
     child.on('close', (code) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
       if (code === 0 || opts.tolerateErrors) {
-        if (stderr.trim()) logger.warn(`[${bin}] ${stderr.trim()}`);
-        resolve(stdout.trim());
+        if (!opts.mergeStderr && stderr.trim()) logger.warn(`[${bin}] ${stderr.trim()}`);
+        if (opts.mergeStderr) {
+          if (stdoutBuf.length > 0) pushLine(stdoutBuf, false);
+          if (stderrBuf.length > 0) pushLine(stderrBuf, true);
+          mergedRecords.sort((a, b) => {
+            if (a.ts !== null && b.ts !== null) {
+              if (a.ts < b.ts) return -1;
+              if (a.ts > b.ts) return 1;
+            } else if (a.ts !== null) {
+              return -1;
+            } else if (b.ts !== null) {
+              return 1;
+            }
+            return a.seq - b.seq;
+          });
+          resolve(mergedRecords.map((r) => r.line).join('\n').trim());
+        } else {
+          resolve(stdout.trim());
+        }
       } else {
         reject(new Error(stderr.trim() || `${bin} exited with code ${code}`));
       }
@@ -885,11 +983,26 @@ router.post('/workers/scale', async (req, res) => {
 // LOGS
 // =========================================================================
 
+const MAX_LOG_LINES = 5000;
+const MAX_LOG_OUTPUT_BYTES = 10 * 1024 * 1024;
+
 router.get('/logs/:service', async (req, res) => {
   try {
     const service = sanitizeIdentifier(req.params.service);
-    const lines = parseInt(req.query.lines as string) || 100;
-    const result = await spawnCmd('docker', ['logs', '--tail', String(lines), '--timestamps', service], { mergeStderr: true });
+    const rawLines = req.query.lines;
+    let lines = 100;
+    if (rawLines !== undefined && rawLines !== '') {
+      const parsed = Number(rawLines);
+      if (!Number.isInteger(parsed) || parsed < 1 || parsed > MAX_LOG_LINES) {
+        return res.status(400).json({ error: `Invalid lines parameter: must be an integer between 1 and ${MAX_LOG_LINES}` });
+      }
+      lines = parsed;
+    }
+    const result = await spawnCmd(
+      'docker',
+      ['logs', '--tail', String(lines), '--timestamps', service],
+      { mergeStderr: true, maxOutputBytes: MAX_LOG_OUTPUT_BYTES }
+    );
     return res.json({ service, logs: result.split('\n') });
   } catch (error: any) {
     if (error instanceof InvalidParamError) {
