@@ -176,40 +176,55 @@ pub(crate) async fn requester(ctx: &Context<'_>, db: &sea_orm::DatabaseConnectio
 }
 
 /// Fine-grained permission gate (Django `permission_required`): superusers
-/// bypass, everyone else needs the codename (direct or via groups).
+/// bypass, staff users need the codename, and app tokens need the grant.
 pub async fn require_perm(ctx: &Context<'_>, codename: &str) -> Result<i32> {
-    let g = ctx.data::<GqlContext>()?;
-    let db = g.db()?;
-    let (uid, _) = requester(ctx, db).await?;
-    let user = saleor_rustify_db::entities::account_user::Entity::find_by_id(uid)
-        .one(db).await.map_err(|e| Error::new(e.to_string()))?
-        .ok_or_else(|| Error::new("user not found"))?;
-    if user.is_superuser {
-        return Ok(uid);
-    }
-    if saleor_rustify_db::auth::has_permission(db, uid, codename).await.unwrap_or(false) {
-        return Ok(uid);
-    }
-    Err(Error::new(format!("permission denied: {codename} required")))
+    require_any_perm(ctx, &[codename]).await
 }
 
-/// Any-of gate for queries readable by several roles (Django OR-perms).
+/// Any-of gate for queries readable by several roles (Django OR-perms),
+/// supporting both user JWTs and app bearer tokens.
 pub(crate) async fn require_any_perm(ctx: &Context<'_>, codenames: &[&str]) -> Result<i32> {
     let g = ctx.data::<GqlContext>()?;
     let db = g.db()?;
-    let (uid, _) = requester(ctx, db).await?;
-    let user = saleor_rustify_db::entities::account_user::Entity::find_by_id(uid)
-        .one(db).await.map_err(|e| Error::new(e.to_string()))?
-        .ok_or_else(|| Error::new("user not found"))?;
-    if user.is_superuser {
-        return Ok(uid);
-    }
-    for c in codenames {
-        if saleor_rustify_db::auth::has_permission(db, uid, c).await.unwrap_or(false) {
+    if let Ok((uid, _)) = requester(ctx, db).await {
+        let user = saleor_rustify_db::entities::account_user::Entity::find_by_id(uid)
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+            .ok_or_else(|| Error::new("user not found"))?;
+        if user.is_superuser {
             return Ok(uid);
         }
+        for c in codenames {
+            if saleor_rustify_db::auth::has_permission(db, uid, c)
+                .await
+                .unwrap_or(false)
+            {
+                return Ok(uid);
+            }
+        }
+        return Err(Error::new(format!(
+            "permission denied: one of {} required",
+            codenames.join("/")
+        )));
     }
-    Err(Error::new(format!("permission denied: one of {} required", codenames.join("/"))))
+    let token = bearer_token(ctx)?;
+    if let Some(app) = saleor_rustify_db::apps::verify_app_token(db, &token)
+        .await
+        .map_err(|e| Error::new(e.to_string()))?
+    {
+        let grants = saleor_rustify_db::apps::app_permissions(db, app.app_id)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        if codenames.iter().any(|c| grants.iter().any(|g| g == c)) {
+            return Ok(0);
+        }
+        return Err(Error::new(format!(
+            "permission denied: one of {} required",
+            codenames.join("/")
+        )));
+    }
+    Err(Error::new("authentication required"))
 }
 
 fn lite_channel(c: &saleor_rustify_db::commerce::ChannelView) -> gen::Channel {

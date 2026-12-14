@@ -70,10 +70,14 @@ pub async fn validate_external_url(raw: &str) -> Result<ValidatedUrl, String> {
         if let Ok(ip) = host.trim_matches(['[', ']']).parse::<IpAddr>() {
             vec![SocketAddr::new(ip, port)]
         } else {
-            tokio::net::lookup_host((host.as_str(), port))
-                .await
-                .map_err(|e| format!("DNS resolution failed for {host}: {e}"))?
-                .collect()
+            tokio::time::timeout(
+                Duration::from_secs(5),
+                tokio::net::lookup_host((host.as_str(), port)),
+            )
+            .await
+            .map_err(|_| format!("DNS resolution timed out for {host}"))?
+            .map_err(|e| format!("DNS resolution failed for {host}: {e}"))?
+            .collect()
         };
 
     if addrs.is_empty() {
@@ -95,6 +99,7 @@ pub fn build_pinned_client(
     reqwest::Client::builder()
         .timeout(timeout)
         .redirect(reqwest::redirect::Policy::none())
+        .no_proxy()
         .resolve_to_addrs(&validated.host, &validated.addrs)
         .build()
         .map_err(|e| format!("failed to build HTTP client: {e}"))

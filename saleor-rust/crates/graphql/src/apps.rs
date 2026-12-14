@@ -879,7 +879,7 @@ impl AppsMutation {
         if name.trim().is_empty() {
             return Ok(err("name is required".into()));
         }
-        let perms: Vec<String> = input.permissions.clone().unwrap_or_default().iter().map(|p| format!("{p:?}").to_lowercase()).collect();
+        let perms: Vec<String> = input.permissions.clone().unwrap_or_default().iter().map(|p| crate::common::permission_enum_codename(*p).to_string()).collect();
         if let Err(m) = ensure_caller_holds_perms(db, uid, &perms).await {
             return Ok(err(m));
         }
@@ -906,7 +906,7 @@ impl AppsMutation {
         let uid = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let aid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
-        let perms = input.permissions.clone().map(|v| v.iter().map(|p| format!("{p:?}").to_lowercase()).collect::<Vec<_>>());
+        let perms = input.permissions.clone().map(|v| v.iter().map(|p| crate::common::permission_enum_codename(*p).to_string()).collect::<Vec<_>>());
         if let Some(ref p) = perms {
             if let Err(m) = ensure_caller_holds_perms(db, uid, p).await {
                 return Ok(gen::AppUpdate { errors: vec![apperr(None, m)], app: None });
@@ -1026,7 +1026,7 @@ impl AppsMutation {
         let uid = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::AppInstall { errors: vec![apperr(None, m)], app_installation: None };
-        let want: Vec<String> = input.permissions.clone().unwrap_or_default().iter().map(|p| format!("{p:?}").to_lowercase()).collect();
+        let want: Vec<String> = input.permissions.clone().unwrap_or_default().iter().map(|p| crate::common::permission_enum_codename(*p).to_string()).collect();
         if let Err(m) = ensure_caller_holds_perms(db, uid, &want).await {
             return Ok(err(m));
         }
