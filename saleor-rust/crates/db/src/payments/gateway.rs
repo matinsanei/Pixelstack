@@ -58,16 +58,46 @@ pub async fn execute_via(
     let req_key = format!("{idempotency_key}-req");
     let ok_key = format!("{idempotency_key}-ok");
     let chal_key = format!("{idempotency_key}-3ds");
-    if payment_transactionevent::Entity::find()
+    if let Some(ok_ev) = payment_transactionevent::Entity::find()
         .filter(payment_transactionevent::Column::TransactionId.eq(transaction_id))
         .filter(payment_transactionevent::Column::Type.eq(action.success_event()))
         .filter(payment_transactionevent::Column::IdempotencyKey.eq(ok_key.clone()))
         .one(&txn)
         .await?
-        .is_some()
     {
+        if let Some(actions) = post_actions(action) {
+            let has_later_action = payment_transactionevent::Entity::find()
+                .filter(payment_transactionevent::Column::TransactionId.eq(transaction_id))
+                .filter(payment_transactionevent::Column::Id.gt(ok_ev.id))
+                .filter(payment_transactionevent::Column::IncludeInCalculations.eq(true))
+                .filter(payment_transactionevent::Column::Type.is_in([
+                    "authorization_success",
+                    "charge_success",
+                    "cancel_success",
+                ]))
+                .one(&txn)
+                .await?
+                .is_some();
+            if !has_later_action {
+                let actions_differ = cur
+                    .available_actions
+                    .iter()
+                    .map(String::as_str)
+                    .ne(actions.iter().copied());
+                let psp_differs = ok_ev
+                    .psp_reference
+                    .as_ref()
+                    .is_some_and(|p| cur.psp_reference.as_ref() != Some(p));
+                if actions_differ || psp_differs {
+                    set_actions(&txn, transaction_id, actions, ok_ev.psp_reference).await?;
+                }
+            }
+        }
+        txn.commit().await?;
+        let v = view(db, transaction_id).await?;
+        refresh_order_statuses(db, v.order_id).await?;
         return Ok(PspOutcomeView {
-            txn: cur,
+            txn: v,
             action_required: false,
             redirect_url: None,
         });
@@ -92,6 +122,7 @@ pub async fn execute_via(
                             action.failure_event().to_string(),
                         ]),
                     )
+                    .filter(payment_transactionevent::Column::IncludeInCalculations.eq(true))
                     .one(&txn)
                     .await?
                     .is_some(),
