@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Header from '../../components/ui/Header';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import { useTranslation } from 'react-i18next';
@@ -72,6 +72,8 @@ const TicketManagement = () => {
   const [commentLoading, setCommentLoading] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
 
+  const activeTicketIdRef = useRef(null);
+
   const LIMIT = 20;
 
   // ─── Data fetching ──────────────────────────────────────────────────
@@ -96,23 +98,31 @@ const TicketManagement = () => {
   useEffect(() => { loadTickets(); }, [loadTickets]);
 
   const loadTicketDetails = async (ticketId) => {
+    activeTicketIdRef.current = ticketId;
     setDetailLoading(true);
+    setError(null);
     try {
       const [detail, comments] = await Promise.all([
         ticketApi.getTicket(ticketId),
         ticketApi.getComments(ticketId),
       ]);
+      if (activeTicketIdRef.current !== ticketId) return;
       setTicketDetails(detail);
       setTicketComments(Array.isArray(comments) ? comments : []);
     } catch (err) {
+      if (activeTicketIdRef.current !== ticketId) return;
       console.error('Error loading ticket details:', err);
+      setError(err.message || t('tickets:errorLoad'));
     } finally {
-      setDetailLoading(false);
+      if (activeTicketIdRef.current === ticketId) {
+        setDetailLoading(false);
+      }
     }
   };
 
   // ─── Ticket selection ──────────────────────────────────────────────
   const handleSelectTicket = (ticket) => {
+    activeTicketIdRef.current = ticket.id;
     setSelectedTicket(ticket);
     setTicketDetails(null);
     setTicketComments([]);
