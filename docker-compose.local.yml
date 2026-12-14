@@ -144,5 +144,5 @@ volumes:
 
 networks:
   pixelstack-network:
+    external: true
     name: pixelstack-network
-    driver: bridge
