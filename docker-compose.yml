@@ -2328,6 +2328,15 @@ services:
     command:
       - |
         set -eu
+        # Prometheus trims surrounding whitespace when it reads username_file /
+        # password_file but HAProxy keeps it, so a padded value would answer
+        # 401 forever. Reject it here instead.
+        case "$${HAPROXY_STATS_USER:-prometheus}" in
+          " "*|*" ") echo "HAPROXY_STATS_USER must not start or end with whitespace" >&2; exit 1;;
+        esac
+        case "$${HAPROXY_STATS_PASS:-}" in
+          " "*|*" ") echo "HAPROXY_STATS_PASS must not start or end with whitespace" >&2; exit 1;;
+        esac
         mkdir -p /auth
         printf '%s' "$${HAPROXY_STATS_USER:-prometheus}" > /auth/stats_user
         if [ -n "$${HAPROXY_STATS_PASS:-}" ]; then
