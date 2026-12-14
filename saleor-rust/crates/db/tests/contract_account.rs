@@ -220,3 +220,195 @@ async fn own_account_delete_guarded() {
     assert!(account_user::Entity::find_by_id(cid).one(&db).await.unwrap().is_none());
     delete_user(&db, admin, sid, true).await.unwrap();
 }
+
+async fn group_ids_of(db: &DatabaseConnection, uid: i32) -> Vec<i32> {
+    use saleor_rustify_db::entities::account_user_groups;
+    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+    let mut ids: Vec<i32> = account_user_groups::Entity::find()
+        .select_only()
+        .column(account_user_groups::Column::GroupId)
+        .filter(account_user_groups::Column::UserId.eq(uid))
+        .into_tuple::<i32>()
+        .all(db)
+        .await
+        .unwrap();
+    ids.sort();
+    ids
+}
+
+async fn direct_perm_codes(db: &DatabaseConnection, uid: i32) -> Vec<String> {
+    use saleor_rustify_db::entities::{account_user_user_permissions, permission_permission};
+    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+    let pids: Vec<i32> = account_user_user_permissions::Entity::find()
+        .select_only()
+        .column(account_user_user_permissions::Column::PermissionId)
+        .filter(account_user_user_permissions::Column::UserId.eq(uid))
+        .into_tuple::<i32>()
+        .all(db)
+        .await
+        .unwrap();
+    if pids.is_empty() {
+        return vec![];
+    }
+    let mut codes: Vec<String> = permission_permission::Entity::find()
+        .select_only()
+        .column(permission_permission::Column::Codename)
+        .filter(permission_permission::Column::Id.is_in(pids))
+        .into_tuple::<String>()
+        .all(db)
+        .await
+        .unwrap();
+    codes.sort();
+    codes
+}
+
+fn group_input(name: String, perm: &str) -> GroupInput {
+    GroupInput {
+        name,
+        permission_codenames: vec![perm.into()],
+        user_ids: vec![],
+        channel_ids: vec![],
+        restricted_access_to_channels: false,
+    }
+}
+
+#[tokio::test]
+async fn user_grant_categories_replace_independently() {
+    let db = db().await;
+    let admin = admin_id(&db).await;
+    let g1 = create_group_full(&db, admin, &group_input(format!("Indep-A-{}", rand_suffix()), "manage_orders"))
+        .await
+        .unwrap();
+    let g2 = create_group_full(&db, admin, &group_input(format!("Indep-B-{}", rand_suffix()), "manage_products"))
+        .await
+        .unwrap();
+
+    let mut u = nu("grants");
+    u.group_ids = vec![g1];
+    u.permissions = vec!["manage_orders".into()];
+    let uid = create_staff(&db, admin, &u).await.unwrap();
+    assert_eq!(group_ids_of(&db, uid).await, vec![g1]);
+    assert_eq!(direct_perm_codes(&db, uid).await, vec!["manage_orders"]);
+
+    // Groups-only update must keep direct permissions.
+    update_user(
+        &db,
+        admin,
+        uid,
+        true,
+        &UserPatch { group_ids: Some(vec![g2]), ..Default::default() },
+    )
+    .await
+    .unwrap();
+    assert_eq!(group_ids_of(&db, uid).await, vec![g2]);
+    assert_eq!(direct_perm_codes(&db, uid).await, vec!["manage_orders"]);
+
+    // Permissions-only update must keep group memberships.
+    update_user(
+        &db,
+        admin,
+        uid,
+        true,
+        &UserPatch { permissions: Some(vec!["manage_products".into()]), ..Default::default() },
+    )
+    .await
+    .unwrap();
+    assert_eq!(group_ids_of(&db, uid).await, vec![g2]);
+    assert_eq!(direct_perm_codes(&db, uid).await, vec!["manage_products"]);
+
+    // Some(empty) clears only the supplied category.
+    update_user(
+        &db,
+        admin,
+        uid,
+        true,
+        &UserPatch { permissions: Some(vec![]), ..Default::default() },
+    )
+    .await
+    .unwrap();
+    assert_eq!(group_ids_of(&db, uid).await, vec![g2]);
+    assert!(direct_perm_codes(&db, uid).await.is_empty());
+
+    update_user(
+        &db,
+        admin,
+        uid,
+        true,
+        &UserPatch { group_ids: Some(vec![]), ..Default::default() },
+    )
+    .await
+    .unwrap();
+    assert!(group_ids_of(&db, uid).await.is_empty());
+
+    delete_user(&db, admin, uid, true).await.unwrap();
+    delete_group_full(&db, admin, g1).await.unwrap();
+    delete_group_full(&db, admin, g2).await.unwrap();
+}
+
+#[tokio::test]
+async fn scope_guards_block_out_of_scope_and_superuser_writes() {
+    use saleor_rustify_db::entities::account_user;
+    use sea_orm::EntityTrait;
+
+    let db = db().await;
+    let admin = admin_id(&db).await;
+
+    // Non-superuser manager with manage_staff plus manage_orders only.
+    let mut mgr = nu("mgr");
+    mgr.permissions = vec!["manage_staff".into(), "manage_orders".into()];
+    let mgr_id = create_staff(&db, admin, &mgr).await.unwrap();
+
+    // Peer carries a permission the manager lacks (out of scope).
+    let mut peer = nu("peer");
+    peer.permissions = vec!["manage_orders".into(), "manage_products".into()];
+    let peer_id = create_staff(&db, admin, &peer).await.unwrap();
+
+    let before = account_user::Entity::find_by_id(peer_id).one(&db).await.unwrap().unwrap();
+    assert!(update_user(
+        &db,
+        mgr_id,
+        peer_id,
+        true,
+        &UserPatch { first_name: Some("Nope".into()), ..Default::default() },
+    )
+    .await
+    .is_err());
+    let after = account_user::Entity::find_by_id(peer_id).one(&db).await.unwrap().unwrap();
+    assert_eq!(before.first_name, after.first_name, "rejected update must not mutate the peer");
+
+    assert!(delete_user(&db, mgr_id, peer_id, true).await.is_err());
+    assert!(account_user::Entity::find_by_id(peer_id).one(&db).await.unwrap().is_some());
+
+    // Superuser targets are out of scope for a non-superuser.
+    assert!(update_user(
+        &db,
+        mgr_id,
+        admin,
+        true,
+        &UserPatch { first_name: Some("X".into()), ..Default::default() },
+    )
+    .await
+    .is_err());
+
+    // An in-scope peer can still be managed.
+    let mut peer_ok = nu("peerok");
+    peer_ok.permissions = vec!["manage_orders".into()];
+    let peer_ok_id = create_staff(&db, admin, &peer_ok).await.unwrap();
+    update_user(
+        &db,
+        mgr_id,
+        peer_ok_id,
+        true,
+        &UserPatch { first_name: Some("Ok".into()), ..Default::default() },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        account_user::Entity::find_by_id(peer_ok_id).one(&db).await.unwrap().unwrap().first_name,
+        "Ok"
+    );
+
+    delete_user(&db, admin, peer_ok_id, true).await.unwrap();
+    delete_user(&db, admin, peer_id, true).await.unwrap();
+    delete_user(&db, admin, mgr_id, true).await.unwrap();
+}
