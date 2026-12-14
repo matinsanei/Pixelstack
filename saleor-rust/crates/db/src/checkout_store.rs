@@ -696,9 +696,6 @@ pub async fn sweep_expired_checkouts(db: &DatabaseConnection) -> Result<u64> {
                  (SELECT 1 FROM checkout_checkoutline l WHERE l.checkout_id = c.token)) \
              ) AND NOT EXISTS ( \
                SELECT 1 FROM payment_transactionitem t WHERE t.checkout_id = c.token \
-               AND (t.authorized_value > 0 OR t.authorize_pending_value > 0 \
-                 OR t.charged_value > 0 OR t.charge_pending_value > 0 \
-                 OR t.refund_pending_value > 0 OR t.cancel_pending_value > 0) \
              ) ORDER BY c.last_change LIMIT 2000",
             [anon_cut.into(), user_cut.into(), empty_cut.into()],
         );
@@ -935,6 +932,12 @@ pub async fn update_line_quantity_by_variant(
     }
 
     let txn = db.begin().await?;
+    // Lock checkout before line writes (same order as add_lines / refresh).
+    let _ = checkout_checkout::Entity::find_by_id(checkout_token)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| DbError::CheckoutNotFound(checkout_token.to_string()))?;
     let Some(line) = checkout_checkoutline::Entity::find()
         .filter(checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
         .filter(checkout_checkoutline::Column::VariantId.eq(variant_id))
@@ -965,9 +968,15 @@ pub async fn delete_line_by_variant(
     _channel_id: i32,
     variant_id: i32,
 ) -> Result<()> {
-    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, TransactionTrait};
+    use sea_orm::{sea_query::LockType, ColumnTrait, EntityTrait, QueryFilter, QuerySelect, TransactionTrait};
 
     let txn = db.begin().await?;
+    // Lock checkout before line writes (same order as add_lines / refresh).
+    let _ = checkout_checkout::Entity::find_by_id(checkout_token)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| DbError::CheckoutNotFound(checkout_token.to_string()))?;
     let lines = checkout_checkoutline::Entity::find()
         .filter(checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
         .filter(checkout_checkoutline::Column::VariantId.eq(variant_id))

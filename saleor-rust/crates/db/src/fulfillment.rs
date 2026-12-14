@@ -295,9 +295,10 @@ pub async fn cancel_fulfillment(
     db: &DatabaseConnection,
     fulfillment_id: i32,
 ) -> Result<FulfillmentView> {
-    use sea_orm::TransactionTrait;
+    use sea_orm::{sea_query::LockType, TransactionTrait};
     let txn = db.begin().await?;
     let f = order_fulfillment::Entity::find_by_id(fulfillment_id)
+        .lock(LockType::Update)
         .one(&txn)
         .await?
         .ok_or_else(|| fail("fulfillment not found"))?;
@@ -306,6 +307,11 @@ pub async fn cancel_fulfillment(
         return view(db, fulfillment_id).await;
     }
     let order_id = f.order_id;
+    let _ = order_order::Entity::find_by_id(order_id)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("order not found"))?;
     let lines = order_fulfillmentline::Entity::find()
         .filter(order_fulfillmentline::Column::FulfillmentId.eq(fulfillment_id))
         .all(&txn)
@@ -840,9 +846,10 @@ pub async fn cancel_fulfillment_to(
     fulfillment_id: i32,
     warehouse_id: Option<Uuid>,
 ) -> Result<FulfillmentView> {
-    use sea_orm::TransactionTrait;
+    use sea_orm::{sea_query::LockType, TransactionTrait};
     let txn = db.begin().await?;
     let f = order_fulfillment::Entity::find_by_id(fulfillment_id)
+        .lock(LockType::Update)
         .one(&txn)
         .await?
         .ok_or_else(|| fail("fulfillment not found"))?;
@@ -854,6 +861,11 @@ pub async fn cancel_fulfillment_to(
         return Err(fail(format!("{} fulfillments cannot be canceled", f.status)));
     }
     let order_id = f.order_id;
+    let _ = order_order::Entity::find_by_id(order_id)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("order not found"))?;
     let lines = order_fulfillmentline::Entity::find()
         .filter(order_fulfillmentline::Column::FulfillmentId.eq(fulfillment_id))
         .all(&txn)

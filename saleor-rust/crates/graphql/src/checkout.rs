@@ -509,7 +509,9 @@ async fn assemble_full_checkout(
     };
     use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
     // Ensure active promotions and totals are refreshed in real time
-    let _ = saleor_rustify_db::checkout_store::refresh_checkout_discounts_and_totals(db, token).await;
+    saleor_rustify_db::checkout_store::refresh_checkout_discounts_and_totals(db, token)
+        .await
+        .map_err(|e| Error::new(e.to_string()))?;
     let (co, lines) = saleor_rustify_db::checkout_store::load_checkout(db, token)
         .await
         .map_err(|e| Error::new(e.to_string()))?

@@ -113,6 +113,7 @@ async fn recalc_totals(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<()>
     am.lines_count = Set(count);
     am.updated_at = Set(Utc::now().into());
     am.update(txn).await?;
+    crate::payments::refresh_order_statuses(txn, Some(order_id)).await?;
     Ok(())
 }
 
@@ -211,16 +212,10 @@ pub async fn capture_order(
         if left <= Decimal::ZERO {
             break;
         }
-        let v = crate::payments::view(db, tid).await?;
-        let avail = v.authorized;
-        if avail <= Decimal::ZERO {
-            continue;
-        }
-        let take = avail.min(left);
         let key = format!("order-capture-{order_id}-{tid}-{}", Uuid::new_v4());
-        crate::payments::charge(db, tid, take, &key).await?;
-        captured += take;
-        left -= take;
+        let taken = crate::payments::capture_up_to(db, tid, left, &key).await?;
+        captured += taken;
+        left -= taken;
     }
     if captured <= Decimal::ZERO {
         return Err(fail("nothing available to capture"));
@@ -479,7 +474,6 @@ pub async fn update_order(
     }
     am.updated_at = Set(Utc::now().into());
     am.update(&txn).await?;
-    recalc_totals(&txn, order_id).await?;
     write_event(&txn, order_id, "updated_address", json!({}), actor_id).await?;
     txn.commit().await?;
     Ok(())
@@ -529,7 +523,6 @@ pub async fn update_order_shipping(
     }
     am.updated_at = Set(Utc::now().into());
     am.update(&txn).await?;
-    recalc_totals(&txn, order_id).await?;
     write_event(&txn, order_id, "updated_address", json!({}), actor_id).await?;
     txn.commit().await?;
     Ok(())
@@ -741,10 +734,11 @@ pub async fn discount_update(
     let vt = value_type.as_deref().unwrap_or(&d.value_type).to_string();
     let vv = value.unwrap_or(d.value);
     parse_discount_value(&vt, vv)?;
+    let base = order.total_gross_amount + d.amount_value;
     let amount = if vt.eq_ignore_ascii_case("percentage") {
-        order.total_gross_amount * vv / Decimal::from(100)
+        base * vv / Decimal::from(100)
     } else {
-        vv.min(order.total_gross_amount)
+        vv.min(base)
     };
     let mut am: discount_orderdiscount::ActiveModel = d.into();
     am.value_type = Set(vt.to_lowercase());

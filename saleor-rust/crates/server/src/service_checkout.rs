@@ -136,7 +136,9 @@ impl CheckoutService for CheckoutServiceImpl {
             };
             // Automatically re-synchronize stale prices (e.g. cart opened after 1 month)
             // and recalculate active promotions in real-time.
-            let _ = checkout_store::refresh_checkout_discounts_and_totals(db, token).await;
+            checkout_store::refresh_checkout_discounts_and_totals(db, token)
+                .await
+                .map_err(|e| Status::internal(e.to_string()))?;
 
             match checkout_store::load_checkout(db, token)
                 .await
