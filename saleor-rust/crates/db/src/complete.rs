@@ -5,9 +5,9 @@
 //!
 //! Lock ordering (deadlock prevention, R6) — always this sequence:
 //!  1. checkout row (`FOR UPDATE`)
-//!  2. stock rows, ascending id (`warehouses::allocate_order_lines`)
+//!  2. gift-card rows (`FOR UPDATE` in code order via `checkout_cards_for_update`)
 //!  3. voucher code row (`promotions::increase_usage` locks it)
-//!  4. gift-card rows (`FOR UPDATE` in `redeem_for_order_tx`)
+//!  4. stock rows, ascending id (`warehouses::allocate_order_lines`)
 //!
 //! SHARED LOCK CONTRACT: `cancel_order` (cancel.rs) takes the SAME order —
 //! order row first, then stock rows ascending by id. Any future writer that
@@ -167,6 +167,11 @@ pub async fn complete_checkout(
     }
     let ch_slug = catalog::channel_slug_for_id(&txn, co.channel_id).await?;
 
+    // Lock attached gift cards once before any coverage check or voucher
+    // increment so every completion path (including zero-total / unpaid /
+    // status-covered) acquires gift-card locks before the voucher row lock.
+    let cards = giftcards::checkout_cards_for_update(&txn, token).await?;
+
     // Enforce payment / gift-card coverage before minting an order when total > 0.
     if co.total_gross_amount > Decimal::ZERO {
         let allow_unpaid = channel_channel::Entity::find_by_id(co.channel_id)
@@ -220,7 +225,6 @@ pub async fn complete_checkout(
                     (captured - refunded).max(Decimal::ZERO)
                 })
                 .sum();
-            let cards = giftcards::checkout_cards_for_update(&txn, token).await?;
             let gc_total: Decimal = cards
                 .iter()
                 .filter(|c| {
@@ -302,7 +306,6 @@ pub async fn complete_checkout(
     // Cover base: the MINTED order total (post order-promotion discount),
     // not the pre-discount domain total — Django charges gift cards on the
     // discounted total too.
-    let cards = giftcards::checkout_cards_for_update(&txn, token).await?;
     if !cards.is_empty() {
         let minted_total: Decimal = order_store::get_order_rows(&txn, order_id)
             .await?
