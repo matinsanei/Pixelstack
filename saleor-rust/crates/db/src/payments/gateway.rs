@@ -327,10 +327,13 @@ pub async fn execute_via(
             );
             chal.message = message;
             chal.external_url = Some(redirect_url.clone());
-            if let Err(e) = report_event_in(&txn, transaction_id, &chal).await {
+            let sp = txn.begin().await?;
+            if let Err(e) = report_event_in(&sp, transaction_id, &chal).await {
+                let _ = sp.rollback().await;
                 let _ = txn.commit().await;
                 return Err(e);
             }
+            sp.commit().await?;
             txn.commit().await?;
             let v = view(db, transaction_id).await?;
             refresh_order_statuses(db, v.order_id).await?;
