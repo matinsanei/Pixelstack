@@ -2,7 +2,8 @@ import express from 'express';
 import crypto from 'crypto';
 import { eq } from 'drizzle-orm';
 import { db } from '../config/drizzle.js';
-import { users } from '../db/schema.js';
+import { users, sessions } from '../db/schema.js';
+import { strictLimiter } from '../middlewares/rateLimit.middleware.js';
 import { hashPassword } from '../services/auth-orchestrator/helpers.js';
 import { logger } from '../utils/logger.js';
 import jwt from 'jsonwebtoken';
@@ -125,11 +126,11 @@ router.post('/', async (req, res) => {
   }
 });
 
-router.post('/reset-password', async (req, res) => {
+router.post('/reset-password', strictLimiter, async (req, res) => {
   try {
     const { email, recoveryToken, newPassword } = req.body;
 
-    if (!email || !recoveryToken || !newPassword) {
+    if (typeof email !== 'string' || !email || typeof recoveryToken !== 'string' || !recoveryToken || typeof newPassword !== 'string' || !newPassword) {
       return res.status(400).json({
         success: false,
         error: 'Email, recovery token, and new password are required.',
@@ -157,7 +158,14 @@ router.post('/reset-password', async (req, res) => {
     }
 
     const meta = typeof user.metadata === 'string' ? JSON.parse(user.metadata) : (user.metadata || {});
-    if (meta.recoveryToken !== recoveryToken) {
+    const storedToken = typeof meta.recoveryToken === 'string' ? meta.recoveryToken : '';
+    const providedBuf = Buffer.from(recoveryToken, 'utf8');
+    const storedBuf = Buffer.from(storedToken, 'utf8');
+    if (
+      !storedToken ||
+      providedBuf.length !== storedBuf.length ||
+      !crypto.timingSafeEqual(providedBuf, storedBuf)
+    ) {
       return res.status(401).json({
         success: false,
         error: 'Invalid recovery token.',
@@ -167,14 +175,18 @@ router.post('/reset-password', async (req, res) => {
     const newHash = await hashPassword(newPassword);
     const newRecoveryToken = crypto.randomBytes(32).toString('hex');
 
-    await db
-      .update(users)
-      .set({
-        passwordHash: newHash,
-        metadata: JSON.stringify({ ...meta, recoveryToken: newRecoveryToken }),
-        updatedAt: new Date().toISOString(),
-      })
-      .where(eq(users.id, user.id));
+    await db.transaction(async (tx) => {
+      await tx
+        .update(users)
+        .set({
+          passwordHash: newHash,
+          metadata: JSON.stringify({ ...meta, recoveryToken: newRecoveryToken }),
+          updatedAt: new Date().toISOString(),
+        })
+        .where(eq(users.id, user.id));
+
+      await tx.delete(sessions).where(eq(sessions.userId, user.id));
+    });
 
     logger.info(`[Auth] Password reset for user: ${user.id}`);
 
