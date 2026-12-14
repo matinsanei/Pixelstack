@@ -62,12 +62,31 @@ filter_defined_services() {
     done
 }
 
+parse_env_value() {
+    local key="$1"
+    local env_file="${2:-.env}"
+    [[ -f "$env_file" ]] || return 0
+    local raw
+    raw=$(grep -E "^[[:space:]]*(export[[:space:]]+)?${key}=" "$env_file" | tail -n 1 | sed -E "s/^[[:space:]]*(export[[:space:]]+)?${key}=//" || true)
+    [[ -z "$raw" ]] && return 0
+    if [[ "$raw" =~ ^\"(.*)\"([[:space:]]*#.*)?$ ]]; then
+        printf '%s' "${BASH_REMATCH[1]}"
+    elif [[ "$raw" =~ ^\'(.*)\'([[:space:]]*#.*)?$ ]]; then
+        printf '%s' "${BASH_REMATCH[1]}"
+    else
+        raw="${raw%%#*}"
+        raw="${raw#"${raw%%[![:space:]]*}"}"
+        raw="${raw%"${raw##*[![:space:]]}"}"
+        printf '%s' "$raw"
+    fi
+}
+
 rotate_postgres() {
     log_info "Rotating PostgreSQL passwords..."
 
     local defined_services
     defined_services=$(get_compose_services)
-    mapfile -t recreate_services < <(filter_defined_services "$defined_services" pgbouncer custom-api strapi strapi-enterprise artemis-api)
+    mapfile -t recreate_services < <(filter_defined_services "$defined_services" pgbouncer custom-api strapi strapi-enterprise artemis-api social-rust realtime postgres-backup)
 
     # Generate new password
     NEW_PASSWORD=$(openssl rand -base64 32 | tr -d "=+/")
@@ -80,7 +99,7 @@ rotate_postgres() {
     
     # Recreate services that use PostgreSQL to pick up updated .env
     if [[ ${#recreate_services[@]} -gt 0 ]]; then
-        docker compose up -d --no-deps --force-recreate "${recreate_services[@]}"
+        POSTGRES_PASSWORD="$NEW_PASSWORD" docker compose up -d --no-deps --force-recreate "${recreate_services[@]}"
     fi
     
     log_info "PostgreSQL password rotated successfully!"
@@ -97,7 +116,7 @@ rotate_redis() {
     fi
     mapfile -t recreate_services < <(filter_defined_services "$defined_services" redis-master custom-api authelia redis-replica-1 redis-replica-2 redis-sentinel-1 redis-sentinel-2 redis-sentinel-3 realtime)
     
-    CURRENT_REDIS_PASSWORD=$(grep -E '^REDIS_PASSWORD=' .env | cut -d= -f2- || true)
+    CURRENT_REDIS_PASSWORD="${REDIS_PASSWORD:-$(parse_env_value REDIS_PASSWORD .env)}"
     NEW_PASSWORD=$(openssl rand -base64 32 | tr -d "=+/")
     
     # Update live Redis configuration before modifying .env (fail fast on auth/server errors)
@@ -111,7 +130,7 @@ rotate_redis() {
     sed -i "s/REDIS_PASSWORD=.*/REDIS_PASSWORD=$NEW_PASSWORD/" .env
     
     # Recreate Redis master (persists --requirepass/--masterauth from .env) and all defined Redis credential consumers
-    docker compose up -d --no-deps --force-recreate "${recreate_services[@]}"
+    REDIS_PASSWORD="$NEW_PASSWORD" docker compose up -d --no-deps --force-recreate "${recreate_services[@]}"
     
     log_info "Redis password rotated successfully!"
 }
@@ -137,7 +156,7 @@ rotate_minio() {
     sed -i "s/MINIO_ROOT_PASSWORD=.*/MINIO_ROOT_PASSWORD=$NEW_PASSWORD/" .env
     
     # Recreate MinIO cluster to pick up updated .env
-    docker compose up -d --no-deps --force-recreate "${recreate_services[@]}"
+    MINIO_ROOT_USER="$NEW_USER" MINIO_ROOT_PASSWORD="$NEW_PASSWORD" docker compose up -d --no-deps --force-recreate "${recreate_services[@]}"
     
     log_info "MinIO credentials rotated successfully!"
 }
