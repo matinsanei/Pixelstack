@@ -8,38 +8,47 @@ export default function WorkersTab() {
   const [workers, setWorkers] = useState(null);
   const [scaling, setScaling] = useState(false);
   const [targetCount, setTargetCount] = useState(4);
-  const [error, setError] = useState(null);
+  const [fetchError, setFetchError] = useState(null);
+  const [actionError, setActionError] = useState(null);
   const timeoutRef = useRef(null);
+  const isMountedRef = useRef(true);
 
   const fetchWorkers = useCallback(async () => {
-    setError(null);
+    setFetchError(null);
     try {
       const res = await fetch(`${API}/api/admin/system/workers`, { headers: auth() });
       if (!res.ok) {
-        setError(
-          res.status === 401
-            ? 'Unauthorized (401): please sign in again.'
-            : `Failed to load workers (HTTP ${res.status})`
-        );
+        if (isMountedRef.current) {
+          setFetchError(
+            res.status === 401
+              ? 'Unauthorized (401): please sign in again.'
+              : `Failed to load workers (HTTP ${res.status})`
+          );
+        }
         return;
       }
-      setWorkers(await res.json());
+      const data = await res.json();
+      if (isMountedRef.current) setWorkers(data);
     } catch (e) {
       console.error(e);
-      setError(e.message || 'Failed to load workers.');
+      if (isMountedRef.current) {
+        setFetchError(e.message || 'Failed to load workers.');
+      }
     }
   }, []);
 
   useEffect(() => {
+    isMountedRef.current = true;
     fetchWorkers();
     return () => {
+      isMountedRef.current = false;
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
     };
   }, [fetchWorkers]);
 
   const scale = async () => {
     setScaling(true);
-    setError(null);
+    setActionError(null);
     try {
       const res = await fetch(`${API}/api/admin/system/workers/scale`, {
         method: 'POST',
@@ -47,23 +56,31 @@ export default function WorkersTab() {
         body: JSON.stringify({ count: targetCount }),
       });
       if (!res.ok) {
-        setError(
-          res.status === 401
-            ? 'Unauthorized (401): please sign in again.'
-            : `Failed to scale workers (HTTP ${res.status})`
-        );
+        if (isMountedRef.current) {
+          setActionError(
+            res.status === 401
+              ? 'Unauthorized (401): please sign in again.'
+              : `Failed to scale workers (HTTP ${res.status})`
+          );
+        }
         return;
       }
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
-      timeoutRef.current = setTimeout(() => {
-        timeoutRef.current = null;
-        fetchWorkers();
-      }, 5000);
+      if (isMountedRef.current) {
+        timeoutRef.current = setTimeout(() => {
+          timeoutRef.current = null;
+          if (isMountedRef.current) fetchWorkers();
+        }, 5000);
+      }
     } catch (e) {
       console.error(e);
-      setError(e.message || 'Failed to scale workers.');
+      if (isMountedRef.current) {
+        setActionError(e.message || 'Failed to scale workers.');
+      }
     } finally {
-      setScaling(false);
+      if (isMountedRef.current) {
+        setScaling(false);
+      }
     }
   };
 
@@ -76,9 +93,15 @@ export default function WorkersTab() {
         </button>
       </div>
 
-      {error && (
+      {fetchError && (
         <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
-          {error}
+          {fetchError}
+        </div>
+      )}
+
+      {actionError && (
+        <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+          {actionError}
         </div>
       )}
 

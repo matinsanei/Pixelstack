@@ -11,9 +11,10 @@ export default function DatabaseTab() {
   const [activeDb, setActiveDb] = useState('pixelstack_db');
   const [error, setError] = useState(null);
 
-  const fetchStatus = useCallback(async () => {
+  const fetchStatus = useCallback(async (signal) => {
     try {
-      const res = await fetch(`${API}/api/admin/system/db/status`, { headers: auth() });
+      const res = await fetch(`${API}/api/admin/system/db/status`, { headers: auth(), signal });
+      if (signal?.aborted) return;
       if (!res.ok) {
         setError(
           res.status === 401
@@ -26,16 +27,20 @@ export default function DatabaseTab() {
         setError('Unexpected response format from server.');
         return;
       }
-      setDbStatus(await res.json());
+      const data = await res.json();
+      if (signal?.aborted) return;
+      setDbStatus(data);
     } catch (e) {
+      if (e.name === 'AbortError' || signal?.aborted) return;
       console.error(e);
       setError(e.message || 'Failed to load database status.');
     }
   }, []);
 
-  const fetchTables = useCallback(async () => {
+  const fetchTables = useCallback(async (signal) => {
     try {
-      const res = await fetch(`${API}/api/admin/system/db/tables?db=${encodeURIComponent(activeDb)}`, { headers: auth() });
+      const res = await fetch(`${API}/api/admin/system/db/tables?db=${encodeURIComponent(activeDb)}`, { headers: auth(), signal });
+      if (signal?.aborted) return;
       if (!res.ok) {
         setError(
           res.status === 401
@@ -49,17 +54,21 @@ export default function DatabaseTab() {
         return;
       }
       const d = await res.json();
+      if (signal?.aborted) return;
       setTables(d.tables || []);
     } catch (e) {
+      if (e.name === 'AbortError' || signal?.aborted) return;
       console.error(e);
       setError(e.message || 'Failed to load database tables.');
     }
   }, [activeDb]);
 
   useEffect(() => {
+    const controller = new AbortController();
     setError(null);
-    fetchStatus();
-    fetchTables();
+    fetchStatus(controller.signal);
+    fetchTables(controller.signal);
+    return () => controller.abort();
   }, [fetchStatus, fetchTables]);
 
   return (

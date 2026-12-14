@@ -13,11 +13,13 @@ export default function OverviewTab() {
   const [resources, setResources] = useState(null);
   const [loading, setLoading] = useState(true);
   const [restarting, setRestarting] = useState(null);
-  const [error, setError] = useState(null);
+  const [fetchError, setFetchError] = useState(null);
+  const [actionError, setActionError] = useState(null);
   const timeoutRef = useRef(null);
+  const isMountedRef = useRef(true);
 
   const fetchStatus = useCallback(async () => {
-    setError(null);
+    setFetchError(null);
     try {
       const token = sessionStorage.getItem('pixelstack_admin_token');
       const headers = { Authorization: `Bearer ${token}` };
@@ -27,32 +29,46 @@ export default function OverviewTab() {
       ]);
       if (!svcRes.ok || !resRes.ok) {
         const failedRes = !svcRes.ok ? svcRes : resRes;
-        setError(
-          failedRes.status === 401
-            ? 'Unauthorized (401): please sign in again.'
-            : `Failed to load system status (HTTP ${failedRes.status})`
-        );
+        if (isMountedRef.current) {
+          setFetchError(
+            failedRes.status === 401
+              ? 'Unauthorized (401): please sign in again.'
+              : `Failed to load system status (HTTP ${failedRes.status})`
+          );
+        }
       }
-      if (svcRes.ok) setServices(await svcRes.json());
-      if (resRes.ok) setResources(await resRes.json());
+      if (svcRes.ok) {
+        const svcData = await svcRes.json();
+        if (isMountedRef.current) setServices(svcData);
+      }
+      if (resRes.ok) {
+        const resData = await resRes.json();
+        if (isMountedRef.current) setResources(resData);
+      }
     } catch (e) {
       console.error(e);
-      setError(e.message || 'Failed to load system status.');
+      if (isMountedRef.current) {
+        setFetchError(e.message || 'Failed to load system status.');
+      }
     } finally {
-      setLoading(false);
+      if (isMountedRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
+    isMountedRef.current = true;
     fetchStatus();
     return () => {
+      isMountedRef.current = false;
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
     };
   }, [fetchStatus]);
 
   const restart = async (service) => {
     setRestarting(service);
-    setError(null);
+    setActionError(null);
     try {
       const token = sessionStorage.getItem('pixelstack_admin_token');
       const res = await fetch(`${API}/api/admin/system/restart/${service}`, {
@@ -60,23 +76,31 @@ export default function OverviewTab() {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) {
-        setError(
-          res.status === 401
-            ? 'Unauthorized (401): please sign in again.'
-            : `Failed to restart ${service} (HTTP ${res.status})`
-        );
+        if (isMountedRef.current) {
+          setActionError(
+            res.status === 401
+              ? 'Unauthorized (401): please sign in again.'
+              : `Failed to restart ${service} (HTTP ${res.status})`
+          );
+        }
         return;
       }
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
-      timeoutRef.current = setTimeout(() => {
-        timeoutRef.current = null;
-        fetchStatus();
-      }, 3000);
+      if (isMountedRef.current) {
+        timeoutRef.current = setTimeout(() => {
+          timeoutRef.current = null;
+          if (isMountedRef.current) fetchStatus();
+        }, 3000);
+      }
     } catch (e) {
       console.error(e);
-      setError(e.message || `Failed to restart ${service}.`);
+      if (isMountedRef.current) {
+        setActionError(e.message || `Failed to restart ${service}.`);
+      }
     } finally {
-      setRestarting(null);
+      if (isMountedRef.current) {
+        setRestarting(null);
+      }
     }
   };
 
@@ -92,9 +116,15 @@ export default function OverviewTab() {
         </button>
       </div>
 
-      {error && (
+      {fetchError && (
         <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
-          {error}
+          {fetchError}
+        </div>
+      )}
+
+      {actionError && (
+        <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+          {actionError}
         </div>
       )}
 
