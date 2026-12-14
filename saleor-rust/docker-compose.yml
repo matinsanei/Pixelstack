@@ -11,9 +11,9 @@
 #   To update the stored password on an existing `saleor-pg` volume without
 #   deleting data:
 #     1. Start only the database:
-#          docker compose up -d db
+#          POSTGRES_PASSWORD='<new-url-safe-password>' docker compose up -d db
 #     2. Update the role password inside PostgreSQL:
-#          docker compose exec db psql -U "${POSTGRES_USER:-saleor}" -d saleor \
+#          POSTGRES_PASSWORD='<new-url-safe-password>' docker compose exec db psql -U "${POSTGRES_USER:-saleor}" -d saleor \
 #            -c "ALTER USER \"${POSTGRES_USER:-saleor}\" WITH PASSWORD '<new-url-safe-password>';"
 #     3. Start the remaining services with the matching password:
 #          POSTGRES_PASSWORD='<new-url-safe-password>' docker compose up --build
