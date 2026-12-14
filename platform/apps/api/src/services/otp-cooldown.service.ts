@@ -118,12 +118,12 @@ function createCooldown(
       return Math.max(idTtl, ipTtl, 0);
     },
 
-    async resetAttemptCooldown(identifier, ip): Promise<void> {
+    async resetAttemptCooldown(identifier, _ip): Promise<void> {
+      // Do not delete global IP-level rate-limit/cooldown keys on single-target
+      // success; scope reset strictly to the verified identifier.
       await Promise.all([
         redisClient.del(attemptKey(identifier)),
-        redisClient.del(attemptIpKey(ip)),
         redisClient.del(cooldownKey(identifier)),
-        redisClient.del(cooldownIpKey(ip)),
       ]);
     },
   };
