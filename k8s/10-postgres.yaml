@@ -17,6 +17,12 @@ spec:
         app: postgres-primary
         role: database
     spec:
+      # Node-local hostPath storage is intentional for this deployment: pin the
+      # primary to the labelled data node so its data directory is never
+      # replaced by an empty DirectoryOrCreate on another node. Node-loss
+      # recovery: restore from a replica (pg_basebackup) or the latest backup.
+      nodeSelector:
+        pixelstack.io/postgres-data-node: "true"
       containers:
       - name: postgres
         image: postgres:16-alpine
@@ -57,6 +63,9 @@ spec:
         - name: postgres-config
           mountPath: /etc/postgresql/postgresql.conf
           subPath: postgresql.primary.conf
+        - name: postgres-tls
+          mountPath: /etc/postgresql/tls
+          readOnly: true
         - name: postgres-hba
           mountPath: /etc/postgresql/pg_hba.conf
           subPath: pg_hba.conf
@@ -99,6 +108,9 @@ spec:
       - name: postgres-hba
         configMap:
           name: postgres-config
+      - name: postgres-tls
+        secret:
+          secretName: postgres-tls
 
 ---
 # PostgreSQL Replica 1 StatefulSet
@@ -133,7 +145,7 @@ spec:
               sleep 2
             done
             rm -rf /var/lib/postgresql/data/* /var/lib/postgresql/data/.[!.]* /var/lib/postgresql/data/..?* 2>/dev/null || true
-            pg_basebackup -h "$POSTGRES_PRIMARY_HOST" -p "$POSTGRES_PRIMARY_PORT" -U "$POSTGRES_REPLICATION_USER" -D /var/lib/postgresql/data -Fp -Xs -P -R
+            pg_basebackup -d "host=$POSTGRES_PRIMARY_HOST port=$POSTGRES_PRIMARY_PORT user=$POSTGRES_REPLICATION_USER sslmode=verify-full sslrootcert=/etc/postgresql/tls/ca.crt" -D /var/lib/postgresql/data -Fp -Xs -P -R
             chown -R postgres:postgres /var/lib/postgresql/data
             chmod 0700 /var/lib/postgresql/data
             touch "$MARKER"
@@ -153,9 +165,16 @@ spec:
             secretKeyRef:
               name: pixelstack-secrets
               key: POSTGRES_REPL_PASSWORD
+        - name: PGSSLMODE
+          value: "verify-full"
+        - name: PGSSLROOTCERT
+          value: "/etc/postgresql/tls/ca.crt"
         volumeMounts:
         - name: postgres-storage
           mountPath: /var/lib/postgresql/data
+        - name: postgres-tls
+          mountPath: /etc/postgresql/tls
+          readOnly: true
       containers:
       - name: postgres
         image: postgres:16-alpine
@@ -192,9 +211,16 @@ spec:
             secretKeyRef:
               name: pixelstack-secrets
               key: POSTGRES_REPL_PASSWORD
+        - name: PGSSLMODE
+          value: "verify-full"
+        - name: PGSSLROOTCERT
+          value: "/etc/postgresql/tls/ca.crt"
         volumeMounts:
         - name: postgres-storage
           mountPath: /var/lib/postgresql/data
+        - name: postgres-tls
+          mountPath: /etc/postgresql/tls
+          readOnly: true
         - name: postgres-config
           mountPath: /etc/postgresql/postgresql.conf
           subPath: postgresql.replica.conf
@@ -229,6 +255,9 @@ spec:
       - name: postgres-config
         configMap:
           name: postgres-config
+      - name: postgres-tls
+        secret:
+          secretName: postgres-tls
   volumeClaimTemplates:
   - metadata:
       name: postgres-storage
@@ -272,7 +301,7 @@ spec:
               sleep 2
             done
             rm -rf /var/lib/postgresql/data/* /var/lib/postgresql/data/.[!.]* /var/lib/postgresql/data/..?* 2>/dev/null || true
-            pg_basebackup -h "$POSTGRES_PRIMARY_HOST" -p "$POSTGRES_PRIMARY_PORT" -U "$POSTGRES_REPLICATION_USER" -D /var/lib/postgresql/data -Fp -Xs -P -R
+            pg_basebackup -d "host=$POSTGRES_PRIMARY_HOST port=$POSTGRES_PRIMARY_PORT user=$POSTGRES_REPLICATION_USER sslmode=verify-full sslrootcert=/etc/postgresql/tls/ca.crt" -D /var/lib/postgresql/data -Fp -Xs -P -R
             chown -R postgres:postgres /var/lib/postgresql/data
             chmod 0700 /var/lib/postgresql/data
             touch "$MARKER"
@@ -292,9 +321,16 @@ spec:
             secretKeyRef:
               name: pixelstack-secrets
               key: POSTGRES_REPL_PASSWORD
+        - name: PGSSLMODE
+          value: "verify-full"
+        - name: PGSSLROOTCERT
+          value: "/etc/postgresql/tls/ca.crt"
         volumeMounts:
         - name: postgres-storage
           mountPath: /var/lib/postgresql/data
+        - name: postgres-tls
+          mountPath: /etc/postgresql/tls
+          readOnly: true
       containers:
       - name: postgres
         image: postgres:16-alpine
@@ -331,9 +367,16 @@ spec:
             secretKeyRef:
               name: pixelstack-secrets
               key: POSTGRES_REPL_PASSWORD
+        - name: PGSSLMODE
+          value: "verify-full"
+        - name: PGSSLROOTCERT
+          value: "/etc/postgresql/tls/ca.crt"
         volumeMounts:
         - name: postgres-storage
           mountPath: /var/lib/postgresql/data
+        - name: postgres-tls
+          mountPath: /etc/postgresql/tls
+          readOnly: true
         - name: postgres-config
           mountPath: /etc/postgresql/postgresql.conf
           subPath: postgresql.replica.conf
@@ -368,6 +411,9 @@ spec:
       - name: postgres-config
         configMap:
           name: postgres-config
+      - name: postgres-tls
+        secret:
+          secretName: postgres-tls
   volumeClaimTemplates:
   - metadata:
       name: postgres-storage
