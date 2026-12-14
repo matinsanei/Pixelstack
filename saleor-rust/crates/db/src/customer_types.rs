@@ -90,7 +90,7 @@ pub async fn update_customer_type(
     };
     let new_slug = match patch.slug.as_ref() {
         Some(s) => {
-            let slug = slugify(s);
+            let slug = crate::attribute_writes::normalize_slug(s);
             if slug.is_empty() {
                 return Err(fail("slug cannot be empty"));
             }
