@@ -203,8 +203,9 @@ fun ChatScreen(
         }
     }
 
-    val initialCached = remember(username, selfUser) {
-        cloud.artemify.mobile.data.ChatCache.get(context, username).map { msg ->
+    val initialCached = remember(username, selfUser, isSavedMessages) {
+        val cacheKey = if (isSavedMessages) "core:saved-messages" else username
+        cloud.artemify.mobile.data.ChatCache.get(context, cacheKey).map { msg ->
             if (selfUser != null && !msg.senderUsername.isNullOrBlank()) {
                 val isMine = msg.senderUsername.equals(selfUser, ignoreCase = true)
                 msg.copy(senderId = if (isMine) "me" else "them")
@@ -413,8 +414,18 @@ fun ChatScreen(
         }
     }
 
-    val pending = remember(username) { mutableStateListOf<SocialMessage>() }
-    val failedClientIds = remember(username) { mutableStateListOf<String>() }
+    val initialOutbox = remember(username, isSavedMessages) {
+        if (isSavedMessages) cloud.artemify.mobile.data.ChatCache.getOutbox(context, "core:saved-messages")
+        else emptyList()
+    }
+    val pending = remember(username) {
+        mutableStateListOf<SocialMessage>().apply { addAll(initialOutbox) }
+    }
+    val failedClientIds = remember(username) {
+        mutableStateListOf<String>().apply {
+            initialOutbox.mapNotNullTo(this) { it.clientId ?: it.id }
+        }
+    }
     val revealedSpoilers = remember(username) { mutableStateListOf<String>() }
     val seenMessageIds = remember(username) { mutableSetOf<String>() }
     var initialLoadDone by remember(username) { mutableStateOf(false) }
@@ -578,6 +589,9 @@ fun ChatScreen(
             createdAt = java.time.Instant.now().toString(),
         )
         pending.add(temporary)
+        if (isSavedMessages) {
+            cloud.artemify.mobile.data.ChatCache.addOutbox(context, "core:saved-messages", temporary)
+        }
         scope.launch { scrollBottomAnimated() }
 
         // Background asynchronous dispatch:
@@ -609,6 +623,10 @@ fun ChatScreen(
                         // Atomic swap: purge optimistic item and insert/update acked simultaneously
                         pending.removeAll { it.id == tempId || it.clientId == tempId }
                         failedClientIds.removeAll { it == tempId }
+                        if (isSavedMessages) {
+                            val confirmedIds = listOfNotNull(tempId, resolved.id, resolved.clientId).toSet()
+                            cloud.artemify.mobile.data.ChatCache.removeOutbox(context, "core:saved-messages", confirmedIds)
+                        }
                         val already = acked.any { it.id == resolved.id || (resolved.clientId != null && it.clientId == resolved.clientId) }
                         if (!already) {
                             acked = acked + resolved
@@ -623,12 +641,21 @@ fun ChatScreen(
             } catch (err: Exception) {
                 withContext(Dispatchers.Main) {
                     if (err !is AuthException) {
-                        failedClientIds.add(tempId)
+                        if (!failedClientIds.contains(tempId)) failedClientIds.add(tempId)
+                        if (isSavedMessages) {
+                            cloud.artemify.mobile.data.ChatCache.addOutbox(context, "core:saved-messages", temporary)
+                        }
                         if (isRoom) canPostRoom = false
-                        val toastMsg = if (isSavedMessages) "Not synced — server sync failed" else "Will retry when online"
+                        val toastMsg = when {
+                            isSavedMessages && err is UnsupportedOperationException ->
+                                "Saved locally — sync endpoint unavailable"
+                            isSavedMessages -> "Not synced — server sync failed"
+                            else -> "Will retry when online"
+                        }
                         android.widget.Toast.makeText(context, toastMsg, android.widget.Toast.LENGTH_SHORT).show()
                     } else if (isSavedMessages) {
-                        failedClientIds.add(tempId)
+                        if (!failedClientIds.contains(tempId)) failedClientIds.add(tempId)
+                        cloud.artemify.mobile.data.ChatCache.addOutbox(context, "core:saved-messages", temporary)
                         android.widget.Toast.makeText(context, "Sign in required to sync Saved Messages", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }
@@ -887,6 +914,9 @@ fun ChatScreen(
             createdAt = java.time.Instant.now().toString(),
         )
         pending.add(temporary)
+        if (isSavedMessages) {
+            cloud.artemify.mobile.data.ChatCache.addOutbox(context, "core:saved-messages", temporary)
+        }
         scope.launch { scrollBottomAnimated() }
         scope.launch(Dispatchers.IO) {
             var delivered: SocialMessage? = null
@@ -915,6 +945,10 @@ fun ChatScreen(
                     if (resolved != null) {
                         pending.removeAll { it.id == tempId || it.clientId == tempId }
                         failedClientIds.removeAll { it == tempId }
+                        if (isSavedMessages) {
+                            val confirmedIds = listOfNotNull(tempId, resolved.id, resolved.clientId).toSet()
+                            cloud.artemify.mobile.data.ChatCache.removeOutbox(context, "core:saved-messages", confirmedIds)
+                        }
                         val already = acked.any { it.id == resolved.id || (resolved.clientId != null && it.clientId == resolved.clientId) }
                         if (!already) {
                             acked = acked + resolved
@@ -929,12 +963,21 @@ fun ChatScreen(
             } catch (err: Exception) {
                 withContext(Dispatchers.Main) {
                     if (err !is AuthException) {
-                        failedClientIds.add(tempId)
+                        if (!failedClientIds.contains(tempId)) failedClientIds.add(tempId)
+                        if (isSavedMessages) {
+                            cloud.artemify.mobile.data.ChatCache.addOutbox(context, "core:saved-messages", temporary)
+                        }
                         if (isRoom) canPostRoom = false
-                        val toastMsg = if (isSavedMessages) "Not synced — server sync failed" else "Will retry when online"
+                        val toastMsg = when {
+                            isSavedMessages && err is UnsupportedOperationException ->
+                                "Saved locally — sync endpoint unavailable"
+                            isSavedMessages -> "Not synced — server sync failed"
+                            else -> "Will retry when online"
+                        }
                         android.widget.Toast.makeText(context, toastMsg, android.widget.Toast.LENGTH_SHORT).show()
                     } else if (isSavedMessages) {
-                        failedClientIds.add(tempId)
+                        if (!failedClientIds.contains(tempId)) failedClientIds.add(tempId)
+                        cloud.artemify.mobile.data.ChatCache.addOutbox(context, "core:saved-messages", temporary)
                         android.widget.Toast.makeText(context, "Sign in required to sync Saved Messages", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }
@@ -1217,6 +1260,7 @@ fun ChatScreen(
             if (serverIds.isNotEmpty()) {
                 pending.removeAll { p -> serverIds.contains(p.id) || serverIds.contains(p.clientId) }
                 failedClientIds.removeAll { id -> serverIds.contains(id) }
+                cloud.artemify.mobile.data.ChatCache.removeOutbox(context, "core:saved-messages", serverIds)
             }
             val merged: List<SocialMessage> = (cached + serverSaved).distinctBy { it.id }.sortedBy { it.createdAt }
             acked = merged
@@ -1932,6 +1976,9 @@ fun ChatScreen(
                     acked = emptyList()
                     pending.clear()
                     failedClientIds.clear()
+                    if (isSavedMessages) {
+                        cloud.artemify.mobile.data.ChatCache.clearOutbox(context, "core:saved-messages")
+                    }
                     pinned = ""
                 }
             },

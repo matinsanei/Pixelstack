@@ -21,6 +21,8 @@ object ChatCache {
     }
 
     private val mem = ConcurrentHashMap<String, List<SocialMessage>>()
+    private val outboxMem = ConcurrentHashMap<String, List<SocialMessage>>()
+    private val outboxLock = Any()
     private val scope = CoroutineScope(Dispatchers.IO)
 
     /**
@@ -68,6 +70,83 @@ object ChatCache {
         }
     }
 
+    fun getOutbox(context: Context, username: String): List<SocialMessage> {
+        val key = sanitize(username)
+        synchronized(outboxLock) {
+            outboxMem[key]?.let { return it }
+            val loaded = try {
+                val file = File(cacheDir(context), "${key}_outbox.json")
+                if (file.exists() && file.length() > 0) {
+                    val text = file.readText()
+                    json.decodeFromString(ListSerializer(SocialMessage.serializer()), text)
+                } else {
+                    emptyList()
+                }
+            } catch (_: Throwable) {
+                emptyList()
+            }
+            outboxMem[key] = loaded
+            return loaded
+        }
+    }
+
+    fun addOutbox(context: Context, username: String, message: SocialMessage) {
+        val key = sanitize(username)
+        synchronized(outboxLock) {
+            val current = outboxMem[key] ?: getOutbox(context, username)
+            val next = current.filterNot {
+                it.id == message.id || (message.clientId != null && it.clientId == message.clientId)
+            } + message
+            outboxMem[key] = next
+        }
+        persistOutbox(context, key)
+    }
+
+    fun removeOutbox(context: Context, username: String, ids: Set<String>) {
+        if (ids.isEmpty()) return
+        val key = sanitize(username)
+        var changed = false
+        synchronized(outboxLock) {
+            val current = outboxMem[key] ?: getOutbox(context, username)
+            val next = current.filterNot { msg ->
+                ids.contains(msg.id) || (msg.clientId != null && ids.contains(msg.clientId))
+            }
+            if (next.size != current.size) {
+                outboxMem[key] = next
+                changed = true
+            }
+        }
+        if (changed) persistOutbox(context, key)
+    }
+
+    fun clearOutbox(context: Context, username: String) {
+        val key = sanitize(username)
+        synchronized(outboxLock) {
+            outboxMem[key] = emptyList()
+        }
+        persistOutbox(context, key)
+    }
+
+    private fun persistOutbox(context: Context, key: String) {
+        scope.launch {
+            synchronized(outboxLock) {
+                try {
+                    val dir = cacheDir(context)
+                    if (!dir.exists()) dir.mkdirs()
+                    val file = File(dir, "${key}_outbox.json")
+                    val snapshot = outboxMem[key].orEmpty()
+                    if (snapshot.isEmpty()) {
+                        if (file.exists()) file.delete()
+                    } else {
+                        val text = json.encodeToString(ListSerializer(SocialMessage.serializer()), snapshot)
+                        file.writeText(text)
+                    }
+                } catch (_: Throwable) {
+                }
+            }
+        }
+    }
+
     /**
      * Clear cache for a specific chat or all chats.
      */
@@ -75,11 +154,14 @@ object ChatCache {
         if (username != null) {
             val key = sanitize(username)
             mem.remove(key)
+            synchronized(outboxLock) { outboxMem.remove(key) }
             try {
                 File(cacheDir(context), "$key.json").delete()
+                File(cacheDir(context), "${key}_outbox.json").delete()
             } catch (_: Throwable) {}
         } else {
             mem.clear()
+            synchronized(outboxLock) { outboxMem.clear() }
             try {
                 cacheDir(context).deleteRecursively()
             } catch (_: Throwable) {}
