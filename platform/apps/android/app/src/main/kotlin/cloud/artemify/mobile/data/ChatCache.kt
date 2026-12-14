@@ -75,7 +75,7 @@ object ChatCache {
         synchronized(outboxLock) {
             outboxMem[key]?.let { return it }
             val loaded = try {
-                val file = File(cacheDir(context), "${key}_outbox.json")
+                val file = File(outboxDir(context), "$key.json")
                 if (file.exists() && file.length() > 0) {
                     val text = file.readText()
                     json.decodeFromString(ListSerializer(SocialMessage.serializer()), text)
@@ -131,9 +131,9 @@ object ChatCache {
         scope.launch {
             synchronized(outboxLock) {
                 try {
-                    val dir = cacheDir(context)
+                    val dir = outboxDir(context)
                     if (!dir.exists()) dir.mkdirs()
-                    val file = File(dir, "${key}_outbox.json")
+                    val file = File(dir, "$key.json")
                     val snapshot = outboxMem[key].orEmpty()
                     if (snapshot.isEmpty()) {
                         if (file.exists()) file.delete()
@@ -157,7 +157,7 @@ object ChatCache {
             synchronized(outboxLock) { outboxMem.remove(key) }
             try {
                 File(cacheDir(context), "$key.json").delete()
-                File(cacheDir(context), "${key}_outbox.json").delete()
+                File(outboxDir(context), "$key.json").delete()
             } catch (_: Throwable) {}
         } else {
             mem.clear()
@@ -170,6 +170,9 @@ object ChatCache {
 
     private fun cacheDir(context: Context): File =
         File(context.filesDir, "chat_cache")
+
+    private fun outboxDir(context: Context): File =
+        File(cacheDir(context), "outbox")
 
     private fun sanitize(username: String): String =
         username.replace(Regex("[^a-zA-Z0-9_-]"), "_")
