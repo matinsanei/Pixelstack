@@ -5,22 +5,41 @@ use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 use super::common::fail;
 use crate::{DbError, Result};
 
-pub async fn ensure_token_table(db: &DatabaseConnection) -> Result<()> {
-    match db
-        .execute(sea_orm::Statement::from_string(
-            sea_orm::DatabaseBackend::Postgres,
-            "CREATE TABLE IF NOT EXISTS rustygod_account_token (\
-               token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES account_user(id) DEFERRABLE INITIALLY DEFERRED,\
-               kind TEXT NOT NULL, payload TEXT NOT NULL DEFAULT '', \
-               expires_at TIMESTAMPTZ NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
-                .to_string(),
-        ))
-        .await
-    {
-        Ok(_) => Ok(()),
-        Err(e) if e.to_string().contains("already exists") => Ok(()),
-        Err(e) => Err(DbError::SeaOrm(e)),
+fn token_lookup_hash(raw: &str) -> String {
+    use sha2::{Digest, Sha256};
+    use std::fmt::Write;
+    let digest = Sha256::digest(raw.as_bytes());
+    let mut hex = String::with_capacity(64);
+    for byte in digest {
+        let _ = write!(&mut hex, "{byte:02x}");
     }
+    hex
+}
+
+pub async fn ensure_token_table(db: &DatabaseConnection) -> Result<()> {
+    let stmts = [
+        "CREATE TABLE IF NOT EXISTS rustygod_account_token (\
+           token_hash TEXT PRIMARY KEY, token_lookup TEXT NOT NULL DEFAULT '', \
+           user_id INTEGER NOT NULL REFERENCES account_user(id) DEFERRABLE INITIALLY DEFERRED,\
+           kind TEXT NOT NULL, payload TEXT NOT NULL DEFAULT '', \
+           expires_at TIMESTAMPTZ NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())",
+        "ALTER TABLE rustygod_account_token ADD COLUMN IF NOT EXISTS token_lookup TEXT NOT NULL DEFAULT ''",
+        "CREATE INDEX IF NOT EXISTS idx_rustygod_account_token_lookup ON rustygod_account_token (kind, token_lookup)",
+    ];
+    for sql in stmts {
+        match db
+            .execute(sea_orm::Statement::from_string(
+                sea_orm::DatabaseBackend::Postgres,
+                sql.to_string(),
+            ))
+            .await
+        {
+            Ok(_) => {}
+            Err(e) if e.to_string().contains("already exists") => {}
+            Err(e) => return Err(DbError::SeaOrm(e)),
+        }
+    }
+    Ok(())
 }
 
 /// Issue a single-use token; returns the raw token (once — never stored).
@@ -32,19 +51,29 @@ pub async fn issue_token(
     payload: &str,
 ) -> Result<String> {
     ensure_token_table(db).await?;
-    let raw: String = (0..32)
-        .map(|_| {
-            const B: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-            B[rand_index(B.len())] as char
-        })
-        .collect();
+    let raw: String = {
+        use rand::Rng;
+        const B: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+        let mut rng = rand::thread_rng();
+        (0..32)
+            .map(|_| B[rng.gen_range(0..B.len())] as char)
+            .collect()
+    };
     let hash = saleor_rustify_core::auth::hash_password(&raw);
+    let lookup = token_lookup_hash(&raw);
     db.execute(sea_orm::Statement::from_sql_and_values(
         sea_orm::DatabaseBackend::Postgres,
-        "INSERT INTO rustygod_account_token (token_hash, user_id, kind, payload, expires_at) \
-         VALUES ($1, $2, $3, $4, now() + make_interval(hours => $5)) \
+        "INSERT INTO rustygod_account_token (token_hash, token_lookup, user_id, kind, payload, expires_at) \
+         VALUES ($1, $2, $3, $4, $5, now() + make_interval(hours => $6)) \
          ON CONFLICT (token_hash) DO NOTHING",
-        [hash.into(), user_id.into(), kind.into(), payload.into(), (ttl_hours as i32).into()],
+        [
+            hash.into(),
+            lookup.into(),
+            user_id.into(),
+            kind.into(),
+            payload.into(),
+            (ttl_hours as i32).into(),
+        ],
     ))
     .await?;
     Ok(raw)
@@ -54,20 +83,19 @@ pub async fn issue_token(
 /// SELECT..FOR UPDATE + DELETE in one transaction). Returns (user_id, payload).
 pub async fn consume_token(db: &DatabaseConnection, kind: &str, raw: &str) -> Result<(i32, String)> {
     ensure_token_table(db).await?;
+    let lookup = token_lookup_hash(raw);
     let txn = db.begin().await?;
     let rows = txn
-        .query_all(sea_orm::Statement::from_string(
+        .query_all(sea_orm::Statement::from_sql_and_values(
             sea_orm::DatabaseBackend::Postgres,
-            format!(
-                "SELECT token_hash, user_id, payload, expires_at FROM rustygod_account_token \
-                 WHERE kind = '{kind}' AND expires_at > now() FOR UPDATE"
-            ),
+            "SELECT token_hash, user_id, payload, expires_at FROM rustygod_account_token \
+             WHERE kind = $1 AND token_lookup = $2 AND expires_at > now() FOR UPDATE",
+            [kind.into(), lookup.into()],
         ))
         .await?;
     let mut hit: Option<(String, i32, String)> = None;
     for r in rows {
         let hash: String = r.try_get("", "token_hash")?;
-        // PBKDF2 verify per candidate (table stays tiny; TTL prunes it).
         if matches!(saleor_rustify_core::auth::verify_password(raw, &hash), saleor_rustify_core::auth::PasswordCheck::Ok) {
             hit = Some((hash, r.try_get("", "user_id")?, r.try_get("", "payload")?));
             break;
@@ -85,22 +113,6 @@ pub async fn consume_token(db: &DatabaseConnection, kind: &str, raw: &str) -> Re
     .await?;
     txn.commit().await?;
     Ok((user_id, payload))
-}
-
-fn rand_index(n: usize) -> usize {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    let t = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.subsec_nanos() as usize).unwrap_or(0);
-    // xorshift with process-unique seed (NOT security-critical: the 32-char
-    // alphabet over 32 positions is what carries entropy, ~190 bits).
-    static CTR: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0x243F6A88);
-    let c = CTR.fetch_add(0x9E3779B9, std::sync::atomic::Ordering::Relaxed);
-    let mut x = (t ^ c ^ (std::process::id() as usize)).wrapping_mul(0x9E3779B97F4A7C15);
-    x ^= x >> 30;
-    x = x.wrapping_mul(0xBF58476D1CE4E5B9);
-    x ^= x >> 27;
-    x = x.wrapping_mul(0x94D049BB133111EB);
-    x ^= x >> 31;
-    x % n
 }
 
 /// `rustygod_login_attempt`: Django `saleor/account/throttling.py` parity —
@@ -134,7 +146,7 @@ async fn attempt_count(db: &impl ConnectionTrait, ip: &str, key: &str) -> Result
         .query_all(sea_orm::Statement::from_sql_and_values(
             sea_orm::DatabaseBackend::Postgres,
             "SELECT COALESCE(SUM(attempts), 0) AS n FROM rustygod_login_attempt \
-             WHERE ip = $1 AND email_key LIKE $2 AND updated_at > now() - make_interval(hours => 2)",
+             WHERE ip = $1 AND email_key = $2 AND updated_at > now() - make_interval(hours => 2)",
             [ip.into(), key.into()],
         ))
         .await?;
@@ -146,7 +158,7 @@ async fn attempt_count(db: &impl ConnectionTrait, ip: &str, key: &str) -> Result
 /// the caller's sleep-free concern — we simply don't add artificial delay).
 pub async fn throttle_check(db: &DatabaseConnection, ip: &str, email: &str) -> Result<()> {
     ensure_throttle_table(db).await?;
-    let ip_n = attempt_count(db, ip, "%").await?;
+    let ip_n = attempt_count(db, ip, "").await?;
     if ip_n >= 100 {
         return Err(fail("too many login attempts from this address, try again later"));
     }
@@ -159,8 +171,12 @@ pub async fn throttle_check(db: &DatabaseConnection, ip: &str, email: &str) -> R
 
 pub async fn throttle_fail(db: &DatabaseConnection, ip: &str, email: &str) -> Result<()> {
     ensure_throttle_table(db).await?;
-    for key in ["%", email_key(email).as_str()] {
-        let key = if key == "%" { String::new() } else { key.to_string() };
+    let user_key = email_key(email);
+    let mut keys = vec![""];
+    if !user_key.is_empty() {
+        keys.push(user_key.as_str());
+    }
+    for key in keys {
         db.execute(sea_orm::Statement::from_sql_and_values(
             sea_orm::DatabaseBackend::Postgres,
             "INSERT INTO rustygod_login_attempt (ip, email_key, attempts) VALUES ($1, $2, 1) \
