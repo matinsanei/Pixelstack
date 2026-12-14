@@ -220,3 +220,102 @@ async fn own_account_delete_guarded() {
     assert!(account_user::Entity::find_by_id(cid).one(&db).await.unwrap().is_none());
     delete_user(&db, admin, sid, true).await.unwrap();
 }
+
+#[tokio::test]
+async fn staff_scope_and_partial_grant_guards() {
+    let db = db().await;
+    let admin = admin_id(&db).await;
+
+    let low_priv = create_staff(
+        &db,
+        admin,
+        &NewUser { permissions: vec!["manage_staff".into()], ..nu("lowpriv") },
+    )
+    .await
+    .unwrap();
+    let high_priv = create_staff(
+        &db,
+        admin,
+        &NewUser {
+            permissions: vec!["manage_staff".into(), "manage_orders".into()],
+            ..nu("highpriv")
+        },
+    )
+    .await
+    .unwrap();
+
+    // Non-superuser staff cannot update a superuser's email or status (even without grants).
+    assert!(update_user(
+        &db,
+        low_priv,
+        admin,
+        true,
+        &UserPatch {
+            email: Some(format!("pwn-{}@example.com", rand_suffix())),
+            ..Default::default()
+        },
+    )
+    .await
+    .is_err());
+
+    // Non-superuser staff cannot update or delete a higher-privileged staffer.
+    assert!(update_user(
+        &db,
+        low_priv,
+        high_priv,
+        true,
+        &UserPatch { first_name: Some("Hacked".into()), ..Default::default() },
+    )
+    .await
+    .is_err());
+    assert!(delete_user(&db, low_priv, high_priv, true).await.is_err());
+
+    // Partial grant update: setting group_ids must preserve direct permissions, and vice versa.
+    let gid = create_group_full(
+        &db,
+        admin,
+        &GroupInput {
+            name: format!("ScopeTest-{}", rand_suffix()),
+            permission_codenames: vec!["manage_orders".into()],
+            user_ids: vec![],
+            channel_ids: vec![],
+            restricted_access_to_channels: false,
+        },
+    )
+    .await
+    .unwrap();
+
+    update_user(
+        &db,
+        admin,
+        high_priv,
+        true,
+        &UserPatch { group_ids: Some(vec![gid]), permissions: None, ..Default::default() },
+    )
+    .await
+    .unwrap();
+    let perms = user_perm_codes(&db, high_priv).await.unwrap();
+    assert!(perms.contains(&"manage_staff".to_string()));
+    assert!(perms.contains(&"manage_orders".to_string()));
+
+    update_user(
+        &db,
+        admin,
+        high_priv,
+        true,
+        &UserPatch {
+            group_ids: None,
+            permissions: Some(vec!["manage_staff".into()]),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let perms2 = user_perm_codes(&db, high_priv).await.unwrap();
+    assert!(perms2.contains(&"manage_staff".to_string()));
+    assert!(perms2.contains(&"manage_orders".to_string()));
+
+    delete_user(&db, admin, low_priv, true).await.unwrap();
+    delete_user(&db, admin, high_priv, true).await.unwrap();
+    delete_group_full(&db, admin, gid).await.unwrap();
+}

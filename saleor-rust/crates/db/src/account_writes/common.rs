@@ -81,6 +81,11 @@ pub async fn in_scope(db: &impl ConnectionTrait, req_id: i32, target_id: i32) ->
     if req.is_superuser {
         return Ok(true);
     }
+    if let Some(tgt) = identity(db, target_id).await? {
+        if tgt.is_superuser {
+            return Ok(false);
+        }
+    }
     let want = user_perm_codes(db, target_id).await?;
     for code in want {
         if !auth::has_permission(db, req_id, &code).await.unwrap_or(false) {
@@ -137,15 +142,12 @@ pub async fn perm_id(db: &impl ConnectionTrait, codename: &str) -> Result<Option
         .await?)
 }
 
-/// Replace a user's direct permissions + group memberships (staff/customer
-/// create/update carry both, like Django's `UserInput`).
-pub async fn set_grants(
+/// Replace a user's group memberships (validates every group exists).
+pub async fn set_group_grants(
     db: &impl ConnectionTrait,
     user_id: i32,
     group_ids: &[i32],
-    perm_codenames: &[String],
 ) -> Result<()> {
-    use crate::entities::{account_user_groups, account_user_user_permissions};
     // Groups must exist (Django validates).
     for gid in group_ids {
         let ok = account_group::Entity::find_by_id(*gid)
@@ -158,13 +160,6 @@ pub async fn set_grants(
         if !ok {
             return Err(fail(format!("permission group {gid} not found")));
         }
-    }
-    let mut pids = vec![];
-    for code in perm_codenames {
-        let Some(pid) = perm_id(db, code).await? else {
-            return Err(fail(format!("unknown permission {code}")));
-        };
-        pids.push(pid);
     }
     account_user_groups::Entity::delete_many()
         .filter(account_user_groups::Column::UserId.eq(user_id))
@@ -179,6 +174,23 @@ pub async fn set_grants(
         .insert(db)
         .await?;
     }
+    Ok(())
+}
+
+/// Replace a user's direct permissions (validates every codename exists).
+pub async fn set_permission_grants(
+    db: &impl ConnectionTrait,
+    user_id: i32,
+    perm_codenames: &[String],
+) -> Result<()> {
+    use crate::entities::account_user_user_permissions;
+    let mut pids = vec![];
+    for code in perm_codenames {
+        let Some(pid) = perm_id(db, code).await? else {
+            return Err(fail(format!("unknown permission {code}")));
+        };
+        pids.push(pid);
+    }
     account_user_user_permissions::Entity::delete_many()
         .filter(account_user_user_permissions::Column::UserId.eq(user_id))
         .exec(db)
@@ -192,5 +204,18 @@ pub async fn set_grants(
         .insert(db)
         .await?;
     }
+    Ok(())
+}
+
+/// Replace a user's direct permissions + group memberships (staff/customer
+/// create/update carry both, like Django's `UserInput`).
+pub async fn set_grants(
+    db: &impl ConnectionTrait,
+    user_id: i32,
+    group_ids: &[i32],
+    perm_codenames: &[String],
+) -> Result<()> {
+    set_group_grants(db, user_id, group_ids).await?;
+    set_permission_grants(db, user_id, perm_codenames).await?;
     Ok(())
 }

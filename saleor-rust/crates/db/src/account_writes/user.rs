@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use super::common::{
     email_taken, fail, identity, in_scope, manageable_after_removal, new_token_key, set_grants,
+    set_group_grants, set_permission_grants,
 };
 use super::event::log_event;
 use crate::{
@@ -188,6 +189,10 @@ pub async fn update_user(
             "cannot manage a staff account here"
         }));
     }
+    if !in_scope(&txn, req_id, target_id).await? {
+        txn.rollback().await?;
+        return Err(fail("you cannot manage users with out-of-scope permissions"));
+    }
     if let Some(false) = patch.is_active {
         if target_id == req_id {
             txn.rollback().await?;
@@ -252,13 +257,12 @@ pub async fn update_user(
         am.update(&txn).await?;
     }
     if patch.group_ids.is_some() || patch.permissions.is_some() {
-        set_grants(
-            &txn,
-            target_id,
-            patch.group_ids.as_deref().unwrap_or(&[]),
-            patch.permissions.as_deref().unwrap_or(&[]),
-        )
-        .await?;
+        if let Some(group_ids) = patch.group_ids.as_deref() {
+            set_group_grants(&txn, target_id, group_ids).await?;
+        }
+        if let Some(permissions) = patch.permissions.as_deref() {
+            set_permission_grants(&txn, target_id, permissions).await?;
+        }
         if !in_scope(&txn, req_id, target_id).await? {
             txn.rollback().await?;
             return Err(fail("you cannot manage users with out-of-scope permissions"));
@@ -299,6 +303,10 @@ pub async fn delete_user(
         } else {
             "cannot delete a staff account here"
         }));
+    }
+    if !in_scope(&txn, req_id, target_id).await? {
+        txn.rollback().await?;
+        return Err(fail("you cannot delete users with out-of-scope permissions"));
     }
     if !manageable_after_removal(&txn, Some(target_id)).await? {
         txn.rollback().await?;
