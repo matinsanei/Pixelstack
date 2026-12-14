@@ -128,6 +128,17 @@ pub fn rel_path(subdir: &str, filename: &str) -> String {
     format!("{subdir}/{stem}_{hash}{ext}")
 }
 
+/// Reserve a collision-safe storage-relative key that does not match `avoid`.
+pub fn reserve_rel_path(subdir: &str, filename: &str, avoid: Option<&str>) -> String {
+    let avoid = avoid.map(|s| s.trim().trim_start_matches('/'));
+    loop {
+        let rel = rel_path(subdir, filename);
+        if avoid != Some(rel.as_str()) {
+            return rel;
+        }
+    }
+}
+
 /// S3 path-segment encoding: keep unreserved + `/`, `%XX` (uppercase) rest.
 fn encode_key(key: &str) -> String {
     const KEEP: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~/";
@@ -624,7 +635,7 @@ mod tests {
             content_type: String,
             body: Vec<u8>,
         }
-        let seen: Arc<Mutex<Vec<Seen>>> = Arc::new(Mutex::new(Vec::new()));
+        let seen: Arc<Mutex<Vec<Seen>>> = Default::default();
         let app = {
             let seen = seen.clone();
             axum::Router::new().route(
@@ -692,6 +703,7 @@ mod tests {
             "AWS_S3_ENDPOINT_URL",
             "AWS_ACCESS_KEY_ID",
             "AWS_SECRET_ACCESS_KEY",
+            "AWS_MEDIA_BUCKET_NAME",
             "AWS_STORAGE_BUCKET_NAME",
             "AWS_MEDIA_CUSTOM_DOMAIN",
             "SALEOR_MEDIA_URL",

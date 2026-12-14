@@ -396,10 +396,14 @@ impl UploadsMutation {
             .await
             .map_err(|e| Error::new(e.to_string()))?
             .flatten();
-        let rel =
-            crate::storage::store_upload("user-avatars", &up.filename, &up.bytes, &mime)
-                .await
-                .map_err(Error::new)?;
+        let rel = crate::storage::reserve_rel_path(
+            "user-avatars",
+            &up.filename,
+            current.as_deref(),
+        );
+        crate::storage::store_key(&rel, &up.bytes, &mime)
+            .await
+            .map_err(Error::new)?;
         if let Err(e) = clear_avatar(db, uid, current).await {
             crate::storage::delete_upload(&rel).await;
             return Err(e);
