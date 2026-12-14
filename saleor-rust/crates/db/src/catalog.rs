@@ -180,7 +180,7 @@ async fn load_products_batch(
         .await?;
     let listing_map: HashMap<i32, Decimal> = listings
         .into_iter()
-        .map(|l| (l.variant_id, l.price_amount.unwrap_or(Decimal::ZERO)))
+        .filter_map(|l| l.price_amount.map(|p| (l.variant_id, p)))
         .collect();
 
     let stocks = warehouse_stock::Entity::find()

@@ -96,28 +96,41 @@ async fn resolve_phrase(
     currency: &str,
     phrase: &str,
 ) -> Result<Option<(i32, String)>> {
-    // 1. SKU exact (case-insensitive, published and priced in channel).
+    // 1. SKU exact (case-insensitive). Detect exact SKU before channel/price
+    // filtering so an unavailable/unpriced exact SKU returns a clarification
+    // instead of falling through to a different product by name/trigram.
     let escaped_sku = phrase.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
-    let rows = db
+    let sku_exists = db
         .query_all(Statement::from_sql_and_values(
             sea_orm::DatabaseBackend::Postgres,
-            "SELECT v.id, p.name FROM product_productvariant v \
-             JOIN product_product p ON p.id = v.product_id \
-             JOIN product_productchannellisting pcl ON pcl.product_id = p.id \
-             JOIN product_productvariantchannellisting pvcl ON pvcl.variant_id = v.id AND pvcl.channel_id = $2 \
-             WHERE pcl.channel_id = $2 AND pcl.is_published \
-               AND pvcl.price_amount IS NOT NULL \
-               AND v.sku ILIKE $1 ESCAPE '\\' LIMIT 2"
+            "SELECT 1 FROM product_productvariant WHERE sku ILIKE $1 ESCAPE '\\' LIMIT 1"
                 .to_string(),
-            [escaped_sku.into(), channel_id.into()],
+            [escaped_sku.clone().into()],
         ))
         .await?;
-    if let Some(r) = rows.first() {
-        let vid: i32 = r.try_get("", "id")?;
-        let pricing = saleor_rustify_db::catalog::checkout_pricing(db, channel_slug, &[vid]).await?;
-        if pricing.contains_key(&vid) {
-            return Ok(Some((vid, r.try_get("", "name")?)));
+    if !sku_exists.is_empty() {
+        let rows = db
+            .query_all(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "SELECT v.id, p.name FROM product_productvariant v \
+                 JOIN product_product p ON p.id = v.product_id \
+                 JOIN product_productchannellisting pcl ON pcl.product_id = p.id \
+                 JOIN product_productvariantchannellisting pvcl ON pvcl.variant_id = v.id AND pvcl.channel_id = $2 \
+                 WHERE pcl.channel_id = $2 AND pcl.is_published \
+                   AND pvcl.price_amount IS NOT NULL \
+                   AND v.sku ILIKE $1 ESCAPE '\\' LIMIT 2"
+                    .to_string(),
+                [escaped_sku.into(), channel_id.into()],
+            ))
+            .await?;
+        if let Some(r) = rows.first() {
+            let vid: i32 = r.try_get("", "id")?;
+            let pricing = saleor_rustify_db::catalog::checkout_pricing(db, channel_slug, &[vid]).await?;
+            if pricing.contains_key(&vid) {
+                return Ok(Some((vid, r.try_get("", "name")?)));
+            }
         }
+        return Ok(None);
     }
     // 2. Product name substring, published in channel, best trigram first.
     let rows = db
