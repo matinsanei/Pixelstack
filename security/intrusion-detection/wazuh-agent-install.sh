@@ -29,8 +29,16 @@ WAZUH_MANAGER="$WAZUH_MANAGER" WAZUH_AGENT_NAME="$WAZUH_AGENT_NAME" apt-get inst
 
 log_info "Configuring Wazuh agent for PixelStack..."
 
-cat >> /var/ossec/etc/ossec.conf << 'WAZUH_CONFIG'
-  <!-- File Integrity Monitoring -->
+OSSEC_CONF="/var/ossec/etc/ossec.conf"
+if ! grep -q '/opt/pixelstack/traefik/logs/access.log' "$OSSEC_CONF"; then
+  python3 - "$OSSEC_CONF" << 'PYEOF'
+import sys
+from pathlib import Path
+
+conf_path = Path(sys.argv[1])
+content = conf_path.read_text(encoding="utf-8")
+
+snippet = """  <!-- File Integrity Monitoring -->
   <syscheck>
     <directories check_all="yes" realtime="yes">/etc/docker</directories>
     <directories check_all="yes" realtime="yes">/opt/pixelstack/security</directories>
@@ -50,7 +58,19 @@ cat >> /var/ossec/etc/ossec.conf << 'WAZUH_CONFIG'
   <wodle name="docker-listener">
     <disabled>no</disabled>
   </wodle>
-WAZUH_CONFIG
+"""
+
+parts = content.rsplit("</ossec_config>", 1)
+if len(parts) != 2:
+    raise SystemExit(f"Error: </ossec_config> not found in {conf_path}")
+
+before, after = parts
+if before and not before.endswith("\n"):
+    before += "\n"
+
+conf_path.write_text(f"{before}\n{snippet}</ossec_config>{after}", encoding="utf-8")
+PYEOF
+fi
 
 systemctl enable wazuh-agent
 systemctl start wazuh-agent
