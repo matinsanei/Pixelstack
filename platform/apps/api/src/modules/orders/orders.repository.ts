@@ -2,7 +2,7 @@ import { db } from '../../config/drizzle.js';
 import { orders, orderItems, orderStatusHistory } from '../../db/schema.js';
 import { eq, and, desc, sql } from 'drizzle-orm';
 import type { CreateOrderDto } from './dto/create-order.dto.js';
-import type { UpdateOrderDto } from './dto/update-order.dto.js';
+import type { UpdateOrderDto, UpdateStatusDto } from './dto/update-order.dto.js';
 import type { OrderQueryDto } from './dto/order-query.dto.js';
 
 export interface AdminUpdateOrderFields {
@@ -123,7 +123,7 @@ export class OrdersRepository {
     return result[0];
   }
 
-  async updateStatusWithHistory(id: string, status: NonNullable<UpdateOrderDto['status']>, changedBy: string, comment?: string) {
+  async updateStatusWithHistory(id: string, status: UpdateStatusDto['status'], changedBy: string, comment?: string) {
     return db.transaction(async (tx) => {
       const updateData: any = { status, updatedAt: new Date() };
       if (status === 'cancelled') updateData.cancelledAt = new Date();
