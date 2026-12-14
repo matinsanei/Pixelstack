@@ -407,9 +407,10 @@ export async function deleteAsset(shopId: string, id: string): Promise<boolean> 
     .limit(1);
   const row = rows[0];
   if (!row) return false;
-  const bucket = row.url?.includes(`/${HUB_PRIVATE_BUCKET}/`)
+  const urlPath = (row.url || '').split(/[?#]/, 1)[0] || '';
+  const bucket = urlPath.endsWith(`/${HUB_PRIVATE_BUCKET}/${row.key}`)
     ? HUB_PRIVATE_BUCKET
-    : row.url?.includes(`/${HUB_MEDIA_BUCKET}/`)
+    : urlPath.endsWith(`/${HUB_MEDIA_BUCKET}/${row.key}`)
       ? HUB_MEDIA_BUCKET
       : mediaBucket(shopId);
   const client = s3();
