@@ -63,7 +63,11 @@ pub async fn create_app(
     }
     .insert(db)
     .await?;
+    let mut seen = std::collections::HashSet::new();
     for codename in permissions {
+        if !seen.insert(*codename) {
+            continue;
+        }
         if let Some(perm) = permission_permission::Entity::find()
             .filter(permission_permission::Column::Codename.eq(*codename))
             .one(db)
@@ -248,7 +252,14 @@ pub async fn update_app(
             .filter(app_app_permissions::Column::AppId.eq(app_id))
             .exec(db)
             .await?;
+        // Dedupe: a codename submitted twice would insert the same
+        // (app_id, permission_id) pair twice and the second insert fails,
+        // which used to drop the remaining grants in the same call.
+        let mut seen = std::collections::HashSet::new();
         for codename in perms {
+            if !seen.insert(codename.clone()) {
+                continue;
+            }
             if let Some(perm) = permission_permission::Entity::find()
                 .filter(permission_permission::Column::Codename.eq(codename))
                 .one(db)
