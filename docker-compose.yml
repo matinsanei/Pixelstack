@@ -2321,6 +2321,9 @@ services:
     image: haproxy:3.0-alpine
     container_name: haproxy-lb
     restart: always
+    environment:
+      HAPROXY_STATS_USER: "${HAPROXY_STATS_USER:?HAPROXY_STATS_USER must be set}"
+      HAPROXY_STATS_PASS: "${HAPROXY_STATS_PASS:?HAPROXY_STATS_PASS must be set}"
     ports:
       - "127.0.0.1:8080:80" # HAProxy HTTP - Alternative direct access
       - "127.0.0.1:8443:443" # HAProxy HTTPS
