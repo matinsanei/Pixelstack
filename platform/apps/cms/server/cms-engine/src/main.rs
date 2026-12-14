@@ -323,7 +323,7 @@ impl AppState {
 
     pub async fn persist_schema(&self, schema: &ContentTypeSchema) -> anyhow::Result<()> {
         let file_name = safe_schema_filename(&schema.info.singular_name)?;
-        let _ = self.db.upsert_content_type(schema).await;
+        self.db.upsert_content_type(schema).await?;
         let path = self.schemas_dir.join(file_name);
         let formatted = serde_json::to_string_pretty(schema)?;
         fs::write(&path, formatted)?;
@@ -2899,20 +2899,39 @@ struct CreateContentTypePayload {
     content_type: ContentTypeSchema,
 }
 
+fn schema_persistence_error_response(err: anyhow::Error) -> Response {
+    let message = err.to_string();
+    if message.starts_with("Invalid schema name:") {
+        (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": { "status": 400, "name": "ValidationError", "message": message } })),
+        )
+            .into_response()
+    } else {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": { "status": 500, "name": "InternalServerError", "message": message } })),
+        )
+            .into_response()
+    }
+}
+
 async fn create_or_update_content_type(
     State(state): State<Arc<AppState>>,
     Json(payload): Json<CreateContentTypePayload>,
 ) -> impl IntoResponse {
     let schema = payload.content_type;
+    if let Err(e) = state.persist_schema(&schema).await {
+        return schema_persistence_error_response(e);
+    }
     let mut schemas = state.schemas.write().await;
-    let _ = state.persist_schema(&schema).await;
     schemas.insert(schema.uid.clone(), schema.clone());
 
     (StatusCode::OK, Json(json!({
         "data": {
             "uid": schema.uid
         }
-    })))
+    }))).into_response()
 }
 
 async fn get_content_type_by_uid(
@@ -2934,15 +2953,17 @@ async fn update_content_type_by_uid(
     let mut schema = payload.content_type;
     schema.uid = uid.clone();
 
+    if let Err(e) = state.persist_schema(&schema).await {
+        return schema_persistence_error_response(e);
+    }
     let mut schemas = state.schemas.write().await;
-    let _ = state.persist_schema(&schema).await;
     schemas.insert(uid.clone(), schema);
 
     (StatusCode::OK, Json(json!({
         "data": {
             "uid": uid
         }
-    })))
+    }))).into_response()
 }
 
 async fn delete_content_type(
@@ -2976,29 +2997,38 @@ async fn update_schema_batch(
         .and_then(|ct| ct.as_array());
 
     if let Some(list) = raw_cts {
+        let mut pending: Vec<ContentTypeSchema> = Vec::new();
         for item in list {
             if let Ok(schema) = serde_json::from_value::<ContentTypeSchema>(item.clone()) {
-                let _ = state.persist_schema(&schema).await;
-                schemas.insert(schema.uid.clone(), schema);
+                if let Err(e) = safe_schema_filename(&schema.info.singular_name) {
+                    return schema_persistence_error_response(e);
+                }
+                pending.push(schema);
             } else if let Some(uid) = item.get("uid").and_then(|u| u.as_str()) {
-                let mut existing = schemas.get(uid).cloned().unwrap_or_else(|| {
-                    let singular = item.get("singularName").and_then(|s| s.as_str()).unwrap_or("entry");
-                    let plural = item.get("pluralName").and_then(|p| p.as_str()).unwrap_or("entries");
-                    let display = item.get("displayName").and_then(|d| d.as_str()).unwrap_or(singular);
-                    let kind = item.get("kind").and_then(|k| k.as_str()).unwrap_or("collectionType").to_string();
-                    ContentTypeSchema {
-                        uid: uid.to_string(),
-                        kind,
-                        info: ContentTypeInfo {
-                            singular_name: singular.to_string(),
-                            plural_name: plural.to_string(),
-                            display_name: display.to_string(),
-                            description: None,
-                        },
-                        options: Some(json!({ "draftAndPublish": true })),
-                        attributes: HashMap::new(),
-                    }
-                });
+                let mut existing = pending
+                    .iter()
+                    .rev()
+                    .find(|s| s.uid == uid)
+                    .cloned()
+                    .or_else(|| schemas.get(uid).cloned())
+                    .unwrap_or_else(|| {
+                        let singular = item.get("singularName").and_then(|s| s.as_str()).unwrap_or("entry");
+                        let plural = item.get("pluralName").and_then(|p| p.as_str()).unwrap_or("entries");
+                        let display = item.get("displayName").and_then(|d| d.as_str()).unwrap_or(singular);
+                        let kind = item.get("kind").and_then(|k| k.as_str()).unwrap_or("collectionType").to_string();
+                        ContentTypeSchema {
+                            uid: uid.to_string(),
+                            kind,
+                            info: ContentTypeInfo {
+                                singular_name: singular.to_string(),
+                                plural_name: plural.to_string(),
+                                display_name: display.to_string(),
+                                description: None,
+                            },
+                            options: Some(json!({ "draftAndPublish": true })),
+                            attributes: HashMap::new(),
+                        }
+                    });
 
                 if let Some(disp) = item.get("displayName").and_then(|d| d.as_str()) {
                     existing.info.display_name = disp.to_string();
@@ -3031,13 +3061,24 @@ async fn update_schema_batch(
                     }
                 }
 
-                let _ = state.persist_schema(&existing).await;
-                schemas.insert(existing.uid.clone(), existing);
+                if let Err(e) = safe_schema_filename(&existing.info.singular_name) {
+                    return schema_persistence_error_response(e);
+                }
+                pending.push(existing);
             }
+        }
+
+        for schema in &pending {
+            if let Err(e) = state.persist_schema(schema).await {
+                return schema_persistence_error_response(e);
+            }
+        }
+        for schema in pending {
+            schemas.insert(schema.uid.clone(), schema);
         }
     }
 
-    (StatusCode::OK, Json(json!({ "data": {}, "success": true })))
+    (StatusCode::OK, Json(json!({ "data": {}, "success": true }))).into_response()
 }
 
 async fn ctb_get_components() -> impl IntoResponse {
