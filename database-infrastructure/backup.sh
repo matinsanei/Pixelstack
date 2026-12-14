@@ -57,17 +57,21 @@ docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD}" pixelstack_redis_master redis-c
 
 REDIS_BGSAVE_TIMEOUT=300
 REDIS_BGSAVE_ELAPSED=0
-CURRENT_SAVE="${LAST_SAVE}"
+BGSAVE_DONE=0
 while [ "${REDIS_BGSAVE_ELAPSED}" -lt "${REDIS_BGSAVE_TIMEOUT}" ]; do
   CURRENT_SAVE=$(docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD}" pixelstack_redis_master redis-cli LASTSAVE)
-  if [ "${CURRENT_SAVE}" != "${LAST_SAVE}" ]; then
+  PERSIST_INFO=$(docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD}" pixelstack_redis_master redis-cli INFO persistence | tr -d '\r')
+  IN_PROGRESS=$(printf '%s\n' "${PERSIST_INFO}" | awk -F: '/^rdb_bgsave_in_progress:/{print $2}')
+  LAST_STATUS=$(printf '%s\n' "${PERSIST_INFO}" | awk -F: '/^rdb_last_bgsave_status:/{print $2}')
+  if [ "${CURRENT_SAVE}" != "${LAST_SAVE}" ] || { [ "${IN_PROGRESS}" = "0" ] && [ "${LAST_STATUS}" = "ok" ]; }; then
+    BGSAVE_DONE=1
     break
   fi
   sleep 1
   REDIS_BGSAVE_ELAPSED=$((REDIS_BGSAVE_ELAPSED + 1))
 done
 
-if [ "${CURRENT_SAVE}" = "${LAST_SAVE}" ]; then
+if [ "${BGSAVE_DONE}" -ne 1 ]; then
   echo "Redis BGSAVE timed out after ${REDIS_BGSAVE_TIMEOUT}s" >&2
   exit 1
 fi
