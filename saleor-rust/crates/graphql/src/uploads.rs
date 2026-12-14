@@ -396,11 +396,11 @@ impl UploadsMutation {
             .await
             .map_err(|e| Error::new(e.to_string()))?
             .flatten();
-        clear_avatar(db, uid, current).await?;
         let rel =
             crate::storage::store_upload("user-avatars", &up.filename, &up.bytes, &mime)
                 .await
                 .map_err(Error::new)?;
+        clear_avatar(db, uid, current).await?;
         let mut am: saleor_rustify_db::entities::account_user::ActiveModel = UEnt::find_by_id(uid)
             .one(db)
             .await

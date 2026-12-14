@@ -369,7 +369,7 @@ pub fn remote_filename(hint: &str, mime: &str) -> String {
         .nth(1)
         .filter(|s| !s.is_empty() && !s.contains('/') && s.len() <= 64)
         .unwrap_or(hint);
-    let stem = if stem.len() > 64 { &stem[..64] } else { stem };
+    let stem: String = stem.chars().take(64).collect();
     format!("{stem}{}", image_ext(mime))
 }
 
