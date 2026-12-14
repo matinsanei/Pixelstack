@@ -340,7 +340,7 @@ impl AppState {
         let formatted = serde_json::to_string_pretty(schema)?;
         self.db.upsert_content_type(schema).await?;
         let path = self.schemas_dir.join(file_name);
-        if let Err(err) = fs::write(&path, formatted) {
+        if let Err(err) = atomic_write_file(&path, formatted.as_bytes()) {
             self.restore_schema_db(&schema.uid, prior).await;
             return Err(err.into());
         }
@@ -559,6 +559,33 @@ async fn require_admin(
         }
         None => unauthorized("Missing or invalid credentials").into_response(),
     }
+}
+
+fn atomic_write_file(path: &StdPath, contents: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let parent = path.parent().ok_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::InvalidInput, "Missing parent directory")
+    })?;
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("schema.json");
+    let tmp_path = parent.join(format!(".{}.{}.tmp", file_name, uuid::Uuid::new_v4()));
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp_path)?;
+    if let Err(err) = file.write_all(contents).and_then(|_| file.sync_all()) {
+        drop(file);
+        let _ = fs::remove_file(&tmp_path);
+        return Err(err);
+    }
+    drop(file);
+    if let Err(err) = fs::rename(&tmp_path, path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(err);
+    }
+    Ok(())
 }
 
 /// Schema file names are derived from the singular name, so they must be a
@@ -3021,8 +3048,12 @@ async fn update_schema_batch(
                 if let Err(e) = safe_schema_filename(&schema.info.singular_name) {
                     return schema_persistence_error_response(e);
                 }
-                pending_idx_by_uid.insert(schema.uid.clone(), pending.len());
-                pending.push(schema);
+                if let Some(&idx) = pending_idx_by_uid.get(&schema.uid) {
+                    pending[idx] = schema;
+                } else {
+                    pending_idx_by_uid.insert(schema.uid.clone(), pending.len());
+                    pending.push(schema);
+                }
             } else if let Some(uid) = item.get("uid").and_then(|u| u.as_str()) {
                 let mut existing = pending_idx_by_uid
                     .get(uid)
@@ -3081,65 +3112,66 @@ async fn update_schema_batch(
                 if let Err(e) = safe_schema_filename(&existing.info.singular_name) {
                     return schema_persistence_error_response(e);
                 }
-                pending_idx_by_uid.insert(existing.uid.clone(), pending.len());
-                pending.push(existing);
+                if let Some(&idx) = pending_idx_by_uid.get(uid) {
+                    pending[idx] = existing;
+                } else {
+                    pending_idx_by_uid.insert(existing.uid.clone(), pending.len());
+                    pending.push(existing);
+                }
             }
         }
 
-        struct PersistedSchemaUndo {
+        let mut prior_files_by_path: HashMap<PathBuf, Option<Vec<u8>>> = HashMap::new();
+        let mut pending_with_paths: Vec<(&ContentTypeSchema, PathBuf)> =
+            Vec::with_capacity(pending.len());
+        for schema in &pending {
+            let file_name = match safe_schema_filename(&schema.info.singular_name) {
+                Ok(name) => name,
+                Err(e) => return schema_persistence_error_response(e),
+            };
+            let file_path = state.schemas_dir.join(file_name);
+            if !prior_files_by_path.contains_key(&file_path) {
+                let prior_bytes = match fs::read(&file_path) {
+                    Ok(bytes) => Some(bytes),
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+                    Err(e) => return schema_persistence_error_response(e.into()),
+                };
+                prior_files_by_path.insert(file_path.clone(), prior_bytes);
+            }
+            pending_with_paths.push((schema, file_path));
+        }
+
+        struct AppliedDbUndo {
             uid: String,
             prior_db: Option<ContentTypeSchema>,
+        }
+        struct AppliedFileUndo {
             file_path: PathBuf,
             prior_file_bytes: Option<Vec<u8>>,
         }
 
-        let mut applied: Vec<PersistedSchemaUndo> = Vec::new();
-        let mut staged_by_uid: HashMap<String, ContentTypeSchema> = HashMap::new();
+        let mut applied_db: Vec<AppliedDbUndo> = Vec::new();
+        let mut applied_files: Vec<AppliedFileUndo> = Vec::new();
 
-        for schema in &pending {
-            let file_name = match safe_schema_filename(&schema.info.singular_name) {
-                Ok(name) => name,
-                Err(e) => {
-                    for undo in applied.into_iter().rev() {
-                        state.restore_schema_db(&undo.uid, undo.prior_db.as_ref()).await;
-                        match undo.prior_file_bytes {
-                            Some(bytes) => {
-                                if let Err(rb_err) = fs::write(&undo.file_path, bytes) {
-                                    tracing::error!("Failed to roll back schema file {:?}: {}", undo.file_path, rb_err);
-                                }
-                            }
-                            None => {
-                                if let Err(rb_err) = fs::remove_file(&undo.file_path) {
-                                    tracing::error!("Failed to remove rolled back schema file {:?}: {}", undo.file_path, rb_err);
-                                }
-                            }
-                        }
-                    }
-                    return schema_persistence_error_response(e);
-                }
-            };
-            let file_path = state.schemas_dir.join(file_name);
-            let prior_file_bytes = if file_path.is_file() {
-                fs::read(&file_path).ok()
-            } else {
-                None
-            };
-            let prior_db = staged_by_uid
-                .get(&schema.uid)
-                .or_else(|| schemas.get(&schema.uid));
-
+        for (schema, file_path) in pending_with_paths {
+            let prior_db = schemas.get(&schema.uid);
             if let Err(e) = state.persist_schema(schema, prior_db).await {
-                for undo in applied.into_iter().rev() {
+                state.restore_schema_db(&schema.uid, prior_db).await;
+                for undo in applied_db.into_iter().rev() {
                     state.restore_schema_db(&undo.uid, undo.prior_db.as_ref()).await;
+                }
+                for undo in applied_files.into_iter().rev() {
                     match undo.prior_file_bytes {
                         Some(bytes) => {
-                            if let Err(rb_err) = fs::write(&undo.file_path, bytes) {
+                            if let Err(rb_err) = atomic_write_file(&undo.file_path, &bytes) {
                                 tracing::error!("Failed to roll back schema file {:?}: {}", undo.file_path, rb_err);
                             }
                         }
                         None => {
                             if let Err(rb_err) = fs::remove_file(&undo.file_path) {
-                                tracing::error!("Failed to remove rolled back schema file {:?}: {}", undo.file_path, rb_err);
+                                if rb_err.kind() != std::io::ErrorKind::NotFound {
+                                    tracing::error!("Failed to remove rolled back schema file {:?}: {}", undo.file_path, rb_err);
+                                }
                             }
                         }
                     }
@@ -3147,13 +3179,16 @@ async fn update_schema_batch(
                 return schema_persistence_error_response(e);
             }
 
-            applied.push(PersistedSchemaUndo {
+            applied_db.push(AppliedDbUndo {
                 uid: schema.uid.clone(),
                 prior_db: prior_db.cloned(),
-                file_path,
-                prior_file_bytes,
             });
-            staged_by_uid.insert(schema.uid.clone(), schema.clone());
+            if let Some(prior_file_bytes) = prior_files_by_path.remove(&file_path) {
+                applied_files.push(AppliedFileUndo {
+                    file_path,
+                    prior_file_bytes,
+                });
+            }
         }
         for schema in pending {
             schemas.insert(schema.uid.clone(), schema);
