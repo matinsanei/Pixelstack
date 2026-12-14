@@ -29,6 +29,7 @@ For local development against the local Docker network:
 ```bash
 VITE_API_URL=http://localhost:3000
 VITE_ADMIN_API_URL=http://localhost:3000/api/admin
+VITE_OPERATIONS_API_URL=http://localhost:10101
 ```
 
 ### Local Development
