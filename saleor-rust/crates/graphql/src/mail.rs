@@ -67,12 +67,18 @@ pub async fn send_mail(to: &str, subject: &str, body: &str) -> Result<()> {
 }
 
 pub async fn send_mail_with(cfg: SmtpConfig, to: &str, subject: &str, body: &str) -> Result<()> {
-    let to = to.trim();
-    if to.is_empty() || !to.contains('@') || to.contains(['\r', '\n', '\0']) {
+    if to.contains(['\r', '\n', '\0']) {
         return Err(mail_err("invalid recipient email"));
     }
+    let to = to.trim();
+    if to.is_empty() || !to.contains('@') {
+        return Err(mail_err("invalid recipient email"));
+    }
+    if cfg.from.contains(['\r', '\n', '\0']) {
+        return Err(mail_err("invalid sender email"));
+    }
     let from = cfg.from.trim();
-    if from.is_empty() || from.contains(['\r', '\n', '\0']) {
+    if from.is_empty() {
         return Err(mail_err("invalid sender email"));
     }
     let clean = |s: &str| s.replace(['\r', '\n'], " ");
@@ -107,7 +113,9 @@ pub async fn send_mail_with(cfg: SmtpConfig, to: &str, subject: &str, body: &str
     // Dot-stuff the body, then terminate.
     let stuffed = msg.replace("\r\n.", "\r\n..");
     smtp_cmd(&mut wh, &mut rd, &mut line, &format!("{stuffed}\r\n.\r\n"), "250").await?;
-    smtp_cmd(&mut wh, &mut rd, &mut line, "QUIT\r\n", "221").await?;
+    if let Err(e) = smtp_cmd(&mut wh, &mut rd, &mut line, "QUIT\r\n", "221").await {
+        tracing::debug!(error = ?e, "smtp QUIT failed after DATA acceptance");
+    }
     Ok(())
 }
 
@@ -311,5 +319,71 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(err.message, "mail error: invalid sender email");
+
+        let cfg_trailing = SmtpConfig {
+            host: "127.0.0.1".to_string(),
+            port: 1025,
+            from: "noreply@example.com".to_string(),
+        };
+        let err = send_mail_with(cfg_trailing, "user@example.com\r\n", "subj", "body")
+            .await
+            .unwrap_err();
+        assert_eq!(err.message, "mail error: invalid recipient email");
+
+        let bad_from_trailing = SmtpConfig {
+            host: "127.0.0.1".to_string(),
+            port: 1025,
+            from: "noreply@example.com\n".to_string(),
+        };
+        let err = send_mail_with(bad_from_trailing, "user@example.com", "subj", "body")
+            .await
+            .unwrap_err();
+        assert_eq!(err.message, "mail error: invalid sender email");
+    }
+
+    #[tokio::test]
+    async fn send_mail_with_ignores_quit_failure_after_data_accepted() {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let (rh, mut wh) = stream.into_split();
+            let mut rd = BufReader::new(rh);
+            let mut line = String::new();
+            wh.write_all(b"220 mock ready\r\n").await.unwrap();
+            // EHLO, MAIL FROM, RCPT TO, DATA
+            for expected_reply in [
+                b"250 ok\r\n".as_slice(),
+                b"250 ok\r\n".as_slice(),
+                b"250 ok\r\n".as_slice(),
+                b"354 end with .\r\n".as_slice(),
+            ] {
+                line.clear();
+                rd.read_line(&mut line).await.unwrap();
+                wh.write_all(expected_reply).await.unwrap();
+            }
+            // Read DATA body until "."
+            loop {
+                line.clear();
+                let n = rd.read_line(&mut line).await.unwrap();
+                if n == 0 || line == ".\r\n" {
+                    break;
+                }
+            }
+            wh.write_all(b"250 accepted\r\n").await.unwrap();
+            // Read QUIT and drop connection without sending 221
+            line.clear();
+            let _ = rd.read_line(&mut line).await;
+        });
+
+        let cfg = SmtpConfig {
+            host: "127.0.0.1".to_string(),
+            port,
+            from: "noreply@example.com".to_string(),
+        };
+        let res = send_mail_with(cfg, "user@example.com", "subj", "body").await;
+        server.await.unwrap();
+        assert!(res.is_ok(), "expected Ok after DATA 250, got: {res:?}");
     }
 }
