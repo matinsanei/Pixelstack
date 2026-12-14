@@ -17,8 +17,8 @@
 use chrono::Utc;
 use rust_decimal::Decimal;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter,
-    QueryOrder, QuerySelect, Set, TransactionTrait,
+    sea_query::LockType, ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait,
+    QueryFilter, QueryOrder, QuerySelect, Set, TransactionTrait,
 };
 
 use crate::{
@@ -180,7 +180,10 @@ pub async fn create_granted_refund_in(
             .await?
             .ok_or_else(|| fail(format!("transaction {txn_id} not found")))?;
         if t.order_id != Some(order.id) {
-            return Err(fail("transaction does not belong to this order"));
+            return Err(fail(format!(
+                "transaction {txn_id} does not belong to order {}",
+                order.id
+            )));
         }
         if t.charged_value < amount {
             return Err(fail(format!(
@@ -243,6 +246,11 @@ pub async fn refresh_grant_status(
     };
     let last = payment_transactionevent::Entity::find()
         .filter(payment_transactionevent::Column::TransactionId.eq(txn_id))
+        // Completion evidence must belong to THIS grant: an unrelated refund
+        // on the same transaction must not mark this grant successful.
+        .filter(
+            payment_transactionevent::Column::RelatedGrantedRefundId.eq(Some(grant_id)),
+        )
         .filter(
             payment_transactionevent::Column::Type.is_in(vec![
                 "refund_request".to_string(),
@@ -321,20 +329,21 @@ pub async fn execute_granted_refund_in(
     grant_id: i32,
     idempotency_key: &str,
 ) -> Result<bool> {
-    use sea_orm::{sea_query::LockType, QuerySelect};
-    order_ordergrantedrefund::Entity::find_by_id(grant_id)
-        .lock(LockType::NoKeyUpdate)
+    let row = order_ordergrantedrefund::Entity::find_by_id(grant_id)
+        .lock(LockType::Update)
         .one(txn)
         .await?
         .ok_or_else(|| fail(format!("granted refund {grant_id} not found")))?;
-    let current = view(txn, grant_id).await?;
-    if current.status == "success" {
+    if row.status == "success" {
         return Ok(true);
     }
-    let Some(txn_id) = current.transaction_item_id else {
+    let Some(txn_id) = row.transaction_item_id else {
         return Err(fail("granted refund has no transaction linked"));
     };
-    payments::refund_in(txn, txn_id, current.amount, idempotency_key, Some(grant_id)).await?;
+    // Scope the key to the grant so a generic refund with the same key cannot
+    // collide with this grant's events.
+    let scoped_key = format!("grant-{grant_id}:{idempotency_key}");
+    payments::refund_in(txn, txn_id, row.amount_value, &scoped_key, Some(grant_id)).await?;
     refresh_grant_status(txn, grant_id).await?;
     Ok(false)
 }
@@ -499,7 +508,10 @@ pub async fn update_granted_refund(
                 .await?
                 .ok_or_else(|| fail(format!("transaction {tid} not found")))?;
             if row.order_id != Some(order.id) {
-                return Err(fail("transaction does not belong to this order"));
+                return Err(fail(format!(
+                    "transaction {tid} does not belong to order {}",
+                    order.id
+                )));
             }
             if row.currency != order.currency {
                 return Err(fail("transaction currency must match the order"));

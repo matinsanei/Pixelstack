@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { logger } from '@/lib/logger';
-
-const API_BASE_URL = process.env.API_BASE_URL || 'http://custom-api:3000';
+import { API_BASE_URL, forwardCookies, proxyHeaders } from '../_helpers';
 
 export async function POST(request: NextRequest) {
   try {
@@ -10,14 +9,9 @@ export async function POST(request: NextRequest) {
 
     logger.log('Guest checkout request body:', body);
 
-    const cookie = request.headers.get('cookie') || '';
-
     const response = await fetch(`${API_BASE_URL}/api/cart/guest-checkout`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Cookie': cookie,
-      },
+      headers: proxyHeaders(request),
       body: JSON.stringify({ amount, paymentGateway }),
     });
 
@@ -36,19 +30,16 @@ export async function POST(request: NextRequest) {
         error: errorData,
       });
 
-      return NextResponse.json(
-        { error: `Backend error: ${response.status}` },
-        { status: response.status }
-      );
+      return forwardCookies(response, { error: `Backend error: ${response.status}` });
     }
 
     const data = await response.json();
     logger.log('Backend success response:', data);
-    return NextResponse.json(data, { status: 200 });
+    return forwardCookies(response, data);
   } catch (error) {
     console.error('Error in cart guest-checkout route:', error);
     return NextResponse.json(
-      { error: `Internal server error: ${error instanceof Error ? error.message : 'Unknown error'}` },
+      { error: 'Internal server error' },
       { status: 500 }
     );
   }

@@ -56,13 +56,6 @@ if [ ! -f "$PGDATA/PG_VERSION" ]; then
     touch "$PGDATA/standby.signal"
   fi
 
-  # Set the correct replication slot name
-  echo "primary_slot_name = '${REPLICA_SLOT}'" >> "$PGDATA/postgresql.auto.conf"
-  echo "✅ Set primary_slot_name = ${REPLICA_SLOT}"
-
-  echo "📄 postgresql.auto.conf:"
-  cat "$PGDATA/postgresql.auto.conf" 2>/dev/null || echo "  (empty)"
-
   echo "🚀 Replica configured! Starting PostgreSQL..."
 else
   echo "✅ PGDATA already has data (PG_VERSION exists)"
@@ -88,10 +81,16 @@ else
       -P \
       -R \
       --checkpoint=fast
-    echo "primary_slot_name = '${REPLICA_SLOT}'" >> "$PGDATA/postgresql.auto.conf"
     echo "✅ Replica reconfigured!"
   fi
 fi
+
+# Always enforce the configured replication slot (handles interrupted pg_basebackup or slot changes)
+if [ -f "$PGDATA/postgresql.auto.conf" ]; then
+  sed -i '/^primary_slot_name[[:space:]]*=/d' "$PGDATA/postgresql.auto.conf"
+fi
+echo "primary_slot_name = '${REPLICA_SLOT}'" >> "$PGDATA/postgresql.auto.conf"
+echo "✅ Set primary_slot_name = ${REPLICA_SLOT}"
 
 # Hand off to the real postgres entrypoint
 echo "🎯 Handing off to PostgreSQL..."

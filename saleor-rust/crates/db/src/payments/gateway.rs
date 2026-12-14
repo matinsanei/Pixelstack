@@ -457,23 +457,26 @@ pub async fn refund_for_grant(
 ) -> Result<TxnView> {
     use sea_orm::{sea_query::LockType, TransactionTrait};
     let txn = db.begin().await?;
-    let row = order_ordergrantedrefund::Entity::find_by_id(grant_id)
+    // Acquire the grant lock before the transaction lock (same order as
+    // `granted_refunds::execute_granted_refund_in`) so concurrent refunds
+    // cannot deadlock on `related_granted_refund_id` FK checks.
+    let grant = order_ordergrantedrefund::Entity::find_by_id(grant_id)
         .lock(LockType::Update)
         .one(&txn)
         .await?
         .ok_or_else(|| gateway_err(format!("granted refund {grant_id} not found")))?;
-    if row.status == "success" {
+    if grant.status == "success" {
         txn.commit().await?;
-        return view(db, transaction_id).await;
+        let v = view(db, transaction_id).await?;
+        // Repair stored order coverage even on the replay path: an earlier
+        // attempt may have committed the refund but failed to refresh it.
+        refresh_order_statuses(db, v.order_id).await?;
+        return Ok(v);
     }
-    refund_in(
-        &txn,
-        transaction_id,
-        amount,
-        idempotency_key,
-        Some(grant_id),
-    )
-    .await?;
+    // Scope the idempotency key to the grant so a generic refund using the
+    // same key cannot deduplicate this grant's events.
+    let scoped_key = format!("grant-{grant_id}:{idempotency_key}");
+    refund_in(&txn, transaction_id, amount, &scoped_key, Some(grant_id)).await?;
     crate::granted_refunds::refresh_grant_status(&txn, grant_id).await?;
     txn.commit().await?;
     let v = view(db, transaction_id).await?;
