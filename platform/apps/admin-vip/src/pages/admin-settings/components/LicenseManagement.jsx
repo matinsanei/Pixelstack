@@ -2,6 +2,12 @@ import React, { useState, useEffect } from 'react';
 import Button from '../../../components/ui/Button';
 import Icon from '../../../components/AppIcon';
 
+const OPERATIONS_API_URL = (
+  import.meta.env.VITE_OPERATIONS_API_URL ||
+  import.meta.env.VITE_ADMIN_API_URL ||
+  ''
+).replace(/\/+$/, '');
+
 const LicenseManagement = () => {
   const [licenseKey, setLicenseKey] = useState('');
   const [hardwareId, setHardwareId] = useState('');
@@ -18,7 +24,14 @@ const LicenseManagement = () => {
 
   const fetchHardwareId = async () => {
     try {
-      const response = await fetch('http://localhost:10101/status');
+      const response = await fetch(`${OPERATIONS_API_URL}/status`);
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status} ${response.statusText}`.trim());
+      }
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error(`Unexpected response content-type: ${contentType || 'unknown'}`);
+      }
       const data = await response.json();
       // Use a combination of system info as hardware ID
       const hwId = `${data.id || 'unknown'}-${data.name || 'default'}`;
@@ -53,7 +66,7 @@ const LicenseManagement = () => {
     setValidationResult(null);
 
     try {
-      const response = await fetch('http://localhost:10101/validate-license', {
+      const response = await fetch(`${OPERATIONS_API_URL}/validate-license`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -63,6 +76,33 @@ const LicenseManagement = () => {
           hardware_id: hardwareId,
         }),
       });
+
+      const contentType = response.headers.get('content-type') || '';
+      const isJson = contentType.includes('application/json');
+
+      if (!response.ok) {
+        let errMessage = `Request failed (${response.status}${response.statusText ? ` ${response.statusText}` : ''})`;
+        if (response.status === 401) {
+          errMessage = 'Unauthorized (401). Please sign in again or check your credentials.';
+        }
+        if (isJson) {
+          try {
+            const errData = await response.json();
+            if (errData?.message || errData?.error) {
+              errMessage = errData.message || errData.error;
+            }
+          } catch {
+            // Keep HTTP status error message when JSON error body cannot be parsed
+          }
+        }
+        setError(errMessage);
+        return;
+      }
+
+      if (!isJson) {
+        setError('Unexpected non-JSON response from Operations Center.');
+        return;
+      }
 
       const data = await response.json();
 
@@ -105,18 +145,36 @@ const LicenseManagement = () => {
     }
   };
 
-  const copyHardwareId = () => {
-    navigator.clipboard.writeText(hardwareId);
-    // Could add a toast notification here
+  const copyHardwareId = async () => {
+    if (!hardwareId) return;
+    if (!navigator?.clipboard?.writeText) {
+      setError('Clipboard API is not available in this browser context.');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(hardwareId);
+      setError(null);
+    } catch (err) {
+      console.error('Failed to copy hardware ID:', err);
+      setError('Failed to copy hardware ID to clipboard.');
+    }
   };
 
   const checkHealth = async () => {
     try {
-      const response = await fetch('http://localhost:10101/health');
+      const response = await fetch(`${OPERATIONS_API_URL}/health`);
+      if (!response.ok) {
+        const msg =
+          response.status === 401
+            ? 'Unauthorized (401). Please sign in again.'
+            : `Operations Center returned HTTP ${response.status}`;
+        alert(msg);
+        return;
+      }
       const text = await response.text();
       alert(`Operations Center Status: ${text}`);
     } catch (err) {
-      alert('Failed to connect to Operations Center. Make sure it\'s running on port 10101.');
+      alert('Failed to connect to Operations Center. Please check that the service is running.');
     }
   };
 
