@@ -26,6 +26,9 @@ scrape_configs:
       - targets: ['haproxy-lb:8404']
     metrics_path: '/metrics'
     scrape_interval: 5s
+    basic_auth:
+      username: '${HAPROXY_STATS_USER}'
+      password: '${HAPROXY_STATS_PASS}'
 
   # ═════════════════════════════════════════════════════════════════════════
   # NGINX Metrics
