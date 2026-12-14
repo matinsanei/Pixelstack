@@ -188,10 +188,10 @@ router.post('/restart/:service', async (req, res) => {
 // =========================================================================
 
 function resolveBackupDir(rawId: string): string | null {
-  if (!rawId || rawId === '.' || rawId === '..' || rawId.startsWith('-')) {
+  if (!rawId || !rawId.trim() || rawId === '.' || rawId === '..' || rawId.startsWith('-')) {
     return null;
   }
-  if (!/^[a-zA-Z0-9._-]+$/.test(rawId)) {
+  if (!/^[a-zA-Z0-9._ -]+$/.test(rawId)) {
     return null;
   }
   const base = path.resolve(BACKUP_DIR);
@@ -342,15 +342,18 @@ router.post('/backups/upload', upload.single('file'), async (req, res) => {
       throw new Error('Archive is empty — not a valid backup');
     }
 
+    const fallbackId = () => new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
     let targetDir: string;
     const firstEntry = entries[0] as string;
     const onlyOneDir = entries.length === 1 && fs.statSync(path.join(staging, firstEntry)).isDirectory();
     if (onlyOneDir) {
       // e.g. pixelstack-backup-2026-08-01T15-47-49.tar.gz → contains <id>/
-      targetDir = path.join(BACKUP_DIR, firstEntry);
+      const sanitized = firstEntry.replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '');
+      const importId = sanitized || fallbackId();
+      targetDir = resolveBackupDir(importId) ?? path.join(BACKUP_DIR, fallbackId());
     } else {
       // Loose files — create a timestamped dir for them
-      targetDir = path.join(BACKUP_DIR, new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19));
+      targetDir = path.join(BACKUP_DIR, fallbackId());
       fs.mkdirSync(targetDir, { recursive: true });
     }
 
