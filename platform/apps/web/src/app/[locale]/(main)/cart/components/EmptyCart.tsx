@@ -240,12 +240,14 @@ const EmptyCart: React.FC = () => {
         </p>
 
         <div className="flex flex-col sm:flex-row gap-3 justify-center">
-          <Button variant="outline" size="md" iconName="Phone" iconPosition="right">
+          <Button
+            variant="outline"
+            size="md"
+            iconName="Phone"
+            iconPosition="right"
+            onClick={() => router.push('/support')}
+          >
             {t('contactSupport')}
-          </Button>
-
-          <Button variant="ghost" size="md" iconName="MessageCircle" iconPosition="right">
-            {t('liveChat')}
           </Button>
         </div>
       </div>
