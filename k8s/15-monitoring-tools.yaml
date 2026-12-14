@@ -14,7 +14,7 @@ metadata:
   name: prometheus-sd
 rules:
 - apiGroups: [""]
-  resources: ["nodes", "nodes/proxy", "services", "endpoints", "pods"]
+  resources: ["nodes", "services", "endpoints", "pods"]
   verbs: ["get", "list", "watch"]
 
 ---
