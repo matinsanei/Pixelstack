@@ -25,11 +25,11 @@ test_service() {
     
     if eval "$command" > /dev/null 2>&1; then
         echo -e "${GREEN}✅ PASS${NC}"
-        ((PASSED++))
+        PASSED=$((PASSED + 1))
         return 0
     else
         echo -e "${RED}❌ FAIL${NC}"
-        ((FAILED++))
+        FAILED=$((FAILED + 1))
         return 1
     fi
 }
@@ -87,10 +87,10 @@ REPLICATION_COUNT=$(docker exec pixelstack_postgres_primary psql -U pixelstack -
 
 if [ "$REPLICATION_COUNT" -ge "1" ]; then
     echo -e "${GREEN}✅ $REPLICATION_COUNT replica(s) connected${NC}"
-    ((PASSED++))
+    PASSED=$((PASSED + 1))
 else
     echo -e "${RED}❌ No replicas connected${NC}"
-    ((FAILED++))
+    FAILED=$((FAILED + 1))
 fi
 
 # Replication Lag
@@ -109,10 +109,10 @@ REDIS_REPLICAS=$(docker exec pixelstack_redis_master redis-cli -a redis_secure_p
 
 if [ "$REDIS_REPLICAS" -ge "1" ]; then
     echo -e "${GREEN}✅ $REDIS_REPLICAS replica(s) connected${NC}"
-    ((PASSED++))
+    PASSED=$((PASSED + 1))
 else
     echo -e "${RED}❌ No replicas connected${NC}"
-    ((FAILED++))
+    FAILED=$((FAILED + 1))
 fi
 
 # Redis Sentinel Status
@@ -120,10 +120,10 @@ echo -ne "${YELLOW}Checking Sentinel status...${NC} "
 SENTINEL_STATUS=$(docker exec pixelstack_redis_sentinel_1 redis-cli -p 26379 SENTINEL master pixelstack-redis 2>/dev/null | grep -c "master")
 if [ "$SENTINEL_STATUS" -ge "1" ]; then
     echo -e "${GREEN}✅ Sentinel is monitoring master${NC}"
-    ((PASSED++))
+    PASSED=$((PASSED + 1))
 else
     echo -e "${RED}❌ Sentinel not configured${NC}"
-    ((FAILED++))
+    FAILED=$((FAILED + 1))
 fi
 
 echo ""
