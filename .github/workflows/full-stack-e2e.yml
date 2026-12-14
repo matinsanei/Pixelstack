@@ -2,11 +2,19 @@ name: Full Stack E2E & Log Collection
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docker-compose*.yml'
+      - 'scripts/stack-up-and-verify.sh'
+      - 'tests/e2e/**'
+      - '.github/workflows/full-stack-e2e.yml'
   push:
     branches: [main]
     paths:
       - 'docker-compose*.yml'
       - 'scripts/stack-up-and-verify.sh'
+      - 'tests/e2e/**'
       - '.github/workflows/full-stack-e2e.yml'
 
 permissions:
@@ -26,6 +34,7 @@ jobs:
       PREVIEW_SIGNING_SECRET: pixelstack_dev_preview_signing_secret
       PAYLOAD_REVALIDATE_SECRET: pixelstack_dev_payload_revalidate_secret
       REALTIME_TICKET_SECRET: pixelstack_dev_realtime_ticket_secret
+      STOAT_RABBIT_PASS: ci_e2e_stoat_rabbit_pass
     steps:
       - uses: actions/checkout@v7
 

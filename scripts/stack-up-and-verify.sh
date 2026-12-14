@@ -125,6 +125,17 @@ run_check "realtime-health" docker exec pixelstack_custom_api sh -c "wget -qO- h
 run_check "stoat-rabbit" docker exec pixelstack_stoat_rabbit rabbitmq-diagnostics -q ping
 run_check "stoat-mongo" docker exec pixelstack_stoat_mongo sh -c "mongosh --quiet --eval \"db.adminCommand('ping').ok\" | grep -q 1"
 
+echo "=== [4b/5] Running black-box user-journey E2E suite ==="
+run_check "blackbox-e2e" docker run --rm \
+  --network pixelstack-network \
+  -v "$ROOT_DIR/tests/e2e/blackbox-e2e.mjs:/e2e/blackbox-e2e.mjs:ro" \
+  -v "$LOG_DIR:/logs" \
+  -e E2E_API_URL="http://custom-api:3000" \
+  -e E2E_SALEOR_URL="http://saleor-rust:8000/graphql/" \
+  -e E2E_WEB_URL="http://web-frontend:3000" \
+  -e E2E_REPORT_PATH="/logs/e2e-report.json" \
+  node:22-alpine node /e2e/blackbox-e2e.mjs
+
 echo "=== [5/5] Saving container statuses & logs to $LOG_DIR ==="
 docker compose ps -a --format "table {{.Name}}\t{{.Service}}\t{{.Status}}" > "$LOG_DIR/summary.txt" 2>&1 || true
 cat "$LOG_DIR/summary.txt"
