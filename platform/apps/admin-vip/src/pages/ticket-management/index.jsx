@@ -68,11 +68,13 @@ const TicketManagement = () => {
   const [ticketDetails, setTicketDetails] = useState(null);
   const [ticketComments, setTicketComments] = useState([]);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState(null);
   const [newComment, setNewComment] = useState('');
   const [commentLoading, setCommentLoading] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
 
   const activeTicketIdRef = useRef(null);
+  const detailRequestSeqRef = useRef(0);
 
   const LIMIT = 20;
 
@@ -98,23 +100,24 @@ const TicketManagement = () => {
   useEffect(() => { loadTickets(); }, [loadTickets]);
 
   const loadTicketDetails = async (ticketId) => {
+    const requestSeq = ++detailRequestSeqRef.current;
     activeTicketIdRef.current = ticketId;
     setDetailLoading(true);
-    setError(null);
+    setDetailError(null);
     try {
       const [detail, comments] = await Promise.all([
         ticketApi.getTicket(ticketId),
         ticketApi.getComments(ticketId),
       ]);
-      if (activeTicketIdRef.current !== ticketId) return;
+      if (detailRequestSeqRef.current !== requestSeq) return;
       setTicketDetails(detail);
       setTicketComments(Array.isArray(comments) ? comments : []);
     } catch (err) {
-      if (activeTicketIdRef.current !== ticketId) return;
+      if (detailRequestSeqRef.current !== requestSeq) return;
       console.error('Error loading ticket details:', err);
-      setError(err.message || t('tickets:errorLoad'));
+      setDetailError(err.message || t('tickets:errorLoad'));
     } finally {
-      if (activeTicketIdRef.current === ticketId) {
+      if (detailRequestSeqRef.current === requestSeq) {
         setDetailLoading(false);
       }
     }
@@ -127,12 +130,14 @@ const TicketManagement = () => {
     setTicketDetails(null);
     setTicketComments([]);
     setNewComment('');
+    setDetailError(null);
     loadTicketDetails(ticket.id);
   };
 
   // ─── Status change ─────────────────────────────────────────────────
   const handleStatusChange = async (ticketId, newStatus) => {
     setUpdatingStatus(true);
+    setDetailError(null);
     try {
       await ticketApi.updateTicket(ticketId, { status: newStatus });
       setTickets(prev => prev.map(t => t.id === ticketId ? { ...t, status: newStatus } : t));
@@ -140,7 +145,7 @@ const TicketManagement = () => {
         setTicketDetails(prev => ({ ...prev, status: newStatus }));
       }
     } catch (err) {
-      setError(t('tickets:errorUpdateStatus', { err: err.message }));
+      setDetailError(t('tickets:errorUpdateStatus', { err: err.message }));
     } finally {
       setUpdatingStatus(false);
     }
@@ -151,12 +156,13 @@ const TicketManagement = () => {
     e.preventDefault();
     if (!newComment.trim() || !selectedTicket) return;
     setCommentLoading(true);
+    setDetailError(null);
     try {
       const comment = await ticketApi.addComment(selectedTicket.id, newComment.trim(), true);
       setTicketComments(prev => [...prev, comment]);
       setNewComment('');
     } catch (err) {
-      setError(t('tickets:errorSendNote', { err: err.message }));
+      setDetailError(t('tickets:errorSendNote', { err: err.message }));
     } finally {
       setCommentLoading(false);
     }
@@ -348,6 +354,19 @@ const TicketManagement = () => {
                     ))}
                   </div>
                 </div>
+
+                {detailError && (
+                  <div className="m-4 mb-0 p-3 rounded-lg border border-red-500/30 bg-red-500/10 text-sm text-red-400 flex items-center justify-between gap-3">
+                    <span>{detailError}</span>
+                    <button
+                      type="button"
+                      onClick={() => loadTicketDetails(selectedTicket.id)}
+                      className="px-2.5 py-1 text-xs rounded-md bg-red-500/20 hover:bg-red-500/30 text-red-200 transition-colors shrink-0"
+                    >
+                      {t('common:retry', { defaultValue: 'Retry' })}
+                    </button>
+                  </div>
+                )}
 
                 {/* Description */}
                 {ticketDetails?.description && (
