@@ -80,6 +80,14 @@ router.post('/checkout', async (req, res) => {
       return res.status(400).json({ error: 'order total must be positive' });
     }
 
+    const gateways = await paymentService.getAvailableGateways(currency || undefined);
+    const gw = (gateway && gateways.some((g) => g.slug === gateway))
+      ? gateway
+      : (gateways.find((g) => g.slug === 'zarinpal') || gateways[0]);
+    if (!gw) {
+      return res.status(503).json({ error: 'No payment gateway available' });
+    }
+
     const [order] = await db
       .insert(orders)
       .values({
@@ -103,13 +111,6 @@ router.post('/checkout', async (req, res) => {
       })
       .returning({ id: orders.id, orderNumber: orders.orderNumber });
 
-    const gateways = await paymentService.getAvailableGateways(currency || undefined);
-    const gw = (gateway && gateways.some((g) => g.slug === gateway))
-      ? gateway
-      : (gateways.find((g) => g.slug === 'zarinpal') || gateways[0]);
-    if (!gw) {
-      return res.status(503).json({ error: 'No payment gateway available', orderId: order.id });
-    }
     const init = await paymentService.initiatePayment(String(order.id), gw.slug, currency || undefined, 'fa');
     return res.status(201).json({
       orderId: order.id,

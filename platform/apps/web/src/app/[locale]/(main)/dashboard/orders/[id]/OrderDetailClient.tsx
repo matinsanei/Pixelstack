@@ -204,7 +204,11 @@ export default function OrderDetailClient({ orderId, locale }: Props) {
         setResumeError(null);
         try {
             const body: any = { locale };
-            const gwSlug = gatewayOverride ?? (data.latestTransaction?.gatewaySlug || selectedGateway || undefined);
+            const latestSlug = data.latestTransaction?.gatewaySlug;
+            const latestEligible = latestSlug && availableGateways.some((g) => g.slug === latestSlug)
+                ? latestSlug
+                : undefined;
+            const gwSlug = gatewayOverride ?? (latestEligible || selectedGateway || undefined);
             if (gwSlug) body.gatewaySlug = gwSlug;
 
             const res = await fetch(`${API_BASE_URL}/api/payments/resume/${orderId}`, {
