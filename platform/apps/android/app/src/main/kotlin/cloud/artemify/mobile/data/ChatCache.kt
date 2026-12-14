@@ -23,6 +23,7 @@ object ChatCache {
     private val mem = ConcurrentHashMap<String, List<SocialMessage>>()
     private val outboxMem = ConcurrentHashMap<String, List<SocialMessage>>()
     private val outboxLock = Any()
+    private var outboxGeneration = 0L
     private val scope = CoroutineScope(Dispatchers.IO)
 
     /**
@@ -135,6 +136,9 @@ object ChatCache {
 
     fun clearAllOutbox(context: Context) {
         synchronized(outboxLock) {
+            // Bump the generation so writes queued before a full purge cannot
+            // recreate files after the directory is gone.
+            outboxGeneration++
             outboxMem.clear()
             try {
                 outboxDir(context).deleteRecursively()
@@ -143,13 +147,19 @@ object ChatCache {
     }
 
     private fun persistOutbox(context: Context, key: String) {
+        // Snapshot on the caller's thread: clearOutboxMemory() (sign-out) may
+        // evict the entry before the IO job runs, and an evicted entry must
+        // not look like an intentionally emptied outbox.
+        val (snapshot, generation) = synchronized(outboxLock) {
+            outboxMem[key].orEmpty() to outboxGeneration
+        }
         scope.launch {
             synchronized(outboxLock) {
+                if (generation != outboxGeneration) return@launch
                 try {
                     val dir = outboxDir(context)
                     if (!dir.exists()) dir.mkdirs()
                     val file = File(dir, "$key.json")
-                    val snapshot = outboxMem[key].orEmpty()
                     if (snapshot.isEmpty()) {
                         if (file.exists()) file.delete()
                     } else {

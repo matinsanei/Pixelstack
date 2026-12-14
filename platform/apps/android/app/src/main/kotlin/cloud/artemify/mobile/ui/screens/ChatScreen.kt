@@ -418,12 +418,25 @@ fun ChatScreen(
         if (isSavedMessages) cloud.artemify.mobile.data.ChatCache.getOutbox(context, "core:saved-messages")
         else emptyList()
     }
-    val pending = remember(username, selfUser) {
+    // Keyed by the chat only: resolving selfUser later in the same session
+    // must not wipe ordinary-chat pending/failed messages. Saved Messages
+    // outbox entries are merged in below once the account is known.
+    val pending = remember(username) {
         mutableStateListOf<SocialMessage>().apply { addAll(initialOutbox) }
     }
-    val failedClientIds = remember(username, selfUser) {
+    val failedClientIds = remember(username) {
         mutableStateListOf<String>().apply {
             initialOutbox.mapNotNullTo(this) { it.clientId ?: it.id }
+        }
+    }
+    LaunchedEffect(initialOutbox) {
+        initialOutbox.forEach { msg ->
+            val duplicate = pending.any {
+                it.id == msg.id || (msg.clientId != null && it.clientId == msg.clientId)
+            }
+            if (!duplicate) pending.add(msg)
+            val failedId = msg.clientId ?: msg.id
+            if (!failedClientIds.contains(failedId)) failedClientIds.add(failedId)
         }
     }
     val revealedSpoilers = remember(username) { mutableStateListOf<String>() }
@@ -772,6 +785,12 @@ fun ChatScreen(
     fun send() {
         val text = draft.trim()
         if (text.isEmpty()) return
+        // Check identity before the caller-side draft/reply clearing below so
+        // a rejected Saved Messages send keeps the composition intact.
+        if (isSavedMessages && loadSelfUsername(context).isNullOrBlank()) {
+            android.widget.Toast.makeText(context, "Sign in required to sync Saved Messages", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
         val editTarget = editing
         val replyTarget = replyTo
 
@@ -907,12 +926,12 @@ fun ChatScreen(
     // Special-composition send: encoded poll/check/date/article/gift bodies
     // ride the standard text ladder (RtClient socket first, REST fallback).
     fun sendEncodedBody(body: String) {
-        unseenCount = 0
-        unreadIds = emptyList()
         if (isSavedMessages && loadSelfUsername(context).isNullOrBlank()) {
             android.widget.Toast.makeText(context, "Sign in required to sync Saved Messages", android.widget.Toast.LENGTH_SHORT).show()
             return
         }
+        unseenCount = 0
+        unreadIds = emptyList()
         val tempId = (if (isSavedMessages) "saved-" else "tmp-") + System.currentTimeMillis() + "-" + (0..9999).random()
         val temporary = SocialMessage(
             id = tempId,
@@ -1926,8 +1945,12 @@ fun ChatScreen(
             formKind = formKind,
             onDismissForm = { formKind = null },
             onSubmitForm = { body ->
-                formKind = null
-                sendEncodedBody(body)
+                if (isSavedMessages && loadSelfUsername(context).isNullOrBlank()) {
+                    android.widget.Toast.makeText(context, "Sign in required to sync Saved Messages", android.widget.Toast.LENGTH_SHORT).show()
+                } else {
+                    formKind = null
+                    sendEncodedBody(body)
+                }
             },
             menuFor = menuFor,
             menuAnchorY = menuAnchorY,
