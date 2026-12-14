@@ -272,16 +272,16 @@ pub async fn update_user(
             patch.permissions.as_deref(),
         )
         .await?;
-        if !req_ident.is_superuser {
-            if tgt.is_superuser
-                || user_perm_codes(&txn, target_id)
+        if !in_scope(&txn, req_id, target_id).await?
+            || (!req_ident.is_superuser
+                && target_id == req_id
+                && user_perm_codes(&txn, target_id)
                     .await?
                     .iter()
-                    .any(|code| !req_prior_perms.contains(code))
-            {
-                txn.rollback().await?;
-                return Err(fail("you cannot manage users with out-of-scope permissions"));
-            }
+                    .any(|code| !req_prior_perms.contains(code)))
+        {
+            txn.rollback().await?;
+            return Err(fail("you cannot manage users with out-of-scope permissions"));
         }
         if !manageable_after_removal(&txn, None).await? {
             txn.rollback().await?;
