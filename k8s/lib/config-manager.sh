@@ -124,7 +124,22 @@ load_env_file() {
             _load_env_value="${_load_env_value%"${_load_env_value##*[![:space:]]}"}"
 
             if [[ "${_load_env_value}" =~ ^\"(.*)\"$ ]]; then
-                _load_env_value="${BASH_REMATCH[1]}"
+                local _raw="${BASH_REMATCH[1]}"
+                local _decoded="" _j=0 _c="" _n=""
+                while [[ ${_j} -lt ${#_raw} ]]; do
+                    _c="${_raw:_j:1}"
+                    if [[ "${_c}" == '\' ]] && [[ $((_j + 1)) -lt ${#_raw} ]]; then
+                        _n="${_raw:_j+1:1}"
+                        if [[ "${_n}" == '"' || "${_n}" == '\' || "${_n}" == '$' || "${_n}" == '`' ]]; then
+                            _decoded+="${_n}"
+                            _j=$((_j + 2))
+                            continue
+                        fi
+                    fi
+                    _decoded+="${_c}"
+                    _j=$((_j + 1))
+                done
+                _load_env_value="${_decoded}"
             elif [[ "${_load_env_value}" =~ ^\'(.*)\'$ ]]; then
                 _load_env_value="${BASH_REMATCH[1]}"
             fi
