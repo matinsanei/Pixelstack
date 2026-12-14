@@ -86,6 +86,9 @@ scrape_configs:
       - targets: ['haproxy-lb:8404']
     metrics_path: '/metrics'
     scrape_interval: 5s
+    basic_auth:
+      username: 'prometheus'
+      password_file: '/etc/prometheus/auth/stats_pass'
 
   - job_name: 'blackbox-http'
     scrape_interval: 30s

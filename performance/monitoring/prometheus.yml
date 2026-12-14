@@ -27,8 +27,8 @@ scrape_configs:
     metrics_path: '/metrics'
     scrape_interval: 5s
     basic_auth:
-      username: '${HAPROXY_STATS_USER}'
-      password: '${HAPROXY_STATS_PASS}'
+      username: 'prometheus'
+      password_file: '/etc/prometheus/auth/stats_pass'
 
   # ═════════════════════════════════════════════════════════════════════════
   # NGINX Metrics

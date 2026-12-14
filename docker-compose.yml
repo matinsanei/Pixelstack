@@ -2322,16 +2322,23 @@ services:
     container_name: haproxy-lb
     restart: always
     environment:
-      HAPROXY_STATS_USER: "${HAPROXY_STATS_USER:-}"
+      HAPROXY_STATS_USER: "${HAPROXY_STATS_USER:-prometheus}"
       HAPROXY_STATS_PASS: "${HAPROXY_STATS_PASS:-}"
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
-        if [ -z "$$HAPROXY_STATS_USER" ]; then
-          export HAPROXY_STATS_USER="$$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-        fi
+        mkdir -p /etc/haproxy/auth
         if [ -z "$$HAPROXY_STATS_PASS" ]; then
-          export HAPROXY_STATS_PASS="$$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+          if [ -s /etc/haproxy/auth/stats_pass ]; then
+            export HAPROXY_STATS_PASS="$$(cat /etc/haproxy/auth/stats_pass)"
+          else
+            export HAPROXY_STATS_PASS="$$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+            printf '%s' "$$HAPROXY_STATS_PASS" > /etc/haproxy/auth/stats_pass
+            chmod 0644 /etc/haproxy/auth/stats_pass
+          fi
+        else
+          printf '%s' "$$HAPROXY_STATS_PASS" > /etc/haproxy/auth/stats_pass
+          chmod 0644 /etc/haproxy/auth/stats_pass
         fi
         exec /usr/local/bin/docker-entrypoint.sh haproxy -f /usr/local/etc/haproxy/haproxy.cfg
     ports:
@@ -2341,6 +2348,7 @@ services:
     volumes:
       - ./performance/haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
       - haproxy_logs:/var/log/haproxy
+      - haproxy_stats_auth:/etc/haproxy/auth
     # HAProxy is an internal LB - NOT exposed via Traefik (web-frontend handles ${DOMAIN_NAME})
     # Access directly via port 8080 (HTTP) or 8404 (stats) if needed
     labels:
@@ -2559,6 +2567,7 @@ services:
   #     - ./database-infrastructure/monitoring/prometheus/prometheus-traefik.yml:/etc/prometheus/prometheus-traefik.yml
   #     - ./database-infrastructure/monitoring/prometheus/alerts:/etc/prometheus/alerts
   #     - prometheus_data:/prometheus
+  #     - haproxy_stats_auth:/etc/prometheus/auth:ro
   #   command:
   #     - "--config.file=/etc/prometheus/prometheus.yml"
   #     - "--storage.tsdb.path=/prometheus"
@@ -2571,6 +2580,7 @@ services:
   #     - pixelstack-network
   #   depends_on:
   #     - traefik
+  #     - haproxy-lb
   #   restart: unless-stopped
   #   healthcheck:
   #     test:
@@ -3171,6 +3181,7 @@ volumes:
   varnish_cache:
   nginx_cache:
   haproxy_logs:
+  haproxy_stats_auth:
 
   # --- Application Specific ---
   # mongodb_data: Removed - migrated to PostgreSQL
