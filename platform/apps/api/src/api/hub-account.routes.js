@@ -274,6 +274,9 @@ router.get("/sso", ssoLimiter.middleware(), async (req, res, next) => {
     if (!email) {
       return res.status(401).json({ success: false, error: "Account not found." });
     }
+    if (central.isActive === false) {
+      return res.status(403).json({ success: false, error: "This account is disabled." });
+    }
 
     let [row] = await db
       .select()
@@ -1315,8 +1318,18 @@ router.get("/admin/users/lookup", authMiddleware, requireHubToken, requireHubPla
 router.post("/admin/users/:id/disable", authMiddleware, requireHubToken, requireHubPlatformAdmin, async (req, res, next) => {
   try {
     const id = String(req.params.id || "");
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+      return res.status(400).json({ success: false, error: "Invalid user id." });
+    }
     const disabled = req.body?.disabled !== false;
-    await db.update(users).set({ isActive: !disabled }).where(eq(users.id, id));
+    const [updated] = await db
+      .update(users)
+      .set({ isActive: !disabled })
+      .where(and(eq(users.id, id), eq(users.shopId, HUB_SCOPE)))
+      .returning({ id: users.id });
+    if (!updated) {
+      return res.status(404).json({ success: false, error: "Hub user not found." });
+    }
     // Synchronize active status directly to Saleor account_user
     const { syncUserProfileToSaleor } = await import('../services/saleor-user.service.js');
     syncUserProfileToSaleor(id).catch(() => {});
