@@ -148,7 +148,13 @@ export const createApp = (): Express => {
   app.use(requestContextMiddleware);
   // Shop suspension kill-switch (moderation). 403s suspended shops' traffic;
   // hub + platform-admin paths skip it. Fail-open on DB trouble.
-  app.use(suspensionGuard());
+  const shopSuspensionGuard = suspensionGuard();
+  app.use((req, res, next) => {
+    if (req.path === "/api/internal/alerts/webhook") {
+      return next();
+    }
+    return shopSuspensionGuard(req, res, next);
+  });
 
   // 3. Webhook routes need raw body for HMAC verification BEFORE json parsing
   app.use("/api/webhooks", express.raw({ type: "application/json", limit: "256kb" }));
