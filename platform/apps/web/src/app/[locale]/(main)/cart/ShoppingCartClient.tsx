@@ -459,6 +459,8 @@ interface CartItemCardProps {
 
 function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPrice }: CartItemCardProps) {
   const t = useTranslations('cart');
+  // Product links must keep the shopper's active locale.
+  const locale = useLocale();
   const product = item.product;
   // The line always shows the gross (tax-included) price — the VAT is baked in.
   const price = product?.grossPrice ?? product?.price ?? 0;
@@ -484,6 +486,7 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
         <div className="flex items-start gap-3 sm:gap-4 md:gap-5">
 <Link
                 href={product?.slug ? productHref(product) || `/product/${product.slug}` : '#'}
+                locale={locale}
             className="relative w-20 h-20 sm:w-24 sm:h-24 md:w-28 md:h-28 flex-shrink-0 
               bg-gray-100 dark:bg-[#000000] rounded-xl overflow-hidden group/image"
           >
@@ -500,6 +503,7 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
             <div className="flex items-start justify-between gap-2">
               <Link
 href={product?.slug ? productHref(product) || `/product/${product.slug}` : '#'}
+                locale={locale}
                 className="font-semibold text-gray-900 dark:text-[#E6E6E6] 
                   hover:text-zinc-900 dark:hover:text-[#C084FC] 
                   transition-colors line-clamp-2 text-sm sm:text-base md:text-lg
