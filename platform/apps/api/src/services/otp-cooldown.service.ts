@@ -180,11 +180,16 @@ function createCooldown(
     },
 
     async getCooldownRemaining(identifier, ip): Promise<number> {
-      const [idTtl, ipTtl] = await Promise.all([
+      const [idTtl, ipTtl, marker] = await Promise.all([
         ttlOf(cooldownKey(identifier)),
         ttlOf(cooldownIpKey(ip)),
+        readVerifiedRelogin(identifier, ip),
       ]);
       // Do not consume the marker here; it must authorize only a real send.
+      // A marker admits this identifier despite the shared IP cooldown, so
+      // report only its own bucket: another target's IP cooldown must not
+      // block a correct re-login code.
+      if (marker) return Math.max(idTtl, 0);
       return Math.max(idTtl, ipTtl, 0);
     },
 
