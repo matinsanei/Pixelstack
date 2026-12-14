@@ -206,21 +206,30 @@ pub async fn create_fulfillment(
                 line.quantity
             )));
         }
+        // An explicit stock selection must exist and belong to the line's
+        // variant, even for untracked variants where stock movement is skipped
+        // (#326). Validate it before the `is_tracked` branch can discard it.
+        let explicit_stock = match item.stock_id {
+            Some(sid) => {
+                let vid = line.variant_id.ok_or_else(|| fail("line has no variant"))?;
+                let s = warehouse_stock::Entity::find_by_id(sid)
+                    .one(&txn)
+                    .await?
+                    .ok_or_else(|| fail("stock not found"))?;
+                if s.product_variant_id != vid {
+                    return Err(fail("stock does not belong to the order line's variant"));
+                }
+                Some((sid, s))
+            }
+            None => None,
+        };
         // Resolve stock: explicit or auto-pick. Untracked variants (digital
         // goods) skip stock entirely — Q8, the classic Saleor bug.
         let stock_id = if !is_tracked {
             None
         } else {
-            Some(match item.stock_id {
-                Some(sid) => {
-                    let vid = line.variant_id.ok_or_else(|| fail("line has no variant"))?;
-                    let s = warehouse_stock::Entity::find_by_id(sid)
-                        .one(&txn)
-                        .await?
-                        .ok_or_else(|| fail("stock not found"))?;
-                    if s.product_variant_id != vid {
-                        return Err(fail("stock does not belong to the order line's variant"));
-                    }
+            Some(match explicit_stock {
+                Some((sid, s)) => {
                     if s.quantity - s.quantity_allocated < item.quantity {
                         return Err(fail("insufficient stock in warehouse"));
                     }
