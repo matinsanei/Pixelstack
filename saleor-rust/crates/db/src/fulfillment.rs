@@ -732,16 +732,28 @@ pub async fn approve_fulfillment(
     fulfillment_id: i32,
     allow_exceeded: bool,
 ) -> Result<FulfillmentView> {
-    use sea_orm::TransactionTrait;
+    use sea_orm::{sea_query::LockType, TransactionTrait};
     let txn = db.begin().await?;
+    let order_id = order_fulfillment::Entity::find_by_id(fulfillment_id)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("fulfillment not found"))?
+        .order_id;
+    // Shared lock contract with create_fulfillment / cancel_fulfillment:
+    // order -> fulfillment -> order lines -> stock.
+    order_order::Entity::find_by_id(order_id)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("order not found"))?;
     let f = order_fulfillment::Entity::find_by_id(fulfillment_id)
+        .lock(LockType::Update)
         .one(&txn)
         .await?
         .ok_or_else(|| fail("fulfillment not found"))?;
     if f.status != "waiting_for_approval" {
         return Err(fail("only fulfillments waiting for approval can be approved"));
     }
-    let order_id = f.order_id;
     let lines = order_fulfillmentline::Entity::find()
         .filter(order_fulfillmentline::Column::FulfillmentId.eq(fulfillment_id))
         .all(&txn)
@@ -843,7 +855,7 @@ pub async fn cancel_fulfillment_to(
         txn.commit().await?;
         return view(db, fulfillment_id).await;
     }
-    if f.status == "refunded" || f.status == "returned" {
+    if matches!(f.status.as_str(), "refunded" | "returned" | "refunded_and_returned") {
         return Err(fail(format!("{} fulfillments cannot be canceled", f.status)));
     }
     let lines = order_fulfillmentline::Entity::find()

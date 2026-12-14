@@ -10,7 +10,10 @@ use super::{
     events::{report_event, report_event_in, NewEvent},
     transaction::{view, TxnView},
 };
-use crate::{entities::payment_transactionevent, Result};
+use crate::{
+    entities::{order_ordergrantedrefund, payment_transactionevent},
+    Result,
+};
 
 /// What a PSP-driven action returned, beyond the transaction state.
 #[derive(Debug)]
@@ -452,8 +455,17 @@ pub async fn refund_for_grant(
     idempotency_key: &str,
     grant_id: i32,
 ) -> Result<TxnView> {
-    use sea_orm::TransactionTrait;
+    use sea_orm::{sea_query::LockType, TransactionTrait};
     let txn = db.begin().await?;
+    let row = order_ordergrantedrefund::Entity::find_by_id(grant_id)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| gateway_err(format!("granted refund {grant_id} not found")))?;
+    if row.status == "success" {
+        txn.commit().await?;
+        return view(db, transaction_id).await;
+    }
     refund_in(
         &txn,
         transaction_id,
@@ -462,6 +474,7 @@ pub async fn refund_for_grant(
         Some(grant_id),
     )
     .await?;
+    crate::granted_refunds::refresh_grant_status(&txn, grant_id).await?;
     txn.commit().await?;
     let v = view(db, transaction_id).await?;
     refresh_order_statuses(db, v.order_id).await?;
