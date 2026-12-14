@@ -1035,6 +1035,7 @@ pub async fn revalidate_and_refresh_voucher(
     // Dynamic re-calculation of discount amount
     match v.r#type.as_str() {
         "entire_order" => {
+            clear_line_voucher_discounts(db, checkout_token).await?;
             let amount = match v.discount_value_type.as_str() {
                 "fixed" => listing.discount_value.min(subtotal),
                 "percentage" => {
@@ -1060,6 +1061,7 @@ pub async fn revalidate_and_refresh_voucher(
             }
         }
         "shipping" => {
+            clear_line_voucher_discounts(db, checkout_token).await?;
             let discount = match v.discount_value_type.as_str() {
                 "fixed" => listing.discount_value.min(shipping_price),
                 "percentage" => {
@@ -1085,6 +1087,11 @@ pub async fn revalidate_and_refresh_voucher(
             }
         }
         "specific_product" => {
+            discount_checkoutdiscount::Entity::delete_many()
+                .filter(discount_checkoutdiscount::Column::CheckoutId.eq(checkout_token))
+                .filter(discount_checkoutdiscount::Column::Type.eq("voucher"))
+                .exec(db)
+                .await?;
             let _ = recalc_specific_product_voucher_lines(
                 db,
                 checkout_token,
@@ -1097,6 +1104,31 @@ pub async fn revalidate_and_refresh_voucher(
         _ => {}
     }
 
+    Ok(())
+}
+
+async fn clear_line_voucher_discounts(
+    db: &impl sea_orm::ConnectionTrait,
+    checkout_token: Uuid,
+) -> Result<()> {
+    let line_ids: Vec<Uuid> = crate::entities::checkout_checkoutline::Entity::find()
+        .select_only()
+        .column(crate::entities::checkout_checkoutline::Column::Id)
+        .filter(crate::entities::checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
+        .into_tuple::<Uuid>()
+        .all(db)
+        .await?;
+    if !line_ids.is_empty() {
+        discount_checkoutlinediscount::Entity::delete_many()
+            .filter(discount_checkoutlinediscount::Column::LineId.is_in(line_ids))
+            .filter(
+                discount_checkoutlinediscount::Column::Type
+                    .eq("voucher")
+                    .or(discount_checkoutlinediscount::Column::UniqueType.eq("voucher")),
+            )
+            .exec(db)
+            .await?;
+    }
     Ok(())
 }
 

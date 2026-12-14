@@ -398,6 +398,8 @@ pub async fn mint_from_checkout(
     let mut voucher_code: Option<String> = None;
     let mut voucher_id: Option<i32> = None;
     let mut order_voucher_rows: Vec<discount_checkoutdiscount::Model> = Vec::new();
+    let mut line_voucher_by_line_id: HashMap<Uuid, discount_checkoutlinediscount::Model> =
+        HashMap::new();
     let mut line_voucher_by_variant: HashMap<i32, VecDeque<discount_checkoutlinediscount::Model>> =
         HashMap::new();
 
@@ -444,6 +446,9 @@ pub async fn mint_from_checkout(
                 for d in ldiscs {
                     if voucher_id.is_none() {
                         voucher_id = d.voucher_id;
+                    }
+                    if let Some(lid) = d.line_id {
+                        line_voucher_by_line_id.insert(lid, d.clone());
                     }
                     if let Some(vid) = d.line_id.and_then(|lid| line_id_to_vid.get(&lid).copied()) {
                         line_voucher_by_variant.entry(vid).or_default().push_back(d);
@@ -547,9 +552,16 @@ pub async fn mint_from_checkout(
         let detail = details.get(&vid).ok_or_else(|| {
             DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(format!("variant {vid}")))
         })?;
-        let line_disc = line_voucher_by_variant
-            .get_mut(&vid)
-            .and_then(|q| q.pop_front());
+        let line_disc = line
+            .id
+            .as_deref()
+            .and_then(|s| s.parse::<Uuid>().ok())
+            .and_then(|lid| line_voucher_by_line_id.remove(&lid))
+            .or_else(|| {
+                line_voucher_by_variant
+                    .get_mut(&vid)
+                    .and_then(|q| q.pop_front())
+            });
         let order_line_id = create_line_row(db, id, detail, line.quantity, unit.amount, &currency).await?;
         let mut line_unit = unit.amount;
         let mut line_total = unit.amount * Decimal::from(line.quantity);

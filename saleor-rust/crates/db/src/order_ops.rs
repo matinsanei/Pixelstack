@@ -96,6 +96,14 @@ async fn recalc_totals(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<()>
         .filter(discount_orderdiscount::Column::OrderId.eq(order_id))
         .all(txn)
         .await?;
+    let mut order_promo_total = Decimal::ZERO;
+    for d in &order_discounts {
+        if d.r#type == "order_promotion" {
+            order_promo_total += d.amount_value;
+        }
+    }
+    let voucher_basis = (subtotal - order_promo_total).max(Decimal::ZERO);
+
     let mut order_discount_total = Decimal::ZERO;
     for d in order_discounts {
         match d.r#type.as_str() {
@@ -115,13 +123,13 @@ async fn recalc_totals(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<()>
                 if !is_shipping {
                     let amt = if d.value_type.eq_ignore_ascii_case("percentage") {
                         let after = saleor_rustify_core::discount::apply_percentage(
-                            subtotal,
+                            voucher_basis,
                             d.value,
                             &d.currency,
                         );
-                        (subtotal - after).max(Decimal::ZERO)
+                        (voucher_basis - after).max(Decimal::ZERO)
                     } else if d.value_type.eq_ignore_ascii_case("fixed") {
-                        d.value.min(subtotal).max(Decimal::ZERO)
+                        d.value.min(voucher_basis).max(Decimal::ZERO)
                     } else {
                         d.amount_value
                     };
@@ -551,7 +559,7 @@ pub async fn update_order_shipping(
                 .one(&txn)
                 .await?
                 .ok_or_else(|| fail("shipping method is not available in this channel"))?;
-            let price = listing.price_amount.unwrap_or(Decimal::ZERO);
+            let price = listing.price_amount;
             am.shipping_method_id = Set(Some(mid));
             am.shipping_method_name = Set(Some(sm.name));
             am.shipping_price_net_amount = Set(price);
@@ -568,6 +576,7 @@ pub async fn update_order_shipping(
 }
 
 /// Edit a staff note's text (Django `orderNoteUpdate` — must be `note_added`).
+pub use update_order_note as update_note;
 pub async fn update_order_note(
     db: &sea_orm::DatabaseConnection,
     event_id: i32,
