@@ -44,11 +44,14 @@ http:
             - "SecRule ARGS \"@rx (?i:<script|javascript:|onerror=|onload=)\" \"id:2002,phase:2,deny,status:403,msg:'XSS Attempt'\""
             - "SecRule ARGS \"@rx (?i:\\.\\./|\\.\\.\\\\)\" \"id:2003,phase:2,deny,status:403,msg:'Path Traversal Attempt'\""
 
-    # Per-IP Rate Limiting (100 req/min per client IP, returns 429 when exceeded)
+    # Per-IP Rate Limiting (100 req/min average per client IP, returns 429 when exceeded).
+    # Keep burst small because Traefik's in-memory rateLimit expires idle buckets after ~2s,
+    # which would otherwise reset a large burst allowance across short gaps.
+    # For multi-replica or strict window-long state, configure `rateLimit.redis`.
     waf-ratelimit:
       rateLimit:
         average: 100
-        burst: 100
+        burst: 10
         period: 1m
 
     # Apply WAF to sensitive endpoints
