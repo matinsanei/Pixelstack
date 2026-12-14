@@ -54,10 +54,10 @@ internal suspend fun SocialApi.feedSavedPosts(limit: Int = 50): List<SocialPost>
  * Video upload (posts + stories): multipart "file", POST /media/video
  * → { item: { id, url, thumbUrl, mime, size } } (64MB server cap).
  */
-internal suspend fun SocialApi.feedUploadSocialVideo(bytes: ByteArray, filename: String, mime: String): UploadedMedia {
+internal suspend fun SocialApi.feedUploadSocialVideo(file: File, mime: String): UploadedMedia {
     val form = MultipartBody.Builder()
         .setType(MultipartBody.FORM)
-        .addFormDataPart("file", filename, bytes.toRequestBody(mime.toMediaType()))
+        .addFormDataPart("file", file.name, file.asRequestBody(mime.toMediaType()))
         .build()
     val request = Request.Builder()
         .url(API_ROOT + "/media/video")

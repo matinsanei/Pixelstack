@@ -158,7 +158,7 @@ STRAPI_ADMIN_JWT_SECRET=${STRAPI_ADMIN_JWT_SECRET:-your-admin-jwt-secret-key-her
 STRAPI_API_TOKEN_SALT=${STRAPI_API_TOKEN_SALT:-your-api-token-salt-here}
 STRAPI_JWT_SECRET=${STRAPI_JWT_SECRET:-your-jwt-secret-key-here}
 STRAPI_TRANSFER_TOKEN_SALT=\${STRAPI_TRANSFER_TOKEN_SALT:-$(generate_secret_key)}
-STRAPI_API_TOKEN=${STRAPI_API_TOKEN:-20e11e6cd09497cade6156599662bf187d4dc6cb7451b74bf9e2bbd017d0e10ef47aace879427066bc647cb3c7c29b048a119f5e710383c6aeeb22c6724c1ef361344342f513d1334a5a81b2b6ea9cd1fb6b2ef9c2e7082c04b573da7884d5c0a10231e7fedef52553ce022d3a3e95487afcc6ad757d098907030e8140d21ba1}
+STRAPI_API_TOKEN=${STRAPI_API_TOKEN:-$(generate_secret_key)$(generate_secret_key)}
 
 SALEOR_SECRET_KEY=${SALEOR_SECRET_KEY:-your-very-long-secret-key-here}
 # Note: RSA_PRIVATE_KEY is multiline - handled specially in Secret creation

@@ -155,11 +155,12 @@ pub async fn cancel_order(
             }
         }
         for a in &allocs {
-            if let Some(s) = locked.get(&a.stock_id) {
+            if let Some(s) = locked.get_mut(&a.stock_id) {
+                let new_alloc = (s.quantity_allocated - a.quantity_allocated).max(0);
                 let mut sam: warehouse_stock::ActiveModel = s.clone().into();
-                sam.quantity_allocated =
-                    Set((s.quantity_allocated - a.quantity_allocated).max(0));
+                sam.quantity_allocated = Set(new_alloc);
                 sam.update(&txn).await?;
+                s.quantity_allocated = new_alloc;
             }
             warehouse_allocation::Entity::delete_by_id(a.id).exec(&txn).await?;
         }

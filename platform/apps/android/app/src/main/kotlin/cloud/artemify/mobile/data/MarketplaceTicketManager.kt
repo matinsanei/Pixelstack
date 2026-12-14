@@ -256,14 +256,14 @@ object MarketplaceTicketManager {
             runCatching {
                 AppGraph.api.http.newCall(request).execute().use { response ->
                     val respBody = response.body?.string().orEmpty()
-                    Log.i(TAG, "POST /api/tickets [${response.code}] response: $respBody")
+                    Log.i(TAG, "POST /api/tickets [${response.code}]")
                     if (response.isSuccessful) {
                         val resObj = runCatching { JSONObject(respBody) }.getOrNull()
                         val dataObj = resObj?.optJSONObject("data")
                         createdTicketId = dataObj?.optString("id")
                         creatorUserId = dataObj?.optString("userId")
                     } else {
-                        Log.e(TAG, "POST /api/tickets failed with HTTP ${response.code}: $respBody")
+                        Log.e(TAG, "POST /api/tickets failed with HTTP ${response.code}")
                     }
                 }
             }.onFailure { err ->

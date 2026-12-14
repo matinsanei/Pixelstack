@@ -14,7 +14,9 @@ use super::{
     transaction::{view, TxnView},
 };
 use crate::{
-    entities::{payment_transactionevent, payment_transactionitem},
+    entities::{
+        order_ordergrantedrefund, payment_transactionevent, payment_transactionitem,
+    },
     DbError, Result,
 };
 
@@ -494,8 +496,15 @@ pub async fn refund_for_grant(
     idempotency_key: &str,
     grant_id: i32,
 ) -> Result<TxnView> {
-    use sea_orm::TransactionTrait;
+    use sea_orm::{sea_query::LockType, TransactionTrait};
     let txn = db.begin().await?;
+    // Acquire the grant lock before the transaction lock (same order as
+    // `granted_refunds::execute_granted_refund_in`) so concurrent refunds
+    // cannot deadlock on `related_granted_refund_id` FK checks.
+    let _ = order_ordergrantedrefund::Entity::find_by_id(grant_id)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?;
     refund_in(
         &txn,
         transaction_id,
