@@ -258,7 +258,7 @@ const s3 = new AWS.S3({
 |-------|------|-------|-------|
 | **Grafana** | http://localhost:3000 | admin | (from .env) |
 | **Prometheus** | http://localhost:9090 | - | - |
-| **pgAdmin** | http://localhost:5050 | admin@pixelstack.com | (from .env) |
+| **pgAdmin** | http://localhost:5050 | admin@pixelstack.cloud | (from .env) |
 | **Redis Commander** | http://localhost:8081 | - | - |
 | **MinIO Console** | http://localhost:9001 | minioadmin | (from .env) |
 
