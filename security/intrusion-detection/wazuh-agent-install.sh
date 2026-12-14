@@ -29,39 +29,47 @@ WAZUH_MANAGER="$WAZUH_MANAGER" WAZUH_AGENT_NAME="$WAZUH_AGENT_NAME" apt-get inst
 
 log_info "Configuring Wazuh agent for PixelStack..."
 
-if ! grep -q '/opt/pixelstack/traefik/logs/access.log' /var/ossec/etc/ossec.conf; then
-  python3 - << 'EOF'
-from pathlib import Path
+OSSEC_CONF="/var/ossec/etc/ossec.conf"
 
-conf_path = Path("/var/ossec/etc/ossec.conf")
-content = conf_path.read_text()
-snippet = """
-  <!-- File Integrity Monitoring -->
-  <syscheck>
-    <directories check_all="yes" realtime="yes">/etc/docker</directories>
-    <directories check_all="yes" realtime="yes">/opt/pixelstack/security</directories>
-    <directories check_all="yes" realtime="yes">/etc/fail2ban</directories>
-    <directories check_all="yes" realtime="yes">/etc/ssh</directories>
-    <directories check_all="yes" realtime="yes">/etc/iptables</directories>
-    <ignore>/etc/docker/daemon.json.bak</ignore>
-  </syscheck>
+if ! grep -q '</ossec_config>' "$OSSEC_CONF"; then
+  echo "Missing </ossec_config> in $OSSEC_CONF" >&2
+  exit 1
+fi
 
-  <!-- Log Analysis -->
-  <localfile>
-    <log_format>json</log_format>
-    <location>/opt/pixelstack/traefik/logs/access.log</location>
-  </localfile>
+SNIPPET=""
 
-  <!-- Docker Monitoring -->
-  <wodle name="docker-listener">
-    <disabled>no</disabled>
-  </wodle>
-"""
-idx = content.rfind("</ossec_config>")
-if idx == -1:
-    raise SystemExit("Missing </ossec_config> in ossec.conf")
-conf_path.write_text(content[:idx] + snippet + content[idx:])
-EOF
+if ! grep -q '/opt/pixelstack/security' "$OSSEC_CONF"; then
+  SNIPPET+=$'\n  <!-- File Integrity Monitoring -->\n  <syscheck>\n    <directories check_all="yes" realtime="yes">/etc/docker</directories>\n    <directories check_all="yes" realtime="yes">/opt/pixelstack/security</directories>\n    <directories check_all="yes" realtime="yes">/etc/fail2ban</directories>\n    <directories check_all="yes" realtime="yes">/etc/ssh</directories>\n    <directories check_all="yes" realtime="yes">/etc/iptables</directories>\n    <ignore>/etc/docker/daemon.json.bak</ignore>\n  </syscheck>\n'
+fi
+
+if ! grep -q '/opt/pixelstack/traefik/logs/access.log' "$OSSEC_CONF"; then
+  SNIPPET+=$'\n  <!-- Log Analysis -->\n  <localfile>\n    <log_format>json</log_format>\n    <location>/opt/pixelstack/traefik/logs/access.log</location>\n  </localfile>\n'
+fi
+
+if ! grep -q '<wodle name="docker-listener">' "$OSSEC_CONF"; then
+  SNIPPET+=$'\n  <!-- Docker Monitoring -->\n  <wodle name="docker-listener">\n    <disabled>no</disabled>\n  </wodle>\n'
+fi
+
+if [[ -n "$SNIPPET" ]]; then
+  TMP_CONF=$(mktemp)
+  trap 'rm -f "$TMP_CONF"' EXIT
+  SNIPPET="$SNIPPET" awk '
+    { lines[NR] = $0; if (index($0, "</ossec_config>") > 0) last_idx = NR }
+    END {
+      for (i = 1; i <= NR; i++) {
+        if (i == last_idx) {
+          pos = index(lines[i], "</ossec_config>")
+          before = substr(lines[i], 1, pos - 1)
+          after = substr(lines[i], pos)
+          printf "%s%s%s\n", before, ENVIRON["SNIPPET"], after
+        } else {
+          print lines[i]
+        }
+      }
+    }
+  ' "$OSSEC_CONF" > "$TMP_CONF"
+  mv "$TMP_CONF" "$OSSEC_CONF"
+  trap - EXIT
 fi
 
 systemctl enable wazuh-agent
