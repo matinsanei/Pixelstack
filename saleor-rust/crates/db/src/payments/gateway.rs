@@ -48,6 +48,16 @@ pub async fn execute_via(
     if amount <= Decimal::ZERO {
         return Err(gateway_err(format!("{verb} amount must be positive")));
     }
+    // Sequential same-key replay: return the already-recorded outcome
+    // without dispatching again or running balance checks (a replay would
+    // otherwise fail because the first attempt already moved the balance).
+    if success_event_exists(db, transaction_id, idempotency_key).await? {
+        return Ok(PspOutcomeView {
+            txn: view(db, transaction_id).await?,
+            action_required: false,
+            redirect_url: None,
+        });
+    }
     // Pre-guards on SETTLED buckets (Django's clean_* equivalents). These
     // read outside the write lock (best-effort under races, like Django's
     // validation-then-act); the single-success + dedup guards inside
@@ -103,43 +113,56 @@ pub async fn execute_via(
         related_granted_refund_id: None,
         external_url: None,
     };
+    // Reserve capacity under the row lock before dispatching to the PSP and
+    // hold the lock through the (synchronous) call so concurrent
+    // captures/refunds/voids serialize instead of all passing the check.
+    let txn = db.begin().await?;
+    let locked = payment_transactionitem::Entity::find_by_id(transaction_id)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| {
+            DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(transaction_id.to_string()))
+        })?;
+    // Concurrent same-key replay: the first attempt may have committed while
+    // this call waited for the lock.
+    if success_event_exists(&txn, transaction_id, idempotency_key).await? {
+        txn.rollback().await?;
+        return Ok(PspOutcomeView {
+            txn: view(db, transaction_id).await?,
+            action_required: false,
+            redirect_url: None,
+        });
+    }
+    match action {
+        PspAction::Authorize => {}
+        PspAction::Charge => {
+            if amount > locked.authorized_value {
+                return Err(gateway_err(format!(
+                    "cannot charge {amount}: only {} authorized",
+                    locked.authorized_value
+                )));
+            }
+        }
+        PspAction::Refund => {
+            if amount > locked.charged_value {
+                return Err(gateway_err(format!(
+                    "cannot refund {amount}: only {} charged and unrefunded",
+                    locked.charged_value
+                )));
+            }
+        }
+        PspAction::Cancel => {
+            if amount > locked.authorized_value {
+                return Err(gateway_err(format!(
+                    "cannot cancel {amount}: only {} authorized",
+                    locked.authorized_value
+                )));
+            }
+        }
+    }
     match psp.execute(&req) {
         PspOutcome::Completed { psp_reference } => {
-            let txn = db.begin().await?;
-            let locked = payment_transactionitem::Entity::find_by_id(transaction_id)
-                .lock(LockType::Update)
-                .one(&txn)
-                .await?
-                .ok_or_else(|| {
-                    DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(transaction_id.to_string()))
-                })?;
-            match action {
-                PspAction::Authorize => {}
-                PspAction::Charge => {
-                    if amount > locked.authorized_value {
-                        return Err(gateway_err(format!(
-                            "cannot charge {amount}: only {} authorized",
-                            locked.authorized_value
-                        )));
-                    }
-                }
-                PspAction::Refund => {
-                    if amount > locked.charged_value {
-                        return Err(gateway_err(format!(
-                            "cannot refund {amount}: only {} charged and unrefunded",
-                            locked.charged_value
-                        )));
-                    }
-                }
-                PspAction::Cancel => {
-                    if amount > locked.authorized_value {
-                        return Err(gateway_err(format!(
-                            "cannot cancel {amount}: only {} authorized",
-                            locked.authorized_value
-                        )));
-                    }
-                }
-            }
             report_event_in(
                 &txn,
                 transaction_id,
@@ -161,6 +184,7 @@ pub async fn execute_via(
             )
             .await?;
             txn.commit().await?;
+            refresh_order_statuses(db, locked.order_id).await?;
             if let Some(actions) = post_actions(action) {
                 set_actions(db, transaction_id, actions, Some(psp_reference)).await?;
             }
@@ -171,8 +195,8 @@ pub async fn execute_via(
             })
         }
         PspOutcome::Pending { psp_reference } => {
-            report_event(
-                db,
+            report_event_in(
+                &txn,
                 transaction_id,
                 &mk(
                     action.request_event(),
@@ -181,6 +205,8 @@ pub async fn execute_via(
                 ),
             )
             .await?;
+            txn.commit().await?;
+            refresh_order_statuses(db, locked.order_id).await?;
             Ok(PspOutcomeView {
                 txn: view(db, transaction_id).await?,
                 action_required: false,
@@ -193,12 +219,13 @@ pub async fn execute_via(
             message,
         } => {
             let Some(challenge) = action.action_required_event() else {
+                txn.rollback().await?;
                 return Err(gateway_err(format!(
                     "{verb} does not support customer challenges"
                 )));
             };
-            report_event(
-                db,
+            report_event_in(
+                &txn,
                 transaction_id,
                 &mk(
                     action.request_event(),
@@ -214,7 +241,9 @@ pub async fn execute_via(
             );
             chal.message = message;
             chal.external_url = Some(redirect_url.clone());
-            report_event(db, transaction_id, &chal).await?;
+            report_event_in(&txn, transaction_id, &chal).await?;
+            txn.commit().await?;
+            refresh_order_statuses(db, locked.order_id).await?;
             Ok(PspOutcomeView {
                 txn: view(db, transaction_id).await?,
                 action_required: true,
@@ -231,13 +260,33 @@ pub async fn execute_via(
                 None,
             );
             fail.message = error.clone();
-            let _ = report_event(db, transaction_id, &fail).await;
+            let _ = report_event_in(&txn, transaction_id, &fail).await;
+            txn.commit().await?;
+            refresh_order_statuses(db, locked.order_id).await?;
             Err(gateway_err(format!(
                 "{verb} failed at {}: {error}",
                 psp.name()
             )))
         }
     }
+}
+
+/// Has a success event already been recorded for this idempotency key? Used
+/// to replay a completed action instead of re-dispatching to the PSP.
+async fn success_event_exists(
+    db: &impl sea_orm::ConnectionTrait,
+    transaction_id: i32,
+    idempotency_key: &str,
+) -> Result<bool> {
+    Ok(payment_transactionevent::Entity::find()
+        .filter(payment_transactionevent::Column::TransactionId.eq(transaction_id))
+        .filter(
+            payment_transactionevent::Column::IdempotencyKey
+                .eq(format!("{idempotency_key}-ok")),
+        )
+        .one(db)
+        .await?
+        .is_some())
 }
 
 #[derive(Debug)]
