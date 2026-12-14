@@ -30,8 +30,8 @@ WAZUH_MANAGER="$WAZUH_MANAGER" WAZUH_AGENT_NAME="$WAZUH_AGENT_NAME" apt-get inst
 log_info "Configuring Wazuh agent for PixelStack..."
 
 OSSEC_CONF="/var/ossec/etc/ossec.conf"
-if ! grep -q '/opt/pixelstack/traefik/logs/access.log' "$OSSEC_CONF"; then
-  python3 - "$OSSEC_CONF" << 'PYEOF'
+python3 - "$OSSEC_CONF" << 'PYEOF'
+import re
 import sys
 from pathlib import Path
 
@@ -65,12 +65,35 @@ if len(parts) != 2:
     raise SystemExit(f"Error: </ossec_config> not found in {conf_path}")
 
 before, after = parts
-if before and not before.endswith("\n"):
-    before += "\n"
+traefik_log = "/opt/pixelstack/traefik/logs/access.log"
+has_in_before = traefik_log in before
+has_misplaced_after = bool(re.search(r"<(syscheck|localfile|wodle)\b", after))
 
-conf_path.write_text(f"{before}\n{snippet}</ossec_config>{after}", encoding="utf-8")
+if has_in_before and not has_misplaced_after:
+    sys.exit(0)
+
+block_re = re.compile(
+    r"(?:[ \t]*<!--[^\n]*-->[ \t]*\n)?[ \t]*<(syscheck|localfile|wodle)\b[^>]*>.*?</\1>[ \t]*\n?",
+    re.DOTALL,
+)
+extracted = [m.group(0).strip("\n") for m in block_re.finditer(after)]
+cleaned_after = block_re.sub("", after)
+if cleaned_after and not cleaned_after.strip():
+    cleaned_after = "\n" if after.endswith("\n") else ""
+
+if not has_in_before:
+    if any(traefik_log in blk for blk in extracted):
+        insert = "\n\n".join(extracted) + "\n"
+    elif extracted:
+        insert = "\n\n".join(extracted) + "\n\n" + snippet
+    else:
+        insert = snippet
+    if before and not before.endswith("\n"):
+        before += "\n"
+    before = f"{before}\n{insert}"
+
+conf_path.write_text(f"{before}</ossec_config>{cleaned_after}", encoding="utf-8")
 PYEOF
-fi
 
 systemctl enable wazuh-agent
 systemctl start wazuh-agent
