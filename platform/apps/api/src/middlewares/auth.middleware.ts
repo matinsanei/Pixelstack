@@ -5,7 +5,10 @@ import {
   InternalServerError,
 } from "../utils/ApiError.js";
 import { verifyTokenWithCache } from "../services/jwt-verification-cache.service.js";
-import { isTokenRevoked } from "../services/secure-token-revocation.service.js";
+import {
+  isTokenRevoked,
+  isSessionRevoked,
+} from "../services/secure-token-revocation.service.js";
 import { RequestContextStore } from "../core/request-context.js";
 
 declare global {
@@ -62,6 +65,16 @@ export const authMiddleware = async (
     // even though the signature is valid. NOW FAIL-CLOSED by default:
     // isTokenRevoked returns true on ANY backend failure.
     if (await isTokenRevoked(payload.jti)) {
+      return next(
+        new UnauthorizedError("Session has been revoked. Please sign in again."),
+      );
+    }
+
+    // A deleted session (password reset, forced sign-out) also kills the
+    // access tokens minted for it: the signature and jti are still valid, but
+    // the `sid` claim is marked revoked. Without this an attacker holding a
+    // stolen access token keeps access for its full 15 minutes.
+    if (await isSessionRevoked(payload.sid)) {
       return next(
         new UnauthorizedError("Session has been revoked. Please sign in again."),
       );

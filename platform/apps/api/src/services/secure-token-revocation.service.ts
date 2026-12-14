@@ -206,6 +206,65 @@ export async function cleanupExpiredRevocations(): Promise<number> {
   }
 }
 
+// --- Session revocation (password reset, forced sign-out) ---
+//
+// Deleting a row from `sessions` stops refresh, but an access token already
+// issued stays valid for its full 15 minutes. Every access token carries the
+// `sid` claim, so a killed session also blocks its access tokens through this
+// marker. Revoke the sid whenever a session row is deleted.
+
+const SID_PREFIX = 'jwt:sid-revoked:';
+/** A little over the 15-minute access-token lifetime. */
+const SID_REVOKE_SECONDS = 20 * 60;
+
+export async function revokeSessionId(
+  sid: string | undefined,
+  ttlSeconds: number = SID_REVOKE_SECONDS,
+): Promise<boolean> {
+  if (!sid || typeof sid !== 'string') return false;
+
+  const ttl = Math.max(
+    1,
+    Math.min(Math.floor(ttlSeconds) || SID_REVOKE_SECONDS, MAX_TTL_SECONDS),
+  );
+  try {
+    const store = await resolveStore();
+    const done = await withTimeout(store.setex(`${SID_PREFIX}${sid}`, ttl, '1'));
+    if (done === null) {
+      logger.warn('[REVOCATION] session setex timed out — sid NOT revoked');
+      return false;
+    }
+    return true;
+  } catch (error) {
+    logger.error(
+      '[REVOCATION] session revoke failed:',
+      error instanceof Error ? error.message : String(error),
+    );
+    return false;
+  }
+}
+
+export async function isSessionRevoked(sid: string | undefined): Promise<boolean> {
+  if (!sid || typeof sid !== 'string') return false;
+
+  // Same posture as isTokenRevoked: fail-closed unless explicitly relaxed.
+  const failOpen = process.env.TOKEN_REVOCATION_FAIL_OPEN === '1';
+  try {
+    const store = await resolveStore();
+    const found = await withTimeout(store.exists(`${SID_PREFIX}${sid}`));
+    if (found === null) throw new Error('session revocation check timed out');
+    return Number(found) > 0;
+  } catch (error) {
+    const errorMsg = error instanceof Error ? error.message : String(error);
+    if (failOpen) {
+      logger.error(`[REVOCATION] Session check FAILED in fail-open mode: ${errorMsg}`);
+      return false;
+    }
+    logger.error(`[REVOCATION] Session check FAILED in fail-closed mode: ${errorMsg}`);
+    return true;
+  }
+}
+
 // --- Rotation grace (concurrent-refresh tolerance) ---
 
 export async function rememberRotation(

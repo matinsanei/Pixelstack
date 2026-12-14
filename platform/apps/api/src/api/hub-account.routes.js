@@ -1322,7 +1322,16 @@ router.post("/admin/users/:id/disable", authMiddleware, requireHubToken, require
     syncUserProfileToSaleor(id).catch(() => {});
     if (disabled) {
       const { sql } = await import("drizzle-orm");
+      // Collect the sids first: deleting the rows stops refresh, the sid
+      // markers stop the access tokens that are already out there.
+      const killed = await db
+        .execute(sql`SELECT id FROM sessions WHERE user_id = ${id}::uuid`)
+        .catch(() => null);
       await db.execute(sql`DELETE FROM sessions WHERE user_id = ${id}::uuid`).catch(() => null);
+      const { revokeSessionId } = await import("../services/secure-token-revocation.service.js");
+      for (const row of killed?.rows || []) {
+        await revokeSessionId(row.id);
+      }
     }
     return res.json({ success: true, id, disabled });
   } catch (error) {

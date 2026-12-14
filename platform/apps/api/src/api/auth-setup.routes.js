@@ -5,6 +5,7 @@ import { db, pool } from '../config/drizzle.js';
 import { users, sessions } from '../db/schema.js';
 import { passwordResetLimiter } from '../middlewares/rateLimit.middleware.js';
 import { hashPassword } from '../services/auth-orchestrator/helpers.js';
+import { revokeSessionId } from '../services/secure-token-revocation.service.js';
 import { logger } from '../utils/logger.js';
 import jwt from 'jsonwebtoken';
 import { JWT_ACCESS_SECRET, JWT_REFRESH_SECRET } from '../config/index.js';
@@ -199,6 +200,9 @@ router.post('/reset-password', passwordResetLimiter, async (req, res) => {
     // two requests that hold the same token cannot both commit: the second
     // one sees the rotated token and stops before deleting sessions.
     const client = await pool.connect();
+    // Session ids killed by this reset: their access tokens must be rejected
+    // too, not just their refresh tokens.
+    let revokedSids = [];
     try {
       await client.query('BEGIN');
       const locked = await client.query(
@@ -217,6 +221,11 @@ router.post('/reset-password', passwordResetLimiter, async (req, res) => {
         'UPDATE users SET password_hash = $2, metadata = $3, updated_at = NOW() WHERE id = $1::uuid',
         [user.id, newHash, JSON.stringify({ ...lockedMeta, recoveryToken: newRecoveryToken })],
       );
+      const userSessions = await client.query(
+        'SELECT id FROM sessions WHERE user_id = $1::uuid',
+        [user.id],
+      );
+      revokedSids = userSessions.rows.map((row) => row.id);
       await client.query('DELETE FROM sessions WHERE user_id = $1::uuid', [user.id]);
       await client.query('COMMIT');
     } catch (txError) {
@@ -224,6 +233,12 @@ router.post('/reset-password', passwordResetLimiter, async (req, res) => {
       throw txError;
     } finally {
       client.release();
+    }
+
+    // Best effort: a revocation-store outage must not turn a committed reset
+    // into an error. The session rows are already gone, so refresh is blocked.
+    for (const sid of revokedSids) {
+      await revokeSessionId(sid);
     }
 
     logger.info(`[Auth] Password reset for user: ${user.id}`);
