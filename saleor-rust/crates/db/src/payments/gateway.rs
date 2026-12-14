@@ -445,6 +445,19 @@ pub async fn refund_in(
     Ok(())
 }
 
+/// The `refund_success` event linked to a grant, if any. This is the only
+/// evidence that the grant's refund actually ran.
+async fn linked_success_event(
+    db: &impl sea_orm::ConnectionTrait,
+    grant_id: i32,
+) -> Result<Option<payment_transactionevent::Model>> {
+    Ok(payment_transactionevent::Entity::find()
+        .filter(payment_transactionevent::Column::RelatedGrantedRefundId.eq(grant_id))
+        .filter(payment_transactionevent::Column::Type.eq("refund_success"))
+        .one(db)
+        .await?)
+}
+
 /// Refund on behalf of a granted-refund decision: same guards as
 /// [`refund`], but the request+success pair is linked back to the grant so
 /// status derivation (`granted_refunds::refresh_grant_status`) can find it.
@@ -465,7 +478,27 @@ pub async fn refund_for_grant(
         .one(&txn)
         .await?
         .ok_or_else(|| gateway_err(format!("granted refund {grant_id} not found")))?;
-    if grant.status == "success" {
+    // Completion evidence must be an event linked to THIS grant, not any
+    // refund on the same transaction: a shared idempotency key can dedupe the
+    // writes while an unrelated refund is already charged.
+    let recorded = linked_success_event(&txn, grant_id).await?;
+    let already_done = grant.status == "success" || recorded.is_some();
+    if already_done {
+        let Some(ev) = recorded else {
+            txn.commit().await?;
+            return Err(gateway_err(format!(
+                "granted refund {grant_id} is marked as refunded but has no linked refund event; reconcile it before retrying"
+            )));
+        };
+        if ev.amount_value != amount {
+            txn.commit().await?;
+            return Err(gateway_err(format!(
+                "granted refund {grant_id} already refunded {} {}; a different amount cannot be refunded",
+                ev.amount_value, ev.currency
+            )));
+        }
+        // Also covers pre-existing linked events written under an older key.
+        crate::granted_refunds::refresh_grant_status(&txn, grant_id).await?;
         txn.commit().await?;
         let v = view(db, transaction_id).await?;
         // Repair stored order coverage even on the replay path: an earlier
@@ -477,6 +510,13 @@ pub async fn refund_for_grant(
     // same key cannot deduplicate this grant's events.
     let scoped_key = format!("grant-{grant_id}:{idempotency_key}");
     refund_in(&txn, transaction_id, amount, &scoped_key, Some(grant_id)).await?;
+    // The write can dedupe into an existing event without recording anything
+    // here; refuse to report success unless this grant now has its event.
+    if linked_success_event(&txn, grant_id).await?.is_none() {
+        return Err(gateway_err(format!(
+            "no refund event was recorded for granted refund {grant_id}"
+        )));
+    }
     crate::granted_refunds::refresh_grant_status(&txn, grant_id).await?;
     txn.commit().await?;
     let v = view(db, transaction_id).await?;
