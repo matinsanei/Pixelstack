@@ -3,7 +3,6 @@ package cloud.artemify.mobile.ui
 import android.content.Intent
 import android.content.Context
 import android.graphics.Bitmap
-import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -74,6 +73,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -86,9 +86,11 @@ import okhttp3.Request
 private val giftComps = java.util.concurrent.ConcurrentHashMap<String, LottieComposition>()
 
 internal fun isAllowedArtemifyUrl(url: String): Boolean {
-    val parsed = runCatching { Uri.parse(url) }.getOrNull() ?: return false
-    if (!parsed.scheme.equals("https", ignoreCase = true)) return false
-    val host = parsed.host?.lowercase(Locale.ROOT) ?: return false
+    if (url.any { it == '\\' || it.isISOControl() || it.isWhitespace() }) return false
+    val parsed = url.toHttpUrlOrNull() ?: return false
+    if (!parsed.isHttps) return false
+    if (parsed.username.isNotEmpty() || parsed.password.isNotEmpty()) return false
+    val host = parsed.host.lowercase(Locale.ROOT)
     return host == "artemify.cloud" || host.endsWith(".artemify.cloud")
 }
 
@@ -923,7 +925,6 @@ object ChatAudioPlayer {
  * renders bare — one emoji is jumbo, two-three large.
  */
 /* Body encoders (web chat-media parity): composition forms → flat text. */
-
 
 
 
