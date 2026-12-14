@@ -856,7 +856,9 @@ impl CrmMutation {
             true
         } else {
             // Re-verify caller credentials (including token revocation) after reading the ticket.
-            crate::account::requester(ctx, db).await?;
+            crate::account::requester(ctx, db)
+                .await
+                .map_err(|_| Error::new("authorization check failed"))?;
             has_any_staff_perm(db, caller_id, &["manage_users", "manage_orders"]).await?
         };
 
