@@ -855,6 +855,8 @@ impl CrmMutation {
             require_staff_any_perm(ctx, db, &["manage_users", "manage_orders"]).await?;
             true
         } else {
+            // Re-verify caller credentials (including token revocation) after reading the ticket.
+            crate::account::requester(ctx, db).await?;
             has_any_staff_perm(db, caller_id, &["manage_users", "manage_orders"]).await?
         };
 
