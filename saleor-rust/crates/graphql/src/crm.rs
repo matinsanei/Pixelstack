@@ -8,7 +8,7 @@
 
 use async_graphql::*;
 use rust_decimal::Decimal;
-use sea_orm::EntityTrait;
+use sea_orm::{EntityTrait, QuerySelect};
 use uuid::Uuid;
 
 use crate::context::{Bearer, GqlContext};
@@ -458,6 +458,23 @@ fn bearer_token(ctx: &Context<'_>) -> Option<String> {
         .or_else(|| ctx.data_opt::<GqlContext>().and_then(|g| g.bearer.clone()))
 }
 
+/// Authorization flags only — never load the full user row (password, keys,
+/// metadata) just to answer an access question.
+async fn staff_flags(
+    db: &sea_orm::DatabaseConnection,
+    uid: i32,
+) -> Result<(bool, bool)> {
+    saleor_rustify_db::entities::account_user::Entity::find_by_id(uid)
+        .select_only()
+        .column(saleor_rustify_db::entities::account_user::Column::IsStaff)
+        .column(saleor_rustify_db::entities::account_user::Column::IsSuperuser)
+        .into_tuple::<(bool, bool)>()
+        .one(db)
+        .await
+        .map_err(|e| Error::new(e.to_string()))?
+        .ok_or_else(|| Error::new("user not found"))
+}
+
 /// Enforce both `is_staff` (or `is_superuser`) and at least one permission
 /// codename after DB-verified token authentication.
 async fn require_staff_any_perm(
@@ -466,15 +483,37 @@ async fn require_staff_any_perm(
     codenames: &[&str],
 ) -> Result<i32> {
     let uid = crate::account::require_any_perm(ctx, codenames).await?;
-    let user = saleor_rustify_db::entities::account_user::Entity::find_by_id(uid)
-        .one(db)
-        .await
-        .map_err(|e| Error::new(e.to_string()))?
-        .ok_or_else(|| Error::new("user not found"))?;
-    if !user.is_staff && !user.is_superuser {
+    let (is_staff, is_superuser) = staff_flags(db, uid).await?;
+    if !is_staff && !is_superuser {
         return Err(Error::new("staff access required"));
     }
     Ok(uid)
+}
+
+/// Optional variant for branches that fall back to customer attribution:
+/// permission denial is `Ok(false)`, but database errors propagate instead of
+/// silently downgrading a staff reply to a customer reply.
+async fn has_any_staff_perm(
+    db: &sea_orm::DatabaseConnection,
+    uid: i32,
+    codenames: &[&str],
+) -> Result<bool> {
+    let (is_staff, is_superuser) = staff_flags(db, uid).await?;
+    if is_superuser {
+        return Ok(true);
+    }
+    if !is_staff {
+        return Ok(false);
+    }
+    for c in codenames {
+        if saleor_rustify_db::auth::has_permission(db, uid, c)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Resolve which user's CRM data is being addressed. A caller may address
@@ -816,7 +855,7 @@ impl CrmMutation {
             require_staff_any_perm(ctx, db, &["manage_users", "manage_orders"]).await?;
             true
         } else {
-            require_staff_any_perm(ctx, db, &["manage_users", "manage_orders"]).await.is_ok()
+            has_any_staff_perm(db, caller_id, &["manage_users", "manage_orders"]).await?
         };
 
         let msg_row = crm::reply_ticket(
