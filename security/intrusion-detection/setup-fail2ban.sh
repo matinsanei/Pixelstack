@@ -28,6 +28,15 @@ log_info "Enabling and starting Fail2Ban..."
 systemctl enable fail2ban
 systemctl restart fail2ban
 
+log_info "Installing Fail2Ban Prometheus textfile exporter..."
+install -m 0755 security/intrusion-detection/export-fail2ban-metrics.sh /usr/local/bin/export-fail2ban-metrics.sh
+mkdir -p /var/lib/node_exporter/textfile_collector
+cat <<'EOF' > /etc/cron.d/fail2ban-prometheus-exporter
+* * * * * root /usr/local/bin/export-fail2ban-metrics.sh >/dev/null 2>&1
+EOF
+chmod 0644 /etc/cron.d/fail2ban-prometheus-exporter
+/usr/local/bin/export-fail2ban-metrics.sh || true
+
 log_info "Fail2Ban setup complete!"
 echo ""
 echo "Check status: fail2ban-client status"
