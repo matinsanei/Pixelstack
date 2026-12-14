@@ -332,6 +332,19 @@ spec:
     ports:
     - protocol: TCP
       port: 443
+  # A namespaceSelector only matches pods. External providers (payment gateways,
+  # public APIs) need an explicit ipBlock, with the cluster-private ranges
+  # excluded so this rule cannot reach internal services.
+  - to:
+    - ipBlock:
+        cidr: 0.0.0.0/0
+        except:
+        - 10.0.0.0/8
+        - 172.16.0.0/12
+        - 192.168.0.0/16
+    ports:
+    - protocol: TCP
+      port: 443
 
 ---
 # Network Policy for Frontend Services
@@ -398,6 +411,19 @@ spec:
     ports:
     - protocol: TCP
       port: 443
+  # A namespaceSelector only matches pods. External providers (payment gateways,
+  # public APIs) need an explicit ipBlock, with the cluster-private ranges
+  # excluded so this rule cannot reach internal services.
+  - to:
+    - ipBlock:
+        cidr: 0.0.0.0/0
+        except:
+        - 10.0.0.0/8
+        - 172.16.0.0/12
+        - 192.168.0.0/16
+    ports:
+    - protocol: TCP
+      port: 443
 
 ---
 # Network Policy for CMS (Strapi)
@@ -459,6 +485,19 @@ spec:
       port: 53
   - to:
     - namespaceSelector: {}
+    ports:
+    - protocol: TCP
+      port: 443
+  # A namespaceSelector only matches pods. External providers (payment gateways,
+  # public APIs) need an explicit ipBlock, with the cluster-private ranges
+  # excluded so this rule cannot reach internal services.
+  - to:
+    - ipBlock:
+        cidr: 0.0.0.0/0
+        except:
+        - 10.0.0.0/8
+        - 172.16.0.0/12
+        - 192.168.0.0/16
     ports:
     - protocol: TCP
       port: 443
@@ -534,6 +573,19 @@ spec:
     ports:
     - protocol: TCP
       port: 443
+  # A namespaceSelector only matches pods. External providers (payment gateways,
+  # public APIs) need an explicit ipBlock, with the cluster-private ranges
+  # excluded so this rule cannot reach internal services.
+  - to:
+    - ipBlock:
+        cidr: 0.0.0.0/0
+        except:
+        - 10.0.0.0/8
+        - 172.16.0.0/12
+        - 192.168.0.0/16
+    ports:
+    - protocol: TCP
+      port: 443
 
 ---
 # Network Policy for Celery / Background Workers
@@ -575,6 +627,19 @@ spec:
       port: 53
   - to:
     - namespaceSelector: {}
+    ports:
+    - protocol: TCP
+      port: 443
+  # A namespaceSelector only matches pods. External providers (payment gateways,
+  # public APIs) need an explicit ipBlock, with the cluster-private ranges
+  # excluded so this rule cannot reach internal services.
+  - to:
+    - ipBlock:
+        cidr: 0.0.0.0/0
+        except:
+        - 10.0.0.0/8
+        - 172.16.0.0/12
+        - 192.168.0.0/16
     ports:
     - protocol: TCP
       port: 443
@@ -707,6 +772,16 @@ spec:
       port: 53
     - protocol: UDP
       port: 53
+
+  # Traefik lists and watches its routes through the Kubernetes API, which is
+  # not a pod, so no podSelector or namespaceSelector rule can match it.
+  # Set this CIDR and port from `kubectl get endpoints kubernetes`.
+  - to:
+    - ipBlock:
+        cidr: 10.43.0.1/32
+    ports:
+    - protocol: TCP
+      port: 443
 
 ---
 # Network Policy for Monitoring
