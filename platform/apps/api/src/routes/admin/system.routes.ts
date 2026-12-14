@@ -34,9 +34,11 @@ const SALEOR_DB_HOST = process.env.SALEOR_DB_HOST || 'saleor-db';
 const SALEOR_DB_PORT = parseInt(process.env.SALEOR_DB_PORT || '5432', 10);
 const MINIO_ENDPOINT = process.env.MINIO_ENDPOINT || 'http://minio-lb:9000';
 
-function sanitizeShellParam(param: string): string {
-  if (!/^[a-zA-Z0-9_\-.\/: ]+$/.test(param)) {
-    throw new Error(`Invalid parameter: "${param}" contains unsafe characters`);
+class InvalidParamError extends Error {}
+
+function sanitizeIdentifier(param: string): string {
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(param)) {
+    throw new InvalidParamError(`Invalid parameter: "${param}" contains unsafe characters`);
   }
   return param;
 }
@@ -74,7 +76,7 @@ function dockerExec(container: string, cmd: string): Promise<string> {
 function spawnCmd(
   bin: string,
   args: string[],
-  opts: { timeout?: number; env?: Record<string, string>; tolerateErrors?: boolean } = {}
+  opts: { timeout?: number; env?: Record<string, string>; tolerateErrors?: boolean; mergeStderr?: boolean } = {}
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const timeout = opts.timeout || 60000;
@@ -91,7 +93,11 @@ function spawnCmd(
     }, timeout);
 
     child.stdout.on('data', (d) => { stdout += d.toString(); });
-    child.stderr.on('data', (d) => { stderr += d.toString(); });
+    child.stderr.on('data', (d) => {
+      const s = d.toString();
+      stderr += s;
+      if (opts.mergeStderr) stdout += s;
+    });
     child.on('error', (err) => {
       clearTimeout(timer);
       reject(err);
@@ -173,12 +179,15 @@ router.get('/resources', async (_req, res) => {
 });
 
 router.post('/restart/:service', async (req, res) => {
-  const service = sanitizeShellParam(req.params.service);
   try {
-    await run(`docker compose -f ${PIXELSTACK_ROOT}/docker-compose.yml restart ${service}`, { timeout: 60000 });
+    const service = sanitizeIdentifier(req.params.service);
+    await spawnCmd('docker', ['compose', '-f', `${PIXELSTACK_ROOT}/docker-compose.yml`, 'restart', service], { timeout: 60000 });
     logger.info(`[Admin] Service restarted: ${service}`);
     return res.json({ success: true, message: `${service} restarted` });
   } catch (error: any) {
+    if (error instanceof InvalidParamError) {
+      return res.status(400).json({ error: error.message });
+    }
     return res.status(500).json({ error: error.message });
   }
 });
@@ -742,16 +751,28 @@ router.get('/db/status', async (_req, res) => {
 
 router.get('/db/tables', async (req, res) => {
   try {
-    const db = sanitizeShellParam((req.query.db as string) || 'pixelstack_db');
-    const result = await dockerExec('postgres-primary',
-      `psql -U pixelstack -d ${db} -t -c "SELECT tablename, pg_size_pretty(pg_total_relation_size(schemaname||'.'||tablename)) as size FROM pg_tables WHERE schemaname='public' ORDER BY pg_total_relation_size(schemaname||'.'||tablename) DESC;"`
-    );
+    const db = sanitizeIdentifier((req.query.db as string) || 'pixelstack_db');
+    const result = await spawnCmd('docker', [
+      'exec',
+      'postgres-primary',
+      'psql',
+      '-U',
+      'pixelstack',
+      '-d',
+      db,
+      '-t',
+      '-c',
+      "SELECT tablename, pg_size_pretty(pg_total_relation_size(schemaname||'.'||tablename)) as size FROM pg_tables WHERE schemaname='public' ORDER BY pg_total_relation_size(schemaname||'.'||tablename) DESC;",
+    ]);
     const tables = result.split('\n').filter(Boolean).map((line) => {
       const [name, size] = line.split('|').map((s) => s.trim());
       return { name, size };
     });
     return res.json({ database: db, tables });
   } catch (error: any) {
+    if (error instanceof InvalidParamError) {
+      return res.status(400).json({ error: error.message });
+    }
     return res.status(500).json({ error: error.message });
   }
 });
@@ -865,12 +886,15 @@ router.post('/workers/scale', async (req, res) => {
 // =========================================================================
 
 router.get('/logs/:service', async (req, res) => {
-  const service = sanitizeShellParam(req.params.service);
-  const lines = parseInt(req.query.lines as string) || 100;
   try {
-    const result = await run(`docker logs --tail ${lines} --timestamps ${service} 2>&1`);
+    const service = sanitizeIdentifier(req.params.service);
+    const lines = parseInt(req.query.lines as string) || 100;
+    const result = await spawnCmd('docker', ['logs', '--tail', String(lines), '--timestamps', service], { mergeStderr: true });
     return res.json({ service, logs: result.split('\n') });
   } catch (error: any) {
+    if (error instanceof InvalidParamError) {
+      return res.status(400).json({ error: error.message });
+    }
     return res.status(500).json({ error: error.message });
   }
 });
@@ -886,39 +910,42 @@ const BLOCKED_SERVICES = [
 ];
 
 router.post('/chaos/kill/:service', async (req, res) => {
-  const service = sanitizeShellParam(req.params.service);
-  const { confirm } = req.body;
-
-  // Block critical infrastructure services — never kill these
-  if (BLOCKED_SERVICES.includes(service)) {
-    logger.warn(`[Chaos] BLOCKED attempt to kill critical service: ${service} by admin ${(req as any).user?.userId}`);
-    return res.status(403).json({
-      error: `Killing "${service}" is not allowed — it is a critical infrastructure service.`,
-      blockedServices: BLOCKED_SERVICES,
-    });
-  }
-
-  // Require confirmation for any kill
-  if (!confirm) {
-    return res.status(400).json({
-      error: 'You must send { confirm: true } to kill a service.',
-      service,
-      hint: 'This will stop the container. Auto-restart in 30s.',
-    });
-  }
-
   try {
-    await run(`docker kill ${service}`);
+    const service = sanitizeIdentifier(req.params.service);
+    const { confirm } = req.body;
+
+    // Block critical infrastructure services — never kill these
+    if (BLOCKED_SERVICES.includes(service)) {
+      logger.warn(`[Chaos] BLOCKED attempt to kill critical service: ${service} by admin ${(req as any).user?.userId}`);
+      return res.status(403).json({
+        error: `Killing "${service}" is not allowed — it is a critical infrastructure service.`,
+        blockedServices: BLOCKED_SERVICES,
+      });
+    }
+
+    // Require confirmation for any kill
+    if (!confirm) {
+      return res.status(400).json({
+        error: 'You must send { confirm: true } to kill a service.',
+        service,
+        hint: 'This will stop the container. Auto-restart in 30s.',
+      });
+    }
+
+    await spawnCmd('docker', ['kill', service]);
     const adminId = (req as any).user?.userId || 'unknown';
     logger.warn(`[Chaos] Service killed: ${service} by admin ${adminId}`);
     // Auto-restart after 30s
     setTimeout(() => {
-      run(`docker start ${service}`).then(() => {
+      spawnCmd('docker', ['start', service]).then(() => {
         logger.info(`[Chaos] Service auto-restarted: ${service}`);
       }).catch(() => {});
     }, 30000);
     return res.json({ success: true, message: `${service} killed. Auto-restart in 30s.`, autoRestartAt: new Date(Date.now() + 30000).toISOString() });
   } catch (error: any) {
+    if (error instanceof InvalidParamError) {
+      return res.status(400).json({ error: error.message });
+    }
     return res.status(500).json({ error: error.message });
   }
 });
