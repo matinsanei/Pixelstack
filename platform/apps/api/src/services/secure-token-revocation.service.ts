@@ -131,12 +131,20 @@ export async function revokeTokenByJti(
   return success;
 }
 
+export class RevocationUnavailableError extends Error {
+  constructor(message = 'Token revocation store unavailable') {
+    super(message);
+    this.name = 'RevocationUnavailableError';
+  }
+}
+
 /**
  * Check if a token is revoked. Uses FAIL-CLOSED by default.
  * Fail-open only if explicitly enabled via env flag.
  */
 export async function isTokenRevoked(
   jti: string | undefined,
+  options?: { throwOnError?: boolean },
 ): Promise<boolean> {
   if (!jti || typeof jti !== 'string') return false;
 
@@ -181,6 +189,9 @@ export async function isTokenRevoked(
     
     // Default: FAIL-CLOSED (deny on any backend failure)
     logger.error(`[REVOCATION] Check FAILED in fail-closed mode (strict): ${errorMsg}`);
+    if (options?.throwOnError) {
+      throw new RevocationUnavailableError(errorMsg);
+    }
     return true; // ← DENY by default on error
   }
 }

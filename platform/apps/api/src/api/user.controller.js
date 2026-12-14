@@ -167,6 +167,7 @@ export const updateUserSettings = async (req, res, next) => {
         .select({ metadata: users.metadata })
         .from(users)
         .where(eq(users.id, userId))
+        .for('update')
         .limit(1);
 
       if (currentUser.length === 0) {
@@ -501,8 +502,8 @@ export const handleSendSecondaryEmailCode = async (req, res, next) => {
       throw badRequest('Secondary email must be different from your primary email.');
     }
 
-    const code = await codeManager.storeCode(`me:secondary-email:${userId}`);
-    await redisClient.set(`pending:secondary-email:${userId}`, email, 'EX', 900);
+    const code = await codeManager.storeCode(`me:secondary-email:${userId}:${email}`);
+    await redisClient.set(`pending:secondary-email:${userId}`, email, { EX: 900 });
     await emailService.sendVerificationCode(email, code);
 
     logger.info(`✅ [User] Secondary email verification code sent for user ${userId}`);
@@ -533,7 +534,7 @@ export const handleVerifySecondaryEmail = async (req, res, next) => {
       throw badRequest('No pending secondary email verification for this address. Please request a new code.');
     }
 
-    const ok = await codeManager.verifyCode(`me:secondary-email:${userId}`, code);
+    const ok = await codeManager.verifyCode(`me:secondary-email:${userId}:${email}`, code);
     if (!ok) {
       throw badRequest('Invalid or expired verification code.');
     }
@@ -543,6 +544,7 @@ export const handleVerifySecondaryEmail = async (req, res, next) => {
         .select({ metadata: users.metadata })
         .from(users)
         .where(eq(users.id, userId))
+        .for('update')
         .limit(1);
 
       if (!currentUser) {

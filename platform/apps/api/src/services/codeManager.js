@@ -18,7 +18,7 @@ import { RequestContextStore } from '../core/request-context.js';
 export const storeCode = async (identifier, scope) => {
   const code = randomInt(100000, 999999).toString();
   const ns = scope || RequestContextStore.get().shopId || 'default';
-  await redisClient.set(`code:${ns}:${identifier}`, code, 'EX', 900); // 15-minute expiry
+  await redisClient.set(`code:${ns}:${identifier}`, code, { EX: 900 }); // 15-minute expiry
   logger.info(`Stored verification code for ${identifier} (scope=${ns})`);
   return code;
 };

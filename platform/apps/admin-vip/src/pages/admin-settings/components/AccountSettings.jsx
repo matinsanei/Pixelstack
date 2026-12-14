@@ -16,6 +16,7 @@ const AccountSettings = () => {
   });
 
   const [saving, setSaving] = useState(false);
+  const [sendingCode, setSendingCode] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [theme, setTheme] = useState(localStorage.getItem('theme') || 'dark');
   const [showVerificationModal, setShowVerificationModal] = useState(false);
@@ -38,19 +39,23 @@ const AccountSettings = () => {
       try {
         const token = getAccessToken();
         const headers = token ? { Authorization: `Bearer ${token}` } : {};
-        const res = await fetch(`${API_URL}/api/auth/me`, {
-          headers,
-          credentials: 'include',
-        });
-        if (!res.ok) return;
-        const data = await res.json();
-        const u = data?.user || data?.data;
-        if (u) {
+        const [meRes, settingsRes] = await Promise.all([
+          fetch(`${API_URL}/api/auth/me`, { headers, credentials: 'include' }),
+          fetch(`${API_URL}/api/me/settings`, { headers, credentials: 'include' }),
+        ]);
+        const meData = meRes.ok ? await meRes.json().catch(() => null) : null;
+        const settingsData = settingsRes.ok ? await settingsRes.json().catch(() => null) : null;
+        const u = meData?.user || meData?.data;
+        const s = settingsData?.settings;
+        if (u || s) {
           setFormData(prev => ({
             ...prev,
-            username: u.username || u.email?.split('@')[0] || '',
-            displayName: [u.firstName, u.lastName].filter(Boolean).join(' ') || u.name || '',
-            email: u.email || '',
+            ...(u ? {
+              username: u.username || u.email?.split('@')[0] || '',
+              displayName: [u.firstName, u.lastName].filter(Boolean).join(' ') || u.name || '',
+              email: u.email || '',
+            } : {}),
+            ...(s?.secondaryEmail ? { secondaryEmail: s.secondaryEmail } : {}),
           }));
         }
       } catch {
@@ -83,10 +88,12 @@ const AccountSettings = () => {
   };
 
   const handleSendVerificationCode = async () => {
+    if (sendingCode) return;
     if (!formData.secondaryEmail?.trim()) {
       alert('Please enter a secondary email address.');
       return;
     }
+    setSendingCode(true);
     try {
       const token = getAccessToken();
       const res = await fetch(`${API_URL}/api/me/secondary-email/send-code`, {
@@ -104,6 +111,8 @@ const AccountSettings = () => {
       setShowVerificationModal(true);
     } catch (err) {
       alert(err.message || 'Unable to send verification code.');
+    } finally {
+      setSendingCode(false);
     }
   };
 
@@ -283,11 +292,13 @@ const AccountSettings = () => {
             </p>
             {formData.secondaryEmail && (
               <button
+                type="button"
                 onClick={handleSendVerificationCode}
-                className="mt-2 inline-flex items-center gap-2 px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-sm text-neutral-300 hover:bg-white/10 hover:text-white transition-colors"
+                disabled={sendingCode}
+                className="mt-2 inline-flex items-center gap-2 px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-sm text-neutral-300 hover:bg-white/10 hover:text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Mail size={16} />
-                Send Verification Code
+                {sendingCode ? 'Sending...' : 'Send Verification Code'}
               </button>
             )}
           </div>
