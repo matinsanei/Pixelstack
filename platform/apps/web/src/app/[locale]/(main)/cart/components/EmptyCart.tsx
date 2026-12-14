@@ -6,7 +6,7 @@ import Icon from "@/shared/ui/AppIcon";
 import Button from "@/shared/ui/Button";
 import Image from "next/image";
 import { useTranslations, useLocale } from "next-intl";
-import { formatNumber, intlLocale } from "@/lib/format-money";
+import { formatMoney, intlLocale } from "@/lib/format-money";
 import api from "@/services/api";
 import { productHref } from "@/shared/utils/product-url";
 import type { Product } from "@/shared/types/filters";
@@ -66,10 +66,13 @@ const EmptyCart: React.FC = () => {
     };
   }, []);
 
-  const formatPrice = useCallback((price: number) => {
-    // Static demo products have no currency from Saleor — format as plain number.
-    return formatNumber(price, intlLocale(locale));
-  }, [locale]);
+  // Live catalog results: format with the product's own gross amount and
+  // currency, the same presentation the storefront ProductCard uses.
+  const formatPrice = useCallback(
+    (price: number | null | undefined, currency?: string | null) =>
+      formatMoney(price, currency, intlLocale(locale)),
+    [locale],
+  );
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8">
@@ -179,12 +182,12 @@ const EmptyCart: React.FC = () => {
                     <div className="flex items-center justify-between">
                       <div className="flex flex-col">
                         <span className="text-lg font-semibold text-primary-700">
-                          {formatPrice(product.price)}
+                          {formatPrice(product.grossPrice ?? product.price, product.currency)}
                         </span>
 
                         {product.originalPrice && (
                           <span className="text-sm text-secondary-500 line-through">
-                            {formatPrice(product.originalPrice)}
+                            {formatPrice(product.originalPrice, product.currency)}
                           </span>
                         )}
                       </div>
