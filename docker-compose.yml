@@ -996,7 +996,7 @@ services:
       - "127.0.0.1:9005:9000"
       - "127.0.0.1:5115:9001"
     volumes:
-      - ./database-infrastructure/minio/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./database-infrastructure/minio/rustfs-nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on:
       - rustfs-1
       - rustfs-2
@@ -2375,7 +2375,7 @@ services:
       - "traefik.http.routers.haproxy-stats.entrypoints=websecure"
       - "traefik.http.routers.haproxy-stats.tls=true"
       - "traefik.http.services.haproxy-stats.loadbalancer.server.port=8404"
-      - "traefik.http.routers.haproxy-stats.service=haproxy-stats"
+      - "traefik.http.services.haproxy-stats.service=haproxy-stats"
 
       - "traefik.docker.network=pixelstack-network"
 
