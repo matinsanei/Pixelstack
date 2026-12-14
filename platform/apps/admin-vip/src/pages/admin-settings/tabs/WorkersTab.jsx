@@ -12,26 +12,27 @@ export default function WorkersTab() {
   const [actionError, setActionError] = useState(null);
   const timeoutRef = useRef(null);
   const isMountedRef = useRef(true);
+  const fetchSeqRef = useRef(0);
 
   const fetchWorkers = useCallback(async () => {
+    const seq = ++fetchSeqRef.current;
     setFetchError(null);
     try {
       const res = await fetch(`${API}/api/admin/system/workers`, { headers: auth() });
+      if (!isMountedRef.current || seq !== fetchSeqRef.current) return;
       if (!res.ok) {
-        if (isMountedRef.current) {
-          setFetchError(
-            res.status === 401
-              ? 'Unauthorized (401): please sign in again.'
-              : `Failed to load workers (HTTP ${res.status})`
-          );
-        }
+        setFetchError(
+          res.status === 401
+            ? 'Unauthorized (401): please sign in again.'
+            : `Failed to load workers (HTTP ${res.status})`
+        );
         return;
       }
       const data = await res.json();
-      if (isMountedRef.current) setWorkers(data);
+      if (isMountedRef.current && seq === fetchSeqRef.current) setWorkers(data);
     } catch (e) {
       console.error(e);
-      if (isMountedRef.current) {
+      if (isMountedRef.current && seq === fetchSeqRef.current) {
         setFetchError(e.message || 'Failed to load workers.');
       }
     }

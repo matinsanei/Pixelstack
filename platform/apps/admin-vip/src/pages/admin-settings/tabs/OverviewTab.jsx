@@ -17,8 +17,10 @@ export default function OverviewTab() {
   const [actionError, setActionError] = useState(null);
   const timeoutRef = useRef(null);
   const isMountedRef = useRef(true);
+  const fetchSeqRef = useRef(0);
 
   const fetchStatus = useCallback(async () => {
+    const seq = ++fetchSeqRef.current;
     setFetchError(null);
     try {
       const token = sessionStorage.getItem('pixelstack_admin_token');
@@ -27,31 +29,30 @@ export default function OverviewTab() {
         fetch(`${API}/api/admin/system/status`, { headers }),
         fetch(`${API}/api/admin/system/resources`, { headers }),
       ]);
+      if (!isMountedRef.current || seq !== fetchSeqRef.current) return;
       if (!svcRes.ok || !resRes.ok) {
         const failedRes = !svcRes.ok ? svcRes : resRes;
-        if (isMountedRef.current) {
-          setFetchError(
-            failedRes.status === 401
-              ? 'Unauthorized (401): please sign in again.'
-              : `Failed to load system status (HTTP ${failedRes.status})`
-          );
-        }
+        setFetchError(
+          failedRes.status === 401
+            ? 'Unauthorized (401): please sign in again.'
+            : `Failed to load system status (HTTP ${failedRes.status})`
+        );
       }
       if (svcRes.ok) {
         const svcData = await svcRes.json();
-        if (isMountedRef.current) setServices(svcData);
+        if (isMountedRef.current && seq === fetchSeqRef.current) setServices(svcData);
       }
       if (resRes.ok) {
         const resData = await resRes.json();
-        if (isMountedRef.current) setResources(resData);
+        if (isMountedRef.current && seq === fetchSeqRef.current) setResources(resData);
       }
     } catch (e) {
       console.error(e);
-      if (isMountedRef.current) {
+      if (isMountedRef.current && seq === fetchSeqRef.current) {
         setFetchError(e.message || 'Failed to load system status.');
       }
     } finally {
-      if (isMountedRef.current) {
+      if (isMountedRef.current && seq === fetchSeqRef.current) {
         setLoading(false);
       }
     }
