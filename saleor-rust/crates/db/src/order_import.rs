@@ -372,6 +372,40 @@ pub async fn import_order(db: &sea_orm::DatabaseConnection, o: &ImportOrder, act
             am.update(&txn).await?;
         }
     }
+    // Lock every stock row this import will touch first, in ascending id
+    // order. Concurrent imports with overlapping stock sets otherwise take
+    // the locks in fulfillment order and can deadlock.
+    {
+        let mut stock_ids = std::collections::BTreeSet::new();
+        for f in &o.fulfillments {
+            for fl in &f.lines {
+                let Some(lid) = line_ids.get(fl.order_line_index).copied() else {
+                    continue;
+                };
+                let vid: Option<i32> = order_orderline::Entity::find_by_id(lid)
+                    .one(&txn)
+                    .await?
+                    .and_then(|l| l.variant_id);
+                if let Some(v) = vid {
+                    if let Some(sid) = warehouse_stock::Entity::find()
+                        .filter(warehouse_stock::Column::ProductVariantId.eq(v))
+                        .filter(warehouse_stock::Column::WarehouseId.eq(fl.warehouse_id))
+                        .one(&txn)
+                        .await?
+                        .map(|s| s.id)
+                    {
+                        stock_ids.insert(sid);
+                    }
+                }
+            }
+        }
+        for sid in stock_ids {
+            let _ = warehouse_stock::Entity::find_by_id(sid)
+                .lock(LockType::Update)
+                .one(&txn)
+                .await?;
+        }
+    }
     // Fulfillments (by line index; stock decremented when available).
     for f in &o.fulfillments {
         let seq: i32 = order_order::Entity::find_by_id(id)
