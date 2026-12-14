@@ -54,6 +54,8 @@ pub struct NewOrder {
     pub checkout_token: Uuid,
     pub user_id: Option<i32>,
     pub status: OrderStatus,
+    pub voucher_id: Option<i32>,
+    pub voucher_code: Option<String>,
 }
 
 /// Persist the order header. Returns (order_id, number).
@@ -80,6 +82,8 @@ pub async fn create_order_row(
         currency: Set(new.currency.clone()),
         user_email: Set(new.email.clone()),
         user_id: Set(new.user_id),
+        voucher_id: Set(new.voucher_id),
+        voucher_code: Set(new.voucher_code.clone()),
         language_code: Set(new.language_code.clone()),
         display_gross_prices: Set(true),
         customer_note: Set(String::new()),
@@ -376,6 +380,12 @@ pub async fn mint_from_checkout(
     pricing: &std::collections::HashMap<i32, (Money, String)>,
 ) -> Result<Order> {
     use crate::entities::channel_channel;
+    use std::collections::{HashMap, VecDeque};
+    use crate::entities::{
+        checkout_checkout, checkout_checkoutline, discount_checkoutdiscount,
+        discount_checkoutlinediscount, discount_orderdiscount, discount_orderlinediscount,
+        discount_vouchercode,
+    };
 
     let email = checkout.email.clone();
     let currency = checkout.currency.clone();
@@ -383,11 +393,75 @@ pub async fn mint_from_checkout(
     // contribute zero via domain total). Django's order total carries both
     // ORDER_PROMOTION and voucher discounts the same way.
     let mut total = checkout.total();
+    let undiscounted_total = total.amount;
+    let mut subtotal_amount = total.amount;
+    let mut voucher_code: Option<String> = None;
+    let mut voucher_id: Option<i32> = None;
+    let mut order_voucher_rows: Vec<discount_checkoutdiscount::Model> = Vec::new();
+    let mut line_voucher_by_variant: HashMap<i32, VecDeque<discount_checkoutlinediscount::Model>> =
+        HashMap::new();
+
     if let Ok(token) = checkout.id.parse::<Uuid>() {
+        crate::promotions::sync_checkout_voucher_discounts(db, token).await?;
         let promo = crate::order_promotions::order_promotion_total(db, token).await?;
         let order_voucher = crate::promotions::checkout_voucher_total(db, token).await?;
         let line_voucher = crate::promotions::lines_voucher_total(db, token).await?;
-        total.amount = (total.amount - promo - order_voucher - line_voucher).max(Decimal::ZERO);
+        subtotal_amount = (undiscounted_total - line_voucher).max(Decimal::ZERO);
+        total.amount =
+            (undiscounted_total - promo - order_voucher - line_voucher).max(Decimal::ZERO);
+
+        if let Some(co_row) = checkout_checkout::Entity::find_by_id(token).one(db).await? {
+            voucher_code = co_row
+                .voucher_code
+                .filter(|s| !s.trim().is_empty());
+        }
+        if voucher_code.is_some() {
+            order_voucher_rows = discount_checkoutdiscount::Entity::find()
+                .filter(discount_checkoutdiscount::Column::CheckoutId.eq(token))
+                .filter(discount_checkoutdiscount::Column::Type.eq("voucher"))
+                .all(db)
+                .await?;
+            voucher_id = order_voucher_rows.iter().find_map(|r| r.voucher_id);
+
+            let co_lines = checkout_checkoutline::Entity::find()
+                .filter(checkout_checkoutline::Column::CheckoutId.eq(token))
+                .filter(checkout_checkoutline::Column::IsGift.eq(false))
+                .all(db)
+                .await?;
+            let line_id_to_vid: HashMap<Uuid, i32> =
+                co_lines.iter().map(|l| (l.id, l.variant_id)).collect();
+            let co_line_ids: Vec<Uuid> = co_lines.iter().map(|l| l.id).collect();
+            if !co_line_ids.is_empty() {
+                let ldiscs = discount_checkoutlinediscount::Entity::find()
+                    .filter(discount_checkoutlinediscount::Column::LineId.is_in(co_line_ids))
+                    .filter(
+                        discount_checkoutlinediscount::Column::Type
+                            .eq("voucher")
+                            .or(discount_checkoutlinediscount::Column::UniqueType.eq("voucher")),
+                    )
+                    .all(db)
+                    .await?;
+                for d in ldiscs {
+                    if voucher_id.is_none() {
+                        voucher_id = d.voucher_id;
+                    }
+                    if let Some(vid) = d.line_id.and_then(|lid| line_id_to_vid.get(&lid).copied()) {
+                        line_voucher_by_variant.entry(vid).or_default().push_back(d);
+                    }
+                }
+            }
+            if voucher_id.is_none() {
+                if let Some(ref code) = voucher_code {
+                    voucher_id = discount_vouchercode::Entity::find()
+                        .select_only()
+                        .column(discount_vouchercode::Column::VoucherId)
+                        .filter(discount_vouchercode::Column::Code.eq(code))
+                        .into_tuple::<i32>()
+                        .one(db)
+                        .await?;
+                }
+            }
+        }
     }
     let auto_confirm: Option<bool> = channel_channel::Entity::find_by_id(channel_id)
         .select_only()
@@ -409,10 +483,47 @@ pub async fn mint_from_checkout(
         checkout_token: checkout.id.parse().unwrap_or(Uuid::nil()),
         user_id: None,
         status,
+        voucher_id,
+        voucher_code: voucher_code.clone(),
     };
     // All domain lines incl. gifts (carry_to_order adds the gift rows next).
     let (id, number) =
         create_order_row(db, &new, total.amount, checkout.lines.len() as i32).await?;
+
+    if subtotal_amount != total.amount || undiscounted_total != total.amount {
+        if let Some(orow) = order_order::Entity::find_by_id(id).one(db).await? {
+            let mut am: order_order::ActiveModel = orow.into();
+            am.undiscounted_total_net_amount = Set(undiscounted_total);
+            am.undiscounted_total_gross_amount = Set(undiscounted_total);
+            am.subtotal_net_amount = Set(subtotal_amount);
+            am.subtotal_gross_amount = Set(subtotal_amount);
+            am.base_subtotal_amount = Set(subtotal_amount);
+            am.update(db).await?;
+        }
+    }
+
+    for d in order_voucher_rows {
+        discount_orderdiscount::ActiveModel {
+            id: Set(Uuid::new_v4()),
+            order_id: Set(Some(id)),
+            r#type: Set("voucher".to_string()),
+            value_type: Set(d.value_type),
+            value: Set(d.value),
+            amount_value: Set(d.amount_value),
+            currency: Set(d.currency),
+            name: Set(d.name),
+            translated_name: Set(d.translated_name),
+            reason: Set(d.reason),
+            created_at: Set(Utc::now().into()),
+            old_id: Set(None),
+            sale_id: Set(None),
+            voucher_id: Set(d.voucher_id),
+            promotion_rule_id: Set(None),
+            voucher_code: Set(d.voucher_code),
+        }
+        .insert(db)
+        .await?;
+    }
 
     let vids: Vec<i32> = checkout
         .lines
@@ -436,16 +547,62 @@ pub async fn mint_from_checkout(
         let detail = details.get(&vid).ok_or_else(|| {
             DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(format!("variant {vid}")))
         })?;
-        create_line_row(db, id, detail, line.quantity, unit.amount, &currency).await?;
+        let line_disc = line_voucher_by_variant
+            .get_mut(&vid)
+            .and_then(|q| q.pop_front());
+        let order_line_id = create_line_row(db, id, detail, line.quantity, unit.amount, &currency).await?;
+        let mut line_unit = unit.amount;
+        let mut line_total = unit.amount * Decimal::from(line.quantity);
+        if let Some(d) = line_disc {
+            let disc_amt = d.amount_value.min(line_total).max(Decimal::ZERO);
+            line_total = (line_total - disc_amt).max(Decimal::ZERO);
+            line_unit = if line.quantity > 0 {
+                line_total / Decimal::from(line.quantity)
+            } else {
+                unit.amount
+            };
+            let unit_disc_amt = (unit.amount - line_unit).max(Decimal::ZERO);
+            if let Some(lrow) = order_orderline::Entity::find_by_id(order_line_id).one(db).await? {
+                let mut lam: order_orderline::ActiveModel = lrow.into();
+                lam.unit_price_net_amount = Set(line_unit);
+                lam.unit_price_gross_amount = Set(line_unit);
+                lam.total_price_net_amount = Set(line_total);
+                lam.total_price_gross_amount = Set(line_total);
+                lam.base_unit_price_amount = Set(line_unit);
+                lam.unit_discount_amount = Set(unit_disc_amt);
+                lam.unit_discount_value = Set(d.value);
+                lam.unit_discount_type = Set(Some(d.value_type.clone()));
+                lam.unit_discount_reason = Set(d.reason.clone().or_else(|| Some("Voucher".to_string())));
+                lam.voucher_code = Set(d.voucher_code.clone());
+                lam.update(db).await?;
+            }
+            discount_orderlinediscount::ActiveModel {
+                id: Set(Uuid::new_v4()),
+                created_at: Set(Utc::now().into()),
+                r#type: Set("voucher".to_string()),
+                value_type: Set(d.value_type),
+                value: Set(d.value),
+                amount_value: Set(disc_amt),
+                currency: Set(d.currency),
+                name: Set(d.name),
+                translated_name: Set(d.translated_name),
+                reason: Set(d.reason),
+                line_id: Set(Some(order_line_id)),
+                promotion_rule_id: Set(None),
+                sale_id: Set(None),
+                voucher_id: Set(d.voucher_id),
+                voucher_code: Set(d.voucher_code),
+                unique_type: Set(Some("voucher".to_string())),
+            }
+            .insert(db)
+            .await?;
+        }
         domain_lines.push(OrderLine {
             variant_id: line.variant_id.clone(),
             product_name: name.clone(),
             quantity: line.quantity,
-            unit_price: unit.clone(),
-            total_price: Money::new(
-                unit.amount * Decimal::from(line.quantity),
-                currency.clone(),
-            ),
+            unit_price: Money::new(line_unit, currency.clone()),
+            total_price: Money::new(line_total, currency.clone()),
         });
     }
     Ok(Order {

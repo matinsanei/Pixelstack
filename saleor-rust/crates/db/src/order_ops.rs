@@ -79,27 +79,81 @@ async fn lock_order(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<order_
         .ok_or_else(|| fail(format!("order {order_id} not found")))
 }
 
-/// Recompute header totals from lines (pre-tax: net == gross).
+/// Recompute header totals from lines and persisted order discounts (pre-tax: net == gross).
 async fn recalc_totals(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<()> {
-    let total: Decimal = order_orderline::Entity::find()
+    let lines = order_orderline::Entity::find()
         .filter(order_orderline::Column::OrderId.eq(order_id))
         .all(txn)
-        .await?
+        .await?;
+    let subtotal: Decimal = lines.iter().map(|l| l.total_price_gross_amount).sum();
+    let undiscounted_subtotal: Decimal = lines
         .iter()
-        .map(|l| l.total_price_gross_amount)
+        .map(|l| l.undiscounted_total_price_gross_amount)
         .sum();
-    let count = order_orderline::Entity::find()
-        .filter(order_orderline::Column::OrderId.eq(order_id))
-        .count(txn)
-        .await? as i32;
+    let count = lines.len() as i32;
+
+    let order_discounts = discount_orderdiscount::Entity::find()
+        .filter(discount_orderdiscount::Column::OrderId.eq(order_id))
+        .all(txn)
+        .await?;
+    let mut order_discount_total = Decimal::ZERO;
+    for d in order_discounts {
+        match d.r#type.as_str() {
+            "voucher" => {
+                let is_shipping = if let Some(vid) = d.voucher_id {
+                    crate::entities::discount_voucher::Entity::find_by_id(vid)
+                        .select_only()
+                        .column(crate::entities::discount_voucher::Column::Type)
+                        .into_tuple::<String>()
+                        .one(txn)
+                        .await?
+                        .as_deref()
+                        == Some("shipping")
+                } else {
+                    false
+                };
+                if !is_shipping {
+                    let amt = if d.value_type.eq_ignore_ascii_case("percentage") {
+                        let after = saleor_rustify_core::discount::apply_percentage(
+                            subtotal,
+                            d.value,
+                            &d.currency,
+                        );
+                        (subtotal - after).max(Decimal::ZERO)
+                    } else if d.value_type.eq_ignore_ascii_case("fixed") {
+                        d.value.min(subtotal).max(Decimal::ZERO)
+                    } else {
+                        d.amount_value
+                    };
+                    if amt != d.amount_value {
+                        let mut dam: discount_orderdiscount::ActiveModel = d.into();
+                        dam.amount_value = Set(amt);
+                        dam.update(txn).await?;
+                    }
+                    order_discount_total += amt;
+                }
+            }
+            "order_promotion" => {
+                order_discount_total += d.amount_value;
+            }
+            _ => {}
+        }
+    }
+
     let order = lock_order(txn, order_id).await?;
+    let total = (subtotal - order_discount_total + order.shipping_price_gross_amount)
+        .max(Decimal::ZERO);
+    let undiscounted_total =
+        (undiscounted_subtotal + order.shipping_price_gross_amount).max(Decimal::ZERO);
     let mut am: order_order::ActiveModel = order.into();
     am.total_net_amount = Set(total);
     am.total_gross_amount = Set(total);
-    am.undiscounted_total_net_amount = Set(total);
-    am.undiscounted_total_gross_amount = Set(total);
-    am.subtotal_net_amount = Set(total);
-    am.subtotal_gross_amount = Set(total);
+    am.base_total_amount = Set(total);
+    am.undiscounted_total_net_amount = Set(undiscounted_total);
+    am.undiscounted_total_gross_amount = Set(undiscounted_total);
+    am.subtotal_net_amount = Set(subtotal);
+    am.subtotal_gross_amount = Set(subtotal);
+    am.base_subtotal_amount = Set(subtotal);
     am.lines_count = Set(count);
     am.updated_at = Set(Utc::now().into());
     am.update(txn).await?;
@@ -480,50 +534,45 @@ pub async fn update_order_shipping(
         None => {
             am.shipping_method_id = Set(None);
             am.shipping_method_name = Set(None);
-            am.base_shipping_price_amount = Set(Decimal::ZERO);
             am.shipping_price_net_amount = Set(Decimal::ZERO);
             am.shipping_price_gross_amount = Set(Decimal::ZERO);
+            am.base_shipping_price_amount = Set(Decimal::ZERO);
             am.undiscounted_base_shipping_price_amount = Set(Decimal::ZERO);
         }
         Some(mid) => {
-            let m = shipping_shippingmethod::Entity::find_by_id(mid)
+            let sm = shipping_shippingmethod::Entity::find_by_id(mid)
                 .one(&txn)
                 .await?
                 .ok_or_else(|| fail(format!("shipping method {mid} not found")))?;
+            let ch_id = lock_order(&txn, order_id).await?.channel_id;
             let listing = shipping_shippingmethodchannellisting::Entity::find()
                 .filter(shipping_shippingmethodchannellisting::Column::ShippingMethodId.eq(mid))
-                .filter(
-                    shipping_shippingmethodchannellisting::Column::ChannelId
-                        .eq(am_channel(&txn, order_id).await?),
-                )
+                .filter(shipping_shippingmethodchannellisting::Column::ChannelId.eq(ch_id))
                 .one(&txn)
                 .await?
-                .ok_or_else(|| fail("shipping method is not listed in this channel"))?;
+                .ok_or_else(|| fail("shipping method is not available in this channel"))?;
+            let price = listing.price_amount.unwrap_or(Decimal::ZERO);
             am.shipping_method_id = Set(Some(mid));
-            am.shipping_method_name = Set(Some(m.name.clone()));
-            am.base_shipping_price_amount = Set(listing.price_amount);
-            am.shipping_price_net_amount = Set(listing.price_amount);
-            am.shipping_price_gross_amount = Set(listing.price_amount);
-            am.undiscounted_base_shipping_price_amount = Set(listing.price_amount);
+            am.shipping_method_name = Set(Some(sm.name));
+            am.shipping_price_net_amount = Set(price);
+            am.shipping_price_gross_amount = Set(price);
+            am.base_shipping_price_amount = Set(price);
+            am.undiscounted_base_shipping_price_amount = Set(price);
         }
     }
     am.updated_at = Set(Utc::now().into());
     am.update(&txn).await?;
-    write_event(&txn, order_id, "updated_address", json!({}), actor_id).await?;
+    write_event(&txn, order_id, "updated_shipping_method", json!({}), actor_id).await?;
     txn.commit().await?;
     Ok(())
 }
 
-/// Edit a staff note's message (Django `orderNoteUpdate`, event gid).
-pub async fn update_note(
+/// Edit a staff note's text (Django `orderNoteUpdate` — must be `note_added`).
+pub async fn update_order_note(
     db: &sea_orm::DatabaseConnection,
     event_id: i32,
     message: &str,
 ) -> Result<Uuid> {
-    let message = message.trim();
-    if message.is_empty() {
-        return Err(fail("message is required"));
-    }
     let ev = order_orderevent::Entity::find_by_id(event_id)
         .one(db)
         .await?
@@ -609,13 +658,27 @@ pub async fn update_line_quantity(
         return Err(fail("order line does not belong to this order"));
     }
     let unit = line.unit_price_gross_amount;
+    let undiscounted_unit = line.undiscounted_unit_price_gross_amount;
     let mut lam: order_orderline::ActiveModel = line.into();
     lam.quantity = Set(quantity);
     lam.total_price_net_amount = Set(unit * Decimal::from(quantity));
     lam.total_price_gross_amount = Set(unit * Decimal::from(quantity));
-    lam.undiscounted_total_price_net_amount = Set(unit * Decimal::from(quantity));
-    lam.undiscounted_total_price_gross_amount = Set(unit * Decimal::from(quantity));
+    lam.undiscounted_total_price_net_amount = Set(undiscounted_unit * Decimal::from(quantity));
+    lam.undiscounted_total_price_gross_amount = Set(undiscounted_unit * Decimal::from(quantity));
     lam.update(&txn).await?;
+    let line_vouchers = discount_orderlinediscount::Entity::find()
+        .filter(discount_orderlinediscount::Column::LineId.eq(line_id))
+        .filter(discount_orderlinediscount::Column::Type.eq("voucher"))
+        .all(&txn)
+        .await?;
+    let new_disc_amt = ((undiscounted_unit - unit).max(Decimal::ZERO)) * Decimal::from(quantity);
+    for lv in line_vouchers {
+        if lv.amount_value != new_disc_amt {
+            let mut dvam: discount_orderlinediscount::ActiveModel = lv.into();
+            dvam.amount_value = Set(new_disc_amt);
+            dvam.update(&txn).await?;
+        }
+    }
     recalc_totals(&txn, order_id).await?;
     write_event(&txn, order_id, "added_products", json!({"line_updated": line_id.to_string()}), actor_id).await?;
     txn.commit().await?;
@@ -639,6 +702,10 @@ pub async fn delete_line(
     if line.order_id != order_id {
         return Err(fail("order line does not belong to this order"));
     }
+    discount_orderlinediscount::Entity::delete_many()
+        .filter(discount_orderlinediscount::Column::LineId.eq(line_id))
+        .exec(&txn)
+        .await?;
     let lam: order_orderline::ActiveModel = line.into();
     lam.delete(&txn).await?;
     recalc_totals(&txn, order_id).await?;
