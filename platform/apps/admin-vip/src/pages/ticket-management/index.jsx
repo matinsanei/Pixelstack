@@ -69,6 +69,9 @@ const TicketManagement = () => {
   const [ticketComments, setTicketComments] = useState([]);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState(null);
+  // Mutation failures get their own slot: they must not be mistaken for a
+  // failed detail load, and their Retry must not be a detail reload.
+  const [mutationError, setMutationError] = useState(null);
   const [newComment, setNewComment] = useState('');
   const [commentLoading, setCommentLoading] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
@@ -131,13 +134,14 @@ const TicketManagement = () => {
     setTicketComments([]);
     setNewComment('');
     setDetailError(null);
+    setMutationError(null);
     loadTicketDetails(ticket.id);
   };
 
   // ─── Status change ─────────────────────────────────────────────────
   const handleStatusChange = async (ticketId, newStatus) => {
     setUpdatingStatus(true);
-    setDetailError(null);
+    setMutationError(null);
     try {
       await ticketApi.updateTicket(ticketId, { status: newStatus });
       setTickets(prev => prev.map(t => t.id === ticketId ? { ...t, status: newStatus } : t));
@@ -145,7 +149,10 @@ const TicketManagement = () => {
         setTicketDetails(prev => ({ ...prev, status: newStatus }));
       }
     } catch (err) {
-      setDetailError(t('tickets:errorUpdateStatus', { err: err.message }));
+      // Ignore a failure that belongs to a ticket the user already left.
+      if (activeTicketIdRef.current === ticketId) {
+        setMutationError(t('tickets:errorUpdateStatus', { err: err.message }));
+      }
     } finally {
       setUpdatingStatus(false);
     }
@@ -155,14 +162,17 @@ const TicketManagement = () => {
   const handleAddComment = async (e) => {
     e.preventDefault();
     if (!newComment.trim() || !selectedTicket) return;
+    const ticketId = selectedTicket.id;
     setCommentLoading(true);
-    setDetailError(null);
+    setMutationError(null);
     try {
       const comment = await ticketApi.addComment(selectedTicket.id, newComment.trim(), true);
       setTicketComments(prev => [...prev, comment]);
       setNewComment('');
     } catch (err) {
-      setDetailError(t('tickets:errorSendNote', { err: err.message }));
+      if (activeTicketIdRef.current === ticketId) {
+        setMutationError(t('tickets:errorSendNote', { err: err.message }));
+      }
     } finally {
       setCommentLoading(false);
     }
@@ -354,6 +364,19 @@ const TicketManagement = () => {
                     ))}
                   </div>
                 </div>
+
+                {mutationError && (
+                  <div className="m-4 mb-0 p-3 rounded-lg border border-amber-500/30 bg-amber-500/10 text-sm text-amber-300 flex items-center justify-between gap-3">
+                    <span>{mutationError}</span>
+                    <button
+                      type="button"
+                      onClick={() => setMutationError(null)}
+                      className="px-2.5 py-1 text-xs rounded-md bg-amber-500/20 hover:bg-amber-500/30 text-amber-100 transition-colors shrink-0"
+                    >
+                      {t('common:dismiss', { defaultValue: 'Dismiss' })}
+                    </button>
+                  </div>
+                )}
 
                 {detailError && (
                   <div className="m-4 mb-0 p-3 rounded-lg border border-red-500/30 bg-red-500/10 text-sm text-red-400 flex items-center justify-between gap-3">
