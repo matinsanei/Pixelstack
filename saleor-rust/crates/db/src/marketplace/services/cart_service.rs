@@ -153,6 +153,7 @@ impl<'a> CartService<'a> {
 
         let cart = MarketplaceCart::find()
             .filter(marketplace_cart::Column::UserId.eq(user_id))
+            .lock_exclusive()
             .one(&txn)
             .await?
             .ok_or_else(|| DbError::Catalog("cart not found".into()))?;
