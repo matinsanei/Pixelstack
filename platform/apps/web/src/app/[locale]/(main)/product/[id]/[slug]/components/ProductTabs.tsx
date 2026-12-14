@@ -39,15 +39,17 @@ const safeHref = (raw?: string): string => {
   if (!raw) return "#";
   const trimmed = raw.trim();
   if (!trimmed) return "#";
-  if (trimmed.startsWith("#") || (trimmed.startsWith("/") && !trimmed.startsWith("//"))) {
+  if (
+    trimmed.startsWith("#") ||
+    (trimmed.startsWith("/") && !trimmed.startsWith("//") && !trimmed.includes("\\"))
+  ) {
     return trimmed;
   }
   try {
     const parsed = new URL(trimmed);
     return parsed.protocol === "http:" ||
       parsed.protocol === "https:" ||
-      parsed.protocol === "mailto:" ||
-      parsed.protocol === "tel:"
+      parsed.protocol === "mailto:"
       ? parsed.toString()
       : "#";
   } catch {
@@ -59,7 +61,9 @@ const safeImgSrc = (raw?: string): string => {
   if (!raw) return "";
   const trimmed = raw.trim();
   if (!trimmed) return "";
-  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//") && !trimmed.includes("\\")) {
+    return trimmed;
+  }
   try {
     const parsed = new URL(trimmed);
     return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.toString() : "";
@@ -79,34 +83,32 @@ const sanitizeHtmlFragment = (html: string): string => {
     .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
 };
 
-const BLOCKED_HTML_TAGS = new Set([
-  "script",
-  "style",
-  "iframe",
-  "object",
-  "embed",
-  "svg",
-  "math",
-  "base",
-  "meta",
-  "link",
-  "form",
-  "textarea",
-  "button",
+const ALLOWED_HAST_TAGS = new Set([
+  "a", "abbr", "b", "blockquote", "br", "caption", "code", "del", "details",
+  "div", "em", "figcaption", "figure", "h1", "h2", "h3", "h4", "h5", "h6",
+  "hr", "i", "img", "input", "ins", "kbd", "li", "mark", "ol", "p", "pre",
+  "q", "s", "section", "small", "span", "strong", "sub", "summary", "sup",
+  "table", "tbody", "td", "th", "thead", "tr", "u", "ul",
+]);
+
+const ALLOWED_HAST_ATTRS = new Set([
+  "align", "alt", "checked", "class", "classname", "colspan", "dir",
+  "disabled", "height", "href", "id", "lang", "rel", "rowspan", "src",
+  "target", "title", "type", "width",
 ]);
 
 const rehypeSanitizeSafe = () => (tree: any) => {
   const walk = (node: any): any => {
     if (!node || typeof node !== "object") return node;
-    if (node.type === "raw") return null;
+    if (node.type === "raw" || node.type === "comment") return null;
     if (node.type === "element") {
       const tag = String(node.tagName || "").toLowerCase();
-      if (BLOCKED_HTML_TAGS.has(tag)) return null;
+      if (!ALLOWED_HAST_TAGS.has(tag)) return null;
       const props = node.properties ?? {};
       const cleanProps: Record<string, unknown> = {};
       for (const [k, v] of Object.entries(props)) {
         const lower = k.toLowerCase();
-        if (lower.startsWith("on") || lower === "srcdoc" || lower === "formaction") continue;
+        if (lower.startsWith("on") || !ALLOWED_HAST_ATTRS.has(lower)) continue;
         if (lower === "href") {
           cleanProps[k] = safeHref(typeof v === "string" ? v : "");
           continue;

@@ -31,8 +31,9 @@ fn fail(msg: impl Into<String>) -> DbError {
     DbError::Catalog(msg.into())
 }
 
-/// Django `slugify`: lowercase, non-alphanumeric runs become one hyphen.
-pub fn slugify(s: &str) -> String {
+/// Normalize a slug: lowercase, non-alphanumeric runs become one hyphen
+/// (without the `"x"` fallback used by [`slugify`]).
+pub fn normalize_slug(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut dash = false;
     for c in s.to_lowercase().chars() {
@@ -47,6 +48,12 @@ pub fn slugify(s: &str) -> String {
     while out.ends_with('-') {
         out.pop();
     }
+    out
+}
+
+/// Django `slugify`: lowercase, non-alphanumeric runs become one hyphen.
+pub fn slugify(s: &str) -> String {
+    let out = normalize_slug(s);
     if out.is_empty() { "x".to_string() } else { out }
 }
 
@@ -262,6 +269,7 @@ pub struct AttributeCreate {
     pub entity_type: Option<String>,
     pub unit: Option<String>,
     pub value_required: bool,
+    pub is_variant_only: bool,
     pub external_reference: Option<String>,
     /// Reference page/product type ids (stored when entity_type is set).
     pub reference_types: Vec<i32>,
@@ -347,7 +355,7 @@ pub async fn create_attribute(db: &impl ConnectionTrait, input: &AttributeCreate
         value_required: Set(input.value_required),
         external_reference: Set(input.external_reference.clone()),
         visible_in_storefront: Set(true),
-        is_variant_only: Set(false),
+        is_variant_only: Set(input.is_variant_only),
         filterable_in_storefront: Set(false),
         filterable_in_dashboard: Set(false),
         available_in_grid: Set(false),

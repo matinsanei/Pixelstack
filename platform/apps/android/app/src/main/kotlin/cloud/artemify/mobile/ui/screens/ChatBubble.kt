@@ -306,11 +306,15 @@ internal fun ThreadBubble(
             ) {
             if (giftMatch != null) {
                 val target = giftMatch.groupValues[1]
-                val stickerUrl = if (target.startsWith("http://") || target.startsWith("https://")) {
-                    target
+                val stickerUrl = if (
+                    target.startsWith("http://", ignoreCase = true) ||
+                    target.startsWith("https://", ignoreCase = true)
+                ) {
+                    target.takeIf { isAllowedArtemifyUrl(it) }
                 } else {
-                    stickerFiles[target]?.let { if (it.startsWith("http")) it else giftSrc(it) }
-                        ?: "https://media.artemify.cloud/gifts/v2/models/$target.json"
+                    stickerFiles[target]?.let { if (it.startsWith("http", ignoreCase = true)) it else giftSrc(it) }
+                        ?.takeIf { isAllowedArtemifyUrl(it) }
+                        ?: "https://media.artemify.cloud/gifts/v2/models/${android.net.Uri.encode(target)}.json"
                 }
                 GiftSticker(
                     url = stickerUrl,
@@ -626,6 +630,7 @@ internal fun ThreadBubble(
         }
     }
 }
+
 
 
 
