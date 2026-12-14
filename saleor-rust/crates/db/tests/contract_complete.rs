@@ -25,17 +25,27 @@ async fn stocked_checkout(db: &DatabaseConnection, qty: i32) -> (Uuid, i32) {
     let products = catalog::list_products(db, "default-channel", None, 100)
         .await
         .unwrap();
-    let vid: i32 = products
+    let candidate_vids: Vec<i32> = products
         .iter()
         .flat_map(|p| &p.variants)
-        .find(|v| v.quantity_available >= qty)
-        .expect("need a stocked variant")
-        .id
-        .parse()
-        .unwrap();
-    let pricing = catalog::checkout_pricing(db, "default-channel", &[vid])
+        .filter(|v| v.quantity_available >= qty)
+        .filter_map(|v| v.id.parse().ok())
+        .collect();
+    let pricing = catalog::checkout_pricing(db, "default-channel", &candidate_vids)
         .await
         .unwrap();
+    // Pick a stocked variant with a positive price so the payment gate is
+    // actually exercised (a zero-priced line would make the total zero).
+    let vid: i32 = candidate_vids
+        .iter()
+        .copied()
+        .find(|v| {
+            pricing
+                .get(v)
+                .map(|p| p.0.amount > rust_decimal::Decimal::ZERO)
+                .unwrap_or(false)
+        })
+        .expect("need a stocked, positive-priced variant");
     let unit = pricing[&vid].0.amount;
     checkout_store::add_line_row(db, token, vid, qty, unit, &currency, None)
         .await
@@ -199,6 +209,14 @@ async fn complete_rejects_unpaid_checkout() {
     let db = db().await;
     let (token, _vid) = stocked_checkout(&db, 1).await;
     checkout_store::refresh_totals(&db, token).await.unwrap();
+    let (co, _lines) = checkout_store::load_checkout(&db, token)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        co.total_gross_amount > rust_decimal::Decimal::ZERO,
+        "fixture must have a positive total so the payment gate is exercised"
+    );
     use sea_orm::ConnectionTrait;
     db.execute(sea_orm::Statement::from_sql_and_values(
         sea_orm::DatabaseBackend::Postgres,

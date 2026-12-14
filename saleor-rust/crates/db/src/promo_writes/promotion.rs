@@ -3,8 +3,8 @@
 use chrono::Utc;
 use rust_decimal::Decimal;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QuerySelect,
-    Set, TransactionTrait,
+    sea_query::LockType, ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter,
+    QuerySelect, Set, TransactionTrait,
 };
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -227,6 +227,7 @@ pub async fn sale_catalogues(
     let txn = db.begin().await?;
     let rid = sale_rule_id(&txn, promotion_id).await?;
     let rule = discount_promotionrule::Entity::find_by_id(rid)
+        .lock(LockType::Update)
         .one(&txn)
         .await?
         .ok_or_else(|| fail("sale rule not found"))?;
@@ -246,6 +247,7 @@ pub async fn sale_catalogues(
     merge(&mut co, collections);
     let mut am: discount_promotionrule::ActiveModel = rule.into();
     am.catalogue_predicate = Set(catalogue_predicate_json(&p, &v, &c, &co));
+    am.variants_dirty = Set(Some(true));
     am.update(&txn).await?;
     txn.commit().await?;
     Ok(())
@@ -260,6 +262,11 @@ pub async fn sale_channel_listing(
     add: &[(i32, Decimal)],
     remove: &[i32],
 ) -> Result<()> {
+    for (_, val) in add {
+        if *val <= Decimal::ZERO {
+            return Err(fail("reward value must be positive"));
+        }
+    }
     let txn = db.begin().await?;
     let rid = sale_rule_id(&txn, promotion_id).await?;
     for (ch, _) in add {
@@ -289,13 +296,19 @@ pub async fn sale_channel_listing(
     let mut distinct: Vec<Decimal> = add.iter().map(|(_, v)| *v).collect();
     distinct.sort();
     distinct.dedup();
-    if let [only] = distinct.as_slice() {
-        if let Some(rule) = discount_promotionrule::Entity::find_by_id(rid).one(&txn).await? {
-            let mut am: discount_promotionrule::ActiveModel = rule.into();
+    if let Some(rule) = discount_promotionrule::Entity::find_by_id(rid)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+    {
+        let mut am: discount_promotionrule::ActiveModel = rule.into();
+        if let [only] = distinct.as_slice() {
             am.reward_value = Set(Some(*only));
-            am.update(&txn).await?;
         }
+        am.variants_dirty = Set(Some(true));
+        am.update(&txn).await?;
     }
+    crate::promo_recalc::mark_rule_products_dirty(&txn, rid).await?;
     txn.commit().await?;
     Ok(())
 }

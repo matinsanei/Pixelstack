@@ -172,9 +172,16 @@ pub async fn complete_checkout(
         .await?
         .ok_or_else(|| fail("checkout not found"))?;
 
-    // Enforce payment or gift-card coverage before minting an order.
-    let mut has_txns = false;
+    // Enforce payment or gift-card coverage before minting an order, unless the
+    // channel explicitly allows unpaid orders (GraphQL skips its own check for
+    // that policy and delegates here).
+    let allow_unpaid_orders = crate::entities::channel_channel::Entity::find_by_id(co.channel_id)
+        .one(&txn)
+        .await?
+        .map(|channel| channel.allow_unpaid_orders)
+        .unwrap_or(false);
     if co.total_gross_amount > Decimal::ZERO
+        && !allow_unpaid_orders
         && co.authorize_status != "full"
         && co.charge_status != "full"
     {
@@ -185,7 +192,6 @@ pub async fn complete_checkout(
             .lock(LockType::Update)
             .all(&txn)
             .await?;
-        has_txns = !txns.is_empty();
         let txn_covered: Decimal = txns
             .iter()
             .map(|t| t.authorized_value + t.charged_value)
@@ -357,15 +363,7 @@ pub async fn complete_checkout(
         .filter(payment_payment::Column::CheckoutId.eq(token))
         .exec(&txn)
         .await?;
-    if has_txns && co.authorize_status != "full" && co.charge_status != "full" {
-        crate::payments::common::refresh_order_statuses(&txn, Some(order_id)).await?;
-    } else if let Some(order_row) = order_order::Entity::find_by_id(order_id).one(&txn).await? {
-        let mut am: order_order::ActiveModel = order_row.into();
-        am.authorize_status = Set(co.authorize_status.clone());
-        am.charge_status = Set(co.charge_status.clone());
-        am.updated_at = Set(Utc::now().into());
-        am.update(&txn).await?;
-    }
+    crate::payments::refresh_order_statuses(&txn, Some(order_id)).await?;
 
     // 9. Delete the checkout (same end state as Django).
     checkout_store::delete_checkout_row(&txn, token).await?;

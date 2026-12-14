@@ -134,15 +134,22 @@ async fn best_gift(
     if rule_ids.is_empty() {
         return Ok(None);
     }
-    let gift_vids: Vec<i32> = discount_promotionrule_gifts::Entity::find()
+    let gift_rows: Vec<(Uuid, i32)> = discount_promotionrule_gifts::Entity::find()
         .select_only()
+        .column(discount_promotionrule_gifts::Column::PromotionruleId)
         .column(discount_promotionrule_gifts::Column::ProductvariantId)
         .filter(discount_promotionrule_gifts::Column::PromotionruleId.is_in(rule_ids))
-        .into_tuple::<i32>()
+        .into_tuple::<(Uuid, i32)>()
         .all(db)
         .await?;
-    if gift_vids.is_empty() {
+    if gift_rows.is_empty() {
         return Ok(None);
+    }
+    let mut vid_to_rule: std::collections::HashMap<i32, Uuid> = Default::default();
+    let mut gift_vids: Vec<i32> = Vec::with_capacity(gift_rows.len());
+    for (rid, vid) in gift_rows {
+        vid_to_rule.entry(vid).or_insert(rid);
+        gift_vids.push(vid);
     }
     // Free stock per variant (SUM quantity - allocated, like the catalogue).
     let stocks = warehouse_stock::Entity::find()
@@ -165,15 +172,7 @@ async fn best_gift(
         if free.get(&vid).copied().unwrap_or(0) < 1 {
             continue;
         }
-        // Which rule offers this gift? First match (rules rarely share gifts).
-        let rule_id = discount_promotionrule_gifts::Entity::find()
-            .select_only()
-            .column(discount_promotionrule_gifts::Column::PromotionruleId)
-            .filter(discount_promotionrule_gifts::Column::ProductvariantId.eq(vid))
-            .into_tuple::<Uuid>()
-            .one(db)
-            .await?;
-        let Some(rule_id) = rule_id else { continue };
+        let Some(&rule_id) = vid_to_rule.get(&vid) else { continue };
         let wins = best.as_ref().map(|(_, o)| price > o.price).unwrap_or(true);
         if wins {
             best = Some((rule_id, GiftOffer { variant_id: vid, price }));
@@ -261,8 +260,9 @@ pub async fn refresh_order_promotion_in(
     }
     if !gift_rules.is_empty() {
         if let Some((rule_id, offer)) = best_gift(txn, co.channel_id, &gift_rules).await? {
-            let rule = gift_rules.into_iter().find(|r| r.rule_id == rule_id).unwrap();
-            cands.push(Candidate { rule, saving: offer.price, gift: Some(offer) });
+            if let Some(rule) = gift_rules.into_iter().find(|r| r.rule_id == rule_id) {
+                cands.push(Candidate { rule, saving: offer.price, gift: Some(offer) });
+            }
         }
     }
     // Winner = max saving (Django's max() — first wins ties, same here by
