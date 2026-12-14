@@ -145,13 +145,14 @@ pub async fn create_fulfillment(
     items: &[FulfillItem],
     tracking_number: &str,
 ) -> Result<FulfillmentView> {
-    use sea_orm::TransactionTrait;
+    use sea_orm::{sea_query::LockType, TransactionTrait};
     if items.is_empty() {
         return Err(fail("fulfillment needs at least one line"));
     }
     let txn = db.begin().await?;
-    // Order must exist and be fulfillable.
+    // Order must exist and be fulfillable (lock order first to match cancel/refund lock order).
     let order = order_order::Entity::find_by_id(order_id)
+        .lock(LockType::Update)
         .one(&txn)
         .await?
         .ok_or_else(|| fail("order not found"))?;
