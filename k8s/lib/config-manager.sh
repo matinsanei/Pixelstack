@@ -69,12 +69,19 @@ declare -gA ENV_MAP=()
 # Safely parse KEY=VALUE pairs from an env file without executing shell code
 load_env_file() {
     local _load_env_file="$1"
+    local _raw_mode="${2:-0}"
     local _load_env_line _load_env_key _load_env_value
     local _i _ch _in_single _in_double _escaped _len
     ENV_MAP=()
     while IFS= read -r _load_env_line || [[ -n "${_load_env_line}" ]]; do
         _load_env_line="${_load_env_line%$'\r'}"
         [[ -z "${_load_env_line}" || "${_load_env_line}" =~ ^[[:space:]]*# ]] && continue
+        if [[ "${_raw_mode}" -eq 1 ]]; then
+            if [[ "${_load_env_line}" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
+                ENV_MAP["${BASH_REMATCH[1]}"]="${BASH_REMATCH[2]}"
+            fi
+            continue
+        fi
         if [[ "${_load_env_line}" =~ ^[[:space:]]*export[[:space:]]+(.*) ]]; then
             _load_env_line="${BASH_REMATCH[1]}"
         fi
@@ -350,7 +357,7 @@ validate_config() {
         "JWT_SECRET"
     )
     
-    load_env_file "${env_file}"
+    load_env_file "${env_file}" 1
     
     for var in "${required_vars[@]}"; do
         local val="${ENV_MAP[${var}]:-}"
@@ -484,7 +491,7 @@ RUST_LOG"
     
     # Extract public variables
     local temp_file=$(mktemp)
-    load_env_file "${env_file}"
+    load_env_file "${env_file}" 1
     
     for var in ${public_vars}; do
         if [[ -n "${ENV_MAP[${var}]:-}" ]]; then
