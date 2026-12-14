@@ -47,7 +47,7 @@ http:
     # Per-IP Rate Limiting (100 req/min average per client IP, returns 429 when exceeded).
     # Keep burst small because Traefik's in-memory rateLimit expires idle buckets after ~2s,
     # which would otherwise reset a large burst allowance across short gaps.
-    # For multi-replica or strict window-long state, configure `rateLimit.redis`.
+    # For multi-replica deployments, configure `rateLimit.redis` to share state across instances.
     waf-ratelimit:
       rateLimit:
         average: 100
@@ -58,8 +58,8 @@ http:
     api-waf:
       chain:
         middlewares:
+          - waf-ratelimit
           - waf
-          - api-ratelimit
 
     admin-waf:
       chain:
