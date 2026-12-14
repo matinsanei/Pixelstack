@@ -230,24 +230,37 @@ pub async fn attach_to_checkout(
 }
 
 /// Detach a card (`remove_gift_card_code_from_checkout_or_error`).
+/// Serializes against `complete_checkout` via `FOR UPDATE` on the checkout row
+/// and refreshes checkout totals in the same transaction.
 pub async fn detach_from_checkout(
-    db: &impl ConnectionTrait,
+    db: &DatabaseConnection,
     checkout_token: Uuid,
     code: &str,
 ) -> Result<()> {
-    let card = get_by_code(db, code)
+    use sea_orm::TransactionTrait;
+    let txn = db.begin().await?;
+    let checkout_exists = crate::entities::checkout_checkout::Entity::find_by_id(checkout_token)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+        .is_some();
+    let card = get_by_code(&txn, code)
         .await?
         .ok_or_else(|| DbError::GiftCardNotFound(code.to_string()))?;
     let deleted = checkout_checkout_gift_cards::Entity::delete_many()
         .filter(checkout_checkout_gift_cards::Column::CheckoutId.eq(checkout_token))
         .filter(checkout_checkout_gift_cards::Column::GiftcardId.eq(card.id))
-        .exec(db)
+        .exec(&txn)
         .await?;
     if deleted.rows_affected == 0 {
         return Err(DbError::GiftCardNotApplicable(
             "cannot remove a gift card not attached to this checkout".into(),
         ));
     }
+    if checkout_exists {
+        crate::checkout_store::refresh_totals(&txn, checkout_token).await?;
+    }
+    txn.commit().await?;
     Ok(())
 }
 

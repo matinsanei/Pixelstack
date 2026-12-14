@@ -185,11 +185,37 @@ pub async fn complete_checkout(
                 .column(payment_transactionitem::Column::ChargedValue)
                 .column(payment_transactionitem::Column::AuthorizedValue)
                 .filter(payment_transactionitem::Column::CheckoutId.eq(token))
+                .filter(payment_transactionitem::Column::Currency.eq(co.currency.as_str()))
                 .into_tuple::<(Decimal, Decimal)>()
                 .all(&txn)
                 .await?
                 .into_iter()
                 .map(|(c, a)| c + a)
+                .sum();
+            let legacy_covered: Decimal = payment_payment::Entity::find()
+                .select_only()
+                .column(payment_payment::Column::CapturedAmount)
+                .column(payment_payment::Column::ExtraData)
+                .filter(payment_payment::Column::CheckoutId.eq(token))
+                .filter(payment_payment::Column::Currency.eq(co.currency.as_str()))
+                .filter(payment_payment::Column::IsActive.eq(true))
+                .filter(payment_payment::Column::ChargeStatus.is_in([
+                    "partially-charged",
+                    "fully-charged",
+                    "partially-refunded",
+                ]))
+                .into_tuple::<(Decimal, String)>()
+                .all(&txn)
+                .await?
+                .into_iter()
+                .map(|(captured, extra_data)| {
+                    let refunded = serde_json::from_str::<serde_json::Value>(&extra_data)
+                        .ok()
+                        .and_then(|v| v.get("refunded").cloned())
+                        .and_then(|v| v.as_str().and_then(|s| s.parse::<Decimal>().ok()))
+                        .unwrap_or(Decimal::ZERO);
+                    (captured - refunded).max(Decimal::ZERO)
+                })
                 .sum();
             let cards = giftcards::checkout_cards(&txn, token).await?;
             let gc_total: Decimal = cards
@@ -204,7 +230,7 @@ pub async fn complete_checkout(
                 })
                 .map(|c| c.current_balance_amount)
                 .sum();
-            let covered = tx_covered + gc_total;
+            let covered = tx_covered + legacy_covered + gc_total;
             if covered < co.total_gross_amount {
                 return Err(fail(format!(
                     "payment required: checkout is not fully paid (covered {} of {})",
