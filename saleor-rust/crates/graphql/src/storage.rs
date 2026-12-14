@@ -381,9 +381,11 @@ pub fn remote_filename(hint: &str, mime: &str) -> String {
         .nth(1)
         .filter(|s| !s.is_empty() && !s.contains('/') && s.len() <= 64)
         .unwrap_or(hint);
-    // Keep both <= 64 chars and <= (255 - 9 - ext.len()) bytes so
-    // rel_path's `_{8hex}{ext}` stays within the 255-byte filesystem limit.
-    let max_bytes = 255usize.saturating_sub(9 + ext.len());
+    // Keep both <= 64 chars and <= (255 - 30) bytes so both rel_path's
+    // `_{8hex}{ext}` and rendition_key's `_{8hex}_thumbnail_{size}.{out_ext}`
+    // (e.g. `_thumbnail_1024.webp`) stay within the 255-byte filesystem limit.
+    const THUMBNAIL_SUFFIX_BUDGET: usize = 11 + 5 + 5; // `_thumbnail_` + up to 5-digit size + `.webp`/`.tiff`
+    let max_bytes = 255usize.saturating_sub(9 + THUMBNAIL_SUFFIX_BUDGET.max(ext.len()));
     let mut bytes = 0usize;
     let stem: String = stem
         .chars()
