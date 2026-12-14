@@ -1,15 +1,38 @@
 import express from 'express';
 import crypto from 'crypto';
 import { eq } from 'drizzle-orm';
-import { db } from '../config/drizzle.js';
+import { db, pool } from '../config/drizzle.js';
 import { users, sessions } from '../db/schema.js';
-import { strictLimiter } from '../middlewares/rateLimit.middleware.js';
+import { passwordResetLimiter } from '../middlewares/rateLimit.middleware.js';
 import { hashPassword } from '../services/auth-orchestrator/helpers.js';
 import { logger } from '../utils/logger.js';
 import jwt from 'jsonwebtoken';
 import { JWT_ACCESS_SECRET, JWT_REFRESH_SECRET } from '../config/index.js';
 
 const router = express.Router();
+
+/** Parse a user.metadata value (jsonb object or JSON text) into an object. */
+function normalizeMeta(raw) {
+  if (!raw) return {};
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  return typeof raw === 'object' ? raw : {};
+}
+
+/** Constant-time compare of a stored and a supplied recovery token. */
+function tokensMatch(stored, provided) {
+  const storedToken = typeof stored === 'string' ? stored : '';
+  if (!storedToken || typeof provided !== 'string' || !provided) return false;
+  const a = Buffer.from(storedToken, 'utf8');
+  const b = Buffer.from(provided, 'utf8');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
 
 router.get('/status', async (req, res) => {
   try {
@@ -126,7 +149,7 @@ router.post('/', async (req, res) => {
   }
 });
 
-router.post('/reset-password', strictLimiter, async (req, res) => {
+router.post('/reset-password', passwordResetLimiter, async (req, res) => {
   try {
     const { email, recoveryToken, newPassword } = req.body;
 
@@ -158,14 +181,7 @@ router.post('/reset-password', strictLimiter, async (req, res) => {
     }
 
     const meta = typeof user.metadata === 'string' ? JSON.parse(user.metadata) : (user.metadata || {});
-    const storedToken = typeof meta.recoveryToken === 'string' ? meta.recoveryToken : '';
-    const providedBuf = Buffer.from(recoveryToken, 'utf8');
-    const storedBuf = Buffer.from(storedToken, 'utf8');
-    if (
-      !storedToken ||
-      providedBuf.length !== storedBuf.length ||
-      !crypto.timingSafeEqual(providedBuf, storedBuf)
-    ) {
+    if (!tokensMatch(meta.recoveryToken, recoveryToken)) {
       return res.status(401).json({
         success: false,
         error: 'Invalid recovery token.',
@@ -175,18 +191,40 @@ router.post('/reset-password', strictLimiter, async (req, res) => {
     const newHash = await hashPassword(newPassword);
     const newRecoveryToken = crypto.randomBytes(32).toString('hex');
 
-    await db.transaction(async (tx) => {
-      await tx
-        .update(users)
-        .set({
-          passwordHash: newHash,
-          metadata: JSON.stringify({ ...meta, recoveryToken: newRecoveryToken }),
-          updatedAt: new Date().toISOString(),
-        })
-        .where(eq(users.id, user.id));
-
-      await tx.delete(sessions).where(eq(sessions.userId, user.id));
-    });
+    // Manual BEGIN/COMMIT on a checked-out client: drizzle's db.transaction
+    // releases the client in a finally that runs after BEGIN, so a rejected
+    // BEGIN used to keep the client checked out of the pool for good.
+    //
+    // The row is locked and the token re-checked inside the transaction, so
+    // two requests that hold the same token cannot both commit: the second
+    // one sees the rotated token and stops before deleting sessions.
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const locked = await client.query(
+        'SELECT metadata FROM users WHERE id = $1::uuid FOR UPDATE',
+        [user.id],
+      );
+      const lockedMeta = normalizeMeta(locked.rows[0]?.metadata);
+      if (!tokensMatch(lockedMeta.recoveryToken, recoveryToken)) {
+        await client.query('ROLLBACK').catch(() => {});
+        return res.status(401).json({
+          success: false,
+          error: 'Invalid recovery token.',
+        });
+      }
+      await client.query(
+        'UPDATE users SET password_hash = $2, metadata = $3, updated_at = NOW() WHERE id = $1::uuid',
+        [user.id, newHash, JSON.stringify({ ...lockedMeta, recoveryToken: newRecoveryToken })],
+      );
+      await client.query('DELETE FROM sessions WHERE user_id = $1::uuid', [user.id]);
+      await client.query('COMMIT');
+    } catch (txError) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw txError;
+    } finally {
+      client.release();
+    }
 
     logger.info(`[Auth] Password reset for user: ${user.id}`);
 
