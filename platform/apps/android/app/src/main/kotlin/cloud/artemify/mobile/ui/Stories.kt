@@ -164,7 +164,7 @@ object StoriesStore {
             !isExpired(it, nowMs) && it.authorUsername.removePrefix("@").equals(clean, ignoreCase = true)
         }
         if (userStories.isEmpty()) return false
-        return userStories.any { !it.seen && !viewedStoryIds.contains(it.id) }
+        return userStories.any { !isExpired(it, nowMs) && !it.seen && !viewedStoryIds.contains(it.id) }
     }
 
     fun getStoriesFor(username: String): List<SpaceStory> {
