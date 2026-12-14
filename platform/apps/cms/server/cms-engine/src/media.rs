@@ -31,29 +31,35 @@ fn write_cache_entry(cache_dir: &Path, cached_path: &Path, data: &[u8]) {
         .unwrap_or_else(|poisoned| poisoned.into_inner());
 
     if !cached_path.exists() {
-        if let Ok(read_dir) = fs::read_dir(cache_dir) {
-            let mut entries: Vec<(PathBuf, SystemTime)> = read_dir
-                .filter_map(|res| res.ok())
-                .filter_map(|entry| {
-                    let path = entry.path();
-                    let name = entry.file_name();
-                    if name.to_string_lossy().starts_with(".tmp_") {
-                        return None;
-                    }
-                    let meta = entry.metadata().ok()?;
-                    if !meta.is_file() {
-                        return None;
-                    }
-                    let mtime = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
-                    Some((path, mtime))
-                })
-                .collect();
+        let Ok(read_dir) = fs::read_dir(cache_dir) else {
+            return;
+        };
 
-            if entries.len() >= MAX_CACHE_ENTRIES {
-                entries.sort_by_key(|(_, mtime)| *mtime);
-                let evict_count = entries.len() - MAX_CACHE_ENTRIES + 1;
-                for (old_path, _) in entries.into_iter().take(evict_count) {
-                    let _ = fs::remove_file(old_path);
+        let mut entries: Vec<(PathBuf, SystemTime)> = Vec::new();
+        for res in read_dir {
+            let Ok(entry) = res else {
+                return;
+            };
+            let name = entry.file_name();
+            if name.to_string_lossy().starts_with(".tmp_") {
+                continue;
+            }
+            let Ok(meta) = entry.metadata() else {
+                return;
+            };
+            if !meta.is_file() {
+                continue;
+            }
+            let mtime = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+            entries.push((entry.path(), mtime));
+        }
+
+        if entries.len() >= MAX_CACHE_ENTRIES {
+            entries.sort_by_key(|(_, mtime)| *mtime);
+            let evict_count = entries.len() - MAX_CACHE_ENTRIES + 1;
+            for (old_path, _) in entries.into_iter().take(evict_count) {
+                if fs::remove_file(old_path).is_err() {
+                    return;
                 }
             }
         }
