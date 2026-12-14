@@ -343,6 +343,17 @@ router.post('/backups/upload', upload.single('file'), async (req, res) => {
     }
 
     const fallbackId = () => new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const allocateUniqueBackupDir = (baseId: string): string => {
+      const safeBase = resolveBackupDir(baseId) ? baseId : fallbackId();
+      let candidate = resolveBackupDir(safeBase) ?? path.join(BACKUP_DIR, fallbackId());
+      let suffix = 1;
+      while (fs.existsSync(candidate)) {
+        const nextId = `${safeBase}-${suffix++}`;
+        candidate = resolveBackupDir(nextId) ?? path.join(BACKUP_DIR, `${fallbackId()}-${suffix}`);
+      }
+      return candidate;
+    };
+
     let targetDir: string;
     const firstEntry = entries[0] as string;
     const onlyOneDir = entries.length === 1 && fs.statSync(path.join(staging, firstEntry)).isDirectory();
@@ -350,16 +361,12 @@ router.post('/backups/upload', upload.single('file'), async (req, res) => {
       // e.g. pixelstack-backup-2026-08-01T15-47-49.tar.gz → contains <id>/
       const sanitized = firstEntry.replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '');
       const importId = sanitized || fallbackId();
-      targetDir = resolveBackupDir(importId) ?? path.join(BACKUP_DIR, fallbackId());
+      targetDir = allocateUniqueBackupDir(importId);
     } else {
       // Loose files — create a timestamped dir for them
-      targetDir = path.join(BACKUP_DIR, fallbackId());
-      fs.mkdirSync(targetDir, { recursive: true });
+      targetDir = allocateUniqueBackupDir(fallbackId());
     }
 
-    if (fs.existsSync(targetDir)) {
-      fs.rmSync(targetDir, { recursive: true, force: true });
-    }
     fs.renameSync(onlyOneDir ? path.join(staging, firstEntry) : staging, targetDir);
 
     const id = path.basename(targetDir);
