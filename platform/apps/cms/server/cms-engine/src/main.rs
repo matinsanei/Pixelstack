@@ -321,12 +321,29 @@ impl AppState {
         Ok(())
     }
 
-    pub async fn persist_schema(&self, schema: &ContentTypeSchema) -> anyhow::Result<()> {
+    async fn restore_schema_db(&self, uid: &str, prior: Option<&ContentTypeSchema>) {
+        let res = match prior {
+            Some(prev) => self.db.upsert_content_type(prev).await,
+            None => self.db.delete_content_type(uid).await,
+        };
+        if let Err(err) = res {
+            tracing::error!("Failed to roll back schema {} in DB: {}", uid, err);
+        }
+    }
+
+    pub async fn persist_schema(
+        &self,
+        schema: &ContentTypeSchema,
+        prior: Option<&ContentTypeSchema>,
+    ) -> anyhow::Result<()> {
         let file_name = safe_schema_filename(&schema.info.singular_name)?;
+        let formatted = serde_json::to_string_pretty(schema)?;
         self.db.upsert_content_type(schema).await?;
         let path = self.schemas_dir.join(file_name);
-        let formatted = serde_json::to_string_pretty(schema)?;
-        fs::write(&path, formatted)?;
+        if let Err(err) = fs::write(&path, formatted) {
+            self.restore_schema_db(&schema.uid, prior).await;
+            return Err(err.into());
+        }
         info!("Persisted schema to DB and file: {:?}", path);
         Ok(())
     }
@@ -2921,10 +2938,10 @@ async fn create_or_update_content_type(
     Json(payload): Json<CreateContentTypePayload>,
 ) -> impl IntoResponse {
     let schema = payload.content_type;
-    if let Err(e) = state.persist_schema(&schema).await {
+    let mut schemas = state.schemas.write().await;
+    if let Err(e) = state.persist_schema(&schema, schemas.get(&schema.uid)).await {
         return schema_persistence_error_response(e);
     }
-    let mut schemas = state.schemas.write().await;
     schemas.insert(schema.uid.clone(), schema.clone());
 
     (StatusCode::OK, Json(json!({
@@ -2953,10 +2970,10 @@ async fn update_content_type_by_uid(
     let mut schema = payload.content_type;
     schema.uid = uid.clone();
 
-    if let Err(e) = state.persist_schema(&schema).await {
+    let mut schemas = state.schemas.write().await;
+    if let Err(e) = state.persist_schema(&schema, schemas.get(&uid)).await {
         return schema_persistence_error_response(e);
     }
-    let mut schemas = state.schemas.write().await;
     schemas.insert(uid.clone(), schema);
 
     (StatusCode::OK, Json(json!({
@@ -2998,18 +3015,18 @@ async fn update_schema_batch(
 
     if let Some(list) = raw_cts {
         let mut pending: Vec<ContentTypeSchema> = Vec::new();
+        let mut pending_idx_by_uid: HashMap<String, usize> = HashMap::new();
         for item in list {
             if let Ok(schema) = serde_json::from_value::<ContentTypeSchema>(item.clone()) {
                 if let Err(e) = safe_schema_filename(&schema.info.singular_name) {
                     return schema_persistence_error_response(e);
                 }
+                pending_idx_by_uid.insert(schema.uid.clone(), pending.len());
                 pending.push(schema);
             } else if let Some(uid) = item.get("uid").and_then(|u| u.as_str()) {
-                let mut existing = pending
-                    .iter()
-                    .rev()
-                    .find(|s| s.uid == uid)
-                    .cloned()
+                let mut existing = pending_idx_by_uid
+                    .get(uid)
+                    .map(|&idx| pending[idx].clone())
                     .or_else(|| schemas.get(uid).cloned())
                     .unwrap_or_else(|| {
                         let singular = item.get("singularName").and_then(|s| s.as_str()).unwrap_or("entry");
@@ -3064,14 +3081,79 @@ async fn update_schema_batch(
                 if let Err(e) = safe_schema_filename(&existing.info.singular_name) {
                     return schema_persistence_error_response(e);
                 }
+                pending_idx_by_uid.insert(existing.uid.clone(), pending.len());
                 pending.push(existing);
             }
         }
 
+        struct PersistedSchemaUndo {
+            uid: String,
+            prior_db: Option<ContentTypeSchema>,
+            file_path: PathBuf,
+            prior_file_bytes: Option<Vec<u8>>,
+        }
+
+        let mut applied: Vec<PersistedSchemaUndo> = Vec::new();
+        let mut staged_by_uid: HashMap<String, ContentTypeSchema> = HashMap::new();
+
         for schema in &pending {
-            if let Err(e) = state.persist_schema(schema).await {
+            let file_name = match safe_schema_filename(&schema.info.singular_name) {
+                Ok(name) => name,
+                Err(e) => {
+                    for undo in applied.into_iter().rev() {
+                        state.restore_schema_db(&undo.uid, undo.prior_db.as_ref()).await;
+                        match undo.prior_file_bytes {
+                            Some(bytes) => {
+                                if let Err(rb_err) = fs::write(&undo.file_path, bytes) {
+                                    tracing::error!("Failed to roll back schema file {:?}: {}", undo.file_path, rb_err);
+                                }
+                            }
+                            None => {
+                                if let Err(rb_err) = fs::remove_file(&undo.file_path) {
+                                    tracing::error!("Failed to remove rolled back schema file {:?}: {}", undo.file_path, rb_err);
+                                }
+                            }
+                        }
+                    }
+                    return schema_persistence_error_response(e);
+                }
+            };
+            let file_path = state.schemas_dir.join(file_name);
+            let prior_file_bytes = if file_path.is_file() {
+                fs::read(&file_path).ok()
+            } else {
+                None
+            };
+            let prior_db = staged_by_uid
+                .get(&schema.uid)
+                .or_else(|| schemas.get(&schema.uid));
+
+            if let Err(e) = state.persist_schema(schema, prior_db).await {
+                for undo in applied.into_iter().rev() {
+                    state.restore_schema_db(&undo.uid, undo.prior_db.as_ref()).await;
+                    match undo.prior_file_bytes {
+                        Some(bytes) => {
+                            if let Err(rb_err) = fs::write(&undo.file_path, bytes) {
+                                tracing::error!("Failed to roll back schema file {:?}: {}", undo.file_path, rb_err);
+                            }
+                        }
+                        None => {
+                            if let Err(rb_err) = fs::remove_file(&undo.file_path) {
+                                tracing::error!("Failed to remove rolled back schema file {:?}: {}", undo.file_path, rb_err);
+                            }
+                        }
+                    }
+                }
                 return schema_persistence_error_response(e);
             }
+
+            applied.push(PersistedSchemaUndo {
+                uid: schema.uid.clone(),
+                prior_db: prior_db.cloned(),
+                file_path,
+                prior_file_bytes,
+            });
+            staged_by_uid.insert(schema.uid.clone(), schema.clone());
         }
         for schema in pending {
             schemas.insert(schema.uid.clone(), schema);
