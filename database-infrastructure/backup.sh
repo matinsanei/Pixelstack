@@ -53,7 +53,14 @@ echo -e "${YELLOW}📦 Backing up Redis...${NC}"
 
 # Trigger non-blocking BGSAVE and poll LASTSAVE until completion
 LAST_SAVE=$(docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD}" pixelstack_redis_master redis-cli LASTSAVE)
-docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD}" pixelstack_redis_master redis-cli -e BGSAVE > /dev/null
+SAVE_STARTED_AT=$(date +%s)
+BGSAVE_REPLY=$(docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD}" pixelstack_redis_master redis-cli BGSAVE 2>&1)
+if ! printf '%s' "${BGSAVE_REPLY}" | grep -q "saving started"; then
+  # A refused BGSAVE (for example a save already running with an error state)
+  # must not fall through to copying the old dump file.
+  echo "Redis BGSAVE did not start: ${BGSAVE_REPLY}" >&2
+  exit 1
+fi
 
 REDIS_BGSAVE_TIMEOUT=300
 REDIS_BGSAVE_ELAPSED=0
@@ -63,7 +70,13 @@ while [ "${REDIS_BGSAVE_ELAPSED}" -lt "${REDIS_BGSAVE_TIMEOUT}" ]; do
   PERSIST_INFO=$(docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD}" pixelstack_redis_master redis-cli INFO persistence | tr -d '\r')
   IN_PROGRESS=$(printf '%s\n' "${PERSIST_INFO}" | awk -F: '/^rdb_bgsave_in_progress:/{print $2}')
   LAST_STATUS=$(printf '%s\n' "${PERSIST_INFO}" | awk -F: '/^rdb_last_bgsave_status:/{print $2}')
-  if [ "${CURRENT_SAVE}" != "${LAST_SAVE}" ] || { [ "${IN_PROGRESS}" = "0" ] && [ "${LAST_STATUS}" = "ok" ]; }; then
+  # Completion needs all three: no save running, the last save succeeded, and
+  # the save timestamp belongs to this run. A fingerprint taken before our
+  # trigger is not proof that this BGSAVE finished, and LASTSAVE has
+  # whole-second resolution, so a save that finishes in the same second as the
+  # trigger is accepted through the timestamp comparison.
+  if [ "${IN_PROGRESS}" = "0" ] && [ "${LAST_STATUS}" = "ok" ] \
+     && { [ "${CURRENT_SAVE}" != "${LAST_SAVE}" ] || [ "${CURRENT_SAVE}" -ge "${SAVE_STARTED_AT}" ]; }; then
     BGSAVE_DONE=1
     break
   fi
