@@ -66,8 +66,8 @@ const CACHE_POLICY: Array<{ pattern: RegExp; value: string }> = [
   { pattern: /^\/(fa|en)\/products/, value: 'public, max-age=60, s-maxage=60, stale-while-revalidate=300' },
   // Product detail — ISR revalidate 300s
   { pattern: /^\/(fa|en)\/product\//, value: 'public, max-age=300, s-maxage=300, stale-while-revalidate=600' },
-  // Categories — ISR revalidate 300s
-  { pattern: /^\/(fa|en)\/categories/, value: 'public, max-age=300, s-maxage=300, stale-while-revalidate=600' },
+  // Categories varies by User-Agent (mobile vs desktop) while NGINX micro-cache
+  // does not include User-Agent in its key; intentionally omitted to retain no-store.
   // Static content pages (FAQ / support / license)
   { pattern: /^\/(fa|en)\/faq$/, value: 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400' },
   // CMS content pages ([...slug], ISR revalidate 120s) — excludes every

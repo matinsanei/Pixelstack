@@ -4,7 +4,7 @@ import net from 'node:net';
 import tls from 'node:tls';
 
 const MODEL_MAP: Record<string, string> = {
-  'gemini-2-5-pro': 'gemini-3-flash-preview',
+  'gemini-2-5-pro': 'gemini-3.5-flash-preview',
   'gpt-4o': 'gemini-3-flash-preview',
   'claude-3-7-sonnet': 'gemini-3-flash-preview',
   'deepseek-r1': 'gemini-3.5-flash-lite',
@@ -126,6 +126,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
   }
 
+  const clientIp = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+  if (await isRateLimited(clientIp)) {
+    return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 });
+  }
+
   if (process.env.NEXT_PUBLIC_MOCKED !== '1') {
     const authController = new AbortController();
     const authTimeout = setTimeout(() => authController.abort(), AUTH_TIMEOUT_MS);
@@ -143,11 +148,6 @@ export async function POST(req: Request) {
     } finally {
       clearTimeout(authTimeout);
     }
-  }
-
-  const clientIp = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
-  if (await isRateLimited(clientIp)) {
-    return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 });
   }
 
   const contentLength = Number(req.headers.get('content-length') || 0);
