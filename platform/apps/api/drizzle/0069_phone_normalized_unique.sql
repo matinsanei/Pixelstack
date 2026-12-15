@@ -13,6 +13,9 @@ BEGIN
     '۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩',
     '01234567890123456789'
   );
+  -- Serialize concurrent writers for the same shop + normalized phone under
+  -- READ COMMITTED so the check cannot miss another uncommitted row.
+  PERFORM pg_advisory_xact_lock(hashtextextended(NEW.shop_id::text || ':' || norm, 0));
   IF EXISTS (
     SELECT 1 FROM users u
     WHERE u.shop_id = NEW.shop_id

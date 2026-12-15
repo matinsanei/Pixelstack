@@ -1,7 +1,7 @@
 // ✅ REFACTORED TO USE DRIZZLE ORM - PostgreSQL with UUID support
 import { db } from '../config/drizzle.js';
 import { users, sessions, addresses, orders, wallets, walletTransactions, reviews, tickets } from '../db/schema.js';
-import { eq, and, ne, desc, count } from 'drizzle-orm';
+import { eq, and, ne, desc, count, sql } from 'drizzle-orm';
 import { logger } from '../utils/logger.js';
 import * as smsService from '../services/sms.service.js';
 import * as emailService from '../services/email.service.js';
@@ -84,11 +84,18 @@ const badRequest = (message) => {
  * same value (existing rows may be formatted like "0912 345-6789").
  */
 const findNormalizedPhoneConflict = async (phone, shopId, excludeUserId) => {
-  const rows = await db
+  const [row] = await db
     .select({ id: users.id, phone: users.phone })
     .from(users)
-    .where(and(eq(users.shopId, shopId), ne(users.id, excludeUserId)));
-  return rows.find((row) => row.phone && normalizePhone(row.phone) === phone) || null;
+    .where(
+      and(
+        eq(users.shopId, shopId),
+        ne(users.id, excludeUserId),
+        sql`translate(regexp_replace(${users.phone}, '[\\s()-]+', '', 'g'), '۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩', '01234567890123456789') = ${phone}`
+      )
+    )
+    .limit(1);
+  return row || null;
 };
 
 /**
