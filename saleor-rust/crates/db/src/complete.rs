@@ -327,7 +327,14 @@ pub async fn complete_checkout(
             .map(|c| c.current_balance_amount)
             .collect();
         let mut remaining = saleor_rustify_core::giftcard::cover_total(minted_total, &balances).0;
-        for card in cards.iter().filter(|c| c.currency == co.currency) {
+        for card in cards.iter().filter(|c| {
+            c.currency == co.currency
+                && saleor_rustify_core::giftcard::is_active_card(
+                    c.is_active,
+                    c.expiry_date,
+                    utc_today,
+                )
+        }) {
             if remaining <= Decimal::ZERO {
                 break;
             }
