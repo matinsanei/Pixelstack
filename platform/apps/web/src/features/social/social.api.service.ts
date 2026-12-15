@@ -538,12 +538,13 @@ export async function flushOutboxOnce(): Promise<void> {
     try {
       // Same txn-as-clientId as the failed attempt: idempotent server-side,
       // so a partially-delivered first try can't duplicate the bubble.
-      const send = item.room
-        ? sendRoomMessage(item.room, item.body, item.clientId)
-        : item.username
-          ? sendMessage(item.username, item.body, item.clientId)
-          : Promise.reject(new Error("bad outbox item"));
-      await withSendRetries(() => send);
+      const send = () =>
+        item.room
+          ? sendRoomMessage(item.room, item.body, item.clientId)
+          : item.username
+            ? sendMessage(item.username, item.body, item.clientId)
+            : Promise.reject(new Error("bad outbox item"));
+      await withSendRetries(send);
     } catch {
       remaining.push(item); // still offline — wait for the next `online`
     }

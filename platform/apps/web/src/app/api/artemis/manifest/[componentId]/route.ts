@@ -11,9 +11,12 @@ export async function GET(
   { params }: { params: Promise<{ componentId: string }> }
 ) {
   const { componentId } = await params;
-  
+  if (!componentId || !/^[a-zA-Z0-9._-]{1,128}$/.test(componentId) || componentId.includes('..')) {
+    return NextResponse.json({ error: 'Invalid component ID' }, { status: 400 });
+  }
+
   const backendUrl = process.env.ARTEMIS_API_URL || "http://artemis-api:3100";
-  const url = `${backendUrl}/api/publish/component/${componentId}/manifest`;
+  const url = `${backendUrl}/api/publish/component/${encodeURIComponent(componentId)}/manifest`;
 
   console.log(`[Manifest Proxy] 🔄 Proxying manifest request for ${componentId} -> ${url}`);
 
