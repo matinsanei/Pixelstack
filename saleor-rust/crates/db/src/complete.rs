@@ -171,6 +171,9 @@ pub async fn complete_checkout(
     // increment so every completion path (including zero-total / unpaid /
     // status-covered) acquires gift-card locks before the voucher row lock.
     let cards = giftcards::checkout_cards_for_update(&txn, token).await?;
+    // Read the UTC date once so the coverage gate and redemption agree on
+    // which gift cards are active even across a UTC midnight boundary.
+    let utc_today = Utc::now().date_naive();
 
     // Enforce payment / gift-card coverage before minting an order when total > 0.
     if co.total_gross_amount > Decimal::ZERO {
@@ -232,7 +235,7 @@ pub async fn complete_checkout(
                         && saleor_rustify_core::giftcard::is_active_card(
                             c.is_active,
                             c.expiry_date,
-                            Utc::now().date_naive(),
+                            utc_today,
                         )
                 })
                 .map(|c| c.current_balance_amount)
@@ -318,7 +321,7 @@ pub async fn complete_checkout(
                     && saleor_rustify_core::giftcard::is_active_card(
                         c.is_active,
                         c.expiry_date,
-                        Utc::now().date_naive(),
+                        utc_today,
                     )
             })
             .map(|c| c.current_balance_amount)

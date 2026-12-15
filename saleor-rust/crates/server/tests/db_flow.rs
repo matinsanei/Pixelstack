@@ -45,6 +45,25 @@ async fn db_complete_mints_order_then_deletes_checkout() {
     let (checkout_svc, order_svc) = services().await;
     let vid = variant_id().await;
 
+    // This flow exercises minting, not payment coverage: make sure the channel
+    // allows unpaid orders regardless of prior test state (contract_ship_tax
+    // leaves allow_unpaid_orders=true globally).
+    {
+        use saleor_rustify_db::entities::channel_channel;
+        use sea_orm::{ActiveModelTrait, ColumnTrait, EntityTrait, QueryFilter, Set};
+        let db = saleor_rustify_db::connect(&database_url()).await.unwrap();
+        if let Some(ch) = channel_channel::Entity::find()
+            .filter(channel_channel::Column::Slug.eq("default-channel"))
+            .one(&db)
+            .await
+            .unwrap()
+        {
+            let mut am: channel_channel::ActiveModel = ch.into();
+            am.allow_unpaid_orders = Set(true);
+            am.update(&db).await.unwrap();
+        }
+    }
+
     let co = checkout_svc
         .create_checkout(Request::new(CreateCheckoutRequest {
             channel: "default-channel".into(),
