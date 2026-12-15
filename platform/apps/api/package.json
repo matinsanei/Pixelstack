@@ -1,6 +1,7 @@
 {
   "name": "api",
   "version": "1.0.0",
+  "private": true,
   "description": "A modern, decoupled identity core with Enterprise-grade configuration.",
   "type": "module",
   "main": "dist/server.js",
@@ -41,8 +42,8 @@
     "drizzle",
     "jwt"
   ],
-  "author": "Architecture Team",
-  "license": "ISC",
+  "author": "Matin Sanei",
+  "license": "UNLICENSED",
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1101.0",
     "@aws-sdk/s3-request-presigner": "^3.1101.0",
