@@ -54,6 +54,19 @@ async function resolveStore(): Promise<RevocationStore> {
   return authRedisClient as unknown as RevocationStore;
 }
 
+/**
+ * Before REDIS_AUTH_URL existed, revocations were written to the main Redis.
+ * When the dedicated auth Redis is enabled, those legacy markers remain valid
+ * until their TTL expires, so a miss on the auth store must also check the
+ * legacy (main) store. Returns null when auth and main are the same client
+ * (no migration boundary) or when a test override is active.
+ */
+async function resolveLegacyStore(): Promise<RevocationStore | null> {
+  if (storeOverride || !process.env.REDIS_AUTH_URL) return null;
+  const { redisClient } = await import('./cache.service.js');
+  return redisClient as unknown as RevocationStore;
+}
+
 async function withTimeout<T>(promise: Promise<T>): Promise<T | null> {
   let timer: ReturnType<typeof setTimeout>;
   const timeout = new Promise<null>((resolve) => {
@@ -157,6 +170,24 @@ export async function isTokenRevoked(
 
     if (Number(redisBound) > 0) {
       return true;
+    }
+
+    // Legacy main-Redis markers written before REDIS_AUTH_URL was enabled stay
+    // effective until their remaining TTL expires. Bounded by withTimeout so a
+    // stalled legacy store cannot hold up the request.
+    const legacy = await resolveLegacyStore();
+    if (legacy) {
+      try {
+        const legacyBound = await withTimeout(legacy.exists(`${REVOKED_PREFIX}${jti}`));
+        if (Number(legacyBound) > 0) {
+          return true;
+        }
+      } catch (legacyErr) {
+        logger.warn(
+          '[REVOCATION] Legacy Redis lookup failed:',
+          legacyErr instanceof Error ? legacyErr.message : String(legacyErr),
+        );
+      }
     }
 
     // Redis miss (0) or timeout (null): the hot store is not authoritative for

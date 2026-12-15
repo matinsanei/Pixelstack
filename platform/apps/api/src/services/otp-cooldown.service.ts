@@ -35,6 +35,27 @@ const ATTEMPT_WINDOW_SECONDS = 60 * 60; // attempt counters slide over 1 hour
  */
 const FALLBACK_MAX_ENTRIES = 10_000;
 const FALLBACK_PRUNE_INTERVAL_MS = 10_000;
+const AUTH_COMMAND_TIMEOUT_MS = 1_500;
+
+/**
+ * Reject when an auth-Redis command does not settle in time. Protects the OTP
+ * paths from a connected-but-silent auth Redis; the main Redis client is not
+ * involved. The race attaches handlers so a late rejection is never unhandled.
+ */
+async function withAuthDeadline<T>(op: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error('Auth Redis command timed out')),
+      AUTH_COMMAND_TIMEOUT_MS
+    );
+  });
+  try {
+    return await Promise.race([op, timeout]);
+  } finally {
+    clearTimeout(timer!);
+  }
+}
 const fallbackAttempts = new Map<string, { count: number; expiresAt: number }>();
 const fallbackCooldowns = new Map<string, number>();
 let lastFallbackPrune = 0;
@@ -80,8 +101,20 @@ function fallbackIncrement(key: string): number | null {
   return next.count;
 }
 
-function fallbackArm(key: string, seconds: number) {
-  fallbackCooldowns.set(key, Date.now() + seconds * 1000);
+/**
+ * Arm both keys atomically with respect to the capacity bound. Returns false
+ * when the fallback is full of live entries, so callers can fail closed.
+ */
+function fallbackArmBoth(idKey: string, ipKey: string, seconds: number): boolean {
+  const now = Date.now();
+  fallbackPrune(now);
+  const needed =
+    (fallbackCooldowns.has(idKey) ? 0 : 1) + (fallbackCooldowns.has(ipKey) ? 0 : 1);
+  if (fallbackCooldowns.size + needed > FALLBACK_MAX_ENTRIES) return false;
+  const until = now + seconds * 1000;
+  fallbackCooldowns.set(idKey, until);
+  fallbackCooldowns.set(ipKey, until);
+  return true;
 }
 
 function fallbackRemaining(key: string): number {
@@ -118,16 +151,16 @@ function createCooldown(
     Math.min(baseSeconds * Math.pow(2, attempt - 1), maxSeconds);
 
   const incrementWithTtl = async (key: string): Promise<number> => {
-    const count = await redisClient.incr(key);
+    const count = await withAuthDeadline(redisClient.incr(key));
     if (count === 1) {
-      await redisClient.expire(key, ATTEMPT_WINDOW_SECONDS);
+      await withAuthDeadline(redisClient.expire(key, ATTEMPT_WINDOW_SECONDS));
     }
     return count;
   };
 
   const ttlOf = async (key: string): Promise<number> => {
     try {
-      return await redisClient.ttl(key);
+      return await withAuthDeadline(redisClient.ttl(key));
     } catch {
       return -2;
     }
@@ -177,8 +210,8 @@ function createCooldown(
         // Arm the cooldown for the next request. allSettled keeps the delay
         // when only one of the two writes succeeds.
         const armed = await Promise.allSettled([
-          redisClient.set(cooldownKey(identifier), "1", "EX", newDelay),
-          redisClient.set(cooldownIpKey(ip), "1", "EX", newDelay),
+          withAuthDeadline(redisClient.set(cooldownKey(identifier), "1", "EX", newDelay)),
+          withAuthDeadline(redisClient.set(cooldownIpKey(ip), "1", "EX", newDelay)),
         ]);
         for (const r of armed) {
           if (r.status === "rejected") {
@@ -190,9 +223,12 @@ function createCooldown(
           }
         }
         if (armed.every((r) => r.status === "rejected")) {
-          // Redis rejected both writes: keep the throttle in this worker.
-          fallbackArm(cooldownKey(identifier), newDelay);
-          fallbackArm(cooldownIpKey(ip), newDelay);
+          // Redis rejected both writes: keep the throttle in this worker with
+          // the same prune + capacity bound as the catch path. If the fallback
+          // is full of live entries, fail closed rather than drop the delay.
+          if (!fallbackArmBoth(cooldownKey(identifier), cooldownIpKey(ip), newDelay)) {
+            return { allowed: false, retryAfterSeconds: newDelay };
+          }
         }
 
         logger.debug(`[OTP:${name}] Attempt recorded for ${identifier} — next in ${newDelay}s`);
@@ -227,8 +263,10 @@ function createCooldown(
           return { allowed: true, retryAfterSeconds: 0 };
         }
         const delay = Math.max(delayForAttempt(idCount), delayForAttempt(ipCount));
-        fallbackArm(cooldownKey(identifier), delay);
-        fallbackArm(cooldownIpKey(ip), delay);
+        if (!fallbackArmBoth(cooldownKey(identifier), cooldownIpKey(ip), delay)) {
+          // Local fallback is at capacity: fail closed conservatively.
+          return { allowed: false, retryAfterSeconds: 60 };
+        }
         return { allowed: true, retryAfterSeconds: delay };
       }
     },
@@ -256,10 +294,10 @@ function createCooldown(
       fallbackForget(cooldownKey(identifier));
       fallbackForget(cooldownIpKey(ip));
       const settled = await Promise.allSettled([
-        redisClient.del(attemptKey(identifier)),
-        redisClient.del(attemptIpKey(ip)),
-        redisClient.del(cooldownKey(identifier)),
-        redisClient.del(cooldownIpKey(ip)),
+        withAuthDeadline(redisClient.del(attemptKey(identifier))),
+        withAuthDeadline(redisClient.del(attemptIpKey(ip))),
+        withAuthDeadline(redisClient.del(cooldownKey(identifier))),
+        withAuthDeadline(redisClient.del(cooldownIpKey(ip))),
       ]);
       for (const r of settled) {
         if (r.status === "rejected") {

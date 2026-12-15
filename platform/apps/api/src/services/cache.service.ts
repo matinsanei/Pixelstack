@@ -97,6 +97,11 @@ export const authRedisClient: RedisClient = authRedisUrl
       connectTimeout: 5000,
       enableOfflineQueue: true,
       maxRetriesPerRequest: 3,
+      // Bound every command (not just connection setup): a stalled auth Redis
+      // with an open socket must reject pending commands so OTP/revocation
+      // paths can fall back instead of waiting forever. Main Redis stays on
+      // its own config and remains usable when only auth Redis stalls.
+      commandTimeout: 2000,
     })
   : redisClient;
 
