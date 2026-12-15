@@ -490,6 +490,13 @@ pub async fn refund_for_grant(
                 "granted refund {grant_id} is marked as refunded but has no linked refund event; reconcile it before retrying"
             )));
         };
+        if ev.transaction_id != transaction_id {
+            txn.commit().await?;
+            return Err(gateway_err(format!(
+                "granted refund {grant_id} already recorded on transaction {} rather than {transaction_id}",
+                ev.transaction_id
+            )));
+        }
         if ev.amount_value != amount {
             txn.commit().await?;
             return Err(gateway_err(format!(

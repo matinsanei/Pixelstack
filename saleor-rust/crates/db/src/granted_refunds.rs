@@ -330,7 +330,7 @@ pub async fn execute_granted_refund_in(
     idempotency_key: &str,
 ) -> Result<bool> {
     let row = order_ordergrantedrefund::Entity::find_by_id(grant_id)
-        .lock(LockType::Update)
+        .lock(LockType::NoKeyUpdate)
         .one(txn)
         .await?
         .ok_or_else(|| fail(format!("granted refund {grant_id} not found")))?;

@@ -380,6 +380,7 @@ pub async fn refund_fulfillment_in(
         return Err(fail("refund needs at least one line"));
     }
     order_order::Entity::find_by_id(order_id)
+        .lock(LockType::Update)
         .one(txn)
         .await?
         .ok_or_else(|| fail("order not found"))?;
