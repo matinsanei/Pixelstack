@@ -524,10 +524,18 @@ const SocialModeration = () => {
               ) : (
                 <div className="space-y-3">
                   {spaces.map((s, i) => (
-                    <button
+                    <div
                       key={s.room || s.slug || i}
+                      role="button"
+                      tabIndex={0}
                       onClick={() => openSpace(s)}
-                      className="w-full text-left bg-white/[0.03] hover:bg-white/[0.06] border border-white/10 hover:border-indigo-500/30 rounded-xl p-4 transition-colors"
+                      onKeyDown={(e) => {
+                        if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                          e.preventDefault();
+                          openSpace(s);
+                        }
+                      }}
+                      className="w-full text-left bg-white/[0.03] hover:bg-white/[0.06] border border-white/10 hover:border-indigo-500/30 rounded-xl p-4 transition-colors cursor-pointer"
                     >
                       <div className="flex items-center gap-3">
                         {s.avatarUrl ? (
@@ -563,7 +571,11 @@ const SocialModeration = () => {
                         <div className="flex items-center gap-2 shrink-0">
                           {section !== 'dm' ? (
                             <button
-                              onClick={() => handleDeleteSpace(s)}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDeleteSpace(s);
+                              }}
                               disabled={busy}
                               title={t('deleteSpace')}
                               className="shrink-0 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 hover:border-red-500/40 text-red-400 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors disabled:opacity-50"
@@ -574,7 +586,7 @@ const SocialModeration = () => {
                           <ChevronRight className="w-4 h-4 text-neutral-600" />
                         </div>
                       </div>
-                    </button>
+                    </div>
                   ))}
                 </div>
               )

@@ -1,112 +1,55 @@
-# PixelStack Commercial Platform License Agreement
+# PROPRIETARY AND CONFIDENTIAL — ALL RIGHTS RESERVED (NO LICENSE GRANTED)
 
-Copyright (c) 2026 Matin Sanei.  
-All rights reserved.
-
-This license agreement governs the use of the PixelStack platform software.
-
-By purchasing, installing, or using PixelStack, the Licensee agrees to the following terms.
+Copyright (c) 2025-2026 Matin Sanei (PixelStack Enterprise / Artemify Platform).
+All Rights Reserved.
 
 ---
 
-## 1. License Grant
+## NOTICE OF PUBLIC VISIBILITY WITHOUT LICENSE
 
-The Licensor grants the Licensee a **non‑exclusive, non‑transferable license** to use the PixelStack platform for **one specific business or organization** identified at the time of purchase.
-
-This license allows the Licensee to deploy and operate PixelStack for their own internal business operations and customer services.
-
-The License does **not transfer ownership** of the software or its source code.
+This repository (`matinsanei/Pixelstack`) is publicly visible on GitHub solely for technical CI/CD execution and build verification. Public visibility does **NOT** make this software open source and grants **NO** license, right, or permission of any kind to any individual, organization, or automated system beyond the bare minimum technical rights strictly required by GitHub's Terms of Service for hosting a public repository.
 
 ---
 
-## 2. Permitted Use
+## 1. Exclusive Ownership
 
-The Licensee may:
+Matin Sanei is the sole and exclusive owner of all right, title, and interest worldwide in and to this repository, including all source code, object code, architecture, database schemas, APIs, GraphQL/gRPC contracts, UI/UX designs, mobile applications, scripts, configurations, and documentation (collectively, the **"Software"**), together with all associated copyrights, moral rights, trade secrets, database rights, and other intellectual property rights.
 
-- Deploy PixelStack on their own infrastructure or approved hosting providers
-- Run multiple instances or clones of the platform for the same licensed business
-- Modify the source code for internal use
-- Perform security audits and request security reviews
-- Request documentation or clarification for specific components when necessary
-- Store and manage their own databases and infrastructure
+## 2. No License Granted & Strict Prohibitions
 
-These rights apply **only to the licensed business entity**.
+Except as expressly authorized in a separate, prior, manually signed written commercial license agreement executed by Matin Sanei, you are **STRICTLY PROHIBITED** from doing any of the following with all or any portion of the Software:
 
----
+- Copying, reproducing, mirroring, or cloning for reuse or redistribution;
+- Using, executing, compiling, running, deploying, or hosting (whether commercially, non-commercially, internally, personally, or for educational/research purposes);
+- Modifying, adapting, translating, refactoring, or creating derivative works;
+- Distributing, publishing, sublicensing, selling, leasing, renting, or transferring to any third party;
+- Extracting, reverse-engineering, decompiling, or repurposing any business logic, algorithms, schemas, or components;
+- Removing, altering, or obscuring any copyright, ownership, or proprietary notices.
 
-## 3. Restrictions
+## 3. Absolute Prohibition on AI, ML, LLM Training & Text/Data Mining (TDM Opt-Out)
 
-The Licensee may **not**:
+Matin Sanei expressly reserves all rights regarding automated ingestion and text and data mining (including under **Article 4(3) of Directive (EU) 2019/790 (EU CDSM Directive)** and all equivalent laws worldwide). You are **STRICTLY PROHIBITED** from:
 
-- Resell, sublicense, or redistribute PixelStack
-- Use PixelStack to provide services to third‑party clients as a platform or SaaS
-- Use PixelStack for multiple unrelated businesses under a single license
-- Transfer the license to another company or organization without written permission
-- Publish or distribute the platform's source code publicly
+- Crawling, scraping, harvesting, indexing, or collecting any portion of this repository for any dataset or corpus;
+- Using any source code, documentation, comments, schemas, or assets to train, pre-train, fine-tune, distill, align, validate, evaluate, benchmark, or improve any artificial intelligence (AI), machine learning (ML), large language model (LLM), or automated code-generation system, whether commercial or non-commercial;
+- Ingesting this Software into any retrieval-augmented generation (RAG) index, vector database, or code-completion index for third-party use.
 
-Each independent business requires a separate license.
+## 4. No Open-Source License & Supersession of Prior Notices
 
----
+No open-source license (including MIT, ISC, Apache, BSD, GPL, LGPL, or AGPL) applies to any original code authored by Matin Sanei in this repository. To the maximum extent permitted by applicable law, this notice supersedes and revokes any conflicting or inadvertent permissive/copyleft license text or metadata in prior commits or sub-directories for all original works owned by Matin Sanei.
 
-## 4. Business Identity Changes
+## 5. Enforcement, DMCA & Hosting Takedown Notice
 
-In rare cases, the Licensee may request approval to transfer the license to a new brand or business identity controlled by the same owner.
+Any unauthorized copying, mirroring, hosting, deployment, distribution, derivative creation, or AI ingestion of this Software constitutes willful copyright infringement under international copyright treaties (including the **Berne Convention**), the **U.S. Digital Millennium Copyright Act (17 U.S.C. § 512 / DMCA)**, the **EU Copyright Directive**, and applicable national laws.
 
-Such transfers require written approval from the Licensor and may be subject to review.
+Unauthorized use will be enforced through immediate formal **DMCA / copyright infringement takedown notices** to hosting providers, cloud platforms, CDNs, domain registrars, code hosts, and app stores, in addition to any available civil or criminal remedies.
 
----
+## 6. Third-Party Dependencies
 
-## 5. Support and Documentation
+Third-party libraries and packages referenced in package manifests or lockfiles (e.g., `package.json`, `Cargo.toml`, `build.gradle.kts`) remain the property of their respective copyright holders and are governed solely by their own upstream licenses. Nothing in this notice claims ownership over third-party upstream dependencies.
 
-PixelStack includes internal documentation for many components of the platform.
+## 7. Contact for Licensing & Infringement Reports
 
-If the Licensee is technically qualified and requires deeper understanding of a specific system component, the Licensor may provide additional documentation or explanations at their discretion.
-
-Security‑related reports and responsible vulnerability disclosures will be reviewed and addressed when valid.
-
----
-
-## 6. Infrastructure
-
-The Licensee may operate PixelStack on:
-
-- their own servers
-- third‑party hosting providers
-- infrastructure provided by the Licensor (if such services are offered and agreed separately)
-
-Infrastructure services are not included in this license unless explicitly contracted.
-
----
-
-## 7. No Warranty
-
-PixelStack is provided **"AS IS"**, without warranty of any kind, express or implied, including but not limited to warranties of merchantability, fitness for a particular purpose, or non‑infringement.
-
----
-
-## 8. Limitation of Liability
-
-In no event shall the Licensor be liable for any damages, losses, or claims arising from the use or inability to use the software.
-
----
-
-## 9. License Termination
-
-If the Licensee violates the terms of this agreement, the Licensor reserves the right to terminate the license.
-
-Upon termination, the Licensee must cease using the platform and remove all copies of the software.
-
----
-
-## 10. Licensing Contact
-
-For licensing inquiries, upgrades, or additional licenses:
-
-Matin Sanei  
-Email: saneimatin33@gmail.com
-
----
-
-## 11. Acceptance
-
-By installing or using PixelStack, the Licensee confirms acceptance of this agreement.
+For commercial licensing inquiries or copyright enforcement matters, contact the copyright holder:
+- **Copyright Holder:** Matin Sanei
+- **Official Repository:** https://github.com/matinsanei/Pixelstack

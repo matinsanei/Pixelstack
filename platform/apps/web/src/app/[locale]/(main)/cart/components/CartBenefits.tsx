@@ -55,7 +55,7 @@ const CartBenefits: React.FC = () => {
           {benefits.map((item, idx) => (
             <div
               key={idx}
-              className={`group ${item.bgGradient} rounded-2xl p-5 text-center transition-all duration-300 hover:shadow-lg hover:-translate-y-1 border border-gray-100 dark:border-white/5`}
+              className={`group bg-gradient-to-br ${item.bgGradient} rounded-2xl p-5 text-center transition-all duration-300 hover:shadow-lg hover:-translate-y-1 border border-gray-100 dark:border-white/5`}
             >
               <div className={`inline-flex p-3 rounded-xl bg-white dark:bg-[#0a0a0a] shadow-sm mb-3 ${item.iconColor}`}>
                 <Icon name={item.icon} size={24} />
