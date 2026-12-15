@@ -151,11 +151,16 @@ function createCooldown(
     Math.min(baseSeconds * Math.pow(2, attempt - 1), maxSeconds);
 
   const incrementWithTtl = async (key: string): Promise<number> => {
-    const count = await withAuthDeadline(redisClient.incr(key));
-    if (count === 1) {
-      await withAuthDeadline(redisClient.expire(key, ATTEMPT_WINDOW_SECONDS));
-    }
-    return count;
+    // Atomic INCR + initial EXPIRE: a delayed reply cannot leave the counter
+    // without a TTL after the caller deadline rejects.
+    const script =
+      "local c = redis.call('INCR', KEYS[1]); " +
+      "if c == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end; " +
+      "return c";
+    const count = await withAuthDeadline(
+      redisClient.eval(script, 1, key, String(ATTEMPT_WINDOW_SECONDS))
+    );
+    return Number(count);
   };
 
   const ttlOf = async (key: string): Promise<number> => {
@@ -222,10 +227,11 @@ function createCooldown(
             );
           }
         }
-        if (armed.every((r) => r.status === "rejected")) {
-          // Redis rejected both writes: keep the throttle in this worker with
-          // the same prune + capacity bound as the catch path. If the fallback
-          // is full of live entries, fail closed rather than drop the delay.
+        if (armed.some((r) => r.status === "rejected")) {
+          // Redis rejected at least one cooldown write: keep the throttle in
+          // this worker with the same prune + capacity bound as the catch path.
+          // If the fallback is full of live entries, fail closed rather than
+          // drop the delay.
           if (!fallbackArmBoth(cooldownKey(identifier), cooldownIpKey(ip), newDelay)) {
             return { allowed: false, retryAfterSeconds: newDelay };
           }
