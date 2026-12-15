@@ -9,7 +9,7 @@ BEGIN
     RETURN NEW;
   END IF;
   norm := translate(
-    regexp_replace(NEW.phone, '[\s()-]+', '', 'g'),
+    regexp_replace(replace(NEW.phone, chr(160), ''), '[\s()-]+', '', 'g'),
     '۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩',
     '01234567890123456789'
   );
@@ -22,7 +22,7 @@ BEGIN
       AND u.id <> NEW.id
       AND u.phone IS NOT NULL
       AND translate(
-        regexp_replace(u.phone, '[\s()-]+', '', 'g'),
+        regexp_replace(replace(u.phone, chr(160), ''), '[\s()-]+', '', 'g'),
         '۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩',
         '01234567890123456789'
       ) = norm

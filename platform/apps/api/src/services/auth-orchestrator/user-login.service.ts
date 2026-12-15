@@ -72,7 +72,7 @@ export async function loginWithPhonePassword(
       .from(users)
       .where(
         and(
-          sql`REGEXP_REPLACE(${users.phone}, '[\\s()-]+', '', 'g') = ${canonicalPhone}`,
+          sql`REGEXP_REPLACE(replace(${users.phone}, chr(160), ''), '[\\s()-]+', '', 'g') = ${canonicalPhone}`,
           eq(users.shopId, shop)
         )
       );

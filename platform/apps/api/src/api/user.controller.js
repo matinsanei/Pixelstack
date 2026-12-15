@@ -91,7 +91,7 @@ const findNormalizedPhoneConflict = async (phone, shopId, excludeUserId) => {
       and(
         eq(users.shopId, shopId),
         ne(users.id, excludeUserId),
-        sql`translate(regexp_replace(${users.phone}, '[\\s()-]+', '', 'g'), '۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩', '01234567890123456789') = ${phone}`
+        sql`translate(regexp_replace(replace(${users.phone}, chr(160), ''), '[\\s()-]+', '', 'g'), '۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩', '01234567890123456789') = ${phone}`
       )
     )
     .limit(1);
