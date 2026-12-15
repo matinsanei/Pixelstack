@@ -60,6 +60,20 @@ generate_password() {
     openssl rand -base64 48 | tr -dc 'a-zA-Z0-9!@#$%^&*()_+' | head -c"${length}"
 }
 
+load_env_file() {
+    local file="$1"
+    local line key val
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
+        [[ "$line" == *=* ]] || continue
+        key="${line%%=*}"
+        val="${line#*=}"
+        [[ "$key" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]] || continue
+        printf -v "$key" '%s' "$val"
+        export "$key"
+    done < "$file"
+}
+
 generate_secret_key() {
     openssl rand -hex 32
 }
@@ -253,7 +267,7 @@ validate_config() {
         "JWT_SECRET"
     )
     
-    source "${env_file}"
+    load_env_file "${env_file}"
     
     for var in "${required_vars[@]}"; do
         if [[ -z "${!var}" ]]; then
@@ -385,7 +399,7 @@ RUST_LOG"
     
     # Extract public variables
     local temp_file=$(mktemp)
-    source "${env_file}"
+    load_env_file "${env_file}"
     
     for var in ${public_vars}; do
         if [[ -n "${!var}" ]]; then

@@ -256,12 +256,18 @@ generate_secrets() {
     kubectl create namespace "${NAMESPACE}" --dry-run=client -o yaml | kubectl apply -f -
     
     log_step "Creating pixelstack-secrets..."
+    if [[ -z "${REDIS_COMMANDER_PASSWORD:-}" ]]; then
+        REDIS_COMMANDER_PASSWORD="$(kubectl get secret pixelstack-secrets -n "${NAMESPACE}" -o jsonpath='{.data.REDIS_COMMANDER_PASSWORD}' 2>/dev/null | base64 -d 2>/dev/null || true)"
+        if [[ -z "${REDIS_COMMANDER_PASSWORD}" ]]; then
+            REDIS_COMMANDER_PASSWORD="$(openssl rand -hex 16)"
+        fi
+    fi
     kubectl create secret generic pixelstack-secrets \
         --from-literal=POSTGRES_USER="${POSTGRES_USER:-postgres}" \
         --from-literal=POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-postgres}" \
         --from-literal=POSTGRES_DB="${POSTGRES_DB:-pixelstack}" \
         --from-literal=REDIS_PASSWORD="${REDIS_PASSWORD:-redis123}" \
-        --from-literal=REDIS_COMMANDER_PASSWORD="${REDIS_COMMANDER_PASSWORD:-$(openssl rand -hex 16)}" \
+        --from-literal=REDIS_COMMANDER_PASSWORD="${REDIS_COMMANDER_PASSWORD}" \
         --from-literal=SALEOR_SECRET_KEY="${SALEOR_SECRET_KEY:-secret}" \
         --from-literal=SALEOR_DB_PASSWORD="${SALEOR_DB_PASSWORD:-saleor123}" \
         --from-literal=STRAPI_ADMIN_JWT_SECRET="${STRAPI_ADMIN_JWT_SECRET:-secret}" \

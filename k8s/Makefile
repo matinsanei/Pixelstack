@@ -6,6 +6,7 @@ KUBECTL := kubectl
 
 # رنگ‌ها
 GREEN := \033[0;32m
+RED := \033[0;31m
 YELLOW := \033[1;33m
 NC := \033[0m
 
@@ -34,6 +35,10 @@ configmaps: ## ساخت ConfigMaps
 	$(KUBECTL) apply -f k8s/04-app-configs.yaml
 
 storage: ## ساخت Storage
+	@if ! $(KUBECTL) get nodes -l pixelstack.io/role=data --no-headers 2>/dev/null | grep -q .; then \
+		echo "$(RED)Error: no node is labeled pixelstack.io/role=data. Label a storage node first: kubectl label node <node> pixelstack.io/role=data$(NC)"; \
+		exit 1; \
+	fi
 	$(KUBECTL) apply -f k8s/03-storage.yaml
 
 databases: ## استقرار دیتابیس‌ها
@@ -79,12 +84,20 @@ upgrade: ## بروزرسانی
 	@echo "$(GREEN)بروزرسانی انجام شد$(NC)"
 
 migrate-overlay-selectors: ## مهاجرت selectorهای قدیمی custom-api پیش از اعمال Kustomize overlay
-	@if $(KUBECTL) get deployment custom-api -n $(NAMESPACE) -o jsonpath='{.spec.selector.matchLabels.environment}' 2>/dev/null | grep -q .; then \
-		echo "$(YELLOW)Deleting custom-api Deployment with legacy environment selector (PVCs/data preserved)...$(NC)"; \
-		$(KUBECTL) delete deployment custom-api -n $(NAMESPACE) --ignore-not-found=true; \
+	@if out="$$($(KUBECTL) get deployment custom-api -n $(NAMESPACE) -o jsonpath='{.spec.selector.matchLabels.environment}' 2>&1)"; then \
+		if [ -n "$$out" ]; then \
+			echo "$(YELLOW)Deleting custom-api Deployment with legacy environment selector (PVCs/data preserved)...$(NC)"; \
+			$(KUBECTL) delete deployment custom-api -n $(NAMESPACE) --ignore-not-found=true; \
+		fi; \
+	elif echo "$$out" | grep -qiE "NotFound|not found"; then \
+		true; \
+	else \
+		echo "$(RED)Failed to inspect custom-api Deployment: $$out$(NC)" >&2; \
+		exit 1; \
 	fi
 
 apply-all: ## اعمال همه فایل‌ها
+	$(KUBECTL) delete deployment cadvisor -n $(NAMESPACE) --ignore-not-found=true
 	$(KUBECTL) apply -f k8s/ --recursive
 
 delete: ## حذف همه منابع

@@ -568,7 +568,7 @@ spec:
           containers:
           - name: postgres-backup
             image: postgres:16-alpine
-            command: ["/bin/sh", "-c", "set -e; outfile=\"/backups/backup-$(date +%Y%m%d%H%M%S).dump\"; PGPASSWORD=\"$POSTGRES_PASSWORD\" pg_dump -h postgres-primary -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" -Fc -f \"${outfile}.tmp\" && mv \"${outfile}.tmp\" \"${outfile}\" && ls -1t /backups/backup-*.dump 2>/dev/null | tail -n +8 | xargs -r rm -f"]
+            command: ["/bin/sh", "-c", "set -e; rm -f /backups/backup-*.dump.tmp; outfile=\"/backups/backup-$(date +%Y%m%d%H%M%S).dump\"; trap 'rm -f \"${outfile}.tmp\"' EXIT; PGPASSWORD=\"$POSTGRES_PASSWORD\" pg_dump -h postgres-primary -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" -Fc -f \"${outfile}.tmp\" && mv \"${outfile}.tmp\" \"${outfile}\" && ls -1t /backups/backup-*.dump 2>/dev/null | tail -n +8 | xargs -r rm -f"]
             env:
             - name: POSTGRES_USER
               valueFrom:
