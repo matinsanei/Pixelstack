@@ -52,18 +52,29 @@ export const paymentService = {
     return gateways;
   },
 
-  async initiatePayment(orderId: string, gatewaySlug: string, currency?: string, locale: string = 'fa'): Promise<{
-    transactionId: string;
-    redirectUrl?: string;
-    clientSecret?: string;
-    status: string;
-  }> {
+  /** Validate that a gateway exists and is allowed in this environment.
+   *  Call before mutating checkout state so a rejected gateway cannot leave
+   *  a deleted Saleor checkout cached on the cart. */
+  async assertGatewayEligible(gatewaySlug: string): Promise<void> {
     const gateway = await getGateway(gatewaySlug);
     if (!gateway) {
       throw new Error(`Payment gateway not found: ${gatewaySlug}`);
     }
     if (gateway.adapter.slug === 'mock' && process.env.NODE_ENV === 'production') {
       throw new Error('Mock payment gateway is disabled in production');
+    }
+  },
+
+  async initiatePayment(orderId: string, gatewaySlug: string, currency?: string, locale: string = 'fa'): Promise<{
+    transactionId: string;
+    redirectUrl?: string;
+    clientSecret?: string;
+    status: string;
+  }> {
+    await paymentService.assertGatewayEligible(gatewaySlug);
+    const gateway = await getGateway(gatewaySlug);
+    if (!gateway) {
+      throw new Error(`Payment gateway not found: ${gatewaySlug}`);
     }
 
     const orderResult = await db.execute(sql`
