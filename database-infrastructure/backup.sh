@@ -52,6 +52,11 @@ echo -e "${GREEN}✅ PostgreSQL backup completed${NC}"
 echo -e "${YELLOW}📦 Backing up Redis...${NC}"
 
 # Trigger non-blocking BGSAVE and poll LASTSAVE until completion
+REDIS_RUN_ID=$(docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD}" pixelstack_redis_master redis-cli INFO server | tr -d '\r' | awk -F: '/^run_id:/{print $2}')
+if [ -z "${REDIS_RUN_ID}" ]; then
+  echo "Failed to read Redis run_id before BGSAVE" >&2
+  exit 1
+fi
 LAST_SAVE=$(docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD}" pixelstack_redis_master redis-cli LASTSAVE)
 SAVE_STARTED_AT=$(date +%s)
 BGSAVE_REPLY=$(docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD}" pixelstack_redis_master redis-cli BGSAVE 2>&1)
@@ -67,9 +72,14 @@ REDIS_BGSAVE_ELAPSED=0
 BGSAVE_DONE=0
 while [ "${REDIS_BGSAVE_ELAPSED}" -lt "${REDIS_BGSAVE_TIMEOUT}" ]; do
   CURRENT_SAVE=$(docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD}" pixelstack_redis_master redis-cli LASTSAVE)
-  PERSIST_INFO=$(docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD}" pixelstack_redis_master redis-cli INFO persistence | tr -d '\r')
-  IN_PROGRESS=$(printf '%s\n' "${PERSIST_INFO}" | awk -F: '/^rdb_bgsave_in_progress:/{print $2}')
-  LAST_STATUS=$(printf '%s\n' "${PERSIST_INFO}" | awk -F: '/^rdb_last_bgsave_status:/{print $2}')
+  REDIS_INFO=$(docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD}" pixelstack_redis_master redis-cli INFO server persistence | tr -d '\r')
+  CURRENT_RUN_ID=$(printf '%s\n' "${REDIS_INFO}" | awk -F: '/^run_id:/{print $2}')
+  if [ "${CURRENT_RUN_ID}" != "${REDIS_RUN_ID}" ]; then
+    echo "Redis restarted during BGSAVE (run_id changed from ${REDIS_RUN_ID} to ${CURRENT_RUN_ID}); aborting backup" >&2
+    exit 1
+  fi
+  IN_PROGRESS=$(printf '%s\n' "${REDIS_INFO}" | awk -F: '/^rdb_bgsave_in_progress:/{print $2}')
+  LAST_STATUS=$(printf '%s\n' "${REDIS_INFO}" | awk -F: '/^rdb_last_bgsave_status:/{print $2}')
   # Completion needs all three: no save running, the last save succeeded, and
   # the save timestamp belongs to this run. A fingerprint taken before our
   # trigger is not proof that this BGSAVE finished, and LASTSAVE has
