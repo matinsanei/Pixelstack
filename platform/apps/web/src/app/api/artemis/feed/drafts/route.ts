@@ -31,6 +31,7 @@ export async function POST(req: NextRequest) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        Authorization: `Bearer ${session.accessToken}`,
         'x-api-key': apiKey,
         ...ownerAssertionHeaders(session),
       },
