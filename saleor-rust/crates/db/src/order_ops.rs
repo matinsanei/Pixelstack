@@ -192,16 +192,15 @@ pub async fn capture_order(
     if amount <= Decimal::ZERO {
         return Err(fail("capture amount must be positive"));
     }
-    let order = order_order::Entity::find_by_id(order_id)
-        .one(db)
-        .await?
-        .ok_or_else(|| fail(format!("order {order_id} not found")))?;
+    let txn = db.begin().await?;
+    let order = lock_order(&txn, order_id).await?;
     let ids: Vec<i32> = payment_transactionitem::Entity::find()
         .select_only()
         .column(payment_transactionitem::Column::Id)
         .filter(payment_transactionitem::Column::OrderId.eq(order_id))
+        .lock(LockType::Update)
         .into_tuple()
-        .all(db)
+        .all(&txn)
         .await?;
     if ids.is_empty() {
         return Err(fail("order has no transactions to capture"));
@@ -213,14 +212,13 @@ pub async fn capture_order(
             break;
         }
         let key = format!("order-capture-{order_id}-{tid}-{}", Uuid::new_v4());
-        let taken = crate::payments::capture_up_to(db, tid, left, &key).await?;
+        let taken = crate::payments::capture_up_to_in(&txn, tid, left, &key).await?;
         captured += taken;
         left -= taken;
     }
     if captured <= Decimal::ZERO {
         return Err(fail("nothing available to capture"));
     }
-    let txn = db.begin().await?;
     write_event(
         &txn,
         order_id,
@@ -256,15 +254,15 @@ pub async fn refund_order(
     if amount <= Decimal::ZERO {
         return Err(fail("refund amount must be positive"));
     }
-    if order_order::Entity::find_by_id(order_id).one(db).await?.is_none() {
-        return Err(fail(format!("order {order_id} not found")));
-    }
+    let txn = db.begin().await?;
+    let _order = lock_order(&txn, order_id).await?;
     let ids: Vec<i32> = payment_transactionitem::Entity::find()
         .select_only()
         .column(payment_transactionitem::Column::Id)
         .filter(payment_transactionitem::Column::OrderId.eq(order_id))
+        .lock(LockType::Update)
         .into_tuple()
-        .all(db)
+        .all(&txn)
         .await?;
     let mut left = amount;
     let mut refunded = Decimal::ZERO;
@@ -272,21 +270,20 @@ pub async fn refund_order(
         if left <= Decimal::ZERO {
             break;
         }
-        let v = crate::payments::view(db, tid).await?;
+        let v = crate::payments::view(&txn, tid).await?;
         let avail = v.charged;
         if avail <= Decimal::ZERO {
             continue;
         }
         let take = avail.min(left);
         let key = format!("order-refund-{order_id}-{tid}-{}", Uuid::new_v4());
-        crate::payments::refund(db, tid, take, &key).await?;
+        crate::payments::refund_in(&txn, tid, take, &key, None).await?;
         refunded += take;
         left -= take;
     }
     if refunded <= Decimal::ZERO {
         return Err(fail("nothing available to refund"));
     }
-    let txn = db.begin().await?;
     write_event(
         &txn,
         order_id,
@@ -523,6 +520,7 @@ pub async fn update_order_shipping(
     }
     am.updated_at = Set(Utc::now().into());
     am.update(&txn).await?;
+    recalc_totals(&txn, order_id).await?;
     write_event(&txn, order_id, "updated_address", json!({}), actor_id).await?;
     txn.commit().await?;
     Ok(())
@@ -720,14 +718,20 @@ pub async fn discount_update(
     actor_id: Option<i32>,
 ) -> Result<Uuid> {
     let txn = db.begin().await?;
-    let d = discount_orderdiscount::Entity::find()
+    let d_init = discount_orderdiscount::Entity::find()
         .filter(discount_orderdiscount::Column::Id.eq(discount_id))
         .one(&txn)
         .await?
         .ok_or_else(|| fail(format!("discount {discount_id} not found")))?;
-    let oid = d.order_id.ok_or_else(|| fail("discount is not attached to an order"))?;
+    let oid = d_init.order_id.ok_or_else(|| fail("discount is not attached to an order"))?;
     let order = lock_order(&txn, oid).await?;
     require_editable(&order.status)?;
+    let d = discount_orderdiscount::Entity::find()
+        .filter(discount_orderdiscount::Column::Id.eq(discount_id))
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail(format!("discount {discount_id} not found")))?;
     if d.r#type != "manual" {
         return Err(fail("only manual discounts can be edited"));
     }

@@ -551,10 +551,28 @@ pub async fn refresh_totals(
 /// Also prevents stale prices (e.g. cart opened after 1 month):
 /// Dynamically re-synchronizes line prices against current channel catalog listings
 /// so no customer can checkout with an outdated, lower price.
+pub async fn refresh_checkout_discounts_and_totals_tx(
+    db: &DatabaseConnection,
+    checkout_token: Uuid,
+) -> Result<()> {
+    let txn = db.begin().await?;
+    refresh_checkout_discounts_and_totals(&txn, checkout_token).await?;
+    txn.commit().await?;
+    Ok(())
+}
+
 pub async fn refresh_checkout_discounts_and_totals(
     db: &impl sea_orm::ConnectionTrait,
     checkout_token: Uuid,
 ) -> Result<()> {
+    if checkout_checkout::Entity::find_by_id(checkout_token)
+        .lock(LockType::Update)
+        .one(db)
+        .await?
+        .is_none()
+    {
+        return Ok(());
+    }
     let (co, lines) = match load_checkout(db, checkout_token).await? {
         Some(pair) => pair,
         None => return Ok(()),
@@ -869,8 +887,14 @@ pub async fn update_line_quantity(
     quantity: i32,
 ) -> Result<()> {
     use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, Set};
+    let co = checkout_checkout::Entity::find_by_id(checkout_token)
+        .lock(LockType::Update)
+        .one(db)
+        .await?
+        .ok_or_else(|| DbError::CheckoutNotFound(checkout_token.to_string()))?;
     let Some(l) = checkout_checkoutline::Entity::find_by_id(line_id)
         .filter(checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
+        .lock(LockType::Update)
         .one(db)
         .await?
     else {
@@ -879,10 +903,6 @@ pub async fn update_line_quantity(
     if quantity <= 0 {
         return delete_line(db, checkout_token, line_id).await;
     }
-    let co = checkout_checkout::Entity::find_by_id(checkout_token)
-        .one(db)
-        .await?
-        .ok_or_else(|| DbError::CheckoutNotFound(checkout_token.to_string()))?;
     if let Err(inv) = validate_lines(db, co.channel_id, &[(l.variant_id, quantity)]).await {
         return Err(DbError::SeaOrm(sea_orm::DbErr::Custom(inv.to_string())));
     }
