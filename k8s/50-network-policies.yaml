@@ -103,7 +103,7 @@ spec:
           role: monitoring
     ports:
     - protocol: TCP
-      port: 6432
+      port: 5432
   egress:
   - to:
     - podSelector:

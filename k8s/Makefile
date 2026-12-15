@@ -167,8 +167,8 @@ postgres: ## اتصال به PostgreSQL
 redis: ## اتصال به Redis
 	$(KUBECTL) exec -it redis-master-0 -n $(NAMESPACE) -- redis-cli
 
-traefik-dashboard: ## Port forward به Traefik Dashboard
-	$(KUBECTL) port-forward -n $(NAMESPACE) svc/traefik 8080:8080
+traefik-dashboard: ## Port forward به Traefik Dashboard (via deployment pod; port 8080 is not exposed on svc/traefik)
+	$(KUBECTL) port-forward -n $(NAMESPACE) deployment/traefik 8080:8080
 
 jaeger-ui: ## Port forward به Jaeger UI
 	$(KUBECTL) port-forward -n $(NAMESPACE) svc/jaeger 16686:16686
