@@ -205,9 +205,10 @@ export const adminUnlockBalance = async (
   next: NextFunction
 ): Promise<void> => {
   try {
-    const targetUserId = typeof req.params.userId === 'string' ? req.params.userId : '';
-    if (!targetUserId) {
-      res.status(400).json({ success: false, message: 'userId is required' });
+    const targetUserId = typeof req.params.userId === 'string' ? req.params.userId.trim() : '';
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!targetUserId || !uuidRegex.test(targetUserId)) {
+      res.status(400).json({ success: false, message: 'Invalid userId: must be a valid UUID' });
       return;
     }
     const parsed = LockBalanceSchema.safeParse(req.body);

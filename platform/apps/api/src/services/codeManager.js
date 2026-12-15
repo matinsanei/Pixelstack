@@ -59,6 +59,9 @@ return 0
  * @returns {Promise<boolean>} true when the code matches and the claim was won.
  */
 export const claimCode = async (identifier, code, scope, lockSeconds = 30) => {
+  if (typeof code !== 'string' || !code) {
+    return false;
+  }
   const ns = scope || RequestContextStore.get().shopId || 'default';
   const codeKey = `code:${ns}:${identifier}`;
   try {
@@ -66,7 +69,7 @@ export const claimCode = async (identifier, code, scope, lockSeconds = 30) => {
     // where two requests both see the same code and both win a claim.
     const claimed = await redisClient.eval(CLAIM_SCRIPT, {
       keys: [codeKey, `${codeKey}:claim`],
-      arguments: [String(code), String(lockSeconds)],
+      arguments: [code, String(lockSeconds)],
     });
     return Number(claimed) === 1;
   } catch {
@@ -82,6 +85,9 @@ export const releaseCodeClaim = async (identifier, scope) => {
 
 /** Consume a claimed code after the downstream operation succeeded. */
 export const consumeCode = async (identifier, code, scope) => {
+  if (typeof code !== 'string' || !code) {
+    return false;
+  }
   const ns = scope || RequestContextStore.get().shopId || 'default';
   const codeKey = `code:${ns}:${identifier}`;
   const storedCode = await redisClient.get(codeKey);
