@@ -57,11 +57,24 @@ detect_environment() {
 
 generate_password() {
     local length="${1:-32}"
-    LC_ALL=C tr -dc 'a-zA-Z0-9_-' < /dev/urandom | head -c "${length}"
+    local raw val
+    raw=$(openssl rand -base64 48) || return 1
+    val=$(printf '%s' "${raw}" | tr -dc 'a-zA-Z0-9_-' | head -c"${length}")
+    if [[ ${#val} -lt "${length}" ]]; then
+        log_error "Failed to generate password of length ${length}"
+        return 1
+    fi
+    printf '%s' "${val}"
 }
 
 generate_secret_key() {
-    openssl rand -hex 32
+    local val
+    val=$(openssl rand -hex 32) || return 1
+    if [[ ${#val} -ne 64 ]]; then
+        log_error "Failed to generate 64-character secret key"
+        return 1
+    fi
+    printf '%s' "${val}"
 }
 
 declare -gA ENV_MAP=()
@@ -198,7 +211,97 @@ create_env_file() {
         # Read key as-is (will be multi-line in the generated env file)
         RSA_PRIVATE_KEY=$(cat "${rsa_key_file}")
     fi
-    
+
+    # Snapshot central .env values before reading existing environment file
+    local _cfg_node_env="${ENV_MAP[NODE_ENV]:-${NODE_ENV:-production}}"
+    local _cfg_pg_user="${ENV_MAP[STRAPI_DB_USERNAME]:-${STRAPI_DB_USERNAME:-pixelstack}}"
+    local _cfg_pg_pass="${ENV_MAP[STRAPI_DB_PASSWORD]:-${STRAPI_DB_PASSWORD:-}}"
+    local _cfg_pg_db="${ENV_MAP[STRAPI_DB_NAME]:-${STRAPI_DB_NAME:-pixelstack_db}}"
+    local _cfg_pg_host="${ENV_MAP[STRAPI_DB_HOST]:-${STRAPI_DB_HOST:-postgres-primary}}"
+    local _cfg_pg_port="${ENV_MAP[STRAPI_DB_PORT]:-${STRAPI_DB_PORT:-5432}}"
+    local _cfg_pg_repl="${ENV_MAP[POSTGRES_REPL_PASSWORD]:-${POSTGRES_REPL_PASSWORD:-}}"
+    local _cfg_saleor_pw="${ENV_MAP[SALEOR_DB_PASSWORD]:-${SALEOR_DB_PASSWORD:-}}"
+    local _cfg_redis_pw="${ENV_MAP[REDIS_PASSWORD]:-${REDIS_PASSWORD:-}}"
+    local _cfg_redis_host="${ENV_MAP[REDIS_HOST]:-${REDIS_HOST:-redis-master}}"
+    local _cfg_redis_port="${ENV_MAP[REDIS_PORT]:-${REDIS_PORT:-6379}}"
+    local _cfg_redis_max="${ENV_MAP[REDIS_MAX_CONNECTIONS]:-${REDIS_MAX_CONNECTIONS:-1000}}"
+    local _cfg_redis_ttl="${ENV_MAP[REDIS_CACHE_TTL]:-${REDIS_CACHE_TTL:-3600}}"
+    local _cfg_sentinel_master="${ENV_MAP[REDIS_SENTINEL_MASTER_NAME]:-${REDIS_SENTINEL_MASTER_NAME:-mymaster}}"
+    local _cfg_sentinel_hosts="${ENV_MAP[REDIS_SENTINEL_HOSTS]:-${REDIS_SENTINEL_HOSTS:-redis-sentinel-1:26379,redis-sentinel-2:26379,redis-sentinel-3:26379}}"
+    local _cfg_minio_pw="${ENV_MAP[MINIO_ROOT_PASSWORD]:-${MINIO_ROOT_PASSWORD:-}}"
+    local _cfg_internal_media="${ENV_MAP[INTERNAL_MEDIA_URL]:-${INTERNAL_MEDIA_URL:-http://minio-lb:9000}}"
+    local _cfg_jwt_secret="${ENV_MAP[JWT_SECRET]:-${JWT_SECRET:-}}"
+    local _cfg_jwt_access="${ENV_MAP[JWT_ACCESS_SECRET]:-${JWT_ACCESS_SECRET:-}}"
+    local _cfg_jwt_refresh="${ENV_MAP[JWT_REFRESH_SECRET]:-${JWT_REFRESH_SECRET:-}}"
+    local _cfg_api_salt="${ENV_MAP[API_TOKEN_SALT]:-${API_TOKEN_SALT:-}}"
+    local _cfg_strapi_admin_jwt="${ENV_MAP[STRAPI_ADMIN_JWT_SECRET]:-${STRAPI_ADMIN_JWT_SECRET:-}}"
+    local _cfg_strapi_api_salt="${ENV_MAP[STRAPI_API_TOKEN_SALT]:-${STRAPI_API_TOKEN_SALT:-}}"
+    local _cfg_strapi_jwt="${ENV_MAP[STRAPI_JWT_SECRET]:-${STRAPI_JWT_SECRET:-}}"
+    local _cfg_strapi_transfer_salt="${ENV_MAP[STRAPI_TRANSFER_TOKEN_SALT]:-${STRAPI_TRANSFER_TOKEN_SALT:-}}"
+    local _cfg_strapi_api_token="${ENV_MAP[STRAPI_API_TOKEN]:-${STRAPI_API_TOKEN:-}}"
+    local _cfg_strapi_app_keys="${ENV_MAP[STRAPI_APP_KEYS]:-${STRAPI_APP_KEYS:-}}"
+    local _cfg_saleor_secret="${ENV_MAP[SALEOR_SECRET_KEY]:-${SALEOR_SECRET_KEY:-}}"
+    local _cfg_saleor_admin_token="${ENV_MAP[SALEOR_ADMIN_AUTH_TOKEN]:-${SALEOR_ADMIN_AUTH_TOKEN:-dummy_token_for_now}}"
+    local _cfg_ch_pw="${ENV_MAP[CLICKHOUSE_PASSWORD]:-${CLICKHOUSE_PASSWORD:-}}"
+    local _cfg_domain="${ENV_MAP[DOMAIN_NAME]:-${DOMAIN_NAME:-pixelstack.cloud}}"
+    local _cfg_api_base="${ENV_MAP[API_BASE_URL]:-${API_BASE_URL:-http://custom-api:3000}}"
+    local _cfg_saleor_api="${ENV_MAP[SALEOR_API_URL]:-${SALEOR_API_URL:-http://saleor-api:8000/graphql/}}"
+    local _cfg_strapi_api="${ENV_MAP[STRAPI_API_URL]:-${STRAPI_API_URL:-http://strapi-enterprise:1337}}"
+    local _cfg_next_api="${ENV_MAP[NEXT_PUBLIC_API_URL]:-${NEXT_PUBLIC_API_URL:-http://api.pixelstack.cloud}}"
+    local _cfg_next_media="${ENV_MAP[NEXT_PUBLIC_MEDIA_URL]:-${NEXT_PUBLIC_MEDIA_URL:-http://media.pixelstack.cloud}}"
+    local _cfg_next_strapi="${ENV_MAP[NEXT_PUBLIC_STRAPI_API_URL]:-${NEXT_PUBLIC_STRAPI_API_URL:-http://cms.pixelstack.cloud}}"
+    local _cfg_next_saleor="${ENV_MAP[NEXT_PUBLIC_SALEOR_URL]:-${NEXT_PUBLIC_SALEOR_URL:-http://api-saleor.pixelstack.cloud/graphql/}}"
+    local _cfg_vite_api="${ENV_MAP[VITE_API_URL]:-${VITE_API_URL:-http://api-saleor.pixelstack.cloud/graphql/}}"
+    local _cfg_vite_admin="${ENV_MAP[VITE_ADMIN_API_URL]:-${VITE_ADMIN_API_URL:-http://api.pixelstack.cloud/api}}"
+    local _cfg_vite_saleor="${ENV_MAP[VITE_SALEOR_API_URL]:-${VITE_SALEOR_API_URL:-http://api.pixelstack.cloud/graphql/}}"
+    local _cfg_grafana_pw="${ENV_MAP[GRAFANA_PASSWORD]:-${GRAFANA_PASSWORD:-}}"
+    local _cfg_pgadmin_pw="${ENV_MAP[PGADMIN_PASSWORD]:-${PGADMIN_PASSWORD:-}}"
+    local _cfg_node_opts="${ENV_MAP[NODE_OPTIONS]:-${NODE_OPTIONS:---max-old-space-size=4096}}"
+    local _cfg_uv_pool="${ENV_MAP[UV_THREADPOOL_SIZE]:-${UV_THREADPOOL_SIZE:-128}}"
+    local _cfg_sms_key="${ENV_MAP[SMS_API_KEY]:-${SMS_API_KEY:-YOUR_SMS_API_KEY_HERE}}"
+    local _cfg_sms_sender="${ENV_MAP[SMS_SENDER_NUMBER]:-${SMS_SENDER_NUMBER:-YOUR_SENDER_NUMBER_HERE}}"
+    local _cfg_from_email="${ENV_MAP[DEFAULT_FROM_EMAIL]:-${DEFAULT_FROM_EMAIL:-noreply@pixelstack.cloud}}"
+
+    # Preserve existing DB/Redis/Strapi credentials on regeneration when omitted from central .env
+    if [[ -f "${env_file}" ]]; then
+        load_env_file "${env_file}" 1
+        [[ -z "${_cfg_pg_pass}" ]] && _cfg_pg_pass="${ENV_MAP[POSTGRES_PASSWORD]:-}"
+        [[ -z "${_cfg_saleor_pw}" ]] && _cfg_saleor_pw="${ENV_MAP[SALEOR_DB_PASSWORD]:-}"
+        [[ -z "${_cfg_redis_pw}" ]] && _cfg_redis_pw="${ENV_MAP[REDIS_PASSWORD]:-}"
+        [[ -z "${_cfg_strapi_app_keys}" ]] && _cfg_strapi_app_keys="${ENV_MAP[STRAPI_APP_KEYS]:-}"
+    fi
+
+    # Pre-generate and validate all missing secrets/passwords before touching the target file
+    [[ -z "${_cfg_pg_pass}" ]] && { _cfg_pg_pass=$(generate_password 32) || return 1; }
+    [[ -z "${_cfg_pg_repl}" ]] && { _cfg_pg_repl=$(generate_password 32) || return 1; }
+    [[ -z "${_cfg_saleor_pw}" ]] && { _cfg_saleor_pw=$(generate_password 32) || return 1; }
+    [[ -z "${_cfg_redis_pw}" ]] && { _cfg_redis_pw=$(generate_password 32) || return 1; }
+    [[ -z "${_cfg_minio_pw}" ]] && { _cfg_minio_pw=$(generate_password 32) || return 1; }
+    [[ -z "${_cfg_jwt_secret}" ]] && { _cfg_jwt_secret=$(generate_secret_key) || return 1; }
+    [[ -z "${_cfg_jwt_access}" ]] && { _cfg_jwt_access=$(generate_secret_key) || return 1; }
+    [[ -z "${_cfg_jwt_refresh}" ]] && { _cfg_jwt_refresh=$(generate_secret_key) || return 1; }
+    [[ -z "${_cfg_api_salt}" ]] && { _cfg_api_salt=$(generate_secret_key) || return 1; }
+    [[ -z "${_cfg_strapi_admin_jwt}" ]] && { _cfg_strapi_admin_jwt=$(generate_secret_key) || return 1; }
+    [[ -z "${_cfg_strapi_api_salt}" ]] && { _cfg_strapi_api_salt=$(generate_secret_key) || return 1; }
+    [[ -z "${_cfg_strapi_jwt}" ]] && { _cfg_strapi_jwt=$(generate_secret_key) || return 1; }
+    [[ -z "${_cfg_strapi_transfer_salt}" ]] && { _cfg_strapi_transfer_salt=$(generate_secret_key) || return 1; }
+    if [[ -z "${_cfg_strapi_api_token}" ]]; then
+        local _tok1 _tok2
+        _tok1=$(generate_secret_key) || return 1
+        _tok2=$(generate_secret_key) || return 1
+        _cfg_strapi_api_token="${_tok1}${_tok2}"
+    fi
+    if [[ -z "${_cfg_strapi_app_keys}" ]]; then
+        local _ak1 _ak2
+        _ak1=$(generate_secret_key) || return 1
+        _ak2=$(generate_secret_key) || return 1
+        _cfg_strapi_app_keys="${_ak1},${_ak2}"
+    fi
+    [[ -z "${_cfg_saleor_secret}" ]] && { _cfg_saleor_secret=$(generate_secret_key) || return 1; }
+    [[ -z "${_cfg_ch_pw}" ]] && { _cfg_ch_pw=$(generate_password 32) || return 1; }
+    [[ -z "${_cfg_grafana_pw}" ]] && { _cfg_grafana_pw=$(generate_password 20) || return 1; }
+    [[ -z "${_cfg_pgadmin_pw}" ]] && { _cfg_pgadmin_pw=$(generate_password 20) || return 1; }
+
     # If file exists, create backup
     if [[ -f "${env_file}" ]]; then
         local backup="${env_file}.backup.$(date +%Y%m%d-%H%M%S)"
@@ -217,81 +320,82 @@ create_env_file() {
 # ───────────────────────────────────────────────────────────────────────────────
 # Runtime Environment
 # ───────────────────────────────────────────────────────────────────────────────
-NODE_ENV=${ENV_MAP[NODE_ENV]:-${NODE_ENV:-production}}
+NODE_ENV=${_cfg_node_env}
 ENVIRONMENT=${environment}
 
 # ───────────────────────────────────────────────────────────────────────────────
 # ───────────────────────────────────────────────────────────────────────────────
-POSTGRES_USER=${ENV_MAP[STRAPI_DB_USERNAME]:-${STRAPI_DB_USERNAME:-pixelstack}}
-POSTGRES_PASSWORD=${ENV_MAP[STRAPI_DB_PASSWORD]:-${STRAPI_DB_PASSWORD:-pixelstack_secure_password_2025}}
-POSTGRES_DB=${ENV_MAP[STRAPI_DB_NAME]:-${STRAPI_DB_NAME:-pixelstack_db}}
-POSTGRES_HOST=${ENV_MAP[STRAPI_DB_HOST]:-${STRAPI_DB_HOST:-postgres-primary}}
-POSTGRES_PORT=${ENV_MAP[STRAPI_DB_PORT]:-${STRAPI_DB_PORT:-5432}}
+POSTGRES_USER=${_cfg_pg_user}
+POSTGRES_PASSWORD=${_cfg_pg_pass}
+POSTGRES_DB=${_cfg_pg_db}
+POSTGRES_HOST=${_cfg_pg_host}
+POSTGRES_PORT=${_cfg_pg_port}
 
 # PostgreSQL Replication (generate only if not exists)
 POSTGRES_REPL_USER=replicator
-POSTGRES_REPL_PASSWORD=${ENV_MAP[POSTGRES_REPL_PASSWORD]:-${POSTGRES_REPL_PASSWORD:-$(generate_password 32)}}
+POSTGRES_REPL_PASSWORD=${_cfg_pg_repl}
 
-SALEOR_DB_PASSWORD=${ENV_MAP[SALEOR_DB_PASSWORD]:-${SALEOR_DB_PASSWORD:-strongSaleorPassword123}}
+SALEOR_DB_PASSWORD=${_cfg_saleor_pw}
 
 # ───────────────────────────────────────────────────────────────────────────────
 # ───────────────────────────────────────────────────────────────────────────────
-REDIS_PASSWORD=${ENV_MAP[REDIS_PASSWORD]:-${REDIS_PASSWORD:-redis_secure_password_2025}}
-REDIS_HOST=${ENV_MAP[REDIS_HOST]:-${REDIS_HOST:-redis-master}}
-REDIS_PORT=${ENV_MAP[REDIS_PORT]:-${REDIS_PORT:-6379}}
-REDIS_MAX_CONNECTIONS=${ENV_MAP[REDIS_MAX_CONNECTIONS]:-${REDIS_MAX_CONNECTIONS:-1000}}
-REDIS_CACHE_TTL=${ENV_MAP[REDIS_CACHE_TTL]:-${REDIS_CACHE_TTL:-3600}}
+REDIS_PASSWORD=${_cfg_redis_pw}
+REDIS_HOST=${_cfg_redis_host}
+REDIS_PORT=${_cfg_redis_port}
+REDIS_MAX_CONNECTIONS=${_cfg_redis_max}
+REDIS_CACHE_TTL=${_cfg_redis_ttl}
 
-REDIS_SENTINEL_MASTER_NAME=${ENV_MAP[REDIS_SENTINEL_MASTER_NAME]:-${REDIS_SENTINEL_MASTER_NAME:-mymaster}}
-REDIS_SENTINEL_HOSTS=${ENV_MAP[REDIS_SENTINEL_HOSTS]:-${REDIS_SENTINEL_HOSTS:-redis-sentinel-1:26379,redis-sentinel-2:26379,redis-sentinel-3:26379}}
+REDIS_SENTINEL_MASTER_NAME=${_cfg_sentinel_master}
+REDIS_SENTINEL_HOSTS=${_cfg_sentinel_hosts}
 
 # ───────────────────────────────────────────────────────────────────────────────
 # MinIO Object Storage (generate if not in central .env)
 # ───────────────────────────────────────────────────────────────────────────────
 MINIO_ROOT_USER=minioadmin
-MINIO_ROOT_PASSWORD=${ENV_MAP[MINIO_ROOT_PASSWORD]:-${MINIO_ROOT_PASSWORD:-$(generate_password 32)}}
-MINIO_ENDPOINT=${ENV_MAP[INTERNAL_MEDIA_URL]:-${INTERNAL_MEDIA_URL:-http://minio-lb:9000}}
+MINIO_ROOT_PASSWORD=${_cfg_minio_pw}
+MINIO_ENDPOINT=${_cfg_internal_media}
 
 # ───────────────────────────────────────────────────────────────────────────────
 # ───────────────────────────────────────────────────────────────────────────────
-JWT_SECRET=${ENV_MAP[JWT_SECRET]:-${JWT_SECRET:-your-jwt-secret-here}}
-JWT_ACCESS_SECRET=${ENV_MAP[JWT_ACCESS_SECRET]:-${JWT_ACCESS_SECRET:-super_secret_access_key}}
-JWT_REFRESH_SECRET=${ENV_MAP[JWT_REFRESH_SECRET]:-${JWT_REFRESH_SECRET:-super_secret_refresh_key}}
-API_TOKEN_SALT=${ENV_MAP[API_TOKEN_SALT]:-${API_TOKEN_SALT:-$(generate_secret_key)}}
+JWT_SECRET=${_cfg_jwt_secret}
+JWT_ACCESS_SECRET=${_cfg_jwt_access}
+JWT_REFRESH_SECRET=${_cfg_jwt_refresh}
+API_TOKEN_SALT=${_cfg_api_salt}
 
-STRAPI_ADMIN_JWT_SECRET=${ENV_MAP[STRAPI_ADMIN_JWT_SECRET]:-${STRAPI_ADMIN_JWT_SECRET:-your-admin-jwt-secret-key-here}}
-STRAPI_API_TOKEN_SALT=${ENV_MAP[STRAPI_API_TOKEN_SALT]:-${STRAPI_API_TOKEN_SALT:-your-api-token-salt-here}}
-STRAPI_JWT_SECRET=${ENV_MAP[STRAPI_JWT_SECRET]:-${STRAPI_JWT_SECRET:-your-jwt-secret-key-here}}
-STRAPI_TRANSFER_TOKEN_SALT=${ENV_MAP[STRAPI_TRANSFER_TOKEN_SALT]:-${STRAPI_TRANSFER_TOKEN_SALT:-$(generate_secret_key)}}
-STRAPI_API_TOKEN=${ENV_MAP[STRAPI_API_TOKEN]:-${STRAPI_API_TOKEN:-$(generate_secret_key)$(generate_secret_key)}}
+STRAPI_ADMIN_JWT_SECRET=${_cfg_strapi_admin_jwt}
+STRAPI_API_TOKEN_SALT=${_cfg_strapi_api_salt}
+STRAPI_JWT_SECRET=${_cfg_strapi_jwt}
+STRAPI_TRANSFER_TOKEN_SALT=${_cfg_strapi_transfer_salt}
+STRAPI_API_TOKEN=${_cfg_strapi_api_token}
+STRAPI_APP_KEYS=${_cfg_strapi_app_keys}
 
-SALEOR_SECRET_KEY=${ENV_MAP[SALEOR_SECRET_KEY]:-${SALEOR_SECRET_KEY:-your-very-long-secret-key-here}}
+SALEOR_SECRET_KEY=${_cfg_saleor_secret}
 # Note: RSA_PRIVATE_KEY is multiline - handled specially in Secret creation
 #    Saleor Dashboard > Configuration > Apps > Create App > Generate Token
-SALEOR_ADMIN_AUTH_TOKEN=${ENV_MAP[SALEOR_ADMIN_AUTH_TOKEN]:-${SALEOR_ADMIN_AUTH_TOKEN:-dummy_token_for_now}}
+SALEOR_ADMIN_AUTH_TOKEN=${_cfg_saleor_admin_token}
 
 CLICKHOUSE_USER=pixelstack
-CLICKHOUSE_PASSWORD=${ENV_MAP[CLICKHOUSE_PASSWORD]:-${CLICKHOUSE_PASSWORD:-$(generate_password 32)}}
+CLICKHOUSE_PASSWORD=${_cfg_ch_pw}
 CLICKHOUSE_DB=pixelstack_analytics
 
 # ───────────────────────────────────────────────────────────────────────────────
 # ───────────────────────────────────────────────────────────────────────────────
-DOMAIN_NAME=${ENV_MAP[DOMAIN_NAME]:-${DOMAIN_NAME:-pixelstack.cloud}}
+DOMAIN_NAME=${_cfg_domain}
 
-API_BASE_URL=${ENV_MAP[API_BASE_URL]:-${API_BASE_URL:-http://custom-api:3000}}
-SALEOR_API_URL=${ENV_MAP[SALEOR_API_URL]:-${SALEOR_API_URL:-http://saleor-api:8000/graphql/}}
-STRAPI_API_URL=${ENV_MAP[STRAPI_API_URL]:-${STRAPI_API_URL:-http://strapi-enterprise:1337}}
+API_BASE_URL=${_cfg_api_base}
+SALEOR_API_URL=${_cfg_saleor_api}
+STRAPI_API_URL=${_cfg_strapi_api}
 
-NEXT_PUBLIC_API_URL=${ENV_MAP[NEXT_PUBLIC_API_URL]:-${NEXT_PUBLIC_API_URL:-http://api.pixelstack.cloud}}
-NEXT_PUBLIC_MEDIA_URL=${ENV_MAP[NEXT_PUBLIC_MEDIA_URL]:-${NEXT_PUBLIC_MEDIA_URL:-http://media.pixelstack.cloud}}
-NEXT_PUBLIC_STRAPI_API_URL=${ENV_MAP[NEXT_PUBLIC_STRAPI_API_URL]:-${NEXT_PUBLIC_STRAPI_API_URL:-http://cms.pixelstack.cloud}}
-NEXT_PUBLIC_SALEOR_URL=${ENV_MAP[NEXT_PUBLIC_SALEOR_URL]:-${NEXT_PUBLIC_SALEOR_URL:-http://api-saleor.pixelstack.cloud/graphql/}}
+NEXT_PUBLIC_API_URL=${_cfg_next_api}
+NEXT_PUBLIC_MEDIA_URL=${_cfg_next_media}
+NEXT_PUBLIC_STRAPI_API_URL=${_cfg_next_strapi}
+NEXT_PUBLIC_SALEOR_URL=${_cfg_next_saleor}
 
-INTERNAL_MEDIA_URL=${ENV_MAP[INTERNAL_MEDIA_URL]:-${INTERNAL_MEDIA_URL:-http://minio-lb:9000}}
+INTERNAL_MEDIA_URL=${_cfg_internal_media}
 
-VITE_API_URL=${ENV_MAP[VITE_API_URL]:-${VITE_API_URL:-http://api-saleor.pixelstack.cloud/graphql/}}
-VITE_ADMIN_API_URL=${ENV_MAP[VITE_ADMIN_API_URL]:-${VITE_ADMIN_API_URL:-http://api.pixelstack.cloud/api}}
-VITE_SALEOR_API_URL=${ENV_MAP[VITE_SALEOR_API_URL]:-${VITE_SALEOR_API_URL:-http://api.pixelstack.cloud/graphql/}}
+VITE_API_URL=${_cfg_vite_api}
+VITE_ADMIN_API_URL=${_cfg_vite_admin}
+VITE_SALEOR_API_URL=${_cfg_vite_saleor}
 CUSTOM_API_URL=http://custom-api:4000
 
 # Artemis URLs
@@ -301,23 +405,23 @@ ARTEMIS_API_URL=http://artemis-api:5000
 # Monitoring & Observability
 # ───────────────────────────────────────────────────────────────────────────────
 GRAFANA_USER=admin
-GRAFANA_PASSWORD=${ENV_MAP[GRAFANA_PASSWORD]:-${GRAFANA_PASSWORD:-$(generate_password 20)}}
+GRAFANA_PASSWORD=${_cfg_grafana_pw}
 PGADMIN_EMAIL=admin@pixelstack.com
-PGADMIN_PASSWORD=${ENV_MAP[PGADMIN_PASSWORD]:-${PGADMIN_PASSWORD:-$(generate_password 20)}}
+PGADMIN_PASSWORD=${_cfg_pgadmin_pw}
 
 # ───────────────────────────────────────────────────────────────────────────────
 # ───────────────────────────────────────────────────────────────────────────────
-NODE_OPTIONS=${ENV_MAP[NODE_OPTIONS]:-${NODE_OPTIONS:---max-old-space-size=4096}}
-UV_THREADPOOL_SIZE=${ENV_MAP[UV_THREADPOOL_SIZE]:-${UV_THREADPOOL_SIZE:-128}}
+NODE_OPTIONS=${_cfg_node_opts}
+UV_THREADPOOL_SIZE=${_cfg_uv_pool}
 
 # ───────────────────────────────────────────────────────────────────────────────
 # ───────────────────────────────────────────────────────────────────────────────
-SMS_API_KEY=${ENV_MAP[SMS_API_KEY]:-${SMS_API_KEY:-YOUR_SMS_API_KEY_HERE}}
-SMS_SENDER_NUMBER=${ENV_MAP[SMS_SENDER_NUMBER]:-${SMS_SENDER_NUMBER:-YOUR_SENDER_NUMBER_HERE}}
+SMS_API_KEY=${_cfg_sms_key}
+SMS_SENDER_NUMBER=${_cfg_sms_sender}
 
 # ───────────────────────────────────────────────────────────────────────────────
 # ───────────────────────────────────────────────────────────────────────────────
-DEFAULT_FROM_EMAIL=${ENV_MAP[DEFAULT_FROM_EMAIL]:-${DEFAULT_FROM_EMAIL:-noreply@pixelstack.cloud}}
+DEFAULT_FROM_EMAIL=${_cfg_from_email}
 EMAIL_URL=smtp://mailpit:1025
 
 EOF
@@ -355,6 +459,7 @@ validate_config() {
         "REDIS_PASSWORD"
         "MINIO_ROOT_PASSWORD"
         "JWT_SECRET"
+        "STRAPI_APP_KEYS"
     )
     
     load_env_file "${env_file}" 1
@@ -363,10 +468,10 @@ validate_config() {
         local val="${ENV_MAP[${var}]:-}"
         if [[ -z "${val}" ]]; then
             log_error "Variable ${var} is not defined"
-            ((errors++))
+            ((++errors))
         elif [[ "${val}" == "changeme" ]] || [[ "${val}" == "password" ]]; then
             log_error "Variable ${var} has unsafe default value"
-            ((errors++))
+            ((++errors))
         fi
     done
     
@@ -374,7 +479,7 @@ validate_config() {
     local pg_pass="${ENV_MAP[POSTGRES_PASSWORD]:-}"
     if [[ ${#pg_pass} -lt 16 ]]; then
         log_warn "PostgreSQL password is too short (minimum 16 characters recommended)"
-        ((errors++))
+        ((++errors))
     fi
     
     if [[ ${errors} -eq 0 ]]; then
@@ -396,6 +501,11 @@ create_k8s_secrets() {
     
     if [[ ! -f "${env_file}" ]]; then
         log_error "Env file not found: ${env_file}"
+        return 1
+    fi
+    load_env_file "${env_file}" 1
+    if [[ -z "${ENV_MAP[STRAPI_APP_KEYS]:-}" ]]; then
+        log_error "STRAPI_APP_KEYS is not defined in ${env_file}; regenerate with '$0 create'"
         return 1
     fi
     
