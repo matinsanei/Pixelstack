@@ -14,12 +14,15 @@
 #     1. Start only the database:
 #          POSTGRES_PASSWORD='<new-password>' docker compose up -d db
 #     2. Update the role password inside PostgreSQL (using the container's POSTGRES_USER):
-#          POSTGRES_PASSWORD='<new-password>' docker compose exec db sh -c \
+#          POSTGRES_PASSWORD='<new-password>' docker compose exec -T db sh -c \
 #            'psql -U "$POSTGRES_USER" -d saleor \
-#              -v user="$POSTGRES_USER" -v pw="$POSTGRES_PASSWORD" \
-#              -c "ALTER USER :\"user\" WITH PASSWORD :'pw';"'
-#        (psql :"user" applies SQL-identifier quoting and :'pw' applies SQL-literal
-#         quoting, so embedded quotes/backslashes in either value are safe.)
+#              -v user="$POSTGRES_USER" -v pw="$POSTGRES_PASSWORD" -f -' <<'SQL'
+#          ALTER USER :"user" WITH PASSWORD :'pw';
+#          SQL
+#        (The SQL is sent on stdin because psql does not interpolate -v
+#         variables in -c SQL; :"user" applies SQL-identifier quoting and :'pw'
+#         applies SQL-literal quoting, so embedded quotes/backslashes in either
+#         value are safe.)
 #     3. Start the remaining services with the matching password:
 #          POSTGRES_PASSWORD='<new-password>' docker compose up --build
 #

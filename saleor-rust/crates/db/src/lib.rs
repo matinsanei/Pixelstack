@@ -136,6 +136,13 @@ fn database_url_from_parts() -> Option<String> {
     let user = std::env::var("POSTGRES_USER").ok()?;
     let password = std::env::var("POSTGRES_PASSWORD").ok()?;
     let host = std::env::var("POSTGRES_HOST").unwrap_or_else(|_| "db".to_string());
+    // Bare IPv6 literals (e.g. ::1) must be bracketed in a URL authority.
+    // DNS names, IPv4 addresses and already-bracketed literals stay unchanged.
+    let host = if host.contains(':') && !(host.starts_with('[') && host.ends_with(']')) {
+        format!("[{host}]")
+    } else {
+        host
+    };
     let port = std::env::var("POSTGRES_PORT").unwrap_or_else(|_| "5432".to_string());
     let database = std::env::var("POSTGRES_DB").unwrap_or_else(|_| "saleor".to_string());
 
