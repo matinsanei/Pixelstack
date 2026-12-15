@@ -31,6 +31,7 @@ interface CheckoutFlowData {
 }
 interface CheckoutFlowResult {
   success?: boolean;
+  created?: boolean;
   data?: CheckoutFlowData;
   error?: string;
   status?: number;
@@ -319,6 +320,7 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
           if (row.payment_status === 'paid' || row.payment_status === 'paid_but_saleor_failed') {
             return {
               success: true,
+              created: false,
               data: {
                 orderId: String(row.id),
                 orderNumber: String(row.order_number),
@@ -784,6 +786,7 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
 
       return {
         success: true,
+        created: true,
         data: {
           orderId,
           orderNumber,
@@ -804,8 +807,10 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
     }
 
     const flowData = checkoutFlow.data;
-    // A committed checkout transaction always created a new local order.
-    trackOrderCreated();
+    // Only increment order creation metric when the transaction actually inserted a new order.
+    if (checkoutFlow.created) {
+      trackOrderCreated();
+    }
     const { orderId, saleorCurrency, checkoutId, transactionId } = flowData;
 
     if (transactionId) {

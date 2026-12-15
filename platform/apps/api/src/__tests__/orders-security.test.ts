@@ -152,7 +152,7 @@ describe('Orders security (Issue #102)', () => {
           ordersService.updateStatus('ord-1', 'admin-1', { status: 'confirmed' }, { isPlatformAdmin: false }),
         ),
       ).rejects.toMatchObject({ statusCode: 404 });
-      expect(mockUpdate).not.toHaveBeenCalled();
+      expect(mockUpdateStatusWithHistory).not.toHaveBeenCalled();
     });
 
     it('updateStatus allows platform admins across shops', async () => {

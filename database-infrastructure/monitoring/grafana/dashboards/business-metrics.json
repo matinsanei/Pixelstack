@@ -37,7 +37,7 @@
     },
     {
       "id": 4,
-      "title": "Order Success Rate (%)",
+      "title": "Order Delivery Throughput Ratio (%)",
       "type": "gauge",
       "gridPos": {"h": 8, "w": 6, "x": 18, "y": 0},
       "targets": [
