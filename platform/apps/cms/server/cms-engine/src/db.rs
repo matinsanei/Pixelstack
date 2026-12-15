@@ -252,6 +252,33 @@ impl Database {
         Ok(())
     }
 
+    /// Insert a new admin and fail on an existing ID instead of overwriting.
+    pub async fn insert_admin(&self, admin: &AdminUser) -> Result<()> {
+        let roles_json = serde_json::to_string(&admin.roles)?;
+        let now = chrono::Utc::now().to_rfc3339();
+        sqlx::query(
+            r#"
+            INSERT INTO cms_admins (id, document_id, email, username, firstname, lastname, password_hash, is_active, blocked, prefered_language, roles_json, created_at, updated_at)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12)
+            "#
+        )
+        .bind(admin.id as i64)
+        .bind(&admin.document_id)
+        .bind(&admin.email)
+        .bind(&admin.username)
+        .bind(&admin.firstname)
+        .bind(&admin.lastname)
+        .bind(&admin.password_hash)
+        .bind(if admin.is_active { 1i64 } else { 0i64 })
+        .bind(if admin.blocked { 1i64 } else { 0i64 })
+        .bind(&admin.prefered_language)
+        .bind(roles_json)
+        .bind(now)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
     pub async fn delete_admin(&self, id: u64) -> Result<()> {
         sqlx::query("DELETE FROM cms_admins WHERE id = ?1")
             .bind(id as i64)

@@ -75,9 +75,18 @@ impl AppState {
         };
         let webhook_dispatcher = webhook::WebhookDispatcher::new();
 
-        // 1. Load admins from DB, fallback to admins.json or seed
-        let mut admins = db.load_admins().await.unwrap_or_default();
-        if admins.is_empty() {
+        // 1. Load admins from DB. Only a verified empty read may seed or
+        // import admins.json; a failed read must not overwrite existing rows.
+        let loaded_admins = db.load_admins().await;
+        let db_read_ok = loaded_admins.is_ok();
+        let mut admins = match loaded_admins {
+            Ok(list) => list,
+            Err(e) => {
+                tracing::error!("Failed to load admins from database: {e}");
+                Vec::new()
+            }
+        };
+        if db_read_ok && admins.is_empty() {
             let admins_file = data_dir.join("admins.json");
             if admins_file.exists() {
                 if let Ok(c) = fs::read_to_string(&admins_file) {
@@ -94,7 +103,7 @@ impl AppState {
         let no_seed = std::env::var("CMS_NO_SEED")
             .map(|v| v == "1" || v == "true")
             .unwrap_or(false);
-        if admins.is_empty() && !no_seed {
+        if db_read_ok && admins.is_empty() && !no_seed {
             // Seeding is opt-in and requires an explicit password. There is no
             // built-in default credential. Legacy admins with an empty hash are
             // left unusable rather than silently reset to a known password.
@@ -1778,7 +1787,12 @@ async fn admin_create_user(
         password_hash,
     };
 
-    let _ = state.db.upsert_admin(&new_user).await;
+    if let Err(e) = state.db.insert_admin(&new_user).await {
+        tracing::error!("Failed to insert admin {}: {e}", new_user.id);
+        return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
+            "error": { "status": 500, "name": "InternalServerError", "message": "Could not persist admin" }
+        }))).into_response();
+    }
     admins.push(new_user.clone());
     drop(admins);
     let _ = state.save_admins().await;
@@ -1958,7 +1972,13 @@ async fn admin_delete_user(
     let mut admins = state.admins.write().await;
     let before = admins.len();
     if let Some(u) = admins.iter().find(|u| u.id.to_string() == id || u.document_id == id) {
-        let _ = state.db.delete_admin(u.id).await;
+        let admin_id = u.id;
+        if let Err(e) = state.db.delete_admin(admin_id).await {
+            tracing::error!("Failed to delete admin {admin_id}: {e}");
+            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
+                "error": { "status": 500, "name": "InternalServerError", "message": "Could not delete admin" }
+            }))).into_response();
+        }
     }
     admins.retain(|u| u.id.to_string() != id && u.document_id != id);
     if admins.len() != before {
@@ -2000,15 +2020,28 @@ async fn admin_batch_delete_users(
             deletable.push(u.id);
         }
     }
+    let mut delete_failed = false;
+    let mut confirmed: Vec<u64> = Vec::new();
     for admin_id in &deletable {
-        let _ = state.db.delete_admin(*admin_id).await;
+        match state.db.delete_admin(*admin_id).await {
+            Ok(()) => confirmed.push(*admin_id),
+            Err(e) => {
+                delete_failed = true;
+                tracing::error!("Failed to delete admin {admin_id}: {e}");
+            }
+        }
     }
-    admins.retain(|u| !deletable.contains(&u.id));
+    admins.retain(|u| !confirmed.contains(&u.id));
     let deleted_count = before - admins.len();
     drop(admins);
     let _ = state.save_admins().await;
+    if delete_failed {
+        return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
+            "error": { "status": 500, "name": "InternalServerError", "message": "Could not delete all admins" }
+        }))).into_response();
+    }
 
-    Json(json!({ "data": { "count": deleted_count } }))
+    Json(json!({ "data": { "count": deleted_count } })).into_response()
 }
 
 async fn admin_list_roles(State(state): State<Arc<AppState>>) -> impl IntoResponse {
