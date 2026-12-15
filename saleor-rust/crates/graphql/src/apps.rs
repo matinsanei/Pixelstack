@@ -955,10 +955,18 @@ impl AppsMutation {
 
     /// Mint an app token (Django `appTokenCreate`; raw value shown once).
     async fn app_token_create(&self, ctx: &Context<'_>, input: gen::AppTokenInput) -> Result<gen::AppTokenCreate> {
-        let _ = crate::account::require_perm(ctx, "manage_apps").await?;
+        let caller = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::AppTokenCreate { auth_token: None, errors: vec![apperr(None, m)], app_token: None };
         let aid = saleor_rustify_db::catalog::parse_gid(&input.app.0).unwrap_or(-1);
+        // An app token may only mint tokens for itself: never let app A obtain
+        // app B's identity/grants. (`require_perm` returns 0 for app callers.)
+        if caller == 0 {
+            let caller_app = crate::account::app_caller(ctx, db).await?;
+            if caller_app != aid {
+                return Ok(err("apps can only create tokens for themselves".into()));
+            }
+        }
         let name = input.name.clone().unwrap_or_else(|| "token".to_string());
         match saleor_rustify_db::apps::create_app_token(db, aid, &name).await {
             Ok((tid, raw)) => Ok(gen::AppTokenCreate {

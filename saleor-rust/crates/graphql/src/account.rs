@@ -181,6 +181,19 @@ pub async fn require_perm(ctx: &Context<'_>, codename: &str) -> Result<i32> {
     require_any_perm(ctx, &[codename]).await
 }
 
+/// Like `require_perm`, but only accepts a real user (never an app token).
+/// `require_any_perm` returns `0` as the app-caller sentinel; mutations that
+/// record the actor as a user id must reject that sentinel before writing.
+pub(crate) async fn require_user_perm(ctx: &Context<'_>, codename: &str) -> Result<i32> {
+    let uid = require_perm(ctx, codename).await?;
+    if uid == 0 {
+        return Err(Error::new(
+            "permission denied: app tokens cannot perform this mutation",
+        ));
+    }
+    Ok(uid)
+}
+
 /// Any-of gate for queries readable by several roles (Django OR-perms),
 /// supporting both user JWTs and app bearer tokens.
 pub(crate) async fn require_any_perm(ctx: &Context<'_>, codenames: &[&str]) -> Result<i32> {

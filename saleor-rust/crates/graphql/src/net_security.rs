@@ -17,6 +17,8 @@ pub fn is_blocked_ip(ip: IpAddr) -> bool {
         IpAddr::V4(v4) => {
             let octets = v4.octets();
             let is_cgnat = octets[0] == 100 && (octets[1] & 0b1100_0000) == 64;
+            // 198.18.0.0/15 (benchmarking range): must be blocked as internal.
+            let is_benchmarking = octets[0] == 198 && (octets[1] & 0b1111_1110) == 18;
             v4.is_loopback()
                 || v4.is_private()
                 || v4.is_link_local()
@@ -25,6 +27,7 @@ pub fn is_blocked_ip(ip: IpAddr) -> bool {
                 || v4.is_unspecified()
                 || v4.is_multicast()
                 || is_cgnat
+                || is_benchmarking
         }
         IpAddr::V6(v6) => {
             if let Some(v4) = v6.to_ipv4_mapped() {
@@ -39,12 +42,35 @@ pub fn is_blocked_ip(ip: IpAddr) -> bool {
     }
 }
 
+/// Plain HTTP is only allowed under an explicit development policy.
+fn allow_insecure_http() -> bool {
+    if matches!(
+        std::env::var("ALLOW_INSECURE_HTTP").as_deref(),
+        Ok("1") | Ok("true") | Ok("TRUE")
+    ) {
+        return true;
+    }
+    let env = std::env::var("APP_ENV")
+        .or_else(|_| std::env::var("ENVIRONMENT"))
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    matches!(env.as_str(), "development" | "dev" | "test" | "local")
+}
+
 /// Validate an external HTTP(S) URL, resolve its DNS records, and reject
 /// any private, loopback, link-local, or otherwise internal IP address.
 pub async fn validate_external_url(raw: &str) -> Result<ValidatedUrl, String> {
     let url = reqwest::Url::parse(raw.trim()).map_err(|e| format!("invalid URL: {e}"))?;
     match url.scheme() {
-        "http" | "https" => {}
+        "https" => {}
+        "http" => {
+            if !allow_insecure_http() {
+                return Err(
+                    "HTTPS is required for external URLs (set ALLOW_INSECURE_HTTP=1 only in development)"
+                        .into(),
+                );
+            }
+        }
         s => return Err(format!("unsupported URL scheme: {s}")),
     }
     if !url.username().is_empty() || url.password().is_some() {

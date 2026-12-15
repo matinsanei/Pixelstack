@@ -2050,6 +2050,9 @@ pub(crate) fn strip_variant_cost_price(v: &mut gen::ProductVariant) {
 }
 
 pub(crate) fn strip_product_cost_price(p: &mut gen::Product) {
+    if let Some(dv) = &mut p.default_variant {
+        strip_variant_cost_price(dv);
+    }
     if let Some(vs) = &mut p.variants {
         for v in vs {
             strip_variant_cost_price(v);
