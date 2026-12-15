@@ -145,6 +145,9 @@ fn database_url_from_parts() -> Option<String> {
     };
     let port = std::env::var("POSTGRES_PORT").unwrap_or_else(|_| "5432".to_string());
     let database = std::env::var("POSTGRES_DB").unwrap_or_else(|_| "saleor".to_string());
+    if database == "." || database == ".." {
+        panic!("POSTGRES_DB must not be a URL dot segment ('.' or '..')");
+    }
 
     Some(format!(
         "postgres://{}:{}@{}:{}/{}",

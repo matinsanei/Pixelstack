@@ -11,10 +11,15 @@
 #   PostgreSQL only applies POSTGRES_PASSWORD on initial volume creation.
 #   To update the stored password on an existing `saleor-pg` volume without
 #   deleting data:
+#     0. Export credentials matching your Compose environment before starting
+#        (use a URL-safe password):
+#          export POSTGRES_PASSWORD='<new-password>'
+#          # If .env sets POSTGRES_USER, export the same value here too:
+#          export POSTGRES_USER='<configured-user>'
 #     1. Start only the database:
-#          POSTGRES_PASSWORD='<new-password>' docker compose up -d db
+#          docker compose up -d db
 #     2. Update the role password inside PostgreSQL (using the container's POSTGRES_USER):
-#          POSTGRES_PASSWORD='<new-password>' docker compose exec -T db sh -c \
+#          docker compose exec -T db sh -c \
 #            'psql -U "$POSTGRES_USER" -d saleor \
 #              -v user="$POSTGRES_USER" -v pw="$POSTGRES_PASSWORD" -f -' <<'SQL'
 #          ALTER USER :"user" WITH PASSWORD :'pw';
@@ -23,8 +28,8 @@
 #         variables in -c SQL; :"user" applies SQL-identifier quoting and :'pw'
 #         applies SQL-literal quoting, so embedded quotes/backslashes in either
 #         value are safe.)
-#     3. Start the remaining services with the matching password:
-#          POSTGRES_PASSWORD='<new-password>' docker compose up --build
+#     3. Start the remaining services with the same exported credentials:
+#          docker compose up --build
 #
 #   Note: the PostgreSQL image only applies POSTGRES_PASSWORD when the volume
 #   is first created. Host-side Rust clients (e.g. the contract tests under
