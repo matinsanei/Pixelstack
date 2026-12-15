@@ -3,12 +3,25 @@
 // Shared L1 accordion island (island architecture — no dividers).
 // Pills either link out (commerce) or drill in-page via onSelectSlug.
 
-import Link from "next/link";
+import NextLink from "next/link";
+import { Link } from "@/i18n/navigation";
+import { routing } from "@/i18n/routing";
 import Icon from "@/shared/ui/AppIcon";
 import type { CategoryL1 } from "@/shared/types/category";
 import { commerceHref, isExternalUrl } from "@/shared/utils/category-tree";
 
 const faNum = (n: number, locale: string) => n.toLocaleString(locale);
+
+function splitLocalePrefix(href: string): { locale?: string; pathname: string } {
+  for (const loc of routing.locales) {
+    if (href === `/${loc}`) return { locale: loc, pathname: "/" };
+    if (href.startsWith(`/${loc}/`)) return { locale: loc, pathname: href.slice(loc.length + 1) };
+    if (href.startsWith(`/${loc}?`) || href.startsWith(`/${loc}#`)) {
+      return { locale: loc, pathname: `/${href.slice(loc.length + 1)}` };
+    }
+  }
+  return { pathname: href };
+}
 
 export default function CategoryAccordionIsland({
   l1,
@@ -63,20 +76,47 @@ export default function CategoryAccordionIsland({
             const external = isExternalUrl(href);
             const pillClass =
               "rounded-xl bg-gray-100 dark:bg-white/5 border border-gray-200/50 dark:border-white/5 px-3 py-2 text-[13px] font-semibold text-gray-700 dark:text-gray-200 active:bg-[#7c3aed] active:text-white active:border-[#7c3aed] transition-colors";
-            return onSelectSlug ? (
-              <button
-                key={l2.id}
-                type="button"
-                onClick={() => onSelectSlug(l2.slug)}
-                className={pillClass}
-              >
-                {l2.title}
-              </button>
-            ) : (
+            if (onSelectSlug) {
+              return (
+                <button
+                  key={l2.id}
+                  type="button"
+                  onClick={() => onSelectSlug(l2.slug)}
+                  className={pillClass}
+                >
+                  {l2.title}
+                </button>
+              );
+            }
+            if (external) {
+              return (
+                <a
+                  key={l2.id}
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={pillClass}
+                >
+                  {l2.title}
+                </a>
+              );
+            }
+            const editorLiteralPath =
+              typeof (l2 as { link?: string | null }).link === "string" &&
+              (l2 as { link?: string | null }).link!.startsWith("/");
+            if (editorLiteralPath) {
+              return (
+                <NextLink key={l2.id} href={href} className={pillClass}>
+                  {l2.title}
+                </NextLink>
+              );
+            }
+            const { locale: hrefLocale, pathname } = splitLocalePrefix(href);
+            return (
               <Link
                 key={l2.id}
-                href={href}
-                {...(external ? { target: "_blank", rel: "noopener" } : {})}
+                href={pathname}
+                {...(hrefLocale ? { locale: hrefLocale } : {})}
                 className={pillClass}
               >
                 {l2.title}

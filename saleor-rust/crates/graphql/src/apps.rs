@@ -228,6 +228,7 @@ impl AppsQuery {
         last: Option<i32>,
     ) -> Result<GqlAppExtensionConnection> {
         let _ = (filter, before, last);
+        let _ = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let rows = load_extensions(db).await.map_err(|e| Error::new(e.to_string()))?;
@@ -249,6 +250,7 @@ impl AppsQuery {
     }
 
     async fn app_extension(&self, ctx: &Context<'_>, id: ID) -> Result<Option<GqlAppExtension>> {
+        let _ = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let eid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);

@@ -11,7 +11,7 @@
 [![React](https://img.shields.io/badge/React-18-61DAFB?style=for-the-badge&logo=react)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?style=for-the-badge&logo=typescript)](https://www.typescriptlang.org/)
 [![Contract Tests](https://img.shields.io/badge/Tests-51%2F51%20Passed%20(100%25)-success?style=for-the-badge&logo=vitest)](tests/strapi-contracts.test.ts)
-[![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
+[![License](https://img.shields.io/badge/License-Proprietary-red?style=for-the-badge)](../../../LICENSE)
 
 <br/>
 
@@ -235,7 +235,7 @@ services:
 
 ---
 
-## 🔌 API Reference & Storefront Integration
+##  API Reference & Storefront Integration
 
 Fetch published content from any frontend (Next.js, Nuxt, SvelteKit, mobile apps) using standard REST:
 
@@ -262,7 +262,7 @@ POST /content-manager/collection-types/api::page.page/:documentId/actions/publis
 
 ## 🛡️ License
 
-This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
+This software is **Proprietary — All Rights Reserved** (Copyright © 2025–2026 Matin Sanei). No license is granted. See the root [LICENSE](../../../LICENSE) file for details.
 
 ---
 

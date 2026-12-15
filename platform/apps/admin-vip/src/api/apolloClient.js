@@ -4,22 +4,31 @@ import { onError } from '@apollo/client/link/error';
 import { getAccessToken, removeAccessToken } from 'services/authStore';
 
 const errorLink = onError(({ graphQLErrors, networkError }) => {
+  let shouldLogout = false;
   if (graphQLErrors) {
     for (let err of graphQLErrors) {
       const errorCode = err.extensions?.exception?.code;
+      const msg = err.message?.toLowerCase() || '';
 
-      if (errorCode === 'ExpiredSignatureError' || errorCode === 'InvalidSignatureError' || err.message?.includes('authorization')) {
-        console.error("Token expired or invalid. Logging out automatically.");
-        removeAccessToken();
-        if (typeof window !== 'undefined') {
-          window.location.href = '/login';
-        }
+      if (errorCode === 'ExpiredSignatureError' || errorCode === 'InvalidSignatureError' || msg.includes('authorization') || msg.includes('unauthorized')) {
+        shouldLogout = true;
       }
     }
   }
 
   if (networkError) {
     console.log(`[Network error]: ${networkError}`);
+    if (networkError.statusCode === 401) {
+      shouldLogout = true;
+    }
+  }
+
+  if (shouldLogout) {
+    console.error("Token expired or invalid. Logging out automatically.");
+    removeAccessToken();
+    if (typeof window !== 'undefined') {
+      window.location.href = '/login';
+    }
   }
 });
 
@@ -40,11 +49,12 @@ const httpLink = createHttpLink({
 
 const authLink = setContext((_, { headers }) => {
   const token = getAccessToken();
+  const nextHeaders = { ...headers };
+  if (token) {
+    nextHeaders.authorization = `Bearer ${token}`;
+  }
   return {
-    headers: {
-      ...headers,
-      authorization: token ? `Bearer ${token}` : '',
-    },
+    headers: nextHeaders,
   };
 });
 
