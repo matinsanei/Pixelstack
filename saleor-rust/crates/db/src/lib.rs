@@ -150,10 +150,16 @@ fn database_url_from_parts() -> Option<String> {
 }
 
 pub fn database_url() -> String {
-    std::env::var("RUSTIFY_DATABASE_URL")
-        .or_else(|_| std::env::var("DATABASE_URL"))
-        .or_else(|_| std::env::var("SALEOR_DATABASE_URL"))
-        .ok()
+    // Ignore blank/whitespace-only overrides so an empty DATABASE_URL cannot
+    // mask a valid POSTGRES_* set (or the derived URL).
+    let non_blank = |key: &str| {
+        std::env::var(key)
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+    };
+    non_blank("RUSTIFY_DATABASE_URL")
+        .or_else(|| non_blank("DATABASE_URL"))
+        .or_else(|| non_blank("SALEOR_DATABASE_URL"))
         .or_else(database_url_from_parts)
         .unwrap_or_else(|| "postgres://saleor:saleor@localhost:5434/saleor".to_string())
 }
