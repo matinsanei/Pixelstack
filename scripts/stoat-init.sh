@@ -24,8 +24,11 @@ REDIS_PASS="$(get_env REDIS_PASSWORD redis_secure_password_2025)"
 RABBIT_PASS="$(get_env STOAT_RABBIT_PASS "")"
 if [ -z "$RABBIT_PASS" ]; then
     RABBIT_PASS="$(openssl rand -base64 24)"
-    [ -f "$ENV_FILE" ] || touch "$ENV_FILE"
-    chmod 600 "$ENV_FILE" 2>/dev/null || true
+    [ -f "$ENV_FILE" ] || touch "$ENV_FILE" || { echo "ERROR: cannot create $ENV_FILE" >&2; exit 1; }
+    if ! chmod 600 "$ENV_FILE"; then
+        echo "ERROR: cannot set permissions on $ENV_FILE; refusing to write secret" >&2
+        exit 1
+    fi
     printf '\nSTOAT_RABBIT_PASS=%s\n' "$RABBIT_PASS" >> "$ENV_FILE"
     echo "STOAT_RABBIT_PASS generated into .env (mode 0600)"
 fi
