@@ -145,6 +145,8 @@ async fn insert_line(
         Some(custom) => {
             if !pricing.contains_key(&input.variant_id) {
                 let listed = product_productvariantchannellisting::Entity::find()
+                    .select_only()
+                    .column(product_productvariantchannellisting::Column::Id)
                     .filter(
                         product_productvariantchannellisting::Column::VariantId
                             .eq(input.variant_id),
@@ -152,6 +154,7 @@ async fn insert_line(
                     .filter(
                         product_productvariantchannellisting::Column::ChannelId.eq(channel_id),
                     )
+                    .into_tuple::<i32>()
                     .one(txn)
                     .await?
                     .is_some();
