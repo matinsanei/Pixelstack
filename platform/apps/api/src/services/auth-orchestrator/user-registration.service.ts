@@ -242,7 +242,7 @@ export async function registerWithPhone(
       .from(users)
       .where(
         and(
-          sql`REGEXP_REPLACE(${users.phone}, '[\\s()-]+', '', 'g') = ${canonicalPhone}`,
+          sql`translate(REGEXP_REPLACE(${users.phone}, '[\\s()-]+', '', 'g'), '۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩', '01234567890123456789') = ${canonicalPhone}`,
           eq(users.shopId, currentShopId())
         )
       )
