@@ -2335,6 +2335,7 @@ services:
         # 401 forever. Reject it here instead.
         case "$${HAPROXY_STATS_USER:-prometheus}" in
           " "*|*" ") echo "HAPROXY_STATS_USER must not start or end with whitespace" >&2; exit 1;;
+          *:*) echo "HAPROXY_STATS_USER must not contain a colon" >&2; exit 1;;
         esac
         case "$${HAPROXY_STATS_PASS:-}" in
           " "*|*" ") echo "HAPROXY_STATS_PASS must not start or end with whitespace" >&2; exit 1;;
