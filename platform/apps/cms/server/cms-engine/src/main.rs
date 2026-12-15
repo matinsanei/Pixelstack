@@ -59,14 +59,22 @@ impl AppState {
         let _ = fs::create_dir_all(&uploads_dir);
 
         // 1. Load admins from DB, fallback to JSON migration
-        let mut admins = db.load_admins().await.unwrap_or_default();
-        if admins.is_empty() {
+        let (mut admins, admins_db_ok) = match db.load_admins().await {
+            Ok(list) => (list, true),
+            Err(e) => {
+                error!("Failed to load admins from DB: {:?}", e);
+                (Vec::new(), false)
+            }
+        };
+        if admins.is_empty() && admins_db_ok {
             let admins_file = data_dir.join("admins.json");
             if admins_file.exists() {
                 if let Ok(c) = fs::read_to_string(&admins_file) {
                     if let Ok(file_admins) = serde_json::from_str::<Vec<AdminUser>>(&c) {
                         for a in &file_admins {
-                            let _ = db.upsert_admin(a).await;
+                            if let Err(e) = db.upsert_admin(a).await {
+                                error!("Failed to migrate admin {}: {:?}", a.email, e);
+                            }
                         }
                         admins = file_admins;
                     }
@@ -78,34 +86,52 @@ impl AppState {
         let seed_disabled = std::env::var("CMS_NO_SEED")
             .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
             .unwrap_or(false);
-        if admins.is_empty() && !seed_disabled {
+        if admins.is_empty() && admins_db_ok && !seed_disabled {
             if let Ok(seed_password) = std::env::var("CMS_SEED_ADMIN_PASSWORD") {
                 if seed_password.len() >= 10 {
                     let seed_email = std::env::var("CMS_SEED_ADMIN_EMAIL")
                         .unwrap_or_else(|_| "admin@pixelstack.local".to_string());
-                    let default_admin = AdminUser {
-                        id: 1,
-                        document_id: uuid::Uuid::new_v4().to_string(),
-                        firstname: "Super".to_string(),
-                        lastname: "Admin".to_string(),
-                        username: seed_email.clone(),
-                        email: seed_email.clone(),
-                        is_active: true,
-                        blocked: false,
-                        prefered_language: Some("en".to_string()),
-                        roles: vec![AdminRole {
-                            id: 1,
-                            name: "Super Admin".to_string(),
-                            code: "strapi-super-admin".to_string(),
-                            description: "Super Administrators can access and manage all features and settings.".to_string(),
-                            users_count: 1,
-                        }],
-                        password_hash: auth::hash_password(&seed_password)
-                            .unwrap_or_else(|_| "$2b$12$invalid".to_string()),
-                    };
-                    let _ = db.upsert_admin(&default_admin).await;
-                    admins.push(default_admin);
-                    info!("Seeded initial administrator account ({}) from CMS_SEED_ADMIN_PASSWORD", seed_email);
+                    match db.next_admin_id().await {
+                        Ok(bootstrap_id) => {
+                            let default_admin = AdminUser {
+                                id: bootstrap_id,
+                                document_id: uuid::Uuid::new_v4().to_string(),
+                                firstname: "Super".to_string(),
+                                lastname: "Admin".to_string(),
+                                username: seed_email.clone(),
+                                email: seed_email.clone(),
+                                is_active: true,
+                                blocked: false,
+                                prefered_language: Some("en".to_string()),
+                                roles: vec![AdminRole {
+                                    id: 1,
+                                    name: "Super Admin".to_string(),
+                                    code: "strapi-super-admin".to_string(),
+                                    description: "Super Administrators can access and manage all features and settings.".to_string(),
+                                    users_count: 1,
+                                }],
+                                password_hash: auth::hash_password(&seed_password)
+                                    .unwrap_or_else(|_| "$2b$12$invalid".to_string()),
+                            };
+                            match db.insert_admin_if_absent(&default_admin).await {
+                                Ok(true) => {
+                                    admins.push(default_admin);
+                                    info!("Seeded initial administrator account ({}) from CMS_SEED_ADMIN_PASSWORD", seed_email);
+                                }
+                                Ok(false) => {
+                                    if let Ok(reloaded) = db.load_admins().await {
+                                        admins = reloaded;
+                                    }
+                                }
+                                Err(e) => {
+                                    error!("Failed to persist bootstrap administrator account: {:?}", e);
+                                }
+                            }
+                        }
+                        Err(e) => {
+                            error!("Failed to allocate bootstrap admin ID: {:?}", e);
+                        }
+                    }
                 } else {
                     tracing::warn!("CMS_SEED_ADMIN_PASSWORD is shorter than 10 characters; ignoring seed");
                 }
@@ -120,9 +146,9 @@ impl AppState {
         // their admin sessions.
         let env_secret = std::env::var("CMS_JWT_SECRET")
             .ok()
-            .or_else(|| std::env::var("JWT_SECRET").ok())
             .map(|s| s.trim().to_string())
-            .filter(|s| s.len() >= 32);
+            .filter(|s| s.len() >= 32)
+            .or_else(|| std::env::var("JWT_SECRET").ok().filter(|s| s.len() >= 32));
         let jwt_secret = if let Some(s) = env_secret {
             s
         } else {
@@ -186,24 +212,57 @@ impl AppState {
         if initial_entries.is_empty() {
             let entries_dir = data_dir.join("entries");
             if let Ok(dir_entries) = fs::read_dir(&entries_dir) {
+                let mut parsed_files: Vec<(PathBuf, PersistedEntries)> = Vec::new();
                 for entry in dir_entries.flatten() {
                     let path = entry.path();
                     if path.extension().and_then(|e| e.to_str()) == Some("json") {
                         if let Ok(content) = fs::read_to_string(&path) {
                             if let Ok(pe) = serde_json::from_str::<PersistedEntries>(&content) {
-                                for e in &pe.entries {
-                                    let _ = db.upsert_entry(&pe.uid, e).await;
-                                }
-                                initial_entries.insert(pe.uid, pe.entries);
+                                parsed_files.push((path, pe));
                             }
                         }
                     }
+                }
+                let max_existing = parsed_files
+                    .iter()
+                    .flat_map(|(_, pe)| pe.entries.iter().map(|e| e.id))
+                    .max()
+                    .unwrap_or(0);
+                let mut next_id = max_existing + 1;
+                let mut seen_ids = std::collections::HashSet::new();
+
+                for (path, mut pe) in parsed_files {
+                    let mut migrated = false;
+                    for e in pe.entries.iter_mut() {
+                        if e.id == 0 || !seen_ids.insert(e.id) {
+                            while seen_ids.contains(&next_id) {
+                                next_id += 1;
+                            }
+                            e.id = next_id;
+                            seen_ids.insert(next_id);
+                            next_id += 1;
+                            migrated = true;
+                        }
+                    }
+                    if migrated {
+                        if let Ok(json) = serde_json::to_string_pretty(&pe) {
+                            if let Err(err) = fs::write(&path, json) {
+                                error!("Failed to persist migrated entries file {:?}: {:?}", path, err);
+                            }
+                        }
+                    }
+                    for e in &pe.entries {
+                        let _ = db.upsert_entry(&pe.uid, e).await;
+                    }
+                    initial_entries.insert(pe.uid, pe.entries);
                 }
             }
         }
         if let Some(max_entry_id) = initial_entries.values().flatten().map(|e| e.id).max() {
             if max_entry_id > 0 {
-                let _ = db.sync_sequence("cms_entries", max_entry_id).await;
+                db.sync_sequence("cms_entries", max_entry_id)
+                    .await
+                    .expect("Failed to sync cms_entries sequence");
             }
         }
 
@@ -255,7 +314,9 @@ impl AppState {
                         }
 
                         if let Some(&max_id) = seen_ids.iter().max() {
-                            let _ = db.sync_sequence("cms_tokens", max_id).await;
+                            db.sync_sequence("cms_tokens", max_id)
+                                .await
+                                .expect("Failed to sync cms_tokens sequence");
                         }
 
                         if migrated {
@@ -2263,20 +2324,25 @@ async fn admin_batch_delete_webhooks(
 
     let mut webhooks = state.webhooks.write().await;
     let mut deleted_ids: Vec<String> = Vec::with_capacity(id_strings.len());
+    let mut cache_modified = false;
     for id in &id_strings {
         match state.db.delete_webhook(id).await {
             Ok(affected) => {
                 // Drop it from the cache on every successful database result,
                 // including Ok(0): an in-memory-only webhook must not be
                 // reinserted by the final save. Count only affected rows.
+                let before = webhooks.len();
                 webhooks.retain(|w| w.id != *id);
+                if webhooks.len() != before {
+                    cache_modified = true;
+                }
                 if affected > 0 {
                     deleted_ids.push(id.clone());
                 }
             }
             Err(e) => {
                 error!("Failed to delete webhook {}: {:?}", id, e);
-                if !deleted_ids.is_empty() {
+                if cache_modified || !deleted_ids.is_empty() {
                     webhooks.retain(|w| !deleted_ids.contains(&w.id));
                     drop(webhooks);
                     let _ = state.save_webhooks().await;
@@ -2428,7 +2494,7 @@ async fn admin_update_api_token(
         if let Err(e) = state.save_tokens().await {
             error!("Failed to persist tokens.json backup after DB commit: {:?}", e);
         }
-        return (StatusCode::OK, Json(json!({ "data": updated }))).into_response();
+        return (StatusCode::OK, Json(json!({ "data": redact_token(&updated) }))).into_response();
     }
     (StatusCode::NOT_FOUND, Json(json!({ "error": "Token not found" }))).into_response()
 }
@@ -2574,7 +2640,7 @@ async fn admin_update_admin_token(
         if let Err(e) = state.save_tokens().await {
             error!("Failed to persist tokens.json backup after DB commit: {:?}", e);
         }
-        return (StatusCode::OK, Json(json!({ "data": updated }))).into_response();
+        return (StatusCode::OK, Json(json!({ "data": redact_token(&updated) }))).into_response();
     }
     (StatusCode::NOT_FOUND, Json(json!({ "error": "Token not found" }))).into_response()
 }
@@ -2719,7 +2785,7 @@ async fn admin_update_transfer_token(
         if let Err(e) = state.save_tokens().await {
             error!("Failed to persist tokens.json backup after DB commit: {:?}", e);
         }
-        return (StatusCode::OK, Json(json!({ "data": updated }))).into_response();
+        return (StatusCode::OK, Json(json!({ "data": redact_token(&updated) }))).into_response();
     }
     (StatusCode::NOT_FOUND, Json(json!({ "error": "Token not found" }))).into_response()
 }
