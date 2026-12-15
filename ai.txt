@@ -1,0 +1,6 @@
+# Proprietary Repository — All Rights Reserved
+# Copyright (c) 2025-2026 Matin Sanei
+# Express TDM Opt-Out under EU CDSM Directive (EU) 2019/790 Article 4(3)
+
+User-Agent: *
+Disallow: /

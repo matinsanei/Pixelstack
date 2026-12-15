@@ -1,6 +1,8 @@
 {
   "name": "@rustygod/sdk",
   "version": "0.1.0",
+  "license": "UNLICENSED",
+  "author": "Matin Sanei",
   "private": true,
   "description": "Generated TypeScript gRPC clients for rustygod-saleor (single source of truth: crates/proto).",
   "type": "module",

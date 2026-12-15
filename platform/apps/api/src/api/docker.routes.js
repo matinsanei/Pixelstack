@@ -90,8 +90,15 @@ router.get('/status', async (req, res) => {
     const ps = spawn('docker', ['ps', '--format', '{{json .}}']);
     const lines = [];
     let hadError = false;
+    let responded = false;
     let stderr = '';
 
+    ps.on('error', (err) => {
+      console.warn('docker ps spawn failed, falling back to mock:', err.message);
+      if (responded || res.headersSent) return;
+      responded = true;
+      return res.json(mockContainers);
+    });
     ps.stdout.on('data', (data) => {
       const chunk = data.toString();
       chunk.split('\n').forEach((line) => {
@@ -103,6 +110,8 @@ router.get('/status', async (req, res) => {
       stderr += data.toString();
     });
     ps.on('close', (code) => {
+      if (responded || res.headersSent) return;
+      responded = true;
       if (code !== 0 || hadError) {
         console.warn('docker ps failed, code=', code, 'stderr=', stderr, '- falling back to mock');
         return res.json(mockContainers);
@@ -144,8 +153,15 @@ router.get('/stats', async (req, res) => {
     const stats = spawn('docker', ['stats', '--no-stream', '--format', '{{json .}}']);
     const lines = [];
     let hadError = false;
+    let responded = false;
     let stderr = '';
 
+    stats.on('error', (err) => {
+      console.warn('docker stats spawn failed, falling back to mock:', err.message);
+      if (responded || res.headersSent) return;
+      responded = true;
+      return res.json(mockStats);
+    });
     stats.stdout.on('data', (data) => {
       const chunk = data.toString();
       chunk.split('\n').forEach((line) => {
@@ -157,6 +173,8 @@ router.get('/stats', async (req, res) => {
       stderr += data.toString();
     });
     stats.on('close', (code) => {
+      if (responded || res.headersSent) return;
+      responded = true;
       if (code !== 0 || hadError) {
         console.warn('docker stats failed or stderr present, falling back to mock. code=', code, 'stderr=', stderr);
         return res.json(mockStats);
@@ -381,9 +399,12 @@ router.post('/container/:containerName/:action', async (req, res) => {
   }
   
   try {
-    const process = spawn('docker', [action, containerName]);
+    const child = spawn('docker', [action, containerName]);
+    let responded = false;
     
-    process.on('close', (code) => {
+    child.on('close', (code) => {
+      if (responded || res.headersSent) return;
+      responded = true;
       if (code === 0) {
         res.json({ success: true, message: `Container ${action}ed successfully` });
       } else {
@@ -391,8 +412,10 @@ router.post('/container/:containerName/:action', async (req, res) => {
       }
     });
     
-    process.on('error', (error) => {
+    child.on('error', (error) => {
       console.error(`Error ${action}ing container ${containerName}:`, error);
+      if (responded || res.headersSent) return;
+      responded = true;
       res.status(500).json({ error: `Failed to ${action} container` });
     });
     

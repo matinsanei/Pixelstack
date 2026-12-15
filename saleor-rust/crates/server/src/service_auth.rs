@@ -169,11 +169,13 @@ impl AuthService for AuthServiceImpl {
         &self,
         request: Request<CheckPermissionRequest>,
     ) -> Result<Response<CheckPermissionResponse>, Status> {
+        let db = self.db()?;
+        crate::access::authorize(db, request.metadata(), crate::access::MANAGE_STAFF).await?;
         let req = request.into_inner();
         let uid = auth::parse_user_global_id(&req.user_id)
             .or_else(|| req.user_id.parse::<i32>().ok())
             .unwrap_or(-1);
-        let allowed = db_auth::has_permission(self.db()?, uid, &req.codename)
+        let allowed = db_auth::has_permission(db, uid, &req.codename)
             .await
             .map_err(|e| Status::internal(e.to_string()))?;
         Ok(Response::new(CheckPermissionResponse { allowed }))

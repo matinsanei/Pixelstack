@@ -50,6 +50,15 @@ export const handleVerifyPhoneOtpAndLogin = async (req, res, next) => {
       throw error;
     }
 
+    const remaining = await otpVerifyCooldown.getCooldownRemaining(identifier, ipOf(req));
+    if (remaining > 0) {
+      const error = new Error(`Too many verification attempts. Please wait ${remaining} seconds.`);
+      error.statusCode = 429;
+      error.code = "OTP_COOLDOWN";
+      error.retryAfter = remaining;
+      throw error;
+    }
+
     const isValid = await injectedServices.codes.verifyCode(identifier, code);
     if (!isValid) {
       // Each failed attempt adds seconds to the verification cooldown so a

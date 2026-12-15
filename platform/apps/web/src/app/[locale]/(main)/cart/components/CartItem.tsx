@@ -82,7 +82,7 @@ const CartItem: React.FC<CartItemProps> = ({
       <div className="flex flex-col md:flex-row gap-6">
         {/* Product Image Section */}
         <div className="relative">
-          <div className="flex-shrink-0 w-full md:w-32 h-32 relative overflow-hidden rounded-xl from-secondary-50 to-secondary-100">
+          <div className="flex-shrink-0 w-full md:w-32 h-32 relative overflow-hidden rounded-xl bg-gradient-to-br from-secondary-50 to-secondary-100">
             <Image
               src={item.image}
               alt={item.name}
@@ -95,7 +95,7 @@ const CartItem: React.FC<CartItemProps> = ({
             {/* Discount Badge */}
             {item.originalPrice &&
               item.originalPrice > item.price && (
-                <div className="absolute top-2 right-2 bg-accent-500 text-white text-xs font-bold px-2 py-1 rounded-full transform -rotate-12 shadow-lg animate-bounce">
+                <div className="absolute top-2 right-2 bg-accent-600 text-white text-xs font-bold px-2 py-1 rounded-full transform -rotate-12 shadow-lg animate-bounce">
                   {formatPersianNumber(
                     Math.round((1 - item.price / item.originalPrice) * 100)
                   )}
@@ -123,7 +123,7 @@ const CartItem: React.FC<CartItemProps> = ({
               className="p-2 bg-white rounded-full shadow-lg hover:bg-error-50 transition-colors duration-200 hover:scale-110"
               title={t('removeFromCart')}
             >
-              <Icon name="Trash2" size={18} className="text-error-600" />
+              <Icon name="Trash2" size={18} className="text-error" />
             </button>
           </div>
         </div>
@@ -142,7 +142,7 @@ const CartItem: React.FC<CartItemProps> = ({
                 {Object.entries(item.attributes).map(([key, value]) => (
                   <span
                     key={key}
-                    className="text-xs font-medium from-secondary-50 to-secondary-100 text-secondary-700 px-3 py-1.5 rounded-full border border-secondary-200/50 shadow-sm"
+                    className="text-xs font-medium bg-gradient-to-r from-secondary-50 to-secondary-100 text-secondary-700 px-3 py-1.5 rounded-full border border-secondary-200/50 shadow-sm"
                   >
                     {key}: {value}
                   </span>
@@ -216,7 +216,7 @@ const CartItem: React.FC<CartItemProps> = ({
             {/* Stock & Availability Messages */}
             <div className="mt-4 space-y-2">
               {item.stock <= 5 && item.stock > 0 && (
-                <div className="flex items-center gap-2 bg-warning-50 text-warning-700 px-3 py-2 rounded-lg">
+                <div className="flex items-center gap-2 bg-warning-50 text-warning px-3 py-2 rounded-lg">
                   <Icon name="AlertTriangle" size={16} className="animate-pulse" />
                   <span className="text-sm font-medium">
                     {t('onlyLeftInStock', { count: formatPersianNumber(item.stock) })}
@@ -225,7 +225,7 @@ const CartItem: React.FC<CartItemProps> = ({
               )}
 
               {!item.isAvailable && (
-                <div className="flex items-center gap-2 bg-error-50 text-error-700 px-3 py-2 rounded-lg">
+                <div className="flex items-center gap-2 bg-error-50 text-error px-3 py-2 rounded-lg">
                   <Icon name="AlertCircle" size={16} />
                   <span className="text-sm font-medium">{t('unavailable')}</span>
                 </div>
