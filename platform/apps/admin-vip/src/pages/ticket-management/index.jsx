@@ -169,7 +169,7 @@ const TicketManagement = () => {
       const comment = await ticketApi.addComment(selectedTicket.id, newComment.trim(), true);
       setTicketComments(prev =>
         prev.some(c => c.id === comment.id)
-          ? prev.map(c => (c.id === comment.id ? comment : c))
+          ? prev.map(c => (c.id === comment.id ? { ...c, ...comment, authorName: comment.authorName || c.authorName } : c))
           : [...prev, comment]
       );
       setNewComment('');
