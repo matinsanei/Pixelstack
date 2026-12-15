@@ -215,6 +215,26 @@ pub async fn set_grants(
     group_ids: &[i32],
     perm_codenames: &[String],
 ) -> Result<()> {
+    // Validate BOTH categories before mutating either one, so an invalid group
+    // id or permission codename cannot leave a partial grant update when the
+    // caller supplies a plain (non-transactional) connection.
+    for gid in group_ids {
+        let ok = account_group::Entity::find_by_id(*gid)
+            .select_only()
+            .column(account_group::Column::Id)
+            .into_tuple::<i32>()
+            .one(db)
+            .await?
+            .is_some();
+        if !ok {
+            return Err(fail(format!("permission group {gid} not found")));
+        }
+    }
+    for code in perm_codenames {
+        if perm_id(db, code).await?.is_none() {
+            return Err(fail(format!("unknown permission {code}")));
+        }
+    }
     set_group_grants(db, user_id, group_ids).await?;
     set_permission_grants(db, user_id, perm_codenames).await?;
     Ok(())

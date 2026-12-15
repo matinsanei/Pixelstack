@@ -404,21 +404,31 @@ pub async fn delete_own_account(db: &DatabaseConnection, user_id: i32) -> Result
     Ok(())
 }
 
+/// Per-account outcome of a bulk delete: how many rows were removed and why
+/// each refused row was kept.
+#[derive(Debug, Default)]
+pub struct BulkDeleteOutcome {
+    pub deleted: u64,
+    pub failed: Vec<(i32, String)>,
+}
+
 /// Bulk delete with per-row guards (Django collects per-object errors; a
-/// guarded row never aborts the survivors). Returns deleted count.
+/// guarded row never aborts the survivors). Preserves the per-account refusal
+/// reasons so callers can report which requested deletions did not complete.
 pub async fn bulk_delete_users(
     db: &DatabaseConnection,
     req_id: i32,
     ids: &[i32],
     staff_scope: bool,
-) -> Result<u64> {
-    let mut n = 0;
+) -> Result<BulkDeleteOutcome> {
+    let mut outcome = BulkDeleteOutcome::default();
     for id in ids {
-        if delete_user(db, req_id, *id, staff_scope).await.is_ok() {
-            n += 1;
+        match delete_user(db, req_id, *id, staff_scope).await {
+            Ok(()) => outcome.deleted += 1,
+            Err(e) => outcome.failed.push((*id, e.to_string())),
         }
     }
-    Ok(n)
+    Ok(outcome)
 }
 
 /// Bulk activate/deactivate (Django `UserBulkSetActive` guards).

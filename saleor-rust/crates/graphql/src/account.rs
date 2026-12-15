@@ -1177,7 +1177,14 @@ impl AccountMutation {
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let uids: Vec<i32> = ids.iter().filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0)).collect();
         match saleor_rustify_db::account_writes::bulk_delete_users(db, req, &uids, true).await {
-            Ok(n) => Ok(GqlBulkResult { count: Some(n as i32), errors: vec![] }),
+            Ok(o) => {
+                let errors = o
+                    .failed
+                    .into_iter()
+                    .map(|(id, msg)| aerr("INVALID", Some(id.to_string()), msg))
+                    .collect();
+                Ok(GqlBulkResult { count: Some(o.deleted as i32), errors })
+            }
             Err(e) => Ok(GqlBulkResult { count: None, errors: vec![aerr("INVALID", None, e.to_string())] }),
         }
     }
@@ -1289,7 +1296,14 @@ impl AccountMutation {
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let uids: Vec<i32> = ids.iter().filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0)).collect();
         match saleor_rustify_db::account_writes::bulk_delete_users(db, req, &uids, false).await {
-            Ok(_) => Ok(gen::CustomerBulkDelete { errors: vec![] }),
+            Ok(o) => {
+                let errors = o
+                    .failed
+                    .into_iter()
+                    .map(|(id, msg)| aerr("INVALID", Some(id.to_string()), msg))
+                    .collect();
+                Ok(gen::CustomerBulkDelete { errors })
+            }
             Err(e) => Ok(gen::CustomerBulkDelete { errors: vec![aerr("INVALID", None, e.to_string())] }),
         }
     }
