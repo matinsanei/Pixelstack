@@ -4,7 +4,9 @@
 # only appends missing [database]/[rabbit] sections).
 #
 # Usage (server):  DOMAIN=chat.artemify.cloud ./scripts/stoat-init.sh
-# Requires: .env with DOMAIN_NAME, REDIS_PASSWORD, STOAT_RABBIT_PASS
+# Requires: .env with DOMAIN_NAME and REDIS_PASSWORD (optional; defaults apply).
+# Generates STOAT_RABBIT_PASS into .env (mode 0600) when it is missing, so
+# Docker Compose can boot without manual .env editing.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -22,8 +24,10 @@ REDIS_PASS="$(get_env REDIS_PASSWORD redis_secure_password_2025)"
 RABBIT_PASS="$(get_env STOAT_RABBIT_PASS "")"
 if [ -z "$RABBIT_PASS" ]; then
     RABBIT_PASS="$(openssl rand -base64 24)"
+    [ -f "$ENV_FILE" ] || touch "$ENV_FILE"
+    chmod 600 "$ENV_FILE" 2>/dev/null || true
     printf '\nSTOAT_RABBIT_PASS=%s\n' "$RABBIT_PASS" >> "$ENV_FILE"
-    echo "STOAT_RABBIT_PASS generated into .env"
+    echo "STOAT_RABBIT_PASS generated into .env (mode 0600)"
 fi
 
 mkdir -p "$STOAT_DIR"
