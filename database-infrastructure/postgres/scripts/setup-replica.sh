@@ -18,6 +18,11 @@ echo "✅ Primary database is ready!"
 
 # Check if this is not yet configured as a standby replica
 if [ ! -f "$PGDATA/standby.signal" ]; then
+  if [ -f "$PGDATA/PG_VERSION" ]; then
+    echo "❌ Error: PGDATA ($PGDATA) is already initialized without standby.signal; refusing to delete existing data." >&2
+    exit 1
+  fi
+
   echo "🆕 Standby not configured. Setting up replication..."
   
   # Remove any existing data

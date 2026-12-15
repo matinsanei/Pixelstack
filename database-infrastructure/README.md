@@ -123,6 +123,10 @@ cd /home/matin/PixelStack/database-infrastructure
 cp .env.example .env
 
 # Update credentials and environment variables (important)
+# Generate the three required ClickHouse SHA-256 password hashes (no trailing newline):
+#   printf '%s' 'YOUR_STRONG_PASSWORD' | sha256sum | awk '{print $1}'
+# Set CLICKHOUSE_DEFAULT_PASSWORD_SHA256, CLICKHOUSE_ADMIN_PASSWORD_SHA256,
+# and CLICKHOUSE_READONLY_PASSWORD_SHA256 in .env before starting ClickHouse.
 nano .env
 ```
 
