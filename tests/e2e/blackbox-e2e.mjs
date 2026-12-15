@@ -28,9 +28,10 @@ const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD || "E2eAdmin!Pass#2026";
 // known password). Only allow it when the operator confirms the target is a
 // disposable test instance.
 const ALLOW_ADMIN_BOOTSTRAP = process.env.E2E_ALLOW_FIRST_ADMIN_SETUP === "1";
-const USER_A_EMAIL = `e2e-buyer-a-${RUN_ID}@artemify.cloud`;
-const USER_B_EMAIL = `e2e-buyer-b-${RUN_ID}@artemify.cloud`;
-const USER_PASSWORD = "E2eBuyer!Pass#2026";
+const MAILPIT_URL = (process.env.E2E_MAILPIT_URL || "").replace(/\/+$/, "");
+const USER_A_EMAIL = process.env.E2E_BUYER_A_EMAIL || `e2e-buyer-a-${RUN_ID}@artemify.cloud`;
+const USER_B_EMAIL = process.env.E2E_BUYER_B_EMAIL || `e2e-buyer-b-${RUN_ID}@artemify.cloud`;
+const USER_PASSWORD = process.env.E2E_BUYER_PASSWORD || "E2eBuyer!Pass#2026";
 
 const results = [];
 
@@ -93,6 +94,26 @@ function extractToken(loginRes) {
   );
 }
 
+async function fetchVerificationTokenFromMailpit(email) {
+  if (!MAILPIT_URL) return null;
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    const list = await httpJson(`${MAILPIT_URL}/api/v1/messages?limit=50`);
+    const messages = Array.isArray(list.json?.messages) ? list.json.messages : [];
+    const match = messages.find((m) =>
+      Array.isArray(m.To) && m.To.some((t) => String(t.Address || "").toLowerCase() === email.toLowerCase()),
+    );
+    if (match?.ID) {
+      const msg = await httpJson(`${MAILPIT_URL}/api/v1/message/${encodeURIComponent(match.ID)}`);
+      const body = `${msg.json?.HTML || ""}\n${msg.json?.Text || ""}`;
+      const tokenMatch = body.match(/[?&]token=([A-Za-z0-9_.-]+)/);
+      if (tokenMatch?.[1]) return tokenMatch[1];
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return null;
+}
+
 async function registerAndLogin(email, password, firstName, lastName) {
   const reg = await httpJson(`${API_URL}/api/auth/register`, {
     method: "POST",
@@ -103,11 +124,27 @@ async function registerAndLogin(email, password, firstName, lastName) {
     `register ${email} unexpected status ${reg.status}: ${JSON.stringify(reg.json)}`,
   );
 
+  if (reg.status === 200 || reg.status === 201) {
+    const token = await fetchVerificationTokenFromMailpit(email);
+    if (token) {
+      const verify = await httpJson(`${API_URL}/api/auth/verify-email`, {
+        method: "POST",
+        body: { token },
+      });
+      assert.equal(verify.status, 200, `verify-email ${email} failed: ${JSON.stringify(verify.json)}`);
+    }
+  }
+
   const login = await httpJson(`${API_URL}/api/auth/login`, {
     method: "POST",
     body: { email, password },
   });
-  assert.equal(login.status, 200, `login ${email} failed: ${JSON.stringify(login.json)}`);
+  assert.equal(
+    login.status,
+    200,
+    `login ${email} failed (${login.status}): ${JSON.stringify(login.json)}` +
+      (login.status === 403 && !MAILPIT_URL ? " (set E2E_MAILPIT_URL for email verification or pre-verified E2E_BUYER_*_EMAIL)" : ""),
+  );
   const token = extractToken(login);
   assert.ok(token, `missing accessToken for ${email}`);
   return { email, token, user: login.json?.user || login.json?.data?.user || null };
@@ -248,6 +285,8 @@ async function main() {
 
   // ── 2. First admin bootstrap & default settings ───────────────────────────
   let adminToken = null;
+  let originalAuthMethods = null;
+  try {
   await step("first-admin-bootstrap-and-lockout", async () => {
     const st = await httpJson(`${API_URL}/api/auth/setup/status`);
     assert.equal(st.status, 200, `setup/status failed (${st.status})`);
@@ -317,6 +356,10 @@ async function main() {
     });
     assert.equal(authMethods.status, 200, `default auth-methods failed (${authMethods.status})`);
 
+    const priorMethods = authMethods.json?.authMethods || authMethods.json?.data?.authMethods;
+    if (Array.isArray(priorMethods)) {
+      originalAuthMethods = priorMethods;
+    }
     const saveAuth = await httpJson(`${API_URL}/api/admin/system/shops/default/auth-methods`, {
       method: "PUT",
       token: adminToken,
@@ -433,37 +476,46 @@ async function main() {
     const routes = ["/", "/fa", "/fa/feed", "/fa/products"];
     const statuses = {};
     for (const r of routes) {
-      // Follow redirects with a bounded hop count and require a successful
-      // final response with rendered HTML, so a 307/308 to a 500 cannot pass.
+      // Follow redirects with a bounded hop count and keep the abort timer
+      // active until the final response body is fully consumed.
       let url = `${WEB_URL}${r}`;
-      let final = null;
-      for (let hop = 0; hop <= 5; hop++) {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 15000);
-        let res;
-        try {
-          res = await fetch(url, { redirect: "manual", signal: controller.signal });
-        } finally {
-          clearTimeout(timer);
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 15000);
+      try {
+        let final = null;
+        for (let hop = 0; hop <= 5; hop++) {
+          const res = await fetch(url, { redirect: "manual", signal: controller.signal });
+          if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
+            await res.body?.cancel().catch(() => {});
+            url = new URL(res.headers.get("location"), url).toString();
+            continue;
+          }
+          final = res;
+          break;
         }
-        if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
-          url = new URL(res.headers.get("location"), url).toString();
-          continue;
-        }
-        final = res;
-        break;
+        assert.ok(final, `Web SSR ${r} exceeded redirect limit`);
+        assert.ok(
+          final.status >= 200 && final.status < 300,
+          `Web SSR ${r} final response HTTP ${final.status}`,
+        );
+        const html = await final.text();
+        assert.ok(html.length > 0, `Web SSR ${r} returned empty HTML`);
+        statuses[r] = final.status;
+      } finally {
+        clearTimeout(timer);
       }
-      assert.ok(final, `Web SSR ${r} exceeded redirect limit`);
-      assert.ok(
-        final.status >= 200 && final.status < 300,
-        `Web SSR ${r} final response HTTP ${final.status}`,
-      );
-      const html = await final.text();
-      assert.ok(html.length > 0, `Web SSR ${r} returned empty HTML`);
-      statuses[r] = final.status;
     }
     return statuses;
   });
+  } finally {
+    if (adminToken && Array.isArray(originalAuthMethods)) {
+      await httpJson(`${API_URL}/api/admin/system/shops/default/auth-methods`, {
+        method: "PUT",
+        token: adminToken,
+        body: { authMethods: originalAuthMethods },
+      }).catch(() => {});
+    }
+  }
 
   if (REPORT_PATH) {
     fs.writeFileSync(
