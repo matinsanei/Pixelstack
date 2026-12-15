@@ -4,7 +4,7 @@
 # Automated initialization and startup for all database services
 # ═══════════════════════════════════════════════════════════════════
 
-set -e
+set -eo pipefail
 
 # Terminal color definitions for formatted output
 RED='\033[0;31m'
@@ -36,11 +36,34 @@ echo -e "${GREEN}✅ Docker & Docker Compose are installed${NC}"
 
 # Validate presence of environment configuration file
 if [ ! -f .env ]; then
-    echo -e "${YELLOW}⚠️  .env file not found. Creating from example...${NC}"
+    echo -e "${YELLOW}⚠️  .env file not found. Creating from .env.example...${NC}"
     cp .env.example .env
     echo -e "${GREEN}✅ .env file created${NC}"
-    echo -e "${YELLOW}⚠️  Please edit .env and update passwords before production use!${NC}"
-    read -p "Press Enter to continue with default values for testing..."
+    echo -e "${RED}❌ Please edit .env and set all required passwords and ClickHouse SHA-256 hashes before running ./start.sh again:${NC}"
+    echo -e "${YELLOW}   - CLICKHOUSE_DEFAULT_PASSWORD_SHA256${NC}"
+    echo -e "${YELLOW}   - CLICKHOUSE_ADMIN_PASSWORD_SHA256${NC}"
+    echo -e "${YELLOW}   - CLICKHOUSE_READONLY_PASSWORD_SHA256${NC}"
+    echo -e "${YELLOW}   Generate a hash with: printf '%s' 'YOUR_STRONG_PASSWORD' | sha256sum | awk '{print \$1}'${NC}"
+    exit 1
+fi
+
+# Validate required ClickHouse SHA-256 environment variables in .env before starting
+set -a
+# shellcheck disable=SC1091
+. ./.env
+set +a
+
+MISSING_VARS=()
+for var in CLICKHOUSE_DEFAULT_PASSWORD_SHA256 CLICKHOUSE_ADMIN_PASSWORD_SHA256 CLICKHOUSE_READONLY_PASSWORD_SHA256; do
+    if [ -z "${!var:-}" ]; then
+        MISSING_VARS+=("$var")
+    fi
+done
+
+if [ "${#MISSING_VARS[@]}" -gt 0 ]; then
+    echo -e "${RED}❌ Missing required ClickHouse SHA-256 variables in .env: ${MISSING_VARS[*]}${NC}"
+    echo -e "${YELLOW}   Generate a hash with: printf '%s' 'YOUR_STRONG_PASSWORD' | sha256sum | awk '{print \$1}'${NC}"
+    exit 1
 fi
 
 # Create required directory structure for service configuration and data
