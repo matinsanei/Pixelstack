@@ -45,10 +45,18 @@ This script automatically:
 | **Prometheus** | http://localhost:9090 | - | - |
 
 > **Upgrading an existing install:** the login shown above comes from
-> `PGADMIN_DEFAULT_EMAIL`. A `pgadmin_data` volume that was created before this
-> email changed keeps the old login (for example `admin@pixelstack.com`).
-> Either log in with the old address, or reset the volume to pick up the new one:
-> `docker compose -f docker-compose.db.yml down && docker volume rm pixelstack_pgadmin_data && docker compose -f docker-compose.db.yml up -d`.
+> `PGADMIN_DEFAULT_EMAIL` (configured via `PGADMIN_EMAIL` in `.env`). A `pgadmin_data`
+> volume that was created before this email changed keeps the old login (for example
+> `admin@pixelstack.com`). You can log in with the old address (or back up/export
+> your configuration first), or update `PGADMIN_EMAIL` in `.env` and reset the
+> volume — note that removing `pgadmin_data` permanently deletes pgAdmin's internal
+> configuration database (user-created accounts and saved server registrations):
+> ```bash
+> docker compose -f docker-compose.db.yml down
+> VOL=$(docker volume ls -q --filter "label=com.docker.compose.volume=pgadmin_data" | head -n1)
+> if [ -n "$VOL" ]; then docker volume rm "$VOL"; fi
+> docker compose -f docker-compose.db.yml up -d
+> ```
 
 ## Useful Commands
 

@@ -263,10 +263,18 @@ const s3 = new AWS.S3({
 | **MinIO Console** | http://localhost:9001 | minioadmin | (from .env) |
 
 > **Upgrading an existing install:** pgAdmin creates its first account from
-> `PGADMIN_DEFAULT_EMAIL` only once. An existing `pgadmin_data` volume keeps the
-> old login (for example `admin@pixelstack.com`), so the new address fails until
-> you log in with the old one or reset the volume:
-> `docker compose -f docker-compose.db.yml down && docker volume rm pixelstack_pgadmin_data && docker compose -f docker-compose.db.yml up -d`.
+> `PGADMIN_DEFAULT_EMAIL` (configured via `PGADMIN_EMAIL` in `.env`) only once. An
+> existing `pgadmin_data` volume keeps the old login (for example `admin@pixelstack.com`),
+> so you can log in with the old address (and optionally export/back up your settings
+> first), or update `PGADMIN_EMAIL` in your existing `.env` and reset the volume.
+> **Warning:** removing `pgadmin_data` permanently deletes pgAdmin's configuration
+> database, including user-created accounts and server registrations:
+> ```bash
+> docker compose -f docker-compose.db.yml down
+> VOL=$(docker volume ls -q --filter "label=com.docker.compose.volume=pgadmin_data" | head -n1)
+> if [ -n "$VOL" ]; then docker volume rm "$VOL"; fi
+> docker compose -f docker-compose.db.yml up -d
+> ```
 
 ### Grafana Dashboards
 
@@ -466,16 +474,6 @@ docker compose -f docker-compose.db.yml logs -f
 5. 🔐 **Security Hardening**
 6. 🚀 **Load Testing & Performance Optimization**
 7. 📦 **Backup & Disaster Recovery Strategy**
-
----
-
-## 📞 Support
-
-For issues or questions:
-
-- GitHub Issues
-- Project Documentation (this README)
-- Monitoring insights via Grafana dashboards
 
 ---
 
