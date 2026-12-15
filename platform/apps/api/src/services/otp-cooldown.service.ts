@@ -34,13 +34,19 @@ const ATTEMPT_WINDOW_SECONDS = 60 * 60; // attempt counters slide over 1 hour
  * source of truth whenever it answers.
  */
 const FALLBACK_MAX_ENTRIES = 10_000;
+const FALLBACK_PRUNE_INTERVAL_MS = 10_000;
 const fallbackAttempts = new Map<string, { count: number; expiresAt: number }>();
 const fallbackCooldowns = new Map<string, number>();
+let lastFallbackPrune = 0;
 
+/**
+ * Remove expired entries. Amortized: at most one full scan per interval, so a
+ * steady stream of new identifiers does not scan every retained entry on each
+ * request.
+ */
 function fallbackPrune(now: number) {
-  if (fallbackAttempts.size <= FALLBACK_MAX_ENTRIES && fallbackCooldowns.size <= FALLBACK_MAX_ENTRIES) {
-    return;
-  }
+  if (now - lastFallbackPrune < FALLBACK_PRUNE_INTERVAL_MS) return;
+  lastFallbackPrune = now;
   for (const [k, v] of fallbackAttempts) {
     if (v.expiresAt <= now) fallbackAttempts.delete(k);
   }
@@ -49,10 +55,23 @@ function fallbackPrune(now: number) {
   }
 }
 
-function fallbackIncrement(key: string): number {
+function fallbackForget(key: string) {
+  fallbackAttempts.delete(key);
+  fallbackCooldowns.delete(key);
+}
+
+/**
+ * Enforce the hard capacity. Returns null when the map is full of live entries
+ * so the caller can fail closed (conservative behavior) instead of growing
+ * without bound or repeatedly scanning the whole map.
+ */
+function fallbackIncrement(key: string): number | null {
   const now = Date.now();
   fallbackPrune(now);
   const entry = fallbackAttempts.get(key);
+  if (!entry && fallbackAttempts.size >= FALLBACK_MAX_ENTRIES) {
+    return null;
+  }
   const next =
     entry && entry.expiresAt > now
       ? { count: entry.count + 1, expiresAt: entry.expiresAt }
@@ -116,6 +135,15 @@ function createCooldown(
 
   return {
     async checkAndRecordAttempt(identifier, ip): Promise<CooldownResult> {
+      // A local cooldown created during a Redis outage stays in force until it
+      // expires (or is explicitly reset), even after Redis recovers.
+      const localRemaining = Math.max(
+        fallbackRemaining(cooldownKey(identifier)),
+        fallbackRemaining(cooldownIpKey(ip))
+      );
+      if (localRemaining > 0) {
+        return { allowed: false, retryAfterSeconds: localRemaining };
+      }
       try {
         const [idCount, ipCount] = await Promise.all([
           incrementWithTtl(attemptKey(identifier)),
@@ -178,16 +206,22 @@ function createCooldown(
             error instanceof Error ? error.message : String(error)
           }`
         );
-        // Count the attempt and apply the same growing delay locally, so a
-        // Redis outage cannot remove the identifier backoff entirely.
-        const idCount = fallbackIncrement(attemptKey(identifier));
-        const ipCount = fallbackIncrement(attemptIpKey(ip));
+        // A cooldown armed locally must reject before consuming capacity or
+        // inserting a new identifier.
         const existing = Math.max(
           fallbackRemaining(cooldownKey(identifier)),
           fallbackRemaining(cooldownIpKey(ip))
         );
         if (existing > 0) {
           return { allowed: false, retryAfterSeconds: existing };
+        }
+        // Count the attempt and apply the same growing delay locally, so a
+        // Redis outage cannot remove the identifier backoff entirely.
+        const idCount = fallbackIncrement(attemptKey(identifier));
+        const ipCount = fallbackIncrement(attemptIpKey(ip));
+        if (idCount === null || ipCount === null) {
+          // Local fallback is at capacity: fail closed conservatively.
+          return { allowed: false, retryAfterSeconds: 60 };
         }
         if (idCount === 1 && ipCount === 1) {
           return { allowed: true, retryAfterSeconds: 0 };
@@ -204,16 +238,38 @@ function createCooldown(
         ttlOf(cooldownKey(identifier)),
         ttlOf(cooldownIpKey(ip)),
       ]);
-      return Math.max(idTtl, ipTtl, 0);
+      return Math.max(
+        idTtl,
+        ipTtl,
+        fallbackRemaining(cooldownKey(identifier)),
+        fallbackRemaining(cooldownIpKey(ip)),
+        0
+      );
     },
 
     async resetAttemptCooldown(identifier, ip): Promise<void> {
-      await Promise.all([
+      // Always clear the local fallback state and tolerate auth-Redis outages:
+      // this cleanup runs after a valid OTP was consumed, so a rejected DEL must
+      // not abort an otherwise successful login.
+      fallbackForget(attemptKey(identifier));
+      fallbackForget(attemptIpKey(ip));
+      fallbackForget(cooldownKey(identifier));
+      fallbackForget(cooldownIpKey(ip));
+      const settled = await Promise.allSettled([
         redisClient.del(attemptKey(identifier)),
         redisClient.del(attemptIpKey(ip)),
         redisClient.del(cooldownKey(identifier)),
         redisClient.del(cooldownIpKey(ip)),
       ]);
+      for (const r of settled) {
+        if (r.status === "rejected") {
+          logger.warn(
+            `[OTP:${name}] Cooldown reset rejected: ${
+              r.reason instanceof Error ? r.reason.message : String(r.reason)
+            }`
+          );
+        }
+      }
     },
   };
 }

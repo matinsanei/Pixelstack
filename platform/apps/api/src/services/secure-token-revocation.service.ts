@@ -76,8 +76,11 @@ async function withTimeout<T>(promise: Promise<T>): Promise<T | null> {
 }
 
 /**
- * Revoke a token by jti. Writes to BOTH Redis (hot path) and Postgres (fallback).
- * Returns true if revocation succeeded on at least one backend.
+ * Revoke a token by jti. Writes to BOTH Redis (hot path) and Postgres (durable
+ * fallback). Redis is ephemeral (a pod restart clears it), so revocation is
+ * only reported successful when the Postgres record is written. isTokenRevoked
+ * confirms every Redis miss against Postgres, so the durable row is what keeps
+ * a revoked token rejected after redis-auth is replaced.
  */
 export async function revokeTokenByJti(
   jti: string | undefined,
@@ -125,9 +128,11 @@ export async function revokeTokenByJti(
     logger.error('[REVOCATION] Postgres write failed:', error instanceof Error ? error.message : String(error));
   }
 
-  const success = redisOk || postgresOk;
+  const success = postgresOk;
   if (success) {
     logger.info(`[REVOCATION] Token ${jti} revoked (Redis: ${redisOk}, Postgres: ${postgresOk})`);
+  } else {
+    logger.error(`[REVOCATION] Token ${jti} revocation NOT durable: Postgres write failed (Redis: ${redisOk})`);
   }
   
   return success;
