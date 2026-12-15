@@ -51,7 +51,7 @@ groups:
       # ─────────────────────────────────────────────────────────────────────────
       - alert: ContainerRestartLoop
         expr: resets(container_cpu_usage_seconds_total{name=~"pixelstack_.*"}[10m]) > 3
-        for: 5m
+        for: 1m
         labels:
           severity: critical
           category: security
