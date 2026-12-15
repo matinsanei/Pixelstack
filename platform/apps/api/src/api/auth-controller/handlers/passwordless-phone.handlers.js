@@ -26,10 +26,15 @@ export const handleRequestPhoneOtp = async (req, res, next) => {
       throw error;
     }
 
-    await userService.findUserByEmailOrPhone({ phone });
-    const code = await injectedServices.codes.storeCode(phone);
-    await injectedServices.sms.sendVerificationCode(phone, code);
-        await otpSendCooldown.consumeVerifiedRelogin(phone, ipOf(req), cooldown.verifiedReloginToken);
+    try {
+      await userService.findUserByEmailOrPhone({ phone });
+      const code = await injectedServices.codes.storeCode(phone);
+      await injectedServices.sms.sendVerificationCode(phone, code);
+    } catch (sendError) {
+      await otpSendCooldown.releaseVerifiedRelogin(phone, ipOf(req), cooldown.verifiedReloginToken);
+      throw sendError;
+    }
+    await otpSendCooldown.consumeVerifiedRelogin(phone, ipOf(req), cooldown.verifiedReloginToken);
     const retryAfterSeconds =
       cooldown.verifiedReloginToken ? await otpSendCooldown.getCooldownRemaining(phone, ipOf(req)) : cooldown.retryAfterSeconds;
 

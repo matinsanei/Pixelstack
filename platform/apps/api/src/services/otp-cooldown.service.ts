@@ -47,7 +47,7 @@ export interface CooldownResult {
   /** Seconds to wait before the next attempt (0 when allowed and none pending). */
   retryAfterSeconds: number;
   /** Present when a verified-relogin marker authorized this send; pass it to
-   *  consumeVerifiedRelogin after the send actually succeeds. */
+   *  consumeVerifiedRelogin after the send succeeds or releaseVerifiedRelogin on failure. */
   verifiedReloginToken?: string | null;
 }
 
@@ -56,6 +56,7 @@ export interface OtpCooldown {
   getCooldownRemaining(identifier: string, ip: string): Promise<number>;
   resetAttemptCooldown(identifier: string, ip: string): Promise<void>;
   consumeVerifiedRelogin(identifier: string, ip: string, token?: string | null): Promise<void>;
+  releaseVerifiedRelogin(identifier: string, ip: string, token?: string | null): Promise<void>;
 }
 
 function createCooldown(
@@ -89,6 +90,48 @@ function createCooldown(
     }
   };
 
+  const reserveVerifiedRelogin = async (
+    identifier: string,
+    ip: string
+  ): Promise<string | null> => {
+    if (!ip) return null;
+    try {
+      // Atomically reserve the marker so concurrent sends cannot both use
+      // the same one-time grant before delivery completes.
+      const token = await redisClient.eval(
+        "local v = redis.call('GET', KEYS[1]); if not v or string.sub(v, 1, 9) == 'reserved:' then return nil end; local ttl = redis.call('TTL', KEYS[1]); if ttl <= 0 then ttl = tonumber(ARGV[1]) end; redis.call('SET', KEYS[1], 'reserved:' .. v, 'EX', ttl); return v",
+        1,
+        verifiedReloginKey(identifier, ip),
+        String(maxSeconds)
+      );
+      return typeof token === "string" && token ? token : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const releaseVerifiedRelogin = async (
+    identifier: string,
+    ip: string,
+    token?: string | null
+  ): Promise<boolean> => {
+    if (!ip || !token) return false;
+    try {
+      // Release only our own reservation so a failed send can be retried
+      // without clobbering a newer marker from a subsequent verification.
+      const released = await redisClient.eval(
+        "local v = redis.call('GET', KEYS[1]); if v == ('reserved:' .. ARGV[1]) then local ttl = redis.call('TTL', KEYS[1]); if ttl <= 0 then ttl = tonumber(ARGV[2]) end; redis.call('SET', KEYS[1], ARGV[1], 'EX', ttl); return 1 end; return 0",
+        1,
+        verifiedReloginKey(identifier, ip),
+        token,
+        String(maxSeconds)
+      );
+      return Number(released) > 0;
+    } catch {
+      return false;
+    }
+  };
+
   const consumeVerifiedRelogin = async (
     identifier: string,
     ip: string,
@@ -96,10 +139,10 @@ function createCooldown(
   ): Promise<boolean> => {
     if (!ip || !token) return false;
     try {
-      // Delete only the marker that authorized this send; a newer marker
-      // (created by a later verification) must remain valid.
+      // Delete only the marker (reserved or unreserved) that authorized this
+      // send; a newer marker created by a later verification remains valid.
       const deleted = await redisClient.eval(
-        "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end",
+        "local v = redis.call('GET', KEYS[1]); if v == ARGV[1] or v == ('reserved:' .. ARGV[1]) then return redis.call('DEL', KEYS[1]) else return 0 end",
         1,
         verifiedReloginKey(identifier, ip),
         token
@@ -114,33 +157,52 @@ function createCooldown(
     if (!ip) return null;
     try {
       const value = await redisClient.get(verifiedReloginKey(identifier, ip));
-      return typeof value === "string" && value ? value : null;
+      return typeof value === "string" && value && !value.startsWith("reserved:")
+        ? value
+        : null;
     } catch {
       return null;
     }
   };
 
+  const extendCooldownIfLonger = async (
+    key: string,
+    delaySeconds: number
+  ): Promise<void> => {
+    await redisClient.eval(
+      "local cur = redis.call('TTL', KEYS[1]); local next = tonumber(ARGV[1]); if cur < next then return redis.call('SET', KEYS[1], '1', 'EX', next) end; return 0",
+      1,
+      key,
+      String(delaySeconds)
+    );
+  };
+
   return {
     async checkAndRecordAttempt(identifier, ip): Promise<CooldownResult> {
-      const [idCount, ipCount, verifiedReloginToken] = await Promise.all([
+      const [idCount, ipCount, idTtl, ipTtl] = await Promise.all([
         incrementWithTtl(attemptKey(identifier)),
         incrementWithTtl(attemptIpKey(ip)),
-        readVerifiedRelogin(identifier, ip),
-      ]);
-
-      // A cooldown already active → reject with the remaining seconds.
-      // A one-time verified-relogin marker scoped to (identifier, ip) bypasses
-      // the shared IP cooldown so a recently verified user can re-login
-      // immediately after logout without clearing the IP bucket for other targets.
-      // The marker is consumed by the caller only after the send succeeds, and
-      // only when it is the exact marker that authorized this bypass.
-      const [idTtl, ipTtl] = await Promise.all([
         ttlOf(cooldownKey(identifier)),
         ttlOf(cooldownIpKey(ip)),
       ]);
+
+      // An identifier cooldown already active → reject without touching any
+      // verified-relogin marker.
+      if (idTtl > 0) {
+        return { allowed: false, retryAfterSeconds: idTtl };
+      }
+
+      // Atomically reserve a one-time verified-relogin marker scoped to
+      // (identifier, ip) so concurrent sends cannot both bypass the shared
+      // IP cooldown. The caller commits consumption on send success or
+      // releases the reservation on send failure.
+      const verifiedReloginToken = await reserveVerifiedRelogin(identifier, ip);
       const effectiveIpTtl = verifiedReloginToken ? -2 : ipTtl;
-      if (idTtl > 0 || effectiveIpTtl > 0) {
-        return { allowed: false, retryAfterSeconds: Math.max(idTtl, effectiveIpTtl) };
+      if (effectiveIpTtl > 0) {
+        if (verifiedReloginToken) {
+          await releaseVerifiedRelogin(identifier, ip, verifiedReloginToken);
+        }
+        return { allowed: false, retryAfterSeconds: effectiveIpTtl };
       }
 
       // First attempt in the window must never be blocked: a fresh identifier
@@ -162,14 +224,12 @@ function createCooldown(
         delayForAttempt(ipCount)
       );
 
-      // Arm the cooldown for the next request, never shortening an active IP TTL.
-      const setOps: Promise<unknown>[] = [
+      // Arm the cooldown for the next request, extending IP TTL atomically
+      // so concurrent requests cannot shorten a longer active IP cooldown.
+      await Promise.all([
         redisClient.set(cooldownKey(identifier), "1", "EX", newDelay),
-      ];
-      if (newDelay > ipTtl) {
-        setOps.push(redisClient.set(cooldownIpKey(ip), "1", "EX", newDelay));
-      }
-      await Promise.all(setOps);
+        extendCooldownIfLonger(cooldownIpKey(ip), newDelay),
+      ]);
 
       logger.debug(`[OTP:${name}] Attempt recorded for ${identifier} — next in ${newDelay}s`);
       return {
@@ -195,6 +255,10 @@ function createCooldown(
 
     async consumeVerifiedRelogin(identifier, ip, token): Promise<void> {
       await consumeVerifiedRelogin(identifier, ip, token);
+    },
+
+    async releaseVerifiedRelogin(identifier, ip, token): Promise<void> {
+      await releaseVerifiedRelogin(identifier, ip, token);
     },
 
     async resetAttemptCooldown(identifier, ip): Promise<void> {

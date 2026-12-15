@@ -29,8 +29,13 @@ export const handleAuthenticationInitiation = async (req, res, next) => {
       throw error;
     }
 
-    await userService.initiateAuthProcess(identifier, injectedServices);
-        await otpSendCooldown.consumeVerifiedRelogin(identifier, ipOf(req), cooldown.verifiedReloginToken);
+    try {
+      await userService.initiateAuthProcess(identifier, injectedServices);
+    } catch (sendError) {
+      await otpSendCooldown.releaseVerifiedRelogin(identifier, ipOf(req), cooldown.verifiedReloginToken);
+      throw sendError;
+    }
+    await otpSendCooldown.consumeVerifiedRelogin(identifier, ipOf(req), cooldown.verifiedReloginToken);
     const retryAfterSeconds =
       cooldown.verifiedReloginToken ? await otpSendCooldown.getCooldownRemaining(identifier, ipOf(req)) : cooldown.retryAfterSeconds;
 
