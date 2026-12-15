@@ -397,10 +397,12 @@ pub async fn mint_from_checkout(
     }
     if let Ok(token) = checkout.id.parse::<Uuid>() {
         let promo = crate::order_promotions::order_promotion_total(db, token).await?;
-        // Subtract the same entire-order voucher the checkout total already
-        // applies, so the coverage gate and the minted order total agree.
+        // Subtract the same checkout-level and line-level voucher discounts
+        // the checkout total applies, so the coverage gate and the minted
+        // order total agree (including specific_product vouchers).
         let voucher = crate::promotions::checkout_voucher_total(db, token).await?;
-        total_amount = (total_amount - promo - voucher).max(Decimal::ZERO);
+        let line_voucher = crate::promotions::lines_voucher_total(db, token).await?;
+        total_amount = (total_amount - promo - voucher - line_voucher).max(Decimal::ZERO);
     }
     let total = Money::new(total_amount, currency.clone());
     let auto_confirm: Option<bool> = channel_channel::Entity::find_by_id(channel_id)

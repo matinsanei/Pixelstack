@@ -338,7 +338,7 @@ pub async fn redeem_for_order(
 ) -> Result<Decimal> {
     use sea_orm::TransactionTrait;
     let txn = db.begin().await?;
-    let take = redeem_for_order_tx(&txn, code, order_id, requested, user_id).await?;
+    let take = redeem_for_order_tx(&txn, code, order_id, requested, user_id, today()).await?;
     txn.commit().await?;
     Ok(take)
 }
@@ -352,9 +352,10 @@ pub async fn redeem_for_order_tx(
     order_id: Option<Uuid>,
     requested: Decimal,
     user_id: Option<i32>,
+    eligibility_date: NaiveDate,
 ) -> Result<Decimal> {
     let card = lock_card(txn, code).await?;
-    if !domain::is_active_card(card.is_active, card.expiry_date, today()) {
+    if !domain::is_active_card(card.is_active, card.expiry_date, eligibility_date) {
         return Err(DbError::GiftCardNotApplicable(
             "gift card is not active".into(),
         ));

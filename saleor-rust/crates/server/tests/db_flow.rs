@@ -50,18 +50,19 @@ async fn db_complete_mints_order_then_deletes_checkout() {
     // leaves allow_unpaid_orders=true globally).
     {
         use saleor_rustify_db::entities::channel_channel;
-        use sea_orm::{ActiveModelTrait, ColumnTrait, EntityTrait, QueryFilter, Set};
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, sea_query::Expr};
         let db = saleor_rustify_db::connect(&database_url()).await.unwrap();
-        if let Some(ch) = channel_channel::Entity::find()
+        // Slim update: channel_channel has INTERVAL columns that full-model
+        // decoding cannot represent, so filter by slug and set only the flag.
+        channel_channel::Entity::update_many()
+            .col_expr(
+                channel_channel::Column::AllowUnpaidOrders,
+                Expr::value(true),
+            )
             .filter(channel_channel::Column::Slug.eq("default-channel"))
-            .one(&db)
+            .exec(&db)
             .await
-            .unwrap()
-        {
-            let mut am: channel_channel::ActiveModel = ch.into();
-            am.allow_unpaid_orders = Set(true);
-            am.update(&db).await.unwrap();
-        }
+            .unwrap();
     }
 
     let co = checkout_svc

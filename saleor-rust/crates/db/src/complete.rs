@@ -339,6 +339,7 @@ pub async fn complete_checkout(
                     Some(order_id),
                     take,
                     co.user_id,
+                    utc_today,
                 )
                 .await?;
                 if taken < take {
