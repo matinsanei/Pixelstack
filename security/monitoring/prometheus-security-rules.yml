@@ -51,7 +51,7 @@ groups:
       # ─────────────────────────────────────────────────────────────────────────
       - alert: ContainerRestartLoop
         expr: resets(container_cpu_usage_seconds_total{name=~"pixelstack_.*"}[10m]) > 3
-        for: 1m
+        for: 0m
         labels:
           severity: critical
           category: security
@@ -92,7 +92,7 @@ groups:
         # Only SSH jails: the exporter also publishes traefik-auth and
         # traefik-botsearch, which are not SSH attempts.
         expr: sum(increase(fail2ban_failed_attempts_total{jail=~"ssh.*"}[5m])) > 5
-        for: 2m
+        for: 0m
         labels:
           severity: warning
           category: security
