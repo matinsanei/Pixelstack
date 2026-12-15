@@ -3052,10 +3052,10 @@ services:
       REVOLT__DATABASE__MONGODB: "${REVOLT__DATABASE__MONGODB:-mongodb://stoat-mongo:27017}"
       REVOLT__RABBIT__HOST: "${REVOLT__RABBIT__HOST:-stoat-rabbit}"
       REVOLT__RABBIT__USERNAME: "${REVOLT__RABBIT__USERNAME:-${STOAT_RABBIT_USER:-stoat}}"
-      # Never read REVOLT__RABBIT__PASSWORD from the environment here: a stale
-      # value in the shell or stoat/secrets.env would drift from the broker.
-      # STOAT_RABBIT_PASS is the single source for rabbit, api and events.
-      REVOLT__RABBIT__PASSWORD: "${STOAT_RABBIT_PASS:?STOAT_RABBIT_PASS must be set}"
+      # Default the client password to the bundled broker password
+      # (STOAT_RABBIT_PASS). Set REVOLT__RABBIT__PASSWORD explicitly only when
+      # REVOLT__RABBIT__HOST/USERNAME point at an external broker.
+      REVOLT__RABBIT__PASSWORD: "${REVOLT__RABBIT__PASSWORD:-${STOAT_RABBIT_PASS:?STOAT_RABBIT_PASS must be set}}"
     # Connection strings live in Revolt.toml ([database]/[rabbit] sections) +
     # REVOLT__* overrides in stoat/secrets.env. Plain MONGODB=/REDIS= vars
     # are IGNORED by the binary — do not add them here.
@@ -3107,10 +3107,10 @@ services:
       REVOLT__DATABASE__MONGODB: "${REVOLT__DATABASE__MONGODB:-mongodb://stoat-mongo:27017}"
       REVOLT__RABBIT__HOST: "${REVOLT__RABBIT__HOST:-stoat-rabbit}"
       REVOLT__RABBIT__USERNAME: "${REVOLT__RABBIT__USERNAME:-${STOAT_RABBIT_USER:-stoat}}"
-      # Never read REVOLT__RABBIT__PASSWORD from the environment here: a stale
-      # value in the shell or stoat/secrets.env would drift from the broker.
-      # STOAT_RABBIT_PASS is the single source for rabbit, api and events.
-      REVOLT__RABBIT__PASSWORD: "${STOAT_RABBIT_PASS:?STOAT_RABBIT_PASS must be set}"
+      # Default the client password to the bundled broker password
+      # (STOAT_RABBIT_PASS). Set REVOLT__RABBIT__PASSWORD explicitly only when
+      # REVOLT__RABBIT__HOST/USERNAME point at an external broker.
+      REVOLT__RABBIT__PASSWORD: "${REVOLT__RABBIT__PASSWORD:-${STOAT_RABBIT_PASS:?STOAT_RABBIT_PASS must be set}}"
     # Connection strings live in Revolt.toml ([database]/[rabbit] sections) +
     # REVOLT__* overrides in stoat/secrets.env. Plain MONGODB=/REDIS= vars
     # are IGNORED by the binary — do not add them here.
