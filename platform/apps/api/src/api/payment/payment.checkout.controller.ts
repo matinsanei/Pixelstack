@@ -13,6 +13,7 @@ import { logger } from '../../utils/logger.js';
 import type { CartOwner } from '../../types/cart.types.js';
 import { RequestContextStore } from '../../core/request-context.js';
 import { safeErrorMessage } from './payment.constants.js';
+import { trackOrderCreated } from '../../services/metrics.service.js';
 
 // Result of the checkout transaction. `error`/`status` are set on failure;
 // `data` (order + totals) is set on success. Extended after `initiatePayment`
@@ -803,6 +804,8 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
     }
 
     const flowData = checkoutFlow.data;
+    // A committed checkout transaction always created a new local order.
+    trackOrderCreated();
     const { orderId, saleorCurrency, checkoutId, transactionId } = flowData;
 
     if (transactionId) {

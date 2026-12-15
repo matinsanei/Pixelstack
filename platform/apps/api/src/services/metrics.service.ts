@@ -100,6 +100,18 @@ export const orderTotal = new client.Counter({
   help: 'Total number of orders',
   labelNames: ['status'], // pending/confirmed/completed/cancelled
 });
+// Creation-only counter: the denominator for funnel/rate panels must not grow
+// when an order changes status (delivery is an event, not a new order).
+export const orderCreatedTotal = new client.Counter({
+  name: 'pixelstack_orders_created_total',
+  help: 'Total number of orders created',
+});
+// Initialize series so alerts can evaluate after a restart before the first
+// order arrives (a labeled counter emits no series until first increment).
+for (const status of ['pending', 'confirmed', 'completed', 'delivered', 'cancelled']) {
+  orderTotal.inc({ status }, 0);
+}
+orderCreatedTotal.inc(0);
 
 export const revenueTotal = new client.Counter({
   name: 'pixelstack_revenue_total',
@@ -286,6 +298,10 @@ export function updateRedisConnectionStatus(
  */
 export function trackOrder(status: 'pending' | 'confirmed' | 'completed' | 'delivered' | 'cancelled') {
   orderTotal.inc({ status });
+}
+
+export function trackOrderCreated() {
+  orderCreatedTotal.inc();
 }
 
 /**

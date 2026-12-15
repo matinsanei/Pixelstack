@@ -31,6 +31,7 @@ vi.mock('../config/drizzle.js', () => ({
 
 vi.mock('../services/metrics.service.js', () => ({
   trackOrder: vi.fn(),
+  trackOrderCreated: vi.fn(),
   trackRevenue: vi.fn(),
   trackError: vi.fn(),
   updateRedisConnectionStatus: vi.fn(),
@@ -165,7 +166,7 @@ describe('Orders security (Issue #102)', () => {
       );
 
       expect(res).toEqual({ id: 'ord-1', status: 'confirmed' });
-      expect(mockUpdateStatusWithHistory).toHaveBeenCalledWith('ord-1', 'confirmed', 'admin-1', undefined);
+      expect(mockUpdateStatusWithHistory).toHaveBeenCalledWith('ord-1', 'confirmed', 'admin-1', undefined, 'pending');
     });
   });
 

@@ -123,12 +123,21 @@ export class OrdersRepository {
     return result[0];
   }
 
-  async updateStatusWithHistory(id: string, status: UpdateStatusDto['status'], changedBy: string, comment?: string) {
+  async updateStatusWithHistory(
+    id: string,
+    status: UpdateStatusDto['status'],
+    changedBy: string,
+    comment?: string,
+    expectedStatus?: string,
+  ) {
     return db.transaction(async (tx) => {
       const updateData: any = { status, updatedAt: new Date() };
       if (status === 'cancelled') updateData.cancelledAt = new Date();
       if (status === 'delivered') updateData.deliveredAt = new Date();
-      const [updated] = await tx.update(orders).set(updateData).where(eq(orders.id, id)).returning();
+      const predicate = expectedStatus
+        ? and(eq(orders.id, id), sql`${orders.status} = ${expectedStatus}`)
+        : eq(orders.id, id);
+      const [updated] = await tx.update(orders).set(updateData).where(predicate).returning();
       if (!updated) return null;
       await tx.insert(orderStatusHistory).values({ orderId: id, status, changedBy, comment: comment ?? null });
       return updated;

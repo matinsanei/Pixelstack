@@ -248,7 +248,7 @@ groups:
 
       # High Order Cancellation Rate
       - alert: HighOrderCancellationRate
-        expr: (sum(rate(pixelstack_orders_total{status="cancelled"}[10m])) / sum(rate(pixelstack_orders_total[10m]))) > 0.2
+        expr: (sum(rate(pixelstack_orders_total{status="cancelled"}[10m])) / sum(rate(pixelstack_orders_created_total[10m]))) > 0.2
         for: 10m
         labels:
           severity: warning

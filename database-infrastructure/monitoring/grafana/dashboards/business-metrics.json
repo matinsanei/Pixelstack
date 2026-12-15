@@ -41,7 +41,7 @@
       "type": "gauge",
       "gridPos": {"h": 8, "w": 6, "x": 18, "y": 0},
       "targets": [
-        {"expr": "((sum(increase(pixelstack_orders_total{status=\"delivered\"}[24h])) or vector(0)) / sum(increase(pixelstack_orders_total[24h]))) * 100", "refId": "A"}
+        {"expr": "((sum(increase(pixelstack_orders_total{status=\"delivered\"}[24h])) or vector(0)) / sum(increase(pixelstack_orders_created_total[24h]))) * 100", "refId": "A"}
       ]
     }
   ]
