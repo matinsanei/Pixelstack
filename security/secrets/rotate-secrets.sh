@@ -34,25 +34,45 @@ if [[ -z "$SERVICE" ]]; then
     exit 1
 fi
 
+# Resolve one environment-file path for the selected Compose project. When
+# COMPOSE_FILE points at an overlay outside the repo root, Compose reads the
+# .env next to that file; persistence must use the same file and pass it via
+# --env-file so parsing, writes and recreations agree.
+ENV_FILE="${COMPOSE_ENV_FILE:-}"
+if [[ -z "$ENV_FILE" && -n "${COMPOSE_FILE:-}" ]]; then
+    first_compose="${COMPOSE_FILE%%:*}"
+    compose_dir="$(cd "$(dirname "$first_compose")" 2>/dev/null && pwd || dirname "$first_compose")"
+    ENV_FILE="${compose_dir}/.env"
+fi
+ENV_FILE="${ENV_FILE:-.env}"
+
+compose() {
+    if [[ -f "$ENV_FILE" ]]; then
+        docker compose --env-file "$ENV_FILE" "$@"
+    else
+        docker compose "$@"
+    fi
+}
+
 upsert_env_var() {
     local key="$1"
     local value="$2"
-    if [[ ! -f .env ]]; then
-        (umask 077 && : > .env)
+    if [[ ! -f "$ENV_FILE" ]]; then
+        (umask 077 && : > "$ENV_FILE")
     fi
     local escaped_val="${value//\\/\\\\}"
     escaped_val="${escaped_val//&/\\&}"
     escaped_val="${escaped_val//|/\\|}"
-    if grep -Eq "^[[:space:]]*(export[[:space:]]+)?${key}=" .env; then
-        sed -i -E "s|^([[:space:]]*(export[[:space:]]+)?)${key}=.*|\\1${key}=${escaped_val}|g" .env
+    if grep -Eq "^[[:space:]]*(export[[:space:]]+)?${key}=" "$ENV_FILE"; then
+        sed -i -E "s|^([[:space:]]*(export[[:space:]]+)?)${key}=.*|\\1${key}=${escaped_val}|g" "$ENV_FILE"
     else
-        printf '%s=%s\n' "$key" "$value" >> .env
+        printf '%s=%s\n' "$key" "$value" >> "$ENV_FILE"
     fi
 }
 
 get_compose_services() {
     local services
-    if ! services=$(docker compose config --services); then
+    if ! services=$(compose config --services); then
         log_error "Failed to list services from the active Docker Compose project. Set COMPOSE_FILE or run from the Compose directory."
         exit 1
     fi
@@ -118,7 +138,7 @@ rotate_postgres() {
     
     # Recreate services that use PostgreSQL to pick up updated .env
     if [[ ${#recreate_services[@]} -gt 0 ]]; then
-        POSTGRES_PASSWORD="$NEW_PASSWORD" docker compose up -d --no-deps --force-recreate "${recreate_services[@]}"
+        compose up -d --no-deps --force-recreate "${recreate_services[@]}"
     fi
     
     log_info "PostgreSQL password rotated successfully!"
@@ -135,7 +155,7 @@ rotate_redis() {
     fi
     mapfile -t recreate_services < <(filter_defined_services "$defined_services" redis-master custom-api authelia redis-replica-1 redis-replica-2 redis-sentinel-1 redis-sentinel-2 redis-sentinel-3 realtime)
     
-    CURRENT_REDIS_PASSWORD="${REDIS_PASSWORD:-$(parse_env_value REDIS_PASSWORD .env)}"
+    CURRENT_REDIS_PASSWORD="${REDIS_PASSWORD:-$(parse_env_value REDIS_PASSWORD "$ENV_FILE")}"
     NEW_PASSWORD=$(openssl rand -base64 32 | tr -d "=+/")
 
     # Refuse rotation if Sentinel failover promoted another node and redis-master is currently a replica
@@ -162,7 +182,7 @@ rotate_redis() {
     export REDIS_PASSWORD="$NEW_PASSWORD"
     
     # Recreate Redis master (persists --requirepass/--masterauth from .env) and all defined Redis credential consumers
-    REDIS_PASSWORD="$NEW_PASSWORD" docker compose up -d --no-deps --force-recreate "${recreate_services[@]}"
+    compose up -d --no-deps --force-recreate "${recreate_services[@]}"
     
     log_info "Redis password rotated successfully!"
 }
@@ -190,7 +210,7 @@ rotate_minio() {
     export MINIO_ROOT_PASSWORD="$NEW_PASSWORD"
     
     # Recreate MinIO cluster to pick up updated .env
-    MINIO_ROOT_USER="$NEW_USER" MINIO_ROOT_PASSWORD="$NEW_PASSWORD" docker compose up -d --no-deps --force-recreate "${recreate_services[@]}"
+    compose up -d --no-deps --force-recreate "${recreate_services[@]}"
     
     log_info "MinIO credentials rotated successfully!"
 }
@@ -216,7 +236,7 @@ rotate_authelia() {
     export AUTHELIA_SESSION_SECRET="$NEW_SESSION"
     export AUTHELIA_STORAGE_ENCRYPTION_KEY="$NEW_ENCRYPTION"
     
-    docker compose up -d --no-deps --force-recreate authelia
+    compose up -d --no-deps --force-recreate authelia
     
     log_info "Authelia secrets rotated successfully!"
 }
