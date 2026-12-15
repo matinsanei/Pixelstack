@@ -193,17 +193,10 @@ export function useVotePostMutation() {
         snapshots.push(() => qc.setQueryData(socialKeys.post(postId), prevPost));
       }
 
-      // Patch every feed page containing this post. We don't have a
-      // stable list of feed keys (sort/author/group vary), so walk the
-      // common combos and patch any cache entry that has pages.
-      const sorts: FeedSort[] = ["new", "hot"];
-      const feedKeys: Array<readonly unknown[]> = sorts.flatMap((s) => [
-        socialKeys.feed(s),
-        socialKeys.feed(s, undefined, undefined),
-      ]);
-
-      for (const key of feedKeys) {
-        const data = qc.getQueryData<{ pages: FeedPage[] }>(key as never);
+      // Patch every cached feed query (main, author, or group) exactly once.
+      for (const [key, data] of qc.getQueriesData<{ pages: FeedPage[] }>({
+        queryKey: ["social", "feed"],
+      })) {
         if (!data?.pages) continue;
         const prev = JSON.parse(JSON.stringify(data));
         const pages = data.pages.map((page) => ({
@@ -676,9 +669,16 @@ export interface SendMessageInput {
   replaceId?: string;
 }
 
+function normalizeSendInput<T extends { body: string; clientId?: string }>(
+  input: string | T,
+): T & { clientId: string } {
+  const base = typeof input === "string" ? ({ body: input } as T) : input;
+  return { ...base, clientId: base.clientId || crypto.randomUUID() };
+}
+
 export function useSendMessageMutation(username: string) {
   const qc = useQueryClient();
-  return useMutation({
+  const mutation = useMutation({
     mutationFn: (input: string | SendMessageInput) => {
       const { body, clientId } =
         typeof input === "string" ? { body: input, clientId: undefined } : input;
@@ -812,6 +812,13 @@ export function useSendMessageMutation(username: string) {
       if (payload.body) social.enqueueFailedSend(payload);
     },
   });
+  return {
+    ...mutation,
+    mutate: (input: string | SendMessageInput, options?: Parameters<typeof mutation.mutate>[1]) =>
+      mutation.mutate(normalizeSendInput(input), options),
+    mutateAsync: (input: string | SendMessageInput, options?: Parameters<typeof mutation.mutateAsync>[1]) =>
+      mutation.mutateAsync(normalizeSendInput(input), options),
+  };
 }
 
 // ── saved messages / thread settings / profile ────────────────────────
@@ -1024,7 +1031,7 @@ export interface SendRoomMessageInput {
  * ship). Fails loud with "broadcast only" state surfaced to the UI. */
 export function useSendRoomMessageMutation(room: string) {
   const qc = useQueryClient();
-  return useMutation({
+  const mutation = useMutation({
     mutationFn: (input: string | SendRoomMessageInput) => {
       const { body, clientId } =
         typeof input === "string" ? { body: input, clientId: undefined } : input;
@@ -1129,6 +1136,13 @@ export function useSendRoomMessageMutation(room: string) {
       if (payload.body && payload.clientId) social.enqueueFailedRoomSend(payload);
     },
   });
+  return {
+    ...mutation,
+    mutate: (input: string | SendRoomMessageInput, options?: Parameters<typeof mutation.mutate>[1]) =>
+      mutation.mutate(normalizeSendInput(input), options),
+    mutateAsync: (input: string | SendRoomMessageInput, options?: Parameters<typeof mutation.mutateAsync>[1]) =>
+      mutation.mutateAsync(normalizeSendInput(input), options),
+  };
 }
 
 /** Room reactions: optimistic toggle + replace with the server summary. */

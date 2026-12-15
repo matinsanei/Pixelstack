@@ -81,6 +81,12 @@ scrape_configs:
           app: 'custom-api'
           environment: 'production'
 
+  - job_name: 'haproxy'
+    static_configs:
+      - targets: ['haproxy-lb:8404']
+    metrics_path: '/metrics'
+    scrape_interval: 5s
+
   - job_name: 'blackbox-http'
     scrape_interval: 30s
     metrics_path: /probe

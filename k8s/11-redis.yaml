@@ -59,14 +59,21 @@ spec:
           limits:
             cpu: "800m"
             memory: "1Gi"
+        startupProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -c
+            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli -e ping
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 30
         livenessProbe:
           exec:
             command:
-            - redis-cli
-            - --no-auth-warning
-            - -a
-            - $(REDIS_PASSWORD)
-            - ping
+            - /bin/sh
+            - -c
+            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli -e ping
           initialDelaySeconds: 5
           periodSeconds: 5
           timeoutSeconds: 3
@@ -74,11 +81,9 @@ spec:
         readinessProbe:
           exec:
             command:
-            - redis-cli
-            - --no-auth-warning
-            - -a
-            - $(REDIS_PASSWORD)
-            - ping
+            - /bin/sh
+            - -c
+            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli -e ping
           initialDelaySeconds: 5
           periodSeconds: 5
           timeoutSeconds: 3
@@ -149,14 +154,21 @@ spec:
           limits:
             cpu: "600m"
             memory: "1Gi"
+        startupProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -c
+            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli -e ping
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 30
         livenessProbe:
           exec:
             command:
-            - redis-cli
-            - --no-auth-warning
-            - -a
-            - $(REDIS_PASSWORD)
-            - ping
+            - /bin/sh
+            - -c
+            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli -e ping
           initialDelaySeconds: 5
           periodSeconds: 5
           timeoutSeconds: 3
@@ -164,11 +176,9 @@ spec:
         readinessProbe:
           exec:
             command:
-            - redis-cli
-            - --no-auth-warning
-            - -a
-            - $(REDIS_PASSWORD)
-            - ping
+            - /bin/sh
+            - -c
+            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli -e ping
           initialDelaySeconds: 5
           periodSeconds: 5
           timeoutSeconds: 3
@@ -239,14 +249,21 @@ spec:
           limits:
             cpu: "600m"
             memory: "1Gi"
+        startupProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -c
+            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli -e ping
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 30
         livenessProbe:
           exec:
             command:
-            - redis-cli
-            - --no-auth-warning
-            - -a
-            - $(REDIS_PASSWORD)
-            - ping
+            - /bin/sh
+            - -c
+            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli -e ping
           initialDelaySeconds: 5
           periodSeconds: 5
           timeoutSeconds: 3
@@ -254,11 +271,9 @@ spec:
         readinessProbe:
           exec:
             command:
-            - redis-cli
-            - --no-auth-warning
-            - -a
-            - $(REDIS_PASSWORD)
-            - ping
+            - /bin/sh
+            - -c
+            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli -e ping
           initialDelaySeconds: 5
           periodSeconds: 5
           timeoutSeconds: 3
@@ -294,7 +309,7 @@ spec:
       initContainers:
       - name: config-copy
         image: redis:7.2-alpine
-        command: ["sh", "-c", "until ping -c 1 redis-master; do echo waiting for redis-master; sleep 2; done; cp /etc/redis-config/sentinel.conf /etc/redis/sentinel.conf && echo \"sentinel auth-pass mymaster $REDIS_PASSWORD\" >> /etc/redis/sentinel.conf && chmod 666 /etc/redis/sentinel.conf"]
+        command: ["sh", "-c", "until REDISCLI_AUTH=\"$REDIS_PASSWORD\" redis-cli -e -h redis-master -p 6379 ping; do echo waiting for redis-master; sleep 2; done; cp /etc/redis-config/sentinel.conf /etc/redis/sentinel.conf && echo \"sentinel auth-pass mymaster $REDIS_PASSWORD\" >> /etc/redis/sentinel.conf && chmod 666 /etc/redis/sentinel.conf"]
         env:
         - name: REDIS_PASSWORD
           valueFrom:
@@ -325,6 +340,15 @@ spec:
           limits:
             cpu: "200m"
             memory: "256Mi"
+        startupProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -c
+            - redis-cli -p 26379 -e ping
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 30
         livenessProbe:
           exec:
             command:

@@ -296,6 +296,41 @@ export function synthEventPayload(e: unknown): Record<string, unknown> {
   }
 }
 
+const ALLOWED_VNODE_TAGS = new Set([
+  'a', 'abbr', 'article', 'aside', 'b', 'blockquote', 'br', 'button', 'caption',
+  'code', 'dd', 'del', 'details', 'div', 'dl', 'dt', 'em', 'figcaption', 'figure',
+  'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'hr', 'i',
+  'img', 'input', 'ins', 'kbd', 'label', 'li', 'main', 'mark', 'nav', 'ol',
+  'option', 'p', 'pre', 'progress', 'q', 's', 'section', 'select', 'small',
+  'span', 'strong', 'sub', 'summary', 'sup', 'table', 'tbody', 'td', 'textarea',
+  'th', 'thead', 'time', 'tr', 'u', 'ul',
+]);
+
+const BLOCKED_VNODE_PROPS = new Set([
+  'dangerouslysetinnerhtml',
+  'innerhtml',
+  'outerhtml',
+  'srcdoc',
+  '__proto__',
+  'constructor',
+  'prototype',
+]);
+
+const URL_PROPS = new Set(['href', 'src', 'action', 'formaction', 'cite', 'poster']);
+
+function isSafeVNodeUrl(raw: unknown): boolean {
+  if (typeof raw !== 'string') return false;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.startsWith('//')) return false;
+  if (trimmed.startsWith('/') || trimmed.startsWith('#')) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' || parsed.protocol === 'mailto:';
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Convert a WASM VNode tree into React.createElement calls with the
  * Action Bridge: `__handler_<n>` sentinel strings on onXxx props become
@@ -312,17 +347,24 @@ export function vnodeToReact(
 
   const { type, props = {}, children = [] } = vnode;
 
-  const elType: any =
-    type === '__Fragment__' || type === 'Fragment' ? React.Fragment : type;
+  const isFragment = type === '__Fragment__' || type === 'Fragment';
+  if (!isFragment && (typeof type !== 'string' || !ALLOWED_VNODE_TAGS.has(type))) {
+    return null;
+  }
+  const elType: any = isFragment ? React.Fragment : type;
 
   const safeProps: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(props)) {
+    const kl = k.toLowerCase();
+    if (BLOCKED_VNODE_PROPS.has(kl)) continue;
     if (typeof v === 'string' && /^__handler_\w+$/.test(v)) {
-      if (resolveHandler && k.startsWith('on')) {
+      if (resolveHandler && /^on[A-Z]/.test(k)) {
         safeProps[k] = (event: unknown) => resolveHandler(v)(synthEventPayload(event));
       }
       continue; // handler sentinel without a bridge → dropped
     }
+    if (kl.startsWith('on')) continue;
+    if (URL_PROPS.has(kl) && !isSafeVNodeUrl(v)) continue;
     safeProps[k] = v;
   }
 
