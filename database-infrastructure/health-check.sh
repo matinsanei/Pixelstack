@@ -5,7 +5,11 @@
 # ═══════════════════════════════════════════════════════════════════
 
 set -u
-REDIS_PASSWORD="${REDIS_PASSWORD:?REDIS_PASSWORD must be set}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -z "${REDIS_PASSWORD:-}" ] && [ -f "${SCRIPT_DIR}/.env" ]; then
+    REDIS_PASSWORD="$(grep -E '^REDIS_PASSWORD=' "${SCRIPT_DIR}/.env" | tail -n 1 | cut -d= -f2- | sed -e 's/^["'\'']//' -e 's/["'\'']$//')"
+fi
+export REDIS_PASSWORD="${REDIS_PASSWORD:?REDIS_PASSWORD must be set}"
 
 # Terminal colors
 RED='\033[0;31m'
@@ -70,7 +74,7 @@ echo -e "${BLUE}2️⃣  Service Connectivity${NC}"
 
 test_service "PostgreSQL Primary Connection" "docker exec pixelstack_postgres_primary pg_isready -U pixelstack"
 test_service "PostgreSQL Primary Query" "docker exec pixelstack_postgres_primary psql -U pixelstack -d pixelstack_db -c 'SELECT 1' -t"
-test_service "Redis Master PING" "docker exec -e REDISCLI_AUTH='${REDIS_PASSWORD}' pixelstack_redis_master redis-cli ping | grep -q PONG"
+test_service "Redis Master PING" 'docker exec -e REDISCLI_AUTH="$REDIS_PASSWORD" pixelstack_redis_master redis-cli ping | grep -q PONG'
 test_service "ClickHouse Query" "docker exec pixelstack_clickhouse_shard1 clickhouse-client --query 'SELECT 1'"
 test_service "MinIO Health" "curl -sf http://localhost:9000/minio/health/live"
 test_service "Prometheus API" "curl -sf http://localhost:9090/-/healthy"

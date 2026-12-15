@@ -88,5 +88,16 @@ for ln in lines:
 open(path, 'w').write('\n'.join(out))
 EOF
 fi
+STOAT_UID="${STOAT_CONTAINER_UID:-65532}"
+STOAT_GID="${STOAT_CONTAINER_GID:-65532}"
 chmod 600 "$STOAT_DIR/Revolt.toml"
-echo "OK: $STOAT_DIR ready (Revolt.toml + secrets.env, mode 600)."
+if command -v setfacl >/dev/null 2>&1; then
+    setfacl -m "u:${STOAT_UID}:x" "$STOAT_DIR"
+    setfacl -m "u:${STOAT_UID}:r" "$STOAT_DIR/Revolt.toml"
+elif [ "$(id -u)" -eq 0 ]; then
+    chown "${STOAT_UID}:${STOAT_GID}" "$STOAT_DIR/Revolt.toml"
+    chgrp "${STOAT_GID}" "$STOAT_DIR" && chmod 710 "$STOAT_DIR"
+else
+    echo "WARNING: setfacl unavailable and not root; ensure container UID ${STOAT_UID} can read $STOAT_DIR/Revolt.toml" >&2
+fi
+echo "OK: $STOAT_DIR ready (Revolt.toml + secrets.env, restricted to owner + container UID ${STOAT_UID})."

@@ -41,14 +41,14 @@ wait_for_pg() {
     host="$1"
     port="$2"
     user="$3"
-    # $4 (password) is read from PGPASSFILE rather than passed on the command line
+    password="$4"
     label="$5"
 
     echo "  Waiting for ${label} (${host}:${port}) to be ready..."
 
     elapsed=0
     while [ $elapsed -lt $WAIT_TIMEOUT ]; do
-        if pg_isready -h "$host" -p "$port" -U "$user" -q 2>/dev/null; then
+        if PGPASSWORD="$password" pg_isready -h "$host" -p "$port" -U "$user" -q 2>/dev/null; then
             echo "  ${label} is ready"
             return 0
         fi
@@ -65,7 +65,7 @@ backup_db() {
     host="$1"
     port="$2"
     user="$3"
-    # $4 (password) is read from PGPASSFILE rather than passed on the command line
+    password="$4"
     db="$5"
     label="$6"
     max_retries=3
@@ -80,7 +80,7 @@ backup_db() {
 
         echo "  Backing up: ${label}/${db} (${host}) -> $BACKUP_FILE (attempt $((retry+1))/$max_retries)"
 
-        pg_dump \
+        PGPASSWORD="$password" pg_dump \
           -h "$host" \
           -p "$port" \
           -U "$user" \

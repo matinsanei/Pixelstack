@@ -37,12 +37,14 @@ services:
       --databases 16
       --requirepass ${REDIS_PASSWORD:-redis_secret_password}
       --masterauth ${REDIS_PASSWORD:-redis_secret_password}
+    environment:
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-redis_secret_password}
     volumes:
       - redis-master-data:/data
     networks:
       - redis-sentinel-network
     healthcheck:
-      test: ["CMD-SHELL", "REDISCLI_AUTH=\"${REDIS_PASSWORD:-redis_secret_password}\" redis-cli -e ping | grep -q PONG"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli -e ping | grep -q PONG"]
       interval: 10s
       timeout: 3s
       retries: 5
@@ -64,8 +66,10 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:6380:6379"
+    environment:
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-redis_secret_password}
     command: >
-      sh -c 'if [ ! -f /data/redis.conf ]; then printf "replicaof redis-master 6379\n" > /data/redis.conf; fi &&
+      sh -c 'if [ ! -f /data/redis.conf ]; then printf "replicaof redis-master 6379\n" > /data/redis.conf.tmp && mv /data/redis.conf.tmp /data/redis.conf; fi &&
       exec redis-server /data/redis.conf
       --maxmemory 1gb
       --maxmemory-policy allkeys-lru
@@ -74,8 +78,8 @@ services:
       --appendfsync everysec
       --tcp-keepalive 60
       --timeout 300
-      --requirepass ${REDIS_PASSWORD:-redis_secret_password}
-      --masterauth ${REDIS_PASSWORD:-redis_secret_password}
+      --requirepass "$${REDIS_PASSWORD}"
+      --masterauth "$${REDIS_PASSWORD}"
       --replica-read-only yes'
     volumes:
       - redis-replica-1-data:/data
@@ -84,7 +88,7 @@ services:
     depends_on:
       - redis-master
     healthcheck:
-      test: ["CMD-SHELL", "REDISCLI_AUTH=\"${REDIS_PASSWORD:-redis_secret_password}\" redis-cli -e ping | grep -q PONG"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli -e ping | grep -q PONG"]
       interval: 10s
       timeout: 3s
       retries: 5
@@ -106,8 +110,10 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:6381:6379"
+    environment:
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-redis_secret_password}
     command: >
-      sh -c 'if [ ! -f /data/redis.conf ]; then printf "replicaof redis-master 6379\n" > /data/redis.conf; fi &&
+      sh -c 'if [ ! -f /data/redis.conf ]; then printf "replicaof redis-master 6379\n" > /data/redis.conf.tmp && mv /data/redis.conf.tmp /data/redis.conf; fi &&
       exec redis-server /data/redis.conf
       --maxmemory 1gb
       --maxmemory-policy allkeys-lru
@@ -116,8 +122,8 @@ services:
       --appendfsync everysec
       --tcp-keepalive 60
       --timeout 300
-      --requirepass ${REDIS_PASSWORD:-redis_secret_password}
-      --masterauth ${REDIS_PASSWORD:-redis_secret_password}
+      --requirepass "$${REDIS_PASSWORD}"
+      --masterauth "$${REDIS_PASSWORD}"
       --replica-read-only yes'
     volumes:
       - redis-replica-2-data:/data
@@ -126,7 +132,7 @@ services:
     depends_on:
       - redis-master
     healthcheck:
-      test: ["CMD-SHELL", "REDISCLI_AUTH=\"${REDIS_PASSWORD:-redis_secret_password}\" redis-cli -e ping | grep -q PONG"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli -e ping | grep -q PONG"]
       interval: 10s
       timeout: 3s
       retries: 5
@@ -232,7 +238,8 @@ services:
     environment:
       - REDIS_HOSTS=master:redis-master:6379:0:${REDIS_PASSWORD:-redis_secret_password},replica1:redis-replica-1:6379:0:${REDIS_PASSWORD:-redis_secret_password},replica2:redis-replica-2:6379:0:${REDIS_PASSWORD:-redis_secret_password}
       - HTTP_USER=${REDIS_COMMANDER_USER:-admin}
-      - HTTP_PASSWORD=${REDIS_COMMANDER_PASSWORD:?REDIS_COMMANDER_PASSWORD must be set}
+      - HTTP_PASSWORD=${REDIS_COMMANDER_PASSWORD:-}
+    command: ["/bin/sh", "-c", ": \"$${HTTP_PASSWORD:?REDIS_COMMANDER_PASSWORD must be set}\" && exec node ./bin/redis-commander.js"]
     networks:
       - redis-sentinel-network
     depends_on:

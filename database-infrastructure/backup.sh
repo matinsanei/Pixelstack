@@ -4,10 +4,16 @@
 # Backup PostgreSQL, Redis, ClickHouse, MinIO
 # ═══════════════════════════════════════════════════════════════════
 
-set -e
+set -eo pipefail
 
 # Configuration
-BACKUP_DIR="${BACKUP_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/backups}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BACKUP_DIR="${BACKUP_DIR:-${SCRIPT_DIR}/backups}"
+mkdir -p "${BACKUP_DIR}"
+BACKUP_DIR="$(cd "${BACKUP_DIR}" && pwd)"
+if [ -z "${REDIS_PASSWORD:-}" ] && [ -f "${SCRIPT_DIR}/.env" ]; then
+  REDIS_PASSWORD="$(grep -E '^REDIS_PASSWORD=' "${SCRIPT_DIR}/.env" | tail -n 1 | cut -d= -f2- | sed -e 's/^["'\'']//' -e 's/["'\'']$//')"
+fi
 REDIS_PASSWORD="${REDIS_PASSWORD:?REDIS_PASSWORD must be set}"
 DATE=$(date +%Y%m%d_%H%M%S)
 RETENTION_DAYS=7
@@ -66,11 +72,12 @@ docker exec pixelstack_clickhouse_shard1 clickhouse-client \
   --query="SHOW DATABASES" | while read -r db; do
     if [ "$db" != "system" ] && [ "$db" != "information_schema" ] && [ "$db" != "INFORMATION_SCHEMA" ]; then
       echo "  Backing up database: $db"
+      mkdir -p "${BACKUP_DIR}/clickhouse/${db}"
       docker exec pixelstack_clickhouse_shard1 clickhouse-client \
         --query="SHOW TABLES FROM \`$db\`" | while read -r tbl; do
           docker exec pixelstack_clickhouse_shard1 clickhouse-client \
             --query="SELECT * FROM \`$db\`.\`$tbl\` FORMAT Native" > \
-            "${BACKUP_DIR}/clickhouse/${db}_${tbl}_${DATE}.native"
+            "${BACKUP_DIR}/clickhouse/${db}/${tbl}_${DATE}.native"
         done
     fi
   done
