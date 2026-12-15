@@ -164,10 +164,15 @@ export function resolveMemberRights(ctx) {
     // Members side: admins can post every kind. The channel default member
     // map is sparse (reactions + invites only), so merging it alone would
     // deny send_photo and friends to the very people allowed to broadcast
-    // there (see postingDeniedFor in social.routes.js).
+    // there (see postingDeniedFor in social.routes.js). Never force the
+    // admin-only member tokens pin_messages/change_info here: default admins
+    // have them via adminPerms, and custom roles keep them only when granted.
+    const POSTING_MEMBER_PERMS = MEMBER_PERMS.filter(
+      (p) => p !== "pin_messages" && p !== "change_info",
+    );
     const dm = {
       ...memberPerms,
-      ...Object.fromEntries(MEMBER_PERMS.map((p) => [p, true])),
+      ...Object.fromEntries(POSTING_MEMBER_PERMS.map((p) => [p, true])),
     };
     return {
       isMember: true,

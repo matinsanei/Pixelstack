@@ -80,6 +80,18 @@ const badRequest = (message) => {
 };
 
 /**
+ * Find another account in the same shop whose stored phone normalizes to the
+ * same value (existing rows may be formatted like "0912 345-6789").
+ */
+const findNormalizedPhoneConflict = async (phone, shopId, excludeUserId) => {
+  const rows = await db
+    .select({ id: users.id, phone: users.phone })
+    .from(users)
+    .where(and(eq(users.shopId, shopId), ne(users.id, excludeUserId)));
+  return rows.find((row) => row.phone && normalizePhone(row.phone) === phone) || null;
+};
+
+/**
  * Get user settings/profile
  * @route GET /api/user/settings
  */
@@ -500,13 +512,8 @@ export const handleSendPhoneChangeCode = async (req, res, next) => {
       throw badRequest('This is already your current phone number.');
     }
 
-    const [existing] = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(and(eq(users.phone, phone), eq(users.shopId, requestShopId())))
-      .limit(1);
-
-    if (existing && existing.id !== userId) {
+    const existing = await findNormalizedPhoneConflict(phone, requestShopId(), userId);
+    if (existing) {
       throw conflict('This phone number is already registered to another account.');
     }
 
@@ -544,6 +551,13 @@ export const handleVerifyPhoneChange = async (req, res, next) => {
     const ok = await codeManager.verifyCode(`me:phone:${userId}`, code);
     if (!ok) {
       throw badRequest('Invalid or expired verification code.');
+    }
+
+    // Re-check under the normalized comparison: a legacy formatted row may
+    // already belong to another account even though the raw value differs.
+    const existing = await findNormalizedPhoneConflict(phone, requestShopId(), userId);
+    if (existing) {
+      throw conflict('This phone number is already registered to another account.');
     }
 
     let result;
