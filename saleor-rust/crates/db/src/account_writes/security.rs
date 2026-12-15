@@ -5,7 +5,7 @@ use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 use super::common::fail;
 use crate::{DbError, Result};
 
-async fn exec_ddl(db: &DatabaseConnection, sql: &str) -> Result<()> {
+async fn exec_ddl(db: &impl ConnectionTrait, sql: &str) -> Result<()> {
     match db
         .execute(sea_orm::Statement::from_string(
             sea_orm::DatabaseBackend::Postgres,
@@ -20,7 +20,17 @@ async fn exec_ddl(db: &DatabaseConnection, sql: &str) -> Result<()> {
 }
 
 pub async fn ensure_token_table(db: &DatabaseConnection) -> Result<()> {
-    let ready = db
+    use sea_orm::TransactionTrait;
+    let txn = db.begin().await?;
+    // Bound DDL lock waits so a concurrent schema lock cannot block startup
+    // (or request handling) indefinitely. A timeout rolls back and is retried
+    // by the next caller because no readiness state is cached.
+    txn.execute(sea_orm::Statement::from_string(
+        sea_orm::DatabaseBackend::Postgres,
+        "SET LOCAL lock_timeout = '5s'".to_string(),
+    ))
+    .await?;
+    let ready = txn
         .query_one(sea_orm::Statement::from_string(
             sea_orm::DatabaseBackend::Postgres,
             "SELECT 1 FROM information_schema.columns c \
@@ -34,28 +44,29 @@ pub async fn ensure_token_table(db: &DatabaseConnection) -> Result<()> {
         ))
         .await?
         .is_some();
-    if ready {
-        return Ok(());
+    if !ready {
+        exec_ddl(
+            &txn,
+            "CREATE TABLE IF NOT EXISTS rustygod_account_token (\
+               token_hash TEXT PRIMARY KEY, token_lookup TEXT NOT NULL DEFAULT '', \
+               user_id INTEGER NOT NULL REFERENCES account_user(id) DEFERRABLE INITIALLY DEFERRED,\
+               kind TEXT NOT NULL, payload TEXT NOT NULL DEFAULT '', \
+               expires_at TIMESTAMPTZ NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())",
+        )
+        .await?;
+        exec_ddl(
+            &txn,
+            "ALTER TABLE rustygod_account_token ADD COLUMN IF NOT EXISTS token_lookup TEXT NOT NULL DEFAULT ''",
+        )
+        .await?;
+        exec_ddl(
+            &txn,
+            "CREATE INDEX IF NOT EXISTS idx_rustygod_account_token_lookup ON rustygod_account_token (kind, token_lookup)",
+        )
+        .await?;
     }
-    exec_ddl(
-        db,
-        "CREATE TABLE IF NOT EXISTS rustygod_account_token (\
-           token_hash TEXT PRIMARY KEY, token_lookup TEXT NOT NULL DEFAULT '', \
-           user_id INTEGER NOT NULL REFERENCES account_user(id) DEFERRABLE INITIALLY DEFERRED,\
-           kind TEXT NOT NULL, payload TEXT NOT NULL DEFAULT '', \
-           expires_at TIMESTAMPTZ NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())",
-    )
-    .await?;
-    exec_ddl(
-        db,
-        "ALTER TABLE rustygod_account_token ADD COLUMN IF NOT EXISTS token_lookup TEXT NOT NULL DEFAULT ''",
-    )
-    .await?;
-    exec_ddl(
-        db,
-        "CREATE INDEX IF NOT EXISTS idx_rustygod_account_token_lookup ON rustygod_account_token (kind, token_lookup)",
-    )
-    .await
+    txn.commit().await?;
+    Ok(())
 }
 
 fn token_lookup_hash(raw: &str) -> String {
