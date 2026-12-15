@@ -175,8 +175,13 @@ pub async fn complete_checkout(
     // which gift cards are active even across a UTC midnight boundary.
     let utc_today = Utc::now().date_naive();
 
-    // Enforce payment / gift-card coverage before minting an order when total > 0.
-    if co.total_gross_amount > Decimal::ZERO {
+    let domain = checkout_store::to_domain(&co, &lines, &ch_slug);
+    let vids: Vec<i32> = lines.iter().map(|l| l.variant_id).collect();
+    let pricing = catalog::checkout_pricing(&txn, &ch_slug, &vids).await?;
+    let payable_total = order_store::checkout_payable_total(&txn, &domain, &pricing).await?;
+
+    // Enforce payment / gift-card coverage before minting an order when payable total > 0.
+    if payable_total > Decimal::ZERO {
         let allow_unpaid = channel_channel::Entity::find_by_id(co.channel_id)
             .select_only()
             .column(channel_channel::Column::AllowUnpaidOrders)
@@ -241,18 +246,14 @@ pub async fn complete_checkout(
                 .map(|c| c.current_balance_amount)
                 .sum();
             let covered = tx_covered + legacy_covered + gc_total;
-            if covered < co.total_gross_amount {
+            if covered < payable_total {
                 return Err(fail(format!(
                     "payment required: checkout is not fully paid (covered {} of {})",
-                    covered, co.total_gross_amount
+                    covered, payable_total
                 )));
             }
         }
     }
-
-    let domain = checkout_store::to_domain(&co, &lines, &ch_slug);
-    let vids: Vec<i32> = lines.iter().map(|l| l.variant_id).collect();
-    let pricing = catalog::checkout_pricing(&txn, &ch_slug, &vids).await?;
 
     // 2. Mint the order (header + lines, pre-tax — base-calculation parity).
     let order = order_store::mint_from_checkout(&txn, &domain, co.channel_id, &ch_slug, &pricing)

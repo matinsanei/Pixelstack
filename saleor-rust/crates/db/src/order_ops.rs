@@ -79,27 +79,44 @@ async fn lock_order(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<order_
         .ok_or_else(|| fail(format!("order {order_id} not found")))
 }
 
-/// Recompute header totals from lines (pre-tax: net == gross).
+/// Recompute header totals from lines (pre-tax: net == gross), preserving
+/// carried order-level and line-level discounts.
 async fn recalc_totals(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<()> {
-    let total: Decimal = order_orderline::Entity::find()
+    use crate::entities::{discount_orderdiscount, discount_orderlinediscount};
+    let lines = order_orderline::Entity::find()
         .filter(order_orderline::Column::OrderId.eq(order_id))
+        .all(txn)
+        .await?;
+    let lines_total: Decimal = lines.iter().map(|l| l.total_price_gross_amount).sum();
+    let count = lines.len() as i32;
+    let line_ids: Vec<Uuid> = lines.iter().map(|l| l.id).collect();
+    let line_discounts: Decimal = if line_ids.is_empty() {
+        Decimal::ZERO
+    } else {
+        discount_orderlinediscount::Entity::find()
+            .filter(discount_orderlinediscount::Column::LineId.is_in(line_ids))
+            .all(txn)
+            .await?
+            .iter()
+            .map(|d| d.amount_value)
+            .sum()
+    };
+    let order_discounts: Decimal = discount_orderdiscount::Entity::find()
+        .filter(discount_orderdiscount::Column::OrderId.eq(order_id))
         .all(txn)
         .await?
         .iter()
-        .map(|l| l.total_price_gross_amount)
+        .map(|d| d.amount_value)
         .sum();
-    let count = order_orderline::Entity::find()
-        .filter(order_orderline::Column::OrderId.eq(order_id))
-        .count(txn)
-        .await? as i32;
+    let net_total = (lines_total - line_discounts - order_discounts).max(Decimal::ZERO);
     let order = lock_order(txn, order_id).await?;
     let mut am: order_order::ActiveModel = order.into();
-    am.total_net_amount = Set(total);
-    am.total_gross_amount = Set(total);
-    am.undiscounted_total_net_amount = Set(total);
-    am.undiscounted_total_gross_amount = Set(total);
-    am.subtotal_net_amount = Set(total);
-    am.subtotal_gross_amount = Set(total);
+    am.total_net_amount = Set(net_total);
+    am.total_gross_amount = Set(net_total);
+    am.undiscounted_total_net_amount = Set(lines_total);
+    am.undiscounted_total_gross_amount = Set(lines_total);
+    am.subtotal_net_amount = Set(lines_total);
+    am.subtotal_gross_amount = Set(lines_total);
     am.lines_count = Set(count);
     am.updated_at = Set(Utc::now().into());
     am.update(txn).await?;

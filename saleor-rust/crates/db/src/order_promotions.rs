@@ -481,6 +481,28 @@ pub async fn carry_to_order(
         .insert(txn)
         .await?;
     }
+    for v in crate::promotions::voucher_rows_by_kind(txn, checkout_token, false).await? {
+        discount_orderdiscount::ActiveModel {
+            id: Set(Uuid::new_v4()),
+            order_id: Set(Some(order_id)),
+            r#type: Set(v.r#type),
+            value_type: Set(v.value_type),
+            value: Set(v.value),
+            amount_value: Set(v.amount_value),
+            currency: Set(v.currency),
+            name: Set(v.name),
+            translated_name: Set(v.translated_name),
+            reason: Set(v.reason),
+            created_at: Set(Utc::now().into()),
+            old_id: Set(None),
+            sale_id: Set(v.sale_id),
+            voucher_id: Set(v.voucher_id),
+            promotion_rule_id: Set(v.promotion_rule_id),
+            voucher_code: Set(v.voucher_code),
+        }
+        .insert(txn)
+        .await?;
+    }
     let gifts = checkout_checkoutline::Entity::find()
         .filter(checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
         .filter(checkout_checkoutline::Column::IsGift.eq(true))

@@ -368,6 +368,63 @@ pub fn to_domain(
 /// Status mirrors Django's order creation: channels with
 /// `automatically_confirm_all_new_orders` (default true) mint
 /// `unfulfilled`, others mint `unconfirmed`.
+async fn line_price_overrides(
+    db: &impl sea_orm::ConnectionTrait,
+    checkout_token: Uuid,
+) -> Result<std::collections::HashMap<Uuid, Decimal>> {
+    use crate::entities::checkout_checkoutline;
+    let rows = checkout_checkoutline::Entity::find()
+        .filter(checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
+        .filter(checkout_checkoutline::Column::PriceOverride.is_not_null())
+        .all(db)
+        .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|r| r.price_override.map(|p| (r.id, p)))
+        .collect())
+}
+
+/// Single payable-total calculation shared by the completion payment gate and
+/// [`mint_from_checkout`] so both evaluate the exact same amount (respecting
+/// explicit `price_override` values, `ORDER_PROMOTION`, and voucher discounts).
+pub async fn checkout_payable_total(
+    db: &impl sea_orm::ConnectionTrait,
+    checkout: &Checkout,
+    pricing: &std::collections::HashMap<i32, (Money, String)>,
+) -> Result<Decimal> {
+    let token = checkout.id.parse::<Uuid>().ok();
+    let overrides = match token {
+        Some(t) => line_price_overrides(db, t).await?,
+        None => std::collections::HashMap::new(),
+    };
+    let mut total_amount = Decimal::ZERO;
+    for line in &checkout.lines {
+        if line.is_gift {
+            continue;
+        }
+        let unit_amount = match line.id.as_deref().and_then(|s| s.parse::<Uuid>().ok()).and_then(|id| overrides.get(&id).copied()) {
+            Some(ov) => ov,
+            None => {
+                let vid: i32 = line.variant_id.parse().map_err(|_| {
+                    DbError::SeaOrm(sea_orm::DbErr::Custom(format!("bad variant {}", line.variant_id)))
+                })?;
+                let (unit, _) = pricing.get(&vid).ok_or_else(|| {
+                    DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(format!("variant {vid}")))
+                })?;
+                unit.amount
+            }
+        };
+        total_amount += unit_amount * Decimal::from(line.quantity);
+    }
+    if let Some(token) = token {
+        let promo = crate::order_promotions::order_promotion_total(db, token).await?;
+        let voucher = crate::promotions::checkout_voucher_total(db, token).await?;
+        let line_voucher = crate::promotions::lines_voucher_total(db, token).await?;
+        total_amount = (total_amount - promo - voucher - line_voucher).max(Decimal::ZERO);
+    }
+    Ok(total_amount)
+}
+
 pub async fn mint_from_checkout(
     db: &impl sea_orm::ConnectionTrait,
     checkout: &Checkout,
@@ -375,35 +432,15 @@ pub async fn mint_from_checkout(
     channel_slug: &str,
     pricing: &std::collections::HashMap<i32, (Money, String)>,
 ) -> Result<Order> {
-    use crate::entities::channel_channel;
+    use crate::entities::{channel_channel, discount_checkoutlinediscount, discount_orderlinediscount};
 
     let email = checkout.email.clone();
     let currency = checkout.currency.clone();
-    // Payable total minus the order-promotion discount (gifts already
-    // contribute zero via domain total). Django's order total carries the
-    // ORDER_PROMOTION discount the same way.
-    let mut total_amount = Decimal::ZERO;
-    for line in &checkout.lines {
-        if line.is_gift {
-            continue;
-        }
-        let vid: i32 = line.variant_id.parse().map_err(|_| {
-            DbError::SeaOrm(sea_orm::DbErr::Custom(format!("bad variant {}", line.variant_id)))
-        })?;
-        let (unit, _) = pricing.get(&vid).ok_or_else(|| {
-            DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(format!("variant {vid}")))
-        })?;
-        total_amount += unit.amount * Decimal::from(line.quantity);
-    }
-    if let Ok(token) = checkout.id.parse::<Uuid>() {
-        let promo = crate::order_promotions::order_promotion_total(db, token).await?;
-        // Subtract the same checkout-level and line-level voucher discounts
-        // the checkout total applies, so the coverage gate and the minted
-        // order total agree (including specific_product vouchers).
-        let voucher = crate::promotions::checkout_voucher_total(db, token).await?;
-        let line_voucher = crate::promotions::lines_voucher_total(db, token).await?;
-        total_amount = (total_amount - promo - voucher - line_voucher).max(Decimal::ZERO);
-    }
+    let total_amount = checkout_payable_total(db, checkout, pricing).await?;
+    let overrides = match checkout.id.parse::<Uuid>() {
+        Ok(t) => line_price_overrides(db, t).await?,
+        Err(_) => std::collections::HashMap::new(),
+    };
     let total = Money::new(total_amount, currency.clone());
     let auto_confirm: Option<bool> = channel_channel::Entity::find_by_id(channel_id)
         .select_only()
@@ -446,20 +483,55 @@ pub async fn mint_from_checkout(
         let vid: i32 = line.variant_id.parse().map_err(|_| {
             DbError::SeaOrm(sea_orm::DbErr::Custom(format!("bad variant {}", line.variant_id)))
         })?;
-        let (unit, name) = pricing.get(&vid).ok_or_else(|| {
+        let (listed_unit, name) = pricing.get(&vid).ok_or_else(|| {
             DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(format!("variant {vid}")))
         })?;
+        let checkout_line_id = line.id.as_deref().and_then(|s| s.parse::<Uuid>().ok());
+        let unit_amount = checkout_line_id
+            .and_then(|clid| overrides.get(&clid).copied())
+            .unwrap_or(listed_unit.amount);
+        let unit = Money::new(unit_amount, currency.clone());
         let detail = details.get(&vid).ok_or_else(|| {
             DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(format!("variant {vid}")))
         })?;
-        create_line_row(db, id, detail, line.quantity, unit.amount, &currency).await?;
+        let order_line_id =
+            create_line_row(db, id, detail, line.quantity, unit_amount, &currency).await?;
+        if let Some(clid) = checkout_line_id {
+            let line_vouchers = discount_checkoutlinediscount::Entity::find()
+                .filter(discount_checkoutlinediscount::Column::LineId.eq(clid))
+                .filter(discount_checkoutlinediscount::Column::UniqueType.eq("voucher"))
+                .all(db)
+                .await?;
+            for lv in line_vouchers {
+                discount_orderlinediscount::ActiveModel {
+                    id: Set(Uuid::new_v4()),
+                    created_at: Set(Utc::now().into()),
+                    r#type: Set(lv.r#type),
+                    value_type: Set(lv.value_type),
+                    value: Set(lv.value),
+                    amount_value: Set(lv.amount_value),
+                    currency: Set(lv.currency),
+                    name: Set(lv.name),
+                    translated_name: Set(lv.translated_name),
+                    reason: Set(lv.reason),
+                    line_id: Set(Some(order_line_id)),
+                    promotion_rule_id: Set(lv.promotion_rule_id),
+                    sale_id: Set(lv.sale_id),
+                    voucher_id: Set(lv.voucher_id),
+                    voucher_code: Set(lv.voucher_code),
+                    unique_type: Set(lv.unique_type),
+                }
+                .insert(db)
+                .await?;
+            }
+        }
         domain_lines.push(OrderLine {
             variant_id: line.variant_id.clone(),
             product_name: name.clone(),
             quantity: line.quantity,
-            unit_price: unit.clone(),
+            unit_price: unit,
             total_price: Money::new(
-                unit.amount * Decimal::from(line.quantity),
+                unit_amount * Decimal::from(line.quantity),
                 currency.clone(),
             ),
         });
