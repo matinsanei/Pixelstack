@@ -121,9 +121,29 @@ router.post('/', async (req, res) => {
 
     logger.info(`[Setup] Admin user created: ${newUser.id} (${email})`);
 
-    const tokenPayload = { userId: newUser.id, roles: [newUser.role] };
+    const sessionId = crypto.randomUUID();
+    const tokenPayload = {
+      userId: newUser.id,
+      roles: [newUser.role],
+      sid: sessionId,
+      jti: crypto.randomUUID(),
+    };
     const accessToken = jwt.sign(tokenPayload, JWT_ACCESS_SECRET, { expiresIn: '15m' });
-    const refreshToken = jwt.sign(tokenPayload, JWT_REFRESH_SECRET, { expiresIn: '7d' });
+    const refreshToken = jwt.sign(
+      { ...tokenPayload, jti: crypto.randomUUID() },
+      JWT_REFRESH_SECRET,
+      { expiresIn: '7d' },
+    );
+
+    await db.insert(sessions).values({
+      id: sessionId,
+      userId: newUser.id,
+      token: accessToken,
+      refreshToken,
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+    });
 
     const cookieOpts = {
       httpOnly: true,

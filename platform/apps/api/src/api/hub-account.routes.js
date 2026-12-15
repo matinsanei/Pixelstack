@@ -1324,12 +1324,11 @@ router.post("/admin/users/:id/disable", authMiddleware, requireHubToken, require
       const { sql } = await import("drizzle-orm");
       // Collect the sids first: deleting the rows stops refresh, the sid
       // markers stop the access tokens that are already out there.
-      const killed = await db
-        .execute(sql`SELECT id FROM sessions WHERE user_id = ${id}::uuid`)
-        .catch(() => null);
-      await db.execute(sql`DELETE FROM sessions WHERE user_id = ${id}::uuid`).catch(() => null);
+      const deleted = await db.execute(
+        sql`DELETE FROM sessions WHERE user_id = ${id}::uuid RETURNING id`,
+      );
       const { revokeSessionId } = await import("../services/secure-token-revocation.service.js");
-      for (const row of killed?.rows || []) {
+      for (const row of deleted?.rows || []) {
         await revokeSessionId(row.id);
       }
     }
