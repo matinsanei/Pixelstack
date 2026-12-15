@@ -28,7 +28,7 @@ use crate::{
     catalog::{channel_info, checkout_pricing},
     entities::{
         channel_channel, order_order, order_orderevent, order_orderline,
-        product_productvariant, warehouse_allocation,
+        product_productvariant, product_productvariantchannellisting, warehouse_allocation,
         warehouse_stock,
     },
     order_store::{create_line_row, get_order_rows, next_number, variant_details, OrderHeader},
@@ -48,14 +48,16 @@ fn fail(msg: impl Into<String>) -> DbError {
 }
 
 pub struct DraftLineInput {
-    pub variant_id: i32,    pub quantity: i32,
+    pub variant_id: i32,
+    pub quantity: i32,
     pub custom_price: Option<Decimal>,
     pub force_new_line: bool,
 }
 
 #[derive(Debug)]
 pub struct DraftOrderView {
-    pub id: Uuid,    pub number: i32,
+    pub id: Uuid,
+    pub number: i32,
     pub status: String,
     pub currency: String,
     pub total_gross: Decimal,
@@ -124,6 +126,7 @@ async fn recalc_totals(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<Dec
 async fn insert_line(
     txn: &impl ConnectionTrait,
     order_id: Uuid,
+    channel_id: i32,
     currency: &str,
     input: &DraftLineInput,
     pricing: &std::collections::HashMap<i32, (saleor_rustify_core::money::Money, String)>,
@@ -136,9 +139,31 @@ async fn insert_line(
         .get(&input.variant_id)
         .ok_or_else(|| fail(format!("variant {} not found", input.variant_id)))?;
     let unit = match input.custom_price {
-        // A staff-supplied price is authoritative: it also covers a variant
-        // that is listed in the channel with a NULL price (not in `pricing`).
-        Some(custom) => custom,
+        // A staff-supplied price is authoritative, including for a variant
+        // listed in the channel with a NULL price (omitted from `pricing`),
+        // but the variant must still have a listing in the order channel.
+        Some(custom) => {
+            if !pricing.contains_key(&input.variant_id) {
+                let listed = product_productvariantchannellisting::Entity::find()
+                    .filter(
+                        product_productvariantchannellisting::Column::VariantId
+                            .eq(input.variant_id),
+                    )
+                    .filter(
+                        product_productvariantchannellisting::Column::ChannelId.eq(channel_id),
+                    )
+                    .one(txn)
+                    .await?
+                    .is_some();
+                if !listed {
+                    return Err(fail(format!(
+                        "variant {} is not listed in this channel",
+                        input.variant_id
+                    )));
+                }
+            }
+            custom
+        }
         None => {
             let (listed, _) = pricing.get(&input.variant_id).ok_or_else(|| {
                 fail(format!(
@@ -225,7 +250,7 @@ pub async fn create_draft(
 
     for line in &lines {
         // Draft create merges same-variant lines (no force flag on create).
-        insert_line(&txn, id, &currency, line, &pricing, &details).await?;
+        insert_line(&txn, id, ch_id, &currency, line, &pricing, &details).await?;
     }
     let total = recalc_totals(&txn, id).await?;
     write_event(&txn, id, events::DRAFT_CREATED, json!({}), actor_id).await?;
@@ -288,7 +313,7 @@ pub async fn add_lines(
             }
         }
         if !merged {
-            insert_line(&txn, order_id, &row.currency, input, &pricing, &details).await?;
+            insert_line(&txn, order_id, ch_id, &row.currency, input, &pricing, &details).await?;
         }
     }
     let total = recalc_totals(&txn, order_id).await?;
@@ -373,7 +398,7 @@ async fn view_of(db: &DatabaseConnection, order_id: Uuid, total: Decimal) -> Res
     })
 }
 
-async fn header_lines_count(db: &DatabaseConnection, order_id: Uuid) -> Result<i32> {
+async fn header_lines_count(db: &impl sea_orm::ConnectionTrait, order_id: Uuid) -> Result<i32> {
     Ok(order_orderline::Entity::find()
         .filter(order_orderline::Column::OrderId.eq(order_id))
         .all(db)
@@ -699,7 +724,7 @@ pub async fn create_draft_full(
     .insert(&txn)
     .await?;
     for line in &lines {
-        insert_line(&txn, id, &currency, line, &pricing, &details).await?;
+        insert_line(&txn, id, channel_id, &currency, line, &pricing, &details).await?;
     }
     let total = recalc_totals(&txn, id).await?;
     write_event(&txn, id, events::DRAFT_CREATED, json!({}), actor_id).await?;
