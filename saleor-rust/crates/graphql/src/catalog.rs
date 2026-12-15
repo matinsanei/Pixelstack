@@ -4779,6 +4779,7 @@ impl CatalogWriteMutation {
             entity_type: input.entity_type.as_ref().map(entity_type_name),
             unit: input.unit.as_ref().map(|u| format!("{u:?}").to_lowercase()),
             value_required: input.value_required.unwrap_or(false),
+            is_variant_only: input.is_variant_only.unwrap_or(false),
             external_reference: input.external_reference.clone(),
             reference_types: input
                 .reference_types

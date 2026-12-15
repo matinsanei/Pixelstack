@@ -3,7 +3,6 @@ package cloud.artemify.mobile.ui
 import android.content.Intent
 import android.content.Context
 import android.graphics.Bitmap
-import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -67,12 +66,16 @@ import com.airbnb.lottie.RenderMode
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.rememberLottieComposition
 import java.io.File
+import java.security.MessageDigest
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
 
 /**
  * Disk-cached Lottie fetch with bounded retries + process-wide composition
@@ -82,16 +85,48 @@ import kotlinx.coroutines.withContext
  */
 private val giftComps = java.util.concurrent.ConcurrentHashMap<String, LottieComposition>()
 
+internal fun isAllowedArtemifyUrl(url: String): Boolean {
+    if (url.any { it == '\\' || it.isISOControl() || it.isWhitespace() }) return false
+    val parsed = url.toHttpUrlOrNull() ?: return false
+    if (!parsed.isHttps) return false
+    if (parsed.username.isNotEmpty() || parsed.password.isNotEmpty()) return false
+    val host = parsed.host.lowercase(Locale.ROOT)
+    return host == "artemify.cloud" || host.endsWith(".artemify.cloud")
+}
+
+internal fun safeCacheKey(url: String): String {
+    val digest = MessageDigest.getInstance("SHA-256").digest(url.toByteArray(Charsets.UTF_8))
+    return digest.joinToString("") { "%02x".format(it) }
+}
+
+private val giftHttpClient: OkHttpClient by lazy {
+    AppGraph.api.http.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
+}
+
+internal suspend fun fetchGiftText(url: String): String {
+    check(isAllowedArtemifyUrl(url)) { "Disallowed gift URL" }
+    return withContext(Dispatchers.IO) {
+        val req = Request.Builder().url(url).build()
+        giftHttpClient.newCall(req).execute().use { resp ->
+            check(resp.isSuccessful) { "HTTP " + resp.code }
+            resp.body?.string() ?: ""
+        }
+    }
+}
+
 internal fun giftPreviewFile(ctx: Context, url: String): File =
     File(
         File(ctx.cacheDir, "gifts/previews"),
         // v4: 180px width with optimized quality settings
-        "v4_" + url.substringAfterLast('/').substringBeforeLast('.') + ".png",
+        "v4_${safeCacheKey(url)}.png",
     )
 
 @Composable
 internal fun cachedLottieComposition(url: String?): LottieComposition? {
-    if (url == null) return null
+    if (url == null || !isAllowedArtemifyUrl(url)) return null
     giftComps[url]?.let { return it }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var raw by androidx.compose.runtime.remember(url) { androidx.compose.runtime.mutableStateOf<String?>(null) }
@@ -105,11 +140,11 @@ internal fun cachedLottieComposition(url: String?): LottieComposition? {
             runCatching {
                 val dir = File(ctx.cacheDir, "gifts")
                 dir.mkdirs()
-                val file = File(dir, url.substringAfterLast('/'))
+                val file = File(dir, "${safeCacheKey(url)}.json")
                 if (file.exists() && file.length() > 0L) {
                     file.readText()
                 } else {
-                    AppGraph.api.fetchText(url).also { file.writeText(it) }
+                    fetchGiftText(url).also { file.writeText(it) }
                 }
             }.getOrNull()
         }
@@ -890,7 +925,6 @@ object ChatAudioPlayer {
  * renders bare — one emoji is jumbo, two-three large.
  */
 /* Body encoders (web chat-media parity): composition forms → flat text. */
-
 
 
 

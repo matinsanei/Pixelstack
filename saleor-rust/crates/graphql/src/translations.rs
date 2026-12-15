@@ -1047,12 +1047,17 @@ async fn attribute_create_from(
         None => "dropdown",
     };
     let entity_type = a.entity_type.as_ref().map(|e| match e {
-        gen::AttributeEntityTypeEnum::PAGE => "page",
-        gen::AttributeEntityTypeEnum::PRODUCT => "product",
+        gen::AttributeEntityTypeEnum::PAGE => "Page",
+        gen::AttributeEntityTypeEnum::PRODUCT => "Product",
         gen::AttributeEntityTypeEnum::PRODUCTVARIANT => "product-variant",
         gen::AttributeEntityTypeEnum::CATEGORY => "category",
         gen::AttributeEntityTypeEnum::COLLECTION => "collection",
     });
+    let attr_type = match a.r#type {
+        gen::AttributeTypeEnum::PRODUCTTYPE => "product-type",
+        gen::AttributeTypeEnum::PAGETYPE => "page-type",
+        gen::AttributeTypeEnum::CUSTOMERTYPE => "customer-type",
+    };
     let unit = a.unit.as_ref().map(|u| format!("{u:?}").to_lowercase());
     let aid = saleor_rustify_db::attribute_writes::create_attribute(
         db,
@@ -1060,10 +1065,11 @@ async fn attribute_create_from(
             name: a.name.clone(),
             slug: a.slug.clone(),
             input_type: input_type.to_string(),
-            attr_type: "product".to_string(),
+            attr_type: attr_type.to_string(),
             entity_type: entity_type.map(|s| s.to_string()),
             unit,
             value_required: a.value_required.unwrap_or(false),
+            is_variant_only: a.is_variant_only.unwrap_or(false),
             external_reference: None,
             reference_types: vec![],
         },
