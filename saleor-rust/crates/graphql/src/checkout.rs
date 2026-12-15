@@ -509,7 +509,7 @@ async fn assemble_full_checkout(
     };
     use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
     // Ensure active promotions and totals are refreshed in real time
-    saleor_rustify_db::checkout_store::refresh_checkout_discounts_and_totals(db, token)
+    saleor_rustify_db::checkout_store::refresh_checkout_discounts_and_totals_tx(db, token)
         .await
         .map_err(|e| Error::new(e.to_string()))?;
     let (co, lines) = saleor_rustify_db::checkout_store::load_checkout(db, token)
@@ -1050,6 +1050,9 @@ impl CheckoutMutation {
         let Some(ctoken) = ctoken else {
             return Ok(err("checkout id is required".into()));
         };
+        saleor_rustify_db::checkout_store::refresh_checkout_discounts_and_totals_tx(db, ctoken)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
         let (co, _) = saleor_rustify_db::checkout_store::load_checkout(db, ctoken)
             .await
             .map_err(|e| Error::new(e.to_string()))?
@@ -1571,7 +1574,9 @@ impl CheckoutMutation {
                 }
             }
         }
-        let _ = saleor_rustify_db::checkout_store::refresh_checkout_discounts_and_totals(db, t).await;
+        saleor_rustify_db::checkout_store::refresh_checkout_discounts_and_totals_tx(db, t)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
         let out = match saleor_rustify_db::complete::complete_checkout(db, t).await {
             Ok(o) => o,
             Err(e) => {
@@ -1883,7 +1888,7 @@ impl CheckoutMutation {
         }
         // Totals failures fail the mutation loudly (store contract):
         // serving a stale total would charge the wrong amount downstream.
-        if let Err(e) = saleor_rustify_db::checkout_store::refresh_totals(db, t).await {
+        if let Err(e) = saleor_rustify_db::checkout_store::refresh_checkout_discounts_and_totals_tx(db, t).await {
             return Ok(CheckoutLinesAdd {
                 checkout: None,
                 errors: ckerrs(
