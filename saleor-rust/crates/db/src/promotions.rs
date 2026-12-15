@@ -448,7 +448,7 @@ pub async fn apply_voucher(
                 _ => Decimal::ZERO,
             };
             let mut co_am: checkout_checkout::ActiveModel = co.into();
-            co_am.voucher_code = Set(Some(clean_code.to_string()));
+            co_am.voucher_code = Set(Some(code_row.code.clone()));
             co_am.update(db).await?;
             // One voucher discount per checkout (replace on re-apply → idempotent).
             discount_checkoutdiscount::Entity::delete_many()
@@ -464,7 +464,7 @@ pub async fn apply_voucher(
                 value: Set(listing.discount_value),
                 amount_value: Set(discount),
                 currency: Set(listing.currency.clone()),
-                voucher_code: Set(Some(clean_code.to_string())),
+                voucher_code: Set(Some(code_row.code.clone())),
                 checkout_id: Set(Some(checkout_token)),
                 voucher_id: Set(Some(v.id)),
                 ..Default::default()
@@ -473,7 +473,7 @@ pub async fn apply_voucher(
             .await?;
             Ok(VoucherApplication {
                 voucher_id: v.id,
-                code: clean_code.to_string(),
+                code: code_row.code.clone(),
                 voucher_type: v.r#type,
                 value_type: v.discount_value_type,
                 value: listing.discount_value,
@@ -499,7 +499,7 @@ pub async fn apply_voucher(
             };
             let amount = (base - discounted).max(Decimal::ZERO);
             let mut co_am: checkout_checkout::ActiveModel = co.into();
-            co_am.voucher_code = Set(Some(code.to_string()));
+            co_am.voucher_code = Set(Some(code_row.code.clone()));
             co_am.update(db).await?;
             // One voucher discount per checkout (replace on re-apply → idempotent).
             discount_checkoutdiscount::Entity::delete_many()
@@ -515,7 +515,7 @@ pub async fn apply_voucher(
                 value: Set(listing.discount_value),
                 amount_value: Set(amount),
                 currency: Set(listing.currency.clone()),
-                voucher_code: Set(Some(code.to_string())),
+                voucher_code: Set(Some(code_row.code.clone())),
                 checkout_id: Set(Some(checkout_token)),
                 voucher_id: Set(Some(v.id)),
                 ..Default::default()
@@ -524,7 +524,7 @@ pub async fn apply_voucher(
             .await?;
             Ok(VoucherApplication {
                 voucher_id: v.id,
-                code: code.to_string(),
+                code: code_row.code.clone(),
                 voucher_type: v.r#type,
                 value_type: v.discount_value_type,
                 value: listing.discount_value,
@@ -620,7 +620,7 @@ pub async fn apply_voucher(
                         currency: Set(listing.currency.clone()),
                         line_id: Set(Some(line.id)),
                         voucher_id: Set(Some(v.id)),
-                        voucher_code: Set(Some(code.to_string())),
+                        voucher_code: Set(Some(code_row.code.clone())),
                         unique_type: Set(Some("voucher".to_string())),
                         ..Default::default()
                     }
@@ -639,11 +639,11 @@ pub async fn apply_voucher(
                     .await?
                     .ok_or_else(|| DbError::CheckoutNotFound(checkout_token.to_string()))?
                     .into();
-            co_am.voucher_code = Set(Some(code.to_string()));
+            co_am.voucher_code = Set(Some(code_row.code.clone()));
             co_am.update(db).await?;
             Ok(VoucherApplication {
                 voucher_id: v.id,
-                code: code.to_string(),
+                code: code_row.code.clone(),
                 voucher_type: v.r#type,
                 value_type: v.discount_value_type,
                 value: listing.discount_value,
@@ -756,15 +756,23 @@ pub async fn increase_usage(
     code: &str,
     customer_email: Option<&str>,
 ) -> Result<()> {
-    let Some(code_row) = discount_vouchercode::Entity::find()
-        .filter(discount_vouchercode::Column::Code.eq(code))
+    let clean_code = code.trim();
+    let code_row = match discount_vouchercode::Entity::find()
+        .filter(discount_vouchercode::Column::Code.eq(clean_code))
         .one(db)
         .await?
-    else {
-        return Ok(());
+    {
+        Some(r) => r,
+        None => {
+            let all = discount_vouchercode::Entity::find().all(db).await?;
+            let Some(r) = all.into_iter().find(|r| r.code.eq_ignore_ascii_case(clean_code)) else {
+                return Ok(());
+            };
+            r
+        }
     };
     // Atomic increment via raw SQL (F-expression semantics — race-safe like Django).
-    increment_code_used(db, code).await?;
+    increment_code_used(db, &code_row.code).await?;
     if let Some(email) = customer_email {
         if !email.is_empty() {
             use crate::entities::discount_vouchercustomer;

@@ -2,6 +2,9 @@
 name = "pixelstack-plugin-guard"
 version = "0.1.0"
 edition = "2021"
+authors = ["Matin Sanei"]
+license = "UNLICENSED"
+publish = false
 description = "Static security scanner for Artemis feed plugins (JS code)"
 
 [[bin]]

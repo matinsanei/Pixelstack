@@ -379,18 +379,19 @@ export async function addItem(
   try {
     const { variantId, quantity } = req.body;
 
-    if (!variantId || !quantity)
+    if (!variantId || quantity === undefined || quantity === null || quantity === "" || typeof quantity === "boolean")
       throw new ApiError(400, "variantId and quantity are required");
-    if (quantity <= 0) throw new ApiError(400, "quantity must be positive");
+    const numQty = Number(quantity);
+    if (!Number.isFinite(numQty) || numQty <= 0) throw new ApiError(400, "quantity must be positive");
     // Saleor requires whole-number quantities. Fractional values (0.1, 1.5…)
     // cause the Saleor checkout mutation to fail, which can leave the cart
     // metadata with a broken saleorCheckoutId, effectively locking the cart.
-    if (!Number.isInteger(Number(quantity))) {
+    if (!Number.isInteger(numQty)) {
       throw new ApiError(400, "quantity must be a whole number (e.g. 1, 2, 3)");
     }
 
     const owner = getOwner(req);
-    const intQty = Math.floor(Number(quantity));
+    const intQty = numQty;
     await cartLocalService.addItem(owner, variantId, intQty);
 
     // Sync live to Saleor-Rust if checkout exists
@@ -432,14 +433,18 @@ export async function updateItem(
     if (quantity === undefined) throw new ApiError(400, "quantity is required");
     if (typeof variantId !== "string")
       throw new ApiError(400, "Invalid variantId parameter");
-    // Saleor requires whole-number quantities — reject fractional values
+    if (typeof quantity === "boolean" || quantity === null || quantity === "") {
+      throw new ApiError(400, "quantity must be a non-negative whole number (e.g. 0, 1, 2, 3)");
+    }
+    const numQty = Number(quantity);
+    // Saleor requires whole-number quantities — reject fractional, negative, or non-finite values
     // before they can corrupt the Saleor checkout state stored in cart metadata.
-    if (Number(quantity) > 0 && !Number.isInteger(Number(quantity))) {
-      throw new ApiError(400, "quantity must be a whole number (e.g. 1, 2, 3)");
+    if (!Number.isFinite(numQty) || !Number.isInteger(numQty) || numQty < 0) {
+      throw new ApiError(400, "quantity must be a non-negative whole number (e.g. 0, 1, 2, 3)");
     }
 
     const owner = getOwner(req);
-    const validQty = Number(quantity) > 0 ? Math.floor(Number(quantity)) : Number(quantity);
+    const validQty = numQty;
     await cartLocalService.updateItemQuantity(owner, variantId, validQty);
 
     // Sync live to Saleor-Rust if checkout exists
@@ -687,7 +692,10 @@ export async function migrateGuestCart(
     const userId = req.user?.userId;
     if (!userId) throw new ApiError(401, "Authentication required");
 
-    const guestId = req.guestId || (req.body.guestId as string | undefined);
+    // Only trust the httpOnly guestSessionId cookie resolved by optionalAuthMiddleware.
+    // Never accept req.body.guestId, which would allow an authenticated user to
+    // hijack and delete another guest's cart (IDOR).
+    const guestId = req.guestId;
     if (!guestId) {
       res.json({
         success: true,

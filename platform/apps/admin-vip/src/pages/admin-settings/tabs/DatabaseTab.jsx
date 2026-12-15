@@ -1,66 +1,94 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { Database, Play, AlertTriangle } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { Database, AlertTriangle } from 'lucide-react';
 
 const API = import.meta.env.VITE_ADMIN_API_URL || '';
 const auth = () => ({ Authorization: `Bearer ${sessionStorage.getItem('pixelstack_admin_token')}`, 'Content-Type': 'application/json' });
+const isJsonResponse = (res) => res.ok && (res.headers.get('content-type') || '').includes('application/json');
 
 export default function DatabaseTab() {
   const [dbStatus, setDbStatus] = useState(null);
   const [tables, setTables] = useState([]);
-  const [query, setQuery] = useState('SELECT * FROM users LIMIT 10;');
-  const [queryResult, setQueryResult] = useState(null);
-  const [queryError, setQueryError] = useState(null);
-  const [running, setRunning] = useState(false);
   const [activeDb, setActiveDb] = useState('pixelstack_db');
+  const [error, setError] = useState(null);
+  const isMountedRef = useRef(true);
+  const requestSeqRef = useRef(0);
 
-  const fetchStatus = useCallback(async () => {
+  const fetchStatus = useCallback(async (signal, seq) => {
+    const isStale = () => !isMountedRef.current || signal?.aborted || seq !== requestSeqRef.current;
     try {
-      const res = await fetch(`${API}/api/admin/system/db/status`, { headers: auth() });
-      if (res.ok) setDbStatus(await res.json());
-    } catch (e) { console.error(e); }
+      const res = await fetch(`${API}/api/admin/system/db/status`, { headers: auth(), signal });
+      if (isStale()) return;
+      if (!res.ok) {
+        setError(
+          res.status === 401
+            ? 'Unauthorized (401): please sign in again.'
+            : `Failed to load database status (HTTP ${res.status})`
+        );
+        return;
+      }
+      if (!isJsonResponse(res)) {
+        setError('Unexpected response format from server.');
+        return;
+      }
+      const data = await res.json();
+      if (isStale()) return;
+      setDbStatus(data);
+    } catch (e) {
+      if (e.name === 'AbortError' || isStale()) return;
+      console.error(e);
+      setError(e.message || 'Failed to load database status.');
+    }
   }, []);
 
-  const fetchTables = useCallback(async () => {
+  const fetchTables = useCallback(async (signal, seq) => {
+    const isStale = () => !isMountedRef.current || signal?.aborted || seq !== requestSeqRef.current;
     try {
-      const res = await fetch(`${API}/api/admin/system/db/tables?db=${activeDb}`, { headers: auth() });
-      if (res.ok) { const d = await res.json(); setTables(d.tables || []); }
-    } catch (e) { console.error(e); }
+      const res = await fetch(`${API}/api/admin/system/db/tables?db=${encodeURIComponent(activeDb)}`, { headers: auth(), signal });
+      if (isStale()) return;
+      if (!res.ok) {
+        setError(
+          res.status === 401
+            ? 'Unauthorized (401): please sign in again.'
+            : `Failed to load database tables (HTTP ${res.status})`
+        );
+        return;
+      }
+      if (!isJsonResponse(res)) {
+        setError('Unexpected response format from server.');
+        return;
+      }
+      const d = await res.json();
+      if (isStale()) return;
+      setTables(d.tables || []);
+    } catch (e) {
+      if (e.name === 'AbortError' || isStale()) return;
+      console.error(e);
+      setError(e.message || 'Failed to load database tables.');
+    }
   }, [activeDb]);
 
-  useEffect(() => { fetchStatus(); fetchTables(); }, [fetchStatus, fetchTables]);
-
-  const runQuery = async () => {
-    setRunning(true);
-    setQueryError(null);
-    setQueryResult(null);
-    try {
-      const res = await fetch(`${API}/api/admin/system/db/query`, {
-        method: 'POST',
-        headers: auth(),
-        body: JSON.stringify({ query, database: activeDb }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setQueryResult(data.result);
-      } else if (data.needsConfirmation) {
-        const res2 = await fetch(`${API}/api/admin/system/db/query`, {
-          method: 'POST',
-          headers: auth(),
-          body: JSON.stringify({ query, database: activeDb, confirmWrite: true }),
-        });
-        const data2 = await res2.json();
-        if (res2.ok) setQueryResult(data2.result);
-        else setQueryError(data2.error);
-      } else {
-        setQueryError(data.error);
-      }
-    } catch (e) { setQueryError(e.message); }
-    setRunning(false);
-  };
+  useEffect(() => {
+    isMountedRef.current = true;
+    const seq = ++requestSeqRef.current;
+    const controller = new AbortController();
+    setError(null);
+    fetchStatus(controller.signal, seq);
+    fetchTables(controller.signal, seq);
+    return () => {
+      isMountedRef.current = false;
+      controller.abort();
+    };
+  }, [fetchStatus, fetchTables]);
 
   return (
     <div className="space-y-6">
       <h2 className="text-xl font-semibold text-white">Database Management</h2>
+
+      {error && (
+        <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+          {error}
+        </div>
+      )}
 
       {/* Status */}
       {dbStatus && (
@@ -114,31 +142,15 @@ export default function DatabaseTab() {
         </div>
       </div>
 
-      {/* Query tool */}
-      <div className="rounded-xl border border-white/10 bg-white/[0.02] p-4">
-        <div className="text-sm font-medium text-neutral-300 mb-3">Query Tool</div>
-        <textarea
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className="w-full h-24 px-3 py-2 rounded-lg bg-black/40 border border-white/10 text-sm text-white font-mono resize-none focus:outline-none focus:border-indigo-500"
-          placeholder="Enter SQL query..."
-        />
-        <div className="flex items-center gap-2 mt-2">
-          <button
-            onClick={runQuery}
-            disabled={running || !query.trim()}
-            className="flex items-center gap-1 px-4 py-1.5 rounded-lg bg-indigo-600 text-white text-sm hover:bg-indigo-500 disabled:opacity-50"
-          >
-            <Play className="w-3.5 h-3.5" /> {running ? 'Running...' : 'Execute'}
-          </button>
-          <span className="text-xs text-neutral-500">Database: {activeDb}</span>
+      {/* Query tool disabled */}
+      <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4 flex items-start gap-3">
+        <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+        <div className="text-sm text-neutral-300">
+          <div className="font-medium text-amber-300">SQL Query Tool Disabled</div>
+          <p className="text-xs text-neutral-400 mt-1">
+            Arbitrary SQL execution is disabled in the admin API for security. Use read-only status and table inspection above, or connect via a restricted database client for ad-hoc queries.
+          </p>
         </div>
-        {queryError && (
-          <div className="mt-3 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-sm text-red-300 font-mono">{queryError}</div>
-        )}
-        {queryResult && (
-          <pre className="mt-3 p-3 rounded-lg bg-black/40 border border-white/10 text-xs text-neutral-300 font-mono max-h-48 overflow-auto whitespace-pre-wrap">{queryResult}</pre>
-        )}
       </div>
     </div>
   );

@@ -8,6 +8,7 @@
 
 use async_graphql::*;
 use rust_decimal::Decimal;
+use sea_orm::{EntityTrait, QuerySelect};
 use uuid::Uuid;
 
 use crate::context::{Bearer, GqlContext};
@@ -457,43 +458,94 @@ fn bearer_token(ctx: &Context<'_>) -> Option<String> {
         .or_else(|| ctx.data_opt::<GqlContext>().and_then(|g| g.bearer.clone()))
 }
 
-/// Identity of the caller, derived exclusively from a verified JWT. Raw
-/// bearer values are never treated as user IDs: `parse_gid` accepts integers
-/// and base64 GIDs, so a fallback there would let `Bearer 7` impersonate user
-/// 7 on wallet/ticket reads.
-fn caller_user_id(ctx: &Context<'_>) -> Option<i32> {
-    let token = bearer_token(ctx)?;
-    let claims = saleor_rustify_core::auth::decode(&token).ok()?;
-    saleor_rustify_db::catalog::parse_gid(&claims.user_id)
+/// Authorization flags only — never load the full user row (password, keys,
+/// metadata) just to answer an access question.
+async fn staff_flags(
+    db: &sea_orm::DatabaseConnection,
+    uid: i32,
+) -> Result<(bool, bool)> {
+    saleor_rustify_db::entities::account_user::Entity::find_by_id(uid)
+        .select_only()
+        .column(saleor_rustify_db::entities::account_user::Column::IsStaff)
+        .column(saleor_rustify_db::entities::account_user::Column::IsSuperuser)
+        .into_tuple::<(bool, bool)>()
+        .one(db)
+        .await
+        .map_err(|_| Error::new("authorization check failed"))?
+        .ok_or_else(|| Error::new("user not found"))
 }
 
-fn is_staff_caller(ctx: &Context<'_>) -> bool {
-    if let Some(t) = bearer_token(ctx) {
-        if let Ok(claims) = saleor_rustify_core::auth::decode(&t) {
-            return claims.is_staff;
+/// Enforce both `is_staff` (or `is_superuser`) and at least one permission
+/// codename after DB-verified token authentication.
+async fn require_staff_any_perm(
+    ctx: &Context<'_>,
+    db: &sea_orm::DatabaseConnection,
+    codenames: &[&str],
+) -> Result<i32> {
+    let uid = crate::account::require_any_perm(ctx, codenames).await?;
+    let (is_staff, is_superuser) = staff_flags(db, uid).await?;
+    if !is_staff && !is_superuser {
+        return Err(Error::new("staff access required"));
+    }
+    Ok(uid)
+}
+
+/// Optional variant for branches that fall back to customer attribution:
+/// permission denial is `Ok(false)`, but database errors propagate instead of
+/// silently downgrading a staff reply to a customer reply.
+async fn has_any_staff_perm(
+    db: &sea_orm::DatabaseConnection,
+    uid: i32,
+    codenames: &[&str],
+) -> Result<bool> {
+    let (is_staff, is_superuser) = staff_flags(db, uid).await?;
+    if is_superuser {
+        return Ok(true);
+    }
+    if !is_staff {
+        return Ok(false);
+    }
+    for c in codenames {
+        if saleor_rustify_db::auth::has_permission(db, uid, c)
+            .await
+            .map_err(|_| Error::new("authorization check failed"))?
+        {
+            return Ok(true);
         }
     }
-    false
+    Ok(false)
 }
 
 /// Resolve which user's CRM data is being addressed. A caller may address
-/// themselves freely; addressing another user requires a staff token. This is
-/// the authorization gate for wallet, ticket and Customer 360 reads.
-fn resolve_crm_user_id(ctx: &Context<'_>, explicit_id: Option<&ID>) -> Result<Option<i32>> {
-    let caller_id = caller_user_id(ctx);
-    let is_staff = is_staff_caller(ctx);
+/// themselves freely after DB-verified token authentication; addressing another
+/// user requires a staff account with the required permissions.
+async fn resolve_crm_user_id(
+    ctx: &Context<'_>,
+    db: &sea_orm::DatabaseConnection,
+    explicit_id: Option<&ID>,
+    other_user_perms: &[&str],
+) -> Result<Option<i32>> {
+    if bearer_token(ctx).is_none() {
+        return match explicit_id {
+            Some(_) => Err(Error::new("authentication required")),
+            None => Ok(None),
+        };
+    }
+    let (caller_id, _) = crate::account::requester(ctx, db).await?;
 
     match explicit_id {
         Some(id) => {
             let uid = saleor_rustify_db::catalog::parse_gid(&id.0)
                 .ok_or_else(|| Error::new("invalid user ID"))?;
-            if is_staff || caller_id == Some(uid) {
-                Ok(Some(uid))
-            } else {
-                Err(Error::new("forbidden: cannot access another customer's CRM data"))
+            if caller_id != uid {
+                if other_user_perms.is_empty() {
+                    return Err(Error::new("forbidden: cannot access another customer's CRM data"));
+                }
+                require_staff_any_perm(ctx, db, other_user_perms).await?;
             }
+            Ok(Some(uid))
         }
-        None => Ok(caller_id),
+        None => Ok(Some(caller_id)),
     }
 }
 
@@ -523,7 +575,7 @@ impl CrmQuery {
         // moderation view and requires staff permissions.
         let status_filter = match status {
             Some(s) if s != ReviewStatusEnum::Approved => {
-                crate::account::require_any_perm(ctx, &["manage_products", "manage_users"]).await?;
+                require_staff_any_perm(ctx, db, &["manage_products", "manage_users"]).await?;
                 let core_status: ReviewStatus = s.into();
                 Some(core_status.as_str().to_string())
             }
@@ -550,7 +602,7 @@ impl CrmQuery {
         user_id: Option<ID>,
     ) -> Result<Option<CustomerWallet>> {
         let db = ctx.data::<GqlContext>()?.db().map_err(|e| Error::new(e.to_string()))?;
-        let uid = match resolve_crm_user_id(ctx, user_id.as_ref())? {
+        let uid = match resolve_crm_user_id(ctx, db, user_id.as_ref(), &["manage_users", "handle_payments"]).await? {
             Some(u) => u,
             None => return Ok(None),
         };
@@ -580,7 +632,7 @@ impl CrmQuery {
             .map_err(|e| Error::new(e.to_string()))?
             .ok_or_else(|| Error::new("wallet not found"))?;
         if wallet.user_id != caller_id {
-            crate::account::require_any_perm(ctx, &["manage_users", "handle_payments"]).await?;
+            require_staff_any_perm(ctx, db, &["manage_users", "handle_payments"]).await?;
         }
 
         let rows = crm::list_wallet_transactions(
@@ -602,7 +654,7 @@ impl CrmQuery {
         user_id: Option<ID>,
     ) -> Result<Vec<CustomerTicket>> {
         let db = ctx.data::<GqlContext>()?.db().map_err(|e| Error::new(e.to_string()))?;
-        let uid = match resolve_crm_user_id(ctx, user_id.as_ref())? {
+        let uid = match resolve_crm_user_id(ctx, db, user_id.as_ref(), &["manage_users", "manage_orders"]).await? {
             Some(u) => u,
             None => return Ok(vec![]),
         };
@@ -628,7 +680,7 @@ impl CrmQuery {
         match crm::get_ticket_with_messages(db, tid).await {
             Ok(d) => {
                 if d.ticket.user_id != caller_id {
-                    crate::account::require_any_perm(ctx, &["manage_users", "manage_orders"]).await?;
+                    require_staff_any_perm(ctx, db, &["manage_users", "manage_orders"]).await?;
                 }
                 Ok(Some(TicketDetailsResult::from(d)))
             }
@@ -645,8 +697,8 @@ impl CrmQuery {
         ctx: &Context<'_>,
         user_id: ID,
     ) -> Result<Option<Customer360ProfileResult>> {
-        crate::account::require_any_perm(ctx, &["manage_users", "manage_orders"]).await?;
         let db = ctx.data::<GqlContext>()?.db().map_err(|e| Error::new(e.to_string()))?;
+        require_staff_any_perm(ctx, db, &["manage_users", "manage_orders"]).await?;
         let uid = saleor_rustify_db::catalog::parse_gid(&user_id.0)
             .ok_or_else(|| Error::new("invalid user ID"))?;
 
@@ -677,7 +729,7 @@ impl CrmMutation {
         let pid = saleor_rustify_db::catalog::parse_gid(&input.product_id.0)
             .ok_or_else(|| Error::new("invalid product ID"))?;
 
-        let uid = resolve_crm_user_id(ctx, None)?
+        let uid = resolve_crm_user_id(ctx, db, None, &[]).await?
             .ok_or_else(|| Error::new("authentication required to submit a review"))?;
         let email = input.user_email.unwrap_or_else(|| "customer@example.com".to_string());
         let name = input.user_name.unwrap_or_else(|| "Customer".to_string());
@@ -709,8 +761,8 @@ impl CrmMutation {
         status: ReviewStatusEnum,
         admin_reply: Option<String>,
     ) -> Result<bool> {
-        crate::account::require_any_perm(ctx, &["manage_products", "manage_users"]).await?;
         let db = ctx.data::<GqlContext>()?.db().map_err(|e| Error::new(e.to_string()))?;
+        require_staff_any_perm(ctx, db, &["manage_products", "manage_users"]).await?;
         let rid = Uuid::parse_str(&review_id.0)
             .map_err(|_| Error::new("invalid review ID"))?;
 
@@ -731,8 +783,8 @@ impl CrmMutation {
         reference_id: Option<String>,
         description: String,
     ) -> Result<CustomerWallet> {
-        crate::account::require_any_perm(ctx, &["handle_payments", "manage_users"]).await?;
         let db = ctx.data::<GqlContext>()?.db().map_err(|e| Error::new(e.to_string()))?;
+        require_staff_any_perm(ctx, db, &["handle_payments", "manage_users"]).await?;
         let uid = saleor_rustify_db::catalog::parse_gid(&user_id.0)
             .ok_or_else(|| Error::new("invalid user ID"))?;
 
@@ -757,7 +809,7 @@ impl CrmMutation {
         input: CreateTicketInput,
     ) -> Result<CustomerTicket> {
         let db = ctx.data::<GqlContext>()?.db().map_err(|e| Error::new(e.to_string()))?;
-        let uid = resolve_crm_user_id(ctx, None)?
+        let uid = resolve_crm_user_id(ctx, db, None, &[]).await?
             .ok_or_else(|| Error::new("authentication required to open ticket"))?;
 
         let order_uuid = input
@@ -799,11 +851,16 @@ impl CrmMutation {
             .await
             .map_err(|_| Error::new("ticket not found"))?;
 
-        let mut is_staff = is_staff_caller(ctx);
-        if !is_staff && details.ticket.user_id != caller_id {
-            crate::account::require_any_perm(ctx, &["manage_users", "manage_orders"]).await?;
-            is_staff = true;
-        }
+        let is_staff = if details.ticket.user_id != caller_id {
+            require_staff_any_perm(ctx, db, &["manage_users", "manage_orders"]).await?;
+            true
+        } else {
+            // Re-verify caller credentials (including token revocation) after reading the ticket.
+            crate::account::requester(ctx, db)
+                .await
+                .map_err(|_| Error::new("authorization check failed"))?;
+            has_any_staff_perm(db, caller_id, &["manage_users", "manage_orders"]).await?
+        };
 
         let msg_row = crm::reply_ticket(
             db,
@@ -826,8 +883,8 @@ impl CrmMutation {
         ticket_id: ID,
         status: TicketStatusEnum,
     ) -> Result<bool> {
-        crate::account::require_any_perm(ctx, &["manage_users", "manage_orders"]).await?;
         let db = ctx.data::<GqlContext>()?.db().map_err(|e| Error::new(e.to_string()))?;
+        require_staff_any_perm(ctx, db, &["manage_users", "manage_orders"]).await?;
         let tid = Uuid::parse_str(&ticket_id.0)
             .map_err(|_| Error::new("invalid ticket ID"))?;
 
