@@ -939,7 +939,9 @@ impl CatalogQuery {
             },
         };
         if !is_staff {
-            let ch = channel.unwrap_or_else(saleor_rustify_db::catalog::fallback_channel_slug);
+            let ch = channel
+                .or_else(|| request_channel(ctx))
+                .unwrap_or_else(saleor_rustify_db::catalog::fallback_channel_slug);
             use sea_orm::{ConnectionTrait, Statement};
             let published = db
                 .query_one(Statement::from_sql_and_values(
@@ -995,7 +997,9 @@ impl CatalogQuery {
         use sea_orm::{ColumnTrait, Condition, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
         let mut cond = Condition::all();
         if !is_staff {
-            let ch = channel.unwrap_or_else(saleor_rustify_db::catalog::fallback_channel_slug);
+            let ch = channel
+                .or_else(|| request_channel(ctx))
+                .unwrap_or_else(saleor_rustify_db::catalog::fallback_channel_slug);
             cond = cond.add(sea_orm::sea_query::Expr::cust_with_values(
                 "product_id IN (SELECT pcl.product_id FROM product_productchannellisting pcl \
                  JOIN channel_channel ch ON ch.id = pcl.channel_id \

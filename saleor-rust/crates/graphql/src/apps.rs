@@ -12,10 +12,29 @@ use crate::context::GqlContext;
 use crate::gen;
 
 async fn ensure_caller_holds_perms(
+    ctx: &Context<'_>,
     db: &sea_orm::DatabaseConnection,
     uid: i32,
     perms: &[String],
 ) -> std::result::Result<(), String> {
+    // `require_perm` returns 0 for app bearers. Check requested permissions
+    // against the app's own grants instead of looking up a non-existent user 0.
+    if uid == 0 {
+        let token = crate::account::bearer_token(ctx).map_err(|e| e.message)?;
+        let app = saleor_rustify_db::apps::verify_app_token(db, &token)
+            .await
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| "authentication required".to_string())?;
+        let grants = saleor_rustify_db::apps::app_permissions(db, app.app_id)
+            .await
+            .map_err(|e| e.to_string())?;
+        for perm in perms {
+            if !grants.iter().any(|g| g == perm) {
+                return Err(format!("you cannot grant out-of-scope permission: {perm}"));
+            }
+        }
+        return Ok(());
+    }
     use sea_orm::EntityTrait;
     let user = saleor_rustify_db::entities::account_user::Entity::find_by_id(uid)
         .one(db)
@@ -722,7 +741,7 @@ impl AppsMutation {
         };
         let _ = query;
         let raw = &object_id.0;
-        let payload = dry_run_payload(db, raw).await;
+        let payload = dry_run_payload(ctx, db, raw).await;
         match payload {
             Ok(p) => Ok(gen::WebhookDryRun {
                 payload: Some(gen::GenJSONString(p)),
@@ -882,7 +901,7 @@ impl AppsMutation {
             return Ok(err("name is required".into()));
         }
         let perms: Vec<String> = input.permissions.clone().unwrap_or_default().iter().map(|p| crate::common::permission_enum_codename(*p).to_string()).collect();
-        if let Err(m) = ensure_caller_holds_perms(db, uid, &perms).await {
+        if let Err(m) = ensure_caller_holds_perms(ctx, db, uid, &perms).await {
             return Ok(err(m));
         }
         let aid = match saleor_rustify_db::apps::create_app(db, &name, &perms.iter().map(|s| s.as_str()).collect::<Vec<_>>()).await {
@@ -910,7 +929,7 @@ impl AppsMutation {
         let aid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
         let perms = input.permissions.clone().map(|v| v.iter().map(|p| crate::common::permission_enum_codename(*p).to_string()).collect::<Vec<_>>());
         if let Some(ref p) = perms {
-            if let Err(m) = ensure_caller_holds_perms(db, uid, p).await {
+            if let Err(m) = ensure_caller_holds_perms(ctx, db, uid, p).await {
                 return Ok(gen::AppUpdate { errors: vec![apperr(None, m)], app: None });
             }
         }
@@ -1037,7 +1056,7 @@ impl AppsMutation {
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::AppInstall { errors: vec![apperr(None, m)], app_installation: None };
         let want: Vec<String> = input.permissions.clone().unwrap_or_default().iter().map(|p| crate::common::permission_enum_codename(*p).to_string()).collect();
-        if let Err(m) = ensure_caller_holds_perms(db, uid, &want).await {
+        if let Err(m) = ensure_caller_holds_perms(ctx, db, uid, &want).await {
             return Ok(err(m));
         }
         let validated = match crate::net_security::validate_external_url(&input.manifest_url).await {
@@ -1262,7 +1281,11 @@ async fn export_file_view(db: &sea_orm::DatabaseConnection, job: i32) -> Result<
 }
 
 /// Object payload for dry-run (real ids + status, per object kind).
-async fn dry_run_payload(db: &sea_orm::DatabaseConnection, gid: &str) -> std::result::Result<String, String> {
+async fn dry_run_payload(
+    ctx: &Context<'_>,
+    db: &sea_orm::DatabaseConnection,
+    gid: &str,
+) -> std::result::Result<String, String> {
     use base64::Engine as _;
     let text = base64::engine::general_purpose::STANDARD
         .decode(gid)
@@ -1272,6 +1295,11 @@ async fn dry_run_payload(db: &sea_orm::DatabaseConnection, gid: &str) -> std::re
     let (kind, pk) = text.split_once(':').unwrap_or(("", ""));
     match kind {
         "Order" => {
+            // Order payloads expose customer/amount data: require the order
+            // permission before loading the row (dry-run itself needs manage_apps).
+            crate::account::require_perm(ctx, "manage_orders")
+                .await
+                .map_err(|e| e.message)?;
             let oid = pk.parse::<uuid::Uuid>().map_err(|_| "bad order id".to_string())?;
             match saleor_rustify_db::order_store::get_order_rows(db, oid).await.map_err(|e| e.to_string())? {
                 Some((h, _)) => Ok(serde_json::json!({

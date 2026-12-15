@@ -141,7 +141,7 @@ async fn assemble_recipient(db: &sea_orm::DatabaseConnection, rid: i32) -> Resul
     }))
 }
 
-fn bearer_token(ctx: &Context<'_>) -> Result<String> {
+pub(crate) fn bearer_token(ctx: &Context<'_>) -> Result<String> {
     ctx.data_opt::<Bearer>().map(|b| b.0.as_str().to_string())
         .or_else(|| ctx.data_opt::<GqlContext>().and_then(|g| g.bearer.clone()))
         .ok_or_else(|| Error::new("authentication required"))
@@ -1298,7 +1298,7 @@ impl AccountMutation {
         #[graphql(name = "externalReference")] external_reference: Option<String>,
         id: Option<ID>,
     ) -> Result<gen::CustomerDelete> {
-        let req = require_perm(ctx, "manage_users").await?;
+        let req = require_user_perm(ctx, "manage_users").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let Some(uid) = resolve_user_id(db, id, external_reference).await? else {
             return Ok(gen::CustomerDelete { errors: vec![aerr("NOT_FOUND", Some("id".into()), "user not found".into())] });
@@ -1313,7 +1313,7 @@ impl AccountMutation {
     }
 
     async fn customer_bulk_delete(&self, ctx: &Context<'_>, ids: Vec<ID>) -> Result<gen::CustomerBulkDelete> {
-        let req = require_perm(ctx, "manage_users").await?;
+        let req = require_user_perm(ctx, "manage_users").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let uids: Vec<i32> = ids.iter().filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0)).collect();
         match saleor_rustify_db::account_writes::bulk_delete_users(db, req, &uids, false).await {
