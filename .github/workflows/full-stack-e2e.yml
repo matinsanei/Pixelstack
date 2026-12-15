@@ -35,6 +35,10 @@ jobs:
       PAYLOAD_REVALIDATE_SECRET: pixelstack_dev_payload_revalidate_secret
       REALTIME_TICKET_SECRET: pixelstack_dev_realtime_ticket_secret
       STOAT_RABBIT_PASS: ci_e2e_stoat_rabbit_pass
+      E2E_ADMIN_EMAIL: e2e-admin@artemify.cloud
+      E2E_ADMIN_PASSWORD: "E2eAdmin!Pass#2026"
+      # CI runs against a disposable stack, so first-admin bootstrap is allowed.
+      E2E_ALLOW_FIRST_ADMIN_SETUP: "1"
     steps:
       - uses: actions/checkout@v7
 

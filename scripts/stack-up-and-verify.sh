@@ -22,7 +22,12 @@ export REVOLT__DATABASE__REDIS="${REVOLT__DATABASE__REDIS:-redis://:changeme_red
 export REVOLT__DATABASE__MONGODB="${REVOLT__DATABASE__MONGODB:-mongodb://stoat-mongo:27017}"
 export REVOLT__RABBIT__HOST="${REVOLT__RABBIT__HOST:-stoat-rabbit}"
 export REVOLT__RABBIT__USERNAME="${REVOLT__RABBIT__USERNAME:-stoat}"
-export REVOLT__RABBIT__PASSWORD="${REVOLT__RABBIT__PASSWORD:-stoat_local_pass}"
+# Client password must match the broker password (STOAT_RABBIT_PASS).
+export REVOLT__RABBIT__PASSWORD="${REVOLT__RABBIT__PASSWORD:-$STOAT_RABBIT_PASS}"
+# Stable test-admin identity for the black-box E2E suite (repeated runs).
+export E2E_ADMIN_EMAIL="${E2E_ADMIN_EMAIL:-e2e-admin@artemify.cloud}"
+export E2E_ADMIN_PASSWORD="${E2E_ADMIN_PASSWORD:-E2eAdmin!Pass#2026}"
+export E2E_ALLOW_FIRST_ADMIN_SETUP="${E2E_ALLOW_FIRST_ADMIN_SETUP:-0}"
 
 TS="$(date -u +%Y%m%dT%H%M%SZ)"
 LOG_DIR="$ROOT_DIR/logs/stack-verify-$TS"
@@ -134,6 +139,9 @@ run_check "blackbox-e2e" docker run --rm \
   -e E2E_SALEOR_URL="http://saleor-rust:8000/graphql/" \
   -e E2E_WEB_URL="http://web-frontend:3000" \
   -e E2E_REPORT_PATH="/logs/e2e-report.json" \
+  -e E2E_ADMIN_EMAIL="${E2E_ADMIN_EMAIL}" \
+  -e E2E_ADMIN_PASSWORD="${E2E_ADMIN_PASSWORD}" \
+  -e E2E_ALLOW_FIRST_ADMIN_SETUP="${E2E_ALLOW_FIRST_ADMIN_SETUP}" \
   node:22-alpine node /e2e/blackbox-e2e.mjs
 
 echo "=== [5/5] Saving container statuses & logs to $LOG_DIR ==="

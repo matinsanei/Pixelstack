@@ -21,8 +21,13 @@ const WEB_URL = (process.env.E2E_WEB_URL || "http://web-frontend:3000").replace(
 const REPORT_PATH = process.env.E2E_REPORT_PATH || "";
 
 const RUN_ID = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL || `e2e-admin-${RUN_ID}@artemify.cloud`;
+// Stable identity so repeated runs against an initialized stack can log in.
+const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL || "e2e-admin@artemify.cloud";
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD || "E2eAdmin!Pass#2026";
+// Bootstrapping the first admin mutates the stack (creates an account with a
+// known password). Only allow it when the operator confirms the target is a
+// disposable test instance.
+const ALLOW_ADMIN_BOOTSTRAP = process.env.E2E_ALLOW_FIRST_ADMIN_SETUP === "1";
 const USER_A_EMAIL = `e2e-buyer-a-${RUN_ID}@artemify.cloud`;
 const USER_B_EMAIL = `e2e-buyer-b-${RUN_ID}@artemify.cloud`;
 const USER_PASSWORD = "E2eBuyer!Pass#2026";
@@ -118,69 +123,45 @@ async function runUserPurchaseJourney(label, buyer, product, phoneSuffix) {
     `${label}: created product ${product.slug} not visible in public catalog`,
   );
 
-  // 2. Check available payment gateways
+  // 2. Check available payment gateways. Use the seeded COD gateway, which
+  // needs no merchant credentials, and refuse any live payment gateway so the
+  // verifier can never create a real payment intent on a non-test stack.
   const gws = await httpJson(`${API_URL}/api/payments/gateways`);
   assert.equal(gws.status, 200, `${label}: GET /api/payments/gateways failed (${gws.status})`);
   const gatewayList = Array.isArray(gws.json?.data) ? gws.json.data : [];
-  const gatewaySlug = gatewayList[0]?.slug;
+  const TEST_SAFE_GATEWAYS = new Set(["cod", "mock"]);
+  const gatewaySlug = gatewayList.find((g) => g.slug === "cod")?.slug;
+  assert.ok(gatewaySlug, `${label}: seeded COD test gateway not found in /api/payments/gateways`);
+  assert.ok(
+    TEST_SAFE_GATEWAYS.has(gatewaySlug),
+    `${label}: refusing non-test payment gateway ${gatewaySlug}`,
+  );
 
-  // 3. Complete purchase via catalog checkout (if a gateway is active) or authenticated order API
-  let orderId = null;
-  let via = null;
-  if (gatewaySlug) {
-    const co = await httpJson(`${API_URL}/api/catalog/checkout`, {
-      method: "POST",
-      token: buyer.token,
-      body: {
-        items: [{ slug: product.slug, quantity: 1 }],
-        name: `${label} Buyer`,
-        phone: `0912000${phoneSuffix}`,
-        address: "Tehran E2E Test Street 1",
-        note: `Concurrent E2E ${label}`,
-        gateway: gatewaySlug,
-      },
-    });
-    if (co.status === 201 || co.status === 200) {
-      orderId = co.json?.orderId || co.json?.data?.orderId || null;
-      via = "catalog-checkout";
-    }
-  }
+  // 3. Complete purchase via the supported catalog checkout flow
+  const co = await httpJson(`${API_URL}/api/catalog/checkout`, {
+    method: "POST",
+    token: buyer.token,
+    body: {
+      items: [{ slug: product.slug, quantity: 1 }],
+      name: `${label} Buyer`,
+      phone: `0912000${phoneSuffix}`,
+      address: "Tehran E2E Test Street 1",
+      note: `Concurrent E2E ${label}`,
+      gateway: gatewaySlug,
+    },
+  });
+  assert.ok(
+    co.status === 201 || co.status === 200,
+    `${label}: POST /api/catalog/checkout failed (${co.status}): ${JSON.stringify(co.json)}`,
+  );
+  const orderId = co.json?.orderId || co.json?.data?.orderId || null;
+  assert.ok(orderId, `${label}: catalog checkout returned no orderId: ${JSON.stringify(co.json)}`);
+  const via = "catalog-checkout";
 
   // Always exercise authenticated cart + orders APIs as well
   const cartRes = await httpJson(`${API_URL}/api/cart`, { token: buyer.token });
   assert.ok(cartRes.status === 200, `${label}: GET /api/cart failed (${cartRes.status})`);
 
-  if (!orderId) {
-    const ord = await httpJson(`${API_URL}/api/orders`, {
-      method: "POST",
-      token: buyer.token,
-      body: {
-        items: [
-          {
-            productId: product.id || product.slug,
-            productName: product.names?.en || product.slug,
-            quantity: 1,
-            unitPrice: Number(product.price || 150000),
-          },
-        ],
-        shippingAddress: {
-          fullName: `${label} Buyer`,
-          phone: `0912000${phoneSuffix}`,
-          city: "Tehran",
-          street: "E2E Test Ave",
-        },
-        currency: "IRT",
-      },
-    });
-    assert.ok(
-      ord.status === 200 || ord.status === 201,
-      `${label}: POST /api/orders failed (${ord.status}): ${JSON.stringify(ord.json)}`,
-    );
-    orderId = ord.json?.id || ord.json?.data?.id || ord.json?.order?.id;
-    via = "orders-api";
-  }
-
-  assert.ok(orderId, `${label}: failed to obtain created orderId`);
   return { label, orderId, via, productSlug: product.slug };
 }
 
@@ -272,6 +253,10 @@ async function main() {
     assert.equal(st.status, 200, `setup/status failed (${st.status})`);
 
     if (st.json?.setupRequired) {
+      assert.ok(
+        ALLOW_ADMIN_BOOTSTRAP,
+        "Stack has no admin. Refusing to create one unless E2E_ALLOW_FIRST_ADMIN_SETUP=1 is set for a disposable test stack.",
+      );
       const setup = await httpJson(`${API_URL}/api/auth/setup`, {
         method: "POST",
         body: {
@@ -335,10 +320,26 @@ async function main() {
     const saveAuth = await httpJson(`${API_URL}/api/admin/system/shops/default/auth-methods`, {
       method: "PUT",
       token: adminToken,
-      body: { emailPassword: true, phoneOtp: true },
+      body: { authMethods: ["password", "otp"] },
     });
     assert.ok(saveAuth.status === 200 || saveAuth.status === 204, `save auth-methods failed (${saveAuth.status})`);
     return { shopsCount: Array.isArray(shops.json) ? shops.json.length : 1 };
+  });
+
+  await step("admin-claim-profile-username", async () => {
+    // The social post handler requires a platform profile. Claim a unique
+    // handle for a freshly bootstrapped admin; a pre-seeded admin that already
+    // has a profile returns 409 (already claimed), which we preserve.
+    const claim = await httpJson(`${API_URL}/api/auth/profile/username`, {
+      method: "POST",
+      token: adminToken,
+      body: { username: `e2e_admin_${RUN_ID}`.replace(/[^a-zA-Z0-9_]/g, "_").slice(0, 30) },
+    });
+    assert.ok(
+      claim.status === 200 || claim.status === 201 || claim.status === 409,
+      `claim admin username failed (${claim.status}): ${JSON.stringify(claim.json)}`,
+    );
+    return { status: claim.status };
   });
 
   // ── 3. Product creation & Saleor GraphQL verification ─────────────────────
@@ -400,34 +401,66 @@ async function main() {
     const forbid = await httpJson(`${API_URL}/api/admin/system/status`, { token: buyerA.token });
     assert.equal(forbid.status, 403, `expected 403 for non-admin buyer, got ${forbid.status}`);
 
-    // If created via orders-api, verify User A cannot read User B's order
+    // Authenticated own-order vs cross-user isolation only applies when orders
+    // are buyer-owned. Catalog checkout creates guest orders (no buyer
+    // association), so report that contract as unexercised instead of
+    // recording a false pass. Always verify another user cannot read the order.
+    let orderIsolation = {
+      exercised: false,
+      reason: "catalog checkout creates guest orders without buyer association",
+    };
+    const cross = await httpJson(`${API_URL}/api/orders/${purchaseB.orderId}`, { token: buyerA.token });
+    assert.ok(
+      cross.status === 403 || cross.status === 404,
+      `cross-user order read should be 403/404, got ${cross.status}`,
+    );
     if (purchaseA.via === "orders-api" && purchaseB.via === "orders-api") {
       const own = await httpJson(`${API_URL}/api/orders/${purchaseA.orderId}`, { token: buyerA.token });
       assert.equal(own.status, 200, `UserA failed to read own order (${own.status})`);
-      const cross = await httpJson(`${API_URL}/api/orders/${purchaseB.orderId}`, { token: buyerA.token });
-      assert.ok(
-        cross.status === 403 || cross.status === 404,
-        `cross-user order read should be 403/404, got ${cross.status}`,
-      );
+      orderIsolation = { exercised: true };
+    } else {
+      console.log(`  [SKIP] authenticated own-order isolation unexercised: ${orderIsolation.reason}`);
     }
 
     const adminOrders = await httpJson(`${API_URL}/api/admin/catalog/orders/list?shop=default`, {
       token: adminToken,
     });
     assert.equal(adminOrders.status, 200, `admin catalog orders list failed (${adminOrders.status})`);
-    return { purchaseA, purchaseB, socialResult };
+    return { purchaseA, purchaseB, socialResult, orderIsolation };
   });
 
   await step("web-frontend-ssr-routes", async () => {
     const routes = ["/", "/fa", "/fa/feed", "/fa/products"];
     const statuses = {};
     for (const r of routes) {
-      const res = await fetch(`${WEB_URL}${r}`, { redirect: "manual" });
+      // Follow redirects with a bounded hop count and require a successful
+      // final response with rendered HTML, so a 307/308 to a 500 cannot pass.
+      let url = `${WEB_URL}${r}`;
+      let final = null;
+      for (let hop = 0; hop <= 5; hop++) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 15000);
+        let res;
+        try {
+          res = await fetch(url, { redirect: "manual", signal: controller.signal });
+        } finally {
+          clearTimeout(timer);
+        }
+        if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
+          url = new URL(res.headers.get("location"), url).toString();
+          continue;
+        }
+        final = res;
+        break;
+      }
+      assert.ok(final, `Web SSR ${r} exceeded redirect limit`);
       assert.ok(
-        res.status >= 200 && res.status < 400,
-        `Web SSR ${r} returned HTTP ${res.status}`,
+        final.status >= 200 && final.status < 300,
+        `Web SSR ${r} final response HTTP ${final.status}`,
       );
-      statuses[r] = res.status;
+      const html = await final.text();
+      assert.ok(html.length > 0, `Web SSR ${r} returned empty HTML`);
+      statuses[r] = final.status;
     }
     return statuses;
   });
