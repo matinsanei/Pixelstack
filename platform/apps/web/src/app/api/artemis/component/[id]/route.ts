@@ -14,6 +14,9 @@ export async function GET(
 ) {
   // Must await params (the most important change)
   const { id } = await context.params;
+  if (!id || !/^[a-zA-Z0-9._-]{1,128}$/.test(id) || id.includes('..')) {
+    return NextResponse.json({ error: 'Invalid component ID' }, { status: 400 });
+  }
 
   try {
     // In-process TTL cache (stale-on-error): plugin code is immutable per
