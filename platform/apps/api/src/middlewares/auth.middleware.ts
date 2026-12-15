@@ -14,6 +14,23 @@ import { eq } from "drizzle-orm";
 import { db } from "../config/drizzle.js";
 import { sessions } from "../db/schema.js";
 
+export type SessionLookup = (sid: string) => Promise<boolean>;
+
+const defaultSessionLookup: SessionLookup = async (sid: string) => {
+  const activeSessions = await db
+    .select({ id: sessions.id })
+    .from(sessions)
+    .where(eq(sessions.id, sid))
+    .limit(1);
+  return activeSessions.length > 0;
+};
+
+let sessionLookup: SessionLookup = defaultSessionLookup;
+
+export function __setSessionLookup(fn?: SessionLookup): void {
+  sessionLookup = fn ?? defaultSessionLookup;
+}
+
 declare global {
   namespace Express {
     interface Request {
@@ -91,12 +108,7 @@ export const authMiddleware = async (
         new UnauthorizedError("Session has been revoked. Please sign in again."),
       );
     }
-    const activeSessions = await db
-      .select({ id: sessions.id })
-      .from(sessions)
-      .where(eq(sessions.id, payload.sid))
-      .limit(1);
-    if (activeSessions.length === 0) {
+    if (!(await sessionLookup(payload.sid))) {
       return next(
         new UnauthorizedError("Session has been revoked. Please sign in again."),
       );

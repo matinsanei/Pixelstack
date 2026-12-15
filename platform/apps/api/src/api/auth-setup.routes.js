@@ -99,51 +99,55 @@ router.post('/', async (req, res) => {
 
     const passwordHash = await hashPassword(password);
     const recoveryToken = crypto.randomBytes(32).toString('hex');
+    const sessionId = crypto.randomUUID();
 
-    const inserted = await db
-      .insert(users)
-      .values({
-        email,
-        passwordHash,
-        firstName: firstName || 'Admin',
-        lastName: lastName || 'User',
-        isActive: true,
-        isVerified: true,
-        role: 'admin',
-        metadata: JSON.stringify({ setupCompleted: true, recoveryToken }),
-      })
-      .returning();
+    const { newUser, accessToken, refreshToken } = await db.transaction(async (tx) => {
+      const inserted = await tx
+        .insert(users)
+        .values({
+          email,
+          passwordHash,
+          firstName: firstName || 'Admin',
+          lastName: lastName || 'User',
+          isActive: true,
+          isVerified: true,
+          role: 'admin',
+          metadata: JSON.stringify({ setupCompleted: true, recoveryToken }),
+        })
+        .returning();
 
-    const newUser = inserted[0];
-    if (!newUser) {
-      throw new Error('Failed to create admin user');
-    }
+      const createdUser = inserted[0];
+      if (!createdUser) {
+        throw new Error('Failed to create admin user');
+      }
+
+      const tokenPayload = {
+        userId: createdUser.id,
+        roles: [createdUser.role],
+        sid: sessionId,
+        jti: crypto.randomUUID(),
+      };
+      const access = jwt.sign(tokenPayload, JWT_ACCESS_SECRET, { expiresIn: '15m' });
+      const refresh = jwt.sign(
+        { ...tokenPayload, jti: crypto.randomUUID() },
+        JWT_REFRESH_SECRET,
+        { expiresIn: '7d' },
+      );
+
+      await tx.insert(sessions).values({
+        id: sessionId,
+        userId: createdUser.id,
+        token: access,
+        refreshToken: refresh,
+        ipAddress: req.ip || null,
+        userAgent: req.get('user-agent') || null,
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      });
+
+      return { newUser: createdUser, accessToken: access, refreshToken: refresh };
+    });
 
     logger.info(`[Setup] Admin user created: ${newUser.id} (${email})`);
-
-    const sessionId = crypto.randomUUID();
-    const tokenPayload = {
-      userId: newUser.id,
-      roles: [newUser.role],
-      sid: sessionId,
-      jti: crypto.randomUUID(),
-    };
-    const accessToken = jwt.sign(tokenPayload, JWT_ACCESS_SECRET, { expiresIn: '15m' });
-    const refreshToken = jwt.sign(
-      { ...tokenPayload, jti: crypto.randomUUID() },
-      JWT_REFRESH_SECRET,
-      { expiresIn: '7d' },
-    );
-
-    await db.insert(sessions).values({
-      id: sessionId,
-      userId: newUser.id,
-      token: accessToken,
-      refreshToken,
-      ipAddress: req.ip || null,
-      userAgent: req.get('user-agent') || null,
-      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-    });
 
     const cookieOpts = {
       httpOnly: true,
