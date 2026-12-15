@@ -132,6 +132,9 @@ echo -e "${GREEN}✅ ClickHouse backup completed${NC}"
 echo -e "${YELLOW}📦 Backing up MinIO buckets and objects...${NC}"
 
 docker run --rm --network container:pixelstack_minio_1 \
+  --user "$(id -u):$(id -g)" \
+  -e HOME=/tmp \
+  -e MC_CONFIG_DIR=/tmp/.mc \
   -e MINIO_ROOT_USER="${MINIO_ROOT_USER}" \
   -e MINIO_ROOT_PASSWORD="${MINIO_ROOT_PASSWORD}" \
   -e DATE="${DATE}" \
