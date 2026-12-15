@@ -118,9 +118,8 @@ internal suspend fun uploadFeedAttachments(attached: List<FeedAttach>): List<Str
                 throw IllegalStateException("Video over 64MB: " + item.file.name)
             }
             AppGraph.api.uploadSocialVideo(
-                item.file.readBytes(),
-                item.file.name,
-                item.mime.ifBlank { "video/mp4" },
+                file = item.file,
+                mime = item.mime.ifBlank { "video/mp4" },
             ).id?.let { ids[idx] = it }
         }
     }

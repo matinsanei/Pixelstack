@@ -24,7 +24,7 @@ async function getArtemisManifest(
 ): Promise<Record<string, any> | null> {
   const artemisApiUrl = process.env.ARTEMIS_API_URL || 'http://localhost:3100';
   const shopParam = shopId ? `?shop=${encodeURIComponent(shopId)}` : '';
-  const endpoint = `${artemisApiUrl}/api/manifest/${componentId}${shopParam}`;
+  const endpoint = `${artemisApiUrl}/api/manifest/${encodeURIComponent(componentId)}${shopParam}`;
 
   try {
     const controller = new AbortController();

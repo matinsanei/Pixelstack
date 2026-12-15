@@ -2,6 +2,9 @@
 name = "plugin-sandbox-wasm"
 version = "0.1.0"
 edition = "2021"
+authors = ["Matin Sanei"]
+license = "UNLICENSED"
+publish = false
 description = "WASM-compiled JS sandbox for Artemis feed plugins (browser-side)"
 
 [lib]

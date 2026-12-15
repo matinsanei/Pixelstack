@@ -360,7 +360,7 @@ print(response.choices[0].message.content)`,
                   >
                     <div className="flex items-start justify-between gap-1.5">
                       <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2.5 min-w-0">
-                        <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-white dark:bg-[#1E1E24] border border-black/5 dark:border-white/10 flex items-center justify-center shrink-0 shadow-xs">
+                        <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-white dark:bg-[#1E1E24] border border-black/5 dark:border-white/10 flex items-center justify-center shrink-0 shadow-sm">
                           <ProviderLogo model={m} size={15} />
                         </div>
                         <div className="min-w-0">
@@ -446,7 +446,7 @@ print(response.choices[0].message.content)`,
 
                   <div
                     dir="auto"
-                    className={`max-w-[min(42rem,calc(100vw-2.75rem))] sm:max-w-[82%] rounded-[20px] px-4 py-2.5 shadow-xs transition-all duration-300 ${
+                    className={`max-w-[min(42rem,calc(100vw-2.75rem))] sm:max-w-[82%] rounded-[20px] px-4 py-2.5 shadow-sm transition-all duration-300 ${
                       isUser
                         ? 'bg-indigo-600 text-white dark:bg-[#23232C] dark:text-zinc-100 dark:border dark:border-white/[0.08] rounded-ee-[6px]'
                         : 'bg-white dark:bg-[#1E1E24] text-zinc-900 dark:text-zinc-100 border border-black/[0.07] dark:border-white/[0.08] rounded-es-[6px]'
