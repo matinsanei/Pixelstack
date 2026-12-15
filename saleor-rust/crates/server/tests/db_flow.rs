@@ -17,12 +17,10 @@ use saleor_rustify_server::{
 };
 use tonic::Request;
 
+// Generate (or reuse) an in-memory test signing key so the test does not
+// depend on an untracked PEM file. The same key is used to mint and verify.
 fn test_key() -> String {
-    std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../db/tests/testdata/test_rsa.pem"
-    ))
-    .expect("test RSA key must exist")
+    saleor_rustify_core::auth::resolve_rsa_private_key()
 }
 
 async fn staff_req<T>(msg: T) -> Request<T> {
