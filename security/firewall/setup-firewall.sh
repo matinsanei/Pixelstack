@@ -39,6 +39,10 @@ fi
 
 log_info "Starting PixelStack firewall configuration..."
 
+if [[ -z "${TRUSTED_SSH_IPS:-}" ]]; then
+    log_warn "TRUSTED_SSH_IPS is not set; SSH access will be restricted to private networks only ($TRUSTED_IPS). Set TRUSTED_SSH_IPS to avoid public SSH lockout."
+fi
+
 # Backup existing rules
 log_info "Backing up existing iptables rules..."
 iptables-save > /opt/pixelstack/backups/iptables-backup-$(date +%Y%m%d-%H%M%S).rules || true
@@ -134,6 +138,12 @@ iptables -A INPUT -i br-+ -j ACCEPT
 # Block direct access to Docker daemon socket from containers
 iptables -A INPUT -i docker0 -p tcp --dport 2375 -j DROP
 iptables -A INPUT -i docker0 -p tcp --dport 2376 -j DROP
+
+# Restart Docker if running so it recreates its chains and NAT rules after flush
+if command -v systemctl &>/dev/null && systemctl is-active --quiet docker; then
+    log_info "Restarting Docker to restore container chains and NAT rules..."
+    systemctl restart docker
+fi
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # 11. LOGGING (Dropped Packets)

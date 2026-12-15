@@ -60,10 +60,57 @@ object StoriesStore {
     val storiesState = androidx.compose.runtime.mutableStateOf<List<SpaceStory>>(emptyList())
     val viewedStoryIds = androidx.compose.runtime.mutableStateListOf<String>()
 
+    private val isoTimestampRegex = Regex(
+        """^(\d{4})-(\d{2})-(\d{2})[Tt ](\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(?:([Zz])|([+-])(\d{2}):?(\d{2})?)?$""",
+    )
+
+    private fun parseIsoTimestampMs(raw: String): Long? {
+        val match = isoTimestampRegex.matchEntire(raw) ?: return null
+        return runCatching {
+            val year = match.groupValues[1].toInt()
+            val month = match.groupValues[2].toInt()
+            val day = match.groupValues[3].toInt()
+            val hour = match.groupValues[4].toInt()
+            val minute = match.groupValues[5].toInt()
+            val second = match.groupValues[6].toInt()
+            val fracRaw = match.groupValues[7]
+            val millis = if (fracRaw.isEmpty()) {
+                0
+            } else {
+                fracRaw.padEnd(3, '0').take(3).toInt()
+            }
+            val offsetMs = if (match.groupValues[8].isNotEmpty() || match.groupValues[9].isEmpty()) {
+                0L
+            } else {
+                val sign = if (match.groupValues[9] == "-") -1L else 1L
+                val tzHours = match.groupValues[10].toInt()
+                val tzMinutes = match.groupValues[11].ifEmpty { "0" }.toInt()
+                sign * (tzHours * 3_600_000L + tzMinutes * 60_000L)
+            }
+            val cal = java.util.Calendar.getInstance(
+                java.util.TimeZone.getTimeZone("UTC"),
+                java.util.Locale.US,
+            )
+            cal.isLenient = false
+            cal.clear()
+            cal.set(year, month - 1, day, hour, minute, second)
+            cal.set(java.util.Calendar.MILLISECOND, millis)
+            cal.timeInMillis - offsetMs
+        }.getOrNull()
+    }
+
+    private fun isExpired(story: SpaceStory, nowMs: Long = System.currentTimeMillis()): Boolean {
+        val raw = story.expiresAt.trim()
+        if (raw.isEmpty()) return false
+        val expiresMs = parseIsoTimestampMs(raw) ?: return false
+        return expiresMs <= nowMs
+    }
+
     fun setStories(list: List<SpaceStory>) {
+        val nowMs = System.currentTimeMillis()
         val existing = storiesState.value.associateBy { it.id }.toMutableMap()
         list.forEach { existing[it.id] = it }
-        storiesState.value = existing.values.toList()
+        storiesState.value = existing.values.filterNot { isExpired(it, nowMs) }
     }
 
     suspend fun refreshAll(api: cloud.artemify.mobile.data.SocialApi) {
@@ -92,7 +139,10 @@ object StoriesStore {
     fun isFullyViewed(username: String): Boolean {
         if (username.isBlank()) return false
         val clean = username.removePrefix("@").lowercase()
-        val userStories = storiesState.value.filter { it.authorUsername.removePrefix("@").equals(clean, ignoreCase = true) }
+        val nowMs = System.currentTimeMillis()
+        val userStories = storiesState.value.filter {
+            !isExpired(it, nowMs) && it.authorUsername.removePrefix("@").equals(clean, ignoreCase = true)
+        }
         if (userStories.isEmpty()) return false
         return userStories.all { it.seen || viewedStoryIds.contains(it.id) }
     }
@@ -100,20 +150,29 @@ object StoriesStore {
     fun hasActiveStories(username: String): Boolean {
         if (username.isBlank()) return false
         val clean = username.removePrefix("@").lowercase()
-        return storiesState.value.any { it.authorUsername.removePrefix("@").equals(clean, ignoreCase = true) }
+        val nowMs = System.currentTimeMillis()
+        return storiesState.value.any {
+            !isExpired(it, nowMs) && it.authorUsername.removePrefix("@").equals(clean, ignoreCase = true)
+        }
     }
 
     fun hasUnseenStories(username: String): Boolean {
         if (username.isBlank()) return false
         val clean = username.removePrefix("@").lowercase()
-        val userStories = storiesState.value.filter { it.authorUsername.removePrefix("@").equals(clean, ignoreCase = true) }
+        val nowMs = System.currentTimeMillis()
+        val userStories = storiesState.value.filter {
+            !isExpired(it, nowMs) && it.authorUsername.removePrefix("@").equals(clean, ignoreCase = true)
+        }
         if (userStories.isEmpty()) return false
-        return userStories.all { !it.seen && !viewedStoryIds.contains(it.id) }
+        return userStories.any { !isExpired(it, nowMs) && !it.seen && !viewedStoryIds.contains(it.id) }
     }
 
     fun getStoriesFor(username: String): List<SpaceStory> {
         val clean = username.removePrefix("@").lowercase()
-        return storiesState.value.filter { it.authorUsername.removePrefix("@").equals(clean, ignoreCase = true) }
+        val nowMs = System.currentTimeMillis()
+        return storiesState.value.filter {
+            !isExpired(it, nowMs) && it.authorUsername.removePrefix("@").equals(clean, ignoreCase = true)
+        }
     }
 }
 
