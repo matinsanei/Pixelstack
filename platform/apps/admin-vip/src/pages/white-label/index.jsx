@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Palette, Save, RefreshCw, Store, Globe, Image as ImageIcon, KeyRound } from 'lucide-react';
 import { AdminPage, AdminCard, AdminMessage } from 'components/AdminShell';
-import { getAccessToken, removeAccessToken, handleUnauthorizedResponse } from 'services/authStore';
+import { getAccessToken, handleUnauthorizedResponse } from 'services/authStore';
 
 const API = import.meta.env.VITE_ADMIN_API_URL || '';
 const auth = () => {
@@ -11,10 +11,11 @@ const auth = () => {
     'Content-Type': 'application/json',
   };
 };
-const handleUnauthorized = (res) => {
+const handleUnauthorized = async (res, setMsg) => {
   if (res.status === 401) {
-    removeAccessToken();
-    window.location.href = '/login';
+    const body = await res.json().catch(() => ({}));
+    const msg = handleUnauthorizedResponse(body);
+    if (setMsg) setMsg({ ok: false, text: msg });
     return true;
   }
   return false;
@@ -53,7 +54,7 @@ export default function WhiteLabel() {
   const loadShops = async () => {
     try {
       const res = await fetch(`${API}/api/admin/system/shops`, { headers: auth(), credentials: 'include' });
-      if (handleUnauthorized(res)) return;
+      if (await handleUnauthorized(res, setMessage)) return;
       if (!res.ok) throw new Error('Failed to load shops');
       const data = await res.json();
       const list = Array.isArray(data) ? data : [];
@@ -74,7 +75,7 @@ export default function WhiteLabel() {
         fetch(`${API}/api/admin/system/shops`, { headers: auth(), credentials: 'include' }),
         fetch(`${API}/api/admin/system/shops/${id}/settings`, { headers: auth(), credentials: 'include' }),
       ]);
-      if (handleUnauthorized(profRes) || handleUnauthorized(statRes)) return;
+      if ((await handleUnauthorized(profRes, setMessage)) || (await handleUnauthorized(statRes, setMessage))) return;
       const list = await profRes.json();
       const p = (Array.isArray(list) ? list : []).find((s) => s.id === id);
       if (p) {
@@ -136,12 +137,14 @@ export default function WhiteLabel() {
           credentials: 'include',
           body: JSON.stringify({ value }),
         });
+        if (res.status === 401) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(handleUnauthorizedResponse(data));
+        }
         if (!res.ok) {
           const errData = await res.json().catch(() => ({}));
-          throw new Error(errData.error || `Save failed (${res.status})`);
+          throw new Error(errData.error || errData.message || `Save failed (${res.status})`);
         }
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || `Save failed: ${key}`);
       };
       await put(`SHOP_MODE_${shopId.toUpperCase()}`, mode);
       await put(`SHOP_LOCALES_${shopId.toUpperCase()}`, locales.join(','));

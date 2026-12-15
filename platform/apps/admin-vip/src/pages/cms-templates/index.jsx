@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { LayoutTemplate, Save, RefreshCw, History, Rocket, RotateCcw } from 'lucide-react';
 import { AdminPage, AdminCard, AdminMessage, adminInputCls, adminBtnCls, adminBtnPrimaryCls } from 'components/AdminShell';
-import { getAccessToken, removeAccessToken, handleUnauthorizedResponse } from 'services/authStore';
+import { getAccessToken, handleUnauthorizedResponse } from 'services/authStore';
 
 const API = import.meta.env.VITE_ADMIN_API_URL || '';
 const auth = () => {
@@ -11,10 +11,11 @@ const auth = () => {
     'Content-Type': 'application/json',
   };
 };
-const handleUnauthorized = (res) => {
+const handleUnauthorized = async (res, setMsg) => {
   if (res.status === 401) {
-    removeAccessToken();
-    window.location.href = '/login';
+    const body = await res.json().catch(() => ({}));
+    const msg = handleUnauthorizedResponse(body);
+    if (setMsg) setMsg({ ok: false, text: msg });
     return true;
   }
   return false;
@@ -43,7 +44,7 @@ export default function CmsTemplates() {
         fetch(`${API}/api/admin/cms-templates`, { headers: auth(), credentials: 'include' }),
         fetch(`${API}/api/admin/cms-templates/presets`, { headers: auth(), credentials: 'include' }),
       ]);
-      if (handleUnauthorized(tplRes) || handleUnauthorized(preRes)) return;
+      if ((await handleUnauthorized(tplRes, setMessage)) || (await handleUnauthorized(preRes, setMessage))) return;
       const data = await tplRes.json();
       if (!tplRes.ok) throw new Error(data.error || data.message || 'Load failed');
       setActive(data.active || null);

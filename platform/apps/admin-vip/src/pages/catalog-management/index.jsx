@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { LayoutGrid, Plus, Pencil, Trash2, Save, X, RefreshCw, Store, Eye, EyeOff, Receipt } from 'lucide-react';
 import { AdminPage, AdminMessage } from 'components/AdminShell';
-import { getAccessToken, removeAccessToken, handleUnauthorizedResponse } from 'services/authStore';
+import { getAccessToken, handleUnauthorizedResponse } from 'services/authStore';
 
 const API = import.meta.env.VITE_ADMIN_API_URL || '';
 const auth = () => {
@@ -11,10 +11,11 @@ const auth = () => {
     'Content-Type': 'application/json',
   };
 };
-const handleUnauthorized = (res) => {
+const handleUnauthorized = async (res, setMsg) => {
   if (res.status === 401) {
-    removeAccessToken();
-    window.location.href = '/login';
+    const body = await res.json().catch(() => ({}));
+    const msg = handleUnauthorizedResponse(body);
+    if (setMsg) setMsg({ ok: false, text: msg });
     return true;
   }
   return false;
@@ -80,7 +81,7 @@ export default function CatalogManagement() {
   const loadShops = async () => {
     try {
       const res = await fetch(`${API}/api/admin/system/shops`, { headers: auth(), credentials: 'include' });
-      if (handleUnauthorized(res)) return;
+      if (await handleUnauthorized(res, setMessage)) return;
       if (!res.ok) throw new Error('Failed to load shops');
       const list = await res.json();
       const arr = Array.isArray(list) ? list : [];
@@ -98,7 +99,7 @@ export default function CatalogManagement() {
     setLoading(true);
     try {
       const res = await fetch(`${API}/api/admin/catalog?shop=${encodeURIComponent(id)}`, { headers: auth(), credentials: 'include' });
-      if (handleUnauthorized(res)) return;
+      if (await handleUnauthorized(res, setMessage)) return;
       const data = await res.json();
       setItems(Array.isArray(data.items) ? data.items : []);
     } finally {
@@ -115,7 +116,7 @@ export default function CatalogManagement() {
     const q = new URLSearchParams({ shop: shopId });
     if (orderStatus) q.set('status', orderStatus);
     const res = await fetch(`${API}/api/admin/catalog/orders/list?${q.toString()}`, { headers: auth(), credentials: 'include' });
-    if (handleUnauthorized(res)) return;
+    if (await handleUnauthorized(res, setMessage)) return;
     const data = await res.json();
     setOrders(Array.isArray(data.items) ? data.items : []);
   };

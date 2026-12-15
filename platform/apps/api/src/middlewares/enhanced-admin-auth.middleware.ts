@@ -87,9 +87,11 @@ export const enhancedAdminAuthMiddleware = async (
     } catch (error) {
       logger.error('[AdminAuth] Admin verification query failed:', error);
       // Fail-closed on DB error
-      return next(
-        new UnauthorizedError('Admin verification failed.')
-      );
+      const verificationErr = new UnauthorizedError('Admin verification failed.') as UnauthorizedError & {
+        code?: string;
+      };
+      verificationErr.code = 'ADMIN_VERIFICATION_FAILED';
+      return next(verificationErr);
     }
 
     // 5. Audit log admin access using existing adminAuditLog table

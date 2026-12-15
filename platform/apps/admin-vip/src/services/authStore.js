@@ -36,8 +36,12 @@ export function removeAccessToken() {
  * @returns the message to show the user
  */
 export function handleUnauthorizedResponse(payload) {
+  const code = String((payload && payload.code) || '');
   const text = String((payload && (payload.error || payload.message)) || '');
-  if (/unavailable|database|could not verify|try again/i.test(text)) {
+  if (
+    code === 'ADMIN_VERIFICATION_FAILED' ||
+    /unavailable|database|could not verify|admin verification failed|try again/i.test(text)
+  ) {
     return text || 'Could not verify the session right now. Please retry.';
   }
   removeAccessToken();
