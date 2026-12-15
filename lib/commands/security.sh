@@ -26,13 +26,24 @@ security_regen_auth() {
   fi
   local new_hash
   new_hash=$(openssl passwd -apr1 "$new_pass")
-  local safe_hash
-  safe_hash=$(printf '%s' "$new_hash" | sed -e 's/[&\\/]/\\&/g')
+  if [ -z "$new_hash" ]; then
+    log_error "Failed to generate BasicAuth password hash."
+    return 1
+  fi
+  local monitor_dir="$PIXELSTACK_ROOT/traefik/secrets"
+  local monitor_file="$monitor_dir/monitoring_htpasswd"
+  if ! mkdir -p "$monitor_dir" || ! printf 'admin:%s\n' "$new_hash" > "$monitor_file" || ! chmod 600 "$monitor_file"; then
+    log_error "Failed to write BasicAuth credentials to $monitor_file."
+    return 1
+  fi
   local middleware_file="$PIXELSTACK_ROOT/traefik/middlewares.yml"
-  require_file "$middleware_file"
-  sed -i "s|\"admin:[^\"]*\"|\"admin:$safe_hash\"|g" "$middleware_file"
+  if [ -f "$middleware_file" ] && grep -q '"admin:' "$middleware_file"; then
+    local safe_hash
+    safe_hash=$(printf '%s' "$new_hash" | sed -e 's/[&\\/]/\\&/g')
+    sed -i "s|\"admin:[^\"]*\"|\"admin:$safe_hash\"|g" "$middleware_file"
+  fi
   set_env_value "MONITOR_ADMIN_PASS" "$new_pass"
-  log_success "BasicAuth password updated."
+  log_success "BasicAuth password updated in $monitor_file."
   log_info "User: admin"
   log_info "Password: $new_pass"
   log_warn "Restart Traefik to apply the change."
