@@ -188,7 +188,7 @@ impl WebhookDispatcher {
                         info!("Webhook dispatched to {} - Status: {}", redact_url(&url), resp.status());
                     }
                     Err(e) => {
-                        error!("Failed to dispatch webhook to {}: {:?}", redact_url(&url), e);
+                        error!("Failed to dispatch webhook to {}: {:?}", redact_url(&url), e.without_url());
                     }
                 }
             });
@@ -219,7 +219,7 @@ impl WebhookDispatcher {
             req = req.header(k, v);
         }
 
-        let resp = req.send().await?;
+        let resp = req.send().await.map_err(|e| e.without_url())?;
         let elapsed_ms = start.elapsed().as_millis() as u64;
         let status = resp.status().as_u16();
         let body_preview = resp.text().await.unwrap_or_default();

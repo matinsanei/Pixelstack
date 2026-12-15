@@ -1754,7 +1754,7 @@ async fn admin_list_users(
         .unwrap_or(10)
         .min(100);
     let page_count = if total == 0 { 1 } else { total.div_ceil(page_size) };
-    let start = (page - 1) * page_size;
+    let start = (page - 1).saturating_mul(page_size);
     let results: Vec<AdminUser> = list.iter().skip(start).take(page_size).cloned().collect();
 
     Json(json!({
@@ -2265,14 +2265,14 @@ async fn admin_batch_delete_webhooks(
     let mut deleted_ids: Vec<String> = Vec::with_capacity(id_strings.len());
     for id in &id_strings {
         match state.db.delete_webhook(id).await {
-            // Unknown or duplicate id: nothing was removed, so do not count it.
-            Ok(0) => {}
-            Ok(_) => {
-                // Drop it from the cache as soon as the database delete
-                // succeeds: a request dropped mid-batch must not leave a
-                // deleted webhook cached.
+            Ok(affected) => {
+                // Drop it from the cache on every successful database result,
+                // including Ok(0): an in-memory-only webhook must not be
+                // reinserted by the final save. Count only affected rows.
                 webhooks.retain(|w| w.id != *id);
-                deleted_ids.push(id.clone());
+                if affected > 0 {
+                    deleted_ids.push(id.clone());
+                }
             }
             Err(e) => {
                 error!("Failed to delete webhook {}: {:?}", id, e);
