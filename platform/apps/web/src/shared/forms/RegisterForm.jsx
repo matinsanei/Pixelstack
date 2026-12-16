@@ -31,7 +31,7 @@ const RegisterForm = ({ updateState, onCodeSent, setTab, formState }) => {
   const regStrength = useMemo(() => passwordStrength(registerData.password), [registerData.password]);
 
   useEffect(() => {
-    document.activeElement.blur();
+    document.activeElement?.blur?.();
   }, []);
 
   const passwordChecklist = useMemo(

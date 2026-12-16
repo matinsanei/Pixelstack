@@ -88,23 +88,38 @@ pub async fn update_customer_type(
     let Some(m) = account_customertype::Entity::find_by_id(ct_id).one(db).await? else {
         return Err(fail("customer type not found"));
     };
-    if let Some(s) = patch.slug.as_ref() {
-        let slug = slugify(s);
-        if slug_taken(db, &slug, Some(ct_id)).await? {
-            return Err(fail(format!("slug {slug} already exists")));
+    let new_slug = match patch.slug.as_ref() {
+        Some(s) => {
+            let slug = crate::attribute_writes::normalize_slug(s);
+            if slug.is_empty() {
+                return Err(fail("slug cannot be empty"));
+            }
+            if slug_taken(db, &slug, Some(ct_id)).await? {
+                return Err(fail(format!("slug {slug} already exists")));
+            }
+            Some(slug)
         }
-    }
-    if let Some(n) = patch.name.as_ref().map(|s| s.trim()).filter(|s| !s.is_empty()) {
-        if name_taken(db, n, Some(ct_id)).await? {
-            return Err(fail(format!("name {n} already exists")));
+        None => None,
+    };
+    let new_name = match patch.name.as_ref() {
+        Some(raw) => {
+            let n = raw.trim();
+            if n.is_empty() {
+                return Err(fail("name cannot be empty"));
+            }
+            if name_taken(db, n, Some(ct_id)).await? {
+                return Err(fail(format!("name {n} already exists")));
+            }
+            Some(n.to_string())
         }
-    }
+        None => None,
+    };
     let mut am: account_customertype::ActiveModel = m.into();
-    if let Some(n) = patch.name.as_ref() {
-        am.name = Set(n.clone());
+    if let Some(n) = new_name {
+        am.name = Set(n);
     }
-    if let Some(s) = patch.slug.as_ref() {
-        am.slug = Set(slugify(s));
+    if let Some(s) = new_slug {
+        am.slug = Set(s);
     }
     if let Some(v) = patch.is_default {
         am.is_default = Set(v);

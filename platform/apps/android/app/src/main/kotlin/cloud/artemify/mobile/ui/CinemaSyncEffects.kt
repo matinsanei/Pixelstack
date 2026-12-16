@@ -45,12 +45,43 @@ fun CinemaSyncEffects(
     }
 
     // Realtime WebSocket Cinema Sync: Instant zero-latency broadcast for seek, play, pause, stop
-    LaunchedEffect(CinemaSessionManager.roomRef) {
+    LaunchedEffect(
+        CinemaSessionManager.roomRef,
+        CinemaSessionManager.spaceKind,
+        CinemaSessionManager.spaceSlug,
+    ) {
         RtClient.init(context)
         RtClient.want("cinema-sync", true)
         RtClient.frames.collect { frame ->
             if (frame !is RtFrame.Msg) return@collect
-            val body = frame.msg.body
+            val m = frame.msg
+            val kind = CinemaSessionManager.spaceKind.trim().lowercase()
+            val slug = CinemaSessionManager.spaceSlug.trim()
+            val expectedRoom = if (slug.isBlank()) {
+                ""
+            } else {
+                val prefix = when (kind) {
+                    "channels" -> "c:"
+                    "groups" -> "g:"
+                    "dm", "direct" -> "dm:"
+                    else -> ""
+                }
+                if (prefix.isEmpty()) "" else "$prefix$slug"
+            }
+            if (expectedRoom.isBlank() || !m.room.trim().equals(expectedRoom, ignoreCase = true)) {
+                return@collect
+            }
+            val rawHost = CinemaSessionManager.state?.startedBy?.trim().orEmpty()
+            val resolvedHost = if (rawHost.equals("me", ignoreCase = true)) {
+                loadSelfUsername(context)?.trim().orEmpty()
+                    .ifBlank { NotificationCenter.selfUsername.trim() }
+            } else {
+                rawHost.removePrefix("@")
+            }
+            if (resolvedHost.isBlank() || !m.from.trim().equals(resolvedHost, ignoreCase = true)) {
+                return@collect
+            }
+            val body = m.body
             if (!body.startsWith("[CinemaSync:")) return@collect
             val parts = body.removePrefix("[CinemaSync:").removeSuffix("]").split(":")
             if (parts.size >= 3) {
