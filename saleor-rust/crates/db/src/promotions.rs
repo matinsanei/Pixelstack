@@ -882,8 +882,7 @@ async fn recalc_specific_product_voucher_lines(
         .all(db)
         .await?;
 
-    let mut total = Decimal::ZERO;
-    let mut matched = 0usize;
+    let mut eligible: Vec<(&checkout_checkoutline::Model, Decimal, Decimal)> = Vec::new();
     for line in &lines {
         if line.is_gift {
             continue;
@@ -916,17 +915,25 @@ async fn recalc_specific_product_voucher_lines(
             ),
             _ => unit,
         };
-        let amount = ((unit - discounted).max(Decimal::ZERO)) * Decimal::from(line.quantity);
-        if amount > Decimal::ZERO {
-            matched += 1;
-            total += amount;
+        let per_unit_disc = (unit - discounted).max(Decimal::ZERO);
+        if per_unit_disc > Decimal::ZERO {
+            eligible.push((line, unit, per_unit_disc));
+        }
+    }
+
+    let mut total = Decimal::ZERO;
+    let mut matched = 0usize;
+    if v.apply_once_per_order {
+        if let Some((line, _unit, per_unit_disc)) = eligible.iter().min_by_key(|(_, u, _)| *u) {
+            matched = 1;
+            total = *per_unit_disc;
             discount_checkoutlinediscount::ActiveModel {
                 id: Set(Uuid::new_v4()),
                 created_at: Set(Utc::now().into()),
                 r#type: Set("voucher".to_string()),
                 value_type: Set(v.discount_value_type.clone()),
                 value: Set(listing.discount_value),
-                amount_value: Set(amount),
+                amount_value: Set(*per_unit_disc),
                 currency: Set(listing.currency.clone()),
                 line_id: Set(Some(line.id)),
                 voucher_id: Set(Some(v.id)),
@@ -936,6 +943,30 @@ async fn recalc_specific_product_voucher_lines(
             }
             .insert(db)
             .await?;
+        }
+    } else {
+        for (line, _unit, per_unit_disc) in eligible {
+            let amount = per_unit_disc * Decimal::from(line.quantity);
+            if amount > Decimal::ZERO {
+                matched += 1;
+                total += amount;
+                discount_checkoutlinediscount::ActiveModel {
+                    id: Set(Uuid::new_v4()),
+                    created_at: Set(Utc::now().into()),
+                    r#type: Set("voucher".to_string()),
+                    value_type: Set(v.discount_value_type.clone()),
+                    value: Set(listing.discount_value),
+                    amount_value: Set(amount),
+                    currency: Set(listing.currency.clone()),
+                    line_id: Set(Some(line.id)),
+                    voucher_id: Set(Some(v.id)),
+                    voucher_code: Set(Some(code.to_string())),
+                    unique_type: Set(Some("voucher".to_string())),
+                    ..Default::default()
+                }
+                .insert(db)
+                .await?;
+            }
         }
     }
     Ok((matched, total))
@@ -1023,6 +1054,31 @@ pub async fn revalidate_and_refresh_voucher(
         clear_voucher_from_checkout(db, checkout_token).await?;
         return Ok(());
     };
+
+    if let Some(limit) = v.usage_limit {
+        if code_row.used >= limit {
+            clear_voucher_from_checkout(db, checkout_token).await?;
+            return Ok(());
+        }
+    }
+    if v.apply_once_per_customer {
+        if let Some(ref email) = co.email {
+            let clean_email = email.trim();
+            if !clean_email.is_empty() {
+                use crate::entities::discount_vouchercustomer;
+                let used_before = discount_vouchercustomer::Entity::find()
+                    .filter(discount_vouchercustomer::Column::VoucherCodeId.eq(code_row.id))
+                    .filter(discount_vouchercustomer::Column::CustomerEmail.eq(clean_email))
+                    .one(db)
+                    .await?
+                    .is_some();
+                if used_before {
+                    clear_voucher_from_checkout(db, checkout_token).await?;
+                    return Ok(());
+                }
+            }
+        }
+    }
 
     // Re-check minimum spent requirement against the new subtotal
     if let Some(min_spent) = listing.min_spent_amount {
