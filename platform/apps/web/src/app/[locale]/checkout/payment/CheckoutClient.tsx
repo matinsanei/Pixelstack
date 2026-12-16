@@ -418,7 +418,7 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
         {errors.postalCode && <p className="text-red-500 text-xs mt-1 font-medium">{errors.postalCode}</p>}
       </div>
       {error && (
-        <div className="lg:hidden mt-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/30 rounded-xl text-red-800 dark:text-red-300 text-sm text-center">
+        <div className="mt-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/30 rounded-xl text-red-800 dark:text-red-300 text-sm text-center" role="alert">
           {error}
         </div>
       )}
@@ -1337,10 +1337,10 @@ const CheckoutClient: React.FC = () => {
             )}
             {currentStep === 3 && !isPhoneVerificationRequired && (
               <div className="space-y-4">
-                {/* Inline error banner — visible on mobile before sidebar. No role="alert"
-                    here: the OrderSummary alert is the single live region for this error. */}
+                {/* Inline error banner — single live region for delivery-step errors
+                    since OrderSummary only renders paymentError on step 4. */}
                 {paymentError && (
-                  <div className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/30 rounded-xl text-red-800 dark:text-red-300 text-sm text-center">
+                  <div className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/30 rounded-xl text-red-800 dark:text-red-300 text-sm text-center" role="alert">
                     {paymentError}
                   </div>
                 )}
