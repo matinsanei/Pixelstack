@@ -24,8 +24,13 @@ security_regen_auth() {
     new_pass=$(openssl rand -base64 14 | tr -d '=/+' | head -c 16)
     log_warn "Generated new password: ${new_pass}"
   fi
-  local new_hash
-  new_hash=$(openssl passwd -apr1 "$new_pass")
+  local new_hash=""
+  if command -v htpasswd >/dev/null 2>&1; then
+    new_hash=$(htpasswd -nbB admin "$new_pass" | cut -d: -f2-)
+  fi
+  if [ -z "$new_hash" ]; then
+    new_hash=$(openssl passwd -apr1 "$new_pass")
+  fi
   if [ -z "$new_hash" ]; then
     log_error "Failed to generate BasicAuth password hash."
     return 1
