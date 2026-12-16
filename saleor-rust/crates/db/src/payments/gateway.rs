@@ -283,7 +283,7 @@ pub async fn execute_via(
                 .filter(payment_transactionevent::Column::IdempotencyKey.eq(req_key.clone()))
                 .exec(&txn)
                 .await?;
-            report_event_in(
+            if let Err(e) = report_event_in(
                 &txn,
                 transaction_id,
                 &mk(
@@ -292,7 +292,15 @@ pub async fn execute_via(
                     Some(psp_reference.clone()),
                 ),
             )
-            .await?;
+            .await
+            {
+                if !matches!(e, DbError::SeaOrm(_)) {
+                    // Preserve domain-rejection audit trail (e.g. duplicate authorization_failure)
+                    // without applying post_actions, while rolling back database errors.
+                    txn.commit().await?;
+                }
+                return Err(e);
+            }
             // Persist completion metadata in the SAME transaction as the
             // success event so a replay never exposes stale actions and never
             // reapplies an obsolete action list.
