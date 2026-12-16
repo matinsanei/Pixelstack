@@ -6,7 +6,6 @@ metadata:
   namespace: pixelstack
 data:
   # Database URLs
-  DATABASE_URL: "postgresql://pgbouncer:6432/pixelstack_db"
   POSTGRES_HOST: "postgres-primary"
   POSTGRES_PORT: "5432"
   
@@ -21,7 +20,7 @@ data:
   REDIS_MASTER_NAME: "mymaster"
   
   # ClickHouse Configuration
-  CLICKHOUSE_HOST: "clickhouse-1"
+  CLICKHOUSE_HOST: "clickhouse"
   CLICKHOUSE_PORT: "8123"
   CLICKHOUSE_HTTP_PORT: "8123"
   CLICKHOUSE_TCP_PORT: "9000"

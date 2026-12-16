@@ -39,10 +39,25 @@ This script automatically:
 | Panel | URL | Username | Password |
 |------|------|------|------|
 | **Grafana** | http://localhost:3000 | admin | (from `.env`) |
-| **pgAdmin** | http://localhost:5050 | admin@pixelstack.com | (from `.env`) |
+| **pgAdmin** | http://localhost:5050 | admin@pixelstack.cloud | (from `.env`) |
 | **Redis Commander** | http://localhost:8081 | - | - |
 | **MinIO Console** | http://localhost:9001 | minioadmin | (from `.env`) |
 | **Prometheus** | http://localhost:9090 | - | - |
+
+> **Upgrading an existing install:** the login shown above comes from
+> `PGADMIN_DEFAULT_EMAIL` (configured via `PGADMIN_EMAIL` in `.env`). A `pgadmin_data`
+> volume that was created before this email changed keeps the old login (for example
+> `admin@pixelstack.com`). You can log in with the old address (or back up/export
+> your configuration first), or update `PGADMIN_EMAIL` in `.env` and reset the
+> volume — note that removing `pgadmin_data` permanently deletes pgAdmin's internal
+> configuration database (user-created accounts and saved server registrations):
+> ```bash
+> docker compose -f docker-compose.db.yml down
+> PROJECT=$(docker compose -f docker-compose.db.yml config | awk '/^name:/{print $2; exit}')
+> VOL=$(docker volume ls -q --filter "label=com.docker.compose.project=$PROJECT" --filter "label=com.docker.compose.volume=pgadmin_data" | head -n1)
+> if [ -n "$VOL" ]; then docker volume rm "$VOL"; fi
+> docker compose -f docker-compose.db.yml up -d
+> ```
 
 ## Useful Commands
 
