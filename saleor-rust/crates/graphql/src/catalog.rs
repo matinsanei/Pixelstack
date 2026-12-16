@@ -2566,6 +2566,9 @@ async fn bulk_product_from(
     }
     let mut variants = vec![];
     for v in p.variants.clone().unwrap_or_default() {
+        if v.quantity_limit_per_customer.is_some_and(|l| l <= 0) {
+            return Err("quantity limit must be positive".to_string());
+        }
         if let Some(s) = v.sku.clone().filter(|s| !s.trim().is_empty()) {
             let taken: bool = saleor_rustify_db::entities::product_productvariant::Entity::find()
                 .filter(
