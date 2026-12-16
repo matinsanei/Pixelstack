@@ -36,6 +36,7 @@ export async function POST(req: NextRequest) {
         ...ownerAssertionHeaders(session),
       },
       body: JSON.stringify(body),
+      redirect: 'error',
       signal: AbortSignal.timeout(8000),
     });
     const data = await res.json();

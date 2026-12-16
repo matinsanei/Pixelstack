@@ -49,9 +49,12 @@ export function assertCredentialSafeArtemisUrl(rawUrl: string): string {
   if (url.protocol !== 'http:') {
     throw new Error(`ARTEMIS_API_URL must use http or https, got ${url.protocol}`);
   }
-  const host = url.hostname;
-  const isPrivateHop =
-    host === 'localhost' || host === '127.0.0.1' || host === '::1' || !host.includes('.');
+  const host = url.hostname.toLowerCase();
+  const isIpv6 = host.startsWith('[') || host.includes(':');
+  const isLoopback =
+    host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+  const isSingleLabelHost = !isIpv6 && !host.includes('.') && !/^\d+$/.test(host);
+  const isPrivateHop = isLoopback || isSingleLabelHost;
   if (isPrivateHop || process.env.ARTEMIS_ALLOW_INSECURE_HOP === 'true') return rawUrl;
   throw new Error(
     'ARTEMIS_API_URL must be https: the request carries the user session and the owner assertion',
