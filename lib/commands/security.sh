@@ -32,7 +32,17 @@ security_regen_auth() {
   fi
   local monitor_dir="$PIXELSTACK_ROOT/traefik/secrets"
   local monitor_file="$monitor_dir/monitoring_htpasswd"
-  if ! mkdir -p "$monitor_dir" || ! printf 'admin:%s\n' "$new_hash" > "$monitor_file" || ! chmod 600 "$monitor_file"; then
+  if ! mkdir -p "$monitor_dir"; then
+    log_error "Failed to create directory $monitor_dir."
+    return 1
+  fi
+  local tmp_file
+  tmp_file=$(umask 077 && mktemp "$monitor_dir/.monitoring_htpasswd.XXXXXX") || {
+    log_error "Failed to create temporary credential file in $monitor_dir."
+    return 1
+  }
+  if ! printf 'admin:%s\n' "$new_hash" > "$tmp_file" || ! chmod 600 "$tmp_file" || ! mv -f "$tmp_file" "$monitor_file"; then
+    rm -f "$tmp_file"
     log_error "Failed to write BasicAuth credentials to $monitor_file."
     return 1
   fi
