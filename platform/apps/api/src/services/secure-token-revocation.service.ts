@@ -269,11 +269,21 @@ export async function rememberRotation(
 
 export async function wasRotated(jti: string | undefined): Promise<boolean> {
   if (!jti || typeof jti !== 'string') return false;
+  const key = `${ROTATED_PREFIX}${jti}`;
   
   try {
     const store = await resolveStore();
-    const found = await withTimeout(store.exists(`${ROTATED_PREFIX}${jti}`));
-    return found !== null && Number(found) > 0;
+    const found = await withTimeout(store.exists(key));
+    if (found !== null && Number(found) > 0) return true;
+    // Revocation markers written before the auth-Redis switch live in the
+    // legacy (main) store. Check it on a miss so a concurrent refresh during
+    // the migration window still sees the grace marker.
+    const legacy = await resolveLegacyStore();
+    if (legacy) {
+      const legacyFound = await withTimeout(legacy.exists(key));
+      return legacyFound !== null && Number(legacyFound) > 0;
+    }
+    return false;
   } catch (error) {
     logger.error('[REVOCATION] rotation-grace check failed:', error instanceof Error ? error.message : String(error));
     return false;
