@@ -1,4 +1,4 @@
-﻿<?xml version="1.0"?>
+<?xml version="1.0"?>
 <!-- ═══════════════════════════════════════════════════════════════════
      ClickHouse Users Configuration
      ═══════════════════════════════════════════════════════════════════ -->
@@ -7,7 +7,7 @@
     <users>
         <!-- Default User -->
         <default>
-            <password>clickhouse_secure_password</password>
+            <password from_env="CLICKHOUSE_PASSWORD" />
             <networks>
                 <ip>::/0</ip>
             </networks>
@@ -18,7 +18,7 @@
         
         <!-- Admin User -->
         <ghaemplast>
-            <password>clickhouse_secure_password</password>
+            <password from_env="CLICKHOUSE_PASSWORD" />
             <networks>
                 <ip>::/0</ip>
             </networks>
