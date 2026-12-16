@@ -219,6 +219,7 @@ pub async fn complete_checkout(
                     "fully-charged",
                     "partially-refunded",
                 ]))
+                .order_by_asc(payment_payment::Column::Id)
                 .lock(LockType::Update)
                 .into_tuple::<(Decimal, String)>()
                 .all(&txn)
@@ -228,7 +229,15 @@ pub async fn complete_checkout(
                     let refunded = serde_json::from_str::<serde_json::Value>(&extra_data)
                         .ok()
                         .and_then(|v| v.get("refunded").cloned())
-                        .and_then(|v| v.as_str().and_then(|s| s.parse::<Decimal>().ok()))
+                        .and_then(|v| {
+                            if let Some(s) = v.as_str() {
+                                s.parse::<Decimal>().ok()
+                            } else if v.is_number() {
+                                v.to_string().parse::<Decimal>().ok()
+                            } else {
+                                None
+                            }
+                        })
                         .unwrap_or(Decimal::ZERO);
                     (captured - refunded).max(Decimal::ZERO)
                 })

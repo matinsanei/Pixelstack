@@ -74,6 +74,7 @@ async fn write_event(
 
 async fn lock_order(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<order_order::Model> {
     order_order::Entity::find_by_id(order_id)
+        .lock(sea_orm::sea_query::LockType::Update)
         .one(txn)
         .await?
         .ok_or_else(|| fail(format!("order {order_id} not found")))
@@ -110,7 +111,8 @@ async fn recalc_totals(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<()>
             let amount = if d.value_type.eq_ignore_ascii_case("percentage") {
                 (line_total * d.value / Decimal::from(100)).min(line_total)
             } else {
-                d.amount_value.min(line_total)
+                let base = if d.value > Decimal::ZERO { d.value } else { d.amount_value };
+                base.min(line_total)
             };
             line_discounts += amount;
             if amount != d.amount_value {
@@ -579,18 +581,23 @@ pub struct NewOrderLine {
     pub quantity: i32,
 }
 
-/// Append lines to a draft/unconfirmed order.
-pub async fn add_lines(
+/// Add lines to a draft/unconfirmed order (Django `orderLinesCreate`).
+pub async fn create_lines(
     db: &sea_orm::DatabaseConnection,
     order_id: Uuid,
-    channel_slug: &str,
     lines: Vec<NewOrderLine>,
     actor_id: Option<i32>,
 ) -> Result<()> {
     if lines.is_empty() {
-        return Err(fail("lines must not be empty"));
+        return Err(fail("no lines to add"));
     }
-    let ch_id = channel_info(db, channel_slug).await?.id;
+    let probe = order_order::Entity::find_by_id(order_id)
+        .one(db)
+        .await?
+        .ok_or_else(|| fail(format!("order {order_id} not found")))?;
+    require_editable(&probe.status)?;
+    let channel_slug = channel_slug_for_id(db, probe.channel_id).await?;
+    let ch_id = channel_info(db, &channel_slug).await?.id;
     let vids: Vec<i32> = lines.iter().map(|l| l.variant_id).collect();
     let pricing = checkout_pricing(db, &channel_slug, &vids).await?;
     let details = variant_details(db, &vids).await?;
