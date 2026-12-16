@@ -18,10 +18,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import java.util.concurrent.TimeUnit
 
 /**
  * MarketplaceGraphQLClient — High-performance Network Client connecting
@@ -30,11 +28,6 @@ import java.util.concurrent.TimeUnit
 object MarketplaceGraphQLClient {
     private const val GRAPHQL_ENDPOINT = "https://api.artemify.cloud/graphql"
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
-
-    private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
-        .build()
 
     private val jsonParser = Json {
         ignoreUnknownKeys = true
@@ -65,12 +58,7 @@ object MarketplaceGraphQLClient {
                 .post(payload.toRequestBody(JSON_MEDIA_TYPE))
                 .header("Content-Type", "application/json")
 
-            // Attach bearer token if authenticated
-            AppGraph.api.bearerToken?.let { token ->
-                requestBuilder.header("Authorization", "Bearer $token")
-            }
-
-            httpClient.newCall(requestBuilder.build()).execute().use { response ->
+            AppGraph.api.http.newCall(requestBuilder.build()).execute().use { response ->
                 if (!response.isSuccessful) return@withContext null
 
                 val bodyString = response.body?.string() ?: return@withContext null

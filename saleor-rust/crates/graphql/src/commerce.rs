@@ -2172,6 +2172,11 @@ impl CommerceQuery {
     /// Dashboard channels list fetches FULL `...ChannelDetails` per channel
     /// (warehouses drive the setup banner), so the list is fully assembled.
     async fn channels(&self, ctx: &Context<'_>) -> Result<Vec<gen::Channel>> {
+        crate::account::require_any_perm(
+            ctx,
+            &["manage_channels", "manage_orders", "manage_products", "manage_discounts", "manage_taxes"],
+        )
+        .await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         use sea_orm::{EntityTrait, QuerySelect};
         type Ch = saleor_rustify_db::entities::channel_channel::Entity;
@@ -2191,6 +2196,11 @@ impl CommerceQuery {
     /// Saleor `channel(id, slug)` — details page (was a None stub → the
     /// dashboard rendered its NotFound page, including `?action=setup`).
     async fn channel(&self, ctx: &Context<'_>, id: Option<ID>, slug: Option<String>) -> Result<Option<gen::Channel>> {
+        crate::account::require_any_perm(
+            ctx,
+            &["manage_channels", "manage_orders", "manage_products", "manage_discounts", "manage_taxes"],
+        )
+        .await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let cid: Option<i32> = if let Some(i) = id {
             saleor_rustify_db::catalog::parse_gid(&i.0)
@@ -4004,8 +4014,8 @@ impl CommerceMutation {
         };
         let cc = input.click_and_collect_option.as_ref().map(|c| match c {
             gen::WarehouseClickAndCollectOptionEnum::DISABLED => "disabled".to_string(),
-            gen::WarehouseClickAndCollectOptionEnum::LOCAL => "local_stock".to_string(),
-            gen::WarehouseClickAndCollectOptionEnum::ALL => "all_warehouses".to_string(),
+            gen::WarehouseClickAndCollectOptionEnum::LOCAL => "local".to_string(),
+            gen::WarehouseClickAndCollectOptionEnum::ALL => "all".to_string(),
         });
         let a = input.address.as_ref();
         match saleor_rustify_db::warehouses::update_warehouse_full(
