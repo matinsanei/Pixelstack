@@ -498,29 +498,32 @@ pub async fn mint_from_checkout(
         let order_line_id =
             create_line_row(db, id, detail, line.quantity, unit_amount, &currency).await?;
         if let Some(clid) = checkout_line_id {
-            let line_vouchers = discount_checkoutlinediscount::Entity::find()
+            let line_discounts = discount_checkoutlinediscount::Entity::find()
                 .filter(discount_checkoutlinediscount::Column::LineId.eq(clid))
-                .filter(discount_checkoutlinediscount::Column::UniqueType.eq("voucher"))
+                .filter(
+                    discount_checkoutlinediscount::Column::UniqueType
+                        .is_in(["voucher", "promotion"]),
+                )
                 .all(db)
                 .await?;
-            for lv in line_vouchers {
+            for ld in line_discounts {
                 discount_orderlinediscount::ActiveModel {
                     id: Set(Uuid::new_v4()),
                     created_at: Set(Utc::now().into()),
-                    r#type: Set(lv.r#type),
-                    value_type: Set(lv.value_type),
-                    value: Set(lv.value),
-                    amount_value: Set(lv.amount_value),
-                    currency: Set(lv.currency),
-                    name: Set(lv.name),
-                    translated_name: Set(lv.translated_name),
-                    reason: Set(lv.reason),
+                    r#type: Set(ld.r#type),
+                    value_type: Set(ld.value_type),
+                    value: Set(ld.value),
+                    amount_value: Set(ld.amount_value),
+                    currency: Set(ld.currency),
+                    name: Set(ld.name),
+                    translated_name: Set(ld.translated_name),
+                    reason: Set(ld.reason),
                     line_id: Set(Some(order_line_id)),
-                    promotion_rule_id: Set(lv.promotion_rule_id),
-                    sale_id: Set(lv.sale_id),
-                    voucher_id: Set(lv.voucher_id),
-                    voucher_code: Set(lv.voucher_code),
-                    unique_type: Set(lv.unique_type),
+                    promotion_rule_id: Set(ld.promotion_rule_id),
+                    sale_id: Set(ld.sale_id),
+                    voucher_id: Set(ld.voucher_id),
+                    voucher_code: Set(ld.voucher_code),
+                    unique_type: Set(ld.unique_type),
                 }
                 .insert(db)
                 .await?;

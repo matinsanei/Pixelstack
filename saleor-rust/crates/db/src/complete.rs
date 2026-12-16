@@ -6,6 +6,7 @@
 //! Lock ordering (deadlock prevention, R6) — always this sequence:
 //!  1. checkout row (`FOR UPDATE`)
 //!  2. gift-card rows (`FOR UPDATE` in code order via `checkout_cards_for_update`)
+//!  2b. payment_transactionitem and payment_payment rows (`FOR UPDATE`, ascending id)
 //!  3. voucher code row (`promotions::increase_usage` locks it)
 //!  4. stock rows, ascending id (`warehouses::allocate_order_lines`)
 //!

@@ -86,15 +86,16 @@ async fn lock_order(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<order_
 async fn recalc_totals(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<()> {
     use std::collections::HashMap;
     use crate::entities::{discount_orderdiscount, discount_orderlinediscount};
+    let order = lock_order(txn, order_id).await?;
     let lines = order_orderline::Entity::find()
         .filter(order_orderline::Column::OrderId.eq(order_id))
         .all(txn)
         .await?;
     let lines_total: Decimal = lines.iter().map(|l| l.total_price_gross_amount).sum();
     let count = lines.len() as i32;
-    let line_totals: HashMap<Uuid, Decimal> = lines
+    let line_map: HashMap<Uuid, &order_orderline::Model> = lines
         .iter()
-        .map(|l| (l.id, l.total_price_gross_amount))
+        .map(|l| (l.id, l))
         .collect();
     let line_ids: Vec<Uuid> = lines.iter().map(|l| l.id).collect();
     let mut line_discounts = Decimal::ZERO;
@@ -104,12 +105,34 @@ async fn recalc_totals(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<()>
             .all(txn)
             .await?;
         for d in discounts {
-            let line_total = d
-                .line_id
-                .and_then(|id| line_totals.get(&id).copied())
+            let line = d.line_id.and_then(|id| line_map.get(&id).copied());
+            let line_total = line
+                .map(|l| l.total_price_gross_amount)
                 .unwrap_or(Decimal::ZERO);
-            let amount = if d.value_type.eq_ignore_ascii_case("percentage") {
+            let is_per_unit = d.voucher_id.is_some()
+                || d.promotion_rule_id.is_some()
+                || matches!(d.unique_type.as_deref(), Some("voucher") | Some("promotion"));
+            let amount = if d.value_type.eq_ignore_ascii_case("percentage") && is_per_unit {
+                if let Some(l) = line {
+                    let unit = l.undiscounted_unit_price_gross_amount;
+                    let discounted = saleor_rustify_core::discount::apply_percentage(
+                        unit,
+                        d.value,
+                        &d.currency,
+                    );
+                    ((unit - discounted).max(Decimal::ZERO) * Decimal::from(l.quantity))
+                        .min(line_total)
+                } else {
+                    Decimal::ZERO
+                }
+            } else if d.value_type.eq_ignore_ascii_case("percentage") {
                 (line_total * d.value / Decimal::from(100)).min(line_total)
+            } else if is_per_unit {
+                if let Some(l) = line {
+                    (d.value.max(Decimal::ZERO) * Decimal::from(l.quantity)).min(line_total)
+                } else {
+                    Decimal::ZERO
+                }
             } else {
                 let base = if d.value > Decimal::ZERO { d.value } else { d.amount_value };
                 base.min(line_total)
@@ -130,7 +153,6 @@ async fn recalc_totals(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<()>
         .map(|d| d.amount_value)
         .sum();
     let net_total = (lines_total - line_discounts - order_discounts).max(Decimal::ZERO);
-    let order = lock_order(txn, order_id).await?;
     let mut am: order_order::ActiveModel = order.into();
     am.total_net_amount = Set(net_total);
     am.total_gross_amount = Set(net_total);
@@ -677,6 +699,10 @@ pub async fn delete_line(
     if line.order_id != order_id {
         return Err(fail("order line does not belong to this order"));
     }
+    discount_orderlinediscount::Entity::delete_many()
+        .filter(discount_orderlinediscount::Column::LineId.eq(line_id))
+        .exec(&txn)
+        .await?;
     let lam: order_orderline::ActiveModel = line.into();
     lam.delete(&txn).await?;
     recalc_totals(&txn, order_id).await?;
