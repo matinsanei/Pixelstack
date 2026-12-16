@@ -572,7 +572,13 @@ export const handleVerifySecondaryEmail = async (req, res, next) => {
       throw error;
     }
 
-    await redisClient.del(`pending:secondary-email:${userId}`);
+    // Delete the pending marker only if it still holds this verified address,
+    // so a newer challenge created by another tab is preserved.
+    const pendingKey = `pending:secondary-email:${userId}`;
+    await redisClient.eval(
+      "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end",
+      { keys: [pendingKey], arguments: [email] }
+    );
 
     logger.info(`✅ [User] Secondary email verified for user ${userId}`);
     res.status(200).json({

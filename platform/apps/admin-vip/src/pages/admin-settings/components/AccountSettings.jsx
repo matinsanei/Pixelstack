@@ -55,7 +55,11 @@ const AccountSettings = () => {
               displayName: [u.firstName, u.lastName].filter(Boolean).join(' ') || u.name || '',
               email: u.email || '',
             } : {}),
-            ...(s?.secondaryEmail ? { secondaryEmail: s.secondaryEmail } : {}),
+            ...(s ? {
+              ...(s.secondaryEmail ? { secondaryEmail: s.secondaryEmail } : {}),
+              ...(s.language ? { language: s.language } : {}),
+              ...(s.theme ? { theme: s.theme } : {}),
+            } : {}),
           }));
         }
       } catch {
@@ -191,8 +195,34 @@ const AccountSettings = () => {
 
   const handleSave = async () => {
     setSaving(true);
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    setSaving(false);
+    try {
+      const token = getAccessToken();
+      const nameParts = formData.displayName.trim().split(/\s+/).filter(Boolean);
+      const payload = {
+        language: formData.language,
+        theme: formData.theme,
+        ...(nameParts.length > 0 ? {
+          firstName: nameParts[0],
+          lastName: nameParts.slice(1).join(' '),
+        } : {}),
+      };
+      const res = await fetch(`${API_URL}/api/me/settings`, {
+        method: 'PATCH',
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message || data.error || 'Failed to save settings');
+      alert('Settings saved successfully!');
+    } catch (err) {
+      alert(err.message || 'Unable to save settings.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleExportData = () => {
