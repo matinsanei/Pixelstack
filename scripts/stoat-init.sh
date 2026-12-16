@@ -98,6 +98,7 @@ elif [ "$(id -u)" -eq 0 ]; then
     chown "${STOAT_UID}:${STOAT_GID}" "$STOAT_DIR/Revolt.toml"
     chgrp "${STOAT_GID}" "$STOAT_DIR" && chmod 710 "$STOAT_DIR"
 else
-    echo "WARNING: setfacl unavailable and not root; ensure container UID ${STOAT_UID} can read $STOAT_DIR/Revolt.toml" >&2
+    echo "ERROR: setfacl is unavailable and script is not running as root; install acl (setfacl) or rerun as root so container UID ${STOAT_UID} can read $STOAT_DIR/Revolt.toml" >&2
+    exit 1
 fi
 echo "OK: $STOAT_DIR ready (Revolt.toml + secrets.env, restricted to owner + container UID ${STOAT_UID})."

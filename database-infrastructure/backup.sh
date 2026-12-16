@@ -12,7 +12,14 @@ BACKUP_DIR="${BACKUP_DIR:-${SCRIPT_DIR}/backups}"
 mkdir -p "${BACKUP_DIR}"
 BACKUP_DIR="$(cd "${BACKUP_DIR}" && pwd)"
 if [ -z "${REDIS_PASSWORD:-}" ] && [ -f "${SCRIPT_DIR}/.env" ]; then
-  REDIS_PASSWORD="$(grep -E '^REDIS_PASSWORD=' "${SCRIPT_DIR}/.env" | tail -n 1 | cut -d= -f2- | sed -e 's/^["'\'']//' -e 's/["'\'']$//')"
+  _raw_redis_line="$(grep -E '^[[:space:]]*(export[[:space:]]+)?REDIS_PASSWORD=' "${SCRIPT_DIR}/.env" | tail -n 1 || true)"
+  _raw_redis_val="${_raw_redis_line#*=}"
+  case "$_raw_redis_val" in
+    \"*) _raw_redis_val="${_raw_redis_val#\"}"; _raw_redis_val="${_raw_redis_val%%\"*}" ;;
+    \'*) _raw_redis_val="${_raw_redis_val#\'}"; _raw_redis_val="${_raw_redis_val%%\'*}" ;;
+    *) _raw_redis_val="${_raw_redis_val%%#*}"; _raw_redis_val="$(printf '%s' "$_raw_redis_val" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')" ;;
+  esac
+  REDIS_PASSWORD="$_raw_redis_val"
 fi
 REDIS_PASSWORD="${REDIS_PASSWORD:?REDIS_PASSWORD must be set}"
 DATE=$(date +%Y%m%d_%H%M%S)

@@ -239,7 +239,7 @@ services:
       - REDIS_HOSTS=master:redis-master:6379:0:${REDIS_PASSWORD:-redis_secret_password},replica1:redis-replica-1:6379:0:${REDIS_PASSWORD:-redis_secret_password},replica2:redis-replica-2:6379:0:${REDIS_PASSWORD:-redis_secret_password}
       - HTTP_USER=${REDIS_COMMANDER_USER:-admin}
       - HTTP_PASSWORD=${REDIS_COMMANDER_PASSWORD:-}
-    command: ["/bin/sh", "-c", ": \"$${HTTP_PASSWORD:?REDIS_COMMANDER_PASSWORD must be set}\" && exec node ./bin/redis-commander.js"]
+    command: ["/bin/sh", "-c", ": \"$${HTTP_PASSWORD:?REDIS_COMMANDER_PASSWORD must be set}\" && exec /redis-commander/docker/entrypoint.sh"]
     networks:
       - redis-sentinel-network
     depends_on:

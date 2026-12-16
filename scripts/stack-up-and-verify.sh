@@ -4,14 +4,40 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
+# Load persisted .env first so existing volumes keep matching credentials across runs
+if [ -f "$ROOT_DIR/.env" ]; then
+  set -a
+  # shellcheck disable=SC1091
+  source "$ROOT_DIR/.env"
+  set +a
+fi
+
+persist_secret() {
+  local key="$1"
+  local val="${!key:-}"
+  if [ -z "$val" ]; then
+    val="$(openssl rand -hex 24)"
+    export "$key=$val"
+    if [ ! -f "$ROOT_DIR/.env" ]; then
+      umask 077
+      : > "$ROOT_DIR/.env"
+    fi
+    if ! grep -qE "^${key}=" "$ROOT_DIR/.env" 2>/dev/null; then
+      printf '%s=%s\n' "$key" "$val" >> "$ROOT_DIR/.env"
+    fi
+  else
+    export "$key=$val"
+  fi
+}
+
 # Clean defaults so both local runs and CI (ubuntu-latest) boot cleanly without warnings
 export DOMAIN_NAME="${DOMAIN_NAME:-artemify.cloud}"
 export EMAIL_FROM="${EMAIL_FROM:-noreply@artemify.cloud}"
-export POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-$(openssl rand -hex 24)}"
-export POSTGRES_REPL_PASSWORD="${POSTGRES_REPL_PASSWORD:-$(openssl rand -hex 24)}"
-export REDIS_PASSWORD="${REDIS_PASSWORD:-$(openssl rand -hex 24)}"
-export SALEOR_SUPERUSER_PASSWORD="${SALEOR_SUPERUSER_PASSWORD:-$(openssl rand -hex 24)}"
-export SALEOR_DB_PASSWORD="${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}"
+persist_secret POSTGRES_PASSWORD
+persist_secret POSTGRES_REPL_PASSWORD
+persist_secret REDIS_PASSWORD
+persist_secret SALEOR_SUPERUSER_PASSWORD
+persist_secret SALEOR_DB_PASSWORD
 export HUB_SSO_SECRET="${HUB_SSO_SECRET:-pixelstack_dev_hub_sso_secret_change_me}"
 export LLDAP_ADMIN_PASSWORD="${LLDAP_ADMIN_PASSWORD:-changeme_lldap_admin_password}"
 export LLDAP_JWT_SECRET="${LLDAP_JWT_SECRET:-pixelstack_dev_lldap_jwt_secret_change_me}"
@@ -22,7 +48,7 @@ export MINIO_ROOT_USER="${MINIO_ROOT_USER:-minioadmin}"
 export MINIO_ROOT_PASSWORD="${MINIO_ROOT_PASSWORD:-changeme_minio_password}"
 export STOAT_RABBIT_USER="${STOAT_RABBIT_USER:-stoat}"
 export STOAT_RABBIT_PASS="${STOAT_RABBIT_PASS:-stoat_local_pass}"
-export REVOLT__DATABASE__REDIS="${REVOLT__DATABASE__REDIS:-redis://:changeme_redis_password@redis-master:6379}"
+export REVOLT__DATABASE__REDIS="${REVOLT__DATABASE__REDIS:-redis://:${REDIS_PASSWORD}@redis-master:6379}"
 export REVOLT__DATABASE__MONGODB="${REVOLT__DATABASE__MONGODB:-mongodb://stoat-mongo:27017}"
 export REVOLT__RABBIT__HOST="${REVOLT__RABBIT__HOST:-stoat-rabbit}"
 export REVOLT__RABBIT__USERNAME="${REVOLT__RABBIT__USERNAME:-stoat}"

@@ -59,7 +59,7 @@ http:
     monitoring-auth:
       basicAuth:
         users:
-          - '{{ env "TRAEFIK_MONITORING_USERS" }}'
+          - {{ env "TRAEFIK_MONITORING_USERS" | toJson }}
         removeHeader: true
         realm: "IgniteStack Monitoring"
 
