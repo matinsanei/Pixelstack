@@ -191,7 +191,7 @@ const EmptyCart: React.FC = () => {
                           {formatPrice(product.grossPrice ?? product.price, product.currency)}
                         </span>
 
-                        {(product.originalPriceGross ?? product.originalPrice) && (
+                        {((product.originalPriceGross ?? product.originalPrice) ?? 0) > 0 && (
                           <span className="text-sm text-secondary-500 line-through">
                             {formatPrice(product.originalPriceGross ?? product.originalPrice, product.currency)}
                           </span>
