@@ -168,13 +168,13 @@ spec:
           command:
             - sh
             - -c
-            - until pg_isready -h postgres-primary -p 5432 -U "$POSTGRES_USER" -d saleor; do sleep 2; done
+            - until PGPASSWORD="$SALEOR_DB_PASSWORD" psql -h postgres-primary -p 5432 -U saleor -d saleor -tAc "SELECT 1" >/dev/null 2>&1; do sleep 2; done
           env:
-            - name: POSTGRES_USER
+            - name: SALEOR_DB_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: pixelstack-secrets
-                  key: POSTGRES_USER
+                  key: SALEOR_DB_PASSWORD
       containers:
         - name: migrate
           image: pixelstack/saleor-api:latest
@@ -183,6 +183,7 @@ spec:
             - sh
             - -c
             - |
+              set -e
               echo "Running Saleor migrations..."
               python manage.py migrate
               echo "Creating superuser if not exists..."

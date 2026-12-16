@@ -122,10 +122,10 @@ export GRAFANA_ADMIN_PASSWORD="change_this_grafana_password"
 docker compose -f docker-compose.monitoring.yml up -d
 
 # Check status
-docker-compose -f docker-compose.monitoring.yml ps
+docker compose -f docker-compose.monitoring.yml ps
 
 # View logs
-docker-compose -f docker-compose.monitoring.yml logs -f
+docker compose -f docker-compose.monitoring.yml logs -f
 ```
 
 ### 2. Access UIs
@@ -137,6 +137,8 @@ docker-compose -f docker-compose.monitoring.yml logs -f
 | **AlertManager** | http://localhost:9093 | - |
 | **Node Exporter** | http://localhost:9100/metrics | - |
 | **cAdvisor** | http://localhost:8082 | - |
+
+> **Note:** An existing `grafana-data` volume retains the admin password set on first startup; changing `GRAFANA_ADMIN_PASSWORD` does not overwrite it. Log in with the original password or reset it via `docker compose -f docker-compose.monitoring.yml exec grafana grafana cli admin reset-admin-password <new-password>`.
 
 ### 3. Verify Metrics Collection
 
@@ -224,7 +226,8 @@ nano monitoring/prometheus/alerts/api-alerts.yml
 # Database alerts
 nano monitoring/prometheus/alerts/database-alerts.yml
 
-# Reload Prometheus config (SIGHUP)
+# Reload Prometheus config (SIGHUP; GRAFANA_ADMIN_PASSWORD must be set for Compose validation)
+export GRAFANA_ADMIN_PASSWORD="${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD must be set}"
 docker compose -f docker-compose.monitoring.yml kill -s SIGHUP prometheus
 ```
 

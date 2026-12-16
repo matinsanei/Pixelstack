@@ -84,6 +84,8 @@ spec:
               secretKeyRef:
                 name: pixelstack-secrets
                 key: SALEOR_DB_PASSWORD
+          # Existing installations: add SALEOR_SUPERUSER_PASSWORD to pixelstack-secrets before running this Job:
+          # kubectl patch secret pixelstack-secrets -n pixelstack -p '{"stringData":{"SALEOR_SUPERUSER_PASSWORD":"<password>"}}'
           - name: SALEOR_SUPERUSER_PASSWORD
             valueFrom:
               secretKeyRef:

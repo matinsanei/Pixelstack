@@ -27,7 +27,7 @@ backup_create() {
   chown -R 1001:1001 "$backup_dir" 2>/dev/null || true
 
   local PG_USER="${POSTGRES_USER:-pixelstack}"
-  local PG_PASS="${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}"
+  local PG_PASS="${POSTGRES_PASSWORD:-changeme_postgres_password}"
   local SALEOR_PASS="${SALEOR_DB_PASSWORD:-strongSaleorPassword123}"
   local MINIO_USER="${MINIO_ROOT_USER:-pixelstack}"
   local MINIO_PASS="${MINIO_ROOT_PASSWORD:-pixelstack_minio_2025}"
@@ -128,7 +128,7 @@ backup_restore() {
   fi
 
   local PG_USER="${POSTGRES_USER:-pixelstack}"
-  local PG_PASS="${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}"
+  local PG_PASS="${POSTGRES_PASSWORD:-changeme_postgres_password}"
   local SALEOR_PASS="${SALEOR_DB_PASSWORD:-strongSaleorPassword123}"
   local MINIO_USER="${MINIO_ROOT_USER:-pixelstack}"
   local MINIO_PASS="${MINIO_ROOT_PASSWORD:-pixelstack_minio_2025}"

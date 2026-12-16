@@ -256,21 +256,30 @@ generate_secrets() {
     kubectl create namespace "${NAMESPACE}" --dry-run=client -o yaml | kubectl apply -f -
     
     log_step "Creating pixelstack-secrets..."
+    local existing_repl_pw existing_minio_pw existing_ch_pw existing_saleor_su_pw
+    existing_repl_pw=$(kubectl get secret pixelstack-secrets -n "${NAMESPACE}" -o jsonpath="{.data.POSTGRES_REPL_PASSWORD}" 2>/dev/null | base64 -d 2>/dev/null || true)
+    existing_minio_pw=$(kubectl get secret pixelstack-secrets -n "${NAMESPACE}" -o jsonpath="{.data.MINIO_ROOT_PASSWORD}" 2>/dev/null | base64 -d 2>/dev/null || true)
+    existing_ch_pw=$(kubectl get secret pixelstack-secrets -n "${NAMESPACE}" -o jsonpath="{.data.CLICKHOUSE_PASSWORD}" 2>/dev/null | base64 -d 2>/dev/null || true)
+    existing_saleor_su_pw=$(kubectl get secret pixelstack-secrets -n "${NAMESPACE}" -o jsonpath="{.data.SALEOR_SUPERUSER_PASSWORD}" 2>/dev/null | base64 -d 2>/dev/null || true)
+    POSTGRES_REPL_PASSWORD="${POSTGRES_REPL_PASSWORD:-${existing_repl_pw:-$(openssl rand -hex 16)}}"
+    MINIO_ROOT_PASSWORD="${MINIO_ROOT_PASSWORD:-${existing_minio_pw:-$(openssl rand -hex 16)}}"
+    CLICKHOUSE_PASSWORD="${CLICKHOUSE_PASSWORD:-${existing_ch_pw:-$(openssl rand -hex 16)}}"
+    SALEOR_SUPERUSER_PASSWORD="${SALEOR_SUPERUSER_PASSWORD:-${existing_saleor_su_pw:-$(openssl rand -hex 16)}}"
     kubectl create secret generic pixelstack-secrets \
         --from-literal=POSTGRES_USER="${POSTGRES_USER:-postgres}" \
         --from-literal=POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-postgres}" \
         --from-literal=POSTGRES_DB="${POSTGRES_DB:-pixelstack}" \
         --from-literal=POSTGRES_REPL_USER="${POSTGRES_REPL_USER:-replicator}" \
-        --from-literal=POSTGRES_REPL_PASSWORD="${POSTGRES_REPL_PASSWORD:-$(openssl rand -hex 16)}" \
+        --from-literal=POSTGRES_REPL_PASSWORD="${POSTGRES_REPL_PASSWORD}" \
         --from-literal=REDIS_PASSWORD="${REDIS_PASSWORD:-redis123}" \
         --from-literal=MINIO_ROOT_USER="${MINIO_ROOT_USER:-minioadmin}" \
-        --from-literal=MINIO_ROOT_PASSWORD="${MINIO_ROOT_PASSWORD:-$(openssl rand -hex 16)}" \
+        --from-literal=MINIO_ROOT_PASSWORD="${MINIO_ROOT_PASSWORD}" \
         --from-literal=CLICKHOUSE_USER="${CLICKHOUSE_USER:-pixelstack}" \
-        --from-literal=CLICKHOUSE_PASSWORD="${CLICKHOUSE_PASSWORD:-$(openssl rand -hex 16)}" \
+        --from-literal=CLICKHOUSE_PASSWORD="${CLICKHOUSE_PASSWORD}" \
         --from-literal=CLICKHOUSE_DB="${CLICKHOUSE_DB:-pixelstack_analytics}" \
         --from-literal=SALEOR_SECRET_KEY="${SALEOR_SECRET_KEY:-secret}" \
         --from-literal=SALEOR_DB_PASSWORD="${SALEOR_DB_PASSWORD:-saleor123}" \
-        --from-literal=SALEOR_SUPERUSER_PASSWORD="${SALEOR_SUPERUSER_PASSWORD:-$(openssl rand -hex 16)}" \
+        --from-literal=SALEOR_SUPERUSER_PASSWORD="${SALEOR_SUPERUSER_PASSWORD}" \
         --from-literal=STRAPI_ADMIN_JWT_SECRET="${STRAPI_ADMIN_JWT_SECRET:-secret}" \
         --from-literal=STRAPI_JWT_SECRET="${STRAPI_JWT_SECRET:-secret}" \
         --from-literal=STRAPI_TRANSFER_TOKEN_SALT="${STRAPI_TRANSFER_TOKEN_SALT:-secret}" \
