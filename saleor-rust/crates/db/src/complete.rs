@@ -33,12 +33,20 @@ use uuid::Uuid;
 use crate::{
     catalog, checkout_store,
     entities::{
-        account_user, checkout_checkout, order_order, order_orderevent, payment_payment,
-        payment_transactionitem, warehouse_reservation,
+        account_user, checkout_checkout, checkout_checkout_gift_cards, giftcard_giftcard,
+        order_order, order_orderevent, payment_payment, payment_transactionitem, warehouse_reservation,
     },
     giftcards, order_store, promotions, warehouses, webhooks,
     DbError, Result,
 };
+
+fn legacy_refunded_so_far(extra_data: &str) -> Decimal {
+    serde_json::from_str::<serde_json::Value>(extra_data)
+        .ok()
+        .and_then(|v| v.get("refunded").cloned())
+        .and_then(|v| v.as_str().unwrap_or("0").parse::<Decimal>().ok())
+        .unwrap_or(Decimal::ZERO)
+}
 
 fn fail(msg: impl Into<String>) -> DbError {
     DbError::Complete(msg.into())
@@ -166,6 +174,14 @@ pub async fn complete_checkout(
         return Ok(done);
     }
     let ch_slug = catalog::channel_slug_for_id(&txn, co.channel_id).await?;
+    checkout_store::refresh_totals(&txn, token).await?;
+    let co = checkout_checkout::Entity::find_by_id(token)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("checkout not found"))?;
+
+
+
     let domain = checkout_store::to_domain(&co, &lines, &ch_slug);
     let vids: Vec<i32> = lines.iter().map(|l| l.variant_id).collect();
     let pricing = catalog::checkout_pricing(&txn, &ch_slug, &vids).await?;
@@ -221,40 +237,104 @@ pub async fn complete_checkout(
         promotions::increase_usage(&txn, &code, email.as_deref()).await?;
     }
 
-    // 4. Gift cards, greedy over active attached balances (R5).
-    // Cover base: the MINTED order total (post order-promotion discount),
-    // not the pre-discount domain total — Django charges gift cards on the
-    // discounted total too.
-    let cards = giftcards::checkout_cards(&txn, token).await?;
-    if !cards.is_empty() {
-        let minted_total: Decimal = order_store::get_order_rows(&txn, order_id)
+    // 4. Payment coverage gate + gift card redemption (R5).
+    // Validate against the MINTED order total (live catalog pricing + order
+    // promotions) rather than stale checkout totals. Lock transactions, legacy
+    // payments, and attached gift cards FOR UPDATE in ascending id order.
+    let minted_total: Decimal = order_store::get_order_rows(&txn, order_id)
+        .await?
+        .map(|(h, _)| h.total_gross_amount)
+        .unwrap_or(Decimal::ZERO);
+    let allow_unpaid_orders = crate::entities::channel_channel::Entity::find_by_id(co.channel_id)
+        .select_only()
+        .column(crate::entities::channel_channel::Column::AllowUnpaidOrders)
+        .into_tuple::<bool>()
+        .one(&txn)
+        .await?
+        .unwrap_or(false);
+    let txns = payment_transactionitem::Entity::find()
+        .filter(payment_transactionitem::Column::CheckoutId.eq(token))
+        .filter(payment_transactionitem::Column::Currency.eq(&co.currency))
+        .order_by_asc(payment_transactionitem::Column::Id)
+        .lock(LockType::Update)
+        .all(&txn)
+        .await?;
+    let txn_covered: Decimal = txns
+        .iter()
+        .map(|t| t.authorized_value + t.charged_value)
+        .sum();
+    let legacy_payments = payment_payment::Entity::find()
+        .filter(payment_payment::Column::CheckoutId.eq(token))
+        .filter(payment_payment::Column::Currency.eq(&co.currency))
+        .filter(payment_payment::Column::IsActive.eq(true))
+        .order_by_asc(payment_payment::Column::Id)
+        .lock(LockType::Update)
+        .all(&txn)
+        .await?;
+    let legacy_covered: Decimal = legacy_payments
+        .iter()
+        .map(|p| (p.captured_amount - legacy_refunded_so_far(&p.extra_data)).max(Decimal::ZERO))
+        .sum();
+    let payment_covered = txn_covered + legacy_covered;
+
+    let card_ids: Vec<i32> = checkout_checkout_gift_cards::Entity::find()
+        .select_only()
+        .column(checkout_checkout_gift_cards::Column::GiftcardId)
+        .filter(checkout_checkout_gift_cards::Column::CheckoutId.eq(token))
+        .into_tuple()
+        .all(&txn)
+        .await?;
+    let cards = if card_ids.is_empty() {
+        vec![]
+    } else {
+        giftcard_giftcard::Entity::find()
+            .filter(giftcard_giftcard::Column::Id.is_in(card_ids))
+            .order_by_asc(giftcard_giftcard::Column::Id)
+            .lock(LockType::Update)
+            .all(&txn)
             .await?
-            .map(|(h, _)| h.total_gross_amount)
-            .unwrap_or(Decimal::ZERO);
-        let balances: Vec<Decimal> = cards
+    };
+    let today = Utc::now().date_naive();
+    let active_cards: Vec<&giftcard_giftcard::Model> = cards
+        .iter()
+        .filter(|c| {
+            c.currency == co.currency
+                && saleor_rustify_core::giftcard::is_active_card(
+                    c.is_active,
+                    c.expiry_date,
+                    today,
+                )
+        })
+        .collect();
+    let gc_total: Decimal = active_cards
+        .iter()
+        .map(|c| c.current_balance_amount.max(Decimal::ZERO))
+        .sum();
+    if minted_total > Decimal::ZERO && !allow_unpaid_orders && payment_covered + gc_total < minted_total {
+        return Err(fail("checkout payment is not authorized or covered"));
+    }
+    let mut actual_redeemed = Decimal::ZERO;
+    if !active_cards.is_empty() {
+        let balances: Vec<Decimal> = active_cards
             .iter()
-            .filter(|c| {
-                c.currency == co.currency
-                    && saleor_rustify_core::giftcard::is_active_card(
-                        c.is_active,
-                        c.expiry_date,
-                        Utc::now().date_naive(),
-                    )
-            })
             .map(|c| c.current_balance_amount)
             .collect();
         let mut remaining = saleor_rustify_core::giftcard::cover_total(minted_total, &balances).0;
-        for card in cards.iter().filter(|c| c.currency == co.currency) {
+        for card in active_cards {
             if remaining <= Decimal::ZERO {
                 break;
             }
             let take = card.current_balance_amount.min(remaining);
             if take > Decimal::ZERO {
-                giftcards::redeem_for_order_tx(&txn, &card.code, Some(order_id), take, co.user_id)
+                let taken = giftcards::redeem_for_order_tx(&txn, &card.code, Some(order_id), take, co.user_id)
                     .await?;
-                remaining -= take;
+                actual_redeemed += taken;
+                remaining -= taken;
             }
         }
+    }
+    if minted_total > Decimal::ZERO && !allow_unpaid_orders && payment_covered + actual_redeemed < minted_total {
+        return Err(fail("checkout payment is not authorized or covered"));
     }
 
     // 5. Allocate stocks (locked, ascending id — R1/R6; E1/E13 surface here

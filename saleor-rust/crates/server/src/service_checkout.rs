@@ -586,6 +586,8 @@ impl CheckoutService for CheckoutServiceImpl {
                         "INSUFFICIENT_STOCK"
                     } else if msg.contains("not applicable") || msg.contains("invalid") {
                         "NOT_APPLICABLE"
+                    } else if msg.contains("not authorized") || msg.contains("not covered") {
+                        "CHECKOUT_NOT_FULLY_PAID"
                     } else {
                         "DB_ERROR"
                     };

@@ -73,8 +73,14 @@ pub async fn refresh_order_statuses(
     order_id: Option<Uuid>,
 ) -> Result<()> {
     let Some(oid) = order_id else { return Ok(()) };
+    let Some(order) = order_order::Entity::find_by_id(oid).one(db).await? else {
+        return Ok(());
+    };
+    // Aggregate only transactions in the order currency: a charge in another
+    // currency must never mark the order fully paid.
     let txns = payment_transactionitem::Entity::find()
         .filter(payment_transactionitem::Column::OrderId.eq(oid))
+        .filter(payment_transactionitem::Column::Currency.eq(&order.currency))
         .all(db)
         .await?;
     let auth_covered: Decimal = txns
@@ -82,9 +88,6 @@ pub async fn refresh_order_statuses(
         .map(|t| t.authorized_value + t.charged_value)
         .sum();
     let charge_covered: Decimal = txns.iter().map(|t| t.charged_value).sum();
-    let Some(order) = order_order::Entity::find_by_id(oid).one(db).await? else {
-        return Ok(());
-    };
     let total = order.total_gross_amount;
     let mut am: order_order::ActiveModel = order.into();
     am.authorize_status =
