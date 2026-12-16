@@ -578,12 +578,21 @@ impl Database {
         Ok(())
     }
 
-    pub async fn delete_entry(&self, uid: &str, id_or_doc_id: &str) -> Result<()> {
-        sqlx::query("DELETE FROM cms_entries WHERE uid = ?1 AND (document_id = ?2 OR CAST(id AS TEXT) = ?2)")
-            .bind(uid)
-            .bind(id_or_doc_id)
-            .execute(&self.pool)
-            .await?;
+    pub async fn delete_entry(&self, uid: &str, id_or_doc_id: &str, locale: Option<&str>) -> Result<()> {
+        if let Some(loc) = locale {
+            sqlx::query("DELETE FROM cms_entries WHERE uid = ?1 AND (document_id = ?2 OR CAST(id AS TEXT) = ?2) AND locale = ?3")
+                .bind(uid)
+                .bind(id_or_doc_id)
+                .bind(loc)
+                .execute(&self.pool)
+                .await?;
+        } else {
+            sqlx::query("DELETE FROM cms_entries WHERE uid = ?1 AND (document_id = ?2 OR CAST(id AS TEXT) = ?2)")
+                .bind(uid)
+                .bind(id_or_doc_id)
+                .execute(&self.pool)
+                .await?;
+        }
         Ok(())
     }
 

@@ -2,18 +2,18 @@
   "name": "Pixel-Stack-monorepo",
   "private": true,
   "version": "1.0.0",
+  "license": "UNLICENSED",
+  "author": "Matin Sanei",
   "workspaces": [
     "platform/apps/*"
   ],
   "scripts": {
-    "dev": "echo \"\u26a0\ufe0f  Root-level dev command is disabled.\" && echo \"\u27a1\ufe0f  Please run 'pnpm dev' inside each app folder:\" && echo \"   - platform/apps/api\" && echo \"   - platform/apps/web\" && echo \"   - platform/apps/storefront\" && echo \"   - platform/apps/admin-vip\"",
-    "storefront": "pnpm --filter storefront dev",
-    "storefront:build": "pnpm --filter storefront build",
+    "dev": "echo \"⚠️  Root-level dev command is disabled.\" && echo \"➡️  Please run 'pnpm dev' inside each app folder:\" && echo \"   - platform/apps/api\" && echo \"   - platform/apps/web\" && echo \"   - platform/apps/admin-vip\"",
     "web:mocked": "pnpm --filter web dev:mocked",
     "web:build:mocked": "pnpm --filter web build:mocked",
     "web:start:mocked": "pnpm --filter web start:mocked",
-    "build": "echo \"\u26a0\ufe0f  Root-level build is disabled.\" && echo \"\u27a1\ufe0f  Run builds per app:\" && echo \"   - pnpm --filter api build\" && echo \"   - pnpm --filter web build\" && echo \"   - pnpm --filter storefront build\" && echo \"   - pnpm --filter admin-vip build\"",
-    "start": "echo \"\u26a0\ufe0f  Root-level start is disabled.\" && echo \"\u27a1\ufe0f  Use Docker Compose or per\u2011service start commands.\" && echo \"   - pnpm --filter api start\" && echo \"   - pnpm --filter web start\" && echo \"   - pnpm --filter admin-vip serve\""
+    "build": "echo \"⚠️  Root-level build is disabled.\" && echo \"➡️  Run builds per app:\" && echo \"   - pnpm --filter api build\" && echo \"   - pnpm --filter web build\" && echo \"   - pnpm --filter admin-vip build\"",
+    "start": "echo \"⚠️  Root-level start is disabled.\" && echo \"➡️  Use Docker Compose or per‑service start commands.\" && echo \"   - pnpm --filter api start\" && echo \"   - pnpm --filter web start\" && echo \"   - pnpm --filter admin-vip serve\""
   },
   "dependencies": {
     "drizzle-orm": "^0.45.2",

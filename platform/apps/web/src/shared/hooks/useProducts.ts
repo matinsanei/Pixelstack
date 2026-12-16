@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import api from '@/services/api';
 
 // Define types for the data structures
@@ -35,7 +35,19 @@ export const useProducts = ({ filters, sortBy, searchQuery }: UseProductsProps) 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
 
+  const endCursorRef = useRef<string | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const requestSeqRef = useRef(0);
+
   const fetchProducts = useCallback(async (isLoadMore = false) => {
+    if (!isLoadMore) {
+      abortControllerRef.current?.abort();
+    }
+
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    const seq = ++requestSeqRef.current;
+
     setLoading(true);
     setError(null);
     try {
@@ -54,31 +66,52 @@ export const useProducts = ({ filters, sortBy, searchQuery }: UseProductsProps) 
         };
       }
 
-      const response = await api.post('/api/products', {
-        first: 20,
-        after: isLoadMore ? pageInfo.endCursor : null,
-        sortBy: sortBy,
-        filter: gqlFilterInput,
-      });
+      const response = await api.post(
+        '/api/products',
+        {
+          first: 20,
+          after: isLoadMore ? endCursorRef.current : null,
+          sortBy: sortBy,
+          filter: gqlFilterInput,
+        },
+        { signal: controller.signal }
+      );
+
+      if (seq !== requestSeqRef.current || controller.signal.aborted) {
+        return;
+      }
 
       if (response.data.success) {
         const { products: newProducts, pageInfo: newPageInfo } = response.data.data;
+        endCursorRef.current = newPageInfo.endCursor;
         setProducts(prev => isLoadMore ? [...prev, ...newProducts] : newProducts);
         setPageInfo(newPageInfo);
       } else {
         throw new Error(response.data.message || 'Failed to fetch products');
       }
     } catch (err: unknown) {
+      if (
+        controller.signal.aborted ||
+        seq !== requestSeqRef.current ||
+        (err instanceof Error && (err.name === 'AbortError' || err.name === 'CanceledError'))
+      ) {
+        return;
+      }
       const error = err instanceof Error ? err : new Error('Unknown error occurred');
       setError(error);
       console.error("Error fetching products:", error);
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
-  }, [filters, sortBy, searchQuery, pageInfo.endCursor]);
+  }, [filters, sortBy, searchQuery]);
 
   useEffect(() => {
     fetchProducts(false);
+    return () => {
+      abortControllerRef.current?.abort();
+    };
   }, [filters, sortBy, searchQuery, fetchProducts]);
 
   const loadMore = useCallback(() => {
