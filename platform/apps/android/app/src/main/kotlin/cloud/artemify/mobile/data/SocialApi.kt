@@ -344,6 +344,8 @@ class SocialApi(
     suspend fun toggleSaveMessage(id: String, room: String? = null): Boolean =
         chatToggleSaveMessage(id, room)
     suspend fun savedMessages(): List<SavedChatMessage>? = chatSavedMessages()
+    suspend fun savePersonalNote(body: String, clientId: String? = null): SocialMessage =
+        chatSavePersonalNote(body, clientId)
     suspend fun setThreadMuted(username: String, muted: Boolean): Unit =
         chatSetThreadMuted(username, muted)
     suspend fun mutedUsernames(): List<String>? = chatMutedUsernames()
