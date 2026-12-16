@@ -2,7 +2,7 @@
 #
 #   docker compose up --build
 #
-# gRPC on :50051, Prometheus metrics on :9000. The database starts EMPTY —
+# gRPC on 127.0.0.1:50051, Prometheus metrics on 127.0.0.1:9000 (loopback only). The database starts EMPTY —
 # point it at Saleor data one of two ways:
 #   1. restore a Saleor dump:  ./scripts/restore.sh dumpfile.dump
 #   2. fresh schema + demo data from saleor-core:
@@ -39,8 +39,8 @@ services:
       RUSTIFY_ADDR: 0.0.0.0:50051
       RUSTIFY_METRICS_ADDR: 0.0.0.0:9000
     ports:
-      - "50051:50051"
-      - "9000:9000"
+      - "127.0.0.1:50051:50051"
+      - "127.0.0.1:9000:9000"
 
   # Saleor's celery worker: webhook outbox delivery loop (no ports).
   worker:
