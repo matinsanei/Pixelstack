@@ -17,7 +17,7 @@
 #          # If .env sets POSTGRES_USER, export the same value here too:
 #          export POSTGRES_USER='<configured-user>'
 #     1. Start only the database:
-#          docker compose up -d db
+#          docker compose up -d --wait db
 #     2. Update the role password inside PostgreSQL (using the container's POSTGRES_USER):
 #          docker compose exec -T db sh -c \
 #            'psql -U "$POSTGRES_USER" -d saleor \
