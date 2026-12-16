@@ -47,17 +47,10 @@ scrape_configs:
           cluster: 'pixelstack_cluster'
     metrics_path: '/metrics'
 
-  - job_name: 'minio'
-    metrics_path: /minio/v2/metrics/cluster
-    scheme: http
-    static_configs:
-      - targets:
-          - 'rustfs-1:9000'
-          - 'rustfs-2:9000'
-          - 'rustfs-3:9000'
-          - 'rustfs-4:9000'
-        labels:
-          cluster: 'minio-cluster'
+  # RustFS object storage pushes telemetry over OTLP and does not serve a native
+  # Prometheus scrape endpoint on port 9000, so the old MinIO `/minio/v2/metrics/cluster`
+  # scrape job was removed. Wire RustFS metrics through an OpenTelemetry Collector
+  # (RUSTFS_OBS_ENDPOINT) and scrape the collector's Prometheus exporter instead.
 
   - job_name: 'node'
     static_configs:
