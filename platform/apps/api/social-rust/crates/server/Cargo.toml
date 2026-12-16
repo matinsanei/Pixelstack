@@ -2,6 +2,9 @@
 name = "social-server"
 version.workspace = true
 edition.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
 
 [[bin]]
 name = "social-server"
