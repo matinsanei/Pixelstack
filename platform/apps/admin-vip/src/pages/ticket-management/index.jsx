@@ -145,8 +145,8 @@ const TicketManagement = () => {
     try {
       await ticketApi.updateTicket(ticketId, { status: newStatus });
       setTickets(prev => prev.map(t => t.id === ticketId ? { ...t, status: newStatus } : t));
-      if (ticketDetails?.id === ticketId) {
-        setTicketDetails(prev => ({ ...prev, status: newStatus }));
+      if (activeTicketIdRef.current === ticketId) {
+        setTicketDetails(prev => (prev?.id === ticketId ? { ...prev, status: newStatus } : prev));
       }
     } catch (err) {
       // Ignore a failure that belongs to a ticket the user already left.
@@ -166,9 +166,11 @@ const TicketManagement = () => {
     setCommentLoading(true);
     setMutationError(null);
     try {
-      const comment = await ticketApi.addComment(selectedTicket.id, newComment.trim(), true);
-      setTicketComments(prev => [...prev, comment]);
-      setNewComment('');
+      const comment = await ticketApi.addComment(ticketId, newComment.trim(), true);
+      if (activeTicketIdRef.current === ticketId) {
+        setTicketComments(prev => [...prev, comment]);
+        setNewComment('');
+      }
     } catch (err) {
       if (activeTicketIdRef.current === ticketId) {
         setMutationError(t('tickets:errorSendNote', { err: err.message }));
