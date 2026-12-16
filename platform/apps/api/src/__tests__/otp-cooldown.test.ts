@@ -46,7 +46,7 @@ const mockRedis = {
       return cur.value;
     }
     // 2. releaseVerifiedRelogin
-    if (script.includes("v == ('reserved:' .. ARGV[1])")) {
+    if (script.includes("if v == ('reserved:' .. ARGV[1])")) {
       const cur = store.get(key);
       if (cur && cur.value === `reserved:${arg1}`) {
         const ttl = cur.ttl <= 0 ? Number(arg2) : cur.ttl;
