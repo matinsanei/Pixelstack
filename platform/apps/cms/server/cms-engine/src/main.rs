@@ -62,8 +62,10 @@ impl AppState {
         let (mut admins, admins_db_ok) = match db.load_admins().await {
             Ok(list) => (list, true),
             Err(e) => {
-                error!("Failed to load admins from DB: {:?}", e);
-                (Vec::new(), false)
+                // Refuse to start with an unknown admin state: an empty cache
+                // would lock out valid admins and expose bootstrap registration.
+                error!("Failed to load admins from DB, refusing to start: {:?}", e);
+                std::process::exit(1);
             }
         };
         if admins.is_empty() && admins_db_ok {
