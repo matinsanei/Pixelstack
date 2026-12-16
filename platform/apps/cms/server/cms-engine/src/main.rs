@@ -1211,6 +1211,30 @@ async fn admin_register_admin(
         .unwrap_or_default();
 
     let mut admins = state.admins.write().await;
+    // Re-check SQLite under the write lock: if the startup read failed, the
+    // in-memory list can look empty while an administrator row already exists.
+    // Never replace an existing row (e.g. id 1) on a failed read.
+    match state.db.load_admins().await {
+        Ok(db_admins) if !db_admins.is_empty() => {
+            return (StatusCode::FORBIDDEN, Json(json!({
+                "error": {
+                    "status": 403,
+                    "name": "ForbiddenError",
+                    "message": "Registration is disabled once an administrator exists"
+                }
+            }))).into_response();
+        }
+        Ok(_) => {}
+        Err(_) => {
+            return (StatusCode::SERVICE_UNAVAILABLE, Json(json!({
+                "error": {
+                    "status": 503,
+                    "name": "ServiceUnavailableError",
+                    "message": "Could not verify existing administrators"
+                }
+            }))).into_response();
+        }
+    }
     // Re-check under the write lock to close the concurrent first-admin race.
     if !admins.is_empty() {
         return (StatusCode::FORBIDDEN, Json(json!({
