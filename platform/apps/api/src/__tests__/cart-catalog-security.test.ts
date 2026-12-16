@@ -96,7 +96,7 @@ describe('Catalog checkout & Cart security fixes', () => {
       });
 
       expect(status).toHaveBeenCalledWith(503);
-      expect(json).toHaveBeenCalledWith({ error: 'No payment gateway available' });
+      expect(json).toHaveBeenCalledWith({ error: 'No online payment gateway available' });
       expect(mockDbInsert).not.toHaveBeenCalled();
       expect(mockInitiatePayment).not.toHaveBeenCalled();
     });
