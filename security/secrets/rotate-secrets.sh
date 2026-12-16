@@ -20,12 +20,28 @@ if [[ $EUID -ne 0 ]]; then
    exit 1
 fi
 
-if [[ -f .env ]]; then
-    set -a
-    # shellcheck disable=SC1091
-    source .env
-    set +a
-fi
+load_dotenv_file() {
+    local env_file="$1"
+    local line key val
+    [[ -f "$env_file" ]] || return 0
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        line="${line%$'\r'}"
+        [[ -z "${line//[[:space:]]/}" || "$line" =~ ^[[:space:]]*# ]] && continue
+        line="${line#export }"
+        [[ "$line" != *=* ]] && continue
+        key="${line%%=*}"
+        key="${key//[[:space:]]/}"
+        val="${line#*=}"
+        if [[ "$val" =~ ^\"(.*)\"$ ]]; then
+            val="${BASH_REMATCH[1]}"
+        elif [[ "$val" =~ ^\x27(.*)\x27$ ]]; then
+            val="${BASH_REMATCH[1]}"
+        fi
+        export "$key=$val"
+    done < "$env_file"
+}
+
+load_dotenv_file .env
 
 SERVICE="${1:-}"
 
@@ -51,7 +67,8 @@ rotate_postgres() {
     docker exec pixelstack_postgres_primary psql -U pixelstack -c "ALTER USER pixelstack WITH PASSWORD '$NEW_PASSWORD';"
     
     # Update .env file
-    sed -i.bak "s/POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$NEW_PASSWORD/" .env
+    sed -i.bak "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$NEW_PASSWORD/" .env
+    export POSTGRES_PASSWORD="$NEW_PASSWORD"
     
     # Recreate services so they pick up the updated .env password
     docker compose up -d --force-recreate custom-api strapi artemis-api
@@ -64,19 +81,47 @@ rotate_redis() {
     
     NEW_PASSWORD=$(openssl rand -base64 32 | tr -d "=+/")
     
-    # Update Redis configuration (auth with current password, then rewrite with new password)
+    # Update Redis master, replicas, and sentinels in-memory before recreating containers with updated .env
     if [[ -n "${REDIS_PASSWORD:-}" ]]; then
         docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD}" pixelstack_redis_master redis-cli CONFIG SET requirepass "$NEW_PASSWORD"
+        docker exec -e REDISCLI_AUTH="$NEW_PASSWORD" pixelstack_redis_master redis-cli CONFIG SET masterauth "$NEW_PASSWORD"
     else
         docker exec pixelstack_redis_master redis-cli CONFIG SET requirepass "$NEW_PASSWORD"
+        docker exec -e REDISCLI_AUTH="$NEW_PASSWORD" pixelstack_redis_master redis-cli CONFIG SET masterauth "$NEW_PASSWORD"
     fi
-    docker exec -e REDISCLI_AUTH="$NEW_PASSWORD" pixelstack_redis_master redis-cli CONFIG REWRITE
+
+    for replica in pixelstack_redis_replica_1 pixelstack_redis_replica_2; do
+        if docker ps --format '{{.Names}}' | grep -qx "$replica"; then
+            if [[ -n "${REDIS_PASSWORD:-}" ]]; then
+                docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD}" "$replica" redis-cli CONFIG SET masterauth "$NEW_PASSWORD"
+                docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD}" "$replica" redis-cli CONFIG SET requirepass "$NEW_PASSWORD"
+            else
+                docker exec "$replica" redis-cli CONFIG SET masterauth "$NEW_PASSWORD"
+                docker exec "$replica" redis-cli CONFIG SET requirepass "$NEW_PASSWORD"
+            fi
+        fi
+    done
+
+    for sentinel in pixelstack_redis_sentinel_1 pixelstack_redis_sentinel_2; do
+        if docker ps --format '{{.Names}}' | grep -qx "$sentinel"; then
+            docker exec "$sentinel" redis-cli -p 26379 SENTINEL SET mymaster auth-pass "$NEW_PASSWORD"
+        fi
+    done
     
-    # Update .env
+    # Update .env and export so docker compose picks up the new password
     sed -i.bak "s/^REDIS_PASSWORD=.*/REDIS_PASSWORD=$NEW_PASSWORD/" .env
+    export REDIS_PASSWORD="$NEW_PASSWORD"
     
-    # Recreate services so they pick up the updated .env password
-    docker compose up -d --force-recreate custom-api authelia
+    # Recreate Redis (since CLI-arg Redis containers do not persist via CONFIG REWRITE) and dependent services
+    local compose_services
+    compose_services=$(docker compose config --services 2>/dev/null || true)
+    local recreate_targets=(redis-master custom-api authelia)
+    for svc in redis-replica-1 redis-replica-2 redis-sentinel-1 redis-sentinel-2; do
+        if grep -qx "$svc" <<< "$compose_services"; then
+            recreate_targets+=("$svc")
+        fi
+    done
+    docker compose up -d --force-recreate "${recreate_targets[@]}"
     
     log_info "Redis password rotated successfully!"
 }
@@ -90,7 +135,9 @@ rotate_minio() {
     
     # Update .env
     sed -i.bak "s/MINIO_ROOT_USER=.*/MINIO_ROOT_USER=$NEW_USER/" .env
-    sed -i.bak "s/MINIO_ROOT_PASSWORD=.*/MINIO_ROOT_PASSWORD=$NEW_PASSWORD/" .env
+    sed -i.bak "s/^MINIO_ROOT_PASSWORD=.*/MINIO_ROOT_PASSWORD=$NEW_PASSWORD/" .env
+    export MINIO_ROOT_USER="$NEW_USER"
+    export MINIO_ROOT_PASSWORD="$NEW_PASSWORD"
     
     # Recreate object storage cluster
     docker compose up -d --force-recreate rustfs-1 rustfs-2 rustfs-3 rustfs-4 rustfs-lb
@@ -107,7 +154,10 @@ rotate_authelia() {
     
     sed -i.bak "s/AUTHELIA_JWT_SECRET=.*/AUTHELIA_JWT_SECRET=$NEW_JWT/" .env
     sed -i.bak "s/AUTHELIA_SESSION_SECRET=.*/AUTHELIA_SESSION_SECRET=$NEW_SESSION/" .env
-    sed -i.bak "s/AUTHELIA_STORAGE_ENCRYPTION_KEY=.*/AUTHELIA_STORAGE_ENCRYPTION_KEY=$NEW_ENCRYPTION/" .env
+    sed -i.bak "s/^AUTHELIA_STORAGE_ENCRYPTION_KEY=.*/AUTHELIA_STORAGE_ENCRYPTION_KEY=$NEW_ENCRYPTION/" .env
+    export AUTHELIA_JWT_SECRET="$NEW_JWT"
+    export AUTHELIA_SESSION_SECRET="$NEW_SESSION"
+    export AUTHELIA_STORAGE_ENCRYPTION_KEY="$NEW_ENCRYPTION"
     
     docker compose up -d --force-recreate authelia
     

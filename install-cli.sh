@@ -81,10 +81,7 @@ case $choice in
         fi
         
         # Install a launcher so PIXELSTACK_ROOT resolves to the repo directory
-        if cat > "$INSTALL_PATH" <<LAUNCHER
-#!/bin/bash
-exec "$CLI_SCRIPT" "\$@"
-LAUNCHER
+        if printf '#!/bin/bash\nexec %q "$@"\n' "$CLI_SCRIPT" > "$INSTALL_PATH"
         then
             chmod +x "$INSTALL_PATH"
             echo -e "${GREEN}${CHECK} Development launcher created successfully!${NC}"
@@ -98,10 +95,7 @@ LAUNCHER
         echo -e "${CYAN}${GEAR} Installing launcher script...${NC}"
         
         # Install a stable launcher so the modular CLI can still find lib/commands.
-        if cat > "$INSTALL_PATH" <<LAUNCHER
-#!/bin/bash
-exec "$CLI_SCRIPT" "\$@"
-LAUNCHER
+        if printf '#!/bin/bash\nexec %q "$@"\n' "$CLI_SCRIPT" > "$INSTALL_PATH"
         then
             chmod +x "$INSTALL_PATH"
             echo -e "${GREEN}${CHECK} Launcher installed successfully!${NC}"

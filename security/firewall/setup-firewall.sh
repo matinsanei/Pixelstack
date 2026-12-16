@@ -54,6 +54,8 @@ log_info "Flushing existing INPUT rules (preserving Docker chains & NAT)..."
 iptables -F INPUT
 iptables -F LOGGING 2>/dev/null || true
 iptables -X LOGGING 2>/dev/null || true
+iptables -F SSH_RATE_LIMIT 2>/dev/null || true
+iptables -X SSH_RATE_LIMIT 2>/dev/null || true
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # 2. DEFAULT POLICIES (Deny All INPUT, Allow Specific)

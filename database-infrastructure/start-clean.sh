@@ -11,12 +11,55 @@ NC='\033[0m'
 echo -e "${BLUE}🚀 Starting Database Infrastructure...${NC}\n"
 
 # Prerequisites
-echo -e "${YELLOW}�� Checking Docker...${NC}"
+echo -e "${YELLOW} Checking Docker...${NC}"
 command -v docker >/dev/null 2>&1 || { echo -e "${RED}❌ Docker not found!${NC}"; exit 1; }
 echo -e "${GREEN}✅ Docker OK${NC}\n"
 
 # Directories
 mkdir -p postgres/{config,scripts,init} redis clickhouse/config minio monitoring/{prometheus/alerts,grafana/{dashboards,datasources}} 2>/dev/null || true
+
+load_dotenv_file() {
+    local env_file="$1"
+    local line key val
+    [ -f "$env_file" ] || return 0
+    while IFS= read -r line || [ -n "$line" ]; do
+        line="${line%$'\r'}"
+        [[ -z "${line//[[:space:]]/}" || "$line" =~ ^[[:space:]]*# ]] && continue
+        line="${line#export }"
+        [[ "$line" != *=* ]] && continue
+        key="${line%%=*}"
+        key="${key//[[:space:]]/}"
+        val="${line#*=}"
+        if [[ "$val" =~ ^\"(.*)\"$ ]]; then
+            val="${BASH_REMATCH[1]}"
+        elif [[ "$val" =~ ^\x27(.*)\x27$ ]]; then
+            val="${BASH_REMATCH[1]}"
+        fi
+        export "$key=$val"
+    done < "$env_file"
+}
+
+sync_pgadmin_servers() {
+    local db="${POSTGRES_DB:-pixelstack_db}"
+    local user="${POSTGRES_USER:-pixelstack}"
+    local target="postgres/servers.json"
+    if [ "$db" != "pixelstack_db" ] || [ "$user" != "pixelstack" ]; then
+        if command -v python3 >/dev/null 2>&1; then
+            PG_DB="$db" PG_USER="$user" python3 - "$target" << 'PYSCRIPT'
+import json, os, sys
+from pathlib import Path
+p = Path(sys.argv[1])
+data = json.loads(p.read_text()) if p.exists() else {"Servers": {"1": {"Name": "PixelStack PostgreSQL Primary", "Group": "PixelStack", "Host": "postgres-primary", "Port": 5432, "SSLMode": "prefer"}}}
+data["Servers"]["1"]["MaintenanceDB"] = os.environ["PG_DB"]
+data["Servers"]["1"]["Username"] = os.environ["PG_USER"]
+p.write_text(json.dumps(data, indent=2) + "\n")
+PYSCRIPT
+        fi
+    fi
+}
+
+load_dotenv_file .env
+sync_pgadmin_servers
 chmod +x postgres/scripts/setup-replica.sh 2>/dev/null || true
 
 # Start services (quiet mode)
@@ -31,12 +74,7 @@ echo -e "\n${BLUE}📊 Container Status:${NC}"
 docker compose -f docker-compose.db.yml ps --format "table {{.Name}}\t{{.Status}}"
 
 # Quick tests
-if [ -f .env ]; then
-    set -a
-    # shellcheck disable=SC1091
-    . ./.env
-    set +a
-fi
+load_dotenv_file .env
 echo -e "\n${BLUE}🔍 Quick Tests:${NC}"
 docker exec pixelstack_postgres_primary pg_isready -U pixelstack >/dev/null 2>&1 && \
     echo -e "${GREEN}✅ PostgreSQL${NC}" || echo -e "${RED}❌ PostgreSQL${NC}"
