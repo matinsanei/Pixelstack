@@ -205,7 +205,7 @@ router.post('/reset-password', passwordResetLimiter, passwordResetByEmailLimiter
       });
     }
 
-    const meta = typeof user.metadata === 'string' ? JSON.parse(user.metadata) : (user.metadata || {});
+    const meta = normalizeMeta(user.metadata);
     if (!tokensMatch(meta.recoveryToken, recoveryToken)) {
       return res.status(401).json({
         success: false,

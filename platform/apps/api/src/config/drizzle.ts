@@ -374,6 +374,7 @@ function createDrizzleInstance(targetPool: pkg.Pool) {
     config?: Parameters<TxFn>[1],
   ) => {
     const client = await targetPool.connect();
+    let destroyErr: unknown;
     try {
       const txInstance = drizzle(client, { schema });
       const beginParts = ["BEGIN"];
@@ -386,7 +387,12 @@ function createDrizzleInstance(targetPool: pkg.Pool) {
       if (config?.deferrable !== undefined) {
         beginParts.push(config.deferrable ? "DEFERRABLE" : "NOT DEFERRABLE");
       }
-      await client.query(beginParts.join(" "));
+      try {
+        await client.query(beginParts.join(" "));
+      } catch (beginErr) {
+        destroyErr = beginErr;
+        throw beginErr;
+      }
       try {
         const result = await callback(
           txInstance as unknown as Parameters<Parameters<TxFn>[0]>[0],
@@ -394,11 +400,19 @@ function createDrizzleInstance(targetPool: pkg.Pool) {
         await client.query("COMMIT");
         return result;
       } catch (err) {
-        await client.query("ROLLBACK").catch(() => {});
+        await client.query("ROLLBACK").catch((rollbackErr: unknown) => {
+          destroyErr = rollbackErr;
+        });
         throw err;
       }
     } finally {
-      client.release();
+      client.release(
+        destroyErr
+          ? destroyErr instanceof Error
+            ? destroyErr
+            : new Error(String(destroyErr))
+          : undefined,
+      );
     }
   }) as TxFn;
   return instance;
