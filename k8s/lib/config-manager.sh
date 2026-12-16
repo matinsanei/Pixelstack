@@ -198,7 +198,7 @@ ARTEMIS_API_URL=http://artemis-api:5000
 GRAFANA_USER=admin
 GRAFANA_PASSWORD=\${GRAFANA_PASSWORD:-$(generate_password 20)}
 PGADMIN_EMAIL=admin@pixelstack.com
-PGADMIN_PASSWORD=\${PGADMIN_PASSWORD:-$(generate_password 20)}
+PGADMIN_PASSWORD=${PGADMIN_PASSWORD:-$(generate_password 20)}
 
 # ───────────────────────────────────────────────────────────────────────────────
 # ───────────────────────────────────────────────────────────────────────────────

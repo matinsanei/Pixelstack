@@ -255,8 +255,12 @@ generate_secrets() {
     log_step "Creating namespace..."
     kubectl create namespace "${NAMESPACE}" --dry-run=client -o yaml | kubectl apply -f -
     
-    if [ -z "${PGADMIN_PASSWORD:-}" ]; then
-        log_error "PGADMIN_PASSWORD must be set in ${PROJECT_ROOT}/.env"
+    local effective_pgadmin_password="${PGADMIN_PASSWORD:-}"
+    if [ -z "${effective_pgadmin_password}" ]; then
+        effective_pgadmin_password="$(kubectl get secret pixelstack-secrets -n "${NAMESPACE}" -o go-template='{{index .data "PGADMIN_PASSWORD" | base64decode}}' 2>/dev/null || true)"
+    fi
+    if [ -z "${effective_pgadmin_password}" ]; then
+        log_error "PGADMIN_PASSWORD must be set in ${PROJECT_ROOT}/.env or present in the existing pixelstack-secrets"
         return 1
     fi
     
@@ -271,7 +275,7 @@ generate_secrets() {
         --from-literal=STRAPI_ADMIN_JWT_SECRET="${STRAPI_ADMIN_JWT_SECRET:-secret}" \
         --from-literal=STRAPI_JWT_SECRET="${STRAPI_JWT_SECRET:-secret}" \
         --from-literal=STRAPI_TRANSFER_TOKEN_SALT="${STRAPI_TRANSFER_TOKEN_SALT:-secret}" \
-        --from-literal=PGADMIN_PASSWORD="${PGADMIN_PASSWORD}" \
+        --from-literal=PGADMIN_PASSWORD="${effective_pgadmin_password}" \
         --namespace="${NAMESPACE}" \
         --dry-run=client -o yaml | kubectl apply -f -
     
