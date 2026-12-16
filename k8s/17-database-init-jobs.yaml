@@ -97,10 +97,14 @@ spec:
               
               if [ "$USER_EXISTS" = "1" ]; then
                 echo "User ${SALEOR_DB_USER} already exists, reconciling password..."
-                psql -h "${POSTGRES_HOST}" -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -c "ALTER USER ${SALEOR_DB_USER} WITH PASSWORD '${SALEOR_DB_PASSWORD}';"
+                psql -h "${POSTGRES_HOST}" -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -v ON_ERROR_STOP=1 -v saleor_user="${SALEOR_DB_USER}" -v saleor_pw="${SALEOR_DB_PASSWORD}" <<'EOSQL'
+              ALTER USER :"saleor_user" WITH PASSWORD :'saleor_pw';
+              EOSQL
               else
                 echo "Creating user ${SALEOR_DB_USER}..."
-                psql -h "${POSTGRES_HOST}" -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -c "CREATE USER ${SALEOR_DB_USER} WITH PASSWORD '${SALEOR_DB_PASSWORD}';"
+                psql -h "${POSTGRES_HOST}" -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -v ON_ERROR_STOP=1 -v saleor_user="${SALEOR_DB_USER}" -v saleor_pw="${SALEOR_DB_PASSWORD}" <<'EOSQL'
+              CREATE USER :"saleor_user" WITH PASSWORD :'saleor_pw';
+              EOSQL
               fi
               
               # Check if database exists
