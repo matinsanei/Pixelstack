@@ -378,10 +378,10 @@ services:
     ports:
       - "8123:8123"
       - "9900:9000"
-    # environment:
-    #   CLICKHOUSE_USER: ${CLICKHOUSE_USER:-pixelstack}
-    #   CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-clickhouse_secure_password}
-    #   CLICKHOUSE_DB: ${CLICKHOUSE_DB:-analytics}
+    environment:
+      CLICKHOUSE_DEFAULT_PASSWORD_SHA256: ${CLICKHOUSE_DEFAULT_PASSWORD_SHA256:?CLICKHOUSE_DEFAULT_PASSWORD_SHA256 must be set}
+      CLICKHOUSE_ADMIN_PASSWORD_SHA256: ${CLICKHOUSE_ADMIN_PASSWORD_SHA256:?CLICKHOUSE_ADMIN_PASSWORD_SHA256 must be set}
+      CLICKHOUSE_READONLY_PASSWORD_SHA256: ${CLICKHOUSE_READONLY_PASSWORD_SHA256:?CLICKHOUSE_READONLY_PASSWORD_SHA256 must be set}
     volumes:
       - clickhouse_shard1_data:/var/lib/clickhouse
       - ./clickhouse/config/config.xml:/etc/clickhouse-server/config.xml
@@ -417,10 +417,10 @@ services:
     ports:
       - "8124:8123"
       - "9901:9000"
-    # environment:
-    #   CLICKHOUSE_USER: ${CLICKHOUSE_USER:-pixelstack}
-    #   CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-clickhouse_secure_password}
-    #   CLICKHOUSE_DB: ${CLICKHOUSE_DB:-analytics}
+    environment:
+      CLICKHOUSE_DEFAULT_PASSWORD_SHA256: ${CLICKHOUSE_DEFAULT_PASSWORD_SHA256:?CLICKHOUSE_DEFAULT_PASSWORD_SHA256 must be set}
+      CLICKHOUSE_ADMIN_PASSWORD_SHA256: ${CLICKHOUSE_ADMIN_PASSWORD_SHA256:?CLICKHOUSE_ADMIN_PASSWORD_SHA256 must be set}
+      CLICKHOUSE_READONLY_PASSWORD_SHA256: ${CLICKHOUSE_READONLY_PASSWORD_SHA256:?CLICKHOUSE_READONLY_PASSWORD_SHA256 must be set}
     volumes:
       - clickhouse_shard2_data:/var/lib/clickhouse
       - ./clickhouse/config/config.xml:/etc/clickhouse-server/config.xml

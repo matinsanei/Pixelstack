@@ -7,31 +7,43 @@
     <users>
         <!-- Default User -->
         <default>
-            <password>clickhouse_secure_password</password>
+            <password_sha256_hex from_env="CLICKHOUSE_DEFAULT_PASSWORD_SHA256"/>
             <networks>
-                <ip>::/0</ip>
+                <ip>127.0.0.1</ip>
+                <ip>::1</ip>
+                <ip>172.16.0.0/12</ip>
+                <ip>10.0.0.0/8</ip>
+                <ip>192.168.0.0/16</ip>
             </networks>
             <profile>default</profile>
             <quota>default</quota>
-            <access_management>1</access_management>
+            <access_management>0</access_management>
         </default>
         
         <!-- Admin User -->
         <ghaemplast>
-            <password>clickhouse_secure_password</password>
+            <password_sha256_hex from_env="CLICKHOUSE_ADMIN_PASSWORD_SHA256"/>
             <networks>
-                <ip>::/0</ip>
+                <ip>127.0.0.1</ip>
+                <ip>::1</ip>
+                <ip>172.16.0.0/12</ip>
+                <ip>10.0.0.0/8</ip>
+                <ip>192.168.0.0/16</ip>
             </networks>
             <profile>default</profile>
             <quota>default</quota>
-            <access_management>1</access_management>
+            <access_management>0</access_management>
         </ghaemplast>
         
         <!-- Read-Only Analytics User -->
         <analytics_readonly>
-            <password>analytics_readonly_password</password>
+            <password_sha256_hex from_env="CLICKHOUSE_READONLY_PASSWORD_SHA256"/>
             <networks>
-                <ip>::/0</ip>
+                <ip>127.0.0.1</ip>
+                <ip>::1</ip>
+                <ip>172.16.0.0/12</ip>
+                <ip>10.0.0.0/8</ip>
+                <ip>192.168.0.0/16</ip>
             </networks>
             <profile>readonly</profile>
             <quota>default</quota>

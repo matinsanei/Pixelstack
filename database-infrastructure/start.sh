@@ -4,7 +4,7 @@
 # Automated initialization and startup for all database services
 # ═══════════════════════════════════════════════════════════════════
 
-set -e
+set -eo pipefail
 
 # Terminal color definitions for formatted output
 RED='\033[0;31m'
@@ -36,11 +36,63 @@ echo -e "${GREEN}✅ Docker & Docker Compose are installed${NC}"
 
 # Validate presence of environment configuration file
 if [ ! -f .env ]; then
-    echo -e "${YELLOW}⚠️  .env file not found. Creating from example...${NC}"
+    echo -e "${YELLOW}⚠️  .env file not found. Creating from .env.example...${NC}"
     cp .env.example .env
     echo -e "${GREEN}✅ .env file created${NC}"
-    echo -e "${YELLOW}⚠️  Please edit .env and update passwords before production use!${NC}"
-    read -p "Press Enter to continue with default values for testing..."
+    echo -e "${RED}❌ Please edit .env and set all required passwords and ClickHouse SHA-256 hashes before running ./start.sh again:${NC}"
+    echo -e "${YELLOW}   - CLICKHOUSE_DEFAULT_PASSWORD_SHA256${NC}"
+    echo -e "${YELLOW}   - CLICKHOUSE_ADMIN_PASSWORD_SHA256${NC}"
+    echo -e "${YELLOW}   - CLICKHOUSE_READONLY_PASSWORD_SHA256${NC}"
+    echo -e "${YELLOW}   Generate a hash with: printf '%s' 'YOUR_STRONG_PASSWORD' | sha256sum | awk '{print \$1}'${NC}"
+    exit 1
+fi
+
+# Parse a single variable from .env using Docker Compose-compatible rules
+# without executing .env as shell code or overwriting caller-supplied env vars.
+read_dotenv_var() {
+    local target="$1"
+    local file="$2"
+    local found=""
+    local line key val q
+    while IFS= read -r line || [ -n "$line" ]; do
+        line="${line%$'\r'}"
+        [[ "$line" =~ ^[[:space:]]*($|#) ]] && continue
+        if [[ "$line" =~ ^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*=[[:space:]]*(.*)$ ]]; then
+            key="${BASH_REMATCH[2]}"
+            val="${BASH_REMATCH[3]}"
+            if [ "$key" = "$target" ]; then
+                if [[ "$val" =~ ^\"(.*)\"[[:space:]]*(#.*)?$ ]]; then
+                    val="${BASH_REMATCH[1]}"
+                elif [[ "$val" =~ ^\'(.*)\'[[:space:]]*(#.*)?$ ]]; then
+                    val="${BASH_REMATCH[1]}"
+                else
+                    val="${val%%[[:space:]]#*}"
+                    val="${val%"${val##*[![:space:]]}"}"
+                fi
+                found="$val"
+            fi
+        fi
+    done < "$file"
+    printf '%s' "$found"
+}
+
+# Validate required ClickHouse SHA-256 environment variables (caller env takes
+# precedence over .env, matching Docker Compose interpolation rules).
+MISSING_VARS=()
+for var in CLICKHOUSE_DEFAULT_PASSWORD_SHA256 CLICKHOUSE_ADMIN_PASSWORD_SHA256 CLICKHOUSE_READONLY_PASSWORD_SHA256; do
+    effective_val="${!var:-}"
+    if [ -z "$effective_val" ]; then
+        effective_val="$(read_dotenv_var "$var" .env)"
+    fi
+    if [ -z "$effective_val" ]; then
+        MISSING_VARS+=("$var")
+    fi
+done
+
+if [ "${#MISSING_VARS[@]}" -gt 0 ]; then
+    echo -e "${RED}❌ Missing required ClickHouse SHA-256 variables in .env: ${MISSING_VARS[*]}${NC}"
+    echo -e "${YELLOW}   Generate a hash with: printf '%s' 'YOUR_STRONG_PASSWORD' | sha256sum | awk '{print \$1}'${NC}"
+    exit 1
 fi
 
 # Create required directory structure for service configuration and data
