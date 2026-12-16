@@ -236,7 +236,7 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
                   : "https://schema.org/OutOfStock",
                 url: `${process.env.NEXT_PUBLIC_BASE_URL || ""}${productHref(initialProduct, locale) || `/${locale}/product/${initialProduct.slug}`}`,
               },
-            }),
+            }).replace(/</g, "\\u003c"),
           }}
         />
       </Head>

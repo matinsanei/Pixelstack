@@ -17,43 +17,35 @@ pub async fn exec(db: &impl ConnectionTrait, sql: &str, params: Vec<sea_orm::Val
 /// Best-effort plaintext for EditorJS JSON descriptions (Saleor's
 /// `description_plaintext` feeds search; exact JS sanitizer not ported).
 pub fn plaintext_of(desc_json: &str) -> String {
-    let mut out = String::new();
-    let mut rest = desc_json;
-    while let Some(i) = rest.find("\"text\"") {
-        rest = &rest[i + 6..];
-        let rest2 = rest.trim_start_matches([':', ' ', '"']);
-        let mut val = String::new();
-        let mut esc = false;
-        let mut closed = false;
-        for c in rest2.chars() {
-            if esc {
-                match c {
-                    'n' => val.push('\n'),
-                    't' => val.push('\t'),
-                    other => val.push(other),
+    fn collect(v: &serde_json::Value, out: &mut Vec<String>) {
+        match v {
+            serde_json::Value::Object(map) => {
+                if let Some(serde_json::Value::String(t)) = map.get("text") {
+                    let trimmed = t.trim();
+                    if !trimmed.is_empty() {
+                        out.push(trimmed.to_string());
+                    }
                 }
-                esc = false;
-            } else if c == '\\' {
-                esc = true;
-            } else if c == '"' {
-                closed = true;
-                break;
-            } else {
-                val.push(c);
+                for (k, val) in map {
+                    if k != "text" {
+                        collect(val, out);
+                    }
+                }
             }
-        }
-        if !closed {
-            break;
-        }
-        if !val.trim().is_empty() {
-            if !out.is_empty() {
-                out.push(' ');
+            serde_json::Value::Array(arr) => {
+                for item in arr {
+                    collect(item, out);
+                }
             }
-            out.push_str(val.trim());
+            _ => {}
         }
-        rest = &rest2[val.len()..];
     }
-    out
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(desc_json) else {
+        return String::new();
+    };
+    let mut parts = Vec::new();
+    collect(&val, &mut parts);
+    parts.join(" ")
 }
 
 pub async fn slug_taken(db: &impl ConnectionTrait, table: &str, slug: &str, not_id: Option<i32>) -> Result<bool> {

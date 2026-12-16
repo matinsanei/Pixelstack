@@ -1,11 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { User, Settings, Globe, Clock, Monitor, Sun, Moon, Lock, Download, UserX, Trash2, Save, Info, Mail, AlertTriangle } from 'lucide-react';
+import { getAccessToken, removeAccessToken } from 'services/authStore';
+
+const API_URL = import.meta.env.VITE_ADMIN_API_URL || '';
 
 const AccountSettings = () => {
   const [formData, setFormData] = useState({
-    username: 'matinsanei',
-    displayName: 'Matin Sanei',
-    email: 'matin@example.com',
+    username: '',
+    displayName: '',
+    email: '',
     secondaryEmail: '',
     language: 'en',
     timezone: 'Asia/Tehran',
@@ -13,21 +16,51 @@ const AccountSettings = () => {
   });
 
   const [saving, setSaving] = useState(false);
+  const [statusMessage, setStatusMessage] = useState('');
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [theme, setTheme] = useState(localStorage.getItem('theme') || 'dark');
   const [showVerificationModal, setShowVerificationModal] = useState(false);
-  const [verificationCode, setVerificationCode] = useState('');
   const [enteredCode, setEnteredCode] = useState('');
   const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
+  const [passwordForm, setPasswordForm] = useState({
+    currentPassword: '',
+    newPassword: '',
+    confirmPassword: ''
+  });
+  const [passwordError, setPasswordError] = useState('');
   const [showTwoFactorModal, setShowTwoFactorModal] = useState(false);
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
-  const [showPasswordConfirmModal, setShowPasswordConfirmModal] = useState(false);
-  const [currentPasswordConfirm, setCurrentPasswordConfirm] = useState('');
 
   useEffect(() => {
     const savedTheme = localStorage.getItem('theme') || 'dark';
     setTheme(savedTheme);
     setFormData(prev => ({ ...prev, theme: savedTheme }));
+
+    const loadProfile = async () => {
+      const token = getAccessToken();
+      if (!token) return;
+      try {
+        const res = await fetch(`${API_URL}/api/admin/auth/me`, {
+          headers: { Authorization: `Bearer ${token}` },
+          credentials: 'include'
+        });
+        if (!res.ok) return;
+        const json = await res.json();
+        const user = json.user || json.data || json;
+        if (user && typeof user === 'object') {
+          setFormData(prev => ({
+            ...prev,
+            username: user.username || prev.username,
+            displayName: user.displayName || [user.firstName, user.lastName].filter(Boolean).join(' ') || prev.displayName,
+            email: user.email || prev.email,
+            secondaryEmail: user.secondaryEmail || prev.secondaryEmail
+          }));
+        }
+      } catch {
+        // Profile fetch failed silently; user can still edit fields
+      }
+    };
+    loadProfile();
   }, []);
 
   useEffect(() => {
@@ -52,40 +85,98 @@ const AccountSettings = () => {
     }
   };
 
-  const handleSendVerificationCode = () => {
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
-    setVerificationCode(code);
-    setEnteredCode('');
-    setShowVerificationModal(true);
-    console.log('Verification code sent to', formData.secondaryEmail, ':', code);
+  const handleSendVerificationCode = async () => {
+    const token = getAccessToken();
+    if (!token || !formData.secondaryEmail) return;
+    try {
+      const res = await fetch(`${API_URL}/api/admin/auth/send-verification`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        credentials: 'include',
+        body: JSON.stringify({ email: formData.secondaryEmail })
+      });
+      if (!res.ok) {
+        alert('Failed to send verification code.');
+        return;
+      }
+      setEnteredCode('');
+      setShowVerificationModal(true);
+    } catch {
+      alert('Failed to send verification code.');
+    }
   };
 
-  const handleVerifyCode = () => {
-    if (enteredCode === verificationCode) {
-      alert('Email verified successfully!');
-      setShowVerificationModal(false);
-    } else {
-      alert('Invalid verification code. Please try again.');
+  const handleVerifyCode = async () => {
+    const token = getAccessToken();
+    if (!token || !enteredCode.trim()) return;
+    try {
+      const res = await fetch(`${API_URL}/api/admin/auth/verify-email`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        credentials: 'include',
+        body: JSON.stringify({ email: formData.secondaryEmail, code: enteredCode.trim() })
+      });
+      if (res.ok) {
+        alert('Email verified successfully!');
+        setShowVerificationModal(false);
+      } else {
+        alert('Invalid verification code. Please try again.');
+      }
+    } catch {
+      alert('Verification failed. Please try again.');
     }
   };
 
   const handleChangePasswordClick = () => {
-    setShowPasswordConfirmModal(true);
+    setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+    setPasswordError('');
+    setShowChangePasswordModal(true);
   };
 
-  const handleConfirmPassword = () => {
-    if (currentPasswordConfirm === 'password') {
-      setShowPasswordConfirmModal(false);
-      setCurrentPasswordConfirm('');
-      setShowChangePasswordModal(true);
-    } else {
-      alert('Incorrect password. Please try again.');
+  const handleChangePassword = async () => {
+    if (!passwordForm.currentPassword || !passwordForm.newPassword) {
+      setPasswordError('Please fill in all password fields.');
+      return;
     }
-  };
-
-  const handleChangePassword = () => {
-    alert('Password changed successfully!');
-    setShowChangePasswordModal(false);
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      setPasswordError('New passwords do not match.');
+      return;
+    }
+    const token = getAccessToken();
+    if (!token) {
+      setPasswordError('Not authenticated.');
+      return;
+    }
+    try {
+      const res = await fetch(`${API_URL}/api/admin/auth/change-password`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          currentPassword: passwordForm.currentPassword,
+          newPassword: passwordForm.newPassword
+        })
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setPasswordError(json.error || 'Failed to change password.');
+        return;
+      }
+      alert('Password changed successfully!');
+      setShowChangePasswordModal(false);
+      setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+    } catch {
+      setPasswordError('Network error while changing password.');
+    }
   };
 
   const handleToggleTwoFactor = () => {
@@ -96,8 +187,69 @@ const AccountSettings = () => {
 
   const handleSave = async () => {
     setSaving(true);
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    setSaving(false);
+    setStatusMessage('');
+    try {
+      const token = getAccessToken();
+      if (!token) {
+        setStatusMessage('Not authenticated.');
+        return;
+      }
+      const res = await fetch(`${API_URL}/api/admin/auth/me`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        credentials: 'include',
+        body: JSON.stringify(formData)
+      });
+      setStatusMessage(res.ok ? 'Changes saved.' : 'Failed to save changes.');
+    } catch {
+      setStatusMessage('Network error while saving.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeactivateAccount = async () => {
+    if (!window.confirm('Are you sure you want to deactivate your account?')) return;
+    const token = getAccessToken();
+    if (!token) return;
+    try {
+      const res = await fetch(`${API_URL}/api/admin/auth/deactivate`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        credentials: 'include'
+      });
+      if (res.ok) {
+        removeAccessToken();
+        window.location.href = '/login';
+      } else {
+        alert('Failed to deactivate account.');
+      }
+    } catch {
+      alert('Network error while deactivating account.');
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    const token = getAccessToken();
+    if (!token) return;
+    try {
+      const res = await fetch(`${API_URL}/api/admin/auth/me`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+        credentials: 'include'
+      });
+      if (res.ok) {
+        removeAccessToken();
+        window.location.href = '/login';
+      } else {
+        alert('Failed to delete account.');
+      }
+    } catch {
+      alert('Network error while deleting account.');
+    }
   };
 
   const handleExportData = () => {
@@ -341,7 +493,7 @@ const AccountSettings = () => {
                 <p className="text-sm text-neutral-500">Temporarily disable your account. You can reactivate it anytime.</p>
               </div>
             </div>
-            <button className="inline-flex items-center gap-2 px-4 py-2 bg-orange-500/10 border border-orange-500/20 rounded-xl text-sm text-orange-300 hover:bg-orange-500/20 transition-colors self-start sm:self-auto">
+            <button onClick={handleDeactivateAccount} className="inline-flex items-center gap-2 px-4 py-2 bg-orange-500/10 border border-orange-500/20 rounded-xl text-sm text-orange-300 hover:bg-orange-500/20 transition-colors self-start sm:self-auto">
               <UserX size={16} />
               Deactivate
             </button>
@@ -409,7 +561,7 @@ const AccountSettings = () => {
               <button onClick={() => setShowDeleteModal(false)} className="px-4 py-2 text-sm text-neutral-400 hover:text-white transition-colors">
                 Cancel
               </button>
-              <button className="px-4 py-2 bg-red-500/10 border border-red-500/20 rounded-xl text-sm text-red-300 hover:bg-red-500/20 transition-colors">
+              <button onClick={handleDeleteAccount} className="px-4 py-2 bg-red-500/10 border border-red-500/20 rounded-xl text-sm text-red-300 hover:bg-red-500/20 transition-colors">
                 Delete account
               </button>
             </div>
@@ -445,51 +597,33 @@ const AccountSettings = () => {
         </div>
       )}
 
-      {/* Password Confirmation Modal */}
-      {showPasswordConfirmModal && (
-        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
-          <div className="bg-[#1a1a2e] rounded-2xl p-6 max-w-md w-full border border-white/10">
-            <h3 className="text-lg font-semibold text-white mb-4">Confirm Your Identity</h3>
-            <p className="text-neutral-400 mb-4">
-              For security reasons, please enter your current password to proceed with changing your password.
-            </p>
-            <input
-              type="password"
-              value={currentPasswordConfirm}
-              onChange={(e) => setCurrentPasswordConfirm(e.target.value)}
-              className="w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500/50 transition-all mb-4"
-              placeholder="Enter your current password"
-            />
-            <div className="flex flex-wrap gap-3 justify-end">
-              <button onClick={() => { setShowPasswordConfirmModal(false); setCurrentPasswordConfirm(''); }} className="px-4 py-2 text-sm text-neutral-400 hover:text-white transition-colors">
-                Cancel
-              </button>
-              <button onClick={handleConfirmPassword} className="px-4 py-2 bg-indigo-500 hover:bg-indigo-400 text-white text-sm font-medium rounded-xl transition-colors">
-                Confirm
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Change Password Modal */}
       {showChangePasswordModal && (
         <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
           <div className="bg-[#1a1a2e] rounded-2xl p-6 max-w-md w-full border border-white/10">
             <h3 className="text-lg font-semibold text-white mb-4">Change Password</h3>
+            {passwordError && (
+              <p className="text-sm text-red-400 mb-3">{passwordError}</p>
+            )}
             <div className="space-y-4">
               <input
                 type="password"
+                value={passwordForm.currentPassword}
+                onChange={(e) => setPasswordForm(prev => ({ ...prev, currentPassword: e.target.value }))}
                 placeholder="Current password"
                 className="w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500/50 transition-all"
               />
               <input
                 type="password"
+                value={passwordForm.newPassword}
+                onChange={(e) => setPasswordForm(prev => ({ ...prev, newPassword: e.target.value }))}
                 placeholder="New password"
                 className="w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500/50 transition-all"
               />
               <input
                 type="password"
+                value={passwordForm.confirmPassword}
+                onChange={(e) => setPasswordForm(prev => ({ ...prev, confirmPassword: e.target.value }))}
                 placeholder="Confirm new password"
                 className="w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-neutral-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500/50 transition-all"
               />

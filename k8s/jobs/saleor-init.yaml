@@ -28,7 +28,13 @@ spec:
             python manage.py migrate
             
             echo "🌱 Populating database with initial data..."
-            python manage.py populatedb --createsuperuser --superuser_password admin123
+            case "$SALEOR_SUPERUSER_PASSWORD" in
+              ""|CHANGE_ME*)
+                echo "ERROR: SALEOR_SUPERUSER_PASSWORD must be set to a non-placeholder value" >&2
+                exit 1
+                ;;
+            esac
+            python manage.py populatedb --createsuperuser --superuser_password "$SALEOR_SUPERUSER_PASSWORD"
             
             echo "🌐 Configuring site domain..."
             python manage.py shell -c "
@@ -48,6 +54,11 @@ spec:
               secretKeyRef:
                 name: pixelstack-secrets
                 key: SALEOR_SECRET_KEY
+          - name: SALEOR_DB_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: pixelstack-secrets
+                key: SALEOR_DB_PASSWORD
           - name: DATABASE_URL
             value: "postgres://saleor:$(SALEOR_DB_PASSWORD)@saleor-db:5432/saleor"
           - name: REDIS_URL
@@ -75,13 +86,11 @@ spec:
               configMapKeyRef:
                 name: pixelstack-config
                 key: MINIO_ENDPOINT
-          - name: SALEOR_DB_PASSWORD
+          - name: SALEOR_SUPERUSER_PASSWORD
             valueFrom:
               secretKeyRef:
                 name: pixelstack-secrets
-                key: SALEOR_DB_PASSWORD
+                key: SALEOR_SUPERUSER_PASSWORD
         envFrom:
           - configMapRef:
               name: pixelstack-config
-          - secretRef:
-              name: pixelstack-secrets

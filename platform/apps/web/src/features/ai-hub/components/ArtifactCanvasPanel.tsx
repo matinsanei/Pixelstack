@@ -267,7 +267,7 @@ export default function ArtifactCanvasPanel({
                 onClick={() => setMode('code')}
                 className={`px-2.5 py-1 rounded-full text-[11px] font-medium flex items-center gap-1 transition ${
                   mode === 'code'
-                    ? 'bg-white dark:bg-[#282A2F] text-zinc-900 dark:text-zinc-100 shadow-xs'
+                    ? 'bg-white dark:bg-[#282A2F] text-zinc-900 dark:text-zinc-100 shadow-sm'
                     : 'text-zinc-500'
                 }`}
               >
@@ -279,7 +279,7 @@ export default function ArtifactCanvasPanel({
                 onClick={() => setMode('split')}
                 className={`hidden sm:flex px-2.5 py-1 rounded-full text-[11px] font-medium items-center gap-1 transition ${
                   mode === 'split'
-                    ? 'bg-white dark:bg-[#282A2F] text-zinc-900 dark:text-zinc-100 shadow-xs'
+                    ? 'bg-white dark:bg-[#282A2F] text-zinc-900 dark:text-zinc-100 shadow-sm'
                     : 'text-zinc-500'
                 }`}
               >
@@ -291,7 +291,7 @@ export default function ArtifactCanvasPanel({
                 onClick={() => setMode('preview')}
                 className={`px-2.5 py-1 rounded-full text-[11px] font-medium flex items-center gap-1 transition ${
                   mode === 'preview'
-                    ? 'bg-white dark:bg-[#282A2F] text-zinc-900 dark:text-zinc-100 shadow-xs'
+                    ? 'bg-white dark:bg-[#282A2F] text-zinc-900 dark:text-zinc-100 shadow-sm'
                     : 'text-zinc-500'
                 }`}
               >

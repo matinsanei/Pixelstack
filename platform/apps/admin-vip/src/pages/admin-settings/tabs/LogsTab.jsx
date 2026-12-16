@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { RefreshCw } from 'lucide-react';
 
 const API = import.meta.env.VITE_ADMIN_API_URL || '';
@@ -10,18 +10,51 @@ export default function LogsTab() {
   const [service, setService] = useState('custom-api');
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
   const [search, setSearch] = useState('');
+  const abortRef = useRef(null);
 
   const fetchLogs = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     setLoading(true);
+    setError(null);
     try {
-      const res = await fetch(`${API}/api/admin/system/logs/${service}?lines=200`, { headers: auth() });
-      if (res.ok) { const d = await res.json(); setLogs(d.logs || []); }
-    } catch (e) { console.error(e); }
-    setLoading(false);
+      const res = await fetch(`${API}/api/admin/system/logs/${service}?lines=200`, {
+        headers: auth(),
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        setError(
+          res.status === 401
+            ? 'Unauthorized (401): please sign in again.'
+            : `Failed to load logs (HTTP ${res.status})`
+        );
+        return;
+      }
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        setError('Unexpected response format from server.');
+        return;
+      }
+      const d = await res.json();
+      setLogs(d.logs || []);
+    } catch (e) {
+      if (e.name === 'AbortError') return;
+      console.error(e);
+      setError(e.message || 'Failed to load logs.');
+    } finally {
+      if (abortRef.current === controller) {
+        setLoading(false);
+      }
+    }
   }, [service]);
 
-  useEffect(() => { fetchLogs(); }, [fetchLogs]);
+  useEffect(() => {
+    fetchLogs();
+    return () => abortRef.current?.abort();
+  }, [fetchLogs]);
 
   const filtered = search ? logs.filter((l) => l.toLowerCase().includes(search.toLowerCase())) : logs;
 
@@ -33,6 +66,12 @@ export default function LogsTab() {
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
         </button>
       </div>
+
+      {error && (
+        <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+          {error}
+        </div>
+      )}
 
       <div className="flex gap-3">
         <select

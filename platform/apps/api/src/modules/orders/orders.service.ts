@@ -32,6 +32,7 @@ export class OrdersService {
     return order;
   }
 
+  /** @deprecated Direct order creation is deprecated in favor of POST /api/payments/checkout (Saleor SSOT). */
   async createOrder(userId: string, dto: CreateOrderDto) {
     const { subtotal, taxAmount } = dto.items.reduce(
       (acc, item) => {
@@ -44,6 +45,11 @@ export class OrdersService {
       { subtotal: 0, taxAmount: 0 },
     );
     const totalAmount = subtotal + taxAmount + (dto.shippingCost ?? 0) - (dto.discountAmount ?? 0);
+    if (!Number.isFinite(totalAmount) || totalAmount < 0) {
+      const err: any = new Error('Order total cannot be negative');
+      err.statusCode = 400;
+      throw err;
+    }
     const orderNumber = generateOrderNumber();
 
 const order = await db.transaction(async (tx) => {
@@ -114,7 +120,11 @@ const order = await db.transaction(async (tx) => {
       err.statusCode = 404;
       throw err;
     }
-    return ordersRepository.update(id, dto);
+    // Defense-in-depth: only forward non-authoritative customer fields
+    const safeUpdate: UpdateOrderDto = {};
+    if (dto.notes !== undefined) safeUpdate.notes = dto.notes;
+    if (dto.metadata !== undefined) safeUpdate.metadata = dto.metadata;
+    return ordersRepository.update(id, safeUpdate);
   }
 
   async cancelOrder(id: string, userId: string, reason?: string) {
@@ -149,12 +159,27 @@ const order = await db.transaction(async (tx) => {
     return ordersRepository.findItemsByOrderId(id);
   }
 
-  async updateStatus(id: string, userId: string, dto: UpdateStatusDto) {
-    const order = await ordersRepository.findByIdAndUserId(id, userId);
+  async updateStatus(
+    id: string,
+    userId: string,
+    dto: UpdateStatusDto,
+    options?: { isPlatformAdmin?: boolean },
+  ) {
+    const order = await ordersRepository.findById(id);
     if (!order) {
       const err: any = new Error('Order not found');
       err.statusCode = 404;
       throw err;
+    }
+
+    if (!options?.isPlatformAdmin) {
+      const { RequestContextStore } = await import('../../core/request-context.js');
+      const currentShopId = RequestContextStore.get().shopId || 'default';
+      if ((order.shopId || 'default') !== currentShopId) {
+        const err: any = new Error('Order not found');
+        err.statusCode = 404;
+        throw err;
+      }
     }
 
     // State machine: only allow valid transitions
