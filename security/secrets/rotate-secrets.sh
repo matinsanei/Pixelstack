@@ -32,10 +32,13 @@ load_dotenv_file() {
         key="${line%%=*}"
         key="${key//[[:space:]]/}"
         val="${line#*=}"
-        if [[ "$val" =~ ^\"(.*)\"$ ]]; then
+        if [[ "$val" =~ ^\"(.*)\"([[:space:]]*#.*)?$ ]]; then
             val="${BASH_REMATCH[1]}"
-        elif [[ "$val" =~ ^\'(.*)\'$ ]]; then
+        elif [[ "$val" =~ ^\'(.*)\'([[:space:]]*#.*)?$ ]]; then
             val="${BASH_REMATCH[1]}"
+        else
+            val="${val%%#*}"
+            val="${val%"${val##*[![:space:]]}"}"
         fi
         if [[ -z "${!key+x}" ]]; then
             export "$key=$val"
@@ -51,7 +54,17 @@ upsert_env_var() {
     local env_file=".env"
     touch "$env_file"
     if grep -qE "^(export[[:space:]]+)?${key}=" "$env_file"; then
-        sed -i.bak -E "s|^((export[[:space:]]+)?${key}=).*|\1${val}|" "$env_file"
+        local tmp_file
+        tmp_file=$(mktemp "${env_file}.tmp.XXXXXX")
+        UPSERT_KEY="$key" UPSERT_VAL="$val" awk '
+            BEGIN { k = ENVIRON["UPSERT_KEY"]; v = ENVIRON["UPSERT_VAL"] }
+            $0 ~ ("^(export[[:space:]]+)?" k "=") {
+                prefix = ($0 ~ /^export[[:space:]]+/) ? "export " : ""
+                print prefix k "=" v
+                next
+            }
+            { print }
+        ' "$env_file" > "$tmp_file" && mv "$tmp_file" "$env_file"
     else
         printf '%s=%s\n' "$key" "$val" >> "$env_file"
     fi

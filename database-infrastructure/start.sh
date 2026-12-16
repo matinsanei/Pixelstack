@@ -76,10 +76,13 @@ load_dotenv_file() {
         key="${line%%=*}"
         key="${key//[[:space:]]/}"
         val="${line#*=}"
-        if [[ "$val" =~ ^\"(.*)\"$ ]]; then
+        if [[ "$val" =~ ^\"(.*)\"([[:space:]]*#.*)?$ ]]; then
             val="${BASH_REMATCH[1]}"
-        elif [[ "$val" =~ ^\'(.*)\'$ ]]; then
+        elif [[ "$val" =~ ^\'(.*)\'([[:space:]]*#.*)?$ ]]; then
             val="${BASH_REMATCH[1]}"
+        else
+            val="${val%%#*}"
+            val="${val%"${val##*[![:space:]]}"}"
         fi
         if [ -z "${!key+x}" ]; then
             export "$key=$val"

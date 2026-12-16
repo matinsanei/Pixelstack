@@ -52,10 +52,10 @@ iptables-save > /opt/pixelstack/backups/iptables-backup-$(date +%Y%m%d-%H%M%S).r
 # ═══════════════════════════════════════════════════════════════════════════════
 log_info "Flushing existing INPUT rules (preserving Docker chains & NAT)..."
 iptables -F INPUT
-iptables -F LOGGING 2>/dev/null || true
-iptables -X LOGGING 2>/dev/null || true
-iptables -F SSH_RATE_LIMIT 2>/dev/null || true
-iptables -X SSH_RATE_LIMIT 2>/dev/null || true
+iptables -F PIXELSTACK_LOGGING 2>/dev/null || true
+iptables -X PIXELSTACK_LOGGING 2>/dev/null || true
+iptables -F PIXELSTACK_SSH_LIMIT 2>/dev/null || true
+iptables -X PIXELSTACK_SSH_LIMIT 2>/dev/null || true
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # 2. DEFAULT POLICIES (Deny All INPUT, Allow Specific)
@@ -90,17 +90,17 @@ iptables -A INPUT -p tcp --tcp-flags ALL ALL -j DROP
 # 6. RATE LIMITING FOR SSH (Brute Force Protection)
 # ═══════════════════════════════════════════════════════════════════════════════
 log_info "Configuring SSH rate limiting..."
-iptables -N SSH_RATE_LIMIT
-iptables -A SSH_RATE_LIMIT -m recent --name ssh --set
-iptables -A SSH_RATE_LIMIT -m recent --name ssh --update --seconds 60 --hitcount 4 -j LOG --log-prefix "SSH_BRUTE_FORCE: "
-iptables -A SSH_RATE_LIMIT -m recent --name ssh --update --seconds 60 --hitcount 4 -j DROP
-iptables -A SSH_RATE_LIMIT -j ACCEPT
+iptables -N PIXELSTACK_SSH_LIMIT
+iptables -A PIXELSTACK_SSH_LIMIT -m recent --name ssh --set
+iptables -A PIXELSTACK_SSH_LIMIT -m recent --name ssh --update --seconds 60 --hitcount 4 -j LOG --log-prefix "SSH_BRUTE_FORCE: "
+iptables -A PIXELSTACK_SSH_LIMIT -m recent --name ssh --update --seconds 60 --hitcount 4 -j DROP
+iptables -A PIXELSTACK_SSH_LIMIT -j ACCEPT
 
 # Allow SSH only from trusted IPs
 log_info "Allowing SSH from trusted IPs: $TRUSTED_IPS"
 IFS=',' read -ra IP_ARRAY <<< "$TRUSTED_IPS"
 for ip in "${IP_ARRAY[@]}"; do
-    iptables -A INPUT -p tcp --dport $SSH_PORT -s "$ip" -j SSH_RATE_LIMIT
+    iptables -A INPUT -p tcp --dport $SSH_PORT -s "$ip" -j PIXELSTACK_SSH_LIMIT
 done
 
 # Log and drop SSH from untrusted sources
@@ -151,10 +151,10 @@ fi
 # 11. LOGGING (Dropped Packets)
 # ═══════════════════════════════════════════════════════════════════════════════
 log_info "Enabling logging for dropped packets..."
-iptables -N LOGGING
-iptables -A INPUT -j LOGGING
-iptables -A LOGGING -m limit --limit 5/min -j LOG --log-prefix "IPTABLES_DROPPED: " --log-level 4
-iptables -A LOGGING -j DROP
+iptables -N PIXELSTACK_LOGGING
+iptables -A INPUT -j PIXELSTACK_LOGGING
+iptables -A PIXELSTACK_LOGGING -m limit --limit 5/min -j LOG --log-prefix "IPTABLES_DROPPED: " --log-level 4
+iptables -A PIXELSTACK_LOGGING -j DROP
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # 12. SAVE RULES
@@ -183,7 +183,7 @@ echo ""
 echo "═══════════════════════════════════════════════════════════════"
 echo "  PixelStack Firewall Status"
 echo "═══════════════════════════════════════════════════════════════"
-echo "  ✅ Default Policy: DROP (Deny All)"
+echo "  ✅ Default INPUT Policy: DROP (Deny All; Docker manages FORWARD)"
 echo "  ✅ Allowed Ports: $HTTP_PORT, $HTTPS_PORT, $SSH_PORT (trusted IPs only)"
 echo "  ✅ SSH Rate Limiting: 4 attempts per 60 seconds"
 echo "  ✅ Anti-Spoofing: Enabled"
