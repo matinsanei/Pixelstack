@@ -58,7 +58,7 @@ impl<'a> CartService<'a> {
 
         let txn = self.db.begin().await?;
 
-        // 1. Get or create cart
+        // 1. Get or create cart (lock cart first to serialize with remove_item and checkout)
         let cart = match MarketplaceCart::find()
             .filter(marketplace_cart::Column::UserId.eq(user_id))
             .lock_exclusive()
@@ -78,9 +78,8 @@ impl<'a> CartService<'a> {
             }
         };
 
-        // 2. Fetch variant and its product to obtain vendor_id and pricing
+        // 2. Fetch variant and its product to obtain vendor_id and pricing (read-only; checkout locks variant for stock decrement)
         let variant = ProductVariant::find_by_id(product_variant_id)
-            .lock_exclusive()
             .one(&txn)
             .await?
             .ok_or_else(|| DbError::Catalog(format!("variant {product_variant_id} not found")))?;
