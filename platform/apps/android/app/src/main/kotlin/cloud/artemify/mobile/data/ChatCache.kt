@@ -3,7 +3,9 @@ package cloud.artemify.mobile.data
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
+import java.util.concurrent.Executors
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -25,6 +27,7 @@ object ChatCache {
     private val outboxLock = Any()
     private var outboxGeneration = 0L
     private val scope = CoroutineScope(Dispatchers.IO)
+    private val outboxScope = CoroutineScope(Executors.newSingleThreadExecutor().asCoroutineDispatcher())
 
     /**
      * Get cached messages synchronously (memory first, then disk).
@@ -151,9 +154,10 @@ object ChatCache {
         // evict the entry before the IO job runs, and an evicted entry must
         // not look like an intentionally emptied outbox.
         val (snapshot, generation) = synchronized(outboxLock) {
-            outboxMem[key].orEmpty() to outboxGeneration
+            val list = outboxMem[key] ?: return
+            list to outboxGeneration
         }
-        scope.launch {
+        outboxScope.launch {
             synchronized(outboxLock) {
                 if (generation != outboxGeneration) return@launch
                 try {
@@ -209,8 +213,11 @@ object ChatCache {
             ?.lowercase()
             .orEmpty()
         if (account.isEmpty()) return null
-        return "${sanitize(account)}__${sanitize(username)}"
+        return "${encodeKeyPart(account)}__${sanitize(username)}"
     }
+
+    private fun encodeKeyPart(value: String): String =
+        value.toByteArray(Charsets.UTF_8).joinToString("") { "%02x".format(it) }
 
     private fun sanitize(username: String): String =
         username.replace(Regex("[^a-zA-Z0-9_-]"), "_")
