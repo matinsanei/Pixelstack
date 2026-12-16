@@ -17,7 +17,13 @@ export const DebitWalletSchema = z.object({
 });
 
 export const LockBalanceSchema = z.object({
-  amount: z.number().finite().positive(),
+  amount: z
+    .number()
+    .finite()
+    .positive()
+    .refine((val) => Number(val.toFixed(2)) === val, {
+      message: 'Amount must have at most 2 decimal places',
+    }),
   referenceId: z.string(),
 });
 
