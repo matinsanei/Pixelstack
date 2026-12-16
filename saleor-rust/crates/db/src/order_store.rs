@@ -384,26 +384,34 @@ pub async fn mint_from_checkout(
     // by the totals refresh). Minting from the pre-discount domain total
     // would charge more than the completion gate accepted. Fall back to
     // the domain total when the checkout row is already gone (direct mint).
-    let mut total = checkout.total();
-    let mut stored_total = false;
+    let mut total_amount = Decimal::ZERO;
+    for line in &checkout.lines {
+        if line.is_gift {
+            continue;
+        }
+        let vid: i32 = line.variant_id.parse().map_err(|_| {
+            DbError::SeaOrm(sea_orm::DbErr::Custom(format!("bad variant {}", line.variant_id)))
+        })?;
+        let (unit, _) = pricing.get(&vid).ok_or_else(|| {
+            DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(format!("variant {vid}")))
+        })?;
+        total_amount += unit.amount * Decimal::from(line.quantity);
+    }
     if let Ok(token) = checkout.id.parse::<Uuid>() {
-        stored_total = checkout_checkout::Entity::find_by_id(token)
+        let stored_total = checkout_checkout::Entity::find_by_id(token)
             .select_only()
             .column(checkout_checkout::Column::TotalGrossAmount)
             .into_tuple::<Decimal>()
             .one(db)
-            .await?
-            .is_some_and(|amount| {
-                total.amount = amount;
-                true
-            });
-    }
-    if !stored_total {
-        if let Ok(token) = checkout.id.parse::<Uuid>() {
+            .await?;
+        if let Some(amount) = stored_total {
+            total_amount = amount;
+        } else {
             let promo = crate::order_promotions::order_promotion_total(db, token).await?;
-            total.amount = (total.amount - promo).max(Decimal::ZERO);
+            total_amount = (total_amount - promo).max(Decimal::ZERO);
         }
     }
+    let total = Money::new(total_amount, currency.clone());
     let auto_confirm: Option<bool> = channel_channel::Entity::find_by_id(channel_id)
         .select_only()
         .column(channel_channel::Column::AutomaticallyConfirmAllNewOrders)
@@ -427,7 +435,7 @@ pub async fn mint_from_checkout(
     };
     // All domain lines incl. gifts (carry_to_order adds the gift rows next).
     let (id, number) =
-        create_order_row(db, &new, total.amount, checkout.lines.len() as i32).await?;
+        create_order_row(db, &new, total_amount, checkout.lines.len() as i32).await?;
 
     let vids: Vec<i32> = checkout
         .lines

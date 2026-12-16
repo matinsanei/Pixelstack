@@ -192,6 +192,9 @@ export const addComment = async (
 ): Promise<void> => {
   try {
     const userId = (req as any).user?.userId;
+    const isAdmin =
+      (req as any).user?.role === 'admin' ||
+      (req as any).user?.roles?.includes('admin');
     const parsed = AddCommentSchema.safeParse(req.body);
 
     if (!parsed.success) {
@@ -207,7 +210,8 @@ export const addComment = async (
       req.params.id as string,
       userId,
       parsed.data.content,
-      parsed.data.isInternal
+      parsed.data.isInternal,
+      isAdmin
     );
 
     res.status(201).json({ success: true, data });

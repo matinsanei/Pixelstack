@@ -326,13 +326,7 @@ pub async fn complete_checkout(
         .filter(payment_payment::Column::CheckoutId.eq(token))
         .exec(&txn)
         .await?;
-    if let Some(order_row) = order_order::Entity::find_by_id(order_id).one(&txn).await? {
-        let mut am: order_order::ActiveModel = order_row.into();
-        am.authorize_status = Set(co.authorize_status.clone());
-        am.charge_status = Set(co.charge_status.clone());
-        am.updated_at = Set(Utc::now().into());
-        am.update(&txn).await?;
-    }
+    crate::payments::refresh_order_statuses(&txn, Some(order_id)).await?;
 
     // 9. Delete the checkout (same end state as Django).
     checkout_store::delete_checkout_row(&txn, token).await?;
