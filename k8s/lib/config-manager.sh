@@ -237,6 +237,7 @@ SALEOR_DB_PASSWORD=${ENV_MAP[SALEOR_DB_PASSWORD]:-${SALEOR_DB_PASSWORD:-strongSa
 # ───────────────────────────────────────────────────────────────────────────────
 # ───────────────────────────────────────────────────────────────────────────────
 REDIS_PASSWORD=${ENV_MAP[REDIS_PASSWORD]:-${REDIS_PASSWORD:-redis_secure_password_2025}}
+REDIS_COMMANDER_PASSWORD=${REDIS_COMMANDER_PASSWORD:-$(generate_password 20)}
 REDIS_HOST=${ENV_MAP[REDIS_HOST]:-${REDIS_HOST:-redis-master}}
 REDIS_PORT=${ENV_MAP[REDIS_PORT]:-${REDIS_PORT:-6379}}
 REDIS_MAX_CONNECTIONS=${ENV_MAP[REDIS_MAX_CONNECTIONS]:-${REDIS_MAX_CONNECTIONS:-1000}}
