@@ -336,6 +336,7 @@ export function AiComposerSheet() {
   // server chat session (ref first — callbacks must never read a stale id)
   const [chats, setChats] = useState<ServerChat[]>([]);
   const chatIdRef = useRef<string | null>(null);
+  const loadChatSeqRef = useRef(0);
   const [chatId, setChatId] = useState<string | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -347,6 +348,7 @@ export function AiComposerSheet() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputText, setInputText] = useState("");
   const [streaming, setStreaming] = useState(false);
+  const streamingRef = useRef(false);
   const [streamDelta, setStreamDelta] = useState("");
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -398,6 +400,7 @@ export function AiComposerSheet() {
       // session id is the slug suffix, so the same session → the SAME slug
       // overwrote the previous build. Old chats stay reachable via history.
       chatIdRef.current = null;
+      loadChatSeqRef.current += 1;
       deploySessionId.current = null;
       lastPublish.current = null;
       setOpen(true);
@@ -445,8 +448,8 @@ export function AiComposerSheet() {
   }, []);
 
   // debounced write-through of messages to the server chat session
-  const scheduleSave = useCallback((next: ChatMessage[]) => {
-    const cid = chatIdRef.current;
+  const scheduleSave = useCallback((next: ChatMessage[], targetChatId?: string | null) => {
+    const cid = targetChatId ?? chatIdRef.current;
     if (!cid) return;
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
@@ -476,53 +479,74 @@ export function AiComposerSheet() {
   }, [open, showHistory, chats.length]);
 
   const loadChat = useCallback(async (id: string) => {
+    if (streamingRef.current) return;
+    const seq = ++loadChatSeqRef.current;
     try {
       const res = await fetch(`/api/artemis/ai/chats/${encodeURIComponent(id)}`);
+      if (seq !== loadChatSeqRef.current || streamingRef.current) return;
+      if (!res.ok) return;
       const data = await res.json();
+      if (seq !== loadChatSeqRef.current || streamingRef.current) return;
       const full: ServerChatFull | undefined = data?.session;
       if (!full) return;
-      // Continue this chat deliberately: bind chat + give it a FRESH deploy
-      // workspace so a follow-up publish never lands on the previous build's
-      // session id (sessionId feeds the slug suffix).
-      setChatId(full.id);
-      chatIdRef.current = full.id;
-      deploySessionId.current = null;
       const msgs = Array.isArray(full.messages) ? full.messages : [];
-      setMessages(msgs.slice(-100));
-      const restored = typeof full.generatedCode === "string" && full.generatedCode.startsWith("{")
-        ? (JSON.parse(full.generatedCode) as { slug?: string; name?: string })
-        : null;
-      setShowHistory(false);
-      if (msgs.some((m) => m.role === "user")) {
-        if (restored?.slug) {
-          // restore the published plugin (fresh metadata from the feed CMS)
-          const pubData = await fetch("/api/artemis/feed/plugins")
-            .then((r) => r.json())
-            .catch(() => null);
-          const row = (pubData?.plugins ?? []).find((p: any) => p.slug === restored.slug);
-          if (row) {
-            const schemaProps: Record<string, { default?: unknown }> = row.schema?.properties ?? {};
-            const nextProps: Record<string, string | number | boolean> = {};
-            for (const [k, def] of Object.entries(schemaProps)) {
-              const d = def?.default;
-              nextProps[k] = (typeof d === "string" || typeof d === "number" || typeof d === "boolean" ? d : "") as string | number | boolean;
-            }
-            setPublished({
+      let restored: { slug?: string; name?: string } | null = null;
+      if (typeof full.generatedCode === "string" && full.generatedCode.startsWith("{")) {
+        try {
+          restored = JSON.parse(full.generatedCode) as { slug?: string; name?: string };
+        } catch {
+          restored = null;
+        }
+      }
+      let nextBuild: {
+        published: PublishResult;
+        props: Record<string, string | number | boolean>;
+        caption: string;
+      } | null = null;
+      if (msgs.some((m) => m.role === "user") && restored?.slug) {
+        // restore the published plugin (fresh metadata from the feed CMS)
+        const pubData = await fetch("/api/artemis/feed/plugins")
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null);
+        if (seq !== loadChatSeqRef.current || streamingRef.current) return;
+        const row = (pubData?.plugins ?? []).find((p: any) => p.slug === restored.slug);
+        if (row) {
+          const schemaProps: Record<string, { default?: unknown }> = row.schema?.properties ?? {};
+          const nextProps: Record<string, string | number | boolean> = {};
+          for (const [k, def] of Object.entries(schemaProps)) {
+            const d = def?.default;
+            nextProps[k] = (typeof d === "string" || typeof d === "number" || typeof d === "boolean" ? d : "") as string | number | boolean;
+          }
+          nextBuild = {
+            published: {
               slug: restored.slug,
               component_id: row.component_id || restored.slug,
               name: row.name || restored.name || restored.slug,
               version: Number(row.live_version || 1),
               schema: row.schema ?? { properties: {} },
               defaults: {},
-            });
-            setProps(nextProps);
-            setCaption(msgs.filter((m) => m.role === "user").slice(-1)[0]?.content.slice(0, 200) ?? "");
-            setStep("build");
-            return;
-          }
+            },
+            props: nextProps,
+            caption: msgs.filter((m) => m.role === "user").slice(-1)[0]?.content.slice(0, 200) ?? "",
+          };
         }
       }
-      setStep("chat");
+      // Continue this chat deliberately: bind chat + give it a FRESH deploy
+      // workspace so a follow-up publish never lands on the previous build's
+      // session id (sessionId feeds the slug suffix).
+      setChatId(full.id);
+      chatIdRef.current = full.id;
+      deploySessionId.current = null;
+      setMessages(msgs.slice(-100));
+      setShowHistory(false);
+      if (nextBuild) {
+        setPublished(nextBuild.published);
+        setProps(nextBuild.props);
+        setCaption(nextBuild.caption);
+        setStep("build");
+      } else {
+        setStep("chat");
+      }
     } catch {
       /* history load is best-effort */
     }
@@ -723,8 +747,11 @@ export function AiComposerSheet() {
 
   const sendMessage = useCallback(async (overrideText?: string) => {
     const trimmed = (overrideText ?? inputText).trim();
-    if (!trimmed || streaming || publishing) return;
+    if (!trimmed || streaming || streamingRef.current || publishing) return;
 
+    // Invalidate any pending history restore so it cannot overwrite this send's chat.
+    loadChatSeqRef.current += 1;
+    streamingRef.current = true;
     const chatPromised = ensureChat();
     const userMsg: ChatMessage = { role: "user", content: trimmed };
     const history = [...messages, userMsg];
@@ -745,6 +772,7 @@ export function AiComposerSheet() {
           { role: "assistant", content: "AI is not connected yet. Add your AI key under Dashboard → AI, then come back." },
         ]);
         setConnectHint(true);
+        streamingRef.current = false;
         setStreaming(false);
         return;
       }
@@ -755,8 +783,8 @@ export function AiComposerSheet() {
       const parsed = parseFilesBlock(finalText);
       const prose = finalText.replace(/```artemis-files[\s\S]*?```/g, "").trim();
       setMessages((m) => [...m, { role: "assistant", content: prose || (parsed ? "Here's what I built:" : "OK.") }]);
-      await chatPromised;
-      scheduleSave([...history, { role: "assistant", content: prose }]);
+      const targetChatId = await chatPromised;
+      scheduleSave([...history, { role: "assistant", content: prose }], targetChatId);
 
       if (parsed) {
         // Generation done — the USER decides when to deploy.
@@ -781,6 +809,7 @@ export function AiComposerSheet() {
         setAiReady(false);
       }
     } finally {
+      streamingRef.current = false;
       setStreaming(false);
       setStreamDelta("");
     }

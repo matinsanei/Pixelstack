@@ -493,16 +493,27 @@ function hostOf(url: string) {
   }
 }
 
+function safeArticleUrl(raw: string): string {
+  if (!raw) return "#";
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.toString() : "#";
+  } catch {
+    return "#";
+  }
+}
+
 export function ArticleCard({ m }: { m: SocialMessage }) {
   const sp = parseSpecialBody(m.body);
-  const url = sp?.kind === "article" ? sp.url : "";
-  const title = sp?.kind === "article" ? sp.title || hostOf(url) : "";
+  const rawUrl = sp?.kind === "article" ? sp.url : "";
+  const url = safeArticleUrl(rawUrl);
+  const title = sp?.kind === "article" ? sp.title || hostOf(rawUrl) : "";
   const desc = sp?.kind === "article" ? sp.desc : "";
   return (
     <a
       href={url}
       target="_blank"
-      rel="noreferrer nofollow"
+      rel="noopener noreferrer nofollow"
       dir="auto"
       className="block w-64 rounded-2xl border border-tg-border bg-tg-bg p-3 transition-colors hover:bg-tg-hover/40"
       onClick={(e) => e.stopPropagation()}
