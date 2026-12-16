@@ -285,6 +285,17 @@ async fn staff_scope_and_partial_grant_guards() {
     .await
     .unwrap();
 
+    // Non-superuser staff cannot self-escalate by assigning themselves an out-of-scope group.
+    assert!(update_user(
+        &db,
+        low_priv,
+        low_priv,
+        true,
+        &UserPatch { group_ids: Some(vec![gid]), permissions: None, ..Default::default() },
+    )
+    .await
+    .is_err());
+
     update_user(
         &db,
         admin,
