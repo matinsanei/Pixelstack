@@ -162,6 +162,90 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
+  name: admin-frontend-ingress
+  namespace: pixelstack
+spec:
+  podSelector:
+    matchLabels:
+      app: admin-frontend
+      role: frontend
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          role: ingress
+    ports:
+    - protocol: TCP
+      port: 5173
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: serverfrontend-ingress
+  namespace: pixelstack
+spec:
+  podSelector:
+    matchLabels:
+      app: serverfrontend
+      role: frontend
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          role: ingress
+    ports:
+    - protocol: TCP
+      port: 5173
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: artemis-frontend-ingress
+  namespace: pixelstack
+spec:
+  podSelector:
+    matchLabels:
+      app: artemis-frontend
+      role: frontend
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          role: ingress
+    ports:
+    - protocol: TCP
+      port: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: saleor-dashboard-ingress
+  namespace: pixelstack
+spec:
+  podSelector:
+    matchLabels:
+      app: saleor-dashboard
+      role: frontend
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          role: ingress
+    ports:
+    - protocol: TCP
+      port: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
   name: default-deny-all
   namespace: pixelstack
 spec:

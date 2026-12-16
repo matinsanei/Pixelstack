@@ -10,6 +10,23 @@ metadata:
     traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
     traefik.ingress.kubernetes.io/router.middlewares: pixelstack-security@kubernetescrd
 spec:
+  tls:
+  - secretName: pixelstack-tls-secret
+    hosts:
+    - pixelstack.cloud
+    - admin.pixelstack.cloud
+    - artemis.pixelstack.cloud
+    - server.pixelstack.cloud
+    - api.pixelstack.cloud
+    - cms.pixelstack.cloud
+    - artemis-api.pixelstack.cloud
+    - shop.pixelstack.cloud
+    - shop-admin.pixelstack.cloud
+    - ops.pixelstack.cloud
+    - registry.pixelstack.cloud
+    - minio.pixelstack.cloud
+    - jaeger.pixelstack.cloud
+    - traefik.pixelstack.cloud
   rules:
   # Frontend Services
   - host: pixelstack.cloud
