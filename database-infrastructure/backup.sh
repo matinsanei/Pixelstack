@@ -5,6 +5,7 @@
 # ═══════════════════════════════════════════════════════════════════
 
 set -euo pipefail
+umask 077
 
 # Configuration
 BACKUP_DIR="/home/matin/PixelStack/database-infrastructure/backups"
@@ -23,11 +24,13 @@ NC='\033[0m'
 
 echo -e "${YELLOW}🔄 Starting backup process...${NC}"
 
-# Create backup directories
-mkdir -p "${BACKUP_DIR}/postgres"
-mkdir -p "${BACKUP_DIR}/redis"
-mkdir -p "${BACKUP_DIR}/clickhouse"
-mkdir -p "${BACKUP_DIR}/minio"
+# Create isolated per-run staging directory
+mkdir -p "${BACKUP_DIR}"
+chmod 700 "${BACKUP_DIR}"
+STAGING_DIR=$(mktemp -d "${BACKUP_DIR}/.staging_${DATE}.XXXXXX")
+chmod 700 "${STAGING_DIR}"
+trap 'rm -rf "${STAGING_DIR}"' EXIT
+mkdir -p "${STAGING_DIR}/postgres" "${STAGING_DIR}/redis" "${STAGING_DIR}/clickhouse" "${STAGING_DIR}/minio"
 
 # ═══════════════════════════════════════════════════════════════════
 # PostgreSQL Backup
@@ -37,12 +40,12 @@ echo -e "${YELLOW}📦 Backing up PostgreSQL...${NC}"
 docker exec pixelstack_postgres_primary pg_dump \
   -U pixelstack \
   -Fc \
-  pixelstack_db > "${BACKUP_DIR}/postgres/pixelstack_db_${DATE}.dump"
+  pixelstack_db > "${STAGING_DIR}/postgres/pixelstack_db_${DATE}.dump"
 
 # Backup globals (users, roles)
 docker exec pixelstack_postgres_primary pg_dumpall \
   -U pixelstack \
-  --globals-only > "${BACKUP_DIR}/postgres/globals_${DATE}.sql"
+  --globals-only > "${STAGING_DIR}/postgres/globals_${DATE}.sql"
 
 echo -e "${GREEN}✅ PostgreSQL backup completed${NC}"
 
@@ -59,8 +62,23 @@ if [ -z "${REDIS_RUN_ID}" ]; then
 fi
 LAST_SAVE=$(docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD}" pixelstack_redis_master redis-cli LASTSAVE)
 SAVE_STARTED_AT=$(date +%s)
-BGSAVE_REPLY=$(docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD}" pixelstack_redis_master redis-cli BGSAVE 2>&1)
-if ! printf '%s' "${BGSAVE_REPLY}" | grep -q "saving started"; then
+BGSAVE_ATTEMPTS=0
+BGSAVE_STARTED=0
+BGSAVE_REPLY=""
+while [ "${BGSAVE_ATTEMPTS}" -lt 5 ]; do
+  BGSAVE_REPLY=$(docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD}" pixelstack_redis_master redis-cli BGSAVE 2>&1 || true)
+  if printf '%s' "${BGSAVE_REPLY}" | grep -q "saving started"; then
+    BGSAVE_STARTED=1
+    break
+  fi
+  if printf '%s' "${BGSAVE_REPLY}" | grep -qiE "already in progress|append only file rewriting"; then
+    BGSAVE_ATTEMPTS=$((BGSAVE_ATTEMPTS + 1))
+    sleep 2
+    continue
+  fi
+  break
+done
+if [ "${BGSAVE_STARTED}" -ne 1 ]; then
   # A refused BGSAVE (for example a save already running with an error state)
   # must not fall through to copying the old dump file.
   echo "Redis BGSAVE did not start: ${BGSAVE_REPLY}" >&2
@@ -101,14 +119,14 @@ fi
 
 # Copy RDB file
 docker cp pixelstack_redis_master:/data/dump.rdb \
-  "${BACKUP_DIR}/redis/redis_${DATE}.rdb"
+  "${STAGING_DIR}/redis/redis_${DATE}.rdb"
 
 echo -e "${GREEN}✅ Redis backup completed${NC}"
 
 # ═══════════════════════════════════════════════════════════════════
 # ClickHouse Backup
 # ═══════════════════════════════════════════════════════════════════
-echo -e "${YELLOW}📦 Backing up ClickHouse...${NC}"
+echo -e "${YELLOW}📦 Backing up ClickHouse (single-shard scope: pixelstack_clickhouse_shard1)...${NC}"
 
 # Export all user tables across non-system databases
 docker exec pixelstack_clickhouse_shard1 clickhouse-client \
@@ -117,11 +135,11 @@ docker exec pixelstack_clickhouse_shard1 clickhouse-client \
   while IFS=$'\t' read -r db table; do
     [ -z "${db}" ] && continue
     echo "  Backing up table: ${db}.${table}"
-    mkdir -p "${BACKUP_DIR}/clickhouse/${db}"
+    mkdir -p "${STAGING_DIR}/clickhouse/${db}"
     docker exec pixelstack_clickhouse_shard1 clickhouse-client \
       --password="${CLICKHOUSE_PASSWORD}" \
       --query="SELECT * FROM \`${db}\`.\`${table}\` FORMAT Native" > \
-      "${BACKUP_DIR}/clickhouse/${db}/${table}_${DATE}.native"
+      "${STAGING_DIR}/clickhouse/${db}/${table}_${DATE}.native"
   done
 
 echo -e "${GREEN}✅ ClickHouse backup completed${NC}"
@@ -138,7 +156,7 @@ docker run --rm --network container:pixelstack_minio_1 \
   -e MINIO_ROOT_USER="${MINIO_ROOT_USER}" \
   -e MINIO_ROOT_PASSWORD="${MINIO_ROOT_PASSWORD}" \
   -e DATE="${DATE}" \
-  -v "${BACKUP_DIR}/minio:/backup" \
+  -v "${STAGING_DIR}/minio:/backup" \
   --entrypoint /bin/sh \
   minio/mc -c 'mc alias set pixelstack http://localhost:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" && mc mirror --overwrite pixelstack "/backup/minio_${DATE}"'
 
@@ -149,12 +167,12 @@ echo -e "${GREEN}✅ MinIO backup completed${NC}"
 # ═══════════════════════════════════════════════════════════════════
 echo -e "${YELLOW}🗜️  Compressing backups...${NC}"
 
-cd "${BACKUP_DIR}"
-tar -czf "full_backup_${DATE}.tar.gz" \
-  postgres redis clickhouse minio
-
-# Remove uncompressed files
-rm -rf postgres redis clickhouse minio
+ARCHIVE_TMP="${BACKUP_DIR}/.full_backup_${DATE}.tar.gz.tmp"
+ARCHIVE_FINAL="${BACKUP_DIR}/full_backup_${DATE}.tar.gz"
+tar -czf "${ARCHIVE_TMP}" -C "${STAGING_DIR}" postgres redis clickhouse minio
+chmod 600 "${ARCHIVE_TMP}"
+mv -f "${ARCHIVE_TMP}" "${ARCHIVE_FINAL}"
+rm -rf "${STAGING_DIR}"
 
 echo -e "${GREEN}✅ Backup compressed${NC}"
 
