@@ -84,6 +84,7 @@ const SocialModeration = () => {
   // Space drill-down
   const [openRoom, setOpenRoom] = useState(null); // { room, title, kind }
   const requestRef = useRef(null);
+  const commentsControllersRef = useRef({});
 
   const nextSignal = () => {
     requestRef.current?.abort();
@@ -185,8 +186,15 @@ const SocialModeration = () => {
     }
   }, []);
 
+  const abortAllComments = () => {
+    Object.values(commentsControllersRef.current).forEach((c) => c?.abort());
+    commentsControllersRef.current = {};
+    setCommentsLoading({});
+  };
+
   const switchSection = (key) => {
     requestRef.current?.abort();
+    abortAllComments();
     setSection(key);
     setQ(''); setUsername('');
     setExpanded({}); setComments({});
@@ -198,7 +206,10 @@ const SocialModeration = () => {
 
   useEffect(() => {
     fetchPosts(0, '', '');
-    return () => requestRef.current?.abort();
+    return () => {
+      requestRef.current?.abort();
+      Object.values(commentsControllersRef.current).forEach((c) => c?.abort());
+    };
   }, [fetchPosts]);
 
   const usernameParam = () => username.trim().toLowerCase().replace(/^@/, '');
@@ -358,25 +369,34 @@ const SocialModeration = () => {
     }
     setExpanded((s) => ({ ...s, [post.id]: true }));
     if (comments[post.id]) return;
+    commentsControllersRef.current[post.id]?.abort();
+    const controller = new AbortController();
+    commentsControllersRef.current[post.id] = controller;
     setCommentsLoading((s) => ({ ...s, [post.id]: true }));
     try {
       const token = getAccessToken();
       const res = await fetch(`${API_URL}/api/admin/social/posts/${post.id}/comments`, {
         headers: { Authorization: `Bearer ${token}` },
         credentials: 'include',
+        signal: controller.signal,
       });
       if (res.status === 401) {
         window.location.href = '/login';
         return;
       }
       const data = await res.json();
+      if (commentsControllersRef.current[post.id] !== controller) return;
       if (!data.success) throw new Error(data.error || data.message || 'Failed to load comments.');
       setComments((c) => ({ ...c, [post.id]: data.comments || [] }));
     } catch (e) {
+      if (e?.name === 'AbortError' || commentsControllersRef.current[post.id] !== controller) return;
       showToast(e.message);
       setExpanded((s) => ({ ...s, [post.id]: false }));
     } finally {
-      setCommentsLoading((s) => ({ ...s, [post.id]: false }));
+      if (commentsControllersRef.current[post.id] === controller) {
+        delete commentsControllersRef.current[post.id];
+        setCommentsLoading((s) => ({ ...s, [post.id]: false }));
+      }
     }
   };
 

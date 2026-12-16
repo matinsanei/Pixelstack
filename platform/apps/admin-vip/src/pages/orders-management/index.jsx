@@ -77,12 +77,17 @@ const OrdersManagement = () => {
   // Refresh calls fetchOrders directly, so a response from a page the user
   // has already left must not clamp or replace the current page.
   const listReqRef = useRef(0);
+  const listAbortRef = useRef(null);
   const [sortBy, setSortBy] = useState('created_at');
   const [sortOrder, setSortOrder] = useState('desc');
   const LIMIT = 20;
 
   const fetchOrders = useCallback(async (signal) => {
     const reqId = ++listReqRef.current;
+    listAbortRef.current?.abort();
+    const ownController = signal ? null : new AbortController();
+    if (ownController) listAbortRef.current = ownController;
+    const effectiveSignal = signal || ownController.signal;
     setLoading(true);
     setError(null);
     try {
@@ -100,7 +105,7 @@ const OrdersManagement = () => {
       const res = await fetch(`${API_URL}/api/admin/orders?${params}`, {
         headers: { Authorization: `Bearer ${token}` },
         credentials: 'include',
-        signal,
+        signal: effectiveSignal,
       });
       if (res.status === 401) {
         window.location.href = '/login';
@@ -123,9 +128,9 @@ const OrdersManagement = () => {
         setError(data.error || data.message || t('orders:errorLoad'));
       }
     } catch (err) {
-      if (err?.name !== 'AbortError') setError(t('orders:errorLoad'));
+      if (reqId === listReqRef.current && err?.name !== 'AbortError') setError(t('orders:errorLoad'));
     } finally {
-      if (!signal?.aborted) setLoading(false);
+      if (reqId === listReqRef.current && !effectiveSignal?.aborted) setLoading(false);
     }
   }, [page, search, statusFilter, paymentFilter, sortBy, sortOrder, t]);
 
@@ -170,6 +175,10 @@ const OrdersManagement = () => {
   };
 
   useEffect(() => {
+    // Invalidate and abort any in-flight manual Refresh immediately when query
+    // parameters change so it cannot resolve or clamp during the search debounce.
+    ++listReqRef.current;
+    listAbortRef.current?.abort();
     const controller = new AbortController();
     const timer = setTimeout(() => fetchOrders(controller.signal), search ? 250 : 0);
     return () => {
