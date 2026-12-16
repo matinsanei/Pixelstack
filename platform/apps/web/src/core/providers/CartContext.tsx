@@ -157,7 +157,11 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
             appliedRefreshSeqRef.current = seq;
             setCart(null);
           } else if (activeMutationsRef.current > 0 || seq <= mutationSeqRef.current) {
-            needsReconcileRef.current = true;
+            if (activeMutationsRef.current === 0) {
+              void refreshCartRef.current?.();
+            } else {
+              needsReconcileRef.current = true;
+            }
           }
           return;
         }
@@ -171,7 +175,11 @@ export const CartProvider: React.FC<CartProviderProps> = ({ children, initialCar
         const cartData = result.data ? transformCartResponse(result.data) : result;
         setCart(cartData);
       } else if (activeMutationsRef.current > 0 || seq <= mutationSeqRef.current) {
-        needsReconcileRef.current = true;
+        if (activeMutationsRef.current === 0) {
+          void refreshCartRef.current?.();
+        } else {
+          needsReconcileRef.current = true;
+        }
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to fetch cart';
