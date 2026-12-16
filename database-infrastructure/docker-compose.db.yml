@@ -609,7 +609,6 @@ services:
       - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
       - ./monitoring/prometheus/alerts:/etc/prometheus/alerts
       - prometheus_data:/prometheus
-      - haproxy_stats_auth:/etc/prometheus/auth:ro
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
       - '--storage.tsdb.path=/prometheus'
@@ -719,9 +718,6 @@ services:
 # ═══════════════════════════════════════════════════════════════════
 
 volumes:
-  haproxy_stats_auth:
-    name: pixelstack_haproxy_stats_auth
-
   # PostgreSQL
   postgres_primary_data:
     driver: local
