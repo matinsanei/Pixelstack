@@ -1,8 +1,8 @@
 //! Permission group management, membership, channel scoping, and guards.
 
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait,
-    QueryFilter, QuerySelect, Set, TransactionTrait,
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseBackend, DatabaseConnection,
+    EntityTrait, QueryFilter, QuerySelect, Set, Statement, TransactionTrait,
 };
 
 use super::common::{fail, identity, in_scope, manageable_after_removal, perm_id};
@@ -28,6 +28,17 @@ pub async fn user_groups(db: &impl ConnectionTrait, uid: i32) -> Result<Vec<i32>
         .into_tuple::<i32>()
         .all(db)
         .await?)
+}
+
+async fn lock_group_mutations(txn: &sea_orm::DatabaseTransaction) -> Result<()> {
+    if txn.get_database_backend() == DatabaseBackend::Postgres {
+        txn.execute(Statement::from_string(
+            DatabaseBackend::Postgres,
+            "SELECT pg_advisory_xact_lock(732419)".to_owned(),
+        ))
+        .await?;
+    }
+    Ok(())
 }
 
 /// Added permissions must be in the requester's scope (Django
@@ -191,6 +202,7 @@ pub async fn update_group_full(
     patch: &GroupPatch,
 ) -> Result<()> {
     let txn = db.begin().await?;
+    lock_group_mutations(&txn).await?;
     let Some(g) = account_group::Entity::find_by_id(gid).one(&txn).await? else {
         txn.rollback().await?;
         return Err(fail("permission group not found"));
@@ -198,6 +210,10 @@ pub async fn update_group_full(
     if !scope_perms_ok(&txn, req_id, &patch.add_permissions).await? {
         txn.rollback().await?;
         return Err(fail("you cannot grant out-of-scope permissions"));
+    }
+    if !scope_perms_ok(&txn, req_id, &patch.remove_permissions).await? {
+        txn.rollback().await?;
+        return Err(fail("you cannot remove out-of-scope permissions"));
     }
     // CANNOT_REMOVE_FROM_LAST_GROUP (Django `permission_group_update`).
     if patch.remove_users.contains(&req_id) {
@@ -244,6 +260,7 @@ pub async fn update_group_full(
 
 pub async fn delete_group_full(db: &DatabaseConnection, req_id: i32, gid: i32) -> Result<()> {
     let txn = db.begin().await?;
+    lock_group_mutations(&txn).await?;
     if account_group::Entity::find_by_id(gid).one(&txn).await?.is_none() {
         txn.rollback().await?;
         return Err(fail("permission group not found"));
