@@ -389,12 +389,22 @@ pub async fn mint_from_checkout(
 
     let email = checkout.email.clone();
     let currency = checkout.currency.clone();
-    // Payable total minus order-promotion and voucher discounts (gifts already
-    // contribute zero via domain total). Django's order total carries both
-    // ORDER_PROMOTION and voucher discounts the same way.
-    let mut total = checkout.total();
-    let undiscounted_total = total.amount;
-    let mut subtotal_amount = total.amount;
+    // Use live catalog prices for non-gift lines, just as for the order lines.
+    let mut undiscounted_total = Decimal::ZERO;
+    for line in &checkout.lines {
+        if line.is_gift {
+            continue;
+        }
+        let vid: i32 = line.variant_id.parse().map_err(|_| {
+            DbError::SeaOrm(sea_orm::DbErr::Custom(format!("bad variant {}", line.variant_id)))
+        })?;
+        let (unit, _) = pricing.get(&vid).ok_or_else(|| {
+            DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(format!("variant {vid}")))
+        })?;
+        undiscounted_total += unit.amount * Decimal::from(line.quantity);
+    }
+    let mut subtotal_amount = undiscounted_total;
+    let mut total_amount = undiscounted_total;
     let mut voucher_code: Option<String> = None;
     let mut voucher_id: Option<i32> = None;
     let mut order_voucher_rows: Vec<discount_checkoutdiscount::Model> = Vec::new();
@@ -409,7 +419,7 @@ pub async fn mint_from_checkout(
         let order_voucher = crate::promotions::checkout_voucher_total(db, token).await?;
         let line_voucher = crate::promotions::lines_voucher_total(db, token).await?;
         subtotal_amount = (undiscounted_total - line_voucher).max(Decimal::ZERO);
-        total.amount =
+        total_amount =
             (undiscounted_total - promo - order_voucher - line_voucher).max(Decimal::ZERO);
 
         if let Some(co_row) = checkout_checkout::Entity::find_by_id(token).one(db).await? {
@@ -468,6 +478,7 @@ pub async fn mint_from_checkout(
             }
         }
     }
+    let total = Money::new(total_amount, currency.clone());
     let auto_confirm: Option<bool> = channel_channel::Entity::find_by_id(channel_id)
         .select_only()
         .column(channel_channel::Column::AutomaticallyConfirmAllNewOrders)
@@ -493,7 +504,7 @@ pub async fn mint_from_checkout(
     };
     // All domain lines incl. gifts (carry_to_order adds the gift rows next).
     let (id, number) =
-        create_order_row(db, &new, total.amount, checkout.lines.len() as i32).await?;
+        create_order_row(db, &new, total_amount, checkout.lines.len() as i32).await?;
 
     if subtotal_amount != total.amount || undiscounted_total != total.amount {
         if let Some(orow) = order_order::Entity::find_by_id(id).one(db).await? {
