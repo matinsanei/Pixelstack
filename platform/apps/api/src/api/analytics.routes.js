@@ -8,7 +8,7 @@ import {
 } from './analytics.controller.js';
 
 import { authMiddleware } from '../middlewares/auth.middleware.js';
-import { adminAuthMiddleware } from '../middlewares/adminAuth.middleware.js';
+import { enhancedAdminAuthMiddleware } from '../middlewares/enhanced-admin-auth.middleware.js';
 // ✅ 1. Import the new middleware
 import { optionalAuthMiddleware } from '../middlewares/optionalAuth.middleware.js';
 
@@ -22,8 +22,8 @@ router.get('/health', (req, res) => res.json({ status: 'ok', timestamp: new Date
 router.post('/track', optionalAuthMiddleware, handleTrackEvents);
 
 // --- Protected Admin Routes ---
-router.get('/summary/clicks', authMiddleware, adminAuthMiddleware, handleGetPageClickSummary);
-router.get('/journey', authMiddleware, adminAuthMiddleware, handleGetUserJourney);
-router.get('/popular-pages', authMiddleware, adminAuthMiddleware, handleGetPopularPages);
+router.get('/summary/clicks', authMiddleware, enhancedAdminAuthMiddleware, handleGetPageClickSummary);
+router.get('/journey', authMiddleware, enhancedAdminAuthMiddleware, handleGetUserJourney);
+router.get('/popular-pages', authMiddleware, enhancedAdminAuthMiddleware, handleGetPopularPages);
 
 export default router;

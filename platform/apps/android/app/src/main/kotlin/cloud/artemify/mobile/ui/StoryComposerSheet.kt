@@ -569,23 +569,28 @@ fun StoryComposerSheet(
 
                                 pickedMedia?.let { media ->
                                     val tempFile = File(context.cacheDir, "story-upload-" + System.currentTimeMillis() + if (media.isVideo) ".mp4" else ".jpg")
-                                    context.contentResolver.openInputStream(media.uri)?.use { input ->
-                                        tempFile.outputStream().use { input.copyTo(it) }
+                                    try {
+                                        context.contentResolver.openInputStream(media.uri)?.use { input ->
+                                            tempFile.outputStream().use { input.copyTo(it) }
+                                        }
+                                        if (media.isVideo) {
+                                            if (tempFile.length() > 64L * 1024 * 1024) {
+                                                throw IllegalStateException("Video over 64MB")
+                                            }
+                                            val uploaded = AppGraph.api.uploadSocialVideo(
+                                                file = tempFile,
+                                                mime = media.mime,
+                                            )
+                                            uploaded.id?.let { mediaIds.add(it) }
+                                            durationMsToPost = (cutLengthSec * 1000L).coerceAtLeast(1000L)
+                                        } else {
+                                            val uploaded = AppGraph.api.uploadSocialMedia(listOf(tempFile))
+                                            uploaded.firstOrNull()?.id?.let { mediaIds.add(it) }
+                                            durationMsToPost = 5000L
+                                        }
+                                    } finally {
+                                        tempFile.delete()
                                     }
-                                    if (media.isVideo) {
-                                        val uploaded = AppGraph.api.uploadSocialVideo(
-                                            bytes = tempFile.readBytes(),
-                                            filename = tempFile.name,
-                                            mime = media.mime,
-                                        )
-                                        uploaded.id?.let { mediaIds.add(it) }
-                                        durationMsToPost = (cutLengthSec * 1000L).coerceAtLeast(1000L)
-                                    } else {
-                                        val uploaded = AppGraph.api.uploadSocialMedia(listOf(tempFile))
-                                        uploaded.firstOrNull()?.id?.let { mediaIds.add(it) }
-                                        durationMsToPost = 5000L
-                                    }
-                                    tempFile.delete()
                                 }
 
                                 val ok = AppGraph.api.postUserStory(

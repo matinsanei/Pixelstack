@@ -25,10 +25,12 @@ const FirstAdmin = () => {
     const checkSetup = async () => {
       try {
         const res = await fetch(`${API_URL}/api/auth/setup/status`, { credentials: 'include' });
-        const data = await res.json();
-        if (!data.setupRequired) {
-          navigate('/login', { replace: true });
-          return;
+        if (res.ok) {
+          const data = await res.json();
+          if (!data.setupRequired) {
+            navigate('/login', { replace: true });
+            return;
+          }
         }
       } catch {
         // If server is down, show form anyway
@@ -59,7 +61,11 @@ const FirstAdmin = () => {
 
       if (json.success && json.accessToken) {
         setAccessToken(json.accessToken);
-        setRecoveryToken(json.recoveryToken);
+        if (json.recoveryToken) {
+          setRecoveryToken(json.recoveryToken);
+        } else {
+          window.location.replace('/');
+        }
       } else if (json.success && json.recoveryToken) {
         setRecoveryToken(json.recoveryToken);
       } else {

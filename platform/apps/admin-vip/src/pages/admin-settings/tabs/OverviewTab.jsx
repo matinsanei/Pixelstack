@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { RefreshCw, RotateCcw, Server } from 'lucide-react';
 
 const API = import.meta.env.VITE_ADMIN_API_URL || '';
@@ -13,8 +13,15 @@ export default function OverviewTab() {
   const [resources, setResources] = useState(null);
   const [loading, setLoading] = useState(true);
   const [restarting, setRestarting] = useState(null);
+  const [fetchError, setFetchError] = useState(null);
+  const [actionError, setActionError] = useState(null);
+  const timeoutRef = useRef(null);
+  const isMountedRef = useRef(true);
+  const fetchSeqRef = useRef(0);
 
   const fetchStatus = useCallback(async () => {
+    const seq = ++fetchSeqRef.current;
+    setFetchError(null);
     try {
       const token = sessionStorage.getItem('pixelstack_admin_token');
       const headers = { Authorization: `Bearer ${token}` };
@@ -22,25 +29,80 @@ export default function OverviewTab() {
         fetch(`${API}/api/admin/system/status`, { headers }),
         fetch(`${API}/api/admin/system/resources`, { headers }),
       ]);
-      if (svcRes.ok) setServices(await svcRes.json());
-      if (resRes.ok) setResources(await resRes.json());
-    } catch (e) { console.error(e); }
-    setLoading(false);
+      if (!isMountedRef.current || seq !== fetchSeqRef.current) return;
+      if (!svcRes.ok || !resRes.ok) {
+        const failedRes = !svcRes.ok ? svcRes : resRes;
+        setFetchError(
+          failedRes.status === 401
+            ? 'Unauthorized (401): please sign in again.'
+            : `Failed to load system status (HTTP ${failedRes.status})`
+        );
+      }
+      if (svcRes.ok) {
+        const svcData = await svcRes.json();
+        if (isMountedRef.current && seq === fetchSeqRef.current) setServices(svcData);
+      }
+      if (resRes.ok) {
+        const resData = await resRes.json();
+        if (isMountedRef.current && seq === fetchSeqRef.current) setResources(resData);
+      }
+    } catch (e) {
+      console.error(e);
+      if (isMountedRef.current && seq === fetchSeqRef.current) {
+        setFetchError(e.message || 'Failed to load system status.');
+      }
+    } finally {
+      if (isMountedRef.current && seq === fetchSeqRef.current) {
+        setLoading(false);
+      }
+    }
   }, []);
 
-  useEffect(() => { fetchStatus(); }, [fetchStatus]);
+  useEffect(() => {
+    isMountedRef.current = true;
+    fetchStatus();
+    return () => {
+      isMountedRef.current = false;
+      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    };
+  }, [fetchStatus]);
 
   const restart = async (service) => {
     setRestarting(service);
+    setActionError(null);
     try {
       const token = sessionStorage.getItem('pixelstack_admin_token');
-      await fetch(`${API}/api/admin/system/restart/${service}`, {
+      const res = await fetch(`${API}/api/admin/system/restart/${service}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });
-      setTimeout(fetchStatus, 3000);
-    } catch (e) { console.error(e); }
-    setRestarting(null);
+      if (!res.ok) {
+        if (isMountedRef.current) {
+          setActionError(
+            res.status === 401
+              ? 'Unauthorized (401): please sign in again.'
+              : `Failed to restart ${service} (HTTP ${res.status})`
+          );
+        }
+        return;
+      }
+      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+      if (isMountedRef.current) {
+        timeoutRef.current = setTimeout(() => {
+          timeoutRef.current = null;
+          if (isMountedRef.current) fetchStatus();
+        }, 3000);
+      }
+    } catch (e) {
+      console.error(e);
+      if (isMountedRef.current) {
+        setActionError(e.message || `Failed to restart ${service}.`);
+      }
+    } finally {
+      if (isMountedRef.current) {
+        setRestarting(null);
+      }
+    }
   };
 
   const online = services.filter((s) => s.status === 'online').length;
@@ -54,6 +116,18 @@ export default function OverviewTab() {
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
         </button>
       </div>
+
+      {fetchError && (
+        <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+          {fetchError}
+        </div>
+      )}
+
+      {actionError && (
+        <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+          {actionError}
+        </div>
+      )}
 
       {/* Summary cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
