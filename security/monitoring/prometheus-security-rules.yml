@@ -50,8 +50,8 @@ groups:
       # Container Restart Loop (Potential Compromise)
       # ─────────────────────────────────────────────────────────────────────────
       - alert: ContainerRestartLoop
-        expr: rate(container_last_seen{name=~"pixelstack_.*"}[10m]) > 3
-        for: 5m
+        expr: changes(container_start_time_seconds{name=~"pixelstack_.*"}[10m]) > 3
+        for: 1m
         labels:
           severity: critical
           category: security
@@ -89,8 +89,8 @@ groups:
       # Failed SSH Attempts (from Fail2Ban)
       # ─────────────────────────────────────────────────────────────────────────
       - alert: FailedSSHAttempts
-        expr: increase(node_textfile_scrape_error{file="fail2ban.prom"}[5m]) > 5
-        for: 2m
+        expr: sum(increase(fail2ban_failed_total{jail="sshd"}[5m])) > 5 or sum(increase(fail2ban_banned_total{jail="sshd"}[5m])) > 5
+        for: 0m
         labels:
           severity: warning
           category: security

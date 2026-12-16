@@ -15,6 +15,7 @@ import { RequestContextStore } from '../core/request-context.js';
 import { and, eq, inArray } from 'drizzle-orm';
 import { logger } from '../utils/logger.js';
 import { paymentService } from '../services/payment/payment.service.js';
+import { trackOrderCreated } from '../services/metrics.service.js';
 
 const router = express.Router();
 
@@ -115,9 +116,19 @@ router.post('/checkout', async (req, res) => {
     try {
       init = await paymentService.initiatePayment(String(order.id), gw.slug, currency || undefined, 'fa');
     } catch (payErr) {
-      await db.delete(orders).where(eq(orders.id, order.id)).catch(() => {});
+      let deleted = false;
+      try {
+        await db.delete(orders).where(eq(orders.id, order.id));
+        deleted = true;
+      } catch {
+        // Compensating delete failed; order remains committed
+      }
+      if (!deleted) {
+        trackOrderCreated();
+      }
       throw payErr;
     }
+    trackOrderCreated();
     return res.status(201).json({
       orderId: order.id,
       orderNumber: order.orderNumber,

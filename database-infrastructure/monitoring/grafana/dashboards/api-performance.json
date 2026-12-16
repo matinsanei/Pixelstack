@@ -14,10 +14,10 @@
       "type": "graph",
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
       "targets": [
-        {"expr": "rate(pixelstack_http_requests_total[5m])", "legendFormat": "Total", "refId": "A"},
-        {"expr": "rate(pixelstack_http_requests_total{status=~\\\"2..\\\"}[5m])", "legendFormat": "2xx", "refId": "B"},
-        {"expr": "rate(pixelstack_http_requests_total{status=~\\\"4..\\\"}[5m])", "legendFormat": "4xx", "refId": "C"},
-        {"expr": "rate(pixelstack_http_requests_total{status=~\\\"5..\\\"}[5m])", "legendFormat": "5xx", "refId": "D"}
+        {"expr": "sum(rate(pixelstack_http_requests_total[5m]))", "legendFormat": "Total", "refId": "A"},
+        {"expr": "sum(rate(pixelstack_http_requests_total{status=~\"2..\"}[5m]))", "legendFormat": "2xx", "refId": "B"},
+        {"expr": "sum(rate(pixelstack_http_requests_total{status=~\"4..\"}[5m]))", "legendFormat": "4xx", "refId": "C"},
+        {"expr": "sum(rate(pixelstack_http_requests_total{status=~\"5..\"}[5m]))", "legendFormat": "5xx", "refId": "D"}
       ]
     },
     {
@@ -36,7 +36,7 @@
       "type": "graph",
       "gridPos": {"h": 8, "w": 8, "x": 0, "y": 8},
       "targets": [
-        {"expr": "(rate(pixelstack_http_requests_total{status=~\\\"5..\\\"}[5m]) / rate(pixelstack_http_requests_total[5m])) * 100", "legendFormat": "5xx%", "refId": "A"}
+        {"expr": "((sum(rate(pixelstack_http_requests_total{status=~\"5..\"}[5m])) or (sum(rate(pixelstack_http_requests_total[5m])) * 0)) / sum(rate(pixelstack_http_requests_total[5m]))) * 100", "legendFormat": "5xx%", "refId": "A"}
       ]
     },
     {
