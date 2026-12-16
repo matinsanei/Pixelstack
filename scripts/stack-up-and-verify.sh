@@ -7,6 +7,8 @@ cd "$ROOT_DIR"
 # Clean defaults so both local runs and CI (ubuntu-latest) boot cleanly without warnings
 export DOMAIN_NAME="${DOMAIN_NAME:-artemify.cloud}"
 export EMAIL_FROM="${EMAIL_FROM:-noreply@artemify.cloud}"
+export EMAIL_HOST="${EMAIL_HOST:-mailpit}"
+export EMAIL_PORT="${EMAIL_PORT:-1025}"
 export SALEOR_DB_PASSWORD="${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}"
 export HUB_SSO_SECRET="${HUB_SSO_SECRET:-pixelstack_dev_hub_sso_secret_change_me}"
 export LLDAP_ADMIN_PASSWORD="${LLDAP_ADMIN_PASSWORD:-changeme_lldap_admin_password}"
@@ -57,7 +59,15 @@ if [ ! -s traefik/certs/artemify-fullchain.pem ] || [ ! -s traefik/certs/artemif
 fi
 
 echo "=== [2/5] Starting full PixelStack stack (docker compose up -d) ==="
-docker compose up -d 2>&1 | tee "$LOG_DIR/compose-up.log"
+MAILPIT_OVERRIDE="$LOG_DIR/e2e-mailpit.override.yml"
+cat > "$MAILPIT_OVERRIDE" <<EOM
+services:
+  custom-api:
+    environment:
+      EMAIL_HOST: "${EMAIL_HOST}"
+      EMAIL_PORT: "${EMAIL_PORT}"
+EOM
+docker compose -f docker-compose.yml -f "$MAILPIT_OVERRIDE" up -d 2>&1 | tee "$LOG_DIR/compose-up.log"
 
 echo "=== [3/5] Waiting for core services to become Healthy (timeout: 240s) ==="
 REQUIRED_HEALTHY=(

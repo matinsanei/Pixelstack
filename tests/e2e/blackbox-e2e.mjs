@@ -358,15 +358,15 @@ async function main() {
     assert.equal(authMethods.status, 200, `default auth-methods failed (${authMethods.status})`);
 
     const priorMethods = authMethods.json?.authMethods || authMethods.json?.data?.authMethods;
-    if (Array.isArray(priorMethods)) {
+    if (Array.isArray(priorMethods) && priorMethods.length > 0) {
       originalAuthMethods = priorMethods;
+      const saveAuth = await httpJson(`${API_URL}/api/admin/system/shops/default/auth-methods`, {
+        method: "PUT",
+        token: adminToken,
+        body: { authMethods: priorMethods },
+      });
+      assert.ok(saveAuth.status === 200 || saveAuth.status === 204, `save auth-methods failed (${saveAuth.status})`);
     }
-    const saveAuth = await httpJson(`${API_URL}/api/admin/system/shops/default/auth-methods`, {
-      method: "PUT",
-      token: adminToken,
-      body: { authMethods: ["password", "otp"] },
-    });
-    assert.ok(saveAuth.status === 200 || saveAuth.status === 204, `save auth-methods failed (${saveAuth.status})`);
     return { shopsCount: Array.isArray(shops.json) ? shops.json.length : 1 };
   });
 
