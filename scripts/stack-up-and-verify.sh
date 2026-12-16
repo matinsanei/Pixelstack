@@ -142,6 +142,7 @@ run_check "blackbox-e2e" docker run --rm \
   -e E2E_ADMIN_EMAIL="${E2E_ADMIN_EMAIL}" \
   -e E2E_ADMIN_PASSWORD="${E2E_ADMIN_PASSWORD}" \
   -e E2E_ALLOW_FIRST_ADMIN_SETUP="${E2E_ALLOW_FIRST_ADMIN_SETUP}" \
+  -e E2E_MAILPIT_URL="${E2E_MAILPIT_URL:-http://mailpit:8025}" \
   node:22-alpine node /e2e/blackbox-e2e.mjs
 
 echo "=== [5/5] Saving container statuses & logs to $LOG_DIR ==="

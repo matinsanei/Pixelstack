@@ -286,6 +286,7 @@ async function main() {
   // ── 2. First admin bootstrap & default settings ───────────────────────────
   let adminToken = null;
   let originalAuthMethods = null;
+  let mainErr = null;
   try {
   await step("first-admin-bootstrap-and-lockout", async () => {
     const st = await httpJson(`${API_URL}/api/auth/setup/status`);
@@ -507,13 +508,31 @@ async function main() {
     }
     return statuses;
   });
+  } catch (err) {
+    mainErr = err;
+    throw err;
   } finally {
     if (adminToken && Array.isArray(originalAuthMethods)) {
-      await httpJson(`${API_URL}/api/admin/system/shops/default/auth-methods`, {
-        method: "PUT",
-        token: adminToken,
-        body: { authMethods: originalAuthMethods },
-      }).catch(() => {});
+      try {
+        const restore = await httpJson(`${API_URL}/api/admin/system/shops/default/auth-methods`, {
+          method: "PUT",
+          token: adminToken,
+          body: { authMethods: originalAuthMethods },
+        });
+        if (!restore.ok) {
+          const msg = `cleanup: restore auth-methods failed (${restore.status}): ${JSON.stringify(restore.json)}`;
+          console.error(`  [FAIL] ${msg}`);
+          results.push({ name: "cleanup-restore-auth-methods", status: "FAIL", ms: 0, error: msg });
+          if (!mainErr) throw new Error(msg);
+        }
+      } catch (cleanupErr) {
+        if (!results.some((r) => r.name === "cleanup-restore-auth-methods")) {
+          const msg = `cleanup: restore auth-methods failed: ${cleanupErr?.message || cleanupErr}`;
+          console.error(`  [FAIL] ${msg}`);
+          results.push({ name: "cleanup-restore-auth-methods", status: "FAIL", ms: 0, error: msg });
+        }
+        if (!mainErr) throw cleanupErr;
+      }
     }
   }
 
