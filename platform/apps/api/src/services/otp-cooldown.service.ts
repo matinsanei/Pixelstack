@@ -163,11 +163,16 @@ function createCooldown(
     return Number(count);
   };
 
-  const ttlOf = async (key: string): Promise<number> => {
+  const ttlOf = async (key: string): Promise<number | null> => {
     try {
       return await withAuthDeadline(redisClient.ttl(key));
-    } catch {
-      return -2;
+    } catch (error) {
+      logger.error(
+        `[OTP:${name}] Cooldown TTL lookup failed: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+      return null;
     }
   };
 
@@ -193,6 +198,20 @@ function createCooldown(
           ttlOf(cooldownKey(identifier)),
           ttlOf(cooldownIpKey(ip)),
         ]);
+        if (idTtl === null || ipTtl === null) {
+          // Fail closed when Redis TTL lookup times out or errors rather than
+          // treating an unknown cooldown state as missing (-2) or falling back
+          // to a fresh in-process counter.
+          return {
+            allowed: false,
+            retryAfterSeconds: Math.max(
+              idTtl ?? 0,
+              ipTtl ?? 0,
+              delayForAttempt(idCount),
+              delayForAttempt(ipCount)
+            ),
+          };
+        }
         if (idTtl > 0 || ipTtl > 0) {
           return { allowed: false, retryAfterSeconds: Math.max(idTtl, ipTtl) };
         }
@@ -282,6 +301,9 @@ function createCooldown(
         ttlOf(cooldownKey(identifier)),
         ttlOf(cooldownIpKey(ip)),
       ]);
+      if (idTtl === null || ipTtl === null) {
+        throw new Error(`[OTP:${name}] Cooldown TTL lookup unavailable`);
+      }
       return Math.max(
         idTtl,
         ipTtl,
