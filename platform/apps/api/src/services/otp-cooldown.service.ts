@@ -62,8 +62,10 @@ export interface OtpCooldown {
 function createCooldown(
   name: string,
   baseSeconds: number,
-  maxSeconds: number
+  maxSeconds: number,
+  options: { reserveMarker?: boolean } = {}
 ): OtpCooldown {
+  const shouldReserveMarker = options.reserveMarker !== false;
   const attemptKey = (id: string) => `otp:${name}:attempts:${scopePrefix()}${normalizeIdentifier(id)}`;
   const attemptIpKey = (ip: string) => `otp:${name}:attempts:ip:${ip}`;
   const cooldownKey = (id: string) => `otp:${name}:cooldown:${scopePrefix()}${normalizeIdentifier(id)}`;
@@ -126,7 +128,20 @@ function createCooldown(
         token,
         String(maxSeconds)
       );
-      return Number(released) > 0;
+      if (Number(released) > 0) {
+        // Undo the failed attempt's identifier cooldown/count so consecutive
+        // send failures do not lock out the identifier while the marker is held.
+        await Promise.all([
+          redisClient.del(cooldownKey(identifier)),
+          redisClient.eval(
+            "local c = redis.call('DECR', KEYS[1]); if c <= 0 then redis.call('DEL', KEYS[1]) end; return c",
+            1,
+            attemptKey(identifier)
+          ),
+        ]).catch(() => {});
+        return true;
+      }
+      return false;
     } catch {
       return false;
     }
@@ -192,51 +207,64 @@ function createCooldown(
         return { allowed: false, retryAfterSeconds: idTtl };
       }
 
-      // Atomically reserve a one-time verified-relogin marker scoped to
-      // (identifier, ip) so concurrent sends cannot both bypass the shared
-      // IP cooldown. The caller commits consumption on send success or
-      // releases the reservation on send failure.
-      const verifiedReloginToken = await reserveVerifiedRelogin(identifier, ip);
-      const effectiveIpTtl = verifiedReloginToken ? -2 : ipTtl;
-      if (effectiveIpTtl > 0) {
+      // For send cooldowns, atomically reserve a one-time verified-relogin
+      // marker scoped to (identifier, ip) so concurrent sends cannot both
+      // bypass the shared IP cooldown. For verify accounting, keep the lookup
+      // read-only so a wrong code never leaves the marker reserved.
+      const verifiedReloginToken = shouldReserveMarker
+        ? await reserveVerifiedRelogin(identifier, ip)
+        : null;
+      const hasReloginMarker = shouldReserveMarker
+        ? Boolean(verifiedReloginToken)
+        : Boolean(await readVerifiedRelogin(identifier, ip));
+
+      try {
+        const effectiveIpTtl = hasReloginMarker ? -2 : ipTtl;
+        if (effectiveIpTtl > 0) {
+          if (verifiedReloginToken) {
+            await releaseVerifiedRelogin(identifier, ip, verifiedReloginToken);
+          }
+          return { allowed: false, retryAfterSeconds: effectiveIpTtl };
+        }
+
+        // First attempt in the window must never be blocked: a fresh identifier
+        // AND a fresh IP starting a session always succeeds with no cooldown, so
+        // a legitimate first login is never "limited after one request". Only
+        // REPEAT attempts within the window arm the growing delay (which is the
+        // actual purpose of this service — throttling resends/retries).
+        if (idCount === 1 && (ipCount === 1 || hasReloginMarker)) {
+          return {
+            allowed: true,
+            retryAfterSeconds: 0,
+            verifiedReloginToken: verifiedReloginToken ?? null,
+          };
+        }
+
+        // Repeat attempt — cooldown grows with every attempt on either bucket.
+        const newDelay = Math.max(
+          delayForAttempt(idCount),
+          delayForAttempt(ipCount)
+        );
+
+        // Arm the cooldown for the next request, extending IP TTL atomically
+        // so concurrent requests cannot shorten a longer active IP cooldown.
+        await Promise.all([
+          redisClient.set(cooldownKey(identifier), "1", "EX", newDelay),
+          extendCooldownIfLonger(cooldownIpKey(ip), newDelay),
+        ]);
+
+        logger.debug(`[OTP:${name}] Attempt recorded for ${identifier} — next in ${newDelay}s`);
+        return {
+          allowed: true,
+          retryAfterSeconds: newDelay,
+          verifiedReloginToken: verifiedReloginToken ?? null,
+        };
+      } catch (err) {
         if (verifiedReloginToken) {
           await releaseVerifiedRelogin(identifier, ip, verifiedReloginToken);
         }
-        return { allowed: false, retryAfterSeconds: effectiveIpTtl };
+        throw err;
       }
-
-      // First attempt in the window must never be blocked: a fresh identifier
-      // AND a fresh IP starting a session always succeeds with no cooldown, so
-      // a legitimate first login is never "limited after one request". Only
-      // REPEAT attempts within the window arm the growing delay (which is the
-      // actual purpose of this service — throttling resends/retries).
-      if (idCount === 1 && (ipCount === 1 || verifiedReloginToken)) {
-        return {
-          allowed: true,
-          retryAfterSeconds: 0,
-          verifiedReloginToken: verifiedReloginToken ?? null,
-        };
-      }
-
-      // Repeat attempt — cooldown grows with every attempt on either bucket.
-      const newDelay = Math.max(
-        delayForAttempt(idCount),
-        delayForAttempt(ipCount)
-      );
-
-      // Arm the cooldown for the next request, extending IP TTL atomically
-      // so concurrent requests cannot shorten a longer active IP cooldown.
-      await Promise.all([
-        redisClient.set(cooldownKey(identifier), "1", "EX", newDelay),
-        extendCooldownIfLonger(cooldownIpKey(ip), newDelay),
-      ]);
-
-      logger.debug(`[OTP:${name}] Attempt recorded for ${identifier} — next in ${newDelay}s`);
-      return {
-        allowed: true,
-        retryAfterSeconds: newDelay,
-        verifiedReloginToken: verifiedReloginToken ?? null,
-      };
     },
 
     async getCooldownRemaining(identifier, ip): Promise<number> {
@@ -288,4 +316,4 @@ function createCooldown(
 export const otpSendCooldown = createCooldown("send", 120, 30 * 60);
 
 /** Verification-attempt cooldown — base 30s, doubles per failed attempt. */
-export const otpVerifyCooldown = createCooldown("verify", 30, 15 * 60);
+export const otpVerifyCooldown = createCooldown("verify", 30, 15 * 60, { reserveMarker: false });
