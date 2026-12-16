@@ -495,7 +495,7 @@ pub async fn carry_to_order(
             reason: Set(v.reason),
             created_at: Set(Utc::now().into()),
             old_id: Set(None),
-            sale_id: Set(v.sale_id),
+            sale_id: Set(None),
             voucher_id: Set(v.voucher_id),
             promotion_rule_id: Set(v.promotion_rule_id),
             voucher_code: Set(v.voucher_code),

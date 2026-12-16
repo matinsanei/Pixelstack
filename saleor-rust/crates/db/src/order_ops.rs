@@ -80,8 +80,10 @@ async fn lock_order(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<order_
 }
 
 /// Recompute header totals from lines (pre-tax: net == gross), preserving
-/// carried order-level and line-level discounts.
+/// carried order-level and line-level discounts (recalculating percentage
+/// line discounts from current line totals).
 async fn recalc_totals(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<()> {
+    use std::collections::HashMap;
     use crate::entities::{discount_orderdiscount, discount_orderlinediscount};
     let lines = order_orderline::Entity::find()
         .filter(order_orderline::Column::OrderId.eq(order_id))
@@ -89,18 +91,35 @@ async fn recalc_totals(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<()>
         .await?;
     let lines_total: Decimal = lines.iter().map(|l| l.total_price_gross_amount).sum();
     let count = lines.len() as i32;
+    let line_totals: HashMap<Uuid, Decimal> = lines
+        .iter()
+        .map(|l| (l.id, l.total_price_gross_amount))
+        .collect();
     let line_ids: Vec<Uuid> = lines.iter().map(|l| l.id).collect();
-    let line_discounts: Decimal = if line_ids.is_empty() {
-        Decimal::ZERO
-    } else {
-        discount_orderlinediscount::Entity::find()
+    let mut line_discounts = Decimal::ZERO;
+    if !line_ids.is_empty() {
+        let discounts = discount_orderlinediscount::Entity::find()
             .filter(discount_orderlinediscount::Column::LineId.is_in(line_ids))
             .all(txn)
-            .await?
-            .iter()
-            .map(|d| d.amount_value)
-            .sum()
-    };
+            .await?;
+        for d in discounts {
+            let line_total = d
+                .line_id
+                .and_then(|id| line_totals.get(&id).copied())
+                .unwrap_or(Decimal::ZERO);
+            let amount = if d.value_type.eq_ignore_ascii_case("percentage") {
+                (line_total * d.value / Decimal::from(100)).min(line_total)
+            } else {
+                d.amount_value.min(line_total)
+            };
+            line_discounts += amount;
+            if amount != d.amount_value {
+                let mut dam: discount_orderlinediscount::ActiveModel = d.into();
+                dam.amount_value = Set(amount);
+                dam.update(txn).await?;
+            }
+        }
+    }
     let order_discounts: Decimal = discount_orderdiscount::Entity::find()
         .filter(discount_orderdiscount::Column::OrderId.eq(order_id))
         .all(txn)
@@ -560,23 +579,18 @@ pub struct NewOrderLine {
     pub quantity: i32,
 }
 
-/// Add lines to a draft/unconfirmed order (Django `orderLinesCreate`).
-pub async fn create_lines(
+/// Append lines to a draft/unconfirmed order.
+pub async fn add_lines(
     db: &sea_orm::DatabaseConnection,
     order_id: Uuid,
+    channel_slug: &str,
     lines: Vec<NewOrderLine>,
     actor_id: Option<i32>,
 ) -> Result<()> {
     if lines.is_empty() {
-        return Err(fail("no lines to add"));
+        return Err(fail("lines must not be empty"));
     }
-    let probe = order_order::Entity::find_by_id(order_id)
-        .one(db)
-        .await?
-        .ok_or_else(|| fail(format!("order {order_id} not found")))?;
-    require_editable(&probe.status)?;
-    let channel_slug = channel_slug_for_id(db, probe.channel_id).await?;
-    let (ch_id, _) = channel_info(db, &channel_slug).await?;
+    let ch_id = channel_info(db, channel_slug).await?.id;
     let vids: Vec<i32> = lines.iter().map(|l| l.variant_id).collect();
     let pricing = checkout_pricing(db, &channel_slug, &vids).await?;
     let details = variant_details(db, &vids).await?;

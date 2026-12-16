@@ -386,7 +386,7 @@ async fn line_price_overrides(
 
 /// Single payable-total calculation shared by the completion payment gate and
 /// [`mint_from_checkout`] so both evaluate the exact same amount (respecting
-/// explicit `price_override` values, `ORDER_PROMOTION`, and voucher discounts).
+/// explicit `price_override` values, `ORDER_PROMOTION`, catalog promotions, and voucher discounts).
 pub async fn checkout_payable_total(
     db: &impl sea_orm::ConnectionTrait,
     checkout: &Checkout,
@@ -418,9 +418,10 @@ pub async fn checkout_payable_total(
     }
     if let Some(token) = token {
         let promo = crate::order_promotions::order_promotion_total(db, token).await?;
+        let cat_promo = crate::promotions::checkout_promotion_total(db, token).await?;
         let voucher = crate::promotions::checkout_voucher_total(db, token).await?;
         let line_voucher = crate::promotions::lines_voucher_total(db, token).await?;
-        total_amount = (total_amount - promo - voucher - line_voucher).max(Decimal::ZERO);
+        total_amount = (total_amount - promo - cat_promo - voucher - line_voucher).max(Decimal::ZERO);
     }
     Ok(total_amount)
 }
