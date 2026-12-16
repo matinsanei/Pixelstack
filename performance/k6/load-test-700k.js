@@ -50,11 +50,8 @@ export const options = {
     // HTTP errors should be less than 1%
     'errors': ['rate<0.01'],
     
-    // 95% of requests should be below 500ms
-    'http_req_duration': ['p(95)<500'],
-    
-    // 99% of requests should be below 2s
-    'http_req_duration': ['p(99)<2000'],
+    // 95% of requests should be below 500ms, 99% below 2s
+    'http_req_duration': ['p(95)<500', 'p(99)<2000'],
     
     // Product page load time
     'product_page_duration': ['p(95)<800', 'p(99)<2000'],

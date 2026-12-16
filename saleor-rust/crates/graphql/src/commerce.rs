@@ -4010,8 +4010,8 @@ impl CommerceMutation {
         };
         let cc = input.click_and_collect_option.as_ref().map(|c| match c {
             gen::WarehouseClickAndCollectOptionEnum::DISABLED => "disabled".to_string(),
-            gen::WarehouseClickAndCollectOptionEnum::LOCAL => "local_stock".to_string(),
-            gen::WarehouseClickAndCollectOptionEnum::ALL => "all_warehouses".to_string(),
+            gen::WarehouseClickAndCollectOptionEnum::LOCAL => "local".to_string(),
+            gen::WarehouseClickAndCollectOptionEnum::ALL => "all".to_string(),
         });
         let a = input.address.as_ref();
         match saleor_rustify_db::warehouses::update_warehouse_full(
