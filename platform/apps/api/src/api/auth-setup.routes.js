@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import { eq } from 'drizzle-orm';
 import { db, pool } from '../config/drizzle.js';
 import { users, sessions } from '../db/schema.js';
-import { passwordResetLimiter } from '../middlewares/rateLimit.middleware.js';
+import { passwordResetLimiter, passwordResetByEmailLimiter } from '../middlewares/rateLimit.middleware.js';
 import { hashPassword } from '../services/auth-orchestrator/helpers.js';
 import { revokeSessionId } from '../services/secure-token-revocation.service.js';
 import { logger } from '../utils/logger.js';
@@ -174,7 +174,7 @@ router.post('/', async (req, res) => {
   }
 });
 
-router.post('/reset-password', passwordResetLimiter, async (req, res) => {
+router.post('/reset-password', passwordResetLimiter, passwordResetByEmailLimiter, async (req, res) => {
   try {
     const { email, recoveryToken, newPassword } = req.body;
 
