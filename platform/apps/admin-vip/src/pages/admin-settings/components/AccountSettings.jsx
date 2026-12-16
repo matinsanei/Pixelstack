@@ -17,6 +17,9 @@ const AccountSettings = () => {
 
   const [saving, setSaving] = useState(false);
   const [sendingCode, setSendingCode] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [verificationEmail, setVerificationEmail] = useState('');
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [theme, setTheme] = useState(localStorage.getItem('theme') || 'dark');
   const [showVerificationModal, setShowVerificationModal] = useState(false);
@@ -52,7 +55,7 @@ const AccountSettings = () => {
             ...prev,
             ...(u ? {
               username: u.username || u.email?.split('@')[0] || '',
-              displayName: [u.firstName, u.lastName].filter(Boolean).join(' ') || u.name || '',
+              displayName: [s?.firstName, s?.lastName].filter(Boolean).join(' ') || [u.firstName, u.lastName].filter(Boolean).join(' ') || u.name || '',
               email: u.email || '',
             } : {}),
             ...(s ? {
@@ -98,6 +101,7 @@ const AccountSettings = () => {
       return;
     }
     setSendingCode(true);
+    const requestedEmail = formData.secondaryEmail.trim();
     try {
       const token = getAccessToken();
       const res = await fetch(`${API_URL}/api/me/secondary-email/send-code`, {
@@ -107,10 +111,11 @@ const AccountSettings = () => {
           'Content-Type': 'application/json',
         },
         credentials: 'include',
-        body: JSON.stringify({ email: formData.secondaryEmail.trim() }),
+        body: JSON.stringify({ email: requestedEmail }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.message || data.error || 'Failed to send verification code');
+      setVerificationEmail(requestedEmail);
       setEnteredCode('');
       setShowVerificationModal(true);
     } catch (err) {
@@ -121,10 +126,12 @@ const AccountSettings = () => {
   };
 
   const handleVerifyCode = async () => {
+    if (verifying) return;
     if (!enteredCode.trim()) {
       alert('Please enter the verification code.');
       return;
     }
+    setVerifying(true);
     try {
       const token = getAccessToken();
       const res = await fetch(`${API_URL}/api/me/secondary-email/verify`, {
@@ -134,7 +141,7 @@ const AccountSettings = () => {
           'Content-Type': 'application/json',
         },
         credentials: 'include',
-        body: JSON.stringify({ email: formData.secondaryEmail.trim(), code: enteredCode.trim() }),
+        body: JSON.stringify({ email: (verificationEmail || formData.secondaryEmail.trim()), code: enteredCode.trim() }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.message || data.error || 'Invalid verification code.');
@@ -142,6 +149,8 @@ const AccountSettings = () => {
       setShowVerificationModal(false);
     } catch (err) {
       alert(err.message || 'Invalid verification code. Please try again.');
+    } finally {
+      setVerifying(false);
     }
   };
 
@@ -151,6 +160,7 @@ const AccountSettings = () => {
   };
 
   const handleChangePassword = async () => {
+    if (changingPassword) return;
     if (!passwordForm.currentPassword || !passwordForm.newPassword) {
       alert('Please fill in all password fields.');
       return;
@@ -163,6 +173,7 @@ const AccountSettings = () => {
       alert('New password must be at least 8 characters.');
       return;
     }
+    setChangingPassword(true);
     try {
       const token = getAccessToken();
       const res = await fetch(`${API_URL}/api/me/password`, {
@@ -184,6 +195,8 @@ const AccountSettings = () => {
       setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
     } catch (err) {
       alert(err.message || 'Failed to change password.');
+    } finally {
+      setChangingPassword(false);
     }
   };
 
