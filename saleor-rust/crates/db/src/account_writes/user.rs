@@ -420,6 +420,31 @@ pub async fn delete_own_account(db: &DatabaseConnection, user_id: i32) -> Result
     Ok(())
 }
 
+/// Result of a bulk user operation with per-target failure reasons.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BulkUserOutcome {
+    pub count: u64,
+    pub errors: Vec<(i32, String)>,
+}
+
+/// Bulk delete with per-row guards (Django collects per-object errors; a
+/// guarded row never aborts the survivors). Returns deleted count and per-target errors.
+pub async fn bulk_delete_users_detailed(
+    db: &DatabaseConnection,
+    req_id: i32,
+    ids: &[i32],
+    staff_scope: bool,
+) -> Result<BulkUserOutcome> {
+    let mut out = BulkUserOutcome::default();
+    for id in ids {
+        match delete_user(db, req_id, *id, staff_scope).await {
+            Ok(()) => out.count += 1,
+            Err(e) => out.errors.push((*id, e.to_string())),
+        }
+    }
+    Ok(out)
+}
+
 /// Bulk delete with per-row guards (Django collects per-object errors; a
 /// guarded row never aborts the survivors). Returns deleted count.
 pub async fn bulk_delete_users(
@@ -428,13 +453,32 @@ pub async fn bulk_delete_users(
     ids: &[i32],
     staff_scope: bool,
 ) -> Result<u64> {
-    let mut n = 0;
+    Ok(bulk_delete_users_detailed(db, req_id, ids, staff_scope).await?.count)
+}
+
+/// Bulk activate/deactivate (Django `UserBulkSetActive` guards) with per-target errors.
+pub async fn bulk_set_active_detailed(
+    db: &DatabaseConnection,
+    req_id: i32,
+    ids: &[i32],
+    is_active: bool,
+) -> Result<BulkUserOutcome> {
+    let mut out = BulkUserOutcome::default();
     for id in ids {
-        if delete_user(db, req_id, *id, staff_scope).await.is_ok() {
-            n += 1;
+        // Scope follows the target (staff rows via staff guards, the rest
+        // via customer guards) — one guarded path per row, never mixed.
+        let scope = identity(db, *id).await?.map(|i| i.is_staff);
+        let Some(staff_scope) = scope else {
+            out.errors.push((*id, "user not found".to_string()));
+            continue;
+        };
+        let patch = UserPatch { is_active: Some(is_active), ..Default::default() };
+        match update_user(db, req_id, *id, staff_scope, &patch).await {
+            Ok(()) => out.count += 1,
+            Err(e) => out.errors.push((*id, e.to_string())),
         }
     }
-    Ok(n)
+    Ok(out)
 }
 
 /// Bulk activate/deactivate (Django `UserBulkSetActive` guards).
@@ -444,18 +488,7 @@ pub async fn bulk_set_active(
     ids: &[i32],
     is_active: bool,
 ) -> Result<u64> {
-    let mut n = 0;
-    for id in ids {
-        // Scope follows the target (staff rows via staff guards, the rest
-        // via customer guards) — one guarded path per row, never mixed.
-        let scope = identity(db, *id).await?.map(|i| i.is_staff);
-        let Some(staff_scope) = scope else { continue };
-        let patch = UserPatch { is_active: Some(is_active), ..Default::default() };
-        if update_user(db, req_id, *id, staff_scope, &patch).await.is_ok() {
-            n += 1;
-        }
-    }
-    Ok(n)
+    Ok(bulk_set_active_detailed(db, req_id, ids, is_active).await?.count)
 }
 
 /// Set a password + rotate `jwt_token_key` (kills access+refresh everywhere,

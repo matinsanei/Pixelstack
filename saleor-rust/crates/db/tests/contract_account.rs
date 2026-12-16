@@ -412,3 +412,43 @@ async fn scope_guards_block_out_of_scope_and_superuser_writes() {
     delete_user(&db, admin, peer_id, true).await.unwrap();
     delete_user(&db, admin, mgr_id, true).await.unwrap();
 }
+
+#[tokio::test]
+async fn bulk_user_operations_report_refused_targets() {
+    use saleor_rustify_db::entities::account_user;
+    use sea_orm::EntityTrait;
+
+    let db = db().await;
+    let admin = admin_id(&db).await;
+
+    let mut mgr = nu("bulkmgr");
+    mgr.permissions = vec!["manage_staff".into(), "manage_users".into(), "manage_orders".into()];
+    let mgr_id = create_staff(&db, admin, &mgr).await.unwrap();
+
+    let cust_ok = nu("bulkcust_ok");
+    let cust_ok_id = create_customer(&db, &cust_ok).await.unwrap();
+
+    let mut cust_oob = nu("bulkcust_oob");
+    cust_oob.permissions = vec!["manage_products".into()];
+    let cust_oob_id = create_customer(&db, &cust_oob).await.unwrap();
+
+    // Out-of-scope customer must be reported in errors while in-scope customer is updated/deleted.
+    let active_res = bulk_set_active_detailed(&db, mgr_id, &[cust_ok_id, cust_oob_id], false)
+        .await
+        .unwrap();
+    assert_eq!(active_res.count, 1);
+    assert_eq!(active_res.errors.len(), 1);
+    assert_eq!(active_res.errors[0].0, cust_oob_id);
+
+    let del_res = bulk_delete_users_detailed(&db, mgr_id, &[cust_ok_id, cust_oob_id], false)
+        .await
+        .unwrap();
+    assert_eq!(del_res.count, 1);
+    assert_eq!(del_res.errors.len(), 1);
+    assert_eq!(del_res.errors[0].0, cust_oob_id);
+    assert!(account_user::Entity::find_by_id(cust_ok_id).one(&db).await.unwrap().is_none());
+    assert!(account_user::Entity::find_by_id(cust_oob_id).one(&db).await.unwrap().is_some());
+
+    delete_user(&db, admin, cust_oob_id, false).await.unwrap();
+    delete_user(&db, admin, mgr_id, true).await.unwrap();
+}
