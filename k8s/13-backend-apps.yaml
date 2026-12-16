@@ -163,7 +163,7 @@ spec:
           valueFrom:
             secretKeyRef:
               name: pixelstack-secrets
-              key: STRAPI_ADMIN_JWT_SECRET
+              key: STRAPI_APP_KEYS
         resources:
           requests:
             cpu: "100m"
