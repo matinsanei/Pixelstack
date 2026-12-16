@@ -18,10 +18,8 @@ spec:
     port: 443
     targetPort: 443
     protocol: TCP
-  - name: dashboard
-    port: 8080
-    targetPort: 8080
-    protocol: TCP
+  # The dashboard/API port is not published: Traefik serves it without
+  # authentication, and it must not be reachable from outside the pod network.
 
 ---
 # PostgreSQL Primary Service
