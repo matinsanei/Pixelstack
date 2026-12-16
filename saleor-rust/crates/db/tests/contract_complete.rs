@@ -50,6 +50,25 @@ async fn stocked_checkout(db: &DatabaseConnection, qty: i32) -> (Uuid, i32) {
     checkout_store::add_line_row(db, token, vid, qty, unit, &currency, None)
         .await
         .unwrap();
+    checkout_store::refresh_totals(db, token).await.unwrap();
+    let (co, _) = checkout_store::load_checkout(db, token).await.unwrap().unwrap();
+    let txn = saleor_rustify_db::payments::create_transaction(
+        db,
+        &saleor_rustify_db::payments::NewTransaction {
+            checkout_id: Some(token),
+            order_id: None,
+            currency: currency.clone(),
+            name: "test".into(),
+            app_identifier: Some("test-manual".into()),
+            idempotency_key: Some(format!("test-{token}")),
+            available_actions: vec!["authorize".into()],
+        },
+    )
+    .await
+    .unwrap();
+    saleor_rustify_db::payments::authorize(db, txn.id, co.total_gross_amount, &format!("test-auth-{token}"))
+        .await
+        .unwrap();
     use sea_orm::ConnectionTrait;
     db.execute(sea_orm::Statement::from_sql_and_values(
         sea_orm::DatabaseBackend::Postgres,
@@ -176,6 +195,30 @@ async fn complete_rolls_back_on_insufficient_stock() {
     let mut am: checkout_checkoutline::ActiveModel = line.into();
     am.quantity = Set(1_000_000);
     am.update(&db).await.unwrap();
+    checkout_store::refresh_totals(&db, token).await.unwrap();
+    let (co_bumped, _) = checkout_store::load_checkout(&db, token).await.unwrap().unwrap();
+    let txn_bumped = saleor_rustify_db::payments::create_transaction(
+        &db,
+        &saleor_rustify_db::payments::NewTransaction {
+            checkout_id: Some(token),
+            order_id: None,
+            currency: co_bumped.currency.clone(),
+            name: "test-bumped".into(),
+            app_identifier: Some("test-manual".into()),
+            idempotency_key: Some(format!("test-bumped-{token}")),
+            available_actions: vec!["authorize".into()],
+        },
+    )
+    .await
+    .unwrap();
+    saleor_rustify_db::payments::authorize(
+        &db,
+        txn_bumped.id,
+        co_bumped.total_gross_amount,
+        &format!("test-bumped-auth-{token}"),
+    )
+    .await
+    .unwrap();
 
     let err = complete::complete_checkout(&db, token).await.unwrap_err();
     assert!(err.to_string().contains("insufficient stock"), "{err}");
@@ -217,7 +260,29 @@ async fn complete_rejects_unpaid_checkout() {
         co.total_gross_amount > rust_decimal::Decimal::ZERO,
         "fixture must have a positive total so the payment gate is exercised"
     );
-    use sea_orm::ConnectionTrait;
+    use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QuerySelect};
+    let prev_allow_unpaid: bool = saleor_rustify_db::entities::channel_channel::Entity::find()
+        .select_only()
+        .column(saleor_rustify_db::entities::channel_channel::Column::AllowUnpaidOrders)
+        .filter(saleor_rustify_db::entities::channel_channel::Column::Slug.eq("default-channel"))
+        .into_tuple::<bool>()
+        .one(&db)
+        .await
+        .unwrap()
+        .unwrap_or(false);
+    db.execute(sea_orm::Statement::from_string(
+        sea_orm::DatabaseBackend::Postgres,
+        "UPDATE channel_channel SET allow_unpaid_orders = FALSE WHERE slug = 'default-channel'".into(),
+    ))
+    .await
+    .unwrap();
+    db.execute(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "DELETE FROM payment_transactionitem WHERE checkout_id = $1",
+        [token.into()],
+    ))
+    .await
+    .unwrap();
     db.execute(sea_orm::Statement::from_sql_and_values(
         sea_orm::DatabaseBackend::Postgres,
         "UPDATE checkout_checkout SET authorize_status = 'none', charge_status = 'none' WHERE token = $1",
@@ -225,7 +290,15 @@ async fn complete_rejects_unpaid_checkout() {
     ))
     .await
     .unwrap();
-    let err = complete::complete_checkout(&db, token).await.unwrap_err();
+    let res = complete::complete_checkout(&db, token).await;
+    db.execute(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "UPDATE channel_channel SET allow_unpaid_orders = $1 WHERE slug = 'default-channel'",
+        [prev_allow_unpaid.into()],
+    ))
+    .await
+    .unwrap();
+    let err = res.unwrap_err();
     assert!(err.to_string().contains("not authorized"), "{err}");
     checkout_store::delete_checkout_row(&db, token).await.unwrap();
 }
