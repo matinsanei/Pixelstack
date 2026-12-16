@@ -1,9 +1,14 @@
 //! Security utilities: one-time tokens, login throttling, and maintenance pruning.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 
 use super::common::fail;
 use crate::{DbError, Result};
+
+static TOKEN_TABLE_READY: AtomicBool = AtomicBool::new(false);
+static THROTTLE_TABLE_READY: AtomicBool = AtomicBool::new(false);
 
 async fn exec_ddl(db: &impl ConnectionTrait, sql: &str) -> Result<()> {
     match db
@@ -20,11 +25,13 @@ async fn exec_ddl(db: &impl ConnectionTrait, sql: &str) -> Result<()> {
 }
 
 pub async fn ensure_token_table(db: &DatabaseConnection) -> Result<()> {
-    use sea_orm::TransactionTrait;
+    if TOKEN_TABLE_READY.load(Ordering::Acquire) {
+        return Ok(());
+    }
     let txn = db.begin().await?;
     // Bound DDL lock waits so a concurrent schema lock cannot block startup
-    // (or request handling) indefinitely. A timeout rolls back and is retried
-    // by the next caller because no readiness state is cached.
+    // (or request handling) indefinitely. A timeout rolls back without
+    // setting TOKEN_TABLE_READY and is retried by the next caller.
     txn.execute(sea_orm::Statement::from_string(
         sea_orm::DatabaseBackend::Postgres,
         "SET LOCAL lock_timeout = '5s'".to_string(),
@@ -66,6 +73,7 @@ pub async fn ensure_token_table(db: &DatabaseConnection) -> Result<()> {
         .await?;
     }
     txn.commit().await?;
+    TOKEN_TABLE_READY.store(true, Ordering::Release);
     Ok(())
 }
 
@@ -191,6 +199,9 @@ pub async fn consume_token(db: &DatabaseConnection, kind: &str, raw: &str) -> Re
 /// We never sleep in the request path (a blocked worker slot is a DoS
 /// gift); over-limit attempts are rejected outright.
 pub async fn ensure_throttle_table(db: &DatabaseConnection) -> Result<()> {
+    if THROTTLE_TABLE_READY.load(Ordering::Acquire) {
+        return Ok(());
+    }
     match db
         .execute(sea_orm::Statement::from_string(
             sea_orm::DatabaseBackend::Postgres,
@@ -202,8 +213,14 @@ pub async fn ensure_throttle_table(db: &DatabaseConnection) -> Result<()> {
         ))
         .await
     {
-        Ok(_) => Ok(()),
-        Err(e) if e.to_string().contains("already exists") => Ok(()),
+        Ok(_) => {
+            THROTTLE_TABLE_READY.store(true, Ordering::Release);
+            Ok(())
+        }
+        Err(e) if e.to_string().contains("already exists") => {
+            THROTTLE_TABLE_READY.store(true, Ordering::Release);
+            Ok(())
+        }
         Err(e) => Err(DbError::SeaOrm(e)),
     }
 }
@@ -269,19 +286,32 @@ pub async fn throttle_clear(db: &DatabaseConnection, ip: &str, email: &str) -> R
 
 /// Prune expired one-time tokens + stale throttle rows (cheap daily beat).
 pub async fn prune_security_tables(db: &DatabaseConnection) -> Result<u64> {
-    ensure_token_table(db).await?;
-    ensure_throttle_table(db).await?;
-    let a = db
-        .execute(sea_orm::Statement::from_string(
-            sea_orm::DatabaseBackend::Postgres,
-            "DELETE FROM rustygod_account_token WHERE expires_at <= now()".to_string(),
-        ))
-        .await?;
-    let b = db
-        .execute(sea_orm::Statement::from_string(
-            sea_orm::DatabaseBackend::Postgres,
-            "DELETE FROM rustygod_login_attempt WHERE updated_at <= now() - make_interval(hours => 2)".to_string(),
-        ))
-        .await?;
-    Ok(a.rows_affected() + b.rows_affected())
+    let token_res = async {
+        ensure_token_table(db).await?;
+        let a = db
+            .execute(sea_orm::Statement::from_string(
+                sea_orm::DatabaseBackend::Postgres,
+                "DELETE FROM rustygod_account_token WHERE expires_at <= now()".to_string(),
+            ))
+            .await?;
+        Ok::<u64, DbError>(a.rows_affected())
+    }
+    .await;
+
+    let throttle_res = async {
+        ensure_throttle_table(db).await?;
+        let b = db
+            .execute(sea_orm::Statement::from_string(
+                sea_orm::DatabaseBackend::Postgres,
+                "DELETE FROM rustygod_login_attempt WHERE updated_at <= now() - make_interval(hours => 2)".to_string(),
+            ))
+            .await?;
+        Ok::<u64, DbError>(b.rows_affected())
+    }
+    .await;
+
+    match (token_res, throttle_res) {
+        (Ok(a), Ok(b)) => Ok(a + b),
+        (Err(e), Ok(_)) | (Ok(_), Err(e)) | (Err(e), Err(_)) => Err(e),
+    }
 }
