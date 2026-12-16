@@ -22,6 +22,10 @@ export REVOLT__DATABASE__REDIS="${REVOLT__DATABASE__REDIS:-redis://:changeme_red
 export REVOLT__DATABASE__MONGODB="${REVOLT__DATABASE__MONGODB:-mongodb://stoat-mongo:27017}"
 export REVOLT__RABBIT__HOST="${REVOLT__RABBIT__HOST:-stoat-rabbit}"
 export REVOLT__RABBIT__USERNAME="${REVOLT__RABBIT__USERNAME:-stoat}"
+if [ "$REVOLT__RABBIT__HOST" != "stoat-rabbit" ] && [ -z "${REVOLT__RABBIT__PASSWORD:-}" ]; then
+  echo "ERROR: REVOLT__RABBIT__PASSWORD must be set when REVOLT__RABBIT__HOST is external ($REVOLT__RABBIT__HOST)" >&2
+  exit 1
+fi
 # Client password must default to the broker password (STOAT_RABBIT_PASS).
 export REVOLT__RABBIT__PASSWORD="${REVOLT__RABBIT__PASSWORD:-$STOAT_RABBIT_PASS}"
 

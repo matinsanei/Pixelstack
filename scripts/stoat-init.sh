@@ -21,6 +21,12 @@ get_env() { # $1=key $2=default
 }
 
 REDIS_PASS="$(get_env REDIS_PASSWORD redis_secure_password_2025)"
+if [ -f "$ENV_FILE" ]; then
+    if ! chmod 600 "$ENV_FILE"; then
+        echo "ERROR: cannot set permissions on $ENV_FILE" >&2
+        exit 1
+    fi
+fi
 RABBIT_PASS="$(get_env STOAT_RABBIT_PASS "")"
 if [ -z "$RABBIT_PASS" ]; then
     RABBIT_PASS="$(openssl rand -base64 24)"
@@ -41,7 +47,7 @@ if [ ! -f "$STOAT_DIR/Revolt.toml" ] || [ ! -f "$STOAT_DIR/secrets.env" ]; then
     rm -rf /tmp/stoat-gen
     git clone --depth 1 https://github.com/stoatchat/self-hosted /tmp/stoat-gen
     cd /tmp/stoat-gen
-    printf 'y\ny\n' | ./generate_config.sh "$DOMAIN"
+    printf 'y\ny\nn\n' | ./generate_config.sh "$DOMAIN"
     [ -f "$OLDPWD/$STOAT_DIR/Revolt.toml" ] || cp Revolt.toml "$OLDPWD/$STOAT_DIR/Revolt.toml"
     [ -f "$OLDPWD/$STOAT_DIR/secrets.env" ] || cp secrets.env "$OLDPWD/$STOAT_DIR/secrets.env"
     cd "$OLDPWD"
