@@ -116,7 +116,16 @@ router.post('/checkout', async (req, res) => {
     try {
       init = await paymentService.initiatePayment(String(order.id), gw.slug, currency || undefined, 'fa');
     } catch (payErr) {
-      await db.delete(orders).where(eq(orders.id, order.id)).catch(() => {});
+      let deleted = false;
+      try {
+        await db.delete(orders).where(eq(orders.id, order.id));
+        deleted = true;
+      } catch {
+        // Compensating delete failed; order remains committed
+      }
+      if (!deleted) {
+        trackOrderCreated();
+      }
       throw payErr;
     }
     trackOrderCreated();

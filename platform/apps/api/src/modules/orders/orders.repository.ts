@@ -139,7 +139,7 @@ export class OrdersRepository {
         : eq(orders.id, id);
       const [updated] = await tx.update(orders).set(updateData).where(predicate).returning();
       if (!updated) return null;
-      await tx.insert(orderStatusHistory).values({ orderId: id, status, changedBy, comment: comment ?? null });
+      await tx.insert(orderStatusHistory).values({ orderId: id, shopId: updated.shopId, status, changedBy, comment: comment ?? null });
       return updated;
     });
   }
