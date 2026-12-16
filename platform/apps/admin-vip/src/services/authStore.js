@@ -40,6 +40,7 @@ export function handleUnauthorizedResponse(payload) {
   const text = String((payload && (payload.error || payload.message)) || '');
   if (
     code === 'ADMIN_VERIFICATION_FAILED' ||
+    code === 'REVOCATION_CHECK_UNAVAILABLE' ||
     /unavailable|database|could not verify|admin verification failed|try again/i.test(text)
   ) {
     return text || 'Could not verify the session right now. Please retry.';

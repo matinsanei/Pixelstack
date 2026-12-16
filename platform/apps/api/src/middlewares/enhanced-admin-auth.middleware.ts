@@ -12,7 +12,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { ForbiddenError, UnauthorizedError } from '../utils/ApiError.js';
 import { logger } from '../utils/logger.js';
-import { isTokenRevoked } from '../services/secure-token-revocation.service.js';
+import { checkTokenRevocation } from '../services/secure-token-revocation.service.js';
 import { db } from '../config/drizzle.js';
 import { sql } from 'drizzle-orm';
 
@@ -55,8 +55,18 @@ export const enhancedAdminAuthMiddleware = async (
 
     // 3. Check if admin token is revoked (fail-closed)
     const jti = user.jti as string | undefined;
-    const isRevoked = await isTokenRevoked(jti);
-    if (isRevoked) {
+    const revocation = await checkTokenRevocation(jti);
+    if (revocation.unavailable) {
+      logger.error(
+        `[AdminAuth] Token revocation check unavailable: userId=${user.userId}, jti=${jti}`
+      );
+      const unavailableErr = new UnauthorizedError(
+        'Could not verify admin session status. Please try again.'
+      ) as UnauthorizedError & { code?: string };
+      unavailableErr.code = 'REVOCATION_CHECK_UNAVAILABLE';
+      return next(unavailableErr);
+    }
+    if (revocation.revoked) {
       logger.error(
         `[AdminAuth] Revoked admin token attempted: userId=${user.userId}, jti=${jti}`
       );

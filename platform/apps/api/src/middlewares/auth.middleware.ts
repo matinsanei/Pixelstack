@@ -5,7 +5,7 @@ import {
   InternalServerError,
 } from "../utils/ApiError.js";
 import { verifyTokenWithCache } from "../services/jwt-verification-cache.service.js";
-import { isTokenRevoked } from "../services/secure-token-revocation.service.js";
+import { checkTokenRevocation } from "../services/secure-token-revocation.service.js";
 import { RequestContextStore } from "../core/request-context.js";
 
 declare global {
@@ -60,8 +60,17 @@ export const authMiddleware = async (
 
     // Revoked tokens (logout-everywhere, stolen-token kill) are rejected
     // even though the signature is valid. NOW FAIL-CLOSED by default:
-    // isTokenRevoked returns true on ANY backend failure.
-    if (await isTokenRevoked(payload.jti)) {
+    // backend verification outages still return 401, tagged with a distinct
+    // code so clients do not discard the session on transient backend errors.
+    const revocation = await checkTokenRevocation(payload.jti);
+    if (revocation.unavailable) {
+      const unavailableErr = new UnauthorizedError(
+        "Could not verify session status. Please try again.",
+      ) as UnauthorizedError & { code?: string };
+      unavailableErr.code = "REVOCATION_CHECK_UNAVAILABLE";
+      return next(unavailableErr);
+    }
+    if (revocation.revoked) {
       return next(
         new UnauthorizedError("Session has been revoked. Please sign in again."),
       );

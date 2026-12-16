@@ -131,6 +131,68 @@ export async function revokeTokenByJti(
   return success;
 }
 
+export interface TokenRevocationStatus {
+  revoked: boolean;
+  unavailable: boolean;
+}
+
+/**
+ * Check if a token is revoked while distinguishing confirmed revocation from
+ * backend verification outages. Uses FAIL-CLOSED by default.
+ * Fail-open only if explicitly enabled via env flag.
+ */
+export async function checkTokenRevocation(
+  jti: string | undefined,
+): Promise<TokenRevocationStatus> {
+  if (!jti || typeof jti !== 'string') {
+    return { revoked: false, unavailable: false };
+  }
+
+  // FAIL-CLOSED is now the default (was fail-open before)
+  const failOpen = process.env.TOKEN_REVOCATION_FAIL_OPEN === '1';
+
+  try {
+    // Try Redis first (fast path)
+    const store = await resolveStore();
+    const redisBound = await withTimeout(store.exists(`${REVOKED_PREFIX}${jti}`));
+
+    if (redisBound !== null) {
+      return { revoked: Number(redisBound) > 0, unavailable: false };
+    }
+
+    // Redis timed out: check Postgres as fallback
+    logger.warn('[REVOCATION] Redis timeout, checking Postgres fallback');
+
+    // Hash the jti for lookup (SHA-256)
+    const tokenHash = crypto.createHash('sha256').update(jti).digest('hex');
+
+    const result = await db.execute(sql`
+      SELECT 1 FROM jwt_revoked_tokens
+      WHERE token_hash = ${tokenHash}
+      AND expires_at > NOW()
+      LIMIT 1
+    `);
+
+    const found = (result as any).rows?.length > 0;
+    if (found) {
+      logger.warn(`[REVOCATION] Token ${jti} found in Postgres fallback — marking revoked`);
+    }
+    return { revoked: found, unavailable: false };
+  } catch (error) {
+    const errorMsg = error instanceof Error ? error.message : String(error);
+
+    if (failOpen) {
+      // Explicitly allow fail-open (not recommended)
+      logger.error(`[REVOCATION] Check FAILED in fail-open mode: ${errorMsg}`);
+      return { revoked: false, unavailable: false };
+    }
+
+    // Default: FAIL-CLOSED (deny on any backend failure)
+    logger.error(`[REVOCATION] Check FAILED in fail-closed mode (strict): ${errorMsg}`);
+    return { revoked: false, unavailable: true }; // ← DENY by default on error
+  }
+}
+
 /**
  * Check if a token is revoked. Uses FAIL-CLOSED by default.
  * Fail-open only if explicitly enabled via env flag.
@@ -138,51 +200,8 @@ export async function revokeTokenByJti(
 export async function isTokenRevoked(
   jti: string | undefined,
 ): Promise<boolean> {
-  if (!jti || typeof jti !== 'string') return false;
-
-  // FAIL-CLOSED is now the default (was fail-open before)
-  const failOpen = process.env.TOKEN_REVOCATION_FAIL_OPEN === '1';
-  
-  try {
-    // Try Redis first (fast path)
-    const store = await resolveStore();
-    const redisBound = await withTimeout(store.exists(`${REVOKED_PREFIX}${jti}`));
-    
-    if (redisBound !== null) {
-      return Number(redisBound) > 0;
-    }
-    
-    // Redis timed out: check Postgres as fallback
-    logger.warn('[REVOCATION] Redis timeout, checking Postgres fallback');
-    
-    // Hash the jti for lookup (SHA-256)
-    const tokenHash = crypto.createHash('sha256').update(jti).digest('hex');
-    
-    const result = await db.execute(sql`
-      SELECT 1 FROM jwt_revoked_tokens
-      WHERE token_hash = ${tokenHash}
-      AND expires_at > NOW()
-      LIMIT 1
-    `);
-    
-    const found = (result as any).rows?.length > 0;
-    if (found) {
-      logger.warn(`[REVOCATION] Token ${jti} found in Postgres fallback — marking revoked`);
-    }
-    return found;
-  } catch (error) {
-    const errorMsg = error instanceof Error ? error.message : String(error);
-    
-    if (failOpen) {
-      // Explicitly allow fail-open (not recommended)
-      logger.error(`[REVOCATION] Check FAILED in fail-open mode: ${errorMsg}`);
-      return false;
-    }
-    
-    // Default: FAIL-CLOSED (deny on any backend failure)
-    logger.error(`[REVOCATION] Check FAILED in fail-closed mode (strict): ${errorMsg}`);
-    return true; // ← DENY by default on error
-  }
+  const status = await checkTokenRevocation(jti);
+  return status.revoked || status.unavailable;
 }
 
 /**
