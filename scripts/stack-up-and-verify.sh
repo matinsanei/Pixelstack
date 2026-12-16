@@ -7,6 +7,8 @@ cd "$ROOT_DIR"
 # Clean defaults so both local runs and CI (ubuntu-latest) boot cleanly without warnings
 export DOMAIN_NAME="${DOMAIN_NAME:-artemify.cloud}"
 export EMAIL_FROM="${EMAIL_FROM:-noreply@artemify.cloud}"
+export EMAIL_HOST="${EMAIL_HOST:-mailpit}"
+export EMAIL_PORT="${EMAIL_PORT:-1025}"
 export SALEOR_DB_PASSWORD="${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}"
 export HUB_SSO_SECRET="${HUB_SSO_SECRET:-pixelstack_dev_hub_sso_secret_change_me}"
 export LLDAP_ADMIN_PASSWORD="${LLDAP_ADMIN_PASSWORD:-changeme_lldap_admin_password}"
@@ -22,7 +24,12 @@ export REVOLT__DATABASE__REDIS="${REVOLT__DATABASE__REDIS:-redis://:changeme_red
 export REVOLT__DATABASE__MONGODB="${REVOLT__DATABASE__MONGODB:-mongodb://stoat-mongo:27017}"
 export REVOLT__RABBIT__HOST="${REVOLT__RABBIT__HOST:-stoat-rabbit}"
 export REVOLT__RABBIT__USERNAME="${REVOLT__RABBIT__USERNAME:-stoat}"
-export REVOLT__RABBIT__PASSWORD="${REVOLT__RABBIT__PASSWORD:-stoat_local_pass}"
+# Client password must match the broker password (STOAT_RABBIT_PASS).
+export REVOLT__RABBIT__PASSWORD="${REVOLT__RABBIT__PASSWORD:-$STOAT_RABBIT_PASS}"
+# Stable test-admin identity for the black-box E2E suite (repeated runs).
+export E2E_ADMIN_EMAIL="${E2E_ADMIN_EMAIL:-e2e-admin@artemify.cloud}"
+export E2E_ADMIN_PASSWORD="${E2E_ADMIN_PASSWORD:-E2eAdmin!Pass#2026}"
+export E2E_ALLOW_FIRST_ADMIN_SETUP="${E2E_ALLOW_FIRST_ADMIN_SETUP:-0}"
 
 TS="$(date -u +%Y%m%dT%H%M%SZ)"
 LOG_DIR="$ROOT_DIR/logs/stack-verify-$TS"
@@ -52,9 +59,18 @@ if [ ! -s traefik/certs/artemify-fullchain.pem ] || [ ! -s traefik/certs/artemif
 fi
 
 echo "=== [2/5] Starting full PixelStack stack (docker compose up -d) ==="
-docker compose up -d 2>&1 | tee "$LOG_DIR/compose-up.log"
+MAILPIT_OVERRIDE="$LOG_DIR/e2e-mailpit.override.yml"
+cat > "$MAILPIT_OVERRIDE" <<EOM
+services:
+  custom-api:
+    environment:
+      EMAIL_HOST: "${EMAIL_HOST}"
+      EMAIL_PORT: "${EMAIL_PORT}"
+EOM
+docker compose -f docker-compose.yml -f "$MAILPIT_OVERRIDE" up -d 2>&1 | tee "$LOG_DIR/compose-up.log"
 
-echo "=== [3/5] Waiting for core services to become Healthy (timeout: 240s) ==="
+HEALTH_WAIT_TIMEOUT="${HEALTH_WAIT_TIMEOUT:-480}"
+echo "=== [3/5] Waiting for core services to become Healthy (timeout: ${HEALTH_WAIT_TIMEOUT}s) ==="
 REQUIRED_HEALTHY=(
   "pixelstack_postgres_primary"
   "pixelstack_pgbouncer"
@@ -73,7 +89,7 @@ REQUIRED_HEALTHY=(
   "pixelstack_postgres_backup"
 )
 
-DEADLINE=$((SECONDS + 240))
+DEADLINE=$((SECONDS + HEALTH_WAIT_TIMEOUT))
 while true; do
   ALL_OK=true
   PENDING=()
@@ -90,6 +106,11 @@ while true; do
   fi
   if [ "$SECONDS" -ge "$DEADLINE" ]; then
     echo "TIMEOUT waiting for services: ${PENDING[*]}"
+    for item in "${PENDING[@]}"; do
+      cname="${item%%:*}"
+      echo "--- Last 25 log lines for pending service: $cname ---"
+      docker logs --tail 25 "$cname" 2>&1 || true
+    done
     break
   fi
   echo "Waiting (${#PENDING[@]} pending): ${PENDING[*]}"
@@ -124,6 +145,21 @@ run_check "social-rust-health" docker exec pixelstack_custom_api sh -c "wget -qO
 run_check "realtime-health" docker exec pixelstack_custom_api sh -c "wget -qO- http://realtime:8081/ready | grep -q ready"
 run_check "stoat-rabbit" docker exec pixelstack_stoat_rabbit rabbitmq-diagnostics -q ping
 run_check "stoat-mongo" docker exec pixelstack_stoat_mongo sh -c "mongosh --quiet --eval \"db.adminCommand('ping').ok\" | grep -q 1"
+
+echo "=== [4b/5] Running black-box user-journey E2E suite ==="
+run_check "blackbox-e2e" docker run --rm \
+  --network pixelstack-network \
+  -v "$ROOT_DIR/tests/e2e/blackbox-e2e.mjs:/e2e/blackbox-e2e.mjs:ro" \
+  -v "$LOG_DIR:/logs" \
+  -e E2E_API_URL="http://custom-api:3000" \
+  -e E2E_SALEOR_URL="http://saleor-rust:8000/graphql/" \
+  -e E2E_WEB_URL="http://web-frontend:3000" \
+  -e E2E_REPORT_PATH="/logs/e2e-report.json" \
+  -e E2E_ADMIN_EMAIL="${E2E_ADMIN_EMAIL}" \
+  -e E2E_ADMIN_PASSWORD="${E2E_ADMIN_PASSWORD}" \
+  -e E2E_ALLOW_FIRST_ADMIN_SETUP="${E2E_ALLOW_FIRST_ADMIN_SETUP}" \
+  -e E2E_MAILPIT_URL="${E2E_MAILPIT_URL:-http://mailpit:8025}" \
+  node:22-alpine node /e2e/blackbox-e2e.mjs
 
 echo "=== [5/5] Saving container statuses & logs to $LOG_DIR ==="
 docker compose ps -a --format "table {{.Name}}\t{{.Service}}\t{{.Status}}" > "$LOG_DIR/summary.txt" 2>&1 || true
