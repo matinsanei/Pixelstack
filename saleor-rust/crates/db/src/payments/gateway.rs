@@ -4,7 +4,7 @@ use rust_decimal::Decimal;
 use saleor_rustify_core::psp::{ManualPsp, Psp, PspAction, PspOutcome};
 use sea_orm::{
     sea_query::{Expr, LockType},
-    ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, QuerySelect, Set,
+    ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, QueryOrder, QuerySelect, Set,
     TransactionTrait,
 };
 use uuid::Uuid;
@@ -27,6 +27,51 @@ pub struct PspOutcomeView {
     pub txn: TxnView,
     pub action_required: bool,
     pub redirect_url: Option<String>,
+}
+
+/// Inspect the latest reservation request for `idempotency_key` and whether
+/// its `psp_reference` group still holds an active reservation (no failure
+/// event in that group).
+/// Returns `None` if no request exists, `Some((req_key, Some(psp_ref)))` if
+/// an active reservation is held, or `Some((req_key, None))` if the prior
+/// reservation was released by a failure event.
+async fn reservation_state(
+    conn: &impl sea_orm::ConnectionTrait,
+    transaction_id: i32,
+    idempotency_key: &str,
+    failure_event_type: &str,
+) -> Result<Option<(String, Option<String>)>> {
+    let base_req = format!("{idempotency_key}-req");
+    let retry_prefix = format!("{base_req}-");
+    let Some(req_ev) = payment_transactionevent::Entity::find()
+        .filter(payment_transactionevent::Column::TransactionId.eq(transaction_id))
+        .filter(
+            payment_transactionevent::Column::IdempotencyKey
+                .eq(base_req.clone())
+                .or(payment_transactionevent::Column::IdempotencyKey.starts_with(retry_prefix)),
+        )
+        .order_by_desc(payment_transactionevent::Column::Id)
+        .one(conn)
+        .await?
+    else {
+        return Ok(None);
+    };
+    let req_key = req_ev.idempotency_key.unwrap_or(base_req);
+    let Some(ref_str) = req_ev.psp_reference else {
+        return Ok(Some((req_key, None)));
+    };
+    let has_failure = payment_transactionevent::Entity::find()
+        .filter(payment_transactionevent::Column::TransactionId.eq(transaction_id))
+        .filter(payment_transactionevent::Column::PspReference.eq(ref_str.clone()))
+        .filter(payment_transactionevent::Column::Type.eq(failure_event_type))
+        .one(conn)
+        .await?
+        .is_some();
+    if has_failure {
+        Ok(Some((req_key, None)))
+    } else {
+        Ok(Some((req_key, Some(ref_str))))
+    }
 }
 
 /// The engine: validate → consult PSP → persist outcome as events.
@@ -64,39 +109,46 @@ pub async fn execute_via(
             redirect_url: None,
         });
     }
-    // Pre-guards on SETTLED buckets (Django's clean_* equivalents). These
-    // read outside the write lock (best-effort under races, like Django's
-    // validation-then-act); the single-success + dedup guards inside
-    // report_event are the hard guarantees.
+    // Pre-guards on SETTLED buckets (Django's clean_* equivalents). If a
+    // prior `-req` reservation for this key still holds funds (e.g. process
+    // stopped before PSP dispatch), skip the unlocked balance check so the
+    // retry can reuse its reservation; if a prior attempt failed and released
+    // its hold, keep the balance check.
     let cur = view(db, transaction_id).await?;
-    match action {
-        PspAction::Authorize => {}
-        PspAction::Charge => {
-            if amount > cur.authorized {
-                return Err(gateway_err(format!(
-                    "cannot charge {amount}: only {} authorized",
-                    cur.authorized
-                )));
+    let has_active_hold = matches!(
+        reservation_state(db, transaction_id, idempotency_key, action.failure_event()).await?,
+        Some((_, Some(_)))
+    );
+    if !has_active_hold {
+        match action {
+            PspAction::Authorize => {}
+            PspAction::Charge => {
+                if amount > cur.authorized {
+                    return Err(gateway_err(format!(
+                        "cannot charge {amount}: only {} authorized",
+                        cur.authorized
+                    )));
+                }
             }
-        }
-        PspAction::Refund => {
-            // Net-bucket semantics: every refund_success already subtracted
-            // `charged`, so `charged_value` alone IS the unrefunded
-            // remainder (NOT charged-minus-refunded — that double-counts
-            // past refunds and wrongly blocks sequential partial refunds).
-            if amount > cur.charged {
-                return Err(gateway_err(format!(
-                    "cannot refund {amount}: only {} charged and unrefunded",
-                    cur.charged
-                )));
+            PspAction::Refund => {
+                // Net-bucket semantics: every refund_success already subtracted
+                // `charged`, so `charged_value` alone IS the unrefunded
+                // remainder (NOT charged-minus-refunded — that double-counts
+                // past refunds and wrongly blocks sequential partial refunds).
+                if amount > cur.charged {
+                    return Err(gateway_err(format!(
+                        "cannot refund {amount}: only {} charged and unrefunded",
+                        cur.charged
+                    )));
+                }
             }
-        }
-        PspAction::Cancel => {
-            if amount > cur.authorized {
-                return Err(gateway_err(format!(
-                    "cannot cancel {amount}: only {} authorized",
-                    cur.authorized
-                )));
+            PspAction::Cancel => {
+                if amount > cur.authorized {
+                    return Err(gateway_err(format!(
+                        "cannot cancel {amount}: only {} authorized",
+                        cur.authorized
+                    )));
+                }
             }
         }
     }
@@ -123,7 +175,7 @@ pub async fn execute_via(
     // request, then commit. No database lock is held while the PSP is called:
     // holding this row lock across an external wait blocks every other payment
     // operation on the same transaction.
-    let order_id = {
+    let (order_id, req_key, active_psp_ref, is_retry_after_fail) = {
         let txn = db.begin().await?;
         let locked = payment_transactionitem::Entity::find_by_id(transaction_id)
             .lock(LockType::Update)
@@ -136,70 +188,82 @@ pub async fn execute_via(
         // while this call waited for the lock.
         if success_event_exists(&txn, transaction_id, idempotency_key).await? {
             txn.rollback().await?;
+            refresh_order_statuses(db, locked.order_id).await?;
             return Ok(PspOutcomeView {
                 txn: view(db, transaction_id).await?,
                 action_required: false,
                 redirect_url: None,
             });
         }
-        let req_key = format!("{idempotency_key}-req");
-        let provisional_ref = format!("pending-{idempotency_key}");
-        let existing_req = payment_transactionevent::Entity::find()
-            .filter(payment_transactionevent::Column::TransactionId.eq(transaction_id))
-            .filter(payment_transactionevent::Column::IdempotencyKey.eq(req_key.clone()))
-            .one(&txn)
-            .await?;
-        if existing_req.is_none() {
-            // Recompute the buckets under the lock, including reservations
-            // committed by other in-flight operations (their pending request
-            // events already reduced authorized/charged).
-            let cur_buckets = view(&txn, transaction_id).await?;
-            match action {
-                PspAction::Authorize => {}
-                PspAction::Charge => {
-                    if amount > cur_buckets.authorized {
-                        return Err(gateway_err(format!(
-                            "cannot charge {amount}: only {} authorized",
-                            cur_buckets.authorized
-                        )));
+        let res_state =
+            reservation_state(&txn, transaction_id, idempotency_key, action.failure_event())
+                .await?;
+        let (req_key, active_psp_ref, is_retry_after_fail) = match res_state {
+            Some((existing_key, Some(existing_ref))) => (existing_key, existing_ref, false),
+            other => {
+                let is_retry = other.is_some();
+                // Recompute the buckets under the lock, including reservations
+                // committed by other in-flight operations (their pending request
+                // events already reduced authorized/charged).
+                let cur_buckets = view(&txn, transaction_id).await?;
+                match action {
+                    PspAction::Authorize => {}
+                    PspAction::Charge => {
+                        if amount > cur_buckets.authorized {
+                            return Err(gateway_err(format!(
+                                "cannot charge {amount}: only {} authorized",
+                                cur_buckets.authorized
+                            )));
+                        }
+                    }
+                    PspAction::Refund => {
+                        if amount > cur_buckets.charged {
+                            return Err(gateway_err(format!(
+                                "cannot refund {amount}: only {} charged and unrefunded",
+                                cur_buckets.charged
+                            )));
+                        }
+                    }
+                    PspAction::Cancel => {
+                        if amount > cur_buckets.authorized {
+                            return Err(gateway_err(format!(
+                                "cannot cancel {amount}: only {} authorized",
+                                cur_buckets.authorized
+                            )));
+                        }
                     }
                 }
-                PspAction::Refund => {
-                    if amount > cur_buckets.charged {
-                        return Err(gateway_err(format!(
-                            "cannot refund {amount}: only {} charged and unrefunded",
-                            cur_buckets.charged
-                        )));
-                    }
-                }
-                PspAction::Cancel => {
-                    if amount > cur_buckets.authorized {
-                        return Err(gateway_err(format!(
-                            "cannot cancel {amount}: only {} authorized",
-                            cur_buckets.authorized
-                        )));
-                    }
-                }
+                let (new_key, new_ref) = if is_retry {
+                    let suffix = Uuid::new_v4();
+                    (
+                        format!("{idempotency_key}-req-{suffix}"),
+                        format!("pending-{idempotency_key}-{suffix}"),
+                    )
+                } else {
+                    (
+                        format!("{idempotency_key}-req"),
+                        format!("pending-{idempotency_key}"),
+                    )
+                };
+                // Reserve the amount atomically: the lone request event parks the
+                // amount in the pending bucket and removes it from the available
+                // bucket, so a concurrent operation cannot spend it twice. The
+                // provisional reference is replaced with the PSP's reference once
+                // the PSP answers.
+                report_event_in(
+                    &txn,
+                    transaction_id,
+                    &mk(action.request_event(), new_key.clone(), Some(new_ref.clone())),
+                )
+                .await?;
+                (new_key, new_ref, is_retry)
             }
-            // Reserve the amount atomically: the lone request event parks the
-            // amount in the pending bucket and removes it from the available
-            // bucket, so a concurrent operation cannot spend it twice. The
-            // provisional reference is replaced with the PSP's reference once
-            // the PSP answers.
-            report_event_in(
-                &txn,
-                transaction_id,
-                &mk(action.request_event(), req_key.clone(), Some(provisional_ref.clone())),
-            )
-            .await?;
-        }
+        };
         let order_id = locked.order_id;
         txn.commit().await?;
-        order_id
+        (order_id, req_key, active_psp_ref, is_retry_after_fail)
     };
     // The PSP call runs outside any database transaction.
-    let req_key = format!("{idempotency_key}-req");
-    let provisional_ref = format!("pending-{idempotency_key}");
     let outcome = psp.execute(&req);
     match outcome {
         PspOutcome::Completed { psp_reference } => {
@@ -322,13 +386,18 @@ pub async fn execute_via(
             })
         }
         PspOutcome::Failed { error } => {
-            // Record the failure in the same provisional-reference group as
-            // the reservation so the pending hold is released and the buckets
-            // stay neutral, then return the error.
+            // Record the failure in the same reference group as the active
+            // request reservation (including after a Pending outcome) so the
+            // pending hold is released and the buckets stay neutral.
+            let fail_key = if is_retry_after_fail {
+                format!("{idempotency_key}-fail-{}", Uuid::new_v4())
+            } else {
+                format!("{idempotency_key}-fail")
+            };
             let mut fail = mk(
                 action.failure_event(),
-                format!("{idempotency_key}-fail"),
-                Some(provisional_ref.clone()),
+                fail_key,
+                Some(active_psp_ref.clone()),
             );
             fail.message = error.clone();
             let txn = db.begin().await?;
@@ -569,6 +638,18 @@ pub async fn refund_in(
     if amount <= Decimal::ZERO {
         return Err(gateway_err("refund amount must be positive"));
     }
+    payment_transactionitem::Entity::find_by_id(transaction_id)
+        .lock(LockType::Update)
+        .one(txn)
+        .await?
+        .ok_or_else(|| {
+            DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(transaction_id.to_string()))
+        })?;
+    if success_event_exists(txn, transaction_id, idempotency_key).await? {
+        return Err(gateway_err(format!(
+            "idempotency key {idempotency_key} already completed"
+        )));
+    }
     let cur = view(txn, transaction_id).await?;
     // Net bucket: `charged_value` is already net of refunds (see execute_via).
     if amount > cur.charged {
@@ -623,6 +704,18 @@ pub async fn charge_in(
     if amount <= Decimal::ZERO {
         return Err(gateway_err("charge amount must be positive"));
     }
+    payment_transactionitem::Entity::find_by_id(transaction_id)
+        .lock(LockType::Update)
+        .one(txn)
+        .await?
+        .ok_or_else(|| {
+            DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(transaction_id.to_string()))
+        })?;
+    if success_event_exists(txn, transaction_id, idempotency_key).await? {
+        return Err(gateway_err(format!(
+            "idempotency key {idempotency_key} already completed"
+        )));
+    }
     let cur = view(txn, transaction_id).await?;
     if amount > cur.authorized {
         return Err(gateway_err(format!(
@@ -660,6 +753,18 @@ pub async fn cancel_in(
 ) -> Result<()> {
     if amount <= Decimal::ZERO {
         return Err(gateway_err("cancel amount must be positive"));
+    }
+    payment_transactionitem::Entity::find_by_id(transaction_id)
+        .lock(LockType::Update)
+        .one(txn)
+        .await?
+        .ok_or_else(|| {
+            DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(transaction_id.to_string()))
+        })?;
+    if success_event_exists(txn, transaction_id, idempotency_key).await? {
+        return Err(gateway_err(format!(
+            "idempotency key {idempotency_key} already completed"
+        )));
     }
     let cur = view(txn, transaction_id).await?;
     if amount > cur.authorized {

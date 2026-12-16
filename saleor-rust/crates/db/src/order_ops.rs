@@ -164,27 +164,21 @@ pub async fn refresh_order_money(db: &impl ConnectionTrait, order_id: Uuid) -> R
     Ok(())
 }
 
-/// Monotonic per-order operation sequence stored in private metadata inside
-/// the order transaction. A failed transaction rolls the counter back, so a
-/// retry produces the same operation keys; committed separate partial
-/// operations get distinct sequence numbers.
-async fn next_op_seq(txn: &impl ConnectionTrait, order: &order_order::Model) -> Result<u64> {
-    let mut meta = order
-        .private_metadata
-        .as_object()
-        .cloned()
-        .unwrap_or_default();
-    let seq = meta
-        .get("_order_op_seq")
-        .and_then(|v| v.as_u64())
-        .unwrap_or(0)
-        + 1;
-    meta.insert("_order_op_seq".to_string(), json!(seq));
-    let mut am: order_order::ActiveModel = order.clone().into();
-    am.private_metadata = Set(serde_json::Value::Object(meta));
-    am.updated_at = Set(Utc::now().into());
-    am.update(txn).await?;
-    Ok(seq)
+/// Monotonic per-order operation sequence derived from immutable
+/// `order_orderevent` rows inside the order row-lock transaction (so user-editable
+/// `private_metadata` cannot reset it). A failed transaction rolls back the
+/// event insert, while committed partial operations advance the sequence.
+async fn next_op_seq(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<u64> {
+    let count = order_orderevent::Entity::find()
+        .filter(order_orderevent::Column::OrderId.eq(order_id))
+        .filter(order_orderevent::Column::Type.is_in([
+            "payment_captured",
+            "payment_refunded",
+            "payment_voided",
+        ]))
+        .count(txn)
+        .await?;
+    Ok(count + 1)
 }
 
 /// Capture `amount` across the order's transactions (charge authorized
@@ -216,7 +210,7 @@ pub async fn capture_order(
         txn.rollback().await?;
         return Err(fail("order has no transactions to capture"));
     }
-    let seq = next_op_seq(&txn, &order).await?;
+    let seq = next_op_seq(&txn, order_id).await?;
     let mut left = amount;
     let mut captured = Decimal::ZERO;
     for tid in ids {
@@ -286,7 +280,7 @@ pub async fn refund_order(
         .into_tuple()
         .all(&txn)
         .await?;
-    let seq = next_op_seq(&txn, &order).await?;
+    let seq = next_op_seq(&txn, order_id).await?;
     let mut left = amount;
     let mut refunded = Decimal::ZERO;
     for tid in ids {
@@ -340,7 +334,7 @@ pub async fn void_order(
         .into_tuple()
         .all(&txn)
         .await?;
-    let seq = next_op_seq(&txn, &order).await?;
+    let seq = next_op_seq(&txn, order_id).await?;
     let mut n = 0;
     for tid in ids {
         let v = crate::payments::view(&txn, tid).await?;
