@@ -47,15 +47,44 @@ if [ ! -f .env ]; then
     exit 1
 fi
 
-# Validate required ClickHouse SHA-256 environment variables in .env before starting
-set -a
-# shellcheck disable=SC1091
-. ./.env
-set +a
+# Parse a single variable from .env using Docker Compose-compatible rules
+# without executing .env as shell code or overwriting caller-supplied env vars.
+read_dotenv_var() {
+    local target="$1"
+    local file="$2"
+    local found=""
+    local line key val q
+    while IFS= read -r line || [ -n "$line" ]; do
+        line="${line%$'\r'}"
+        [[ "$line" =~ ^[[:space:]]*($|#) ]] && continue
+        if [[ "$line" =~ ^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*=[[:space:]]*(.*)$ ]]; then
+            key="${BASH_REMATCH[2]}"
+            val="${BASH_REMATCH[3]}"
+            if [ "$key" = "$target" ]; then
+                if [[ "$val" =~ ^\"(.*)\"[[:space:]]*(#.*)?$ ]]; then
+                    val="${BASH_REMATCH[1]}"
+                elif [[ "$val" =~ ^\'(.*)\'[[:space:]]*(#.*)?$ ]]; then
+                    val="${BASH_REMATCH[1]}"
+                else
+                    val="${val%%[[:space:]]#*}"
+                    val="${val%"${val##*[![:space:]]}"}"
+                fi
+                found="$val"
+            fi
+        fi
+    done < "$file"
+    printf '%s' "$found"
+}
 
+# Validate required ClickHouse SHA-256 environment variables (caller env takes
+# precedence over .env, matching Docker Compose interpolation rules).
 MISSING_VARS=()
 for var in CLICKHOUSE_DEFAULT_PASSWORD_SHA256 CLICKHOUSE_ADMIN_PASSWORD_SHA256 CLICKHOUSE_READONLY_PASSWORD_SHA256; do
-    if [ -z "${!var:-}" ]; then
+    effective_val="${!var:-}"
+    if [ -z "$effective_val" ]; then
+        effective_val="$(read_dotenv_var "$var" .env)"
+    fi
+    if [ -z "$effective_val" ]; then
         MISSING_VARS+=("$var")
     fi
 done
