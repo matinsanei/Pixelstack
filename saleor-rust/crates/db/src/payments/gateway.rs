@@ -262,14 +262,12 @@ pub async fn execute_via(
         txn.commit().await?;
         (locked.order_id, req_key, active_psp_ref)
     };
-    let outcome = psp.execute(&req).await;
+    // The PSP call runs outside any database transaction.
+    let outcome = psp.execute(&req);
     match outcome {
-        PspOutcome::Success { psp_reference } => {
-            let psp_ref = psp_reference.unwrap_or_else(|| active_psp_ref.clone());
-            // Attach the request reservation's psp_reference to the PSP's
-            // reference and emit the matching success event in one transaction,
-            // moving the reserved amount from pending → settled without
-            // double-counting.
+        PspOutcome::Completed { psp_reference } => {
+            // Move the reservation into the PSP's reference group before the
+            // success event so both settle together in one recalculation.
             let txn = db.begin().await?;
             payment_transactionitem::Entity::find_by_id(transaction_id)
                 .lock(LockType::Update)
@@ -278,20 +276,35 @@ pub async fn execute_via(
             payment_transactionevent::Entity::update_many()
                 .col_expr(
                     payment_transactionevent::Column::PspReference,
-                    Expr::value(Some(psp_ref.clone())),
+                    Expr::value(Some(psp_reference.clone())),
                 )
                 .filter(payment_transactionevent::Column::TransactionId.eq(transaction_id))
                 .filter(payment_transactionevent::Column::IdempotencyKey.eq(req_key.clone()))
                 .exec(&txn)
                 .await?;
-            let ok = mk(
-                action.success_event(),
-                format!("{idempotency_key}-ok"),
-                Some(psp_ref.clone()),
-            );
-            report_event_in(&txn, transaction_id, &ok).await?;
+            if let Err(e) = report_event_in(
+                &txn,
+                transaction_id,
+                &mk(
+                    action.success_event(),
+                    format!("{idempotency_key}-ok"),
+                    Some(psp_reference.clone()),
+                ),
+            )
+            .await
+            {
+                if !matches!(e, DbError::SeaOrm(_)) {
+                    // Preserve domain-rejection audit trail (e.g. duplicate authorization_failure)
+                    // without applying post_actions, while rolling back database errors.
+                    txn.commit().await?;
+                }
+                return Err(e);
+            }
+            // Persist completion metadata in the SAME transaction as the
+            // success event so a replay never exposes stale actions and never
+            // reapplies an obsolete action list.
             if let Some(actions) = post_actions(action) {
-                set_actions(&txn, transaction_id, actions, Some(psp_ref)).await?;
+                set_actions(&txn, transaction_id, actions, Some(psp_reference)).await?;
             }
             txn.commit().await?;
             refresh_order_statuses(db, order_id).await?;
