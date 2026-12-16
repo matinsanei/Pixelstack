@@ -190,18 +190,29 @@ class SocialApi(
         }
         .addInterceptor { chain ->
             val request = chain.request()
+            val usedToken = request.header("Authorization")
+                ?.let { header ->
+                    if (header.startsWith("Bearer ", ignoreCase = true)) header.substring(7) else header
+                }
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
             val response = chain.proceed(request)
             val path = request.url.encodedPath
             val isAuthSurface = path.endsWith("/refresh") || path.contains("/api/auth/")
-            if (response.code != 401 || isAuthSurface || bearerToken.isNullOrBlank()) {
+            if (response.code != 401 || isAuthSurface || usedToken.isNullOrBlank()) {
                 return@addInterceptor response
             }
             // Access token expired: rotate the pair once (single-flight) and
             // replay the request with the fresh bearer (web client parity).
+            val refreshed = runBlocking {
+                refreshGate.withLock {
+                    val current = bearerToken
+                    if (!current.isNullOrBlank() && current != usedToken) true
+                    else blockingRefresh()
+                }
+            }
+            if (!refreshed) return@addInterceptor response
             response.close()
-            // The interceptor runs on a worker thread — blocking the
-            // single-flight gate here is safe (concurrent 401s queue up).
-            runBlocking { refreshGate.withLock { blockingRefresh() } }
             chain.proceed(
                 request.newBuilder().apply {
                     bearerToken?.takeIf { it.isNotBlank() }?.let { token ->
@@ -380,8 +391,8 @@ class SocialApi(
     suspend fun inviteCode(kind: String, slug: String): String? = spacesInviteCode(kind, slug)
     suspend fun roomInfo(room: String): RoomInfoWire? = spacesRoomInfo(room)
 
-    suspend fun uploadSocialVideo(bytes: ByteArray, filename: String, mime: String): UploadedMedia =
-        feedUploadSocialVideo(bytes, filename, mime)
+    suspend fun uploadSocialVideo(file: File, mime: String): UploadedMedia =
+        feedUploadSocialVideo(file, mime)
 
     suspend fun getSpaceRoles(kind: String, slug: String): List<SpaceRoleEntry>? = spacesGetSpaceRoles(kind, slug)
     suspend fun createSpaceRole(kind: String, slug: String, name: String, permissions: List<String>): Boolean =

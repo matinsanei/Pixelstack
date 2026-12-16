@@ -57,11 +57,116 @@ detect_environment() {
 
 generate_password() {
     local length="${1:-32}"
-    openssl rand -base64 48 | tr -dc 'a-zA-Z0-9!@#$%^&*()_+' | head -c"${length}"
+    LC_ALL=C tr -dc 'a-zA-Z0-9_-' < /dev/urandom | head -c "${length}"
 }
 
 generate_secret_key() {
     openssl rand -hex 32
+}
+
+declare -gA ENV_MAP=()
+
+# Safely parse KEY=VALUE pairs from an env file without executing shell code
+load_env_file() {
+    local _load_env_file="$1"
+    local _raw_mode="${2:-0}"
+    local _load_env_line _load_env_key _load_env_value
+    local _i _ch _in_single _in_double _escaped _len
+    ENV_MAP=()
+    while IFS= read -r _load_env_line || [[ -n "${_load_env_line}" ]]; do
+        _load_env_line="${_load_env_line%$'\r'}"
+        [[ -z "${_load_env_line}" || "${_load_env_line}" =~ ^[[:space:]]*# ]] && continue
+        if [[ "${_raw_mode}" -eq 1 ]]; then
+            if [[ "${_load_env_line}" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
+                ENV_MAP["${BASH_REMATCH[1]}"]="${BASH_REMATCH[2]}"
+            fi
+            continue
+        fi
+        if [[ "${_load_env_line}" =~ ^[[:space:]]*export[[:space:]]+(.*) ]]; then
+            _load_env_line="${BASH_REMATCH[1]}"
+        fi
+        if [[ "${_load_env_line}" =~ ^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
+            _load_env_key="${BASH_REMATCH[1]}"
+            _load_env_value="${BASH_REMATCH[2]}"
+
+            # Trim leading whitespace before inspecting quotes/comments
+            _load_env_value="${_load_env_value#"${_load_env_value%%[![:space:]]*}"}"
+
+            # Strip trailing comments that begin outside single/double quotes
+            _in_single=0
+            _in_double=0
+            _escaped=0
+            _len=${#_load_env_value}
+            for ((_i = 0; _i < _len; _i++)); do
+                _ch="${_load_env_value:_i:1}"
+                if [[ ${_in_single} -eq 1 ]]; then
+                    if [[ "${_ch}" == "'" ]]; then
+                        _in_single=0
+                    fi
+                elif [[ ${_in_double} -eq 1 ]]; then
+                    if [[ ${_escaped} -eq 1 ]]; then
+                        _escaped=0
+                    elif [[ "${_ch}" == '\' ]]; then
+                        _escaped=1
+                    elif [[ "${_ch}" == '"' ]]; then
+                        _in_double=0
+                    fi
+                else
+                    if [[ ${_escaped} -eq 1 ]]; then
+                        _escaped=0
+                    elif [[ "${_ch}" == '\' ]]; then
+                        _escaped=1
+                    elif [[ "${_ch}" == "'" ]]; then
+                        _in_single=1
+                    elif [[ "${_ch}" == '"' ]]; then
+                        _in_double=1
+                    elif [[ "${_ch}" == '#' ]] && { [[ ${_i} -eq 0 ]] || [[ "${_load_env_value:_i-1:1}" =~ [[:space:]] ]]; }; then
+                        _load_env_value="${_load_env_value:0:_i}"
+                        break
+                    fi
+                fi
+            done
+
+            # Trim trailing whitespace before stripping outer quotes
+            _load_env_value="${_load_env_value%"${_load_env_value##*[![:space:]]}"}"
+
+            if [[ "${_load_env_value}" =~ ^\"(.*)\"$ ]]; then
+                local _raw="${BASH_REMATCH[1]}"
+                local _decoded="" _j=0 _c="" _n=""
+                while [[ ${_j} -lt ${#_raw} ]]; do
+                    _c="${_raw:_j:1}"
+                    if [[ "${_c}" == '\' ]] && [[ $((_j + 1)) -lt ${#_raw} ]]; then
+                        _n="${_raw:_j+1:1}"
+                        if [[ "${_n}" == '"' || "${_n}" == '\' || "${_n}" == '$' || "${_n}" == '`' ]]; then
+                            _decoded+="${_n}"
+                            _j=$((_j + 2))
+                            continue
+                        fi
+                    fi
+                    _decoded+="${_c}"
+                    _j=$((_j + 1))
+                done
+                _load_env_value="${_decoded}"
+            elif [[ "${_load_env_value}" =~ ^\'(.*)\'$ ]]; then
+                _load_env_value="${BASH_REMATCH[1]}"
+            else
+                local _raw="${_load_env_value}"
+                local _decoded="" _j=0 _c=""
+                while [[ ${_j} -lt ${#_raw} ]]; do
+                    _c="${_raw:_j:1}"
+                    if [[ "${_c}" == '\' ]] && [[ $((_j + 1)) -lt ${#_raw} ]]; then
+                        _decoded+="${_raw:_j+1:1}"
+                        _j=$((_j + 2))
+                        continue
+                    fi
+                    _decoded+="${_c}"
+                    _j=$((_j + 1))
+                done
+                _load_env_value="${_decoded}"
+            fi
+            ENV_MAP["${_load_env_key}"]="${_load_env_value}"
+        fi
+    done < "${_load_env_file}"
 }
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -84,7 +189,7 @@ create_env_file() {
     
     # Load central environment
     log_info "Loading values from central .env: ${central_env}"
-    source "${central_env}"
+    load_env_file "${central_env}"
     
     # Load RSA Private Key from file if exists  
     local rsa_key_file="${PROJECT_ROOT}/private_key.pem"
@@ -112,81 +217,81 @@ create_env_file() {
 # ───────────────────────────────────────────────────────────────────────────────
 # Runtime Environment
 # ───────────────────────────────────────────────────────────────────────────────
-NODE_ENV=${NODE_ENV:-production}
+NODE_ENV=${ENV_MAP[NODE_ENV]:-${NODE_ENV:-production}}
 ENVIRONMENT=${environment}
 
 # ───────────────────────────────────────────────────────────────────────────────
 # ───────────────────────────────────────────────────────────────────────────────
-POSTGRES_USER=${STRAPI_DB_USERNAME:-pixelstack}
-POSTGRES_PASSWORD=${STRAPI_DB_PASSWORD:-pixelstack_secure_password_2025}
-POSTGRES_DB=${STRAPI_DB_NAME:-pixelstack_db}
-POSTGRES_HOST=${STRAPI_DB_HOST:-postgres-primary}
-POSTGRES_PORT=${STRAPI_DB_PORT:-5432}
+POSTGRES_USER=${ENV_MAP[STRAPI_DB_USERNAME]:-${STRAPI_DB_USERNAME:-pixelstack}}
+POSTGRES_PASSWORD=${ENV_MAP[STRAPI_DB_PASSWORD]:-${STRAPI_DB_PASSWORD:-pixelstack_secure_password_2025}}
+POSTGRES_DB=${ENV_MAP[STRAPI_DB_NAME]:-${STRAPI_DB_NAME:-pixelstack_db}}
+POSTGRES_HOST=${ENV_MAP[STRAPI_DB_HOST]:-${STRAPI_DB_HOST:-postgres-primary}}
+POSTGRES_PORT=${ENV_MAP[STRAPI_DB_PORT]:-${STRAPI_DB_PORT:-5432}}
 
 # PostgreSQL Replication (generate only if not exists)
 POSTGRES_REPL_USER=replicator
-POSTGRES_REPL_PASSWORD=\${POSTGRES_REPL_PASSWORD:-$(generate_password 32)}
+POSTGRES_REPL_PASSWORD=${ENV_MAP[POSTGRES_REPL_PASSWORD]:-${POSTGRES_REPL_PASSWORD:-$(generate_password 32)}}
 
-SALEOR_DB_PASSWORD=${SALEOR_DB_PASSWORD:-strongSaleorPassword123}
+SALEOR_DB_PASSWORD=${ENV_MAP[SALEOR_DB_PASSWORD]:-${SALEOR_DB_PASSWORD:-strongSaleorPassword123}}
 
 # ───────────────────────────────────────────────────────────────────────────────
 # ───────────────────────────────────────────────────────────────────────────────
-REDIS_PASSWORD=${REDIS_PASSWORD:-redis_secure_password_2025}
-REDIS_HOST=${REDIS_HOST:-redis-master}
-REDIS_PORT=${REDIS_PORT:-6379}
-REDIS_MAX_CONNECTIONS=${REDIS_MAX_CONNECTIONS:-1000}
-REDIS_CACHE_TTL=${REDIS_CACHE_TTL:-3600}
+REDIS_PASSWORD=${ENV_MAP[REDIS_PASSWORD]:-${REDIS_PASSWORD:-redis_secure_password_2025}}
+REDIS_HOST=${ENV_MAP[REDIS_HOST]:-${REDIS_HOST:-redis-master}}
+REDIS_PORT=${ENV_MAP[REDIS_PORT]:-${REDIS_PORT:-6379}}
+REDIS_MAX_CONNECTIONS=${ENV_MAP[REDIS_MAX_CONNECTIONS]:-${REDIS_MAX_CONNECTIONS:-1000}}
+REDIS_CACHE_TTL=${ENV_MAP[REDIS_CACHE_TTL]:-${REDIS_CACHE_TTL:-3600}}
 
-REDIS_SENTINEL_MASTER_NAME=${REDIS_SENTINEL_MASTER_NAME:-mymaster}
-REDIS_SENTINEL_HOSTS=${REDIS_SENTINEL_HOSTS:-redis-sentinel-1:26379,redis-sentinel-2:26379,redis-sentinel-3:26379}
+REDIS_SENTINEL_MASTER_NAME=${ENV_MAP[REDIS_SENTINEL_MASTER_NAME]:-${REDIS_SENTINEL_MASTER_NAME:-mymaster}}
+REDIS_SENTINEL_HOSTS=${ENV_MAP[REDIS_SENTINEL_HOSTS]:-${REDIS_SENTINEL_HOSTS:-redis-sentinel-1:26379,redis-sentinel-2:26379,redis-sentinel-3:26379}}
 
 # ───────────────────────────────────────────────────────────────────────────────
 # MinIO Object Storage (generate if not in central .env)
 # ───────────────────────────────────────────────────────────────────────────────
 MINIO_ROOT_USER=minioadmin
-MINIO_ROOT_PASSWORD=\${MINIO_ROOT_PASSWORD:-$(generate_password 32)}
-MINIO_ENDPOINT=${INTERNAL_MEDIA_URL:-http://minio-lb:9000}
+MINIO_ROOT_PASSWORD=${ENV_MAP[MINIO_ROOT_PASSWORD]:-${MINIO_ROOT_PASSWORD:-$(generate_password 32)}}
+MINIO_ENDPOINT=${ENV_MAP[INTERNAL_MEDIA_URL]:-${INTERNAL_MEDIA_URL:-http://minio-lb:9000}}
 
 # ───────────────────────────────────────────────────────────────────────────────
 # ───────────────────────────────────────────────────────────────────────────────
-JWT_SECRET=\${JWT_SECRET:-your-jwt-secret-here}
-JWT_ACCESS_SECRET=${JWT_ACCESS_SECRET:-super_secret_access_key}
-JWT_REFRESH_SECRET=${JWT_REFRESH_SECRET:-super_secret_refresh_key}
-API_TOKEN_SALT=\${API_TOKEN_SALT:-$(generate_secret_key)}
+JWT_SECRET=${ENV_MAP[JWT_SECRET]:-${JWT_SECRET:-your-jwt-secret-here}}
+JWT_ACCESS_SECRET=${ENV_MAP[JWT_ACCESS_SECRET]:-${JWT_ACCESS_SECRET:-super_secret_access_key}}
+JWT_REFRESH_SECRET=${ENV_MAP[JWT_REFRESH_SECRET]:-${JWT_REFRESH_SECRET:-super_secret_refresh_key}}
+API_TOKEN_SALT=${ENV_MAP[API_TOKEN_SALT]:-${API_TOKEN_SALT:-$(generate_secret_key)}}
 
-STRAPI_ADMIN_JWT_SECRET=${STRAPI_ADMIN_JWT_SECRET:-your-admin-jwt-secret-key-here}
-STRAPI_API_TOKEN_SALT=${STRAPI_API_TOKEN_SALT:-your-api-token-salt-here}
-STRAPI_JWT_SECRET=${STRAPI_JWT_SECRET:-your-jwt-secret-key-here}
-STRAPI_TRANSFER_TOKEN_SALT=\${STRAPI_TRANSFER_TOKEN_SALT:-$(generate_secret_key)}
-STRAPI_API_TOKEN=${STRAPI_API_TOKEN:-$(generate_secret_key)$(generate_secret_key)}
+STRAPI_ADMIN_JWT_SECRET=${ENV_MAP[STRAPI_ADMIN_JWT_SECRET]:-${STRAPI_ADMIN_JWT_SECRET:-your-admin-jwt-secret-key-here}}
+STRAPI_API_TOKEN_SALT=${ENV_MAP[STRAPI_API_TOKEN_SALT]:-${STRAPI_API_TOKEN_SALT:-your-api-token-salt-here}}
+STRAPI_JWT_SECRET=${ENV_MAP[STRAPI_JWT_SECRET]:-${STRAPI_JWT_SECRET:-your-jwt-secret-key-here}}
+STRAPI_TRANSFER_TOKEN_SALT=${ENV_MAP[STRAPI_TRANSFER_TOKEN_SALT]:-${STRAPI_TRANSFER_TOKEN_SALT:-$(generate_secret_key)}}
+STRAPI_API_TOKEN=${ENV_MAP[STRAPI_API_TOKEN]:-${STRAPI_API_TOKEN:-$(generate_secret_key)$(generate_secret_key)}}
 
-SALEOR_SECRET_KEY=${SALEOR_SECRET_KEY:-your-very-long-secret-key-here}
+SALEOR_SECRET_KEY=${ENV_MAP[SALEOR_SECRET_KEY]:-${SALEOR_SECRET_KEY:-your-very-long-secret-key-here}}
 # Note: RSA_PRIVATE_KEY is multiline - handled specially in Secret creation
 #    Saleor Dashboard > Configuration > Apps > Create App > Generate Token
-SALEOR_ADMIN_AUTH_TOKEN=${SALEOR_ADMIN_AUTH_TOKEN:-dummy_token_for_now}
+SALEOR_ADMIN_AUTH_TOKEN=${ENV_MAP[SALEOR_ADMIN_AUTH_TOKEN]:-${SALEOR_ADMIN_AUTH_TOKEN:-dummy_token_for_now}}
 
 CLICKHOUSE_USER=pixelstack
-CLICKHOUSE_PASSWORD=\${CLICKHOUSE_PASSWORD:-$(generate_password 32)}
+CLICKHOUSE_PASSWORD=${ENV_MAP[CLICKHOUSE_PASSWORD]:-${CLICKHOUSE_PASSWORD:-$(generate_password 32)}}
 CLICKHOUSE_DB=pixelstack_analytics
 
 # ───────────────────────────────────────────────────────────────────────────────
 # ───────────────────────────────────────────────────────────────────────────────
-DOMAIN_NAME=${DOMAIN_NAME:-pixelstack.cloud}
+DOMAIN_NAME=${ENV_MAP[DOMAIN_NAME]:-${DOMAIN_NAME:-pixelstack.cloud}}
 
-API_BASE_URL=${API_BASE_URL:-http://custom-api:3000}
-SALEOR_API_URL=${SALEOR_API_URL:-http://saleor-api:8000/graphql/}
-STRAPI_API_URL=${STRAPI_API_URL:-http://strapi-enterprise:1337}
+API_BASE_URL=${ENV_MAP[API_BASE_URL]:-${API_BASE_URL:-http://custom-api:3000}}
+SALEOR_API_URL=${ENV_MAP[SALEOR_API_URL]:-${SALEOR_API_URL:-http://saleor-api:8000/graphql/}}
+STRAPI_API_URL=${ENV_MAP[STRAPI_API_URL]:-${STRAPI_API_URL:-http://strapi-enterprise:1337}}
 
-NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://api.pixelstack.cloud}
-NEXT_PUBLIC_MEDIA_URL=${NEXT_PUBLIC_MEDIA_URL:-http://media.pixelstack.cloud}
-NEXT_PUBLIC_STRAPI_API_URL=${NEXT_PUBLIC_STRAPI_API_URL:-http://cms.pixelstack.cloud}
-NEXT_PUBLIC_SALEOR_URL=${NEXT_PUBLIC_SALEOR_URL:-http://api-saleor.pixelstack.cloud/graphql/}
+NEXT_PUBLIC_API_URL=${ENV_MAP[NEXT_PUBLIC_API_URL]:-${NEXT_PUBLIC_API_URL:-http://api.pixelstack.cloud}}
+NEXT_PUBLIC_MEDIA_URL=${ENV_MAP[NEXT_PUBLIC_MEDIA_URL]:-${NEXT_PUBLIC_MEDIA_URL:-http://media.pixelstack.cloud}}
+NEXT_PUBLIC_STRAPI_API_URL=${ENV_MAP[NEXT_PUBLIC_STRAPI_API_URL]:-${NEXT_PUBLIC_STRAPI_API_URL:-http://cms.pixelstack.cloud}}
+NEXT_PUBLIC_SALEOR_URL=${ENV_MAP[NEXT_PUBLIC_SALEOR_URL]:-${NEXT_PUBLIC_SALEOR_URL:-http://api-saleor.pixelstack.cloud/graphql/}}
 
-INTERNAL_MEDIA_URL=${INTERNAL_MEDIA_URL:-http://minio-lb:9000}
+INTERNAL_MEDIA_URL=${ENV_MAP[INTERNAL_MEDIA_URL]:-${INTERNAL_MEDIA_URL:-http://minio-lb:9000}}
 
-VITE_API_URL=${VITE_API_URL:-http://api-saleor.pixelstack.cloud/graphql/}
-VITE_ADMIN_API_URL=${VITE_ADMIN_API_URL:-http://api.pixelstack.cloud/api}
-VITE_SALEOR_API_URL=${VITE_SALEOR_API_URL:-http://api.pixelstack.cloud/graphql/}
+VITE_API_URL=${ENV_MAP[VITE_API_URL]:-${VITE_API_URL:-http://api-saleor.pixelstack.cloud/graphql/}}
+VITE_ADMIN_API_URL=${ENV_MAP[VITE_ADMIN_API_URL]:-${VITE_ADMIN_API_URL:-http://api.pixelstack.cloud/api}}
+VITE_SALEOR_API_URL=${ENV_MAP[VITE_SALEOR_API_URL]:-${VITE_SALEOR_API_URL:-http://api.pixelstack.cloud/graphql/}}
 CUSTOM_API_URL=http://custom-api:4000
 
 # Artemis URLs
@@ -196,23 +301,23 @@ ARTEMIS_API_URL=http://artemis-api:5000
 # Monitoring & Observability
 # ───────────────────────────────────────────────────────────────────────────────
 GRAFANA_USER=admin
-GRAFANA_PASSWORD=\${GRAFANA_PASSWORD:-$(generate_password 20)}
+GRAFANA_PASSWORD=${ENV_MAP[GRAFANA_PASSWORD]:-${GRAFANA_PASSWORD:-$(generate_password 20)}}
 PGADMIN_EMAIL=admin@pixelstack.com
-PGADMIN_PASSWORD=${PGADMIN_PASSWORD:-$(generate_password 20)}
+PGADMIN_PASSWORD=${ENV_MAP[PGADMIN_PASSWORD]:-${PGADMIN_PASSWORD:-$(generate_password 20)}}
 
 # ───────────────────────────────────────────────────────────────────────────────
 # ───────────────────────────────────────────────────────────────────────────────
-NODE_OPTIONS=${NODE_OPTIONS:---max-old-space-size=4096}
-UV_THREADPOOL_SIZE=${UV_THREADPOOL_SIZE:-128}
+NODE_OPTIONS=${ENV_MAP[NODE_OPTIONS]:-${NODE_OPTIONS:---max-old-space-size=4096}}
+UV_THREADPOOL_SIZE=${ENV_MAP[UV_THREADPOOL_SIZE]:-${UV_THREADPOOL_SIZE:-128}}
 
 # ───────────────────────────────────────────────────────────────────────────────
 # ───────────────────────────────────────────────────────────────────────────────
-SMS_API_KEY=${SMS_API_KEY:-YOUR_SMS_API_KEY_HERE}
-SMS_SENDER_NUMBER=${SMS_SENDER_NUMBER:-YOUR_SENDER_NUMBER_HERE}
+SMS_API_KEY=${ENV_MAP[SMS_API_KEY]:-${SMS_API_KEY:-YOUR_SMS_API_KEY_HERE}}
+SMS_SENDER_NUMBER=${ENV_MAP[SMS_SENDER_NUMBER]:-${SMS_SENDER_NUMBER:-YOUR_SENDER_NUMBER_HERE}}
 
 # ───────────────────────────────────────────────────────────────────────────────
 # ───────────────────────────────────────────────────────────────────────────────
-DEFAULT_FROM_EMAIL=${DEFAULT_FROM_EMAIL:-noreply@pixelstack.cloud}
+DEFAULT_FROM_EMAIL=${ENV_MAP[DEFAULT_FROM_EMAIL]:-${DEFAULT_FROM_EMAIL:-noreply@pixelstack.cloud}}
 EMAIL_URL=smtp://mailpit:1025
 
 EOF
@@ -252,20 +357,22 @@ validate_config() {
         "JWT_SECRET"
     )
     
-    source "${env_file}"
+    load_env_file "${env_file}" 1
     
     for var in "${required_vars[@]}"; do
-        if [[ -z "${!var}" ]]; then
+        local val="${ENV_MAP[${var}]:-}"
+        if [[ -z "${val}" ]]; then
             log_error "Variable ${var} is not defined"
             ((errors++))
-        elif [[ "${!var}" == "changeme" ]] || [[ "${!var}" == "password" ]]; then
+        elif [[ "${val}" == "changeme" ]] || [[ "${val}" == "password" ]]; then
             log_error "Variable ${var} has unsafe default value"
             ((errors++))
         fi
     done
     
     # Check password strength
-    if [[ ${#POSTGRES_PASSWORD} -lt 16 ]]; then
+    local pg_pass="${ENV_MAP[POSTGRES_PASSWORD]:-}"
+    if [[ ${#pg_pass} -lt 16 ]]; then
         log_warn "PostgreSQL password is too short (minimum 16 characters recommended)"
         ((errors++))
     fi
@@ -384,11 +491,11 @@ RUST_LOG"
     
     # Extract public variables
     local temp_file=$(mktemp)
-    source "${env_file}"
+    load_env_file "${env_file}" 1
     
     for var in ${public_vars}; do
-        if [[ -n "${!var}" ]]; then
-            echo "${var}=${!var}" >> "${temp_file}"
+        if [[ -n "${ENV_MAP[${var}]:-}" ]]; then
+            echo "${var}=${ENV_MAP[${var}]}" >> "${temp_file}"
         fi
     done
     
@@ -462,11 +569,6 @@ Usage:
     $0 secrets [environment]       Create Kubernetes Secrets
     $0 compare <env1> <env2>       Compare two environments
     $0 detect                      Detect current environment
-
-Acceptable environments:
-    - development
-    - staging
-    - production
 EOF
             ;;
     esac
