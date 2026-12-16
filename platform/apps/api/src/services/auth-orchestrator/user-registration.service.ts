@@ -60,7 +60,7 @@ export async function registerWithEmailPassword(
 
     return toLegacyUser(newUser);
   } catch (error: any) {
-    if (error.code === '23505') {
+    if (error?.code === '23505' || error?.cause?.code === '23505') {
       const e = new Error('User with this email already exists.');
       (e as any).statusCode = 409;
       throw e;
@@ -280,7 +280,7 @@ export async function registerWithPhone(
 
     return toLegacyUser(newUser);
   } catch (error: any) {
-    if (error.code === '23505') {
+    if (error?.code === '23505' || error?.cause?.code === '23505') {
       const e = new Error('User with this phone number already exists.');
       (e as any).statusCode = 409;
       throw e;
