@@ -31,6 +31,8 @@ export function __setSessionLookup(fn?: SessionLookup): void {
   sessionLookup = fn ?? defaultSessionLookup;
 }
 
+export const isSessionActive: SessionLookup = (sid: string) => sessionLookup(sid);
+
 declare global {
   namespace Express {
     interface Request {
