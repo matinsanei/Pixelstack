@@ -510,17 +510,23 @@ services:
     hostname: redis-master
     sysctls:
       net.core.somaxconn: 65535
-    command: >
-      redis-server
-      --requirepass ${REDIS_PASSWORD:-}
-      --masterauth ${REDIS_PASSWORD:-}
-      --maxmemory ${REDIS_MAXMEMORY:-2gb}
-      --maxmemory-policy noeviction
-      --appendonly yes
-      --appendfsync everysec
-      --save 900 1
-      --save 300 10
-      --save 60 10000
+    command:
+      - sh
+      - -c
+      - |
+        set -- redis-server \
+          --maxmemory "$${REDIS_MAXMEMORY:-2gb}" \
+          --maxmemory-policy noeviction \
+          --appendonly yes \
+          --appendfsync everysec \
+          --save 900 1 --save 300 10 --save 60 10000
+        if [ -n "$$REDIS_PASSWORD" ]; then
+          set -- "$$@" --requirepass "$$REDIS_PASSWORD" --masterauth "$$REDIS_PASSWORD"
+        fi
+        exec "$$@"
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDIS_MAXMEMORY: ${REDIS_MAXMEMORY:-2gb}
     ports:
       - "127.0.0.1:6379:6379"
     volumes:
@@ -562,14 +568,22 @@ services:
     hostname: redis-replica-1
     sysctls:
       net.core.somaxconn: 65535
-    command: >
-      redis-server
-      --requirepass ${REDIS_PASSWORD:-}
-      --masterauth ${REDIS_PASSWORD:-}
-      --replicaof redis-master 6379
-      --maxmemory ${REDIS_MAXMEMORY:-2gb}
-      --maxmemory-policy noeviction
-      --appendonly yes
+    command:
+      - sh
+      - -c
+      - |
+        set -- redis-server \
+          --replicaof redis-master 6379 \
+          --maxmemory "$${REDIS_MAXMEMORY:-2gb}" \
+          --maxmemory-policy noeviction \
+          --appendonly yes
+        if [ -n "$$REDIS_PASSWORD" ]; then
+          set -- "$$@" --requirepass "$$REDIS_PASSWORD" --masterauth "$$REDIS_PASSWORD"
+        fi
+        exec "$$@"
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDIS_MAXMEMORY: ${REDIS_MAXMEMORY:-2gb}
     ports:
       - "127.0.0.1:6380:6379"
     volumes:
@@ -611,14 +625,22 @@ services:
     hostname: redis-replica-2
     sysctls:
       net.core.somaxconn: 65535
-    command: >
-      redis-server
-      --requirepass ${REDIS_PASSWORD:-}
-      --masterauth ${REDIS_PASSWORD:-}
-      --replicaof redis-master 6379
-      --maxmemory ${REDIS_MAXMEMORY:-2gb}
-      --maxmemory-policy noeviction
-      --appendonly yes
+    command:
+      - sh
+      - -c
+      - |
+        set -- redis-server \
+          --replicaof redis-master 6379 \
+          --maxmemory "$${REDIS_MAXMEMORY:-2gb}" \
+          --maxmemory-policy noeviction \
+          --appendonly yes
+        if [ -n "$$REDIS_PASSWORD" ]; then
+          set -- "$$@" --requirepass "$$REDIS_PASSWORD" --masterauth "$$REDIS_PASSWORD"
+        fi
+        exec "$$@"
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDIS_MAXMEMORY: ${REDIS_MAXMEMORY:-2gb}
     ports:
       - "127.0.0.1:6381:6379"
     volumes:
