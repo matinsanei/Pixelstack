@@ -40,11 +40,13 @@ export default function CmsTemplates() {
   const load = async () => {
     setLoading(true);
     try {
-      const [tplRes, preRes] = await Promise.all([
+      const [tplResult, preResult] = await Promise.allSettled([
         fetch(`${API}/api/admin/cms-templates`, { headers: auth(), credentials: 'include' }),
         fetch(`${API}/api/admin/cms-templates/presets`, { headers: auth(), credentials: 'include' }),
       ]);
-      if ((await handleUnauthorized(tplRes, setMessage)) || (await handleUnauthorized(preRes, setMessage))) return;
+      if (tplResult.status !== 'fulfilled') throw tplResult.reason;
+      const tplRes = tplResult.value;
+      if (await handleUnauthorized(tplRes, setMessage)) return;
       const data = await tplRes.json();
       if (!tplRes.ok) throw new Error(data.error || data.message || 'Load failed');
       setActive(data.active || null);
@@ -53,8 +55,8 @@ export default function CmsTemplates() {
         setName(data.active.name || '');
         setBlocksJson(JSON.stringify(data.active.blocks || [], null, 2));
       }
-      if (preRes.ok) {
-        const pdata = await preRes.json();
+      if (preResult.status === 'fulfilled' && preResult.value.ok) {
+        const pdata = await preResult.value.json();
         setPresets(pdata.presets || []);
         const def = (pdata.presets || []).find((p) => p.slug === pdata.default);
         if (def && !seedPreset) setSeedPreset(def.slug);

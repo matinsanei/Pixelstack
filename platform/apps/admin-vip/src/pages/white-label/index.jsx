@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Palette, Save, RefreshCw, Store, Globe, Image as ImageIcon, KeyRound } from 'lucide-react';
 import { AdminPage, AdminCard, AdminMessage } from 'components/AdminShell';
 import { getAccessToken, handleUnauthorizedResponse } from 'services/authStore';
@@ -41,6 +41,8 @@ const SECRET_FIELDS = [
 export default function WhiteLabel() {
   const [shops, setShops] = useState([]);
   const [shopId, setShopId] = useState('');
+  const [loadedShopId, setLoadedShopId] = useState('');
+  const loadSeqRef = useRef(0);
   const [profile, setProfile] = useState(null);
   const [status, setStatus] = useState({});
   const [values, setValues] = useState({});
@@ -69,14 +71,26 @@ export default function WhiteLabel() {
 
   const loadShop = async (id) => {
     if (!id) return;
+    const seq = ++loadSeqRef.current;
+    if (loadedShopId !== id) {
+      setProfile(null);
+      setStatus({});
+      setValues({});
+      setMode('full');
+      setLocales(['fa', 'en']);
+      setBrand({ name: '', tagline: '', logoUrl: '', primaryColor: '' });
+    }
     setLoading(true);
     try {
       const [profRes, statRes] = await Promise.all([
         fetch(`${API}/api/admin/system/shops`, { headers: auth(), credentials: 'include' }),
         fetch(`${API}/api/admin/system/shops/${id}/settings`, { headers: auth(), credentials: 'include' }),
       ]);
+      if (loadSeqRef.current !== seq) return;
       if ((await handleUnauthorized(profRes, setMessage)) || (await handleUnauthorized(statRes, setMessage))) return;
+      if (!profRes.ok || !statRes.ok) throw new Error('Failed to load shop settings');
       const list = await profRes.json();
+      if (loadSeqRef.current !== seq) return;
       const p = (Array.isArray(list) ? list : []).find((s) => s.id === id);
       if (p) {
         setProfile(p);
@@ -85,12 +99,20 @@ export default function WhiteLabel() {
         setBrand({ name: '', tagline: '', logoUrl: '', primaryColor: '', ...(p.brand || {}) });
       }
       const stats = await statRes.json();
+      if (loadSeqRef.current !== seq) return;
       const map = {};
       (Array.isArray(stats) ? stats : []).forEach((s) => { map[s.key] = s; });
       setStatus(map);
       setValues({});
+      setLoadedShopId(id);
+    } catch (e) {
+      if (loadSeqRef.current === seq) {
+        setMessage({ ok: false, text: e.message || 'Failed to load shop settings' });
+      }
     } finally {
-      setLoading(false);
+      if (loadSeqRef.current === seq) {
+        setLoading(false);
+      }
     }
   };
 
@@ -128,7 +150,9 @@ export default function WhiteLabel() {
   };
 
   const saveProfile = async () => {
+    if (loadedShopId !== shopId) return;
     setSaving(true);
+    const savedFields = [];
     try {
       const put = async (key, value) => {
         const res = await fetch(`${API}/api/admin/system/environment/${key}`, {
@@ -147,7 +171,9 @@ export default function WhiteLabel() {
         }
       };
       await put(`SHOP_MODE_${shopId.toUpperCase()}`, mode);
+      savedFields.push('mode');
       await put(`SHOP_LOCALES_${shopId.toUpperCase()}`, locales.join(','));
+      savedFields.push('locales');
       await put(
         `SHOP_BRAND_${shopId.toUpperCase()}`,
         JSON.stringify({
@@ -157,10 +183,12 @@ export default function WhiteLabel() {
           primaryColor: brand.primaryColor || undefined,
         }),
       );
+      savedFields.push('brand');
       setMessage({ ok: true, text: 'Shop profile saved — live on next request (no deploy)' });
       loadShop(shopId);
     } catch (e) {
-      setMessage({ ok: false, text: e.message });
+      const partial = savedFields.length ? ` (already saved: ${savedFields.join(', ')})` : '';
+      setMessage({ ok: false, text: `${e.message}${partial}` });
     } finally {
       setSaving(false);
     }
@@ -257,7 +285,7 @@ export default function WhiteLabel() {
             </div>
             <button
               onClick={saveProfile}
-              disabled={saving}
+              disabled={saving || loadedShopId !== shopId}
               className="mt-4 flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-500/20 border border-indigo-500/30 text-sm text-indigo-200 hover:bg-indigo-500/30 disabled:opacity-50"
             >
               <Save className="w-4 h-4" /> Save mode, languages & brand
@@ -285,7 +313,7 @@ export default function WhiteLabel() {
                   />
                   <button
                     onClick={() => saveSecret(f.key)}
-                    disabled={saving || !values[f.key]?.trim()}
+                    disabled={saving || loadedShopId !== shopId || !values[f.key]?.trim()}
                     className="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-sm hover:bg-white/10 disabled:opacity-50"
                   >
                     Save
