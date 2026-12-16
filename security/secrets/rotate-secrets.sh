@@ -41,7 +41,8 @@ fi
 ENV_FILE="${COMPOSE_ENV_FILE:-}"
 ENV_FILE_EXPLICIT=0
 if [[ -z "$ENV_FILE" && -n "${COMPOSE_FILE:-}" ]]; then
-    first_compose="${COMPOSE_FILE%%:*}"
+    local path_sep="${COMPOSE_PATH_SEPARATOR:-:}"
+    first_compose="${COMPOSE_FILE%%"$path_sep"*}"
     compose_dir="$(cd "$(dirname "$first_compose")" 2>/dev/null && pwd || dirname "$first_compose")"
     ENV_FILE="${compose_dir}/.env"
     ENV_FILE_EXPLICIT=1
@@ -114,6 +115,23 @@ filter_defined_services() {
     done
 }
 
+get_running_services() {
+    compose ps --services --status running 2>/dev/null || true
+}
+
+filter_running_services() {
+    local running_services="$1"
+    shift
+    local svc
+    for svc in "$@"; do
+        if grep -Fxq "$svc" <<< "$running_services"; then
+            printf '%s\n' "$svc"
+        else
+            log_warn "Service '$svc' is not currently running; leaving it stopped." >&2
+        fi
+    done
+}
+
 parse_env_value() {
     local key="$1"
     local env_file="${2:-.env}"
@@ -138,7 +156,12 @@ rotate_postgres() {
 
     local defined_services
     defined_services=$(get_compose_services)
-    mapfile -t recreate_services < <(filter_defined_services "$defined_services" pgbouncer custom-api strapi strapi-enterprise artemis-api social-rust realtime postgres-backup)
+    local running_services
+    running_services=$(get_running_services)
+    local candidates=()
+    mapfile -t candidates < <(filter_defined_services "$defined_services" pgbouncer custom-api strapi strapi-enterprise artemis-api social-rust realtime postgres-backup postgres-exporter)
+    local recreate_services=()
+    mapfile -t recreate_services < <(filter_running_services "$running_services" "${candidates[@]}")
 
     # Generate new password
     NEW_PASSWORD=$(openssl rand -base64 32 | tr -d "=+/")
@@ -169,7 +192,16 @@ rotate_redis() {
         log_error "Service 'redis-master' is not defined in the active Compose project. Aborting before changing Redis credentials."
         exit 1
     fi
-    mapfile -t recreate_services < <(filter_defined_services "$defined_services" redis-master custom-api authelia redis-replica-1 redis-replica-2 redis-sentinel-1 redis-sentinel-2 redis-sentinel-3 realtime stoat-api stoat-events redis-exporter redis-commander)
+    local running_services
+    running_services=$(get_running_services)
+    local candidates=()
+    mapfile -t candidates < <(filter_defined_services "$defined_services" redis-master custom-api authelia redis-replica-1 redis-replica-2 redis-sentinel-1 redis-sentinel-2 redis-sentinel-3 realtime stoat-api stoat-events redis-exporter redis-commander)
+    local recreate_services=()
+    mapfile -t recreate_services < <(filter_running_services "$running_services" "${candidates[@]}")
+
+    if grep -Eq '^[[:space:]]*(export[[:space:]]+)?REVOLT__DATABASE__REDIS=' "$ENV_FILE"; then
+        log_warn "Explicit REVOLT__DATABASE__REDIS is set in '$ENV_FILE'. If it points at this Redis master, update it with the new password as part of this cutover."
+    fi
     
     CURRENT_REDIS_PASSWORD="${REDIS_PASSWORD:-$(parse_env_value REDIS_PASSWORD "$ENV_FILE")}"
     NEW_PASSWORD=$(openssl rand -base64 32 | tr -d "=+/")
@@ -208,7 +240,12 @@ rotate_minio() {
 
     local defined_services
     defined_services=$(get_compose_services)
-    mapfile -t recreate_services < <(filter_defined_services "$defined_services" minio-1 minio-2 minio-3 minio-4 minio-lb)
+    local running_services
+    running_services=$(get_running_services)
+    local candidates=()
+    mapfile -t candidates < <(filter_defined_services "$defined_services" minio-1 minio-2 minio-3 minio-4 minio-lb)
+    local recreate_services=()
+    mapfile -t recreate_services < <(filter_running_services "$running_services" "${candidates[@]}")
     if [[ ${#recreate_services[@]} -eq 0 ]]; then
         log_error "No MinIO services are defined in the active Compose project. Select the MinIO Compose overlay via COMPOSE_FILE."
         exit 1
