@@ -257,8 +257,26 @@ generate_secrets() {
     
     log_step "Creating pixelstack-secrets..."
     if [[ -z "${REDIS_COMMANDER_PASSWORD:-}" ]]; then
-        REDIS_COMMANDER_PASSWORD="$(kubectl get secret pixelstack-secrets -n "${NAMESPACE}" -o jsonpath='{.data.REDIS_COMMANDER_PASSWORD}' 2>/dev/null | base64 -d 2>/dev/null || true)"
-        if [[ -z "${REDIS_COMMANDER_PASSWORD}" ]]; then
+        local secret_err secret_b64
+        secret_err="$(mktemp)"
+        if secret_b64="$(kubectl get secret pixelstack-secrets -n "${NAMESPACE}" -o jsonpath='{.data.REDIS_COMMANDER_PASSWORD}' 2>"${secret_err}")"; then
+            rm -f "${secret_err}"
+            if [[ -n "${secret_b64}" ]]; then
+                REDIS_COMMANDER_PASSWORD="$(printf '%s' "${secret_b64}" | base64 -d)" || {
+                    log_error "Failed to decode existing REDIS_COMMANDER_PASSWORD from pixelstack-secrets"
+                    return 1
+                }
+            fi
+        else
+            local err_msg
+            err_msg="$(cat "${secret_err}")"
+            rm -f "${secret_err}"
+            if ! echo "${err_msg}" | grep -qiE "NotFound|not found"; then
+                log_error "Failed to read pixelstack-secrets: ${err_msg}"
+                return 1
+            fi
+        fi
+        if [[ -z "${REDIS_COMMANDER_PASSWORD:-}" ]]; then
             REDIS_COMMANDER_PASSWORD="$(openssl rand -hex 16)"
         fi
     fi
