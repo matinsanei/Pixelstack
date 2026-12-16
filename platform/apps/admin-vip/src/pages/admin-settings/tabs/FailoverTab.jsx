@@ -1,8 +1,12 @@
 import React, { useState } from 'react';
 import { AlertTriangle, Zap } from 'lucide-react';
+import { getAccessToken, removeAccessToken } from '../../../services/authStore';
 
 const API = import.meta.env.VITE_ADMIN_API_URL || '';
-const auth = () => ({ Authorization: `Bearer ${sessionStorage.getItem('pixelstack_admin_token')}`, 'Content-Type': 'application/json' });
+const auth = () => {
+  const token = getAccessToken();
+  return { ...(token ? { Authorization: `Bearer ${token}` } : {}), 'Content-Type': 'application/json' };
+};
 
 export default function FailoverTab() {
   const [confirmAction, setConfirmAction] = useState(null);
@@ -27,16 +31,25 @@ export default function FailoverTab() {
         headers: auth(),
         body: JSON.stringify({ confirm: true }),
       });
-      const data = await res.json();
+      if (res.status === 401) {
+        removeAccessToken();
+        setMessage({ type: 'error', text: 'Session expired — please sign in again.' });
+        return;
+      }
+      const isJson = res.headers.get('content-type')?.includes('application/json');
+      const data = isJson ? await res.json() : {};
       if (res.ok) {
         setMessage({ type: 'success', text: data.message || 'Action executed' });
       } else {
-        setMessage({ type: 'error', text: data.error || 'Failed' });
+        setMessage({ type: 'error', text: data.error || `Failed (HTTP ${res.status})` });
       }
-    } catch (e) { setMessage({ type: 'error', text: e.message }); }
-    setExecuting(false);
-    setConfirmAction(null);
-    setConfirmText('');
+    } catch (e) {
+      setMessage({ type: 'error', text: e.message });
+    } finally {
+      setExecuting(false);
+      setConfirmAction(null);
+      setConfirmText('');
+    }
   };
 
   return (
