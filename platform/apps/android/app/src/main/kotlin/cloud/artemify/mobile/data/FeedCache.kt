@@ -44,4 +44,10 @@ object FeedCache {
             memoryCache[sort] = list.filter { it.id != postId }
         }
     }
+
+    @Synchronized
+    fun clear() {
+        memoryCache.clear()
+        cursorCache.clear()
+    }
 }

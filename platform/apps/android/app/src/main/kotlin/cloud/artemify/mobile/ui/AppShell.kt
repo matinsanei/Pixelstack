@@ -174,6 +174,14 @@ fun AppShell() {
         saveRefreshCookie(context, null)
         saveSelfUsername(context, null)
         AppGraph.api.bearerToken = null
+        AppGraph.api.clearCookies()
+        android.webkit.CookieManager.getInstance().apply {
+            removeAllCookies(null)
+            flush()
+        }
+        cloud.artemify.mobile.data.ChatCache.clear(context)
+        cloud.artemify.mobile.data.FeedCache.clear()
+        cloud.artemify.mobile.data.ProfileCache.clear()
         (context as? android.app.Activity)?.recreate()
     }
     // DM thread overlay is up → shell chrome (top bar + bottom nav) hides.
@@ -387,9 +395,10 @@ fun AppShell() {
             // Set accessToken cookie before opening WebView so web can read it
             android.webkit.CookieManager.getInstance().apply {
                 setAcceptCookie(true)
-                setCookie("https://artemify.cloud", "accessToken=$token; path=/; domain=.artemify.cloud")
-                setCookie("https://www.artemify.cloud", "accessToken=$token; path=/; domain=.artemify.cloud")
-                setCookie("https://api.artemify.cloud", "accessToken=$token; path=/; domain=.artemify.cloud")
+                val cookieAttr = "accessToken=$token; path=/; domain=.artemify.cloud; Secure; SameSite=Lax"
+                setCookie("https://artemify.cloud", cookieAttr)
+                setCookie("https://www.artemify.cloud", cookieAttr)
+                setCookie("https://api.artemify.cloud", cookieAttr)
                 flush()
             }
             android.util.Log.d("AuthFlow", "Set accessToken cookie for WebView")
