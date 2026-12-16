@@ -69,7 +69,8 @@ services:
 EOM
 docker compose -f docker-compose.yml -f "$MAILPIT_OVERRIDE" up -d 2>&1 | tee "$LOG_DIR/compose-up.log"
 
-echo "=== [3/5] Waiting for core services to become Healthy (timeout: 240s) ==="
+HEALTH_WAIT_TIMEOUT="${HEALTH_WAIT_TIMEOUT:-480}"
+echo "=== [3/5] Waiting for core services to become Healthy (timeout: ${HEALTH_WAIT_TIMEOUT}s) ==="
 REQUIRED_HEALTHY=(
   "pixelstack_postgres_primary"
   "pixelstack_pgbouncer"
@@ -88,7 +89,7 @@ REQUIRED_HEALTHY=(
   "pixelstack_postgres_backup"
 )
 
-DEADLINE=$((SECONDS + 240))
+DEADLINE=$((SECONDS + HEALTH_WAIT_TIMEOUT))
 while true; do
   ALL_OK=true
   PENDING=()
@@ -105,6 +106,11 @@ while true; do
   fi
   if [ "$SECONDS" -ge "$DEADLINE" ]; then
     echo "TIMEOUT waiting for services: ${PENDING[*]}"
+    for item in "${PENDING[@]}"; do
+      cname="${item%%:*}"
+      echo "--- Last 25 log lines for pending service: $cname ---"
+      docker logs --tail 25 "$cname" 2>&1 || true
+    done
     break
   fi
   echo "Waiting (${#PENDING[@]} pending): ${PENDING[*]}"
