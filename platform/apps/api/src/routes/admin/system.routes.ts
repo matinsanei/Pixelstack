@@ -96,6 +96,7 @@ function spawnCmd(
     tolerateErrors?: boolean;
     mergeStderr?: boolean;
     maxOutputBytes?: number;
+    truncateOnLimit?: boolean;
   } = {}
 ): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -154,9 +155,15 @@ function spawnCmd(
     // logs (lines=-1) can otherwise fill the worker heap. run() uses the same
     // 10 MiB bound.
     const maxOutputBytes = opts.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES;
+    let outputTruncated = false;
     const checkOutputLimit = (chunk: string): boolean => {
+      if (outputTruncated) return false;
       totalBytes += Buffer.byteLength(chunk, 'utf8');
       if (totalBytes > maxOutputBytes) {
+        if (opts.truncateOnLimit) {
+          outputTruncated = true;
+          return false;
+        }
         child.kill('SIGKILL');
         fail(new Error(`${bin} output exceeded ${maxOutputBytes} bytes`));
         return false;
@@ -179,9 +186,10 @@ function spawnCmd(
     });
     child.stderr.on('data', (chunk: string) => {
       if (!checkOutputLimit(chunk)) return;
-      stderr += chunk;
       if (opts.mergeStderr) {
         consumeLines(chunk, true);
+      } else {
+        stderr += chunk;
       }
     });
     child.on('error', (err) => {
@@ -759,7 +767,7 @@ async function pgRestore(host: string, port: number, user: string, pass: string,
   await spawnCmd(
     'pg_restore',
     ['-h', host, '-p', String(port), '-U', user, '-d', db, '--clean', '--if-exists', '--no-owner', file],
-    { timeout: 600000, env: { PGPASSWORD: pass }, tolerateErrors: true }
+    { timeout: 600000, env: { PGPASSWORD: pass }, tolerateErrors: true, truncateOnLimit: true }
   );
 }
 
