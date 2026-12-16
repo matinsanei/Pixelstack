@@ -78,10 +78,12 @@ load_dotenv_file() {
         val="${line#*=}"
         if [[ "$val" =~ ^\"(.*)\"$ ]]; then
             val="${BASH_REMATCH[1]}"
-        elif [[ "$val" =~ ^\x27(.*)\x27$ ]]; then
+        elif [[ "$val" =~ ^\'(.*)\'$ ]]; then
             val="${BASH_REMATCH[1]}"
         fi
-        export "$key=$val"
+        if [ -z "${!key+x}" ]; then
+            export "$key=$val"
+        fi
     done < "$env_file"
 }
 
@@ -89,8 +91,7 @@ sync_pgadmin_servers() {
     local db="${POSTGRES_DB:-pixelstack_db}"
     local user="${POSTGRES_USER:-pixelstack}"
     local target="postgres/servers.json"
-    if [ "$db" != "pixelstack_db" ] || [ "$user" != "pixelstack" ]; then
-        if command -v python3 >/dev/null 2>&1; then
+    if command -v python3 >/dev/null 2>&1; then
             PG_DB="$db" PG_USER="$user" python3 - "$target" << 'PYSCRIPT'
 import json, os, sys
 from pathlib import Path
@@ -100,7 +101,6 @@ data["Servers"]["1"]["MaintenanceDB"] = os.environ["PG_DB"]
 data["Servers"]["1"]["Username"] = os.environ["PG_USER"]
 p.write_text(json.dumps(data, indent=2) + "\n")
 PYSCRIPT
-        fi
     fi
 }
 

@@ -380,6 +380,7 @@ services:
       - "9900:9000"
     environment:
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-clickhouse_secure_password}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
     volumes:
       - clickhouse_shard1_data:/var/lib/clickhouse
       - ./clickhouse/config/config.xml:/etc/clickhouse-server/config.xml
@@ -417,6 +418,7 @@ services:
       - "9901:9000"
     environment:
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-clickhouse_secure_password}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
     volumes:
       - clickhouse_shard2_data:/var/lib/clickhouse
       - ./clickhouse/config/config.xml:/etc/clickhouse-server/config.xml

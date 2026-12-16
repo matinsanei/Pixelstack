@@ -34,14 +34,28 @@ load_dotenv_file() {
         val="${line#*=}"
         if [[ "$val" =~ ^\"(.*)\"$ ]]; then
             val="${BASH_REMATCH[1]}"
-        elif [[ "$val" =~ ^\x27(.*)\x27$ ]]; then
+        elif [[ "$val" =~ ^\'(.*)\'$ ]]; then
             val="${BASH_REMATCH[1]}"
         fi
-        export "$key=$val"
+        if [[ -z "${!key+x}" ]]; then
+            export "$key=$val"
+        fi
     done < "$env_file"
 }
 
 load_dotenv_file .env
+
+upsert_env_var() {
+    local key="$1"
+    local val="$2"
+    local env_file=".env"
+    touch "$env_file"
+    if grep -qE "^(export[[:space:]]+)?${key}=" "$env_file"; then
+        sed -i.bak -E "s|^((export[[:space:]]+)?${key}=).*|\1${val}|" "$env_file"
+    else
+        printf '%s=%s\n' "$key" "$val" >> "$env_file"
+    fi
+}
 
 SERVICE="${1:-}"
 
@@ -67,7 +81,7 @@ rotate_postgres() {
     docker exec pixelstack_postgres_primary psql -U pixelstack -c "ALTER USER pixelstack WITH PASSWORD '$NEW_PASSWORD';"
     
     # Update .env file
-    sed -i.bak "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$NEW_PASSWORD/" .env
+    upsert_env_var POSTGRES_PASSWORD "$NEW_PASSWORD"
     export POSTGRES_PASSWORD="$NEW_PASSWORD"
     
     # Recreate services so they pick up the updated .env password
@@ -80,6 +94,9 @@ rotate_redis() {
     log_info "Rotating Redis password..."
     
     NEW_PASSWORD=$(openssl rand -base64 32 | tr -d "=+/")
+    local recovery_file=".redis-rotation-recovery"
+    (umask 077 && printf 'OLD_REDIS_PASSWORD=%s\nNEW_REDIS_PASSWORD=%s\n' "${REDIS_PASSWORD:-}" "$NEW_PASSWORD" > "$recovery_file")
+    log_info "Saved protected Redis recovery state to $recovery_file"
     
     # Update Redis master, replicas, and sentinels in-memory before recreating containers with updated .env
     if [[ -n "${REDIS_PASSWORD:-}" ]]; then
@@ -102,26 +119,27 @@ rotate_redis() {
         fi
     done
 
-    for sentinel in pixelstack_redis_sentinel_1 pixelstack_redis_sentinel_2; do
+    for sentinel in pixelstack_redis_sentinel_1 pixelstack_redis_sentinel_2 pixelstack_redis_sentinel_3; do
         if docker ps --format '{{.Names}}' | grep -qx "$sentinel"; then
             docker exec "$sentinel" redis-cli -p 26379 SENTINEL SET mymaster auth-pass "$NEW_PASSWORD"
         fi
     done
     
     # Update .env and export so docker compose picks up the new password
-    sed -i.bak "s/^REDIS_PASSWORD=.*/REDIS_PASSWORD=$NEW_PASSWORD/" .env
+    upsert_env_var REDIS_PASSWORD "$NEW_PASSWORD"
     export REDIS_PASSWORD="$NEW_PASSWORD"
     
     # Recreate Redis (since CLI-arg Redis containers do not persist via CONFIG REWRITE) and dependent services
     local compose_services
     compose_services=$(docker compose config --services 2>/dev/null || true)
     local recreate_targets=(redis-master custom-api authelia)
-    for svc in redis-replica-1 redis-replica-2 redis-sentinel-1 redis-sentinel-2; do
+    for svc in redis-replica-1 redis-replica-2 redis-sentinel-1 redis-sentinel-2 redis-sentinel-3; do
         if grep -qx "$svc" <<< "$compose_services"; then
             recreate_targets+=("$svc")
         fi
     done
     docker compose up -d --force-recreate "${recreate_targets[@]}"
+    rm -f "$recovery_file"
     
     log_info "Redis password rotated successfully!"
 }
@@ -134,13 +152,21 @@ rotate_minio() {
     NEW_PASSWORD=$(openssl rand -base64 32 | tr -d "=+/")
     
     # Update .env
-    sed -i.bak "s/MINIO_ROOT_USER=.*/MINIO_ROOT_USER=$NEW_USER/" .env
-    sed -i.bak "s/^MINIO_ROOT_PASSWORD=.*/MINIO_ROOT_PASSWORD=$NEW_PASSWORD/" .env
+    upsert_env_var MINIO_ROOT_USER "$NEW_USER"
+    upsert_env_var MINIO_ROOT_PASSWORD "$NEW_PASSWORD"
     export MINIO_ROOT_USER="$NEW_USER"
     export MINIO_ROOT_PASSWORD="$NEW_PASSWORD"
     
-    # Recreate object storage cluster
-    docker compose up -d --force-recreate rustfs-1 rustfs-2 rustfs-3 rustfs-4 rustfs-lb
+    # Recreate object storage cluster and credential consumers
+    local compose_services
+    compose_services=$(docker compose config --services 2>/dev/null || true)
+    local recreate_targets=(rustfs-1 rustfs-2 rustfs-3 rustfs-4 rustfs-lb)
+    for svc in custom-api saleor-api saleor-rust saleor-worker; do
+        if grep -qx "$svc" <<< "$compose_services"; then
+            recreate_targets+=("$svc")
+        fi
+    done
+    docker compose up -d --force-recreate "${recreate_targets[@]}"
     
     log_info "MinIO credentials rotated successfully!"
 }
@@ -152,9 +178,9 @@ rotate_authelia() {
     NEW_SESSION=$(openssl rand -hex 32)
     NEW_ENCRYPTION=$(openssl rand -hex 32)
     
-    sed -i.bak "s/AUTHELIA_JWT_SECRET=.*/AUTHELIA_JWT_SECRET=$NEW_JWT/" .env
-    sed -i.bak "s/AUTHELIA_SESSION_SECRET=.*/AUTHELIA_SESSION_SECRET=$NEW_SESSION/" .env
-    sed -i.bak "s/^AUTHELIA_STORAGE_ENCRYPTION_KEY=.*/AUTHELIA_STORAGE_ENCRYPTION_KEY=$NEW_ENCRYPTION/" .env
+    upsert_env_var AUTHELIA_JWT_SECRET "$NEW_JWT"
+    upsert_env_var AUTHELIA_SESSION_SECRET "$NEW_SESSION"
+    upsert_env_var AUTHELIA_STORAGE_ENCRYPTION_KEY "$NEW_ENCRYPTION"
     export AUTHELIA_JWT_SECRET="$NEW_JWT"
     export AUTHELIA_SESSION_SECRET="$NEW_SESSION"
     export AUTHELIA_STORAGE_ENCRYPTION_KEY="$NEW_ENCRYPTION"

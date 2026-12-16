@@ -77,7 +77,10 @@ case $choice in
         
         # Remove existing installation
         if [ -f "$INSTALL_PATH" ] || [ -L "$INSTALL_PATH" ]; then
-            rm -f "$INSTALL_PATH"
+            if ! rm -f "$INSTALL_PATH"; then
+                echo -e "${RED}${CROSS} Failed to remove existing launcher at $INSTALL_PATH!${NC}"
+                exit 1
+            fi
         fi
         
         # Install a launcher so PIXELSTACK_ROOT resolves to the repo directory
@@ -93,6 +96,14 @@ case $choice in
     2)
         echo ""
         echo -e "${CYAN}${GEAR} Installing launcher script...${NC}"
+        
+        # Remove existing installation so redirection cannot follow an old symlink
+        if [ -f "$INSTALL_PATH" ] || [ -L "$INSTALL_PATH" ]; then
+            if ! rm -f "$INSTALL_PATH"; then
+                echo -e "${RED}${CROSS} Failed to remove existing launcher at $INSTALL_PATH!${NC}"
+                exit 1
+            fi
+        fi
         
         # Install a stable launcher so the modular CLI can still find lib/commands.
         if printf '#!/bin/bash\nexec %q "$@"\n' "$CLI_SCRIPT" > "$INSTALL_PATH"
@@ -173,9 +184,22 @@ if [[ $install_aliases =~ ^[Yy]$ ]]; then
                 ;;
         esac
         
-        echo "" >> "$CONFIG_FILE"
-        echo "# PixelStack CLI Aliases" >> "$CONFIG_FILE"
-        echo "source \"$ALIASES_SCRIPT\"" >> "$CONFIG_FILE"
+        if [ "$CONFIG_FILE" = "$HOME/.profile" ]; then
+            cat >> "$CONFIG_FILE" << 'ALIAS_EOF'
+
+# PixelStack CLI Aliases
+alias psx='pixelstack'
+alias psup='pixelstack start'
+alias psdown='pixelstack stop'
+alias psrestart='pixelstack restart'
+alias psstatus='pixelstack status'
+alias pslogs='pixelstack logs'
+ALIAS_EOF
+        else
+            echo "" >> "$CONFIG_FILE"
+            echo "# PixelStack CLI Aliases" >> "$CONFIG_FILE"
+            echo "source \"$ALIASES_SCRIPT\"" >> "$CONFIG_FILE"
+        fi
         
         echo -e "${GREEN}${CHECK} Aliases installed!${NC}"
     else

@@ -15,8 +15,9 @@ groups:
         to: 0
       datasourceUid: prometheus
       model:
-        expr: (sum(rate(pixelstack_http_requests_total{status=~"5.."}[5m])) / sum(rate(pixelstack_http_requests_total[5m])))
-          and (sum(rate(pixelstack_http_requests_total[5m])) > 0)
+        expr: ((sum(rate(pixelstack_http_requests_total{status=~"5.."}[5m])) / sum(rate(pixelstack_http_requests_total[5m])))
+          and (sum(rate(pixelstack_http_requests_total[5m])) > 0))
+          or (sum(rate(pixelstack_http_requests_total[5m])) * 0)
         intervalMs: 1000
         maxDataPoints: 43200
         refId: A
