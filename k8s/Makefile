@@ -67,18 +67,24 @@ network-policies: ## اعمال Network Policies
 	$(KUBECTL) apply -f k8s/50-network-policies.yaml
 
 cert-manager: ## پیکربندی SSL/TLS
+	@if ! $(KUBECTL) get crd certificates.cert-manager.io >/dev/null 2>&1; then \
+		$(KUBECTL) apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.14.5/cert-manager.yaml && \
+		$(KUBECTL) wait --for=condition=available --timeout=180s deployment/cert-manager-webhook -n cert-manager; \
+	fi
 	$(KUBECTL) apply -f k8s/51-cert-manager.yaml
 
-install: check namespace secrets configmaps storage databases infrastructure backend frontend services ingress autoscaling ## نصب کامل
+install: check namespace secrets configmaps storage databases infrastructure backend frontend services ingress autoscaling network-policies cert-manager ## نصب کامل
 	@echo "$(GREEN)نصب با موفقیت انجام شد!$(NC)"
 	@echo "$(YELLOW)برای بررسی وضعیت: make status$(NC)"
 
 upgrade: ## بروزرسانی
-	$(KUBECTL) apply -f k8s/ --recursive
+	$(KUBECTL) apply -k k8s/
 	@echo "$(GREEN)بروزرسانی انجام شد$(NC)"
 
 apply-all: ## اعمال همه فایل‌ها
-	$(KUBECTL) apply -f k8s/ --recursive
+	$(KUBECTL) apply -f k8s/00-namespace.yaml
+	@$(KUBECTL) get secret pixelstack-secrets -n $(NAMESPACE) >/dev/null 2>&1 || $(KUBECTL) apply -f k8s/01-secrets.yaml
+	$(KUBECTL) apply -k k8s/
 
 delete: ## حذف همه منابع
 	@echo "$(YELLOW)در حال حذف...$(NC)"
@@ -150,8 +156,8 @@ dashboard: ## باز کردن Kubernetes Dashboard
 	$(KUBECTL) proxy
 
 backup-secrets: ## Backup از Secrets
-	@mkdir -p backups
-	$(KUBECTL) get secrets -n $(NAMESPACE) -o yaml > backups/secrets-backup-$$(date +%Y%m%d-%H%M%S).yaml
+	@umask 077 && mkdir -p backups && \
+	bash -c 'set -o pipefail; $(KUBECTL) get secrets -n $(NAMESPACE) -o yaml | gpg --symmetric --cipher-algo AES256 -o backups/secrets-backup-$$(date +%Y%m%d-%H%M%S).yaml.gpg'
 	@echo "$(GREEN)Backup ذخیره شد$(NC)"
 
 # Quick access shortcuts

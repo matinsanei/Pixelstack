@@ -85,15 +85,6 @@ services:
       traefik.http.routers.admin-frontend.tls: "true"
       traefik.http.routers.admin-frontend.tls.certresolver: ""
 
-  strapi-enterprise:
-    # Dev: bind-mount only source code directories so editors see live changes.
-    # Runtime dirs (.strapi, public/uploads, database) stay as named volumes
-    # to avoid root-owned files appearing on the host.
-    volumes:
-      - ./cms-enterprise/src:/opt/app/src:rw
-      - ./cms-enterprise/config:/opt/app/config:rw
-    labels: {}
-
   saleor-api:
     labels:
       traefik.http.routers.saleor-api.entrypoints: "websecure"
@@ -109,23 +100,11 @@ services:
       traefik.http.routers.saleor-dashboard.tls: "true"
       traefik.http.routers.saleor-dashboard.tls.certresolver: ""
 
-  minio-lb:
+  rustfs-lb:
     labels:
-      traefik.http.routers.minio-media.entrypoints: "websecure"
-      traefik.http.routers.minio-media.tls: "true"
-      traefik.http.routers.minio-media.tls.certresolver: ""
-
-  artemis-api:
-    labels:
-      traefik.http.routers.artemis-api.entrypoints: "websecure"
-      traefik.http.routers.artemis-api.tls: "true"
-      traefik.http.routers.artemis-api.tls.certresolver: ""
-
-  artemis-frontend:
-    labels:
-      traefik.http.routers.artemis-frontend.entrypoints: "websecure"
-      traefik.http.routers.artemis-frontend.tls: "true"
-      traefik.http.routers.artemis-frontend.tls.certresolver: ""
+      traefik.http.routers.rustfs-s3.entrypoints: "websecure"
+      traefik.http.routers.rustfs-s3.tls: "true"
+      traefik.http.routers.rustfs-s3.tls.certresolver: ""
 
   # ops-center:
   #   labels:

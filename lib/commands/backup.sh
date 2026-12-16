@@ -27,7 +27,7 @@ backup_create() {
   chown -R 1001:1001 "$backup_dir" 2>/dev/null || true
 
   local PG_USER="${POSTGRES_USER:-pixelstack}"
-  local PG_PASS="${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}"
+  local PG_PASS="${POSTGRES_PASSWORD:-changeme_postgres_password}"
   local SALEOR_PASS="${SALEOR_DB_PASSWORD:-strongSaleorPassword123}"
   local MINIO_USER="${MINIO_ROOT_USER:-pixelstack}"
   local MINIO_PASS="${MINIO_ROOT_PASSWORD:-pixelstack_minio_2025}"
@@ -128,6 +128,8 @@ backup_restore() {
   fi
 
   local PG_USER="${POSTGRES_USER:-pixelstack}"
+  local PG_PASS="${POSTGRES_PASSWORD:-changeme_postgres_password}"
+  local SALEOR_PASS="${SALEOR_DB_PASSWORD:-strongSaleorPassword123}"
   local MINIO_USER="${MINIO_ROOT_USER:-pixelstack}"
   local MINIO_PASS="${MINIO_ROOT_PASSWORD:-pixelstack_minio_2025}"
 
@@ -137,11 +139,11 @@ backup_restore() {
   log_info "Restoring databases..."
 
   if [ -f "$target_dir/pixelstack_db.backup" ]; then
-    docker exec "$pg_container" psql -U "$PG_USER" -d postgres \
+    docker exec -e PGPASSWORD="$PG_PASS" "$pg_container" psql -U "$PG_USER" -d postgres \
       -c "DROP DATABASE IF EXISTS pixelstack_db;" \
       -c "CREATE DATABASE pixelstack_db OWNER $PG_USER;" >/dev/null 2>&1
     docker cp "$target_dir/pixelstack_db.backup" "$pg_container":/tmp/pixelstack_db.backup
-    docker exec "$pg_container" pg_restore -U "$PG_USER" -d pixelstack_db --clean --if-exists --no-owner /tmp/pixelstack_db.backup 2>/dev/null || true
+    docker exec -e PGPASSWORD="$PG_PASS" "$pg_container" pg_restore -U "$PG_USER" -d pixelstack_db --clean --if-exists --no-owner /tmp/pixelstack_db.backup
     docker exec "$pg_container" rm -f /tmp/pixelstack_db.backup
     log_success "pixelstack_db restored"
   else
@@ -149,11 +151,11 @@ backup_restore() {
   fi
 
   if [ -f "$target_dir/strapi_core_db.backup" ]; then
-    docker exec "$pg_container" psql -U "$PG_USER" -d postgres \
+    docker exec -e PGPASSWORD="$PG_PASS" "$pg_container" psql -U "$PG_USER" -d postgres \
       -c "DROP DATABASE IF EXISTS strapi_core_db;" \
       -c "CREATE DATABASE strapi_core_db OWNER $PG_USER;" >/dev/null 2>&1
     docker cp "$target_dir/strapi_core_db.backup" "$pg_container":/tmp/strapi_core_db.backup
-    docker exec "$pg_container" pg_restore -U "$PG_USER" -d strapi_core_db --clean --if-exists --no-owner /tmp/strapi_core_db.backup 2>/dev/null || true
+    docker exec -e PGPASSWORD="$PG_PASS" "$pg_container" pg_restore -U "$PG_USER" -d strapi_core_db --clean --if-exists --no-owner /tmp/strapi_core_db.backup
     docker exec "$pg_container" rm -f /tmp/strapi_core_db.backup
     log_success "strapi_core_db restored"
   else
@@ -161,13 +163,13 @@ backup_restore() {
   fi
 
   if [ -f "$target_dir/saleor_db.backup" ]; then
-    docker exec "$saleor_container" psql -U saleor -d postgres \
+    docker exec -e PGPASSWORD="$SALEOR_PASS" "$saleor_container" psql -U saleor -d postgres \
       -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='saleor' AND pid <> pg_backend_pid();" >/dev/null 2>&1 || true
-    docker exec "$saleor_container" psql -U saleor -d postgres \
+    docker exec -e PGPASSWORD="$SALEOR_PASS" "$saleor_container" psql -U saleor -d postgres \
       -c "DROP DATABASE IF EXISTS saleor;" \
       -c "CREATE DATABASE saleor OWNER saleor;" >/dev/null 2>&1
     docker cp "$target_dir/saleor_db.backup" "$saleor_container":/tmp/saleor_db.backup
-    docker exec "$saleor_container" pg_restore -U saleor -d saleor --clean --if-exists --no-owner /tmp/saleor_db.backup 2>/dev/null || true
+    docker exec -e PGPASSWORD="$SALEOR_PASS" "$saleor_container" pg_restore -U saleor -d saleor --clean --if-exists --no-owner /tmp/saleor_db.backup 2>/dev/null || true
     docker exec "$saleor_container" rm -f /tmp/saleor_db.backup
     log_success "saleor_db restored"
   else
