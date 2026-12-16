@@ -53,7 +53,8 @@ This script automatically:
 > configuration database (user-created accounts and saved server registrations):
 > ```bash
 > docker compose -f docker-compose.db.yml down
-> VOL=$(docker volume ls -q --filter "label=com.docker.compose.volume=pgadmin_data" | head -n1)
+> PROJECT=$(docker compose -f docker-compose.db.yml config | awk '/^name:/{print $2; exit}')
+> VOL=$(docker volume ls -q --filter "label=com.docker.compose.project=$PROJECT" --filter "label=com.docker.compose.volume=pgadmin_data" | head -n1)
 > if [ -n "$VOL" ]; then docker volume rm "$VOL"; fi
 > docker compose -f docker-compose.db.yml up -d
 > ```
