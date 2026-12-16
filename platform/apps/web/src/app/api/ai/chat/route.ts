@@ -94,14 +94,22 @@ async function redisAtomicRateLimit(ip: string): Promise<boolean | null> {
   });
 }
 
-async function isRateLimited(ip: string): Promise<boolean> {
-  const sharedResult = await redisAtomicRateLimit(ip);
-  if (sharedResult !== null) return sharedResult;
+async function isRateLimited(ip: string): Promise<boolean | 'unavailable'> {
+  if (process.env.REDIS_URL) {
+    const sharedResult = await redisAtomicRateLimit(ip);
+    if (sharedResult === null) return 'unavailable';
+    return sharedResult;
+  }
 
   const now = Date.now();
-  if (ipHits.size > 1000) {
+  if (ipHits.size >= 1000) {
     for (const [k, v] of ipHits.entries()) {
       if (now > v.resetAt) ipHits.delete(k);
+    }
+    while (ipHits.size >= 5000) {
+      const oldestKey = ipHits.keys().next().value;
+      if (oldestKey === undefined) break;
+      ipHits.delete(oldestKey);
     }
   }
   const entry = ipHits.get(ip);
@@ -126,17 +134,41 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
   }
 
-  const clientIp = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
-  if (await isRateLimited(clientIp)) {
+  const clientIp =
+    req.headers.get('x-real-ip')?.trim() ||
+    req.headers.get('x-forwarded-for')?.split(',').pop()?.trim() ||
+    'unknown';
+  const rateLimitState = await isRateLimited(clientIp);
+  if (rateLimitState === 'unavailable') {
+    return NextResponse.json({ error: 'Rate limit service unavailable' }, { status: 503 });
+  }
+  if (rateLimitState) {
     return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 });
   }
 
-  if (process.env.NEXT_PUBLIC_MOCKED !== '1') {
+  if (process.env.NEXT_PUBLIC_MOCKED === '1') {
+    return NextResponse.json({
+      text: 'Mocked AI response (NEXT_PUBLIC_MOCKED=1).',
+      mocked: true,
+    });
+  }
+
+  {
     const authController = new AbortController();
     const authTimeout = setTimeout(() => authController.abort(), AUTH_TIMEOUT_MS);
+    const authHeaders: Record<string, string> = {
+      Authorization: `Bearer ${sessionToken}`,
+    };
+    const forwardedHost = req.headers.get('x-forwarded-host') || req.headers.get('host');
+    if (forwardedHost) authHeaders['x-forwarded-host'] = forwardedHost;
+    const forwardedProto = req.headers.get('x-forwarded-proto');
+    if (forwardedProto) authHeaders['x-forwarded-proto'] = forwardedProto;
+    const shopId = req.headers.get('x-shop-id');
+    if (shopId) authHeaders['x-shop-id'] = shopId;
+
     try {
       const meRes = await fetch(`${API_BASE_URL}/api/auth/me`, {
-        headers: { Authorization: `Bearer ${sessionToken}` },
+        headers: authHeaders,
         cache: 'no-store',
         signal: authController.signal,
       });
@@ -170,9 +202,27 @@ export async function POST(req: Request) {
   };
 
   try {
-    const rawText = await req.text();
-    if (Buffer.byteLength(rawText, 'utf8') > MAX_BODY_BYTES) {
-      return NextResponse.json({ error: 'Request body too large' }, { status: 413 });
+    let rawText = '';
+    if (req.body) {
+      const reader = req.body.getReader();
+      const decoder = new TextDecoder();
+      let totalBytes = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        totalBytes += value.byteLength;
+        if (totalBytes > MAX_BODY_BYTES) {
+          await reader.cancel();
+          return NextResponse.json({ error: 'Request body too large' }, { status: 413 });
+        }
+        rawText += decoder.decode(value, { stream: true });
+      }
+      rawText += decoder.decode();
+    } else {
+      rawText = await req.text();
+      if (Buffer.byteLength(rawText, 'utf8') > MAX_BODY_BYTES) {
+        return NextResponse.json({ error: 'Request body too large' }, { status: 413 });
+      }
     }
     body = JSON.parse(rawText);
   } catch {

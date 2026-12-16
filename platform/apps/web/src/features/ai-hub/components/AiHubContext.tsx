@@ -183,6 +183,20 @@ export function AiHubProvider({ children }: { children: React.ReactNode }) {
     systemPrompt?: string,
     replyTo?: ChatMessage['replyTo'],
   ) => {
+    const MAX_CONTENT_CHARS = 8000;
+    const MAX_BODY_BYTES = 256 * 1024;
+    const rawOutboundContent = replyTo
+      ? `[Replying to ${replyTo.sender}: "${replyTo.excerpt}"]\n\n${content}`
+      : content;
+    if (rawOutboundContent.length > MAX_CONTENT_CHARS) {
+      toast.error(
+        isFa
+          ? `پیام بیش از حد طولانی است (حداکثر ${MAX_CONTENT_CHARS} کاراکتر).`
+          : `Message is too long (maximum ${MAX_CONTENT_CHARS} characters).`,
+      );
+      return;
+    }
+
     const model = selectedModel;
     const now = new Date().toLocaleTimeString(isFa ? 'fa-IR' : 'en-US', {
       hour: '2-digit',
@@ -207,8 +221,6 @@ export function AiHubProvider({ children }: { children: React.ReactNode }) {
       createdAt: now,
     };
 
-    const MAX_CONTENT_CHARS = 8000;
-    const MAX_BODY_BYTES = 256 * 1024;
     const priorMessages = activeMessages
       .filter((m) => typeof m.content === 'string' && m.content.length > 0)
       .map((m) => ({

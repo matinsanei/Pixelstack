@@ -374,7 +374,9 @@ export async function proxy(request: NextRequest) {
         request.headers.get('authorization') ||
           request.cookies.get('session-token') ||
           request.cookies.get('accessToken') ||
-          request.cookies.get('refreshToken'),
+          request.cookies.get('refreshToken') ||
+          request.cookies.get('__prerender_bypass') ||
+          request.cookies.get('__next_preview_data'),
       );
       if (hasAuthCreds) {
         rewritten.headers.set('Cache-Control', 'private, no-store');
