@@ -1175,10 +1175,25 @@ impl AccountMutation {
     async fn staff_bulk_delete(&self, ctx: &Context<'_>, ids: Vec<ID>) -> Result<GqlBulkResult> {
         let req = require_perm(ctx, "manage_staff").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let uids: Vec<i32> = ids.iter().filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0)).collect();
-        match saleor_rustify_db::account_writes::bulk_delete_users(db, req, &uids, true).await {
-            Ok(n) => Ok(GqlBulkResult { count: Some(n as i32), errors: vec![] }),
-            Err(e) => Ok(GqlBulkResult { count: None, errors: vec![aerr("INVALID", None, e.to_string())] }),
+        let mut uids = Vec::with_capacity(ids.len());
+        let mut errors = Vec::new();
+        for i in &ids {
+            match saleor_rustify_db::catalog::parse_gid(&i.0) {
+                Some(uid) => uids.push(uid),
+                None => errors.push(aerr("INVALID", Some("ids".into()), format!("invalid user id '{}'", i.0))),
+            }
+        }
+        match saleor_rustify_db::account_writes::bulk_delete_users_detailed(db, req, &uids, true).await {
+            Ok(out) => {
+                for (uid, msg) in out.errors {
+                    errors.push(aerr("INVALID", Some("ids".into()), format!("user {}: {}", crate::common::gid("User", uid), msg)));
+                }
+                Ok(GqlBulkResult { count: Some(out.count as i32), errors })
+            }
+            Err(e) => {
+                errors.push(aerr("INVALID", None, e.to_string()));
+                Ok(GqlBulkResult { count: None, errors })
+            }
         }
     }
 
@@ -1287,20 +1302,50 @@ impl AccountMutation {
     async fn customer_bulk_delete(&self, ctx: &Context<'_>, ids: Vec<ID>) -> Result<gen::CustomerBulkDelete> {
         let req = require_perm(ctx, "manage_users").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let uids: Vec<i32> = ids.iter().filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0)).collect();
-        match saleor_rustify_db::account_writes::bulk_delete_users(db, req, &uids, false).await {
-            Ok(_) => Ok(gen::CustomerBulkDelete { errors: vec![] }),
-            Err(e) => Ok(gen::CustomerBulkDelete { errors: vec![aerr("INVALID", None, e.to_string())] }),
+        let mut uids = Vec::with_capacity(ids.len());
+        let mut errors = Vec::new();
+        for i in &ids {
+            match saleor_rustify_db::catalog::parse_gid(&i.0) {
+                Some(uid) => uids.push(uid),
+                None => errors.push(aerr("INVALID", Some("ids".into()), format!("invalid user id '{}'", i.0))),
+            }
+        }
+        match saleor_rustify_db::account_writes::bulk_delete_users_detailed(db, req, &uids, false).await {
+            Ok(out) => {
+                for (uid, msg) in out.errors {
+                    errors.push(aerr("INVALID", Some("ids".into()), format!("user {}: {}", crate::common::gid("User", uid), msg)));
+                }
+                Ok(gen::CustomerBulkDelete { errors })
+            }
+            Err(e) => {
+                errors.push(aerr("INVALID", None, e.to_string()));
+                Ok(gen::CustomerBulkDelete { errors })
+            }
         }
     }
 
     async fn user_bulk_set_active(&self, ctx: &Context<'_>, ids: Vec<ID>, #[graphql(name = "isActive")] is_active: bool) -> Result<GqlBulkResult> {
         let req = require_perm(ctx, "manage_users").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let uids: Vec<i32> = ids.iter().filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0)).collect();
-        match saleor_rustify_db::account_writes::bulk_set_active(db, req, &uids, is_active).await {
-            Ok(n) => Ok(GqlBulkResult { count: Some(n as i32), errors: vec![] }),
-            Err(e) => Ok(GqlBulkResult { count: None, errors: vec![aerr("INVALID", None, e.to_string())] }),
+        let mut uids = Vec::with_capacity(ids.len());
+        let mut errors = Vec::new();
+        for i in &ids {
+            match saleor_rustify_db::catalog::parse_gid(&i.0) {
+                Some(uid) => uids.push(uid),
+                None => errors.push(aerr("INVALID", Some("ids".into()), format!("invalid user id '{}'", i.0))),
+            }
+        }
+        match saleor_rustify_db::account_writes::bulk_set_active_detailed(db, req, &uids, is_active).await {
+            Ok(out) => {
+                for (uid, msg) in out.errors {
+                    errors.push(aerr("INVALID", Some("ids".into()), format!("user {}: {}", crate::common::gid("User", uid), msg)));
+                }
+                Ok(GqlBulkResult { count: Some(out.count as i32), errors })
+            }
+            Err(e) => {
+                errors.push(aerr("INVALID", None, e.to_string()));
+                Ok(GqlBulkResult { count: None, errors })
+            }
         }
     }
 
@@ -2115,14 +2160,17 @@ impl AccountMutation {
             is_confirmed: input.is_confirmed,
         };
         let mut n = 0;
+        let mut errors = Vec::new();
         for i in &ids {
-            if let Some(uid) = saleor_rustify_db::catalog::parse_gid(&i.0) {
-                if saleor_rustify_db::account_writes::update_user(db, req, uid, false, &patch).await.is_ok() {
-                    n += 1;
-                }
+            match saleor_rustify_db::catalog::parse_gid(&i.0) {
+                Some(uid) => match saleor_rustify_db::account_writes::update_user(db, req, uid, false, &patch).await {
+                    Ok(()) => n += 1,
+                    Err(e) => errors.push(aerr("INVALID", Some("ids".into()), format!("user {}: {}", crate::common::gid("User", uid), e))),
+                },
+                None => errors.push(aerr("INVALID", Some("ids".into()), format!("invalid user id '{}'", i.0))),
             }
         }
-        Ok(GqlBulkResult { count: Some(n), errors: vec![] })
+        Ok(GqlBulkResult { count: Some(n), errors })
     }
 
     // ------------------------------------------------------------------
