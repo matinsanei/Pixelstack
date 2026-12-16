@@ -127,8 +127,13 @@ nano .env
 ```
 
 ### Step 2: Start the Full Infrastructure
+> Note: if you customized `POSTGRES_USER` or `POSTGRES_DB` in `.env`, run `./start.sh` (or `./start-clean.sh`) so `postgres/servers.json` is synchronized for pgAdmin before starting containers.
+
 ```bash
-# Build and start all services
+# Recommended (loads .env and syncs pgAdmin servers.json):
+./start.sh
+
+# Or start services directly with Docker Compose:
 docker compose -f docker-compose.db.yml up -d
 
 # Verify container status

@@ -64,6 +64,52 @@ echo -e "${YELLOW}🚀 Starting database infrastructure...${NC}"
 echo -e "${YELLOW}⏳ Creating volumes and starting containers (this will take 30-60 seconds)...${NC}"
 echo ""
 
+load_dotenv_file() {
+    local env_file="$1"
+    local line key val
+    [ -f "$env_file" ] || return 0
+    while IFS= read -r line || [ -n "$line" ]; do
+        line="${line%$'\r'}"
+        [[ -z "${line//[[:space:]]/}" || "$line" =~ ^[[:space:]]*# ]] && continue
+        line="${line#export }"
+        [[ "$line" != *=* ]] && continue
+        key="${line%%=*}"
+        key="${key//[[:space:]]/}"
+        val="${line#*=}"
+        if [[ "$val" =~ ^\"(.*)\"([[:space:]]*#.*)?$ ]]; then
+            val="${BASH_REMATCH[1]}"
+        elif [[ "$val" =~ ^\'(.*)\'([[:space:]]*#.*)?$ ]]; then
+            val="${BASH_REMATCH[1]}"
+        else
+            val="${val%%#*}"
+            val="${val%"${val##*[![:space:]]}"}"
+        fi
+        if [ -z "${!key+x}" ]; then
+            export "$key=$val"
+        fi
+    done < "$env_file"
+}
+
+sync_pgadmin_servers() {
+    local db="${POSTGRES_DB:-pixelstack_db}"
+    local user="${POSTGRES_USER:-pixelstack}"
+    local target="postgres/servers.json"
+    if command -v python3 >/dev/null 2>&1; then
+            PG_DB="$db" PG_USER="$user" python3 - "$target" << 'PYSCRIPT'
+import json, os, sys
+from pathlib import Path
+p = Path(sys.argv[1])
+data = json.loads(p.read_text()) if p.exists() else {"Servers": {"1": {"Name": "PixelStack PostgreSQL Primary", "Group": "PixelStack", "Host": "postgres-primary", "Port": 5432, "SSLMode": "prefer"}}}
+data["Servers"]["1"]["MaintenanceDB"] = os.environ["PG_DB"]
+data["Servers"]["1"]["Username"] = os.environ["PG_USER"]
+p.write_text(json.dumps(data, indent=2) + "\n")
+PYSCRIPT
+    fi
+}
+
+load_dotenv_file .env
+sync_pgadmin_servers
+
 # Start services while filtering verbose Docker output for cleaner logs
 docker compose -f docker-compose.db.yml up -d 2>&1 | \
     grep -v "Pulling" | \
@@ -107,7 +153,8 @@ fi
 
 # Redis connectivity test
 echo -e "${YELLOW}Testing Redis...${NC}"
-if docker exec pixelstack_redis_master redis-cli -a "redis_secure_password_2025" ping > /dev/null 2>&1; then
+load_dotenv_file .env
+if docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD:-redis_secure_password_2025}" pixelstack_redis_master redis-cli --no-auth-warning ping > /dev/null 2>&1; then
     echo -e "${GREEN}✅ Redis Master is ready${NC}"
 else
     echo -e "${RED}❌ Redis Master is not ready${NC}"
@@ -129,11 +176,11 @@ echo "════════════════════════�
 echo -e "${NC}"
 
 echo -e "${GREEN}📊 Management Panels:${NC}"
-echo "  • Grafana:         http://localhost:3000"
+echo "  • Grafana:         http://localhost:3002"
 echo "  • Prometheus:      http://localhost:9090"
 echo "  • pgAdmin:         http://localhost:5050"
 echo "  • Redis Commander: http://localhost:8081"
-echo "  • MinIO Console:   http://localhost:9001"
+echo "  • MinIO Console:   http://localhost:5115"
 echo ""
 
 echo -e "${GREEN}🔌 Database Connections:${NC}"

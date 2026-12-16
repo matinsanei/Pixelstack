@@ -1,0 +1,13 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "PixelStack PostgreSQL Primary",
+      "Group": "PixelStack",
+      "Host": "postgres-primary",
+      "Port": 5432,
+      "MaintenanceDB": "pixelstack_db",
+      "Username": "pixelstack",
+      "SSLMode": "prefer"
+    }
+  }
+}

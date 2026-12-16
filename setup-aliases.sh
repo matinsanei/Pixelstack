@@ -3,7 +3,14 @@
 # PixelStack unified CLI aliases.
 # Source this file from ~/.bashrc or ~/.zshrc.
 
-PIXELSTACK_CLI_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -n "${ZSH_VERSION:-}" ]; then
+    _PIXELSTACK_ALIAS_SRC="${(%):-%x}"
+elif [ -n "${BASH_VERSION:-}" ]; then
+    _PIXELSTACK_ALIAS_SRC="${BASH_SOURCE[0]}"
+else
+    _PIXELSTACK_ALIAS_SRC="$0"
+fi
+PIXELSTACK_CLI_ROOT="$(cd "$(dirname "$_PIXELSTACK_ALIAS_SRC")" && pwd)"
 PIXELSTACK_CLI="$PIXELSTACK_CLI_ROOT/pixelstack"
 
 alias pixelstack="$PIXELSTACK_CLI"

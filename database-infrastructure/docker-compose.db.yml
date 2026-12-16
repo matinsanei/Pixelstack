@@ -378,10 +378,9 @@ services:
     ports:
       - "8123:8123"
       - "9900:9000"
-    # environment:
-    #   CLICKHOUSE_USER: ${CLICKHOUSE_USER:-pixelstack}
-    #   CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-clickhouse_secure_password}
-    #   CLICKHOUSE_DB: ${CLICKHOUSE_DB:-analytics}
+    environment:
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-clickhouse_secure_password}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
     volumes:
       - clickhouse_shard1_data:/var/lib/clickhouse
       - ./clickhouse/config/config.xml:/etc/clickhouse-server/config.xml
@@ -390,7 +389,7 @@ services:
       - db-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "clickhouse-client", "--query", "SELECT 1"]
+      test: ["CMD-SHELL", "clickhouse-client --password \"$${CLICKHOUSE_PASSWORD:-clickhouse_secure_password}\" --query 'SELECT 1'"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -417,10 +416,9 @@ services:
     ports:
       - "8124:8123"
       - "9901:9000"
-    # environment:
-    #   CLICKHOUSE_USER: ${CLICKHOUSE_USER:-pixelstack}
-    #   CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-clickhouse_secure_password}
-    #   CLICKHOUSE_DB: ${CLICKHOUSE_DB:-analytics}
+    environment:
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-clickhouse_secure_password}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
     volumes:
       - clickhouse_shard2_data:/var/lib/clickhouse
       - ./clickhouse/config/config.xml:/etc/clickhouse-server/config.xml
@@ -429,7 +427,7 @@ services:
       - db-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "clickhouse-client", "--query", "SELECT 1"]
+      test: ["CMD-SHELL", "clickhouse-client --password \"$${CLICKHOUSE_PASSWORD:-clickhouse_secure_password}\" --query 'SELECT 1'"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -636,7 +634,8 @@ services:
     volumes:
       - grafana_data:/var/lib/grafana
       - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
-      - ./monitoring/grafana/datasources:/etc/grafana/provisioning/datasources
+      - ./monitoring/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources
+      - ./monitoring/grafana/provisioning/alerting:/etc/grafana/provisioning/alerting
     depends_on:
       - prometheus
     networks:
@@ -690,7 +689,7 @@ services:
       - "5050:80"
     volumes:
       - pgadmin_data:/var/lib/pgadmin
-      - ./postgres/pgadmin/servers.json:/pgadmin4/servers.json
+      - ./postgres/servers.json:/pgadmin4/servers.json:ro
     depends_on:
       - postgres-primary
     networks:

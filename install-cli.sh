@@ -73,18 +73,23 @@ read choice
 case $choice in
     1)
         echo ""
-        echo -e "${CYAN}${GEAR} Creating symlink...${NC}"
+        echo -e "${CYAN}${GEAR} Creating development launcher...${NC}"
         
         # Remove existing installation
         if [ -f "$INSTALL_PATH" ] || [ -L "$INSTALL_PATH" ]; then
-            rm -f "$INSTALL_PATH"
+            if ! rm -f "$INSTALL_PATH"; then
+                echo -e "${RED}${CROSS} Failed to remove existing launcher at $INSTALL_PATH!${NC}"
+                exit 1
+            fi
         fi
         
-        # Create symlink
-        if ln -s "$CLI_SCRIPT" "$INSTALL_PATH"; then
-            echo -e "${GREEN}${CHECK} Symlink created successfully!${NC}"
+        # Install a launcher so PIXELSTACK_ROOT resolves to the repo directory
+        if printf '#!/bin/bash\nexec %q "$@"\n' "$CLI_SCRIPT" > "$INSTALL_PATH"
+        then
+            chmod +x "$INSTALL_PATH"
+            echo -e "${GREEN}${CHECK} Development launcher created successfully!${NC}"
         else
-            echo -e "${RED}${CROSS} Failed to create symlink!${NC}"
+            echo -e "${RED}${CROSS} Failed to create launcher!${NC}"
             exit 1
         fi
         ;;
@@ -92,11 +97,16 @@ case $choice in
         echo ""
         echo -e "${CYAN}${GEAR} Installing launcher script...${NC}"
         
+        # Remove existing installation so redirection cannot follow an old symlink
+        if [ -f "$INSTALL_PATH" ] || [ -L "$INSTALL_PATH" ]; then
+            if ! rm -f "$INSTALL_PATH"; then
+                echo -e "${RED}${CROSS} Failed to remove existing launcher at $INSTALL_PATH!${NC}"
+                exit 1
+            fi
+        fi
+        
         # Install a stable launcher so the modular CLI can still find lib/commands.
-        if cat > "$INSTALL_PATH" <<LAUNCHER
-#!/bin/bash
-exec "$CLI_SCRIPT" "\$@"
-LAUNCHER
+        if printf '#!/bin/bash\nexec %q "$@"\n' "$CLI_SCRIPT" > "$INSTALL_PATH"
         then
             chmod +x "$INSTALL_PATH"
             echo -e "${GREEN}${CHECK} Launcher installed successfully!${NC}"
@@ -125,14 +135,18 @@ if [ "$EUID" -ne 0 ]; then
         echo -e "${YELLOW}⚠️  $HOME/.local/bin is not in your PATH${NC}"
         echo -e "${CYAN}${GEAR} Adding to your shell configuration...${NC}"
         
-        # Detect shell and add to appropriate config file
-        if [ -n "$ZSH_VERSION" ]; then
-            CONFIG_FILE="$HOME/.zshrc"
-        elif [ -n "$BASH_VERSION" ]; then
-            CONFIG_FILE="$HOME/.bashrc"
-        else
-            CONFIG_FILE="$HOME/.profile"
-        fi
+        # Detect user's login shell and add to appropriate config file
+        case "$(basename "${SHELL:-}")" in
+            zsh)
+                CONFIG_FILE="$HOME/.zshrc"
+                ;;
+            bash)
+                CONFIG_FILE="$HOME/.bashrc"
+                ;;
+            *)
+                CONFIG_FILE="$HOME/.profile"
+                ;;
+        esac
         
         echo "" >> "$CONFIG_FILE"
         echo "# PixelStack CLI Path" >> "$CONFIG_FILE"
@@ -157,18 +171,35 @@ if [[ $install_aliases =~ ^[Yy]$ ]]; then
         # Source the aliases setup
         source "$ALIASES_SCRIPT"
         
-        # Add aliases to shell config
-        if [ -n "$ZSH_VERSION" ]; then
-            CONFIG_FILE="$HOME/.zshrc"
-        elif [ -n "$BASH_VERSION" ]; then
-            CONFIG_FILE="$HOME/.bashrc"
-        else
-            CONFIG_FILE="$HOME/.profile"
-        fi
+        # Add aliases to user's login shell config
+        case "$(basename "${SHELL:-}")" in
+            zsh)
+                CONFIG_FILE="$HOME/.zshrc"
+                ;;
+            bash)
+                CONFIG_FILE="$HOME/.bashrc"
+                ;;
+            *)
+                CONFIG_FILE="$HOME/.profile"
+                ;;
+        esac
         
-        echo "" >> "$CONFIG_FILE"
-        echo "# PixelStack CLI Aliases" >> "$CONFIG_FILE"
-        echo "source \"$ALIASES_SCRIPT\"" >> "$CONFIG_FILE"
+        if [ "$CONFIG_FILE" = "$HOME/.profile" ]; then
+            cat >> "$CONFIG_FILE" << 'ALIAS_EOF'
+
+# PixelStack CLI Aliases
+alias psx='pixelstack'
+alias psup='pixelstack start'
+alias psdown='pixelstack stop'
+alias psrestart='pixelstack restart'
+alias psstatus='pixelstack status'
+alias pslogs='pixelstack logs'
+ALIAS_EOF
+        else
+            echo "" >> "$CONFIG_FILE"
+            echo "# PixelStack CLI Aliases" >> "$CONFIG_FILE"
+            echo "source \"$ALIASES_SCRIPT\"" >> "$CONFIG_FILE"
+        fi
         
         echo -e "${GREEN}${CHECK} Aliases installed!${NC}"
     else
