@@ -150,7 +150,8 @@ async fn recalc_totals(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<()>
     }
 
     let order = lock_order(txn, order_id).await?;
-    let total = (subtotal - order_discount_total + order.shipping_price_gross_amount)
+    let total = ((subtotal - order_discount_total).max(Decimal::ZERO)
+        + order.shipping_price_gross_amount)
         .max(Decimal::ZERO);
     let undiscounted_total =
         (undiscounted_subtotal + order.shipping_price_gross_amount).max(Decimal::ZERO);
