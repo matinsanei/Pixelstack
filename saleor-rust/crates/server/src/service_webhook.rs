@@ -127,6 +127,8 @@ impl WebhookService for WebhookServiceImpl {
         &self,
         request: Request<TriggerEventRequest>,
     ) -> Result<Response<TriggerEventResponse>, Status> {
+        let db = self.db()?;
+        crate::access::authorize(db, request.metadata(), crate::access::MANAGE_APPS).await?;
         let req = request.into_inner();
         if req.event_type.is_empty() {
             return Ok(Response::new(TriggerEventResponse {
@@ -142,8 +144,7 @@ impl WebhookService for WebhookServiceImpl {
             }));
         }
         let channel = if req.channel.is_empty() { None } else { Some(req.channel.as_str()) };
-        match webhooks::trigger_event(self.db()?, &req.event_type, channel, &req.payload_json).await
-        {
+        match webhooks::trigger_event(db, &req.event_type, channel, &req.payload_json).await {
             Ok(ids) => Ok(Response::new(TriggerEventResponse {
                 delivery_ids: ids.into_iter().map(|i| i.to_string()).collect(),
                 errors: vec![],
@@ -156,8 +157,10 @@ impl WebhookService for WebhookServiceImpl {
         &self,
         request: Request<GetDeliveryRequest>,
     ) -> Result<Response<GetDeliveryResponse>, Status> {
+        let db = self.db()?;
+        crate::access::authorize(db, request.metadata(), crate::access::MANAGE_APPS).await?;
         let id: i32 = request.into_inner().id.parse().unwrap_or(-1);
-        match webhooks::view(self.db()?, id).await {
+        match webhooks::view(db, id).await {
             Ok(d) => Ok(Response::new(GetDeliveryResponse {
                 delivery: Some(Self::info(&d)),
                 errors: vec![],
@@ -173,8 +176,10 @@ impl WebhookService for WebhookServiceImpl {
         &self,
         request: Request<ListAttemptsRequest>,
     ) -> Result<Response<ListAttemptsResponse>, Status> {
+        let db = self.db()?;
+        crate::access::authorize(db, request.metadata(), crate::access::MANAGE_APPS).await?;
         let id: i32 = request.into_inner().delivery_id.parse().unwrap_or(-1);
-        let attempts = webhooks::list_attempts(self.db()?, id)
+        let attempts = webhooks::list_attempts(db, id)
             .await
             .map_err(|e| Status::internal(e.to_string()))?;
         Ok(Response::new(ListAttemptsResponse {
@@ -195,6 +200,7 @@ impl WebhookService for WebhookServiceImpl {
         request: Request<SendDeliveryRequest>,
     ) -> Result<Response<SendDeliveryResponse>, Status> {
         let db = self.db()?;
+        crate::access::authorize(db, request.metadata(), crate::access::MANAGE_APPS).await?;
         let id: i32 = request.into_inner().delivery_id.parse().unwrap_or(-1);
         match deliver(db, &self.domain, id).await {
             Ok(updated) => Ok(Response::new(SendDeliveryResponse {
@@ -210,9 +216,11 @@ impl WebhookService for WebhookServiceImpl {
         &self,
         request: Request<DueDeliveriesRequest>,
     ) -> Result<Response<DueDeliveriesResponse>, Status> {
+        let db = self.db()?;
+        crate::access::authorize(db, request.metadata(), crate::access::MANAGE_APPS).await?;
         let first = request.into_inner().first;
         let first = if first <= 0 { 100 } else { (first as u64).min(1000) };
-        let ids = webhooks::due_deliveries(self.db()?, first)
+        let ids = webhooks::due_deliveries(db, first)
             .await
             .map_err(|e| Status::internal(e.to_string()))?;
         Ok(Response::new(DueDeliveriesResponse {

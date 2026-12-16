@@ -243,11 +243,12 @@ fun ChatScreen(
                     catalog.entries.take(6).forEach { (_, url) ->
                         withContext(Dispatchers.IO) {
                             runCatching {
+                                if (!isAllowedArtemifyUrl(url)) return@runCatching
                                 val dir = File(context.cacheDir, "gifts")
                                 dir.mkdirs()
-                                val file = File(dir, url.substringAfterLast('/'))
+                                val file = File(dir, "${safeCacheKey(url)}.json")
                                 if (!file.exists() || file.length() == 0L) {
-                                    file.writeText(AppGraph.api.fetchText(url))
+                                    file.writeText(fetchGiftText(url))
                                 }
                             }
                         }

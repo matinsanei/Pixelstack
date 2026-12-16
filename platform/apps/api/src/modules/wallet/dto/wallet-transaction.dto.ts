@@ -1,7 +1,15 @@
 import { z } from 'zod';
 
+const PositiveCurrencyAmount = z
+  .number()
+  .finite()
+  .min(0.01, 'Amount must be at least 0.01')
+  .refine((v) => Number(v.toFixed(2)) === v, {
+    message: 'Amount cannot have more than 2 decimal places',
+  });
+
 export const CreditWalletSchema = z.object({
-  amount: z.number().finite().positive(),
+  amount: PositiveCurrencyAmount,
   description: z.string().optional(),
   referenceId: z.string().optional(),
   idempotencyKey: z.string().min(1).max(255).optional(),
@@ -9,7 +17,7 @@ export const CreditWalletSchema = z.object({
 });
 
 export const DebitWalletSchema = z.object({
-  amount: z.number().finite().positive(),
+  amount: PositiveCurrencyAmount,
   description: z.string().optional(),
   referenceId: z.string().optional(),
   idempotencyKey: z.string().min(1).max(255).optional(),
@@ -17,13 +25,7 @@ export const DebitWalletSchema = z.object({
 });
 
 export const LockBalanceSchema = z.object({
-  amount: z
-    .number()
-    .finite()
-    .positive()
-    .refine((val) => Number(val.toFixed(2)) === val, {
-      message: 'Amount must have at most 2 decimal places',
-    }),
+  amount: PositiveCurrencyAmount,
   referenceId: z.string(),
 });
 

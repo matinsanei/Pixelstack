@@ -30,6 +30,8 @@ const toEnDigits = (value) => {
 const phoneBindingId = (phone) => `bind:${phone}`;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const isValidEmail = (value) =>
+  typeof value === 'string' && EMAIL_RE.test(value.trim());
 const PHONE_RE = /^\+?[0-9]{8,15}$/;
 
 // 8–128 chars. Rules mirror what the frontend enforces, so the API stays the

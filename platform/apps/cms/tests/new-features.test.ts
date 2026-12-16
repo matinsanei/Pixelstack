@@ -2,6 +2,36 @@ import { describe, it, expect, beforeAll } from 'vitest';
 
 const BACKEND_URL = 'http://localhost:8088';
 
+function parseWebpDimensions(bytes: Uint8Array): { width: number; height: number } {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const riff = String.fromCharCode(...bytes.slice(0, 4));
+  const webp = String.fromCharCode(...bytes.slice(8, 12));
+  if (riff !== 'RIFF' || webp !== 'WEBP') {
+    throw new Error('Not a valid WebP image');
+  }
+  const chunk = String.fromCharCode(...bytes.slice(12, 16));
+  if (chunk === 'VP8 ') {
+    return {
+      width: view.getUint16(26, true) & 0x3fff,
+      height: view.getUint16(28, true) & 0x3fff,
+    };
+  }
+  if (chunk === 'VP8L') {
+    const bits = view.getUint32(21, true);
+    return {
+      width: (bits & 0x3fff) + 1,
+      height: ((bits >> 14) & 0x3fff) + 1,
+    };
+  }
+  if (chunk === 'VP8X') {
+    return {
+      width: 1 + (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16)),
+      height: 1 + (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16)),
+    };
+  }
+  throw new Error(`Unsupported WebP chunk: ${chunk}`);
+}
+
 describe('Modern CMS Features & Global Runtime Capabilities', () => {
   let authToken = '';
   let uploadedFilename = '';
@@ -50,6 +80,7 @@ describe('Modern CMS Features & Global Runtime Capabilities', () => {
       expect(resizeRes.headers.get('cache-control')).toContain('public');
       const resizedBytes = await resizeRes.arrayBuffer();
       expect(resizedBytes.byteLength).toBeGreaterThan(0);
+      expect(parseWebpDimensions(new Uint8Array(resizedBytes))).toEqual({ width: 80, height: 80 });
 
       // Also verify via /api/media/resize/:filename
       const apiResizeRes = await fetch(

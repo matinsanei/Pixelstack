@@ -28,6 +28,10 @@ export class TicketsService {
 
   async updateTicket(id: string, userId: string, dto: UpdateTicketDto, isAdmin = false) {
     await this.getTicket(id, userId, isAdmin);
+    if (!isAdmin) {
+      const { assignedTo: _assignedTo, status: _status, priority: _priority, ...safeDto } = dto;
+      return ticketsRepository.update(id, safeDto);
+    }
     return ticketsRepository.update(id, dto);
   }
 
@@ -36,14 +40,19 @@ export class TicketsService {
     return ticketsRepository.delete(id);
   }
 
-  async addComment(ticketId: string, userId: string, content: string, isInternal = false) {
-    await this.getTicket(ticketId, userId);
-    return ticketsRepository.addComment(ticketId, userId, content, isInternal);
+  async addComment(ticketId: string, userId: string, content: string, isInternal = false, isAdmin = false) {
+    await this.getTicket(ticketId, userId, isAdmin);
+    if (isInternal && !isAdmin) {
+      const err: any = new Error('Only admins can post internal comments');
+      err.statusCode = 403;
+      throw err;
+    }
+    return ticketsRepository.addComment(ticketId, userId, content, isAdmin ? isInternal : false);
   }
 
   async getComments(ticketId: string, userId: string, isAdmin = false) {
     await this.getTicket(ticketId, userId, isAdmin);
-    return ticketsRepository.findComments(ticketId);
+    return ticketsRepository.findComments(ticketId, isAdmin);
   }
 
   async assignTicket(id: string, agentId: string) {
@@ -57,6 +66,11 @@ export class TicketsService {
   }
 
   async changeStatus(id: string, userId: string, status: UpdateTicketDto['status'], isAdmin = false) {
+    if (!isAdmin && status !== 'closed') {
+      const err: any = new Error('Forbidden: only admins can set this ticket status');
+      err.statusCode = 403;
+      throw err;
+    }
     await this.getTicket(id, userId, isAdmin);
     return ticketsRepository.update(id, { status });
   }

@@ -1,22 +1,28 @@
-import { eq } from 'drizzle-orm';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { db } from '../../../config/drizzle.js';
 import { users } from '../../../db/schema.js';
 import { hashPassword } from '../../../services/auth-orchestrator/helpers.js';
 import { logger } from '../../../utils/logger.js';
+import { RequestContextStore } from '../../../core/request-context.js';
+import { createSessionAndSetCookie, getSessionInfo } from '../helpers.js';
 import crypto from 'crypto';
-import jwt from 'jsonwebtoken';
-import { JWT_ACCESS_SECRET, JWT_REFRESH_SECRET } from '../../../config/index.js';
-
-const DISABLE_FIRST_ADMIN = process.env.DISABLE_FIRST_ADMIN === 'true';
 
 export const handleCreateFirstAdmin = async (req, res, next) => {
   try {
-    // Hard disable — after initial setup, this endpoint should be permanently off
-    if (DISABLE_FIRST_ADMIN) {
-      return res.status(404).json({
+    // Require explicit opt-in and respect hard disable flag
+    if (process.env.ENABLE_FIRST_ADMIN !== 'true' || process.env.DISABLE_FIRST_ADMIN === 'true') {
+      return res.status(403).json({
         success: false,
-        error: 'This endpoint is disabled.',
+        error: 'First admin creation is disabled.',
+      });
+    }
+
+    const shopId = RequestContextStore.get().shopId || req.context?.shopId || 'default';
+    if (shopId !== 'default') {
+      logger.warn(`[FirstAdmin] BLOCKED: Attempted first-admin creation on non-primary tenant '${shopId}'`);
+      return res.status(403).json({
+        success: false,
+        error: 'First admin setup is only permitted on the primary platform tenant.',
       });
     }
 
@@ -116,21 +122,18 @@ export const handleCreateFirstAdmin = async (req, res, next) => {
       });
     }
 
-    const tokenPayload = { userId: newUser.id, roles: [newUser.role] };
-    const accessToken = jwt.sign(tokenPayload, JWT_ACCESS_SECRET, { expiresIn: '15m' });
-    const refreshToken = jwt.sign(tokenPayload, JWT_REFRESH_SECRET, { expiresIn: '7d' });
-
-    const DOMAIN = process.env.DOMAIN_NAME || '';
-    const cookieOpts = {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      ...(DOMAIN ? { domain: `.${DOMAIN}` } : {}),
-      path: '/',
-    };
-
-    res.cookie('accessToken', accessToken, { ...cookieOpts, maxAge: 15 * 60 * 1000 });
-    res.cookie('refreshToken', refreshToken, { ...cookieOpts, maxAge: 7 * 24 * 60 * 60 * 1000 });
+    const sessionInfo = getSessionInfo(req);
+    try {
+      await createSessionAndSetCookie(
+        res,
+        { id: newUser.id, roles: [newUser.role] },
+        sessionInfo,
+        req.headers['x-device-id'] || null,
+        'first-admin',
+      );
+    } catch (sessionError) {
+      logger.warn('[FirstAdmin] Admin created but initial session creation failed; caller must log in using recoveryToken:', sessionError);
+    }
 
     res.status(201).json({
       success: true,
