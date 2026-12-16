@@ -262,12 +262,14 @@ create_env_file() {
     local _cfg_sms_sender="${ENV_MAP[SMS_SENDER_NUMBER]:-${SMS_SENDER_NUMBER:-YOUR_SENDER_NUMBER_HERE}}"
     local _cfg_from_email="${ENV_MAP[DEFAULT_FROM_EMAIL]:-${DEFAULT_FROM_EMAIL:-noreply@pixelstack.cloud}}"
 
-    # Preserve existing DB/Redis/Strapi credentials on regeneration when omitted from central .env
+    # Preserve existing DB/Redis/Strapi/JWT credentials on regeneration when omitted from central .env
     if [[ -f "${env_file}" ]]; then
         load_env_file "${env_file}" 1
         [[ -z "${_cfg_pg_pass}" ]] && _cfg_pg_pass="${ENV_MAP[POSTGRES_PASSWORD]:-}"
         [[ -z "${_cfg_saleor_pw}" ]] && _cfg_saleor_pw="${ENV_MAP[SALEOR_DB_PASSWORD]:-}"
         [[ -z "${_cfg_redis_pw}" ]] && _cfg_redis_pw="${ENV_MAP[REDIS_PASSWORD]:-}"
+        [[ -z "${_cfg_jwt_access}" ]] && _cfg_jwt_access="${ENV_MAP[JWT_ACCESS_SECRET]:-}"
+        [[ -z "${_cfg_jwt_refresh}" ]] && _cfg_jwt_refresh="${ENV_MAP[JWT_REFRESH_SECRET]:-}"
         [[ -z "${_cfg_strapi_app_keys}" ]] && _cfg_strapi_app_keys="${ENV_MAP[STRAPI_APP_KEYS]:-}"
     fi
 
