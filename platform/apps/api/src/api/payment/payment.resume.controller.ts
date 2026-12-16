@@ -214,8 +214,8 @@ export async function resumePayment(req: Request, res: Response): Promise<void> 
             locale?: string;
         };
         const effectiveLocale = locale === 'en' ? 'en' : 'fa';
-        // Mock is only a dev/test gateway; never reuse or select it in prod.
-        const isProd = process.env.NODE_ENV === 'production';
+        // Fail-closed: mock is only allowed in explicit dev/test environments.
+        const isMockAllowed = process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test';
 
         // ── T-06 UUID validation ────────────────────────────────────────────────
         if (!isValidUUID(orderId)) {
@@ -235,7 +235,7 @@ export async function resumePayment(req: Request, res: Response): Promise<void> 
         WHERE slug = ${requestedGatewaySlug}
           AND is_active = true
           AND slug != 'cod'
-          AND (${!isProd} OR slug != 'mock')
+          AND (${isMockAllowed} OR slug != 'mock')
         LIMIT 1
       `);
             if (gwCheck.rows.length === 0) {
@@ -318,7 +318,7 @@ export async function resumePayment(req: Request, res: Response): Promise<void> 
           AND t.status   IN ('pending', 'processing')
           AND t.created_at > now() - interval '15 minutes'
           AND g.is_active = true
-          AND (${!isProd} OR g.slug != 'mock')
+          AND (${isMockAllowed} OR g.slug != 'mock')
           AND (${validatedGatewaySlug ?? null}::text IS NULL OR g.slug = ${validatedGatewaySlug ?? null})
         ORDER BY t.created_at DESC
         LIMIT 1
@@ -367,7 +367,7 @@ export async function resumePayment(req: Request, res: Response): Promise<void> 
           WHERE t.order_id  = ${orderId}::uuid
             AND g.is_active = true
             AND g.slug     != 'cod'
-            AND (${!isProd} OR g.slug != 'mock')
+            AND (${isMockAllowed} OR g.slug != 'mock')
           ORDER BY t.created_at DESC
           LIMIT 1
         `);

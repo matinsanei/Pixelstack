@@ -17,6 +17,10 @@ const API_BASE_URL =
   'http://custom-api:3000';
 const FRONTEND_URL = process.env.NEXT_PUBLIC_BASE_URL || (DOMAIN ? `https://${DOMAIN}` : '');
 
+// Fail-closed: mock gateway is allowed only in explicit development or test environments.
+const isMockGatewayAllowed = (): boolean =>
+  process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test';
+
 export const paymentService = {
   async getAvailableGateways(currency?: string): Promise<any[]> {
     const result = await db.execute(sql`
@@ -37,7 +41,7 @@ export const paymentService = {
       sortOrder: row.sort_order,
     }));
 
-    if (process.env.NODE_ENV === 'production') {
+    if (!isMockGatewayAllowed()) {
       gateways = gateways.filter((g: any) => g.slug !== 'mock');
     }
 
@@ -60,8 +64,8 @@ export const paymentService = {
     if (!gateway) {
       throw new Error(`Payment gateway not found: ${gatewaySlug}`);
     }
-    if (gateway.adapter.slug === 'mock' && process.env.NODE_ENV === 'production') {
-      throw new Error('Mock payment gateway is disabled in production');
+    if (gateway.adapter.slug === 'mock' && !isMockGatewayAllowed()) {
+      throw new Error('Mock payment gateway is disabled in this environment');
     }
   },
 
@@ -93,6 +97,7 @@ export const paymentService = {
       SELECT id, status, redirect_url FROM payment_transactions
       WHERE order_id = ${orderId} AND gateway_id = ${gateway.dbId} AND status IN ('pending', 'processing')
         AND created_at > now() - interval '15 minutes'
+        AND (${gateway.adapter.slug === 'cod'} OR redirect_url IS NOT NULL)
       ORDER BY created_at DESC LIMIT 1
     `);
 
@@ -129,19 +134,29 @@ export const paymentService = {
     const callbackUrl = buildCallbackUrl(urls.callbackUrl || API_BASE_URL, gatewaySlug, transactionId);
     const returnUrl = buildReturnUrl(urls.frontendUrl || FRONTEND_URL, transactionId);
 
-    const result = await gateway.adapter.createTransaction(
-      {
-        orderId,
-        amount,
-        // Empty string is resolved by the gateway adapter to its own default;
-        // the real currency always comes from Saleor via order.currency.
-        currency: effectiveCurrency || '',
-        description: `Order ${order.order_number}`,
-        callbackUrl,
-        returnUrl,
-      },
-      gateway.config
-    );
+    let result;
+    try {
+      result = await gateway.adapter.createTransaction(
+        {
+          orderId,
+          amount,
+          // Empty string is resolved by the gateway adapter to its own default;
+          // the real currency always comes from Saleor via order.currency.
+          currency: effectiveCurrency || '',
+          description: `Order ${order.order_number}`,
+          callbackUrl,
+          returnUrl,
+        },
+        gateway.config
+      );
+    } catch (createErr) {
+      await db.execute(sql`
+        UPDATE payment_transactions
+        SET status = 'failed'
+        WHERE id = ${transactionId}
+      `).catch(() => {});
+      throw createErr;
+    }
 
     await db.execute(sql`
       UPDATE payment_transactions
@@ -195,8 +210,8 @@ export const paymentService = {
       if (gateway.adapter.slug === 'cod') {
         throw new Error('COD transactions cannot be settled via public callback');
       }
-      if (gateway.adapter.slug === 'mock' && process.env.NODE_ENV === 'production') {
-        throw new Error('Mock payment gateway is disabled in production');
+      if (gateway.adapter.slug === 'mock' && !isMockGatewayAllowed()) {
+        throw new Error('Mock payment gateway is disabled in this environment');
       }
 
       if (row.status === 'success' || row.status === 'failed') {
