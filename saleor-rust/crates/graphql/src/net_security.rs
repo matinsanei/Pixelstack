@@ -130,3 +130,31 @@ pub fn build_pinned_client(
         .build()
         .map_err(|e| format!("failed to build HTTP client: {e}"))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::is_blocked_ip;
+    use std::net::IpAddr;
+
+    #[test]
+    fn blocks_benchmarking_and_internal_ranges_allows_adjacent_public() {
+        for blocked in [
+            "127.0.0.1",
+            "10.0.0.1",
+            "100.64.0.1",
+            "169.254.169.254",
+            "198.18.0.0",
+            "198.19.255.255",
+            "::1",
+            "::ffff:198.18.0.1",
+        ] {
+            let ip: IpAddr = blocked.parse().unwrap();
+            assert!(is_blocked_ip(ip), "expected {blocked} to be blocked");
+        }
+
+        for allowed in ["198.17.255.255", "198.20.0.0", "8.8.8.8", "1.1.1.1"] {
+            let ip: IpAddr = allowed.parse().unwrap();
+            assert!(!is_blocked_ip(ip), "expected {allowed} to be allowed");
+        }
+    }
+}
