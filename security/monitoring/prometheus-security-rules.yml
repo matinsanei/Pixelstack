@@ -50,8 +50,8 @@ groups:
       # Container Restart Loop (Potential Compromise)
       # ─────────────────────────────────────────────────────────────────────────
       - alert: ContainerRestartLoop
-        expr: rate(container_last_seen{name=~"pixelstack_.*"}[10m]) > 3
-        for: 5m
+        expr: (sum by (name) (max by (name, id) (resets(container_cpu_usage_seconds_total{name=~"pixelstack_.*"}[10m]))) + (count by (name) (max by (name, id) (last_over_time(container_cpu_usage_seconds_total{name=~"pixelstack_.*"}[10m]))) - 1)) > 3
+        for: 0m
         labels:
           severity: critical
           category: security
@@ -89,8 +89,10 @@ groups:
       # Failed SSH Attempts (from Fail2Ban)
       # ─────────────────────────────────────────────────────────────────────────
       - alert: FailedSSHAttempts
-        expr: increase(node_textfile_scrape_error{file="fail2ban.prom"}[5m]) > 5
-        for: 2m
+        # Only SSH jails: the exporter also publishes traefik-auth and
+        # traefik-botsearch, which are not SSH attempts.
+        expr: sum(increase(fail2ban_failed_attempts_total{jail=~"ssh.*"}[5m])) > 5
+        for: 0m
         labels:
           severity: warning
           category: security
