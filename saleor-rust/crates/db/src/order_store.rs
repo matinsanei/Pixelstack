@@ -389,7 +389,8 @@ pub async fn mint_from_checkout(
 
     let email = checkout.email.clone();
     let currency = checkout.currency.clone();
-    // Use checkout line unit_price consistently (falling back to catalog pricing if unset).
+    // Use checkout line unit_price (preserving any price_override) for non-gift lines,
+    // falling back to catalog pricing only when line.unit_price is zero.
     let mut undiscounted_total = Decimal::ZERO;
     for line in &checkout.lines {
         if line.is_gift {
@@ -398,15 +399,15 @@ pub async fn mint_from_checkout(
         let vid: i32 = line.variant_id.parse().map_err(|_| {
             DbError::SeaOrm(sea_orm::DbErr::Custom(format!("bad variant {}", line.variant_id)))
         })?;
-        let (unit, _) = pricing.get(&vid).ok_or_else(|| {
+        let (catalog_unit, _) = pricing.get(&vid).ok_or_else(|| {
             DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(format!("variant {vid}")))
         })?;
-        let base_unit = if line.unit_price.amount > Decimal::ZERO {
+        let unit_amount = if line.unit_price.amount > Decimal::ZERO {
             line.unit_price.amount
         } else {
-            unit.amount
+            catalog_unit.amount
         };
-        undiscounted_total += base_unit * Decimal::from(line.quantity);
+        undiscounted_total += unit_amount * Decimal::from(line.quantity);
     }
     let mut subtotal_amount = undiscounted_total;
     let mut total_amount = undiscounted_total;
@@ -415,55 +416,24 @@ pub async fn mint_from_checkout(
     let mut order_voucher_rows: Vec<discount_checkoutdiscount::Model> = Vec::new();
     let mut line_voucher_by_line_id: HashMap<Uuid, discount_checkoutlinediscount::Model> =
         HashMap::new();
-    let mut line_voucher_by_variant: HashMap<i32, VecDeque<discount_checkoutlinediscount::Model>> =
+    let mut line_voucher_by_variant: HashMap<i32, VecDeque<(Option<Uuid>, discount_checkoutlinediscount::Model)>> =
         HashMap::new();
 
     if let Ok(token) = checkout.id.parse::<Uuid>() {
         if let Some(co_row) = checkout_checkout::Entity::find_by_id(token).one(db).await? {
-            if let Some(ref code) = co_row.voucher_code.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-                use sea_orm::{sea_query::LockType, QuerySelect};
-                if let Some(code_row) = discount_vouchercode::Entity::find()
-                    .filter(discount_vouchercode::Column::Code.eq(*code))
-                    .lock(LockType::Update)
-                    .one(db)
-                    .await?
-                {
-                    if let Some(v) = crate::entities::discount_voucher::Entity::find_by_id(code_row.voucher_id)
-                        .one(db)
-                        .await?
-                    {
-                        if let Some(limit) = v.usage_limit {
-                            if code_row.used >= limit {
-                                return Err(DbError::SeaOrm(sea_orm::DbErr::Custom(
-                                    "voucher usage limit reached".into(),
-                                )));
-                            }
-                        }
-                        if v.apply_once_per_customer {
-                            let clean_email = checkout.email.trim();
-                            if !clean_email.is_empty() {
-                                let used_before = crate::entities::discount_vouchercustomer::Entity::find()
-                                    .filter(
-                                        crate::entities::discount_vouchercustomer::Column::VoucherCodeId
-                                            .eq(code_row.id),
-                                    )
-                                    .filter(
-                                        crate::entities::discount_vouchercustomer::Column::CustomerEmail
-                                            .eq(clean_email),
-                                    )
-                                    .one(db)
-                                    .await?
-                                    .is_some();
-                                if used_before {
-                                    return Err(DbError::SeaOrm(sea_orm::DbErr::Custom(
-                                        "voucher already used by this customer".into(),
-                                    )));
-                                }
-                            }
-                        }
-                    }
+            let co_voucher_code = co_row
+                .voucher_code
+                .clone()
+                .filter(|s| !s.trim().is_empty());
+            if let Some(ref code) = co_voucher_code {
+                if !co_row.is_voucher_usage_increased {
+                    crate::promotions::increase_usage(db, code, Some(&checkout.email)).await?;
+                    let mut co_am: checkout_checkout::ActiveModel = co_row.into();
+                    co_am.is_voucher_usage_increased = Set(true);
+                    co_am.update(db).await?;
                 }
             }
+            voucher_code = co_voucher_code;
         }
         crate::promotions::sync_checkout_voucher_discounts(db, token).await?;
         let promo = crate::order_promotions::order_promotion_total(db, token).await?;
@@ -473,15 +443,11 @@ pub async fn mint_from_checkout(
         total_amount =
             (undiscounted_total - promo - order_voucher - line_voucher).max(Decimal::ZERO);
 
-        if let Some(co_row) = checkout_checkout::Entity::find_by_id(token).one(db).await? {
-            voucher_code = co_row
-                .voucher_code
-                .filter(|s| !s.trim().is_empty());
-        }
-        if voucher_code.is_some() {
+        if let Some(ref code) = voucher_code {
             order_voucher_rows = discount_checkoutdiscount::Entity::find()
                 .filter(discount_checkoutdiscount::Column::CheckoutId.eq(token))
                 .filter(discount_checkoutdiscount::Column::Type.eq("voucher"))
+                .filter(discount_checkoutdiscount::Column::VoucherCode.eq(code.clone()))
                 .all(db)
                 .await?;
             voucher_id = order_voucher_rows.iter().find_map(|r| r.voucher_id);
@@ -512,7 +478,10 @@ pub async fn mint_from_checkout(
                         line_voucher_by_line_id.insert(lid, d.clone());
                     }
                     if let Some(vid) = d.line_id.and_then(|lid| line_id_to_vid.get(&lid).copied()) {
-                        line_voucher_by_variant.entry(vid).or_default().push_back(d);
+                        line_voucher_by_variant
+                            .entry(vid)
+                            .or_default()
+                            .push_back((d.line_id, d));
                     }
                 }
             }
@@ -608,45 +577,45 @@ pub async fn mint_from_checkout(
         let vid: i32 = line.variant_id.parse().map_err(|_| {
             DbError::SeaOrm(sea_orm::DbErr::Custom(format!("bad variant {}", line.variant_id)))
         })?;
-        let (unit, name) = pricing.get(&vid).ok_or_else(|| {
+        let (catalog_unit, name) = pricing.get(&vid).ok_or_else(|| {
             DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(format!("variant {vid}")))
         })?;
+        let unit_amount = if line.unit_price.amount > Decimal::ZERO {
+            line.unit_price.amount
+        } else {
+            catalog_unit.amount
+        };
         let detail = details.get(&vid).ok_or_else(|| {
             DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(format!("variant {vid}")))
         })?;
-        let base_unit = if line.unit_price.amount > Decimal::ZERO {
-            line.unit_price.amount
-        } else {
-            unit.amount
-        };
-        let line_disc = line
-            .id
-            .as_deref()
-            .and_then(|s| s.parse::<Uuid>().ok())
-            .and_then(|lid| line_voucher_by_line_id.remove(&lid))
-            .map(|d| {
-                if let Some(q) = line_voucher_by_variant.get_mut(&vid) {
-                    q.retain(|x| x.id != d.id);
+        let parsed_lid = line.id.as_deref().and_then(|s| s.parse::<Uuid>().ok());
+        let line_disc = parsed_lid
+            .and_then(|lid| {
+                let removed = line_voucher_by_line_id.remove(&lid);
+                if removed.is_some() {
+                    if let Some(q) = line_voucher_by_variant.get_mut(&vid) {
+                        q.retain(|(q_lid, _)| *q_lid != Some(lid));
+                    }
                 }
-                d
+                removed
             })
             .or_else(|| {
                 line_voucher_by_variant
                     .get_mut(&vid)
-                    .and_then(|q| q.pop_front())
+                    .and_then(|q| q.pop_front().map(|(_, d)| d))
             });
-        let order_line_id = create_line_row(db, id, detail, line.quantity, base_unit, &currency).await?;
-        let mut line_unit = base_unit;
-        let mut line_total = base_unit * Decimal::from(line.quantity);
+        let order_line_id = create_line_row(db, id, detail, line.quantity, unit_amount, &currency).await?;
+        let mut line_unit = unit_amount;
+        let mut line_total = unit_amount * Decimal::from(line.quantity);
         if let Some(d) = line_disc {
             let disc_amt = d.amount_value.min(line_total).max(Decimal::ZERO);
             line_total = (line_total - disc_amt).max(Decimal::ZERO);
             line_unit = if line.quantity > 0 {
                 line_total / Decimal::from(line.quantity)
             } else {
-                base_unit
+                unit_amount
             };
-            let unit_disc_amt = (base_unit - line_unit).max(Decimal::ZERO);
+            let unit_disc_amt = (unit_amount - line_unit).max(Decimal::ZERO);
             if let Some(lrow) = order_orderline::Entity::find_by_id(order_line_id).one(db).await? {
                 let mut lam: order_orderline::ActiveModel = lrow.into();
                 lam.unit_price_net_amount = Set(line_unit);

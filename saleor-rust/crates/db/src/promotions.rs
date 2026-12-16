@@ -564,9 +564,12 @@ pub async fn apply_voucher(
                 .into_tuple::<i32>()
                 .all(db)
                 .await?;
-            let mut total = Decimal::ZERO;
-            let mut matched = 0;
+            clear_line_voucher_discounts(db, checkout_token).await?;
+            let mut eligible: Vec<(&checkout_checkoutline::Model, Decimal, Decimal)> = Vec::new();
             for line in &lines {
+                if line.is_gift || line.quantity <= 0 {
+                    continue;
+                }
                 if !(var_ids.contains(&line.variant_id)) && prod_ids.is_empty() {
                     continue;
                 }
@@ -600,16 +603,34 @@ pub async fn apply_voucher(
                     ),
                     _ => unit,
                 };
-                let amount =
-                    ((unit - discounted).max(Decimal::ZERO)) * Decimal::from(line.quantity);
+                let unit_disc = (unit - discounted).max(Decimal::ZERO);
+                if unit_disc > Decimal::ZERO {
+                    eligible.push((line, unit, unit_disc));
+                }
+            }
+            if v.apply_once_per_order && eligible.len() > 1 {
+                if let Some((best_idx, _)) = eligible
+                    .iter()
+                    .enumerate()
+                    .min_by_key(|(_, (_, unit, _))| *unit)
+                {
+                    let chosen = eligible.swap_remove(best_idx);
+                    eligible.clear();
+                    eligible.push(chosen);
+                }
+            }
+            let mut total = Decimal::ZERO;
+            let mut matched = 0;
+            for (line, _, unit_disc) in eligible {
+                let qty_mult = if v.apply_once_per_order {
+                    Decimal::ONE
+                } else {
+                    Decimal::from(line.quantity)
+                };
+                let amount = unit_disc * qty_mult;
                 if amount > Decimal::ZERO {
                     matched += 1;
                     total += amount;
-                    discount_checkoutlinediscount::Entity::delete_many()
-                        .filter(discount_checkoutlinediscount::Column::LineId.eq(line.id))
-                        .filter(discount_checkoutlinediscount::Column::UniqueType.eq("voucher"))
-                        .exec(db)
-                        .await?;
                     discount_checkoutlinediscount::ActiveModel {
                         id: Set(Uuid::new_v4()),
                         created_at: Set(Utc::now().into()),
@@ -756,6 +777,7 @@ pub async fn increase_usage(
     code: &str,
     customer_email: Option<&str>,
 ) -> Result<()> {
+    use sea_orm::Statement;
     let clean_code = code.trim();
     let code_row = match discount_vouchercode::Entity::find()
         .filter(discount_vouchercode::Column::Code.eq(clean_code))
@@ -771,26 +793,73 @@ pub async fn increase_usage(
             r
         }
     };
-    // Atomic increment via raw SQL (F-expression semantics — race-safe like Django).
-    increment_code_used(db, &code_row.code).await?;
-    if let Some(email) = customer_email {
-        if !email.is_empty() {
-            use crate::entities::discount_vouchercustomer;
-            let exists = discount_vouchercustomer::Entity::find()
-                .filter(discount_vouchercustomer::Column::VoucherCodeId.eq(code_row.id))
-                .filter(discount_vouchercustomer::Column::CustomerEmail.eq(email))
-                .one(db)
-                .await?
-                .is_some();
-            if !exists {
-                discount_vouchercustomer::ActiveModel {
-                    customer_email: Set(email.to_string()),
-                    voucher_code_id: Set(code_row.id),
-                    ..Default::default()
+    // Lock the voucher code row for the remainder of the transaction so concurrent completions
+    // cannot bypass usage_limit or apply_once_per_customer.
+    let _ = db
+        .query_one(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT id FROM discount_vouchercode WHERE id = $1 FOR UPDATE",
+            vec![code_row.id.into()],
+        ))
+        .await?;
+
+    let v = discount_voucher::Entity::find_by_id(code_row.voucher_id)
+        .one(db)
+        .await?;
+
+    if let Some(ref voucher) = v {
+        if voucher.apply_once_per_customer {
+            if let Some(email) = customer_email.map(str::trim).filter(|e| !e.is_empty()) {
+                use crate::entities::discount_vouchercustomer;
+                let exists = discount_vouchercustomer::Entity::find()
+                    .filter(discount_vouchercustomer::Column::VoucherCodeId.eq(code_row.id))
+                    .filter(discount_vouchercustomer::Column::CustomerEmail.eq(email))
+                    .one(db)
+                    .await?
+                    .is_some();
+                if exists {
+                    return Err(DbError::SeaOrm(sea_orm::DbErr::Custom(
+                        "VOUCHER_ALREADY_USED: You have already used this voucher".into(),
+                    )));
                 }
-                .insert(db)
-                .await?;
             }
+        }
+        if let Some(limit) = voucher.usage_limit {
+            let res = db
+                .execute(Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "UPDATE discount_vouchercode SET used = used + 1 WHERE id = $1 AND used < $2",
+                    vec![code_row.id.into(), limit.into()],
+                ))
+                .await?;
+            if res.rows_affected() == 0 {
+                return Err(DbError::SeaOrm(sea_orm::DbErr::Custom(
+                    "voucher usage limit reached".into(),
+                )));
+            }
+        } else {
+            increment_code_used(db, &code_row.code).await?;
+        }
+    } else {
+        increment_code_used(db, &code_row.code).await?;
+    }
+
+    if let Some(email) = customer_email.map(str::trim).filter(|e| !e.is_empty()) {
+        use crate::entities::discount_vouchercustomer;
+        let exists = discount_vouchercustomer::Entity::find()
+            .filter(discount_vouchercustomer::Column::VoucherCodeId.eq(code_row.id))
+            .filter(discount_vouchercustomer::Column::CustomerEmail.eq(email))
+            .one(db)
+            .await?
+            .is_some();
+        if !exists {
+            discount_vouchercustomer::ActiveModel {
+                customer_email: Set(email.to_string()),
+                voucher_code_id: Set(code_row.id),
+                ..Default::default()
+            }
+            .insert(db)
+            .await?;
         }
     }
     Ok(())
@@ -884,7 +953,7 @@ async fn recalc_specific_product_voucher_lines(
 
     let mut eligible: Vec<(&checkout_checkoutline::Model, Decimal, Decimal)> = Vec::new();
     for line in &lines {
-        if line.is_gift {
+        if line.is_gift || line.quantity <= 0 {
             continue;
         }
         if !(var_ids.contains(&line.variant_id)) && prod_ids.is_empty() {
@@ -915,25 +984,41 @@ async fn recalc_specific_product_voucher_lines(
             ),
             _ => unit,
         };
-        let per_unit_disc = (unit - discounted).max(Decimal::ZERO);
-        if per_unit_disc > Decimal::ZERO {
-            eligible.push((line, unit, per_unit_disc));
+        let unit_disc = (unit - discounted).max(Decimal::ZERO);
+        if unit_disc > Decimal::ZERO {
+            eligible.push((line, unit, unit_disc));
         }
     }
-
+    if v.apply_once_per_order && eligible.len() > 1 {
+        if let Some((best_idx, _)) = eligible
+            .iter()
+            .enumerate()
+            .min_by_key(|(_, (_, unit, _))| *unit)
+        {
+            let chosen = eligible.swap_remove(best_idx);
+            eligible.clear();
+            eligible.push(chosen);
+        }
+    }
     let mut total = Decimal::ZERO;
     let mut matched = 0usize;
-    if v.apply_once_per_order {
-        if let Some((line, _unit, per_unit_disc)) = eligible.iter().min_by_key(|(_, u, _)| *u) {
-            matched = 1;
-            total = *per_unit_disc;
+    for (line, _, unit_disc) in eligible {
+        let qty_mult = if v.apply_once_per_order {
+            Decimal::ONE
+        } else {
+            Decimal::from(line.quantity)
+        };
+        let amount = unit_disc * qty_mult;
+        if amount > Decimal::ZERO {
+            matched += 1;
+            total += amount;
             discount_checkoutlinediscount::ActiveModel {
                 id: Set(Uuid::new_v4()),
                 created_at: Set(Utc::now().into()),
                 r#type: Set("voucher".to_string()),
                 value_type: Set(v.discount_value_type.clone()),
                 value: Set(listing.discount_value),
-                amount_value: Set(*per_unit_disc),
+                amount_value: Set(amount),
                 currency: Set(listing.currency.clone()),
                 line_id: Set(Some(line.id)),
                 voucher_id: Set(Some(v.id)),
@@ -943,30 +1028,6 @@ async fn recalc_specific_product_voucher_lines(
             }
             .insert(db)
             .await?;
-        }
-    } else {
-        for (line, _unit, per_unit_disc) in eligible {
-            let amount = per_unit_disc * Decimal::from(line.quantity);
-            if amount > Decimal::ZERO {
-                matched += 1;
-                total += amount;
-                discount_checkoutlinediscount::ActiveModel {
-                    id: Set(Uuid::new_v4()),
-                    created_at: Set(Utc::now().into()),
-                    r#type: Set("voucher".to_string()),
-                    value_type: Set(v.discount_value_type.clone()),
-                    value: Set(listing.discount_value),
-                    amount_value: Set(amount),
-                    currency: Set(listing.currency.clone()),
-                    line_id: Set(Some(line.id)),
-                    voucher_id: Set(Some(v.id)),
-                    voucher_code: Set(Some(code.to_string())),
-                    unique_type: Set(Some("voucher".to_string())),
-                    ..Default::default()
-                }
-                .insert(db)
-                .await?;
-            }
         }
     }
     Ok((matched, total))
@@ -1055,31 +1116,6 @@ pub async fn revalidate_and_refresh_voucher(
         return Ok(());
     };
 
-    if let Some(limit) = v.usage_limit {
-        if code_row.used >= limit {
-            clear_voucher_from_checkout(db, checkout_token).await?;
-            return Ok(());
-        }
-    }
-    if v.apply_once_per_customer {
-        if let Some(ref email) = co.email {
-            let clean_email = email.trim();
-            if !clean_email.is_empty() {
-                use crate::entities::discount_vouchercustomer;
-                let used_before = discount_vouchercustomer::Entity::find()
-                    .filter(discount_vouchercustomer::Column::VoucherCodeId.eq(code_row.id))
-                    .filter(discount_vouchercustomer::Column::CustomerEmail.eq(clean_email))
-                    .one(db)
-                    .await?
-                    .is_some();
-                if used_before {
-                    clear_voucher_from_checkout(db, checkout_token).await?;
-                    return Ok(());
-                }
-            }
-        }
-    }
-
     // Re-check minimum spent requirement against the new subtotal
     if let Some(min_spent) = listing.min_spent_amount {
         if subtotal < min_spent {
@@ -1092,15 +1128,17 @@ pub async fn revalidate_and_refresh_voucher(
     match v.r#type.as_str() {
         "entire_order" => {
             clear_line_voucher_discounts(db, checkout_token).await?;
+            let order_promo = crate::order_promotions::order_promotion_total(db, checkout_token).await?;
+            let voucher_basis = (subtotal - order_promo).max(Decimal::ZERO);
             let amount = match v.discount_value_type.as_str() {
-                "fixed" => listing.discount_value.min(subtotal),
+                "fixed" => listing.discount_value.min(voucher_basis),
                 "percentage" => {
                     let after = saleor_rustify_core::discount::apply_percentage(
-                        subtotal,
+                        voucher_basis,
                         listing.discount_value,
                         &listing.currency,
                     );
-                    (subtotal - after).max(Decimal::ZERO)
+                    (voucher_basis - after).max(Decimal::ZERO)
                 }
                 _ => Decimal::ZERO,
             };
@@ -1108,10 +1146,12 @@ pub async fn revalidate_and_refresh_voucher(
             if let Some(disc) = discount_checkoutdiscount::Entity::find()
                 .filter(discount_checkoutdiscount::Column::CheckoutId.eq(checkout_token))
                 .filter(discount_checkoutdiscount::Column::Type.eq("voucher"))
+                .filter(discount_checkoutdiscount::Column::VoucherCode.eq(code_row.code.clone()))
                 .one(db)
                 .await?
             {
                 let mut am: discount_checkoutdiscount::ActiveModel = disc.into();
+                am.voucher_id = Set(Some(v.id));
                 am.amount_value = Set(amount);
                 am.update(db).await?;
             }
@@ -1134,10 +1174,12 @@ pub async fn revalidate_and_refresh_voucher(
             if let Some(disc) = discount_checkoutdiscount::Entity::find()
                 .filter(discount_checkoutdiscount::Column::CheckoutId.eq(checkout_token))
                 .filter(discount_checkoutdiscount::Column::Type.eq("voucher"))
+                .filter(discount_checkoutdiscount::Column::VoucherCode.eq(code_row.code.clone()))
                 .one(db)
                 .await?
             {
                 let mut am: discount_checkoutdiscount::ActiveModel = disc.into();
+                am.voucher_id = Set(Some(v.id));
                 am.amount_value = Set(discount);
                 am.update(db).await?;
             }
@@ -1146,6 +1188,7 @@ pub async fn revalidate_and_refresh_voucher(
             discount_checkoutdiscount::Entity::delete_many()
                 .filter(discount_checkoutdiscount::Column::CheckoutId.eq(checkout_token))
                 .filter(discount_checkoutdiscount::Column::Type.eq("voucher"))
+                .filter(discount_checkoutdiscount::Column::VoucherCode.eq(code_row.code.clone()))
                 .exec(db)
                 .await?;
             let _ = recalc_specific_product_voucher_lines(
