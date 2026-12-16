@@ -167,11 +167,7 @@ const TicketManagement = () => {
     setMutationError(null);
     try {
       const comment = await ticketApi.addComment(selectedTicket.id, newComment.trim(), true);
-      setTicketComments(prev =>
-        prev.some(c => c.id === comment.id)
-          ? prev.map(c => (c.id === comment.id ? { ...c, ...comment, authorName: comment.authorName || c.authorName } : c))
-          : [...prev, comment]
-      );
+      setTicketComments(prev => [...prev, comment]);
       setNewComment('');
     } catch (err) {
       if (activeTicketIdRef.current === ticketId) {
