@@ -82,10 +82,13 @@ impl AppState {
         let (mut admins, admin_load_failed) = match db.load_admins().await {
             Ok(a) => (a, false),
             Err(e) => {
+                // Fail startup instead of serving requests with an empty admin
+                // cache: with an empty cache, bootstrap registration would be
+                // exposed and valid admins would be locked out until restart.
                 tracing::error!(
-                    "cannot load administrators from the database ({e});                      continuing without the admins.json fallback and without seeding"
+                    "cannot load administrators from the database ({e}); refusing to start with unknown admin state"
                 );
-                (Vec::new(), true)
+                std::process::exit(1);
             }
         };
         if admins.is_empty() && !admin_load_failed {
