@@ -35,7 +35,7 @@ spec:
                 echo "Database ${STRAPI_DB_NAME} already exists"
               else
                 echo "Creating database ${STRAPI_DB_NAME}..."
-                psql -v ON_ERROR_STOP=1 -h "${POSTGRES_HOST}" -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -c "CREATE DATABASE \"${STRAPI_DB_NAME}\";"
+                printf '%s\n' 'CREATE DATABASE :"db";' | psql -v ON_ERROR_STOP=1 -h "${POSTGRES_HOST}" -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -v db="${STRAPI_DB_NAME}"
               fi
               
               echo "Strapi database initialization completed!"
@@ -109,7 +109,7 @@ spec:
                 echo "Database ${SALEOR_DB_NAME} already exists"
               else
                 echo "Creating database ${SALEOR_DB_NAME}..."
-                psql -v ON_ERROR_STOP=1 -h "${POSTGRES_HOST}" -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -c "CREATE DATABASE \"${SALEOR_DB_NAME}\" OWNER \"${SALEOR_DB_USER}\";"
+                printf '%s\n' 'CREATE DATABASE :"db" OWNER :"owner";' | psql -v ON_ERROR_STOP=1 -h "${POSTGRES_HOST}" -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -v db="${SALEOR_DB_NAME}" -v owner="${SALEOR_DB_USER}"
               fi
               
               # Grant privileges

@@ -143,7 +143,7 @@ backup_restore() {
       -c "DROP DATABASE IF EXISTS pixelstack_db;" \
       -c "CREATE DATABASE pixelstack_db OWNER $PG_USER;" >/dev/null 2>&1
     docker cp "$target_dir/pixelstack_db.backup" "$pg_container":/tmp/pixelstack_db.backup
-    docker exec -e PGPASSWORD="$PG_PASS" "$pg_container" pg_restore -U "$PG_USER" -d pixelstack_db --clean --if-exists --no-owner /tmp/pixelstack_db.backup 2>/dev/null || true
+    docker exec -e PGPASSWORD="$PG_PASS" "$pg_container" pg_restore -U "$PG_USER" -d pixelstack_db --clean --if-exists --no-owner /tmp/pixelstack_db.backup
     docker exec "$pg_container" rm -f /tmp/pixelstack_db.backup
     log_success "pixelstack_db restored"
   else
@@ -155,7 +155,7 @@ backup_restore() {
       -c "DROP DATABASE IF EXISTS strapi_core_db;" \
       -c "CREATE DATABASE strapi_core_db OWNER $PG_USER;" >/dev/null 2>&1
     docker cp "$target_dir/strapi_core_db.backup" "$pg_container":/tmp/strapi_core_db.backup
-    docker exec -e PGPASSWORD="$PG_PASS" "$pg_container" pg_restore -U "$PG_USER" -d strapi_core_db --clean --if-exists --no-owner /tmp/strapi_core_db.backup 2>/dev/null || true
+    docker exec -e PGPASSWORD="$PG_PASS" "$pg_container" pg_restore -U "$PG_USER" -d strapi_core_db --clean --if-exists --no-owner /tmp/strapi_core_db.backup
     docker exec "$pg_container" rm -f /tmp/strapi_core_db.backup
     log_success "strapi_core_db restored"
   else
