@@ -112,6 +112,32 @@ if (authRedisUrl) {
   authRedisClient.on('error', (err: Error) => {
     console.error('❌ [Redis] Auth Redis error:', err.message);
   });
+
+  // commandTimeout rejects pending promises but leaves a stalled socket open.
+  // Probe the connection and drop it when a ping does not answer, so ioredis
+  // reconnects and pending commands fail fast instead of queueing forever.
+  const AUTH_REDIS_PROBE_MS = 5000;
+  const AUTH_REDIS_PING_TIMEOUT_MS = 2000;
+  const authRedisWatchdog = setInterval(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ping = authRedisClient.ping();
+    ping.catch(() => {});
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error('auth redis ping timeout')),
+        AUTH_REDIS_PING_TIMEOUT_MS,
+      );
+    });
+    Promise.race([ping, timeout])
+      .then(() => { if (timer) clearTimeout(timer); })
+      .catch((err: Error) => {
+        console.error('❌ [Redis] Auth Redis unresponsive, resetting socket:', err.message);
+        try {
+          authRedisClient.disconnect(true);
+        } catch {}
+      });
+  }, AUTH_REDIS_PROBE_MS);
+  authRedisWatchdog.unref?.();
 }
 
 // Event handlers
