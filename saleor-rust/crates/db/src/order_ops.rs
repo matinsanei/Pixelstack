@@ -597,7 +597,7 @@ pub async fn create_lines(
         .ok_or_else(|| fail(format!("order {order_id} not found")))?;
     require_editable(&probe.status)?;
     let channel_slug = channel_slug_for_id(db, probe.channel_id).await?;
-    let ch_id = channel_info(db, &channel_slug).await?.id;
+    let (ch_id, _) = channel_info(db, &channel_slug).await?;
     let vids: Vec<i32> = lines.iter().map(|l| l.variant_id).collect();
     let pricing = checkout_pricing(db, &channel_slug, &vids).await?;
     let details = variant_details(db, &vids).await?;
