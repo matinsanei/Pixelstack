@@ -329,18 +329,18 @@ pub async fn delete_user(
         return Err(fail("at least one active staff member with manage_staff must remain"));
     }
     // Gift-card PROTECT (Django raises before the collector runs).
-    let guarded: Vec<String> = crate::entities::giftcard_giftcard::Entity::find()
+    let guarded: Vec<i32> = crate::entities::giftcard_giftcard::Entity::find()
         .select_only()
-        .column(crate::entities::giftcard_giftcard::Column::Code)
+        .column(crate::entities::giftcard_giftcard::Column::Id)
         .filter(crate::entities::giftcard_giftcard::Column::AssignedToId.eq(target_id))
-        .into_tuple::<String>()
+        .into_tuple::<i32>()
         .all(&txn)
         .await?;
     if !guarded.is_empty() {
         txn.rollback().await?;
         return Err(fail(format!(
-            "user has assigned gift cards ({}) — unassign them first",
-            guarded.join(", ")
+            "user has {} assigned gift card(s) — unassign them first",
+            guarded.len()
         )));
     }
     account_customerevent::Entity::delete_many()

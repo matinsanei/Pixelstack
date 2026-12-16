@@ -86,12 +86,12 @@ pub async fn in_scope(db: &impl ConnectionTrait, req_id: i32, target_id: i32) ->
         return Ok(false);
     }
     let want = user_perm_codes(db, target_id).await?;
-    for code in want {
-        if !auth::has_permission(db, req_id, &code).await.unwrap_or(false) {
-            return Ok(false);
-        }
+    if want.is_empty() {
+        return Ok(true);
     }
-    Ok(true)
+    let req_perms: std::collections::HashSet<String> =
+        user_perm_codes(db, req_id).await?.into_iter().collect();
+    Ok(want.iter().all(|code| req_perms.contains(code)))
 }
 
 pub async fn user_perm_codes(db: &impl ConnectionTrait, uid: i32) -> Result<Vec<String>> {
@@ -150,39 +150,47 @@ pub async fn set_grants(
     perm_codenames: Option<&[String]>,
 ) -> Result<()> {
     use crate::entities::{account_user_groups, account_user_user_permissions};
+    let mut unique_gids = vec![];
     if let Some(gids) = group_ids {
         // Groups must exist (Django validates).
+        let mut seen_gids = std::collections::HashSet::new();
         for gid in gids {
-            let ok = account_group::Entity::find_by_id(*gid)
-                .select_only()
-                .column(account_group::Column::Id)
-                .into_tuple::<i32>()
-                .one(db)
-                .await?
-                .is_some();
-            if !ok {
-                return Err(fail(format!("permission group {gid} not found")));
+            if seen_gids.insert(*gid) {
+                let ok = account_group::Entity::find_by_id(*gid)
+                    .select_only()
+                    .column(account_group::Column::Id)
+                    .into_tuple::<i32>()
+                    .one(db)
+                    .await?
+                    .is_some();
+                if !ok {
+                    return Err(fail(format!("permission group {gid} not found")));
+                }
+                unique_gids.push(*gid);
             }
         }
     }
     let mut pids = vec![];
     if let Some(codes) = perm_codenames {
+        let mut seen_pids = std::collections::HashSet::new();
         for code in codes {
             let Some(pid) = perm_id(db, code).await? else {
                 return Err(fail(format!("unknown permission {code}")));
             };
-            pids.push(pid);
+            if seen_pids.insert(pid) {
+                pids.push(pid);
+            }
         }
     }
-    if let Some(gids) = group_ids {
+    if group_ids.is_some() {
         account_user_groups::Entity::delete_many()
             .filter(account_user_groups::Column::UserId.eq(user_id))
             .exec(db)
             .await?;
-        for gid in gids {
+        for gid in unique_gids {
             account_user_groups::ActiveModel {
                 user_id: Set(user_id),
-                group_id: Set(*gid),
+                group_id: Set(gid),
                 ..Default::default()
             }
             .insert(db)
