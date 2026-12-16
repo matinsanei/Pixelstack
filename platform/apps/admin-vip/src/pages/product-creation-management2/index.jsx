@@ -62,6 +62,7 @@ const ProductCreationManagement = () => {
           setProductName(product.name || '');
           setDescription(product.description || '');
           setImages(product.images || []);
+          setPrimaryImageIndex(product.primaryImageIndex ?? 0);
           setPrice(product.price || 0);
           setComparePrice(product.comparePrice || 0);
           setCurrency(product.currency || 'IRR');
@@ -92,8 +93,13 @@ const ProductCreationManagement = () => {
 
   // A key of the current form values. It restarts the auto-save timer on every
   // edit, so the timer never runs with a stale snapshot of the form.
+  const imageSnapshotKeys = images.map((img, i) =>
+    typeof img === 'string'
+      ? `${i}:${img.length}:${img.slice(0, 32)}`
+      : `${i}:${img?.id ?? ''}:${img?.url?.length ?? 0}`,
+  );
   const autoSaveSnapshotKey = JSON.stringify({
-    productName, description, images, primaryImageIndex, price, comparePrice,
+    productName, description, images: imageSnapshotKeys, primaryImageIndex, price, comparePrice,
     currency, sku, stock, trackInventory, weight, dimensions, variants,
     attributes, selectedCategories, selectedCollections, seoTitle,
     seoDescription, publishStatus, scheduledDate,
@@ -118,7 +124,7 @@ const ProductCreationManagement = () => {
     productName, description, images, price, comparePrice, currency,
     sku, stock, trackInventory, weight, dimensions, variants, attributes,
     selectedCategories, selectedCollections, seoTitle, seoDescription,
-    publishStatus, scheduledDate
+    publishStatus, scheduledDate, primaryImageIndex
   ]);
 
   const handleAutoSave = async () => {
