@@ -4,9 +4,10 @@ set -euo pipefail
 
 OUT_DIR="/var/lib/node_exporter/textfile_collector"
 OUT_FILE="${OUT_DIR}/fail2ban.prom"
-TMP_FILE="${OUT_FILE}.tmp.$$"
 
 mkdir -p "$OUT_DIR"
+TMP_FILE=$(mktemp "${OUT_FILE}.tmp.XXXXXX")
+trap 'rm -f "$TMP_FILE"' EXIT
 
 {
   echo "# HELP fail2ban_failed_attempts_total Total failed attempts recorded by Fail2Ban jails"
