@@ -139,7 +139,7 @@ pub async fn complete_checkout(
         .lock(LockType::Update)
         .one(&txn)
         .await?;
-    let Some(co) = co_opt else {
+    let Some(_co) = co_opt else {
         // The row is gone: it never existed, or a concurrent completion
         // committed between our replay read and our lock (R7 race window —
         // in READ COMMITTED the locked read skips the deleted row).
@@ -166,6 +166,23 @@ pub async fn complete_checkout(
         txn.commit().await?;
         return Ok(done);
     }
+    // Re-sync catalogue prices/promotions and persist the payable total under
+    // the checkout lock, so the gate and the mint evaluate the same amount.
+    checkout_store::refresh_checkout_discounts_and_totals(&txn, token).await?;
+    let lines = crate::entities::checkout_checkoutline::Entity::find()
+        .filter(crate::entities::checkout_checkoutline::Column::CheckoutId.eq(token))
+        .order_by_asc(crate::entities::checkout_checkoutline::Column::CreatedAt)
+        .order_by_asc(crate::entities::checkout_checkoutline::Column::Id)
+        .lock(LockType::Update)
+        .all(&txn)
+        .await?;
+    if lines.is_empty() {
+        return Err(fail("checkout has no lines"));
+    }
+    let co = checkout_checkout::Entity::find_by_id(token)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("checkout not found"))?;
     let ch_slug = catalog::channel_slug_for_id(&txn, co.channel_id).await?;
 
     // Lock attached gift cards once before any coverage check or voucher
@@ -266,8 +283,16 @@ pub async fn complete_checkout(
     }
 
     // 2. Mint the order (header + lines, pre-tax — base-calculation parity).
-    let order = order_store::mint_from_checkout(&txn, &domain, co.channel_id, &ch_slug, &pricing)
-        .await?;
+    // Reuse the gated payable total so validation and minting share one value.
+    let order = order_store::mint_from_checkout_with_total(
+        &txn,
+        &domain,
+        co.channel_id,
+        &ch_slug,
+        &pricing,
+        payable_total,
+    )
+    .await?;
     let order_id: Uuid = order.id.parse().map_err(|_| fail("minted bad order id"))?;
 
     // 2b. Order-promotion carry (T3): ORDER_PROMOTION discount row +

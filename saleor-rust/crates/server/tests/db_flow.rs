@@ -45,26 +45,6 @@ async fn db_complete_mints_order_then_deletes_checkout() {
     let (checkout_svc, order_svc) = services().await;
     let vid = variant_id().await;
 
-    // This flow exercises minting, not payment coverage: make sure the channel
-    // allows unpaid orders regardless of prior test state (contract_ship_tax
-    // leaves allow_unpaid_orders=true globally).
-    {
-        use saleor_rustify_db::entities::channel_channel;
-        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, sea_query::Expr};
-        let db = saleor_rustify_db::connect(&database_url()).await.unwrap();
-        // Slim update: channel_channel has INTERVAL columns that full-model
-        // decoding cannot represent, so filter by slug and set only the flag.
-        channel_channel::Entity::update_many()
-            .col_expr(
-                channel_channel::Column::AllowUnpaidOrders,
-                Expr::value(true),
-            )
-            .filter(channel_channel::Column::Slug.eq("default-channel"))
-            .exec(&db)
-            .await
-            .unwrap();
-    }
-
     let co = checkout_svc
         .create_checkout(Request::new(CreateCheckoutRequest {
             channel: "default-channel".into(),
@@ -108,6 +88,58 @@ async fn db_complete_mints_order_then_deletes_checkout() {
         .unwrap();
     assert_eq!(got.lines.len(), 1);
     assert_eq!(got.lines[0].quantity, 2);
+
+    // Cover this checkout with a charged transaction instead of mutating the
+    // shared channel's allow_unpaid_orders flag.
+    {
+        use sea_orm::{ActiveModelTrait, EntityTrait, QuerySelect, Set};
+        use saleor_rustify_db::entities::{checkout_checkout, payment_transactionitem};
+        let db = saleor_rustify_db::connect(&database_url()).await.unwrap();
+        let token: uuid::Uuid = co.id.parse().unwrap();
+        let (total, currency): (rust_decimal::Decimal, String) = checkout_checkout::Entity::find_by_id(token)
+            .select_only()
+            .column(checkout_checkout::Column::TotalGrossAmount)
+            .column(checkout_checkout::Column::Currency)
+            .into_tuple()
+            .one(&db)
+            .await
+            .unwrap()
+            .unwrap();
+        let t = chrono::Utc::now();
+        payment_transactionitem::ActiveModel {
+            token: Set(uuid::Uuid::new_v4()),
+            created_at: Set(t.into()),
+            modified_at: Set(t.into()),
+            private_metadata: Set(serde_json::json!({})),
+            metadata: Set(serde_json::json!({})),
+            available_actions: Set(vec![]),
+            currency: Set(currency),
+            charged_value: Set(total),
+            authorized_value: Set(rust_decimal::Decimal::ZERO),
+            refunded_value: Set(rust_decimal::Decimal::ZERO),
+            checkout_id: Set(Some(token)),
+            order_id: Set(None),
+            app_id: Set(None),
+            app_identifier: Set(None),
+            authorize_pending_value: Set(rust_decimal::Decimal::ZERO),
+            cancel_pending_value: Set(rust_decimal::Decimal::ZERO),
+            canceled_value: Set(rust_decimal::Decimal::ZERO),
+            charge_pending_value: Set(rust_decimal::Decimal::ZERO),
+            external_url: Set(None),
+            message: Set(None),
+            name: Set(Some("db_flow cover".into())),
+            psp_reference: Set(Some(format!("flow-{token}"))),
+            refund_pending_value: Set(rust_decimal::Decimal::ZERO),
+            user_id: Set(None),
+            use_old_id: Set(false),
+            last_refund_success: Set(false),
+            idempotency_key: Set(None),
+            ..Default::default()
+        }
+        .insert(&db)
+        .await
+        .unwrap();
+    }
 
     let done = checkout_svc
         .complete_checkout(Request::new(CompleteCheckoutRequest {

@@ -433,11 +433,24 @@ pub async fn mint_from_checkout(
     channel_slug: &str,
     pricing: &std::collections::HashMap<i32, (Money, String)>,
 ) -> Result<Order> {
+    let total_amount = checkout_payable_total(db, checkout, pricing).await?;
+    mint_from_checkout_with_total(db, checkout, channel_id, channel_slug, pricing, total_amount).await
+}
+
+/// Mint using a payable total already computed by the caller (the completion
+/// payment gate), so validation and minting share one snapshot.
+pub async fn mint_from_checkout_with_total(
+    db: &impl sea_orm::ConnectionTrait,
+    checkout: &Checkout,
+    channel_id: i32,
+    channel_slug: &str,
+    pricing: &std::collections::HashMap<i32, (Money, String)>,
+    total_amount: Decimal,
+) -> Result<Order> {
     use crate::entities::{channel_channel, discount_checkoutlinediscount, discount_orderlinediscount};
 
     let email = checkout.email.clone();
     let currency = checkout.currency.clone();
-    let total_amount = checkout_payable_total(db, checkout, pricing).await?;
     let overrides = match checkout.id.parse::<Uuid>() {
         Ok(t) => line_price_overrides(db, t).await?,
         Err(_) => std::collections::HashMap::new(),
