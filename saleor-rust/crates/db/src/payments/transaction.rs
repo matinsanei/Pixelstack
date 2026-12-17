@@ -75,22 +75,30 @@ impl TxnView {
 pub async fn create_transaction(db: &DatabaseConnection, new: &NewTransaction) -> Result<TxnView> {
     use sea_orm::TransactionTrait;
     let txn = db.begin().await?;
+    let v = create_transaction_in(&txn, new).await?;
+    txn.commit().await?;
+    Ok(v)
+}
+
+/// Transactional core of [`create_transaction`]: no transaction management.
+pub async fn create_transaction_in(
+    txn: &impl sea_orm::ConnectionTrait,
+    new: &NewTransaction,
+) -> Result<TxnView> {
     if let (Some(app), Some(key)) = (new.app_identifier.clone(), new.idempotency_key.clone()) {
         if let Some(existing) = payment_transactionitem::Entity::find()
             .filter(payment_transactionitem::Column::AppIdentifier.eq(app))
             .filter(payment_transactionitem::Column::IdempotencyKey.eq(key))
-            .one(&txn)
+            .one(txn)
             .await?
         {
-            let v = view(&txn, existing.id).await?;
-            txn.commit().await?;
-            return Ok(v);
+            return view(txn, existing.id).await;
         }
     }
     if let Some(checkout) = new.checkout_id {
         let open = payment_transactionitem::Entity::find()
             .filter(payment_transactionitem::Column::CheckoutId.eq(checkout))
-            .all(&txn)
+            .all(txn)
             .await?;
         let inflight = open.iter().any(|t| {
             t.authorize_pending_value
@@ -132,11 +140,9 @@ pub async fn create_transaction(db: &DatabaseConnection, new: &NewTransaction) -
         private_metadata: Set(json!({})),
         ..Default::default()
     }
-    .insert(&txn)
+    .insert(txn)
     .await?;
-    let id = row.id;
-    txn.commit().await?;
-    view(db, id).await
+    view(txn, row.id).await
 }
 
 pub async fn view(db: &impl sea_orm::ConnectionTrait, transaction_id: i32) -> Result<TxnView> {

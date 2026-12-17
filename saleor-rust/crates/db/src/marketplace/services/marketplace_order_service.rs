@@ -88,6 +88,9 @@ impl<'a> MarketplaceOrderService<'a> {
         // 3. Check stock & prepare inputs
         let mut cart_item_inputs = Vec::new();
         for item in &cart_items {
+            if item.quantity <= 0 {
+                return Err(DbError::Catalog("cart item quantity must be positive".into()));
+            }
             let variant = variant_map.get(&item.product_variant_id).ok_or_else(|| {
                 DbError::Catalog(format!("variant {} not found", item.product_variant_id))
             })?;
@@ -145,7 +148,7 @@ impl<'a> MarketplaceOrderService<'a> {
             id: Set(parent_order_id),
             buyer_id: Set(buyer_id),
             total_gross_amount: Set(split_calc.total_gross_amount),
-            payment_status: Set("PAID".to_string()),
+            payment_status: Set("PENDING".to_string()),
             created_at: Set(now),
         };
         let parent_order = parent_active.insert(&txn).await?;

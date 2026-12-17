@@ -19,7 +19,7 @@
 use chrono::Utc;
 use rust_decimal::Decimal;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter,
+    sea_query::LockType, ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter,
     QueryOrder, QuerySelect, Set, TransactionTrait,
 };
 use serde_json::json;
@@ -151,6 +151,26 @@ pub async fn import_order(db: &sea_orm::DatabaseConnection, o: &ImportOrder, act
     if o.lines.is_empty() {
         return Err(fail("order needs at least one line"));
     }
+    if o.shipping_price < Decimal::ZERO {
+        return Err(fail("shipping_price must be non-negative"));
+    }
+    for l in &o.lines {
+        if l.quantity < 1 {
+            return Err(fail("line quantity must be >= 1"));
+        }
+    }
+    for d in &o.discounts {
+        if d.value < Decimal::ZERO {
+            return Err(fail("discount value must be non-negative"));
+        }
+    }
+    for f in &o.fulfillments {
+        for fl in &f.lines {
+            if fl.quantity < 1 {
+                return Err(fail("fulfillment line quantity must be >= 1"));
+            }
+        }
+    }
     let (ch_id, _) = channel_info(db, &o.channel_slug).await?;
     let txn = db.begin().await?;
     let billing_id = insert_address(&txn, &o.billing).await?;
@@ -165,8 +185,16 @@ pub async fn import_order(db: &sea_orm::DatabaseConnection, o: &ImportOrder, act
             vids.push(v);
         }
     }
-    let pricing = checkout_pricing(&txn, &o.channel_slug, &vids).await.unwrap_or_default();
-    let details = variant_details(&txn, &vids).await.unwrap_or_default();
+    let pricing = if vids.is_empty() {
+        Default::default()
+    } else {
+        checkout_pricing(&txn, &o.channel_slug, &vids).await?
+    };
+    let details = if vids.is_empty() {
+        Default::default()
+    } else {
+        variant_details(&txn, &vids).await?
+    };
     let id = Uuid::new_v4();
     let number = crate::order_store::next_number(&txn).await?;
     let t: chrono::DateTime<chrono::FixedOffset> = o.created_at.into();
@@ -307,13 +335,32 @@ pub async fn import_order(db: &sea_orm::DatabaseConnection, o: &ImportOrder, act
             .await?;
         }
     }
+    // Discounts never exceed the merchandise value: shipping is not discounted
+    // and the stored header must keep `total = subtotal + shipping`.
+    let merchandise = (total - o.shipping_price).max(Decimal::ZERO);
+    let mut remaining_merchandise = merchandise;
+    let mut discount_total = Decimal::ZERO;
     for d in &o.discounts {
+        let raw = if d.value_type.eq_ignore_ascii_case("percentage") {
+            // ROUND_HALF_UP at the order currency's precision, as in
+            // `saleor_rustify_core::discount`.
+            let pct = d.value.min(Decimal::from(100));
+            (total * pct / Decimal::from(100)).round_dp_with_strategy(
+                saleor_rustify_core::discount::currency_precision(&o.currency),
+                rust_decimal::RoundingStrategy::MidpointAwayFromZero,
+            )
+        } else {
+            d.value
+        };
+        let amt = raw.max(Decimal::ZERO).min(remaining_merchandise);
+        remaining_merchandise -= amt;
+        discount_total += amt;
         discount_orderdiscount::ActiveModel {
             id: Set(Uuid::new_v4()),
             r#type: Set("manual".to_string()),
             value_type: Set(d.value_type.clone()),
             value: Set(d.value),
-            amount_value: Set(d.value),
+            amount_value: Set(amt),
             currency: Set(o.currency.clone()),
             reason: Set(d.reason.clone()),
             order_id: Set(Some(id)),
@@ -322,6 +369,52 @@ pub async fn import_order(db: &sea_orm::DatabaseConnection, o: &ImportOrder, act
         }
         .insert(&txn)
         .await?;
+    }
+    if discount_total > Decimal::ZERO {
+        let discounted_subtotal = (merchandise - discount_total).max(Decimal::ZERO);
+        let discounted_total = discounted_subtotal + o.shipping_price;
+        if let Some(row) = order_order::Entity::find_by_id(id).one(&txn).await? {
+            let mut am: order_order::ActiveModel = row.into();
+            am.total_net_amount = Set(discounted_total);
+            am.total_gross_amount = Set(discounted_total);
+            am.subtotal_net_amount = Set(discounted_subtotal);
+            am.subtotal_gross_amount = Set(discounted_subtotal);
+            am.update(&txn).await?;
+        }
+    }
+    // Lock every stock row this import will touch first, in ascending id
+    // order. Concurrent imports with overlapping stock sets otherwise take
+    // the locks in fulfillment order and can deadlock.
+    {
+        let mut stock_ids = std::collections::BTreeSet::new();
+        for f in &o.fulfillments {
+            for fl in &f.lines {
+                let Some(lid) = line_ids.get(fl.order_line_index).copied() else {
+                    continue;
+                };
+                let vid: Option<i32> = order_orderline::Entity::find_by_id(lid)
+                    .one(&txn)
+                    .await?
+                    .and_then(|l| l.variant_id);
+                if let Some(v) = vid {
+                    if let Some(sid) = warehouse_stock::Entity::find()
+                        .filter(warehouse_stock::Column::ProductVariantId.eq(v))
+                        .filter(warehouse_stock::Column::WarehouseId.eq(fl.warehouse_id))
+                        .one(&txn)
+                        .await?
+                        .map(|s| s.id)
+                    {
+                        stock_ids.insert(sid);
+                    }
+                }
+            }
+        }
+        for sid in stock_ids {
+            let _ = warehouse_stock::Entity::find_by_id(sid)
+                .lock(LockType::Update)
+                .one(&txn)
+                .await?;
+        }
     }
     // Fulfillments (by line index; stock decremented when available).
     for f in &o.fulfillments {
@@ -379,7 +472,11 @@ pub async fn import_order(db: &sea_orm::DatabaseConnection, o: &ImportOrder, act
             }
             // Decrement when free stock covers it (UPDATE policy).
             if let (Some(sid), Some(v)) = (sid, vid) {
-                if let Some(s) = warehouse_stock::Entity::find_by_id(sid).one(&txn).await? {
+                if let Some(s) = warehouse_stock::Entity::find_by_id(sid)
+                    .lock(LockType::Update)
+                    .one(&txn)
+                    .await?
+                {
                     if s.quantity - s.quantity_allocated >= fl.quantity {
                         let mut sam: warehouse_stock::ActiveModel = s.into();
                         sam.quantity = Set(sam.quantity.clone().unwrap() - fl.quantity);
@@ -428,11 +525,9 @@ pub async fn import_order(db: &sea_orm::DatabaseConnection, o: &ImportOrder, act
             am.update(&txn).await?;
         }
     }
-    txn.commit().await?;
-    // Transactions must land after the order row commits (FK). Book them now.
     for tr in &o.transactions {
-        let item = crate::payments::create_transaction(
-            db,
+        let item = crate::payments::transaction::create_transaction_in(
+            &txn,
             &crate::payments::NewTransaction {
                 checkout_id: None,
                 order_id: Some(id),
@@ -451,8 +546,8 @@ pub async fn import_order(db: &sea_orm::DatabaseConnection, o: &ImportOrder, act
             ("cancel_success", tr.canceled),
         ] {
             if amt > Decimal::ZERO {
-                let _ = crate::payments::report_event(
-                    db,
+                crate::payments::report_event_in(
+                    &txn,
                     item.id,
                     &crate::payments::NewEvent {
                         event_type: typ.to_string(),
@@ -466,11 +561,12 @@ pub async fn import_order(db: &sea_orm::DatabaseConnection, o: &ImportOrder, act
                         external_url: None,
                     },
                 )
-                .await;
+                .await?;
             }
         }
     }
-    crate::order_ops::refresh_order_money(db, id).await?;
+    crate::order_ops::refresh_order_money(&txn, id).await?;
+    txn.commit().await?;
     let _ = actor_id;
     Ok(id)
 }

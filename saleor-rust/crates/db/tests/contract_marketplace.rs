@@ -344,7 +344,7 @@ async fn test_marketplace_full_e2e_lifecycle() {
     // Total Gross = (2 * $50) + (1 * $120) = $100 + $120 = $220.00
     assert_eq!(checkout_res.parent_order.buyer_id, buyer_id);
     assert_eq!(checkout_res.parent_order.total_gross_amount, dec!(220.00));
-    assert_eq!(checkout_res.parent_order.payment_status, "PAID");
+    assert_eq!(checkout_res.parent_order.payment_status, "PENDING");
 
     // Sub-Orders Assertions (Split into 2 independent child orders):
     assert_eq!(checkout_res.sub_orders.len(), 2);
