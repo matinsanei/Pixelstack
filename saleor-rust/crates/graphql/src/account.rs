@@ -141,7 +141,7 @@ async fn assemble_recipient(db: &sea_orm::DatabaseConnection, rid: i32) -> Resul
     }))
 }
 
-fn bearer_token(ctx: &Context<'_>) -> Result<String> {
+pub(crate) fn bearer_token(ctx: &Context<'_>) -> Result<String> {
     ctx.data_opt::<Bearer>().map(|b| b.0.as_str().to_string())
         .or_else(|| ctx.data_opt::<GqlContext>().and_then(|g| g.bearer.clone()))
         .ok_or_else(|| Error::new("authentication required"))
@@ -156,6 +156,19 @@ pub(crate) async fn app_caller(ctx: &Context<'_>, db: &sea_orm::DatabaseConnecti
         Ok(None) => Err(Error::new("invalid app token")),
         Err(e) => Err(Error::new(e.to_string())),
     }
+}
+
+/// Scope gate for app-token callers: returns `Some(caller_app_id)` when the
+/// `require_perm` actor is the app sentinel (`0`), else `None` for users.
+pub(crate) async fn app_scope(
+    ctx: &Context<'_>,
+    db: &sea_orm::DatabaseConnection,
+    actor: i32,
+) -> Result<Option<i32>> {
+    if actor != 0 {
+        return Ok(None);
+    }
+    Ok(Some(app_caller(ctx, db).await?))
 }
 
 /// Authenticated requester: valid access JWT + active user + matching token
@@ -176,40 +189,68 @@ pub(crate) async fn requester(ctx: &Context<'_>, db: &sea_orm::DatabaseConnectio
 }
 
 /// Fine-grained permission gate (Django `permission_required`): superusers
-/// bypass, everyone else needs the codename (direct or via groups).
+/// bypass, staff users need the codename, and app tokens need the grant.
 pub async fn require_perm(ctx: &Context<'_>, codename: &str) -> Result<i32> {
-    let g = ctx.data::<GqlContext>()?;
-    let db = g.db()?;
-    let (uid, _) = requester(ctx, db).await?;
-    let user = saleor_rustify_db::entities::account_user::Entity::find_by_id(uid)
-        .one(db).await.map_err(|e| Error::new(e.to_string()))?
-        .ok_or_else(|| Error::new("user not found"))?;
-    if user.is_superuser {
-        return Ok(uid);
-    }
-    if saleor_rustify_db::auth::has_permission(db, uid, codename).await.unwrap_or(false) {
-        return Ok(uid);
-    }
-    Err(Error::new(format!("permission denied: {codename} required")))
+    require_any_perm(ctx, &[codename]).await
 }
 
-/// Any-of gate for queries readable by several roles (Django OR-perms).
+/// Like `require_perm`, but only accepts a real user (never an app token).
+/// `require_any_perm` returns `0` as the app-caller sentinel; mutations that
+/// record the actor as a user id must reject that sentinel before writing.
+pub(crate) async fn require_user_perm(ctx: &Context<'_>, codename: &str) -> Result<i32> {
+    let uid = require_perm(ctx, codename).await?;
+    if uid == 0 {
+        return Err(Error::new(
+            "permission denied: app tokens cannot perform this mutation",
+        ));
+    }
+    Ok(uid)
+}
+
+/// Any-of gate for queries readable by several roles (Django OR-perms),
+/// supporting both user JWTs and app bearer tokens.
 pub(crate) async fn require_any_perm(ctx: &Context<'_>, codenames: &[&str]) -> Result<i32> {
     let g = ctx.data::<GqlContext>()?;
     let db = g.db()?;
-    let (uid, _) = requester(ctx, db).await?;
-    let user = saleor_rustify_db::entities::account_user::Entity::find_by_id(uid)
-        .one(db).await.map_err(|e| Error::new(e.to_string()))?
-        .ok_or_else(|| Error::new("user not found"))?;
-    if user.is_superuser {
-        return Ok(uid);
-    }
-    for c in codenames {
-        if saleor_rustify_db::auth::has_permission(db, uid, c).await.unwrap_or(false) {
+    if let Ok((uid, _)) = requester(ctx, db).await {
+        let user = saleor_rustify_db::entities::account_user::Entity::find_by_id(uid)
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+            .ok_or_else(|| Error::new("user not found"))?;
+        if user.is_superuser {
             return Ok(uid);
         }
+        for c in codenames {
+            if saleor_rustify_db::auth::has_permission(db, uid, c)
+                .await
+                .unwrap_or(false)
+            {
+                return Ok(uid);
+            }
+        }
+        return Err(Error::new(format!(
+            "permission denied: one of {} required",
+            codenames.join("/")
+        )));
     }
-    Err(Error::new(format!("permission denied: one of {} required", codenames.join("/"))))
+    let token = bearer_token(ctx)?;
+    if let Some(app) = saleor_rustify_db::apps::verify_app_token(db, &token)
+        .await
+        .map_err(|e| Error::new(e.to_string()))?
+    {
+        let grants = saleor_rustify_db::apps::app_permissions(db, app.app_id)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        if codenames.iter().any(|c| grants.iter().any(|g| g == c)) {
+            return Ok(0);
+        }
+        return Err(Error::new(format!(
+            "permission denied: one of {} required",
+            codenames.join("/")
+        )));
+    }
+    Err(Error::new("authentication required"))
 }
 
 fn lite_channel(c: &saleor_rustify_db::commerce::ChannelView) -> gen::Channel {
@@ -1270,7 +1311,7 @@ impl AccountMutation {
         #[graphql(name = "externalReference")] external_reference: Option<String>,
         id: Option<ID>,
     ) -> Result<gen::CustomerDelete> {
-        let req = require_perm(ctx, "manage_users").await?;
+        let req = require_user_perm(ctx, "manage_users").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let Some(uid) = resolve_user_id(db, id, external_reference).await? else {
             return Ok(gen::CustomerDelete { errors: vec![aerr("NOT_FOUND", Some("id".into()), "user not found".into())] });
@@ -1285,7 +1326,7 @@ impl AccountMutation {
     }
 
     async fn customer_bulk_delete(&self, ctx: &Context<'_>, ids: Vec<ID>) -> Result<gen::CustomerBulkDelete> {
-        let req = require_perm(ctx, "manage_users").await?;
+        let req = require_user_perm(ctx, "manage_users").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let uids: Vec<i32> = ids.iter().filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0)).collect();
         match saleor_rustify_db::account_writes::bulk_delete_users(db, req, &uids, false).await {

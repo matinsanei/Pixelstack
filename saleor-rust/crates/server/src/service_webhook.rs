@@ -95,11 +95,31 @@ pub async fn deliver(
             }
         }
     }
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(10))
-        .build()
-        .map_err(|e| e.to_string())?;
-    let mut req = client.post(&delivery.target_url).body(delivery.payload.clone());
+    let deadline = std::time::Instant::now();
+    let validated = match saleor_rustify_graphql::net_security::validate_external_url(&delivery.target_url).await {
+        Ok(v) => v,
+        Err(reason) => {
+            let req_headers = format!("{headers:?}");
+            let msg: String = reason.chars().take(4000).collect();
+            return webhooks::record_attempt(db, id, None, None, &req_headers, &msg, "")
+                .await
+                .map_err(|e| e.to_string());
+        }
+    };
+    let remaining = std::time::Duration::from_secs(10)
+        .saturating_sub(deadline.elapsed())
+        .max(std::time::Duration::from_millis(100));
+    let client = match saleor_rustify_graphql::net_security::build_pinned_client(&validated, remaining) {
+        Ok(c) => c,
+        Err(reason) => {
+            let req_headers = format!("{headers:?}");
+            let msg: String = reason.chars().take(4000).collect();
+            return webhooks::record_attempt(db, id, None, None, &req_headers, &msg, "")
+                .await
+                .map_err(|e| e.to_string());
+        }
+    };
+    let mut req = client.post(validated.url).body(delivery.payload.clone());
     for (k, v) in &headers {
         req = req.header(k, v);
     }
