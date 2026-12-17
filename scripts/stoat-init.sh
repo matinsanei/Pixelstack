@@ -4,7 +4,9 @@
 # only appends missing [database]/[rabbit] sections).
 #
 # Usage (server):  DOMAIN=chat.artemify.cloud ./scripts/stoat-init.sh
-# Requires: .env with DOMAIN_NAME, REDIS_PASSWORD, STOAT_RABBIT_PASS
+# Requires: .env with DOMAIN_NAME and REDIS_PASSWORD (optional; defaults apply).
+# Generates STOAT_RABBIT_PASS into .env (mode 0600) when it is missing, so
+# Docker Compose can boot without manual .env editing.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -23,11 +25,22 @@ if [ -z "$REDIS_PASS" ]; then
     echo "ERROR: REDIS_PASSWORD must be set in $ENV_FILE" >&2
     exit 1
 fi
+if [ -f "$ENV_FILE" ]; then
+    if ! chmod 600 "$ENV_FILE"; then
+        echo "ERROR: cannot set permissions on $ENV_FILE" >&2
+        exit 1
+    fi
+fi
 RABBIT_PASS="$(get_env STOAT_RABBIT_PASS "")"
 if [ -z "$RABBIT_PASS" ]; then
     RABBIT_PASS="$(openssl rand -base64 24)"
+    [ -f "$ENV_FILE" ] || touch "$ENV_FILE" || { echo "ERROR: cannot create $ENV_FILE" >&2; exit 1; }
+    if ! chmod 600 "$ENV_FILE"; then
+        echo "ERROR: cannot set permissions on $ENV_FILE; refusing to write secret" >&2
+        exit 1
+    fi
     printf '\nSTOAT_RABBIT_PASS=%s\n' "$RABBIT_PASS" >> "$ENV_FILE"
-    echo "STOAT_RABBIT_PASS generated into .env"
+    echo "STOAT_RABBIT_PASS generated into .env (mode 0600)"
 fi
 
 mkdir -p "$STOAT_DIR"
@@ -40,7 +53,7 @@ if [ ! -f "$STOAT_DIR/Revolt.toml" ] || [ ! -f "$STOAT_DIR/secrets.env" ]; then
     git clone --depth 1 https://github.com/stoatchat/self-hosted "$STOAT_GEN_DIR"
     cd "$STOAT_GEN_DIR"
     # TODO: pin upstream commit SHA before running generate_config.sh
-    printf 'y\ny\n' | ./generate_config.sh "$DOMAIN"
+    printf 'y\ny\nn\n' | ./generate_config.sh "$DOMAIN"
     [ -f "$OLDPWD/$STOAT_DIR/Revolt.toml" ] || cp Revolt.toml "$OLDPWD/$STOAT_DIR/Revolt.toml"
     [ -f "$OLDPWD/$STOAT_DIR/secrets.env" ] || cp secrets.env "$OLDPWD/$STOAT_DIR/secrets.env"
     cd "$OLDPWD"

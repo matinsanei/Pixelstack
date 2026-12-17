@@ -160,3 +160,13 @@ fn coverage_status_thresholds() {
     assert_eq!(coverage_status(dec("100"), dec("100")), "full");
     assert_eq!(coverage_status(dec("120"), dec("100")), "full");
 }
+
+#[test]
+fn pspless_refund_reduces_charged() {
+    let b = recalculate(&[
+        ev_at("charge_success", "100.00", None, 1000, 1),
+        ev_at("refund_success", "100.00", None, 1001, 2),
+    ]);
+    assert_eq!(b.charged, dec("0"));
+    assert_eq!(b.refunded, dec("100.00"));
+}

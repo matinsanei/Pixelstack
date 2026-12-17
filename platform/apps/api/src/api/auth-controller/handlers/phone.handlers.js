@@ -13,10 +13,11 @@ const toEnDigits = (value) => {
     .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
     .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
 };
+const normalizePhone = (value) => toEnDigits(value).replace(/[\s()-]+/g, '').trim();
 
 export const handleSendPhoneCode = async (req, res, next) => {
   try {
-    const phone = toEnDigits(req.body.phone);
+    const phone = normalizePhone(req.body.phone);
     if (!phone) throw new Error("Phone number is required.");
 
     // Server-side growing cooldown (resend button: 150s base).
@@ -44,8 +45,9 @@ export const handleSendPhoneCode = async (req, res, next) => {
 
 export const handleRegisterWithPhone = async (req, res, next) => {
   try {
-    const { code, password, deviceId } = req.body;
-    const phone = toEnDigits(req.body.phone);
+    const { password, deviceId } = req.body;
+    const code = toEnDigits(req.body.code).trim();
+    const phone = normalizePhone(req.body.phone);
     if (!phone || !code || !password || !deviceId) {
       const error = new Error("Phone, code, password, and deviceId are required.");
       error.statusCode = 400;
@@ -72,7 +74,7 @@ export const handleRegisterWithPhone = async (req, res, next) => {
 export const handleLoginWithPhone = async (req, res, next) => {
   try {
     const { password, deviceId } = req.body;
-    const phone = toEnDigits(req.body.phone);
+    const phone = normalizePhone(req.body.phone);
     if (!phone || !password || !deviceId) {
       const error = new Error("Phone, password, and deviceId are required.");
       error.statusCode = 400;

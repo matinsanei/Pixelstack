@@ -24,7 +24,7 @@ environment:
   DOMAIN_NAME: ${DOMAIN_NAME:-artemify.cloud}
   PORT: ${PORT:-3000}
 ```
-If no `.env` file exists on the host, `docker compose up` starts with secure, container-local defaults without throwing interpolation errors.
+If no `.env` file exists on the host, `docker compose up` starts with secure, container-local defaults without throwing interpolation errors, except for the shared RabbitMQ password. `scripts/stoat-init.sh` generates `STOAT_RABBIT_PASS` into `.env` (mode 0600) when it is missing; run it once before the first `docker compose up -d` (see section 4). The variable is required and has no static fallback.
 
 ### 2.2 Elimination of Static Fallback Secrets
 Commit `c7b68dbd` purged hardcoded fallback secret strings (such as static JWT signing keys or admin passwords) from `docker-compose.yml`:
@@ -32,7 +32,7 @@ Commit `c7b68dbd` purged hardcoded fallback secret strings (such as static JWT s
 - Inter-service communication inside the Docker network (`pixelstack-network`) relies on secure internal bridge networking and mutual authentication.
 
 ### 2.3 Elimination of Fatal Compose Checks
-Fatal bash assertions requiring `.env` presence were eliminated. Containers that require specialized runtime configuration fetch secrets dynamically via DB discovery or internal handshakes.
+Fatal bash assertions requiring an existing `.env` file were eliminated. Containers that require specialized runtime configuration fetch secrets dynamically via DB discovery or internal handshakes. The one retained nonempty check is `STOAT_RABBIT_PASS` for RabbitMQ; `scripts/stoat-init.sh` provisions it into `.env` automatically before Compose runs.
 
 ---
 
@@ -48,7 +48,9 @@ For services requiring shared credentials (such as Custom API BFF and Saleor-Rus
 ## 4. Operational Commands
 
 ```bash
-# Boot the entire stack without requiring a host .env file
+# Provision the shared RabbitMQ secret into .env if missing (idempotent,
+# mode 0600), then boot the entire stack without manual .env edits
+./scripts/stoat-init.sh
 docker compose up -d
 
 # Verify container health across zero-env bootstrap

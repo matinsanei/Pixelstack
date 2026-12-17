@@ -1,7 +1,7 @@
 // ✅ REFACTORED TO USE DRIZZLE ORM - PostgreSQL with UUID support
 import { db } from '../config/drizzle.js';
 import { users, sessions, addresses, orders, wallets, walletTransactions, reviews, tickets } from '../db/schema.js';
-import { eq, and, ne, desc, count } from 'drizzle-orm';
+import { eq, and, ne, desc, count, sql } from 'drizzle-orm';
 import { logger } from '../utils/logger.js';
 import * as smsService from '../services/sms.service.js';
 import * as emailService from '../services/email.service.js';
@@ -30,9 +30,10 @@ const toEnDigits = (value) => {
 const phoneBindingId = (phone) => `bind:${phone}`;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const PHONE_RE = /^\+?[0-9]{7,15}$/;
+const normalizePhone = (value) => toEnDigits(value).replace(/[\s()-]+/g, '').trim();
 const isValidEmail = (value) =>
-  typeof value === 'string' && EMAIL_RE.test(value.trim());
-const PHONE_RE = /^\+?[0-9]{8,15}$/;
+  typeof value === 'string' && value.trim().length <= 254 && EMAIL_RE.test(value.trim());
 
 // 8–128 chars. Rules mirror what the frontend enforces, so the API stays the
 // single source of truth and never trusts client-side validation alone.
@@ -82,6 +83,25 @@ const badRequest = (message) => {
   const error = new Error(message);
   error.statusCode = 400;
   return error;
+};
+
+/**
+ * Find another account in the same shop whose stored phone normalizes to the
+ * same value (existing rows may be formatted like "0912 345-6789").
+ */
+const findNormalizedPhoneConflict = async (phone, shopId, excludeUserId) => {
+  const [row] = await db
+    .select({ id: users.id, phone: users.phone })
+    .from(users)
+    .where(
+      and(
+        eq(users.shopId, shopId),
+        ne(users.id, excludeUserId),
+        sql`translate(regexp_replace(replace(${users.phone}, chr(160), ''), '[\\s()-]+', '', 'g'), '۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩', '01234567890123456789') = ${phone}`
+      )
+    )
+    .limit(1);
+  return row || null;
 };
 
 /**
@@ -320,7 +340,7 @@ export const handleChangePassword = async (req, res, next) => {
       if (!verificationCode) {
         throw badRequest('A verification code is required to set a password.');
       }
-      const ok = await codeManager.verifyCode(`me:pw:${userId}`, verificationCode);
+      const ok = await codeManager.verifyCode(`me:pw:${userId}`, toEnDigits(verificationCode).trim());
       if (!ok) {
         throw badRequest('Invalid or expired verification code.');
       }
@@ -367,11 +387,11 @@ export const handleSendEmailChangeCode = async (req, res, next) => {
     const { userId } = req.user;
     const email = String(req.body.email || '').trim().toLowerCase();
 
-    if (!isValidEmail(email)) {
-      throw badRequest('A valid email address is required.');
-    }
     if (email.length > 255) {
       throw badRequest('Email is too long.');
+    }
+    if (!isValidEmail(email)) {
+      throw badRequest('A valid email address is required.');
     }
 
     const [user] = await db
@@ -422,8 +442,11 @@ export const handleVerifyEmailChange = async (req, res, next) => {
   try {
     const { userId } = req.user;
     const email = String(req.body.email || '').trim().toLowerCase();
-    const code = String(req.body.code || '');
+    const code = toEnDigits(req.body.code).trim();
 
+    if (email.length > 255) {
+      throw badRequest('Email is too long.');
+    }
     if (!isValidEmail(email)) {
       throw badRequest('A valid email address is required.');
     }
@@ -603,7 +626,7 @@ export const handleVerifySecondaryEmail = async (req, res, next) => {
 export const handleSendPhoneChangeCode = async (req, res, next) => {
   try {
     const { userId } = req.user;
-    const phone = toEnDigits(req.body.phone);
+    const phone = normalizePhone(req.body.phone);
 
     if (!PHONE_RE.test(phone)) {
       throw badRequest('A valid phone number is required.');
@@ -624,13 +647,8 @@ export const handleSendPhoneChangeCode = async (req, res, next) => {
       throw badRequest('This is already your current phone number.');
     }
 
-    const [existing] = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(and(eq(users.phone, phone), eq(users.shopId, requestShopId())))
-      .limit(1);
-
-    if (existing && existing.id !== userId) {
+    const existing = await findNormalizedPhoneConflict(phone, requestShopId(), userId);
+    if (existing) {
       throw conflict('This phone number is already registered to another account.');
     }
 
@@ -653,8 +671,8 @@ export const handleSendPhoneChangeCode = async (req, res, next) => {
 export const handleVerifyPhoneChange = async (req, res, next) => {
   try {
     const { userId } = req.user;
-    const phone = toEnDigits(req.body.phone);
-    const code = String(req.body.code || '');
+    const phone = normalizePhone(req.body.phone);
+    const code = toEnDigits(req.body.code).trim();
 
     if (!PHONE_RE.test(phone)) {
       throw badRequest('A valid phone number is required.');
@@ -668,6 +686,13 @@ export const handleVerifyPhoneChange = async (req, res, next) => {
     const ok = await codeManager.verifyCode(`me:phone:${userId}`, code);
     if (!ok) {
       throw badRequest('Invalid or expired verification code.');
+    }
+
+    // Re-check under the normalized comparison: a legacy formatted row may
+    // already belong to another account even though the raw value differs.
+    const existing = await findNormalizedPhoneConflict(phone, requestShopId(), userId);
+    if (existing) {
+      throw conflict('This phone number is already registered to another account.');
     }
 
     let result;
@@ -712,15 +737,16 @@ export const handleVerifyPhoneChange = async (req, res, next) => {
  * @route POST /api/user/send-phone-otp
  */
 export const handleSendPhoneVerificationOtp = async (req, res, next) => {
+  if (typeof req.body?.phone !== 'string') {
+    return res.status(400).json({ success: false, message: 'Valid phone number is required.' });
+  }
+  const phone = normalizePhone(req.body.phone);
+  if (!phone || !PHONE_RE.test(phone)) {
+    return res.status(400).json({ success: false, message: 'Valid phone number is required.' });
+  }
+
   try {
     const { userId } = req.user;
-    const phone = toEnDigits(req.body.phone);
-
-    if (!phone) {
-      const error = new Error('Phone number is required.');
-      error.statusCode = 400;
-      throw error;
-    }
 
     // ✅ Check if user exists
     const userResult = await db
@@ -759,11 +785,17 @@ export const handleSendPhoneVerificationOtp = async (req, res, next) => {
 export const handleVerifyPhoneOtp = async (req, res, next) => {
   try {
     const { userId } = req.user;
-    const phone = toEnDigits(req.body.phone);
-    const code = req.body.code;
+    const phone = normalizePhone(req.body.phone);
+    const code = toEnDigits(req.body.code).trim();
 
     if (!phone || !code) {
       const error = new Error('Phone and code are required.');
+      error.statusCode = 400;
+      throw error;
+    }
+
+    if (!PHONE_RE.test(phone)) {
+      const error = new Error('Invalid phone number.');
       error.statusCode = 400;
       throw error;
     }

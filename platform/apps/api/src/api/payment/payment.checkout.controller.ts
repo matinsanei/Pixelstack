@@ -230,6 +230,16 @@ export async function handleCheckout(req: Request, res: Response): Promise<void>
       return;
     }
 
+    // Reject unknown or production-disabled gateways (e.g. mock) before any
+    // checkout mutation, so a rejected attempt cannot delete and cache-leave a
+    // Saleor checkout that the next eligible retry would reuse.
+    try {
+      await paymentService.assertGatewayEligible(gatewaySlug);
+    } catch (gwErr: any) {
+      res.status(400).json({ error: safeErrorMessage(gwErr) });
+      return;
+    }
+
     const { db } = await import('../../config/drizzle.js');
     const { sql } = await import('drizzle-orm');
     const { randomUUID } = await import('crypto');
