@@ -152,7 +152,10 @@ impl AuthService for AuthServiceImpl {
         else {
             return invalid();
         };
-        if !db_auth::token_key_valid(&user, &claims.token) {
+        let Some(uid) = auth::parse_user_global_id(&claims.user_id) else {
+            return invalid();
+        };
+        if !user.is_active || user.id != uid || !db_auth::token_key_valid(&user, &claims.token) {
             return invalid();
         }
         Ok(Response::new(VerifyTokenResponse {

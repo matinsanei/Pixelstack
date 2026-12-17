@@ -27,7 +27,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::{
-    entities::{order_order, order_orderevent, order_orderline, product_product, product_producttype, product_productvariant},
+    entities::{checkout_checkout, order_order, order_orderevent, order_orderline, product_product, product_producttype, product_productvariant},
     DbError, Result,
 };
 
@@ -61,6 +61,8 @@ pub async fn create_order_row(
     db: &impl sea_orm::ConnectionTrait,
     new: &NewOrder,
     total: Decimal,
+    subtotal: Decimal,
+    shipping: Decimal,
     lines_count: i32,
 ) -> Result<(Uuid, i32)> {
     let id = Uuid::new_v4();
@@ -88,15 +90,15 @@ pub async fn create_order_row(
         total_gross_amount: Set(total),
         undiscounted_total_net_amount: Set(total),
         undiscounted_total_gross_amount: Set(total),
-        subtotal_net_amount: Set(total),
-        subtotal_gross_amount: Set(total),
+        subtotal_net_amount: Set(subtotal),
+        subtotal_gross_amount: Set(subtotal),
         total_charged_amount: Set(Decimal::ZERO),
         total_authorized_amount: Set(Decimal::ZERO),
-        shipping_price_net_amount: Set(Decimal::ZERO),
-        shipping_price_gross_amount: Set(Decimal::ZERO),
-        base_shipping_price_amount: Set(Decimal::ZERO),
-        undiscounted_base_shipping_price_amount: Set(Decimal::ZERO),
-        base_subtotal_amount: Set(total),
+        shipping_price_net_amount: Set(shipping),
+        shipping_price_gross_amount: Set(shipping),
+        base_shipping_price_amount: Set(shipping),
+        undiscounted_base_shipping_price_amount: Set(shipping),
+        base_subtotal_amount: Set(subtotal),
         base_total_amount: Set(total),
         lines_count: Set(lines_count),
         metadata: Set(json!({})),
@@ -455,6 +457,28 @@ pub async fn mint_from_checkout_with_total(
         Ok(t) => line_price_overrides(db, t).await?,
         Err(_) => std::collections::HashMap::new(),
     };
+    // Prefer the checkout row's refreshed total/subtotal/shipping: the total
+    // already carries line and order promotion/voucher discounts, and the
+    // header keeps shipping separate from subtotal. Fall back to the payable
+    // total passed by the caller when the checkout row is already gone.
+    let mut total_amount = total_amount;
+    let mut subtotal_amount = total_amount;
+    let mut shipping_amount = Decimal::ZERO;
+    if let Ok(token) = checkout.id.parse::<Uuid>() {
+        let stored = checkout_checkout::Entity::find_by_id(token)
+            .select_only()
+            .column(checkout_checkout::Column::TotalGrossAmount)
+            .column(checkout_checkout::Column::SubtotalGrossAmount)
+            .column(checkout_checkout::Column::ShippingPriceGrossAmount)
+            .into_tuple::<(Decimal, Decimal, Decimal)>()
+            .one(db)
+            .await?;
+        if let Some((amount, subtotal, shipping)) = stored {
+            total_amount = amount;
+            subtotal_amount = subtotal;
+            shipping_amount = shipping;
+        }
+    }
     let total = Money::new(total_amount, currency.clone());
     let auto_confirm: Option<bool> = channel_channel::Entity::find_by_id(channel_id)
         .select_only()
@@ -478,8 +502,15 @@ pub async fn mint_from_checkout_with_total(
         status,
     };
     // All domain lines incl. gifts (carry_to_order adds the gift rows next).
-    let (id, number) =
-        create_order_row(db, &new, total_amount, checkout.lines.len() as i32).await?;
+    let (id, number) = create_order_row(
+        db,
+        &new,
+        total_amount,
+        subtotal_amount,
+        shipping_amount,
+        checkout.lines.len() as i32,
+    )
+    .await?;
 
     let vids: Vec<i32> = checkout
         .lines

@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from 'react';
-import { useSearchParams, useRouter } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
+import { useRouter } from '@/i18n/navigation';
 import MainHeader from '@/shared/layout/Mainheader';
 import Icon from '@/shared/ui/AppIcon';
 import Button from '@/shared/ui/Button';
@@ -22,6 +23,7 @@ export default function OrderSuccessPage() {
   const [loading, setLoading] = useState(true);
 
   const t = useTranslations('checkout');
+  const tCart = useTranslations('cart');
   const locale = useLocale();
   const intlLocale = locale === 'fa' ? 'fa-IR' : 'en-US';
 
@@ -106,33 +108,33 @@ export default function OrderSuccessPage() {
                     <>
                       <div className="border-t border-gray-200 dark:border-white/5 my-2" />
                       <div className="flex justify-between text-gray-500 dark:text-gray-400">
-                        <span>جمع اقلام</span>
+                        <span>{t('subtotal')}</span>
                         <span className="text-gray-900 dark:text-white">{formatMoney(parseFloat(orderDetail.subtotal || '0'), orderDetail.currency, intlLocale)}</span>
                       </div>
                       <div className="flex justify-between text-gray-500 dark:text-gray-400">
-                        <span>هزینه ارسال</span>
+                        <span>{t('shippingCost')}</span>
                         <span className="text-gray-900 dark:text-white">
                           {(() => {
                             const ship = parseFloat(orderDetail.shippingCost || '0');
                             const notes = (() => { try { return JSON.parse(orderDetail.notes || '{}'); } catch { return {}; } })();
                             const isPostPaid = notes?.isPostPaid;
-                            if (ship === 0) return isPostPaid ? 'پس‌کرایه' : 'رایگان';
-                            return formatMoney(ship, orderDetail.currency, intlLocale) + (isPostPaid ? ' (پس‌کرایه)' : '');
+                            if (ship === 0) return isPostPaid ? (locale === 'fa' ? 'پس‌کرایه' : 'Pay on delivery') : tCart('free');
+                            return formatMoney(ship, orderDetail.currency, intlLocale) + (isPostPaid ? ` (${(locale === 'fa' ? 'پس‌کرایه' : 'Pay on delivery')})` : '');
                           })()}
                         </span>
                       </div>
                       {parseFloat(orderDetail.discountAmount || '0') > 0 && (
                         <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
-                          <span>تخفیف {orderDetail.voucherCode ? `(${orderDetail.voucherCode})` : ''}</span>
+                          <span>{tCart('discount')} {orderDetail.voucherCode ? `(${orderDetail.voucherCode})` : ''}</span>
                           <span className="font-medium">-{formatMoney(parseFloat(orderDetail.discountAmount), orderDetail.currency, intlLocale)}</span>
                         </div>
                       )}
                       <div className="flex justify-between text-gray-500 dark:text-gray-400">
-                        <span>مالیات</span>
+                        <span>{t('tax')}</span>
                         <span className="text-gray-900 dark:text-white">{formatMoney(parseFloat(orderDetail.taxAmount || '0'), orderDetail.currency, intlLocale)}</span>
                       </div>
                       <div className="flex justify-between font-bold border-t border-gray-200 dark:border-white/5 pt-2">
-                        <span className="text-gray-900 dark:text-white">مبلغ کل</span>
+                        <span className="text-gray-900 dark:text-white">{t('totalAmount')}</span>
                         <span className="text-zinc-900 dark:text-white">{formatMoney(parseFloat(orderDetail.totalAmount || '0'), orderDetail.currency, intlLocale)}</span>
                       </div>
                     </>
@@ -180,7 +182,7 @@ export default function OrderSuccessPage() {
             {/* Actions */}
             <div className="flex flex-col sm:flex-row gap-3">
               <Button
-                onClick={() => router.push(`/${locale}/dashboard?tab=orders`)}
+                onClick={() => router.push('/dashboard?tab=orders')}
                 fullWidth
                 className="bg-zinc-900 hover:bg-zinc-900 text-white rounded-xl shadow-lg shadow-sm dark:shadow-sm transition-all duration-200 hover:scale-[1.02] h-12 font-semibold"
               >
@@ -188,7 +190,7 @@ export default function OrderSuccessPage() {
                 {t('viewMyOrders')}
               </Button>
               <Button
-                onClick={() => router.push(`/${locale}/products`)}
+                onClick={() => router.push('/products')}
                 fullWidth
                 variant="outline"
                 className="rounded-xl border-gray-200 dark:border-white/10 hover:bg-gray-50 dark:hover:bg-[#2a2a30] transition-all duration-200 h-12 font-semibold"

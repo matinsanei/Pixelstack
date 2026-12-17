@@ -150,7 +150,7 @@ pub async fn complete_checkout(
         }
         return Err(fail("checkout not found"));
     };
-    let lines = crate::entities::checkout_checkoutline::Entity::find()
+    let mut lines = crate::entities::checkout_checkoutline::Entity::find()
         .filter(crate::entities::checkout_checkoutline::Column::CheckoutId.eq(token))
         .order_by_asc(crate::entities::checkout_checkoutline::Column::CreatedAt)
         .order_by_asc(crate::entities::checkout_checkoutline::Column::Id)
@@ -169,7 +169,7 @@ pub async fn complete_checkout(
     // Re-sync catalogue prices/promotions and persist the payable total under
     // the checkout lock, so the gate and the mint evaluate the same amount.
     checkout_store::refresh_checkout_discounts_and_totals(&txn, token).await?;
-    let lines = crate::entities::checkout_checkoutline::Entity::find()
+    lines = crate::entities::checkout_checkoutline::Entity::find()
         .filter(crate::entities::checkout_checkoutline::Column::CheckoutId.eq(token))
         .order_by_asc(crate::entities::checkout_checkoutline::Column::CreatedAt)
         .order_by_asc(crate::entities::checkout_checkoutline::Column::Id)
