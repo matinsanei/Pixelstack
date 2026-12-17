@@ -103,8 +103,69 @@ pub fn media_dir() -> std::path::PathBuf {
         .unwrap_or_else(|_| std::path::PathBuf::from("../saleor/saleor-core/media"))
 }
 
+/// Byte budget for the stem. Most filesystems allow 255 *bytes* per path
+/// component; `_<16 hex>` plus a rendition suffix (`_thumbnail_128.png`) and
+/// a long extension must still fit, so the stem is capped well below it.
+const STEM_MAX_BYTES: usize = 180;
+/// Byte budget for the extension (a hostile name can carry a huge one).
+const EXT_MAX_BYTES: usize = 12;
+
+/// Cut `s` to at most `max_bytes` without splitting a UTF-8 character.
+fn truncate_utf8(s: &str, max_bytes: usize) -> &str {
+    if s.len() <= max_bytes {
+        return s;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}
+
+/// Characters that must never reach a storage key or a public URL: `#` and
+/// `?` end the path, `%` starts an escape, and the rest are unsafe in URLs.
+const RESERVED_URL_CHARS: &[char] = &[
+    ' ', '/', '#', '?', '%', '&', '+', '"', '<', '>', '\\', '|', '{', '}', '^', '[', ']', '`',
+];
+
+/// Replace reserved URL characters with `_` so a stored key is also a valid
+/// URL path segment. `a#b.jpg` would otherwise turn into `...#b_<hash>.jpg`
+/// and the browser would read the rest as a fragment.
+fn sanitize_segment(s: &str) -> String {
+    s.chars()
+        .map(|c| {
+            if c.is_control() || RESERVED_URL_CHARS.contains(&c) {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect()
+}
+
+/// Keep only a plain ASCII extension: cut at the first character that is not
+/// alphanumeric, so `a#b.jpg#fragment` yields `.jpg` and not `.jpg#fragmen`.
+fn sanitize_ext(ext: &str) -> String {
+    let body: String = ext
+        .trim_start_matches('.')
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric())
+        .take(EXT_MAX_BYTES)
+        .collect();
+    if body.is_empty() {
+        String::new()
+    } else {
+        format!(".{}", body.to_ascii_lowercase())
+    }
+}
+
 /// Django `file_upload/<name>_<hash><ext>` naming (spaces → `_`);
 /// returns the storage-relative path (what Django columns store).
+///
+/// The stem is truncated at a UTF-8 boundary to `STEM_MAX_BYTES` bytes, so a
+/// filename made of multi-byte characters (for example 70 emoji) cannot
+/// exceed the filesystem's 255-byte component limit once the hash, the
+/// extension and a rendition suffix are appended.
 pub fn rel_path(subdir: &str, filename: &str) -> String {
     let base = std::path::Path::new(filename)
         .file_name()
@@ -114,18 +175,29 @@ pub fn rel_path(subdir: &str, filename: &str) -> String {
         Some(i) if i > 0 => (&base[..i], base[i..].to_lowercase()),
         _ => (base, String::new()),
     };
-    let clean: String = stem
-        .replace(' ', "_")
-        .chars()
-        .filter(|c| !c.is_control() && *c != '/' && *c != '\\')
-        .collect();
-    let stem = if clean.trim().is_empty() {
+    let clean = sanitize_segment(stem);
+    let stem = if clean.trim_matches('_').is_empty() {
         "upload".to_string()
     } else {
         clean
     };
-    let hash = format!("{:08x}", rand::random::<u32>());
+    let stem = truncate_utf8(&stem, STEM_MAX_BYTES);
+    let ext = sanitize_ext(&ext);
+    // 64-bit hash: a 32-bit suffix can collide for repeated uploads of the
+    // same filename, which would overwrite an existing object.
+    let hash = format!("{:016x}", rand::random::<u64>());
     format!("{subdir}/{stem}_{hash}{ext}")
+}
+
+/// Reserve a collision-safe storage-relative key that does not match `avoid`.
+pub fn reserve_rel_path(subdir: &str, filename: &str, avoid: Option<&str>) -> String {
+    let avoid = avoid.map(|s| s.trim().trim_start_matches('/'));
+    loop {
+        let rel = rel_path(subdir, filename);
+        if avoid != Some(rel.as_str()) {
+            return rel;
+        }
+    }
 }
 
 /// S3 path-segment encoding: keep unreserved + `/`, `%XX` (uppercase) rest.
@@ -333,18 +405,62 @@ pub async fn fetch_remote_image(url: &str) -> Result<(Vec<u8>, String, String), 
         return Err(format!("remote file exceeds the {limit}-byte limit"));
     }
     // Reuse the multipart validation (magic-bytes sniff, images only).
+    // Drop both query and fragment before taking the basename. A `#` left in
+    // the hint would be stored in the key and treated by browsers as a
+    // fragment, breaking the served URL.
+    let hint = remote_filename_hint(url);
+    let mime = crate::uploads::check_file(&hint, &bytes, true)
+        .map_err(|e| format!("fetched file is not a usable image: {e}"))?;
+    Ok((bytes.to_vec(), hint, mime))
+}
+
+/// Filename hint for a remote media URL: the last path segment, percent-decoded
+/// and stripped of characters that would break the stored key or the served
+/// URL. Query and fragment are dropped first, and any `#` or `?` that only
+/// appears AFTER decoding (`a%23b.jpg`) is removed too — otherwise the key
+/// would carry a fragment separator and browsers would cut the media URL there.
+fn remote_filename_hint(url: &str) -> String {
     let hint = url
-        .split('?')
+        .split(|c| c == '?' || c == '#')
         .next()
         .unwrap_or("remote")
         .rsplit('/')
         .next()
         .filter(|s| !s.is_empty())
-        .unwrap_or("remote")
-        .to_string();
-    let mime = crate::uploads::check_file(&hint, &bytes, true)
-        .map_err(|e| format!("fetched file is not a usable image: {e}"))?;
-    Ok((bytes.to_vec(), hint, mime))
+        .unwrap_or("remote");
+    // Decode percent escapes so the stored key matches the path the media URL
+    // requests. Serving decodes the request path, so a key left as
+    // `a%20b.jpg` would be looked up as `a b_.jpg` and return 404.
+    let hint = percent_decode(hint)
+        .chars()
+        .filter(|c| !c.is_control() && *c != '/' && *c != '\\' && *c != '#' && *c != '?')
+        .collect::<String>();
+    if hint.trim().is_empty() {
+        "remote".to_string()
+    } else {
+        hint
+    }
+}
+
+/// Decode `%XX` escapes in a URL path segment (UTF-8 safe, lossy on invalid
+/// bytes). Invalid escapes are kept verbatim.
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).ok();
+            if let Some(v) = hex.and_then(|h| u8::from_str_radix(h, 16).ok()) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// Extension for a sniffed image mime (remote URLs often carry no extension;
@@ -364,13 +480,27 @@ fn image_ext(mime: &str) -> &'static str {
 /// Filename for a fetched remote: keep the URL hint's stem, force the
 /// sniffed extension (the hint's ext is untrusted / often absent).
 pub fn remote_filename(hint: &str, mime: &str) -> String {
+    let ext = image_ext(mime);
     let stem = hint
         .rsplit('.')
         .nth(1)
         .filter(|s| !s.is_empty() && !s.contains('/') && s.len() <= 64)
         .unwrap_or(hint);
-    let stem = if stem.len() > 64 { &stem[..64] } else { stem };
-    format!("{stem}{}", image_ext(mime))
+    // Keep both <= 64 chars and <= (255 - 30) bytes so both rel_path's
+    // `_{8hex}{ext}` and rendition_key's `_{8hex}_thumbnail_{size}.{out_ext}`
+    // (e.g. `_thumbnail_1024.webp`) stay within the 255-byte filesystem limit.
+    const THUMBNAIL_SUFFIX_BUDGET: usize = 11 + 5 + 5; // `_thumbnail_` + up to 5-digit size + `.webp`/`.tiff`
+    let max_bytes = 255usize.saturating_sub(9 + THUMBNAIL_SUFFIX_BUDGET.max(ext.len()));
+    let mut bytes = 0usize;
+    let stem: String = stem
+        .chars()
+        .take(64)
+        .take_while(|c| {
+            bytes += c.len_utf8();
+            bytes <= max_bytes
+        })
+        .collect();
+    format!("{stem}{ext}")
 }
 
 /// GET bytes by storage-relative key: S3 object or local-disk file.
@@ -455,6 +585,30 @@ mod tests {
         }
     }
 
+    #[test]
+    fn hint_drops_decoded_fragment_and_query_chars() {
+        // A `#` that only appears after decoding must not reach the key: the
+        // stored media URL would be cut at that character.
+        assert_eq!(
+            remote_filename_hint("https://cdn.example.com/a%23b.jpg#fragment"),
+            "ab.jpg"
+        );
+        assert_eq!(
+            remote_filename_hint("https://cdn.example.com/a%3Fb.jpg?x=1"),
+            "ab.jpg"
+        );
+        // Plain names and spaces still round-trip.
+        assert_eq!(
+            remote_filename_hint("https://cdn.example.com/a%20b.jpg"),
+            "a b.jpg"
+        );
+        assert_eq!(
+            remote_filename_hint("https://cdn.example.com/dir/photo.png"),
+            "photo.png"
+        );
+        assert_eq!(remote_filename_hint("https://cdn.example.com/"), "remote");
+    }
+
     /// SigV4 cross-check: expected signature computed INDEPENDENTLY with
     /// Python hashlib/hmac (not this code) — see commit message / test log.
     /// payload = b"hello".
@@ -498,6 +652,14 @@ mod tests {
         assert_eq!(remote_filename("photo", "image/png"), "photo.png");
         assert_eq!(remote_filename("shot.bmp?x=1", "image/png"), "shot.png");
         assert_eq!(remote_filename("evil.exe", "image/jpeg"), "evil.jpg");
+        let emojis = "🦀".repeat(70);
+        let out = remote_filename(&format!("{emojis}.jpg"), "image/jpeg");
+        assert!(out.ends_with(".jpg"));
+        let out_stem = out.trim_end_matches(".jpg");
+        assert!(out_stem.chars().count() <= 64);
+        let rel = rel_path("products", &out);
+        let comp = rel.rsplit('/').next().unwrap();
+        assert!(comp.len() <= 255, "component len {} > 255: {comp}", comp.len());
     }
 
     #[tokio::test]
@@ -536,6 +698,24 @@ mod tests {
         assert!(fetch_remote_image("ftp://x/y.png").await.is_err());
     }
 
+    /// A remote name like `a%23b.jpg#fragment` decodes to `a#b.jpg#fragment`.
+    /// The stored key must not contain `#`, `?` or `%`, and the public URL
+    /// must not contain an unencoded `#` (it would become a fragment).
+    #[test]
+    fn reserved_url_chars_are_sanitized() {
+        let rel = rel_path("products", "a#b.jpg#fragment");
+        let comp = rel.rsplit('/').next().unwrap();
+        for bad in ['#', '?', '%'] {
+            assert!(!comp.contains(bad), "{bad} in {comp}");
+        }
+        assert!(comp.starts_with("a_b_"), "{comp}");
+        assert!(comp.ends_with(".jpg"), "extension must stop at the reserved char: {comp}");
+
+        let url = crate::common::media_url(&rel);
+        assert!(!url.contains('#'), "unencoded # in {url}");
+        assert!(!url.contains('?'), "unencoded ? in {url}");
+    }
+
     #[test]
     fn rel_path_matches_django_scheme() {
         let rel = rel_path("products", "My Shoe.JPG");
@@ -544,7 +724,7 @@ mod tests {
         let hash = rel
             .trim_start_matches("products/My_Shoe_")
             .trim_end_matches(".jpg");
-        assert_eq!(hash.len(), 8, "{rel}");
+        assert_eq!(hash.len(), 16, "{rel}");
         assert!(hash.chars().all(|c| c.is_ascii_hexdigit()), "{rel}");
     }
 
@@ -604,7 +784,7 @@ mod tests {
             content_type: String,
             body: Vec<u8>,
         }
-        let seen: Arc<Mutex<Vec<Seen>>> = Arc::new(Mutex::new(Vec::new()));
+        let seen: Arc<Mutex<Vec<Seen>>> = Default::default();
         let app = {
             let seen = seen.clone();
             axum::Router::new().route(
@@ -672,6 +852,7 @@ mod tests {
             "AWS_S3_ENDPOINT_URL",
             "AWS_ACCESS_KEY_ID",
             "AWS_SECRET_ACCESS_KEY",
+            "AWS_MEDIA_BUCKET_NAME",
             "AWS_STORAGE_BUCKET_NAME",
             "AWS_MEDIA_CUSTOM_DOMAIN",
             "SALEOR_MEDIA_URL",
