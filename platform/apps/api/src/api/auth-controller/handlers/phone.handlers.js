@@ -20,8 +20,9 @@ export const handleSendPhoneCode = async (req, res, next) => {
     const phone = normalizePhone(req.body.phone);
     if (!phone) throw new Error("Phone number is required.");
 
+    const clientIp = req.ip || req.socket?.remoteAddress || "unknown";
     // Server-side growing cooldown (resend button: 150s base).
-    const cooldown = await otpSendCooldown.checkAndRecordAttempt(phone, req.ip || req.socket?.remoteAddress || "unknown");
+    const cooldown = await otpSendCooldown.checkAndRecordAttempt(phone, clientIp);
     if (!cooldown.allowed) {
       const error = new Error("Too many code requests. Please wait before requesting a new code.");
       error.statusCode = 429;
@@ -30,13 +31,21 @@ export const handleSendPhoneCode = async (req, res, next) => {
       throw error;
     }
 
-    const code = await injectedServices.codes.storeCode(phone);
-    await injectedServices.sms.sendVerificationCode(phone, code);
+    try {
+      const code = await injectedServices.codes.storeCode(phone);
+      await injectedServices.sms.sendVerificationCode(phone, code);
+    } catch (sendError) {
+      await otpSendCooldown.releaseVerifiedRelogin(phone, clientIp, cooldown.verifiedReloginToken);
+      throw sendError;
+    }
+    await otpSendCooldown.consumeVerifiedRelogin(phone, clientIp, cooldown.verifiedReloginToken);
+    const retryAfterSeconds =
+      cooldown.verifiedReloginToken ? await otpSendCooldown.getCooldownRemaining(phone, clientIp) : cooldown.retryAfterSeconds;
 
     res.status(200).json({
       success: true,
       message: "Verification code sent.",
-      retryAfter: cooldown.retryAfterSeconds,
+      retryAfter: retryAfterSeconds,
     });
   } catch (error) {
     next(error);

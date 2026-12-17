@@ -33,12 +33,20 @@ export const handleAuthenticationInitiation = async (req, res, next) => {
       throw error;
     }
 
-    await userService.initiateAuthProcess(identifier, injectedServices);
+    try {
+      await userService.initiateAuthProcess(identifier, injectedServices);
+    } catch (sendError) {
+      await otpSendCooldown.releaseVerifiedRelogin(identifier, ipOf(req), cooldown.verifiedReloginToken);
+      throw sendError;
+    }
+    await otpSendCooldown.consumeVerifiedRelogin(identifier, ipOf(req), cooldown.verifiedReloginToken);
+    const retryAfterSeconds =
+      cooldown.verifiedReloginToken ? await otpSendCooldown.getCooldownRemaining(identifier, ipOf(req)) : cooldown.retryAfterSeconds;
 
     res.status(200).json({
       success: true,
       message: "Authentication process initiated. Please check your email or SMS.",
-      retryAfter: cooldown.retryAfterSeconds,
+      retryAfter: retryAfterSeconds,
     });
   } catch (error) {
     logger.warn(`[Auth] Initiate failed: ${error.message}`);
