@@ -398,7 +398,7 @@ export const handleSendEmailChangeCode = async (req, res, next) => {
     }
 
     const code = await codeManager.storeCode(`me:email:${userId}`);
-    await redisClient.set(`pending:email:${userId}`, email, 'EX', 900);
+    await redisClient.set(`pending:email:${userId}`, email, { EX: 900 });
     await emailService.sendVerificationCode(email, code);
 
     logger.info(`✅ [User] Email change code sent for user ${userId}`);
@@ -631,7 +631,7 @@ export const handleSendPhoneChangeCode = async (req, res, next) => {
     }
 
     const code = await codeManager.storeCode(`me:phone:${userId}`);
-    await redisClient.set(`pending:phone:${userId}`, phone, 'EX', 900);
+    await redisClient.set(`pending:phone:${userId}`, phone, { EX: 900 });
     await smsService.sendVerificationCode(phone, code);
 
     logger.info(`✅ [User] Phone change OTP sent for user ${userId}`);

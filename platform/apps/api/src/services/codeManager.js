@@ -43,7 +43,7 @@ export const verifyCode = async (identifier, code, scope) => {
  * @param {string} jti - unique JWT ID.
  */
 export const storeNonce = async (jti) => {
-  await redisClient.set(`nonce:${jti}`, '1', 'EX', 900);
+  await redisClient.set(`nonce:${jti}`, '1', { EX: 900 });
   logger.info(`Stored nonce: ${jti}`);
 };
 
