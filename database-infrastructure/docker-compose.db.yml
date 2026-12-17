@@ -174,7 +174,7 @@ services:
       - db-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "psql -h localhost -U ${POSTGRES_USER:-pixelstack} -d pgbouncer -c 'SHOW STATS' || exit 1"]
+      test: ["CMD-SHELL", "PGPASSWORD=\"${POSTGRES_PASSWORD:-pixelstack_secure_password_2025}\" psql -h localhost -U ${POSTGRES_USER:-pixelstack} -d pgbouncer -c 'SHOW STATS' || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 3
