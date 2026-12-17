@@ -74,6 +74,16 @@ impl AppState {
                 if let Ok(c) = fs::read_to_string(&admins_file) {
                     if let Ok(file_admins) = serde_json::from_str::<Vec<AdminUser>>(&c) {
                         for a in &file_admins {
+                            // Only real bcrypt hashes are usable; a redacted or
+                            // malformed hash would create an account that can
+                            // never log in.
+                            if !a.password_hash.starts_with("$2") {
+                                tracing::warn!(
+                                    "skipping admin {} from admins.json: password_hash is not a bcrypt hash",
+                                    a.email
+                                );
+                                continue;
+                            }
                             if let Err(e) = db.upsert_admin(a).await {
                                 error!("Failed to migrate admin {}: {:?}", a.email, e);
                             }

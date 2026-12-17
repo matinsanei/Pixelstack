@@ -35,5 +35,6 @@ server/data/*.db*
 server/data/uploads/*
 !server/data/uploads/.gitkeep
 
-# Runtime secrets — never commit tokens
+# Runtime secrets — never commit tokens or admin hashes
 server/data/tokens.json
+server/data/admins.json
