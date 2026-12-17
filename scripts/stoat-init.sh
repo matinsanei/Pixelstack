@@ -18,7 +18,11 @@ get_env() { # $1=key $2=default
     echo "${v:-$2}"
 }
 
-REDIS_PASS="$(get_env REDIS_PASSWORD redis_secure_password_2025)"
+REDIS_PASS="$(get_env REDIS_PASSWORD "")"
+if [ -z "$REDIS_PASS" ]; then
+    echo "ERROR: REDIS_PASSWORD must be set in $ENV_FILE" >&2
+    exit 1
+fi
 RABBIT_PASS="$(get_env STOAT_RABBIT_PASS "")"
 if [ -z "$RABBIT_PASS" ]; then
     RABBIT_PASS="$(openssl rand -base64 24)"
@@ -31,14 +35,16 @@ chmod 700 "$STOAT_DIR"
 
 # 1. Upstream config (non-interactive): reverse-proxy mode + video enabled.
 if [ ! -f "$STOAT_DIR/Revolt.toml" ] || [ ! -f "$STOAT_DIR/secrets.env" ]; then
-    rm -rf /tmp/stoat-gen
-    git clone --depth 1 https://github.com/stoatchat/self-hosted /tmp/stoat-gen
-    cd /tmp/stoat-gen
+    STOAT_GEN_DIR="$(mktemp -d)"
+    trap 'rm -rf "$STOAT_GEN_DIR"' EXIT
+    git clone --depth 1 https://github.com/stoatchat/self-hosted "$STOAT_GEN_DIR"
+    cd "$STOAT_GEN_DIR"
+    # TODO: pin upstream commit SHA before running generate_config.sh
     printf 'y\ny\n' | ./generate_config.sh "$DOMAIN"
     [ -f "$OLDPWD/$STOAT_DIR/Revolt.toml" ] || cp Revolt.toml "$OLDPWD/$STOAT_DIR/Revolt.toml"
     [ -f "$OLDPWD/$STOAT_DIR/secrets.env" ] || cp secrets.env "$OLDPWD/$STOAT_DIR/secrets.env"
     cd "$OLDPWD"
-    chmod 644 "$STOAT_DIR/secrets.env" 2>/dev/null || true
+    chmod 600 "$STOAT_DIR/secrets.env" 2>/dev/null || true
     echo "Upstream Revolt.toml + secrets generated."
 else
     echo "Revolt.toml + secrets.env exist — keeping them (no overwrite)."
@@ -66,9 +72,9 @@ EOF
     echo "[database]/[rabbit] sections appended."
 else
     echo "[database] section present — refreshing redis password in place."
-    python3 - "$STOAT_DIR/Revolt.toml" "$REDIS_PASS" <<'EOF'
-import sys
-path, pw = sys.argv[1], sys.argv[2]
+    REDIS_PASS="$REDIS_PASS" python3 - "$STOAT_DIR/Revolt.toml" <<'EOF'
+import os, sys
+path, pw = sys.argv[1], os.environ["REDIS_PASS"]
 lines = open(path).read().split('\n')
 out, in_db = [], False
 for ln in lines:
@@ -82,5 +88,17 @@ for ln in lines:
 open(path, 'w').write('\n'.join(out))
 EOF
 fi
-chmod 644 "$STOAT_DIR/Revolt.toml"
-echo "OK: $STOAT_DIR ready (Revolt.toml + secrets.env, mode 600)."
+STOAT_UID="${STOAT_CONTAINER_UID:-65532}"
+STOAT_GID="${STOAT_CONTAINER_GID:-65532}"
+chmod 600 "$STOAT_DIR/Revolt.toml"
+if command -v setfacl >/dev/null 2>&1; then
+    setfacl -m "u:${STOAT_UID}:x" "$STOAT_DIR"
+    setfacl -m "u:${STOAT_UID}:r" "$STOAT_DIR/Revolt.toml"
+elif [ "$(id -u)" -eq 0 ]; then
+    chown "${STOAT_UID}:${STOAT_GID}" "$STOAT_DIR/Revolt.toml"
+    chgrp "${STOAT_GID}" "$STOAT_DIR" && chmod 710 "$STOAT_DIR"
+else
+    echo "ERROR: setfacl is unavailable and script is not running as root; install acl (setfacl) or rerun as root so container UID ${STOAT_UID} can read $STOAT_DIR/Revolt.toml" >&2
+    exit 1
+fi
+echo "OK: $STOAT_DIR ready (Revolt.toml + secrets.env, restricted to owner + container UID ${STOAT_UID})."

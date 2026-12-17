@@ -1,11 +1,16 @@
 //! Security utilities: one-time tokens, login throttling, and maintenance pruning.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 
 use super::common::fail;
 use crate::{DbError, Result};
 
-async fn exec_ddl(db: &DatabaseConnection, sql: &str) -> Result<()> {
+static TOKEN_TABLE_READY: AtomicBool = AtomicBool::new(false);
+static THROTTLE_TABLE_READY: AtomicBool = AtomicBool::new(false);
+
+async fn exec_ddl(db: &impl ConnectionTrait, sql: &str) -> Result<()> {
     match db
         .execute(sea_orm::Statement::from_string(
             sea_orm::DatabaseBackend::Postgres,
@@ -20,7 +25,19 @@ async fn exec_ddl(db: &DatabaseConnection, sql: &str) -> Result<()> {
 }
 
 pub async fn ensure_token_table(db: &DatabaseConnection) -> Result<()> {
-    let ready = db
+    if TOKEN_TABLE_READY.load(Ordering::Acquire) {
+        return Ok(());
+    }
+    let txn = db.begin().await?;
+    // Bound DDL lock waits so a concurrent schema lock cannot block startup
+    // (or request handling) indefinitely. A timeout rolls back without
+    // setting TOKEN_TABLE_READY and is retried by the next caller.
+    txn.execute(sea_orm::Statement::from_string(
+        sea_orm::DatabaseBackend::Postgres,
+        "SET LOCAL lock_timeout = '5s'".to_string(),
+    ))
+    .await?;
+    let ready = txn
         .query_one(sea_orm::Statement::from_string(
             sea_orm::DatabaseBackend::Postgres,
             "SELECT 1 FROM information_schema.columns c \
@@ -34,28 +51,30 @@ pub async fn ensure_token_table(db: &DatabaseConnection) -> Result<()> {
         ))
         .await?
         .is_some();
-    if ready {
-        return Ok(());
+    if !ready {
+        exec_ddl(
+            &txn,
+            "CREATE TABLE IF NOT EXISTS rustygod_account_token (\
+               token_hash TEXT PRIMARY KEY, token_lookup TEXT NOT NULL DEFAULT '', \
+               user_id INTEGER NOT NULL REFERENCES account_user(id) DEFERRABLE INITIALLY DEFERRED,\
+               kind TEXT NOT NULL, payload TEXT NOT NULL DEFAULT '', \
+               expires_at TIMESTAMPTZ NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())",
+        )
+        .await?;
+        exec_ddl(
+            &txn,
+            "ALTER TABLE rustygod_account_token ADD COLUMN IF NOT EXISTS token_lookup TEXT NOT NULL DEFAULT ''",
+        )
+        .await?;
+        exec_ddl(
+            &txn,
+            "CREATE INDEX IF NOT EXISTS idx_rustygod_account_token_lookup ON rustygod_account_token (kind, token_lookup)",
+        )
+        .await?;
     }
-    exec_ddl(
-        db,
-        "CREATE TABLE IF NOT EXISTS rustygod_account_token (\
-           token_hash TEXT PRIMARY KEY, token_lookup TEXT NOT NULL DEFAULT '', \
-           user_id INTEGER NOT NULL REFERENCES account_user(id) DEFERRABLE INITIALLY DEFERRED,\
-           kind TEXT NOT NULL, payload TEXT NOT NULL DEFAULT '', \
-           expires_at TIMESTAMPTZ NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())",
-    )
-    .await?;
-    exec_ddl(
-        db,
-        "ALTER TABLE rustygod_account_token ADD COLUMN IF NOT EXISTS token_lookup TEXT NOT NULL DEFAULT ''",
-    )
-    .await?;
-    exec_ddl(
-        db,
-        "CREATE INDEX IF NOT EXISTS idx_rustygod_account_token_lookup ON rustygod_account_token (kind, token_lookup)",
-    )
-    .await
+    txn.commit().await?;
+    TOKEN_TABLE_READY.store(true, Ordering::Release);
+    Ok(())
 }
 
 fn token_lookup_hash(raw: &str) -> String {
@@ -180,6 +199,9 @@ pub async fn consume_token(db: &DatabaseConnection, kind: &str, raw: &str) -> Re
 /// We never sleep in the request path (a blocked worker slot is a DoS
 /// gift); over-limit attempts are rejected outright.
 pub async fn ensure_throttle_table(db: &DatabaseConnection) -> Result<()> {
+    if THROTTLE_TABLE_READY.load(Ordering::Acquire) {
+        return Ok(());
+    }
     match db
         .execute(sea_orm::Statement::from_string(
             sea_orm::DatabaseBackend::Postgres,
@@ -191,8 +213,14 @@ pub async fn ensure_throttle_table(db: &DatabaseConnection) -> Result<()> {
         ))
         .await
     {
-        Ok(_) => Ok(()),
-        Err(e) if e.to_string().contains("already exists") => Ok(()),
+        Ok(_) => {
+            THROTTLE_TABLE_READY.store(true, Ordering::Release);
+            Ok(())
+        }
+        Err(e) if e.to_string().contains("already exists") => {
+            THROTTLE_TABLE_READY.store(true, Ordering::Release);
+            Ok(())
+        }
         Err(e) => Err(DbError::SeaOrm(e)),
     }
 }
@@ -258,19 +286,32 @@ pub async fn throttle_clear(db: &DatabaseConnection, ip: &str, email: &str) -> R
 
 /// Prune expired one-time tokens + stale throttle rows (cheap daily beat).
 pub async fn prune_security_tables(db: &DatabaseConnection) -> Result<u64> {
-    ensure_token_table(db).await?;
-    ensure_throttle_table(db).await?;
-    let a = db
-        .execute(sea_orm::Statement::from_string(
-            sea_orm::DatabaseBackend::Postgres,
-            "DELETE FROM rustygod_account_token WHERE expires_at <= now()".to_string(),
-        ))
-        .await?;
-    let b = db
-        .execute(sea_orm::Statement::from_string(
-            sea_orm::DatabaseBackend::Postgres,
-            "DELETE FROM rustygod_login_attempt WHERE updated_at <= now() - make_interval(hours => 2)".to_string(),
-        ))
-        .await?;
-    Ok(a.rows_affected() + b.rows_affected())
+    let token_res = async {
+        ensure_token_table(db).await?;
+        let a = db
+            .execute(sea_orm::Statement::from_string(
+                sea_orm::DatabaseBackend::Postgres,
+                "DELETE FROM rustygod_account_token WHERE expires_at <= now()".to_string(),
+            ))
+            .await?;
+        Ok::<u64, DbError>(a.rows_affected())
+    }
+    .await;
+
+    let throttle_res = async {
+        ensure_throttle_table(db).await?;
+        let b = db
+            .execute(sea_orm::Statement::from_string(
+                sea_orm::DatabaseBackend::Postgres,
+                "DELETE FROM rustygod_login_attempt WHERE updated_at <= now() - make_interval(hours => 2)".to_string(),
+            ))
+            .await?;
+        Ok::<u64, DbError>(b.rows_affected())
+    }
+    .await;
+
+    match (token_res, throttle_res) {
+        (Ok(a), Ok(b)) => Ok(a + b),
+        (Err(e), Ok(_)) | (Ok(_), Err(e)) | (Err(e), Err(_)) => Err(e),
+    }
 }

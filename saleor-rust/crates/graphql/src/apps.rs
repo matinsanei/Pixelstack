@@ -11,6 +11,50 @@ use crate::common::{decode_cursor, encode_cursor, PageInfo};
 use crate::context::GqlContext;
 use crate::gen;
 
+async fn ensure_caller_holds_perms(
+    ctx: &Context<'_>,
+    db: &sea_orm::DatabaseConnection,
+    uid: i32,
+    perms: &[String],
+) -> std::result::Result<(), String> {
+    // `require_perm` returns 0 for app bearers. Check requested permissions
+    // against the app's own grants instead of looking up a non-existent user 0.
+    if uid == 0 {
+        let token = crate::account::bearer_token(ctx).map_err(|e| e.message)?;
+        let app = saleor_rustify_db::apps::verify_app_token(db, &token)
+            .await
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| "authentication required".to_string())?;
+        let grants = saleor_rustify_db::apps::app_permissions(db, app.app_id)
+            .await
+            .map_err(|e| e.to_string())?;
+        for perm in perms {
+            if !grants.iter().any(|g| g == perm) {
+                return Err(format!("you cannot grant out-of-scope permission: {perm}"));
+            }
+        }
+        return Ok(());
+    }
+    use sea_orm::EntityTrait;
+    let user = saleor_rustify_db::entities::account_user::Entity::find_by_id(uid)
+        .one(db)
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "user not found".to_string())?;
+    if user.is_superuser {
+        return Ok(());
+    }
+    for perm in perms {
+        if !saleor_rustify_db::auth::has_permission(db, uid, perm)
+            .await
+            .unwrap_or(false)
+        {
+            return Err(format!("you cannot grant out-of-scope permission: {perm}"));
+        }
+    }
+    Ok(())
+}
+
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "EventDeliveryAttemptCountableConnection")]
 pub struct GqlEventDeliveryAttemptConnection {
@@ -633,13 +677,18 @@ async fn check_app_perm_scope(
 impl AppsMutation {
     /// Create a webhook on an app (Django `webhookCreate`).
     async fn webhook_create(&self, ctx: &Context<'_>, input: gen::WebhookCreateInput) -> Result<gen::WebhookCreate> {
-        let _ = crate::account::require_perm(ctx, "manage_apps").await?;
+        let actor = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::WebhookCreate { errors: vec![wherr(None, m)], webhook: None };
         let app_id = match input.app.as_ref().and_then(|a| saleor_rustify_db::catalog::parse_gid(&a.0)) {
             Some(a) => a,
             None => return Ok(err("app is required".into())),
         };
+        if let Some(caller_app) = crate::account::app_scope(ctx, db, actor).await? {
+            if app_id != caller_app {
+                return Ok(err("permission denied: app can only create webhooks for itself".into()));
+            }
+        }
         let headers = match input.custom_headers.as_ref() {
             Some(h) => serde_json::from_str::<serde_json::Value>(&h.0).unwrap_or(serde_json::Value::Null),
             None => serde_json::Value::Null,
@@ -666,13 +715,22 @@ impl AppsMutation {
     async fn webhook_update(
         &self, ctx: &Context<'_>, id: Option<ID>, identifier: Option<String>, input: gen::WebhookUpdateInput,
     ) -> Result<gen::WebhookUpdate> {
-        let _ = crate::account::require_perm(ctx, "manage_apps").await?;
+        let actor = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::WebhookUpdate { errors: vec![wherr(None, m)], webhook: None };
         let hid = match id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)) {
             Some(h) => h,
             None => return Ok(err("id is required for staff updates".into())),
         };
+        if let Some(caller_app) = crate::account::app_scope(ctx, db, actor).await? {
+            use sea_orm::EntityTrait;
+            let row = saleor_rustify_db::entities::webhook_webhook::Entity::find_by_id(hid)
+                .one(db).await.map_err(|e| Error::new(e.to_string()))?;
+            match row {
+                Some(w) if w.app_id == caller_app => {}
+                _ => return Ok(err("permission denied: webhook belongs to another app".into())),
+            }
+        }
         let _ = identifier; // app-scoped identifier path (apps surface milestone)
         let headers = input.custom_headers.as_ref().map(|h| serde_json::from_str::<serde_json::Value>(&h.0).unwrap_or(serde_json::Value::Null));
         let has_events = input.events.is_some() || input.async_events.is_some() || input.sync_events.is_some();
@@ -693,13 +751,22 @@ impl AppsMutation {
 
     /// Delete a webhook (Django `webhookDelete`; staff use `id`).
     async fn webhook_delete(&self, ctx: &Context<'_>, id: Option<ID>, identifier: Option<String>) -> Result<gen::WebhookDelete> {
-        let _ = crate::account::require_perm(ctx, "manage_apps").await?;
+        let actor = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let _ = identifier;
         let hid = match id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)) {
             Some(h) => h,
             None => return Ok(gen::WebhookDelete { errors: vec![wherr(None, "id is required".into())] }),
         };
+        if let Some(caller_app) = crate::account::app_scope(ctx, db, actor).await? {
+            use sea_orm::EntityTrait;
+            let row = saleor_rustify_db::entities::webhook_webhook::Entity::find_by_id(hid)
+                .one(db).await.map_err(|e| Error::new(e.to_string()))?;
+            match row {
+                Some(w) if w.app_id == caller_app => {}
+                _ => return Ok(gen::WebhookDelete { errors: vec![wherr(None, "permission denied: webhook belongs to another app".into())] }),
+            }
+        }
         match saleor_rustify_db::webhooks::delete_hook(db, hid).await {
             Ok(()) => Ok(gen::WebhookDelete { errors: vec![] }),
             Err(e) => Ok(gen::WebhookDelete { errors: vec![wherr(None, e.to_string())] }),
@@ -721,7 +788,7 @@ impl AppsMutation {
         };
         let _ = query;
         let raw = &object_id.0;
-        let payload = dry_run_payload(db, raw).await;
+        let payload = dry_run_payload(ctx, db, raw).await;
         match payload {
             Ok(p) => Ok(gen::WebhookDryRun {
                 payload: Some(gen::GenJSONString(p)),
@@ -882,7 +949,7 @@ impl AppsMutation {
             return Ok(err("name is required".into()));
         }
         let perms: Vec<&'static str> = input.permissions.clone().unwrap_or_default().iter().map(|p| crate::common::permission_enum_codename(*p)).collect();
-        if let Err(m) = check_app_perm_scope(db, req_id, &perms).await {
+        if let Err(m) = ensure_caller_holds_perms(ctx, db, req_id, &perms.iter().map(|s| s.to_string()).collect::<Vec<_>>()).await {
             return Ok(err(m));
         }
         let txn = db.begin().await.map_err(|e| Error::new(e.to_string()))?;
@@ -934,14 +1001,12 @@ impl AppsMutation {
         let existing = saleor_rustify_db::apps::app_permissions(&txn, aid)
             .await
             .map_err(|e| Error::new(e.to_string()))?;
-        let existing_refs: Vec<&str> = existing.iter().map(|s| s.as_str()).collect();
-        if let Err(m) = check_app_perm_scope(&txn, req_id, &existing_refs).await {
+        if let Err(m) = ensure_caller_holds_perms(ctx, db, req_id, &existing).await {
             let _ = txn.rollback().await;
             return Ok(gen::AppUpdate { errors: vec![apperr(None, m)], app: None });
         }
         if let Some(ref p) = perms {
-            let p_refs: Vec<&str> = p.iter().map(|s| s.as_str()).collect();
-            if let Err(m) = check_app_perm_scope(&txn, req_id, &p_refs).await {
+            if let Err(m) = ensure_caller_holds_perms(ctx, db, req_id, p).await {
                 let _ = txn.rollback().await;
                 return Ok(gen::AppUpdate { errors: vec![apperr(None, m)], app: None });
             }
@@ -993,10 +1058,18 @@ impl AppsMutation {
 
     /// Mint an app token (Django `appTokenCreate`; raw value shown once).
     async fn app_token_create(&self, ctx: &Context<'_>, input: gen::AppTokenInput) -> Result<gen::AppTokenCreate> {
-        let _ = crate::account::require_perm(ctx, "manage_apps").await?;
+        let caller = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::AppTokenCreate { auth_token: None, errors: vec![apperr(None, m)], app_token: None };
         let aid = saleor_rustify_db::catalog::parse_gid(&input.app.0).unwrap_or(-1);
+        // An app token may only mint tokens for itself: never let app A obtain
+        // app B's identity/grants. (`require_perm` returns 0 for app callers.)
+        if caller == 0 {
+            let caller_app = crate::account::app_caller(ctx, db).await?;
+            if caller_app != aid {
+                return Ok(err("apps can only create tokens for themselves".into()));
+            }
+        }
         let name = input.name.clone().unwrap_or_else(|| "token".to_string());
         match saleor_rustify_db::apps::create_app_token(db, aid, &name).await {
             Ok((tid, raw)) => Ok(gen::AppTokenCreate {
@@ -1042,7 +1115,15 @@ impl AppsMutation {
     async fn app_fetch_manifest(&self, ctx: &Context<'_>, #[graphql(name = "manifestUrl")] manifest_url: String) -> Result<gen::AppFetchManifest> {
         let _ = crate::account::require_perm(ctx, "manage_apps").await?;
         let err = |m: String| gen::AppFetchManifest { manifest: None, errors: vec![apperr(None, m)] };
-        let body = match reqwest::get(&manifest_url).await {
+        let validated = match crate::net_security::validate_external_url(&manifest_url).await {
+            Ok(v) => v,
+            Err(e) => return Ok(err(format!("invalid manifest URL: {e}"))),
+        };
+        let client = match crate::net_security::build_pinned_client(&validated, std::time::Duration::from_secs(10)) {
+            Ok(c) => c,
+            Err(e) => return Ok(err(e)),
+        };
+        let body = match client.get(validated.url).send().await {
             Ok(r) => match r.json::<serde_json::Value>().await {
                 Ok(v) => v,
                 Err(e) => return Ok(err(format!("manifest is not valid JSON: {e}"))),
@@ -1059,11 +1140,23 @@ impl AppsMutation {
         let req_id = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::AppInstall { errors: vec![apperr(None, m)], app_installation: None };
+        let want: Vec<String> = input.permissions.clone().unwrap_or_default().iter().map(|p| crate::common::permission_enum_codename(*p).to_string()).collect();
+        if let Err(m) = ensure_caller_holds_perms(ctx, db, req_id, &want).await {
+            return Ok(err(m));
+        }
+        let validated = match crate::net_security::validate_external_url(&input.manifest_url).await {
+            Ok(v) => v,
+            Err(e) => return Ok(err(format!("invalid manifest URL: {e}"))),
+        };
+        let client = match crate::net_security::build_pinned_client(&validated, std::time::Duration::from_secs(10)) {
+            Ok(c) => c,
+            Err(e) => return Ok(err(e)),
+        };
         let job = match saleor_rustify_db::apps::open_installation(db, &input.app_name, &input.manifest_url).await {
             Ok(j) => j,
             Err(e) => return Ok(err(e.to_string())),
         };
-        let body = match reqwest::get(&input.manifest_url).await {
+        let body = match client.get(validated.url).send().await {
             Ok(r) => match r.json::<serde_json::Value>().await {
                 Ok(v) => v,
                 Err(e) => {
@@ -1077,21 +1170,22 @@ impl AppsMutation {
             }
         };
         // Requested permissions must cover the manifest's (Django parity).
-        let want: Vec<&'static str> = input.permissions.clone().unwrap_or_default().iter().map(|p| crate::common::permission_enum_codename(*p)).collect();
+
         let need: Vec<String> = body.get("permissions").and_then(|p| p.as_array()).map(|a| {
             a.iter().filter_map(|x| x.as_str()).map(|s| s.to_lowercase()).collect()
         }).unwrap_or_default();
-        if need.iter().any(|n| !want.contains(&n.as_str())) {
+        if need.iter().any(|n| !want.contains(n)) {
             let _ = saleor_rustify_db::apps::finish_installation(db, job, "failed", Some("manifest permissions exceed granted permissions".to_string())).await;
             return Ok(err("manifest permissions exceed granted permissions".into()));
         }
-        if let Err(m) = check_app_perm_scope(db, req_id, &want).await {
+        if let Err(m) = ensure_caller_holds_perms(ctx, db, req_id, &want).await {
             let _ = saleor_rustify_db::apps::finish_installation(db, job, "failed", Some(m.clone())).await;
             return Ok(err(m));
         }
         let name = body.get("name").and_then(|v| v.as_str()).unwrap_or(&input.app_name).to_string();
         let txn = db.begin().await.map_err(|e| Error::new(e.to_string()))?;
-        let aid = match saleor_rustify_db::apps::create_app(&txn, &name, &want).await {
+        let want_refs: Vec<&str> = want.iter().map(|s| s.as_str()).collect();
+        let aid = match saleor_rustify_db::apps::create_app(&txn, &name, &want_refs).await {
             Ok(id) => id,
             Err(e) => {
                 let _ = txn.rollback().await;
@@ -1297,7 +1391,11 @@ async fn export_file_view(db: &sea_orm::DatabaseConnection, job: i32) -> Result<
 }
 
 /// Object payload for dry-run (real ids + status, per object kind).
-async fn dry_run_payload(db: &sea_orm::DatabaseConnection, gid: &str) -> std::result::Result<String, String> {
+async fn dry_run_payload(
+    ctx: &Context<'_>,
+    db: &sea_orm::DatabaseConnection,
+    gid: &str,
+) -> std::result::Result<String, String> {
     use base64::Engine as _;
     let text = base64::engine::general_purpose::STANDARD
         .decode(gid)
@@ -1307,6 +1405,11 @@ async fn dry_run_payload(db: &sea_orm::DatabaseConnection, gid: &str) -> std::re
     let (kind, pk) = text.split_once(':').unwrap_or(("", ""));
     match kind {
         "Order" => {
+            // Order payloads expose customer/amount data: require the order
+            // permission before loading the row (dry-run itself needs manage_apps).
+            crate::account::require_perm(ctx, "manage_orders")
+                .await
+                .map_err(|e| e.message)?;
             let oid = pk.parse::<uuid::Uuid>().map_err(|_| "bad order id".to_string())?;
             match saleor_rustify_db::order_store::get_order_rows(db, oid).await.map_err(|e| e.to_string())? {
                 Some((h, _)) => Ok(serde_json::json!({

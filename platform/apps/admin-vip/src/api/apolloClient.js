@@ -10,7 +10,12 @@ const errorLink = onError(({ graphQLErrors, networkError }) => {
       const errorCode = err.extensions?.exception?.code;
       const msg = err.message?.toLowerCase() || '';
 
-      if (errorCode === 'ExpiredSignatureError' || errorCode === 'InvalidSignatureError' || msg.includes('authorization') || msg.includes('unauthorized')) {
+      if (
+        errorCode === 'ExpiredSignatureError' ||
+        errorCode === 'InvalidSignatureError' ||
+        msg.includes('authorization') ||
+        msg.includes('unauthorized')
+      ) {
         shouldLogout = true;
       }
     }

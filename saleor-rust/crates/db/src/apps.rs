@@ -43,12 +43,13 @@ pub struct AppTokenView {
 /// Register a minimal third-party app row (test/extension bootstrap).
 /// Returns the app id. Callers own cleanup.
 pub async fn create_app(
-    db: &impl sea_orm::ConnectionTrait,
+    db: &(impl sea_orm::ConnectionTrait + sea_orm::TransactionTrait),
     name: &str,
     permissions: &[&str],
 ) -> Result<i32> {
     use chrono::Utc;
     use serde_json::json;
+        let txn = db.begin().await?;
     let row = app_app::ActiveModel {
         private_metadata: Set(json!({})),
         metadata: Set(json!({})),
@@ -61,7 +62,7 @@ pub async fn create_app(
         uuid: Set(Uuid::new_v4()),
         ..Default::default()
     }
-    .insert(db)
+    .insert(&txn)
     .await?;
     let mut seen = std::collections::HashSet::new();
     for codename in permissions {
@@ -70,7 +71,7 @@ pub async fn create_app(
         }
         if let Some(perm) = permission_permission::Entity::find()
             .filter(permission_permission::Column::Codename.eq(*codename))
-            .one(db)
+            .one(&txn)
             .await?
         {
             app_app_permissions::ActiveModel {
@@ -78,10 +79,11 @@ pub async fn create_app(
                 permission_id: Set(perm.id),
                 ..Default::default()
             }
-            .insert(db)
+            .insert(&txn)
             .await?;
         }
     }
+    txn.commit().await?;
     Ok(row.id)
 }
 
@@ -226,14 +228,15 @@ pub async fn staff_identity(
 
 /// Update an app's name/identifier/permissions (Django `appUpdate`).
 pub async fn update_app(
-    db: &impl sea_orm::ConnectionTrait,
+    db: &(impl sea_orm::ConnectionTrait + sea_orm::TransactionTrait),
     app_id: i32,
     name: Option<String>,
     identifier: Option<String>,
     permissions: Option<Vec<String>>,
 ) -> Result<()> {
+        let txn = db.begin().await?;
     let app = app_app::Entity::find_by_id(app_id)
-        .one(db)
+        .one(&txn)
         .await?
         .ok_or_else(|| DbError::App(format!("app {app_id} not found")))?;
     let mut am: app_app::ActiveModel = app.into();
@@ -246,11 +249,11 @@ pub async fn update_app(
     if let Some(i) = identifier.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
         am.identifier = Set(i);
     }
-    am.update(db).await?;
+    am.update(&txn).await?;
     if let Some(perms) = permissions {
         app_app_permissions::Entity::delete_many()
             .filter(app_app_permissions::Column::AppId.eq(app_id))
-            .exec(db)
+            .exec(&txn)
             .await?;
         // Dedupe: a codename submitted twice would insert the same
         // (app_id, permission_id) pair twice and the second insert fails,
@@ -262,7 +265,7 @@ pub async fn update_app(
             }
             if let Some(perm) = permission_permission::Entity::find()
                 .filter(permission_permission::Column::Codename.eq(codename))
-                .one(db)
+                .one(&txn)
                 .await?
             {
                 app_app_permissions::ActiveModel {
@@ -270,11 +273,12 @@ pub async fn update_app(
                     permission_id: Set(perm.id),
                     ..Default::default()
                 }
-                .insert(db)
+                .insert(&txn)
                 .await?;
             }
         }
     }
+    txn.commit().await?;
     Ok(())
 }
 

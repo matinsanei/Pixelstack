@@ -32,6 +32,8 @@ router.post('/password/send-code', authMiddleware, otpLimiter, userController.ha
 router.post('/password', authMiddleware, otpLimiter, userController.handleChangePassword);
 router.post('/email/send-code', authMiddleware, otpLimiter, userController.handleSendEmailChangeCode);
 router.post('/email/verify', authMiddleware, otpLimiter, userController.handleVerifyEmailChange);
+router.post('/secondary-email/send-code', authMiddleware, otpLimiter, userController.handleSendSecondaryEmailCode);
+router.post('/secondary-email/verify', authMiddleware, otpLimiter, userController.handleVerifySecondaryEmail);
 router.post('/phone/send-code', authMiddleware, otpLimiter, userController.handleSendPhoneChangeCode);
 router.post('/phone/verify', authMiddleware, otpLimiter, userController.handleVerifyPhoneChange);
 

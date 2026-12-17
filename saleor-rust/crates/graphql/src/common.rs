@@ -42,11 +42,8 @@ pub fn permission_enum_code(codename: &str) -> String {
     .to_string()
 }
 
-/// Convert a `PermissionEnum` variant to its DB permission codename (e.g.
-/// `PermissionEnum::MANAGEDISCOUNTS` -> `"manage_discounts"`).
-///
-/// `format!("{p:?}").to_lowercase()` strips underscores because the generated
-/// enum variants omit them (`MANAGEDISCOUNTS`), breaking exact DB lookups.
+/// Convert a `PermissionEnum` variant to its canonical DB permission codename
+/// (e.g. `PermissionEnum::MANAGEORDERS` -> `"manage_orders"`).
 pub fn permission_enum_codename(p: crate::gen::PermissionEnum) -> &'static str {
     use crate::gen::PermissionEnum::*;
     match p {
@@ -164,7 +161,22 @@ pub fn encode_cursor(i: usize) -> String {
 /// object storage is on, else `SALEOR_MEDIA_URL`, else localhost.
 pub fn media_url(path: &str) -> String {
     let base = crate::storage::public_base();
-    format!("{}/{path}", base.trim_end_matches('/'))
+    format!("{}/{}", base.trim_end_matches('/'), encode_url_path(path))
+}
+
+/// Percent-encode the characters that would change the meaning of a URL path
+/// (`#` fragment, `?` query, `%` escape) and leave everything else, including
+/// `/` and non-ASCII, as it is. Keys stored before sanitisation still resolve.
+fn encode_url_path(path: &str) -> String {
+    let mut out = String::with_capacity(path.len());
+    for c in path.chars() {
+        match c {
+            '#' | '?' | '%' | '"' | '<' | '>' | '\\' | '|' | '{' | '}' | '^' | '[' | ']'
+            | '`' | ' ' => out.push_str(&format!("%{:02X}", c as u32)),
+            _ => out.push(c),
+        }
+    }
+    out
 }
 
 pub fn decode_cursor(s: &str) -> Option<usize> {

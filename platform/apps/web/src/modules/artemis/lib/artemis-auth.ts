@@ -34,6 +34,33 @@ export async function getArtemisSession(): Promise<ServerSession | null> {
   }
 }
 
+/** The session bearer and the owner assertion must not travel in clear text
+ * outside the compose network. Container hostnames (no dot), localhost and
+ * loopback stay allowed over http; anything else must be https unless the
+ * operator opts in with ARTEMIS_ALLOW_INSECURE_HOP=true. */
+export function assertCredentialSafeArtemisUrl(rawUrl: string): string {
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    throw new Error('ARTEMIS_API_URL is not a valid URL');
+  }
+  if (url.protocol === 'https:') return rawUrl;
+  if (url.protocol !== 'http:') {
+    throw new Error(`ARTEMIS_API_URL must use http or https, got ${url.protocol}`);
+  }
+  const host = url.hostname.toLowerCase();
+  const isIpv6 = host.startsWith('[') || host.includes(':');
+  const isLoopback =
+    host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+  const isSingleLabelHost = !isIpv6 && !host.includes('.') && !/^\d+$/.test(host);
+  const isPrivateHop = isLoopback || isSingleLabelHost;
+  if (isPrivateHop || process.env.ARTEMIS_ALLOW_INSECURE_HOP === 'true') return rawUrl;
+  throw new Error(
+    'ARTEMIS_API_URL must be https: the request carries the user session and the owner assertion',
+  );
+}
+
 export function ownerAssertionHeaders(session: ServerSession | null): Record<string, string> {
   const email = sessionEmail(session);
   const secret = process.env.HUB_SSO_SECRET;
