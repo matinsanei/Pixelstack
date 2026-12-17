@@ -12,8 +12,8 @@
 
 use chrono::Utc;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, QueryOrder,
-    QuerySelect, Set,
+    sea_query::LockType, ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait,
+    QueryFilter, QueryOrder, QuerySelect, Set,
 };
 use serde_json::json;
 use uuid::Uuid;
@@ -181,6 +181,7 @@ pub async fn create_fulfillment(
             return Err(fail("fulfillment quantity must be positive"));
         }
         let line = order_orderline::Entity::find_by_id(item.order_line_id)
+            .lock(LockType::Update)
             .one(&txn)
             .await?
             .ok_or_else(|| fail("order line not found"))?;
@@ -193,7 +194,10 @@ pub async fn create_fulfillment(
     let tracked = tracked_map(&txn, &vids).await?;
 
     for item in items {
-        let line = line_by_id.remove(&item.order_line_id).expect("pre-loaded");
+        let line = line_by_id
+            .get(&item.order_line_id)
+            .cloned()
+            .ok_or_else(|| fail("order line not found"))?;
         let is_tracked = line
             .variant_id
             .map(|v| tracked.get(&v).copied().unwrap_or(true))
@@ -256,7 +260,8 @@ pub async fn create_fulfillment(
         // (Django decrease_stock semantics).
         let mut lam: order_orderline::ActiveModel = line.into();
         lam.quantity_fulfilled = Set(lam.quantity_fulfilled.clone().unwrap() + item.quantity);
-        lam.update(&txn).await?;
+        let updated_line = lam.update(&txn).await?;
+        line_by_id.insert(item.order_line_id, updated_line);
         if let Some(sid) = stock_id {
             decrease_stock_qty(&txn, sid, item.quantity).await?;
         }
@@ -272,6 +277,7 @@ async fn decrease_stock_qty(
     quantity: i32,
 ) -> Result<()> {
     let s = warehouse_stock::Entity::find_by_id(stock_id)
+        .lock(LockType::Update)
         .one(db)
         .await?
         .ok_or_else(|| fail("stock not found"))?;
@@ -290,6 +296,7 @@ async fn increase_stock_qty(
     quantity: i32,
 ) -> Result<()> {
     let s = warehouse_stock::Entity::find_by_id(stock_id)
+        .lock(LockType::Update)
         .one(db)
         .await?
         .ok_or_else(|| fail("stock not found"))?;
@@ -331,13 +338,16 @@ pub async fn cancel_fulfillment(
         txn.commit().await?;
         return view(db, fulfillment_id).await;
     }
-    let order_id = f.order_id;
+    if matches!(f.status.as_str(), "refunded" | "returned" | "refunded_and_returned") {
+        return Err(fail(format!("{} fulfillments cannot be canceled", f.status)));
+    }
     let lines = order_fulfillmentline::Entity::find()
         .filter(order_fulfillmentline::Column::FulfillmentId.eq(fulfillment_id))
         .all(&txn)
         .await?;
     for fl in &lines {
         let line = order_orderline::Entity::find_by_id(fl.order_line_id)
+            .lock(LockType::Update)
             .one(&txn)
             .await?
             .ok_or_else(|| fail("order line not found"))?;
@@ -395,6 +405,7 @@ pub async fn refund_fulfillment_in(
         return Err(fail("refund needs at least one line"));
     }
     order_order::Entity::find_by_id(order_id)
+        .lock(LockType::Update)
         .one(txn)
         .await?
         .ok_or_else(|| fail("order not found"))?;
@@ -782,7 +793,6 @@ pub async fn approve_fulfillment(
     if f.status != "waiting_for_approval" {
         return Err(fail("only fulfillments waiting for approval can be approved"));
     }
-    let order_id = f.order_id;
     let lines = order_fulfillmentline::Entity::find()
         .filter(order_fulfillmentline::Column::FulfillmentId.eq(fulfillment_id))
         .all(&txn)
@@ -888,16 +898,16 @@ pub async fn cancel_fulfillment_to(
         txn.commit().await?;
         return view(db, fulfillment_id).await;
     }
-    if f.status == "refunded" || f.status == "returned" {
+    if matches!(f.status.as_str(), "refunded" | "returned" | "refunded_and_returned") {
         return Err(fail(format!("{} fulfillments cannot be canceled", f.status)));
     }
-    let order_id = f.order_id;
     let lines = order_fulfillmentline::Entity::find()
         .filter(order_fulfillmentline::Column::FulfillmentId.eq(fulfillment_id))
         .all(&txn)
         .await?;
     for fl in &lines {
         let line = order_orderline::Entity::find_by_id(fl.order_line_id)
+            .lock(LockType::Update)
             .one(&txn)
             .await?
             .ok_or_else(|| fail("order line not found"))?;
