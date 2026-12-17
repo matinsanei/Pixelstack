@@ -2366,10 +2366,60 @@ services:
     cap_drop:
       - ALL
     logging: *default-logging
+  haproxy-auth-init:
+    image: alpine:3.20
+    container_name: haproxy-auth-init
+    restart: "no"
+    environment:
+      HAPROXY_STATS_USER: "${HAPROXY_STATS_USER:-prometheus}"
+      HAPROXY_STATS_PASS: "${HAPROXY_STATS_PASS:-}"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        # Prometheus trims surrounding whitespace when it reads username_file /
+        # password_file but HAProxy keeps it, so a padded value would answer
+        # 401 forever. Reject it here instead.
+        case "$${HAPROXY_STATS_USER:-prometheus}" in
+          " "*|*" ") echo "HAPROXY_STATS_USER must not start or end with whitespace" >&2; exit 1;;
+          *:*) echo "HAPROXY_STATS_USER must not contain a colon" >&2; exit 1;;
+        esac
+        case "$${HAPROXY_STATS_PASS:-}" in
+          " "*|*" ") echo "HAPROXY_STATS_PASS must not start or end with whitespace" >&2; exit 1;;
+        esac
+        mkdir -p /auth
+        printf '%s' "$${HAPROXY_STATS_USER:-prometheus}" > /auth/stats_user
+        if [ -n "$${HAPROXY_STATS_PASS:-}" ]; then
+          printf '%s' "$$HAPROXY_STATS_PASS" > /auth/stats_pass
+        elif [ ! -s /auth/stats_pass ]; then
+          head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > /auth/stats_pass
+        fi
+        chown -R 99:99 /auth
+        chmod 0755 /auth
+        chmod 0644 /auth/stats_user /auth/stats_pass
+    volumes:
+      - haproxy_stats_auth:/auth
+
   haproxy-lb:
     image: haproxy:3.0-alpine
     container_name: haproxy-lb
     restart: always
+    environment:
+      HAPROXY_STATS_USER: "${HAPROXY_STATS_USER:-prometheus}"
+      HAPROXY_STATS_PASS: "${HAPROXY_STATS_PASS:-}"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        if [ -z "$$HAPROXY_STATS_PASS" ]; then
+          HAPROXY_STATS_PASS="$$(cat /etc/haproxy/auth/stats_pass 2>/dev/null || true)"
+        fi
+        if [ -z "$$HAPROXY_STATS_PASS" ]; then
+          echo "HAProxy stats password is missing" >&2
+          exit 1
+        fi
+        export HAPROXY_STATS_PASS
+        exec /usr/local/bin/docker-entrypoint.sh haproxy -f /usr/local/etc/haproxy/haproxy.cfg
     ports:
       - "127.0.0.1:8080:80" # HAProxy HTTP - Alternative direct access
       - "127.0.0.1:8443:443" # HAProxy HTTPS
@@ -2377,6 +2427,7 @@ services:
     volumes:
       - ./performance/haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
       - haproxy_logs:/var/log/haproxy
+      - haproxy_stats_auth:/etc/haproxy/auth
     # HAProxy is an internal LB - NOT exposed via Traefik (web-frontend handles ${DOMAIN_NAME})
     # Access directly via port 8080 (HTTP) or 8404 (stats) if needed
     labels:
@@ -2420,13 +2471,6 @@ services:
       - "traefik.docker.network=pixelstack-network"
       - "traefik.http.routers.web-frontend.service=web-frontend"
 
-      - "traefik.http.routers.haproxy-stats.rule=Host(`haproxy.${DOMAIN_NAME}`)"
-      - "traefik.http.routers.haproxy-stats.entrypoints=websecure"
-      - "traefik.http.routers.haproxy-stats.tls=true"
-      - "traefik.http.services.haproxy-stats.loadbalancer.server.port=8404"
-      - "traefik.http.routers.haproxy-stats.service=haproxy-stats"
-
-      - "traefik.docker.network=pixelstack-network"
 
     networks:
       - pixelstack-network
@@ -2461,6 +2505,8 @@ services:
     #   retries: 3
     #   start_period: 30s
     depends_on:
+      haproxy-auth-init:
+        condition: service_completed_successfully
       varnish-cache:
         condition: service_healthy
       nginx-static:
@@ -2602,6 +2648,7 @@ services:
   #     - ./database-infrastructure/monitoring/prometheus/prometheus-traefik.yml:/etc/prometheus/prometheus-traefik.yml
   #     - ./database-infrastructure/monitoring/prometheus/alerts:/etc/prometheus/alerts
   #     - prometheus_data:/prometheus
+  #     - haproxy_stats_auth:/etc/prometheus/auth:ro
   #   command:
   #     - "--config.file=/etc/prometheus/prometheus.yml"
   #     - "--storage.tsdb.path=/prometheus"
@@ -2614,6 +2661,7 @@ services:
   #     - pixelstack-network
   #   depends_on:
   #     - traefik
+  #     - haproxy-lb
   #   restart: unless-stopped
   #   healthcheck:
   #     test:
@@ -3214,6 +3262,8 @@ volumes:
   varnish_cache:
   nginx_cache:
   haproxy_logs:
+  haproxy_stats_auth:
+    name: pixelstack_haproxy_stats_auth
 
   # --- Application Specific ---
   # mongodb_data: Removed - migrated to PostgreSQL
