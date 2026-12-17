@@ -18,8 +18,8 @@ use chrono::Utc;
 use rust_decimal::Decimal;
 use saleor_rustify_core::draft as domain;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait,
-    PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Set, TransactionTrait,
+    sea_query::LockType, ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection,
+    EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Set, TransactionTrait,
 };
 use serde_json::json;
 use uuid::Uuid;
@@ -89,6 +89,7 @@ async fn draft_row(
     order_id: Uuid,
 ) -> Result<order_order::Model> {
     let row = order_order::Entity::find_by_id(order_id)
+        .lock(LockType::Update)
         .one(txn)
         .await?
         .ok_or_else(|| fail(format!("order {order_id} not found")))?;
@@ -426,6 +427,8 @@ async fn allocate_line(
     };
     let mut stocks = warehouse_stock::Entity::find()
         .filter(warehouse_stock::Column::ProductVariantId.eq(vid))
+        .order_by_asc(warehouse_stock::Column::Id)
+        .lock(LockType::Update)
         .all(txn)
         .await?;
     // Most-free first, deterministic by stock id on ties.
@@ -542,7 +545,11 @@ pub async fn delete_draft(db: &DatabaseConnection, order_id: Uuid) -> Result<()>
             .all(&txn)
             .await?;
         for a in &allocs {
-            if let Some(s) = warehouse_stock::Entity::find_by_id(a.stock_id).one(&txn).await? {
+            if let Some(s) = warehouse_stock::Entity::find_by_id(a.stock_id)
+                .lock(LockType::Update)
+                .one(&txn)
+                .await?
+            {
                 let mut sam: warehouse_stock::ActiveModel = s.clone().into();
                 sam.quantity_allocated =
                     Set((s.quantity_allocated - a.quantity_allocated).max(0));

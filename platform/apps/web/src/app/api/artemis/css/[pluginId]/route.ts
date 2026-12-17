@@ -9,8 +9,15 @@ export async function GET(
   { params }: { params: Promise<{ pluginId: string }> },
 ) {
   const { pluginId } = await params;
+  if (!/^[a-zA-Z0-9_-]+$/.test(pluginId)) {
+    return new NextResponse('Invalid plugin ID', { status: 400 });
+  }
   const artemisApiUrl = process.env.ARTEMIS_API_URL || 'http://localhost:3100';
-  const cssPath = path.join(process.cwd(), '.artemis', 'components', `${pluginId}.css`);
+  const baseDir = path.resolve(process.cwd(), '.artemis', 'components');
+  const cssPath = path.resolve(baseDir, `${pluginId}.css`);
+  if (!cssPath.startsWith(baseDir + path.sep)) {
+    return new NextResponse('Forbidden', { status: 403 });
+  }
 
   try {
     // Resolve via upstream + fs fallback, cached in-process (10 min TTL,

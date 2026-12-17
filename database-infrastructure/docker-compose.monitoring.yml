@@ -32,6 +32,7 @@ services:
       - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
       - ./monitoring/prometheus/alerts:/etc/prometheus/alerts
       - prometheus-data:/prometheus
+      - haproxy_stats_auth:/etc/prometheus/auth:ro
     networks:
       - monitoring-network
       - pixelstack-network
@@ -215,6 +216,8 @@ networks:
 volumes:
   prometheus-data:
     name: prometheus-data
+  haproxy_stats_auth:
+    name: pixelstack_haproxy_stats_auth
   grafana-data:
     name: grafana-data
   alertmanager-data:

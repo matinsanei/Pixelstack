@@ -587,14 +587,19 @@ pub async fn refresh_checkout_discounts_and_totals(
     for line in &lines {
         if line.price_override.is_none() && !line.is_gift {
             if let Some((live_unit, _)) = live_pricing.get(&line.variant_id) {
-                if live_unit.amount != line.undiscounted_unit_price_amount {
-                    let mut am: checkout_checkoutline::ActiveModel = line.clone().into();
-                    let new_total = live_unit.amount * Decimal::from(line.quantity);
-                    am.undiscounted_unit_price_amount = Set(live_unit.amount);
-                    am.total_price_net_amount = Set(new_total);
-                    am.total_price_gross_amount = Set(new_total);
-                    am.update(db).await?;
-                }
+                // Atomic re-sync: price and total are written together and
+                // the total uses the row's current quantity, so an
+                // overlapping quantity update cannot leave a stale total.
+                db.execute(sea_orm::Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "UPDATE checkout_checkoutline SET \
+                       undiscounted_unit_price_amount = $1, \
+                       total_price_net_amount = $1 * quantity, \
+                       total_price_gross_amount = $1 * quantity \
+                     WHERE id = $2 AND price_override IS NULL AND NOT is_gift",
+                    [live_unit.amount.into(), line.id.into()],
+                ))
+                .await?;
             }
         }
         evaluate_line_promotion(db, co.channel_id, line.id, &co.currency).await?;
@@ -886,7 +891,7 @@ pub async fn update_line_quantity(
     line_id: Uuid,
     quantity: i32,
 ) -> Result<()> {
-    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, Set};
+    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
     let co = checkout_checkout::Entity::find_by_id(checkout_token)
         .lock(LockType::Update)
         .one(db)
@@ -911,12 +916,26 @@ pub async fn update_line_quantity(
     if let Err(inv) = validate_lines(db, co.channel_id, &[(l.variant_id, quantity)]).await {
         return Err(DbError::SeaOrm(sea_orm::DbErr::Custom(inv.to_string())));
     }
-    let total = l.undiscounted_unit_price_amount * Decimal::from(quantity);
-    let mut am: checkout_checkoutline::ActiveModel = l.into();
-    am.quantity = Set(quantity);
-    am.total_price_net_amount = Set(total);
-    am.total_price_gross_amount = Set(total);
-    am.update(db).await?;
+    // Single statement: the unit price read and the total write are atomic,
+    // so a concurrent price refresh cannot pair an old total with a new
+    // unit price. Gift lines always total zero.
+    let updated = db
+        .query_one(sea_orm::Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "UPDATE checkout_checkoutline SET \
+               quantity = $1, \
+               total_price_net_amount = CASE WHEN is_gift THEN 0 \
+                 ELSE COALESCE(price_override, undiscounted_unit_price_amount) * $1 END, \
+               total_price_gross_amount = CASE WHEN is_gift THEN 0 \
+                 ELSE COALESCE(price_override, undiscounted_unit_price_amount) * $1 END \
+             WHERE id = $2 AND checkout_id = $3 \
+             RETURNING id",
+            [quantity.into(), line_id.into(), checkout_token.into()],
+        ))
+        .await?;
+    if updated.is_none() {
+        return Err(DbError::CheckoutNotFound(format!("line {line_id}")));
+    }
     Ok(())
 }
 
