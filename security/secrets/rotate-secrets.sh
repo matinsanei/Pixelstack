@@ -230,7 +230,11 @@ rotate_redis() {
     export REDIS_PASSWORD="$NEW_PASSWORD"
     
     # Recreate Redis master (persists --requirepass/--masterauth from .env) and all defined Redis credential consumers
-    compose up -d --no-deps --force-recreate "${recreate_services[@]}"
+    if [[ ${#recreate_services[@]} -gt 0 ]]; then
+        compose up -d --no-deps --force-recreate "${recreate_services[@]}"
+    else
+        log_warn "No running Redis services found to recreate; the live password was changed and .env updated."
+    fi
     
     log_info "Redis password rotated successfully!"
 }
