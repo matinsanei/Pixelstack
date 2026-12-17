@@ -18,7 +18,7 @@ import { RequestContextStore } from '../core/request-context.js';
 export const storeCode = async (identifier, scope) => {
   const code = randomInt(100000, 999999).toString();
   const ns = scope || RequestContextStore.get().shopId || 'default';
-  await redisClient.set(`code:${ns}:${identifier}`, code, 'EX', 900); // 15-minute expiry
+  await redisClient.set(`code:${ns}:${identifier}`, code, { EX: 900 }); // 15-minute expiry
   logger.info(`Stored verification code for ${identifier} (scope=${ns})`);
   return code;
 };
@@ -43,7 +43,7 @@ export const verifyCode = async (identifier, code, scope) => {
  * @param {string} jti - unique JWT ID.
  */
 export const storeNonce = async (jti) => {
-  await redisClient.set(`nonce:${jti}`, '1', 'EX', 900);
+  await redisClient.set(`nonce:${jti}`, '1', { EX: 900 });
   logger.info(`Stored nonce: ${jti}`);
 };
 
