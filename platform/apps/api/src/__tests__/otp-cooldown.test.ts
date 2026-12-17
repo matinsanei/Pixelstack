@@ -90,7 +90,7 @@ const mockRedis = {
     if (script.includes("if c == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1])")) {
       const cur = store.get(key);
       const next = cur ? Number(cur.value) + 1 : 1;
-      const ttl = next === 1 ? Number(arg1) : cur.ttl;
+      const ttl = next === 1 ? Number(arg1) : (cur?.ttl ?? Number(arg1));
       store.set(key, { value: String(next), ttl });
       return next;
     }
