@@ -12,8 +12,8 @@
 
 use chrono::Utc;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, QueryOrder,
-    QuerySelect, Set,
+    sea_query::LockType, ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait,
+    QueryFilter, QueryOrder, QuerySelect, Set,
 };
 use serde_json::json;
 use uuid::Uuid;
@@ -145,17 +145,18 @@ pub async fn create_fulfillment(
     items: &[FulfillItem],
     tracking_number: &str,
 ) -> Result<FulfillmentView> {
-    use sea_orm::TransactionTrait;
+    use sea_orm::{sea_query::LockType, TransactionTrait};
     if items.is_empty() {
         return Err(fail("fulfillment needs at least one line"));
     }
     let txn = db.begin().await?;
-    // Order must exist and be fulfillable.
+    // Order must exist and be fulfillable (lock order first to match cancel/refund lock order).
     let order = order_order::Entity::find_by_id(order_id)
+        .lock(LockType::Update)
         .one(&txn)
         .await?
         .ok_or_else(|| fail("order not found"))?;
-    if order.status == "canceled" || order.status == "draft" {
+    if matches!(order.status.as_str(), "canceled" | "draft" | "expired") {
         return Err(fail(format!("order in status {} cannot be fulfilled", order.status)));
     }
     let seq = next_fulfillment_order(&txn, order_id).await?;
@@ -180,6 +181,7 @@ pub async fn create_fulfillment(
             return Err(fail("fulfillment quantity must be positive"));
         }
         let line = order_orderline::Entity::find_by_id(item.order_line_id)
+            .lock(LockType::Update)
             .one(&txn)
             .await?
             .ok_or_else(|| fail("order line not found"))?;
@@ -192,7 +194,10 @@ pub async fn create_fulfillment(
     let tracked = tracked_map(&txn, &vids).await?;
 
     for item in items {
-        let line = line_by_id.remove(&item.order_line_id).expect("pre-loaded");
+        let line = line_by_id
+            .get(&item.order_line_id)
+            .cloned()
+            .ok_or_else(|| fail("order line not found"))?;
         let is_tracked = line
             .variant_id
             .map(|v| tracked.get(&v).copied().unwrap_or(true))
@@ -206,17 +211,30 @@ pub async fn create_fulfillment(
                 line.quantity
             )));
         }
+        // An explicit stock selection must exist and belong to the line's
+        // variant, even for untracked variants where stock movement is skipped
+        // (#326). Validate it before the `is_tracked` branch can discard it.
+        let explicit_stock = match item.stock_id {
+            Some(sid) => {
+                let vid = line.variant_id.ok_or_else(|| fail("line has no variant"))?;
+                let s = warehouse_stock::Entity::find_by_id(sid)
+                    .one(&txn)
+                    .await?
+                    .ok_or_else(|| fail("stock not found"))?;
+                if s.product_variant_id != vid {
+                    return Err(fail("stock does not belong to the order line's variant"));
+                }
+                Some((sid, s))
+            }
+            None => None,
+        };
         // Resolve stock: explicit or auto-pick. Untracked variants (digital
         // goods) skip stock entirely — Q8, the classic Saleor bug.
         let stock_id = if !is_tracked {
             None
         } else {
-            Some(match item.stock_id {
-                Some(sid) => {
-                    let s = warehouse_stock::Entity::find_by_id(sid)
-                        .one(&txn)
-                        .await?
-                        .ok_or_else(|| fail("stock not found"))?;
+            Some(match explicit_stock {
+                Some((sid, s)) => {
                     if s.quantity - s.quantity_allocated < item.quantity {
                         return Err(fail("insufficient stock in warehouse"));
                     }
@@ -242,7 +260,8 @@ pub async fn create_fulfillment(
         // (Django decrease_stock semantics).
         let mut lam: order_orderline::ActiveModel = line.into();
         lam.quantity_fulfilled = Set(lam.quantity_fulfilled.clone().unwrap() + item.quantity);
-        lam.update(&txn).await?;
+        let updated_line = lam.update(&txn).await?;
+        line_by_id.insert(item.order_line_id, updated_line);
         if let Some(sid) = stock_id {
             decrease_stock_qty(&txn, sid, item.quantity).await?;
         }
@@ -258,6 +277,7 @@ async fn decrease_stock_qty(
     quantity: i32,
 ) -> Result<()> {
     let s = warehouse_stock::Entity::find_by_id(stock_id)
+        .lock(LockType::Update)
         .one(db)
         .await?
         .ok_or_else(|| fail("stock not found"))?;
@@ -276,6 +296,7 @@ async fn increase_stock_qty(
     quantity: i32,
 ) -> Result<()> {
     let s = warehouse_stock::Entity::find_by_id(stock_id)
+        .lock(LockType::Update)
         .one(db)
         .await?
         .ok_or_else(|| fail("stock not found"))?;
@@ -291,9 +312,25 @@ pub async fn cancel_fulfillment(
     db: &DatabaseConnection,
     fulfillment_id: i32,
 ) -> Result<FulfillmentView> {
-    use sea_orm::TransactionTrait;
+    use sea_orm::{sea_query::LockType, QuerySelect, TransactionTrait};
     let txn = db.begin().await?;
+    let order_id: Uuid = order_fulfillment::Entity::find_by_id(fulfillment_id)
+        .select_only()
+        .column(order_fulfillment::Column::OrderId)
+        .into_tuple::<Uuid>()
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("fulfillment not found"))?;
+    order_order::Entity::find_by_id(order_id)
+        .select_only()
+        .column(order_order::Column::Id)
+        .lock(LockType::Update)
+        .into_tuple::<Uuid>()
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("order not found"))?;
     let f = order_fulfillment::Entity::find_by_id(fulfillment_id)
+        .lock(LockType::Update)
         .one(&txn)
         .await?
         .ok_or_else(|| fail("fulfillment not found"))?;
@@ -301,13 +338,16 @@ pub async fn cancel_fulfillment(
         txn.commit().await?;
         return view(db, fulfillment_id).await;
     }
-    let order_id = f.order_id;
+    if matches!(f.status.as_str(), "refunded" | "returned" | "refunded_and_returned") {
+        return Err(fail(format!("{} fulfillments cannot be canceled", f.status)));
+    }
     let lines = order_fulfillmentline::Entity::find()
         .filter(order_fulfillmentline::Column::FulfillmentId.eq(fulfillment_id))
         .all(&txn)
         .await?;
     for fl in &lines {
         let line = order_orderline::Entity::find_by_id(fl.order_line_id)
+            .lock(LockType::Update)
             .one(&txn)
             .await?
             .ok_or_else(|| fail("order line not found"))?;
@@ -334,8 +374,16 @@ pub async fn refund_fulfillment(
     items: &[FulfillItem],
     reason: &str,
 ) -> Result<FulfillmentView> {
-    use sea_orm::TransactionTrait;
+    use sea_orm::{sea_query::LockType, QuerySelect, TransactionTrait};
     let txn = db.begin().await?;
+    order_order::Entity::find_by_id(order_id)
+        .select_only()
+        .column(order_order::Column::Id)
+        .lock(LockType::Update)
+        .into_tuple::<Uuid>()
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("order not found"))?;
     let id = refund_fulfillment_in(&txn, order_id, items, reason, true).await?;
     txn.commit().await?;
     view(db, id).await
@@ -357,6 +405,7 @@ pub async fn refund_fulfillment_in(
         return Err(fail("refund needs at least one line"));
     }
     order_order::Entity::find_by_id(order_id)
+        .lock(LockType::Update)
         .one(txn)
         .await?
         .ok_or_else(|| fail("order not found"))?;
@@ -398,7 +447,17 @@ pub async fn refund_fulfillment_in(
         // Default to the fulfilled lines' stock (Django restores the stock
         // the units were taken from).
         let stock_id = match item.stock_id {
-            Some(sid) => Some(sid),
+            Some(sid) => {
+                let vid = line.variant_id.ok_or_else(|| fail("line has no variant"))?;
+                let s = warehouse_stock::Entity::find_by_id(sid)
+                    .one(txn)
+                    .await?
+                    .ok_or_else(|| fail("stock not found"))?;
+                if s.product_variant_id != vid {
+                    return Err(fail("stock does not belong to the order line's variant"));
+                }
+                Some(sid)
+            }
             None => stock_of_fulfilled_line(txn, item.order_line_id).await?,
         };
         order_fulfillmentline::ActiveModel {
@@ -709,16 +768,31 @@ pub async fn approve_fulfillment(
     fulfillment_id: i32,
     allow_exceeded: bool,
 ) -> Result<FulfillmentView> {
-    use sea_orm::TransactionTrait;
+    use sea_orm::{sea_query::LockType, QuerySelect, TransactionTrait};
     let txn = db.begin().await?;
+    let order_id: Uuid = order_fulfillment::Entity::find_by_id(fulfillment_id)
+        .select_only()
+        .column(order_fulfillment::Column::OrderId)
+        .into_tuple::<Uuid>()
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("fulfillment not found"))?;
+    order_order::Entity::find_by_id(order_id)
+        .select_only()
+        .column(order_order::Column::Id)
+        .lock(LockType::Update)
+        .into_tuple::<Uuid>()
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("order not found"))?;
     let f = order_fulfillment::Entity::find_by_id(fulfillment_id)
+        .lock(LockType::Update)
         .one(&txn)
         .await?
         .ok_or_else(|| fail("fulfillment not found"))?;
     if f.status != "waiting_for_approval" {
         return Err(fail("only fulfillments waiting for approval can be approved"));
     }
-    let order_id = f.order_id;
     let lines = order_fulfillmentline::Entity::find()
         .filter(order_fulfillmentline::Column::FulfillmentId.eq(fulfillment_id))
         .all(&txn)
@@ -798,9 +872,25 @@ pub async fn cancel_fulfillment_to(
     fulfillment_id: i32,
     warehouse_id: Option<Uuid>,
 ) -> Result<FulfillmentView> {
-    use sea_orm::TransactionTrait;
+    use sea_orm::{sea_query::LockType, QuerySelect, TransactionTrait};
     let txn = db.begin().await?;
+    let order_id: Uuid = order_fulfillment::Entity::find_by_id(fulfillment_id)
+        .select_only()
+        .column(order_fulfillment::Column::OrderId)
+        .into_tuple::<Uuid>()
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("fulfillment not found"))?;
+    order_order::Entity::find_by_id(order_id)
+        .select_only()
+        .column(order_order::Column::Id)
+        .lock(LockType::Update)
+        .into_tuple::<Uuid>()
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("order not found"))?;
     let f = order_fulfillment::Entity::find_by_id(fulfillment_id)
+        .lock(LockType::Update)
         .one(&txn)
         .await?
         .ok_or_else(|| fail("fulfillment not found"))?;
@@ -808,16 +898,16 @@ pub async fn cancel_fulfillment_to(
         txn.commit().await?;
         return view(db, fulfillment_id).await;
     }
-    if f.status == "refunded" || f.status == "returned" {
+    if matches!(f.status.as_str(), "refunded" | "returned" | "refunded_and_returned") {
         return Err(fail(format!("{} fulfillments cannot be canceled", f.status)));
     }
-    let order_id = f.order_id;
     let lines = order_fulfillmentline::Entity::find()
         .filter(order_fulfillmentline::Column::FulfillmentId.eq(fulfillment_id))
         .all(&txn)
         .await?;
     for fl in &lines {
         let line = order_orderline::Entity::find_by_id(fl.order_line_id)
+            .lock(LockType::Update)
             .one(&txn)
             .await?
             .ok_or_else(|| fail("order line not found"))?;

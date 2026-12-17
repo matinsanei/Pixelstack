@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -83,6 +84,8 @@ fun MediaEditDialog(
     var selectedFilter by remember { mutableStateOf(ColorPreset.Normal) }
     var selectedQuality by remember { mutableStateOf(ResizeQuality.High) }
     var isWholeSpoiler by remember { mutableStateOf(initialSpoiler) }
+    var canvasWidthPx by remember { mutableFloatStateOf(360f) }
+    var canvasHeightPx by remember { mutableFloatStateOf(360f) }
 
     // Drawing state
     var brushKind by remember { mutableStateOf(BrushKind.Pen) }
@@ -215,6 +218,8 @@ fun MediaEditDialog(
                                         filter = selectedFilter,
                                         quality = selectedQuality,
                                         strokes = strokes.toList(),
+                                        previewWidthPx = canvasWidthPx,
+                                        previewHeightPx = canvasHeightPx,
                                     )
                                     withContext(Dispatchers.Main) {
                                         isSaving = false
@@ -415,6 +420,12 @@ fun MediaEditDialog(
                             androidx.compose.foundation.Canvas(
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    .onSizeChanged { size ->
+                                        if (size.width > 0 && size.height > 0) {
+                                            canvasWidthPx = size.width.toFloat()
+                                            canvasHeightPx = size.height.toFloat()
+                                        }
+                                    }
                                     .pointerInput(activeTab) {
                                         if (activeTab == EditorTab.Draw) {
                                             detectDragGestures(
@@ -549,6 +560,8 @@ fun MediaEditDialog(
                                                 filter = selectedFilter,
                                                 quality = selectedQuality,
                                                 strokes = strokes.toList(),
+                                                previewWidthPx = canvasWidthPx,
+                                                previewHeightPx = canvasHeightPx,
                                             )
                                             withContext(Dispatchers.Main) {
                                                 isSaving = false

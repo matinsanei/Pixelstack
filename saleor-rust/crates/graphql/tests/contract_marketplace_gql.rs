@@ -56,8 +56,7 @@ async fn test_marketplace_graphql_resolvers_flow() {
             vendorRegister(input: {{
                 slug: "{vendor_slug}",
                 name: "GQL Artisan Shop",
-                bio: "Handmade through GraphQL",
-                commissionRate: "0.12"
+                bio: "Handmade through GraphQL"
             }}) {{
                 vendor {{
                     id
@@ -256,6 +255,6 @@ async fn test_marketplace_graphql_resolvers_flow() {
     assert!(co_res.errors.is_empty(), "cartCheckout errors: {:?}", co_res.errors);
     let co_str = co_res.data.to_string();
     assert!(co_str.contains("150.00")); // Total gross
-    assert!(co_str.contains("18.00"));  // 12% commission of $150
-    assert!(co_str.contains("132.00")); // Vendor payout: 150 - 18
+    assert!(co_str.contains("15.00"));  // 10% default commission of $150
+    assert!(co_str.contains("135.00")); // Vendor payout: 150 - 15
 }

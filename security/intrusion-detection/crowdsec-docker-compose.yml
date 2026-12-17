@@ -16,8 +16,14 @@ services:
       - ./traefik/logs:/var/log/traefik:ro
       - crowdsec_db:/var/lib/crowdsec/data/
       - crowdsec_config:/etc/crowdsec/
+      - ./security/intrusion-detection/crowdsec-acquis.yaml:/etc/crowdsec/acquis.yaml:ro
     networks:
-      - pixelstack-monitoring
+      - pixelstack-network
+    healthcheck:
+      test: ["CMD", "cscli", "lapi", "status"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -31,13 +37,13 @@ services:
     image: fbonarek/traefik-crowdsec-bouncer:latest
     container_name: pixelstack_crowdsec_bouncer
     environment:
-      - CROWDSEC_BOUNCER_API_KEY=${CROWDSEC_BOUNCER_KEY:-generate_with_cscli}
+      - CROWDSEC_BOUNCER_API_KEY=${CROWDSEC_BOUNCER_KEY:?CROWDSEC_BOUNCER_KEY must be set}
       - CROWDSEC_AGENT_HOST=crowdsec:8080
     networks:
-      - pixelstack-dmz
-      - pixelstack-monitoring
+      - pixelstack-network
     depends_on:
-      - crowdsec
+      crowdsec:
+        condition: service_healthy
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true

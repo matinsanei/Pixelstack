@@ -82,6 +82,64 @@ const sentinelConfig = USE_SENTINEL
 // ===============================================
 export const redisClient = new RedisClient(sentinelConfig);
 
+// ===============================================
+// Auth Redis Client (separate capacity)
+// ===============================================
+// Cooldowns, OTP codes and token revocations must not compete with general
+// cache entries for memory: under cache pressure a rejected auth write used to
+// turn into a sign-in failure. When REDIS_AUTH_URL is set, auth keys live on a
+// dedicated server. Without it the main client is reused, so behaviour is
+// unchanged on single-Redis deployments.
+const authRedisUrl = process.env.REDIS_AUTH_URL;
+
+export const authRedisClient: RedisClient = authRedisUrl
+  ? new RedisClient(authRedisUrl, {
+      connectTimeout: 5000,
+      enableOfflineQueue: true,
+      maxRetriesPerRequest: 3,
+      // Bound every command (not just connection setup): a stalled auth Redis
+      // with an open socket must reject pending commands so OTP/revocation
+      // paths can fall back instead of waiting forever. Main Redis stays on
+      // its own config and remains usable when only auth Redis stalls.
+      commandTimeout: 2000,
+    })
+  : redisClient;
+
+if (authRedisUrl) {
+  authRedisClient.on('connect', () => {
+    console.log('✅ [Redis] Connected to the dedicated auth Redis');
+  });
+  authRedisClient.on('error', (err: Error) => {
+    console.error('❌ [Redis] Auth Redis error:', err.message);
+  });
+
+  // commandTimeout rejects pending promises but leaves a stalled socket open.
+  // Probe the connection and drop it when a ping does not answer, so ioredis
+  // reconnects and pending commands fail fast instead of queueing forever.
+  const AUTH_REDIS_PROBE_MS = 5000;
+  const AUTH_REDIS_PING_TIMEOUT_MS = 2000;
+  const authRedisWatchdog = setInterval(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ping = authRedisClient.ping();
+    ping.catch(() => {});
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error('auth redis ping timeout')),
+        AUTH_REDIS_PING_TIMEOUT_MS,
+      );
+    });
+    Promise.race([ping, timeout])
+      .then(() => { if (timer) clearTimeout(timer); })
+      .catch((err: Error) => {
+        console.error('❌ [Redis] Auth Redis unresponsive, resetting socket:', err.message);
+        try {
+          authRedisClient.disconnect(true);
+        } catch {}
+      });
+  }, AUTH_REDIS_PROBE_MS);
+  authRedisWatchdog.unref?.();
+}
+
 // Event handlers
 redisClient.on('connect', () => {
   console.log('✅ [Redis] Connected to Redis Sentinel cluster');

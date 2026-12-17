@@ -23,6 +23,8 @@ internal fun processFullEdit(
     filter: ColorPreset,
     quality: ResizeQuality,
     strokes: List<StrokeLine>,
+    previewWidthPx: Float = 360f,
+    previewHeightPx: Float = 360f,
 ): File {
     // 1. First Rotate & Flip
     val totalRotation = rotation.toFloat() + fineRotation
@@ -152,12 +154,23 @@ internal fun processFullEdit(
             strokeJoin = Paint.Join.ROUND
         }
 
+        val safePreviewW = previewWidthPx.coerceAtLeast(1f)
+        val safePreviewH = previewHeightPx.coerceAtLeast(1f)
+        val fitScale = minOf(safePreviewW / source.width.coerceAtLeast(1), safePreviewH / source.height.coerceAtLeast(1))
+        val dispW = rotated.width * fitScale
+        val dispH = rotated.height * fitScale
+        val offsetX = (safePreviewW - dispW) / 2f
+        val offsetY = (safePreviewH - dispH) / 2f
+        val scaleX = out.width.toFloat() / cropped.width.coerceAtLeast(1)
+        val scaleY = out.height.toFloat() / cropped.height.coerceAtLeast(1)
+        fun mapPointX(px: Float): Float = (((px - offsetX) / fitScale) - startX) * scaleX
+        fun mapPointY(py: Float): Float = (((py - offsetY) / fitScale) - startY) * scaleY
         for (st in strokes) {
             if (st.points.size < 2) continue
             val path = Path()
-            path.moveTo(st.points[0].x * (out.width / 360f), st.points[0].y * (out.height / 360f))
+            path.moveTo(mapPointX(st.points[0].x), mapPointY(st.points[0].y))
             for (i in 1 until st.points.size) {
-                path.lineTo(st.points[i].x * (out.width / 360f), st.points[i].y * (out.height / 360f))
+                path.lineTo(mapPointX(st.points[i].x), mapPointY(st.points[i].y))
             }
             when (st.kind) {
                 BrushKind.Pen -> {

@@ -48,6 +48,11 @@ impl<'a> VendorService<'a> {
         }
 
         let rate = commission_rate.unwrap_or_else(|| Decimal::new(10, 2)); // default 10%
+        if rate < Decimal::ZERO || rate > Decimal::ONE {
+            return Err(DbError::Catalog(
+                "commission rate must be between 0 and 1".into(),
+            ));
+        }
         let now = Utc::now().into();
 
         let new_vendor = ActiveModel {

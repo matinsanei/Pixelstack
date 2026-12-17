@@ -4,6 +4,7 @@
 import React, { useState } from 'react';
 import Icon from '@/shared/ui/AppIcon';
 import { useTranslations } from 'next-intl';
+import { Link } from '@/i18n/navigation';
 
 const CartExpandableSection: React.FC = () => {
   const t = useTranslations('cartExpandable');
@@ -44,7 +45,7 @@ const CartExpandableSection: React.FC = () => {
           <p className="text-sm text-gray-500 dark:text-[#9CA3AF] mt-2 max-w-xl mx-auto">
             {t('sectionDesc')}
           </p>
-          <div className="mt-6 mx-auto w-16 h-px from-transparent via-purple-500 to-transparent" />
+          <div className="mt-6 mx-auto w-16 h-px bg-gradient-to-r from-transparent via-purple-500 to-transparent" />
         </div>
 
         {/* Accordion – Clean & Professional */}
@@ -94,13 +95,13 @@ const CartExpandableSection: React.FC = () => {
         <div className="mt-10 text-center">
           <p className="text-sm text-gray-500 dark:text-[#9CA3AF]">
             {t('contactLine')}{' '}
-            <a
+            <Link
               href="/contact"
               className="inline-flex items-center gap-1 text-zinc-900 dark:text-[#C084FC] font-medium hover:underline transition-all"
             >
               {t('contactLink')}
               <Icon name="ArrowRight" size={14} />
-            </a>
+            </Link>
           </p>
         </div>
       </div>
