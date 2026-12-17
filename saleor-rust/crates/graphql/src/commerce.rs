@@ -1823,9 +1823,18 @@ impl CommerceQuery {
 
     /// One webhook (Django `webhook`).
     async fn webhook(&self, ctx: &Context<'_>, id: ID) -> Result<Option<gen::Webhook>> {
-        let _ = crate::account::require_perm(ctx, "manage_apps").await?;
+        let actor = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let hid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
+        if let Some(caller_app) = crate::account::app_scope(ctx, db, actor).await? {
+            use sea_orm::EntityTrait;
+            let row = saleor_rustify_db::entities::webhook_webhook::Entity::find_by_id(hid)
+                .one(db).await.map_err(|e| Error::new(e.to_string()))?;
+            match row {
+                Some(w) if w.app_id == caller_app => {}
+                _ => return Err(Error::new("permission denied: webhook belongs to another app")),
+            }
+        }
         crate::apps::assemble_webhook(db, hid).await
     }
 

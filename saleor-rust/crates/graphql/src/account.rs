@@ -158,6 +158,19 @@ pub(crate) async fn app_caller(ctx: &Context<'_>, db: &sea_orm::DatabaseConnecti
     }
 }
 
+/// Scope gate for app-token callers: returns `Some(caller_app_id)` when the
+/// `require_perm` actor is the app sentinel (`0`), else `None` for users.
+pub(crate) async fn app_scope(
+    ctx: &Context<'_>,
+    db: &sea_orm::DatabaseConnection,
+    actor: i32,
+) -> Result<Option<i32>> {
+    if actor != 0 {
+        return Ok(None);
+    }
+    Ok(Some(app_caller(ctx, db).await?))
+}
+
 /// Authenticated requester: valid access JWT + active user + matching token
 /// key (rotation revokes). Returns (user id, claims user id).
 pub(crate) async fn requester(ctx: &Context<'_>, db: &sea_orm::DatabaseConnection) -> Result<(i32, String)> {    let token = bearer_token(ctx)?;

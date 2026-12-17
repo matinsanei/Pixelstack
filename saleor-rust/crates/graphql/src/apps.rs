@@ -653,13 +653,18 @@ async fn mini_app(db: &sea_orm::DatabaseConnection, aid: i32) -> Result<Option<g
 impl AppsMutation {
     /// Create a webhook on an app (Django `webhookCreate`).
     async fn webhook_create(&self, ctx: &Context<'_>, input: gen::WebhookCreateInput) -> Result<gen::WebhookCreate> {
-        let _ = crate::account::require_perm(ctx, "manage_apps").await?;
+        let actor = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::WebhookCreate { errors: vec![wherr(None, m)], webhook: None };
         let app_id = match input.app.as_ref().and_then(|a| saleor_rustify_db::catalog::parse_gid(&a.0)) {
             Some(a) => a,
             None => return Ok(err("app is required".into())),
         };
+        if let Some(caller_app) = crate::account::app_scope(ctx, db, actor).await? {
+            if app_id != caller_app {
+                return Ok(err("permission denied: app can only create webhooks for itself".into()));
+            }
+        }
         let headers = match input.custom_headers.as_ref() {
             Some(h) => serde_json::from_str::<serde_json::Value>(&h.0).unwrap_or(serde_json::Value::Null),
             None => serde_json::Value::Null,
@@ -686,13 +691,22 @@ impl AppsMutation {
     async fn webhook_update(
         &self, ctx: &Context<'_>, id: Option<ID>, identifier: Option<String>, input: gen::WebhookUpdateInput,
     ) -> Result<gen::WebhookUpdate> {
-        let _ = crate::account::require_perm(ctx, "manage_apps").await?;
+        let actor = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::WebhookUpdate { errors: vec![wherr(None, m)], webhook: None };
         let hid = match id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)) {
             Some(h) => h,
             None => return Ok(err("id is required for staff updates".into())),
         };
+        if let Some(caller_app) = crate::account::app_scope(ctx, db, actor).await? {
+            use sea_orm::EntityTrait;
+            let row = saleor_rustify_db::entities::webhook_webhook::Entity::find_by_id(hid)
+                .one(db).await.map_err(|e| Error::new(e.to_string()))?;
+            match row {
+                Some(w) if w.app_id == caller_app => {}
+                _ => return Ok(err("permission denied: webhook belongs to another app".into())),
+            }
+        }
         let _ = identifier; // app-scoped identifier path (apps surface milestone)
         let headers = input.custom_headers.as_ref().map(|h| serde_json::from_str::<serde_json::Value>(&h.0).unwrap_or(serde_json::Value::Null));
         let has_events = input.events.is_some() || input.async_events.is_some() || input.sync_events.is_some();
@@ -713,13 +727,22 @@ impl AppsMutation {
 
     /// Delete a webhook (Django `webhookDelete`; staff use `id`).
     async fn webhook_delete(&self, ctx: &Context<'_>, id: Option<ID>, identifier: Option<String>) -> Result<gen::WebhookDelete> {
-        let _ = crate::account::require_perm(ctx, "manage_apps").await?;
+        let actor = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let _ = identifier;
         let hid = match id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)) {
             Some(h) => h,
             None => return Ok(gen::WebhookDelete { errors: vec![wherr(None, "id is required".into())] }),
         };
+        if let Some(caller_app) = crate::account::app_scope(ctx, db, actor).await? {
+            use sea_orm::EntityTrait;
+            let row = saleor_rustify_db::entities::webhook_webhook::Entity::find_by_id(hid)
+                .one(db).await.map_err(|e| Error::new(e.to_string()))?;
+            match row {
+                Some(w) if w.app_id == caller_app => {}
+                _ => return Ok(gen::WebhookDelete { errors: vec![wherr(None, "permission denied: webhook belongs to another app".into())] }),
+            }
+        }
         match saleor_rustify_db::webhooks::delete_hook(db, hid).await {
             Ok(()) => Ok(gen::WebhookDelete { errors: vec![] }),
             Err(e) => Ok(gen::WebhookDelete { errors: vec![wherr(None, e.to_string())] }),
