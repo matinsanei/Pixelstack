@@ -1,13 +1,16 @@
 "use client";
 
-import React, { useCallback } from "react";
-import { useRouter } from "next/navigation";
-import Link from "next/link";
+import React, { useCallback, useEffect, useState } from "react";
+import { Link, useRouter } from "@/i18n/navigation";
 import Icon from "@/shared/ui/AppIcon";
 import Button from "@/shared/ui/Button";
 import Image from "next/image";
 import { useTranslations, useLocale } from "next-intl";
-import { formatNumber, intlLocale } from "@/lib/format-money";
+import { formatMoney, intlLocale } from "@/lib/format-money";
+import api from "@/services/api";
+import { useShop } from "@/core/providers/ShopContext";
+import { productHref } from "@/shared/utils/product-url";
+import type { Product } from "@/shared/types/filters";
 
 interface Category {
   name: string;
@@ -16,18 +19,26 @@ interface Category {
   description: string;
 }
 
-interface PopularProduct {
-  id: number;
-  name: string;
-  image: string;
-  price: number;
-  originalPrice?: number | null;
+type CatalogProduct = Product & {
+  seoTitle?: string | null;
+  thumbnail?: string | { url?: string | null } | null;
+  image?: string | null;
+  media?: Array<{ url?: string | null }>;
+  images?: Array<{ url?: string | null }>;
+};
+
+function getProductImageUrl(product: CatalogProduct): string | null {
+  if (typeof product.thumbnail === "string" && product.thumbnail) return product.thumbnail;
+  if (typeof product.thumbnail === "object" && product.thumbnail?.url) return product.thumbnail.url;
+  if (product.image) return product.image;
+  return product.media?.[0]?.url || product.images?.[0]?.url || null;
 }
 
 const EmptyCart: React.FC = () => {
   const router = useRouter();
   const t = useTranslations('cart');
   const locale = useLocale();
+  const shop = useShop();
 
   const categories: Category[] = [
     { name: "Plastic Containers", icon: "Package", path: "/products", description: "Food storage and meal containers" },
@@ -36,16 +47,38 @@ const EmptyCart: React.FC = () => {
     { name: "Household Items", icon: "Home", path: "/products", description: "Kitchen tools and household utilities" },
   ];
 
-  const popularProducts: PopularProduct[] = [
-    { id: 1, name: "1L Food Storage Container", image: "https://images.unsplash.com/photo-1584464491033-06628f3a6b7b?w=300&h=300&fit=crop", price: 4.5, originalPrice: 5.5 },
-    { id: 2, name: "Heavy Duty Shopping Bag", image: "https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=300&h=300&fit=crop", price: 2.5, originalPrice: null },
-    { id: 3, name: "1L Water Bottle", image: "https://images.unsplash.com/photo-1602143407151-7111542de6e8?w=300&h=300&fit=crop", price: 3.5, originalPrice: 4.0 },
-  ];
+  const [popularProducts, setPopularProducts] = useState<CatalogProduct[]>([]);
 
-  const formatPrice = useCallback((price: number) => {
-    // Static demo products have no currency from Saleor — format as plain number.
-    return formatNumber(price, intlLocale(locale));
-  }, [locale]);
+  useEffect(() => {
+    let cancelled = false;
+    api
+      // Bind the request to the active storefront: without this header the API
+      // resolves the default channel and can return another shop's catalog.
+      .post("/api/products", { first: 3 }, {
+        headers: { "x-pixelstack-channel": shop.channelSlug },
+      })
+      .then((res) => {
+        if (cancelled) return;
+        const list = res.data?.data?.products;
+        if (Array.isArray(list)) {
+          setPopularProducts(list.slice(0, 3));
+        }
+      })
+      .catch(() => {
+        /* popular products are optional when catalog is unavailable */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [shop.channelSlug]);
+
+  // Live catalog results: format with the product's own gross amount and
+  // currency, the same presentation the storefront ProductCard uses.
+  const formatPrice = useCallback(
+    (price: number | null | undefined, currency?: string | null) =>
+      formatMoney(price, currency, intlLocale(locale), shop.settings?.currency),
+    [locale, shop.settings?.currency],
+  );
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8">
@@ -77,7 +110,7 @@ const EmptyCart: React.FC = () => {
           <Button
             variant="outline"
             size="lg"
-            onClick={() => router.push("/home-page")}
+            onClick={() => router.push("/")}
             iconName="Home"
             iconPosition="right"
           >
@@ -120,61 +153,84 @@ const EmptyCart: React.FC = () => {
       </div>
 
       {/* Popular Products */}
-      <div className="mb-8">
-        <h2 className="text-xl font-semibold text-text-primary mb-6 text-center">
-          {t('popularProducts')}
-        </h2>
+      {popularProducts.length > 0 && (
+        <div className="mb-8">
+          <h2 className="text-xl font-semibold text-text-primary mb-6 text-center">
+            {t('popularProducts')}
+          </h2>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {popularProducts.map((product) => (
-            <div
-              key={product.id}
-              className="bg-surface border border-border rounded-lg overflow-hidden hover:shadow-elevation-2 transition-all duration-200 group cursor-pointer"
-              onClick={() => router.push(`/product-detail-page/${product.id}`)}
-            >
-              <div className="aspect-[1/1] relative overflow-hidden bg-secondary-50">
-                <Image
-                  src={product.image}
-                  alt={product.name}
-                  fill
-                  sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                  style={{ objectFit: "cover" }}
-                  className="w-full h-full group-hover:scale-105 transition-transform duration-300"
-                />
-              </div>
-
-              <div className="p-4">
-                <h3 className="font-medium text-text-primary mb-2 line-clamp-2 group-hover:text-primary-700 transition-colors duration-200">
-                  {product.name}
-                </h3>
-
-                <div className="flex items-center justify-between">
-                  <div className="flex flex-col">
-                    <span className="text-lg font-semibold text-primary-700">
-                      {formatPrice(product.price)}
-                    </span>
-
-                    {product.originalPrice && (
-                      <span className="text-sm text-secondary-500 line-through">
-                        {formatPrice(product.originalPrice)}
-                      </span>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {popularProducts.map((product) => {
+              const href = productHref(product);
+              const imageUrl = getProductImageUrl(product);
+              const cardContent = (
+                <>
+                  <div className="aspect-[1/1] relative overflow-hidden bg-secondary-50 flex items-center justify-center">
+                    {imageUrl ? (
+                      <Image
+                        src={imageUrl}
+                        alt={product.name}
+                        fill
+                        sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                        style={{ objectFit: "cover" }}
+                        className="w-full h-full group-hover:scale-105 transition-transform duration-300"
+                      />
+                    ) : (
+                      <Icon name="Package" size={40} className="text-secondary-300" />
                     )}
                   </div>
 
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    iconName="Plus"
-                    className="opacity-0 group-hover:opacity-100 transition-opacity duration-200"
-                  >
-                    {t('add')}
-                  </Button>
+                  <div className="p-4">
+                    <h3 className="font-medium text-text-primary mb-2 line-clamp-2 group-hover:text-primary-700 transition-colors duration-200">
+                      {product.name}
+                    </h3>
+
+                    <div className="flex items-center justify-between">
+                      <div className="flex flex-col">
+                        <span className="text-lg font-semibold text-primary-700">
+                          {formatPrice(product.grossPrice ?? product.price, product.currency)}
+                        </span>
+
+                        {((product.originalPriceGross ?? product.originalPrice) ?? 0) > 0 && (
+                          <span className="text-sm text-secondary-500 line-through">
+                            {formatPrice(product.originalPriceGross ?? product.originalPrice, product.currency)}
+                          </span>
+                        )}
+                      </div>
+
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        iconName="Plus"
+                        className="opacity-0 group-hover:opacity-100 transition-opacity duration-200"
+                      >
+                        {t('add')}
+                      </Button>
+                    </div>
+                  </div>
+                </>
+              );
+
+              return href ? (
+                <Link
+                  key={product.id}
+                  href={href}
+                  className="block bg-surface border border-border rounded-lg overflow-hidden hover:shadow-elevation-2 transition-all duration-200 group"
+                >
+                  {cardContent}
+                </Link>
+              ) : (
+                <div
+                  key={product.id}
+                  className="bg-surface border border-border rounded-lg overflow-hidden"
+                >
+                  {cardContent}
                 </div>
-              </div>
-            </div>
-          ))}
+              );
+            })}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Support Section */}
       <div className="bg-secondary-50 rounded-lg p-6 text-center">
@@ -193,12 +249,14 @@ const EmptyCart: React.FC = () => {
         </p>
 
         <div className="flex flex-col sm:flex-row gap-3 justify-center">
-          <Button variant="outline" size="md" iconName="Phone" iconPosition="right">
+          <Button
+            variant="outline"
+            size="md"
+            iconName="Phone"
+            iconPosition="right"
+            onClick={() => router.push('/support')}
+          >
             {t('contactSupport')}
-          </Button>
-
-          <Button variant="ghost" size="md" iconName="MessageCircle" iconPosition="right">
-            {t('liveChat')}
           </Button>
         </div>
       </div>

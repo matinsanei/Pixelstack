@@ -4,7 +4,8 @@
 
 import React, { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, useTransition } from 'react';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import { useShop } from '@/core/providers/ShopContext';
 import { Product, ActiveFilters, FilterItem, ArrayFilterType, SortValue, sortMap, FilterData } from '@/shared/types/filters';
 import {
   buildPlpCacheKey,
@@ -160,6 +161,10 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
   // a fresh list, not a restored one. Deliberately NOT reset on load-more.
   const [isRestored, setIsRestored] = useState<boolean>(validSnap !== null);
   const t = useTranslations('common');
+  const locale = useLocale();
+  const { locales: shopLocales } = useShop();
+  const defaultLocale = shopLocales?.[0] || 'fa';
+  const localePrefix = locale === defaultLocale ? '' : `/${locale}`;
   const [wishlistItems, setWishlistItems] = useState<string[]>([]);
   const [isClient, setIsClient] = useState(false);
   // Restored mounts skip the first-mount fetch (snapshot IS the data).
@@ -473,8 +478,7 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
   const updateQueryString = useCallback((key: string, value: string | string[] | null) => {
     if (key === 'categories' && pathname.includes('/category/')) {
       if (!value || (Array.isArray(value) && value.length === 0)) {
-        const localePrefix = pathname.split('/')[1] || 'fa';
-        const href = `/${localePrefix}/products`;
+        const href = `${localePrefix}/products`;
         window.history.pushState(null, '', href);
         startTransition(() => {
           const cleared: ActiveFilters = { ...filters, categories: [] };
@@ -583,8 +587,7 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
   }, [searchParams, pathname, filters, sort, fetchProducts, pushUrl]);
   const handleClearFilters = useCallback(() => {
     const isCategoryPage = pathname.includes('/category/');
-    const localePrefix = pathname.split('/')[1] || 'fa';
-    const target = isCategoryPage ? `/${localePrefix}/products` : pathname;
+    const target = isCategoryPage ? `${localePrefix}/products` : pathname;
     window.history.pushState(null, '', target);
     startTransition(() => {
       const cleared: ActiveFilters = {};
@@ -592,10 +595,13 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
       setSearchQuery('');
       fetchProducts(cleared, 'relevance', '', 1);
     });
-  }, [pathname, fetchProducts]);
+  }, [pathname, localePrefix, fetchProducts]);
 
   const handleCategoryNavigate = useCallback((item: FilterItem) => {
-    const href = categoryHref({ id: String(item.id), name: item.name } as any, pathname.split('/')[1] || 'fa');
+    const href = categoryHref(
+      { id: String(item.id), name: item.name } as any,
+      locale === defaultLocale ? undefined : locale,
+    );
     if (!href) return;
     const params = new URLSearchParams(searchParams.toString());
     params.delete('categories');
@@ -611,7 +617,7 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
       setFilters(next);
       fetchProducts(next, sort, searchQuery, 1);
     });
-  }, [pathname, searchParams, filters, sort, searchQuery, fetchProducts]);
+  }, [locale, defaultLocale, searchParams, filters, sort, searchQuery, fetchProducts]);
 
   const handleRemoveFilter = useCallback((filterType: keyof ActiveFilters, valueToRemove: string | number | null) => {
     if (filterType === 'priceRange') handlePriceRangeChange({ min: null, max: null });

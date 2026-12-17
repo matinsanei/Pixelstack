@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Header from '../../components/ui/Header';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import { useTranslation } from 'react-i18next';
@@ -68,9 +68,16 @@ const TicketManagement = () => {
   const [ticketDetails, setTicketDetails] = useState(null);
   const [ticketComments, setTicketComments] = useState([]);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState(null);
+  // Mutation failures get their own slot: they must not be mistaken for a
+  // failed detail load, and their Retry must not be a detail reload.
+  const [mutationError, setMutationError] = useState(null);
   const [newComment, setNewComment] = useState('');
   const [commentLoading, setCommentLoading] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
+
+  const activeTicketIdRef = useRef(null);
+  const detailRequestSeqRef = useRef(0);
 
   const LIMIT = 20;
 
@@ -96,41 +103,56 @@ const TicketManagement = () => {
   useEffect(() => { loadTickets(); }, [loadTickets]);
 
   const loadTicketDetails = async (ticketId) => {
+    const requestSeq = ++detailRequestSeqRef.current;
+    activeTicketIdRef.current = ticketId;
     setDetailLoading(true);
+    setDetailError(null);
     try {
       const [detail, comments] = await Promise.all([
         ticketApi.getTicket(ticketId),
         ticketApi.getComments(ticketId),
       ]);
+      if (detailRequestSeqRef.current !== requestSeq) return;
       setTicketDetails(detail);
       setTicketComments(Array.isArray(comments) ? comments : []);
     } catch (err) {
+      if (detailRequestSeqRef.current !== requestSeq) return;
       console.error('Error loading ticket details:', err);
+      setDetailError(err.message || t('tickets:errorLoad'));
     } finally {
-      setDetailLoading(false);
+      if (detailRequestSeqRef.current === requestSeq) {
+        setDetailLoading(false);
+      }
     }
   };
 
   // ─── Ticket selection ──────────────────────────────────────────────
   const handleSelectTicket = (ticket) => {
+    activeTicketIdRef.current = ticket.id;
     setSelectedTicket(ticket);
     setTicketDetails(null);
     setTicketComments([]);
     setNewComment('');
+    setDetailError(null);
+    setMutationError(null);
     loadTicketDetails(ticket.id);
   };
 
   // ─── Status change ─────────────────────────────────────────────────
   const handleStatusChange = async (ticketId, newStatus) => {
     setUpdatingStatus(true);
+    setMutationError(null);
     try {
       await ticketApi.updateTicket(ticketId, { status: newStatus });
       setTickets(prev => prev.map(t => t.id === ticketId ? { ...t, status: newStatus } : t));
-      if (ticketDetails?.id === ticketId) {
-        setTicketDetails(prev => ({ ...prev, status: newStatus }));
+      if (activeTicketIdRef.current === ticketId) {
+        setTicketDetails(prev => (prev?.id === ticketId ? { ...prev, status: newStatus } : prev));
       }
     } catch (err) {
-      setError(t('tickets:errorUpdateStatus', { err: err.message }));
+      // Ignore a failure that belongs to a ticket the user already left.
+      if (activeTicketIdRef.current === ticketId) {
+        setMutationError(t('tickets:errorUpdateStatus', { err: err.message }));
+      }
     } finally {
       setUpdatingStatus(false);
     }
@@ -140,13 +162,19 @@ const TicketManagement = () => {
   const handleAddComment = async (e) => {
     e.preventDefault();
     if (!newComment.trim() || !selectedTicket) return;
+    const ticketId = selectedTicket.id;
     setCommentLoading(true);
+    setMutationError(null);
     try {
-      const comment = await ticketApi.addComment(selectedTicket.id, newComment.trim(), true);
-      setTicketComments(prev => [...prev, comment]);
-      setNewComment('');
+      const comment = await ticketApi.addComment(ticketId, newComment.trim(), true);
+      if (activeTicketIdRef.current === ticketId) {
+        setTicketComments(prev => [...prev, comment]);
+        setNewComment('');
+      }
     } catch (err) {
-      setError(t('tickets:errorSendNote', { err: err.message }));
+      if (activeTicketIdRef.current === ticketId) {
+        setMutationError(t('tickets:errorSendNote', { err: err.message }));
+      }
     } finally {
       setCommentLoading(false);
     }
@@ -338,6 +366,32 @@ const TicketManagement = () => {
                     ))}
                   </div>
                 </div>
+
+                {mutationError && (
+                  <div className="m-4 mb-0 p-3 rounded-lg border border-amber-500/30 bg-amber-500/10 text-sm text-amber-300 flex items-center justify-between gap-3">
+                    <span>{mutationError}</span>
+                    <button
+                      type="button"
+                      onClick={() => setMutationError(null)}
+                      className="px-2.5 py-1 text-xs rounded-md bg-amber-500/20 hover:bg-amber-500/30 text-amber-100 transition-colors shrink-0"
+                    >
+                      {t('common:dismiss', { defaultValue: 'Dismiss' })}
+                    </button>
+                  </div>
+                )}
+
+                {detailError && (
+                  <div className="m-4 mb-0 p-3 rounded-lg border border-red-500/30 bg-red-500/10 text-sm text-red-400 flex items-center justify-between gap-3">
+                    <span>{detailError}</span>
+                    <button
+                      type="button"
+                      onClick={() => loadTicketDetails(selectedTicket.id)}
+                      className="px-2.5 py-1 text-xs rounded-md bg-red-500/20 hover:bg-red-500/30 text-red-200 transition-colors shrink-0"
+                    >
+                      {t('common:retry', { defaultValue: 'Retry' })}
+                    </button>
+                  </div>
+                )}
 
                 {/* Description */}
                 {ticketDetails?.description && (

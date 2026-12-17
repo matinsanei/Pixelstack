@@ -74,6 +74,7 @@ async fn write_event(
 
 async fn lock_order(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<order_order::Model> {
     order_order::Entity::find_by_id(order_id)
+        .lock(sea_orm::sea_query::LockType::Update)
         .one(txn)
         .await?
         .ok_or_else(|| fail(format!("order {order_id} not found")))

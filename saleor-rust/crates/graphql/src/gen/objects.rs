@@ -2302,7 +2302,8 @@ impl Collection {
             None => return None,
         };
         let gid = self.id.as_ref().map(|i| i.0.clone()).unwrap_or_default();
-        crate::catalog::collection_products(&db, &gid, crate::catalog::request_channel(ctx).as_deref(), _arg_first.clone(), _arg_after.clone()).await
+        let include_cost = crate::account::require_perm(ctx, "manage_products").await.is_ok();
+        crate::catalog::collection_products(&db, &gid, crate::catalog::request_channel(ctx).as_deref(), _arg_first.clone(), _arg_after.clone(), include_cost).await
     }
 
     }
@@ -6485,7 +6486,8 @@ impl Product {
         };
         let pid: i32 = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)).unwrap_or(-1);
         let search = _arg_filter.as_ref().and_then(|f| f.search.clone());
-        crate::catalog::product_variants_page(&db, pid, search, _arg_first.clone(), _arg_after.clone()).await.unwrap_or(None)
+        let include_cost = crate::account::require_perm(ctx, "manage_products").await.is_ok();
+        crate::catalog::product_variants_page(&db, pid, search, _arg_first.clone(), _arg_after.clone(), include_cost).await.unwrap_or(None)
     }
 
     }
