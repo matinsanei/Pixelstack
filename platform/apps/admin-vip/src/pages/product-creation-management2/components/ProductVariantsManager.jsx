@@ -30,9 +30,10 @@ const ProductVariantsManager = ({
   };
 
   const removeAttribute = (attributeId) => {
-    onAttributesChange(attributes.filter(attr => attr.id !== attributeId));
+    const nextAttributes = attributes.filter(attr => attr.id !== attributeId);
+    onAttributesChange(nextAttributes);
     // Regenerate variants after removing attribute
-    generateVariants();
+    generateVariants(nextAttributes);
   };
 
   const updateAttributeValues = (attributeId, values) => {
@@ -44,8 +45,9 @@ const ProductVariantsManager = ({
     onAttributesChange(updatedAttributes);
   };
 
-  const generateVariants = () => {
-    if (attributes.length === 0) {
+  const generateVariants = (sourceAttributes) => {
+    const attrs = Array.isArray(sourceAttributes) ? sourceAttributes : attributes;
+    if (attrs.length === 0) {
       onVariantsChange([]);
       return;
     }
@@ -67,7 +69,7 @@ const ProductVariantsManager = ({
       return result;
     };
 
-    const attributeValueArrays = attributes.map(attr => 
+    const attributeValueArrays = attrs.map(attr => 
       attr.values.map(value => ({ attributeId: attr.id, attributeName: attr.name, value }))
     );
 
@@ -76,26 +78,35 @@ const ProductVariantsManager = ({
     const newVariants = combinations.map((combination, index) => {
       // Check if variant already exists
       const existingVariant = variants.find(variant => {
-        return combination.every(({ attributeId, value }) => 
-          variant.attributes[attributeId] === value
+        const variantAttrs = variant.attributes || {};
+        // The combination must match EXACTLY: a subset match would reuse a
+        // variant that still carries a deleted attribute (e.g. Size) and would
+        // keep showing it after the user removed that attribute.
+        if (Object.keys(variantAttrs).length !== combination.length) return false;
+        return combination.every(({ attributeId, value }) =>
+          variantAttrs[attributeId] === value
         );
       });
 
+      const variantName = combination.map(({ value }) => value).join(' - ');
+      const nextAttributes = {};
+      combination.forEach(({ attributeId, value }) => {
+        nextAttributes[attributeId] = value;
+      });
+
       if (existingVariant) {
-        return existingVariant;
+        return {
+          ...existingVariant,
+          name: variantName,
+          attributes: nextAttributes,
+        };
       }
 
       // Create new variant
-      const variantName = combination.map(({ value }) => value).join(' - ');
-      const attributes = {};
-      combination.forEach(({ attributeId, value }) => {
-        attributes[attributeId] = value;
-      });
-
       return {
         id: Date.now() + index,
         name: variantName,
-        attributes,
+        attributes: nextAttributes,
         sku: '',
         price: 0,
         stock: 0,
