@@ -59,6 +59,19 @@ impl<'a> CatalogService<'a> {
         if input.sku.trim().is_empty() {
             return Err(DbError::Catalog("product variant SKU cannot be empty".into()));
         }
+        if input.price_amount < Decimal::ZERO {
+            return Err(DbError::Catalog("price_amount cannot be negative".into()));
+        }
+        if let Some(compare) = input.compare_at_price {
+            if compare < Decimal::ZERO {
+                return Err(DbError::Catalog(
+                    "compare_at_price cannot be negative".into(),
+                ));
+            }
+        }
+        if input.stock_quantity.unwrap_or(0) < 0 {
+            return Err(DbError::Catalog("stock_quantity cannot be negative".into()));
+        }
 
         let slug = input.slug.unwrap_or_else(|| {
             format!(
@@ -148,6 +161,24 @@ impl<'a> CatalogService<'a> {
         vendor_id: Uuid,
         input: UpdateProductInput,
     ) -> Result<product::Model> {
+        if let Some(price) = input.price_amount {
+            if price < Decimal::ZERO {
+                return Err(DbError::Catalog("price_amount cannot be negative".into()));
+            }
+        }
+        if let Some(compare) = input.compare_at_price {
+            if compare < Decimal::ZERO {
+                return Err(DbError::Catalog(
+                    "compare_at_price cannot be negative".into(),
+                ));
+            }
+        }
+        if let Some(stock) = input.stock_quantity {
+            if stock < 0 {
+                return Err(DbError::Catalog("stock_quantity cannot be negative".into()));
+            }
+        }
+
         let txn = self.db.begin().await?;
 
         let prod = Product::find_by_id(product_id)

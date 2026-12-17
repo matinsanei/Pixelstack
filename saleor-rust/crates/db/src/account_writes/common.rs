@@ -81,13 +81,17 @@ pub async fn in_scope(db: &impl ConnectionTrait, req_id: i32, target_id: i32) ->
     if req.is_superuser {
         return Ok(true);
     }
-    let want = user_perm_codes(db, target_id).await?;
-    for code in want {
-        if !auth::has_permission(db, req_id, &code).await.unwrap_or(false) {
-            return Ok(false);
-        }
+    let tgt = identity(db, target_id).await?.ok_or_else(|| fail("user not found"))?;
+    if tgt.is_superuser {
+        return Ok(false);
     }
-    Ok(true)
+    let want = user_perm_codes(db, target_id).await?;
+    if want.is_empty() {
+        return Ok(true);
+    }
+    let req_perms: std::collections::HashSet<String> =
+        user_perm_codes(db, req_id).await?.into_iter().collect();
+    Ok(want.iter().all(|code| req_perms.contains(code)))
 }
 
 pub async fn user_perm_codes(db: &impl ConnectionTrait, uid: i32) -> Result<Vec<String>> {
@@ -137,60 +141,76 @@ pub async fn perm_id(db: &impl ConnectionTrait, codename: &str) -> Result<Option
         .await?)
 }
 
-/// Replace a user's direct permissions + group memberships (staff/customer
-/// create/update carry both, like Django's `UserInput`).
+/// Replace a user's direct permissions and/or group memberships.
+/// Only the fields supplied as `Some(...)` are replaced; `None` preserves existing grants.
 pub async fn set_grants(
     db: &impl ConnectionTrait,
     user_id: i32,
-    group_ids: &[i32],
-    perm_codenames: &[String],
+    group_ids: Option<&[i32]>,
+    perm_codenames: Option<&[String]>,
 ) -> Result<()> {
     use crate::entities::{account_user_groups, account_user_user_permissions};
-    // Groups must exist (Django validates).
-    for gid in group_ids {
-        let ok = account_group::Entity::find_by_id(*gid)
-            .select_only()
-            .column(account_group::Column::Id)
-            .into_tuple::<i32>()
-            .one(db)
-            .await?
-            .is_some();
-        if !ok {
-            return Err(fail(format!("permission group {gid} not found")));
+    let mut unique_gids = vec![];
+    if let Some(gids) = group_ids {
+        // Groups must exist (Django validates).
+        let mut seen_gids = std::collections::HashSet::new();
+        for gid in gids {
+            if seen_gids.insert(*gid) {
+                let ok = account_group::Entity::find_by_id(*gid)
+                    .select_only()
+                    .column(account_group::Column::Id)
+                    .into_tuple::<i32>()
+                    .one(db)
+                    .await?
+                    .is_some();
+                if !ok {
+                    return Err(fail(format!("permission group {gid} not found")));
+                }
+                unique_gids.push(*gid);
+            }
         }
     }
     let mut pids = vec![];
-    for code in perm_codenames {
-        let Some(pid) = perm_id(db, code).await? else {
-            return Err(fail(format!("unknown permission {code}")));
-        };
-        pids.push(pid);
-    }
-    account_user_groups::Entity::delete_many()
-        .filter(account_user_groups::Column::UserId.eq(user_id))
-        .exec(db)
-        .await?;
-    for gid in group_ids {
-        account_user_groups::ActiveModel {
-            user_id: Set(user_id),
-            group_id: Set(*gid),
-            ..Default::default()
+    if let Some(codes) = perm_codenames {
+        let mut seen_pids = std::collections::HashSet::new();
+        for code in codes {
+            let Some(pid) = perm_id(db, code).await? else {
+                return Err(fail(format!("unknown permission {code}")));
+            };
+            if seen_pids.insert(pid) {
+                pids.push(pid);
+            }
         }
-        .insert(db)
-        .await?;
     }
-    account_user_user_permissions::Entity::delete_many()
-        .filter(account_user_user_permissions::Column::UserId.eq(user_id))
-        .exec(db)
-        .await?;
-    for pid in pids {
-        account_user_user_permissions::ActiveModel {
-            user_id: Set(user_id),
-            permission_id: Set(pid),
-            ..Default::default()
+    if group_ids.is_some() {
+        account_user_groups::Entity::delete_many()
+            .filter(account_user_groups::Column::UserId.eq(user_id))
+            .exec(db)
+            .await?;
+        for gid in unique_gids {
+            account_user_groups::ActiveModel {
+                user_id: Set(user_id),
+                group_id: Set(gid),
+                ..Default::default()
+            }
+            .insert(db)
+            .await?;
         }
-        .insert(db)
-        .await?;
+    }
+    if perm_codenames.is_some() {
+        account_user_user_permissions::Entity::delete_many()
+            .filter(account_user_user_permissions::Column::UserId.eq(user_id))
+            .exec(db)
+            .await?;
+        for pid in pids {
+            account_user_user_permissions::ActiveModel {
+                user_id: Set(user_id),
+                permission_id: Set(pid),
+                ..Default::default()
+            }
+            .insert(db)
+            .await?;
+        }
     }
     Ok(())
 }

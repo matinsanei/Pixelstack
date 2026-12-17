@@ -82,12 +82,15 @@ pub async fn update_product(db: &DatabaseConnection, id: i32, p: &ProductPatch) 
     // $1 is the id; value placeholders start at $2 (params pushed after id).
     let mut all: Vec<sea_orm::Value> = vec![id.into()];
     all.extend(params);
-    exec(
+    let affected = exec(
         &txn,
         &format!("UPDATE product_product SET {} WHERE id = $1", sets.join(", ")),
         all,
     )
     .await?;
+    if affected == 0 {
+        return Err(DbError::Catalog(format!("product {id} not found")));
+    }
     if let Some(colls) = p.collections.as_ref() {
         exec(&txn, "DELETE FROM product_collectionproduct WHERE product_id = $1", vec![id.into()]).await?;
         for c in colls {
@@ -207,13 +210,14 @@ pub async fn upsert_product_listing(
                 "INSERT INTO product_productchannellisting \
                  (product_id, channel_id, currency, is_published, published_at, \
                   visible_in_listings, available_for_purchase_at) \
-                 VALUES ($1, $2, $3, $4, $5, TRUE, $6)",
+                 VALUES ($1, $2, $3, $4, $5, $6, $7)",
                 vec![
                     product_id.into(),
                     channel_id.into(),
                     currency.into(),
                     is_published.unwrap_or(false).into(),
                     published_at.into(),
+                    visible_in_listings.unwrap_or(true).into(),
                     available_for_purchase_at.into(),
                 ],
             )
