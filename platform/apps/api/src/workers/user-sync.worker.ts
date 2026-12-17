@@ -22,7 +22,7 @@ if (cluster.isPrimary) {
     userSyncWorker = new Worker<UserSyncPayload>(
         UserSyncQueueName,
         async (job: Job<UserSyncPayload>) => {
-            const { userId, email, createCheckout } = job.data;
+            const { userId, email, createCheckout, channel } = job.data;
             logger.info(`[UserSyncWorker] Processing sync for user ${userId} (${email})`);
 
             try {
@@ -41,24 +41,47 @@ if (cluster.isPrimary) {
 
                 // 3. Optional Checkout Creation pre-flight
                 if (createCheckout) {
-                    const { createCheckoutWithLines } = await import('../services/cart-service/index.js');
-                    const cartRes = await db.execute(sql`SELECT items, metadata FROM carts WHERE user_id = ${userId}::uuid LIMIT 1`);
+                    const cartRes = await db.execute(sql`SELECT id, items, metadata FROM carts WHERE user_id = ${userId}::uuid LIMIT 1`);
                     const cart = cartRes.rows[0];
-                    if (cart && Array.isArray((cart as any).items) && (cart as any).items.length > 0) {
+                    if (cart && (cart as any).metadata?.saleorCheckoutId) {
+                        logger.info(`[UserSyncWorker] Cart ${cart.id} already has checkout ${(cart as any).metadata.saleorCheckoutId}; skipping pre-flight initialization`);
+                    } else if (cart && Array.isArray((cart as any).items) && (cart as any).items.length > 0) {
+                        const { createCheckoutWithLines } = await import('../services/cart-service/index.js');
                         const { enrichCartItems } = await import('../services/cartLocal.service.js');
                         const enrichedItems = await enrichCartItems((cart as any).items);
                         const lines = enrichedItems.map((item: any) => ({
                             variantId: item.variantId,
                             quantity: item.quantity,
                         }));
-                        const checkoutResult = await createCheckoutWithLines(lines, (cart as any).metadata?.channel || 'default-channel', userId);
+                        const checkoutResult = await createCheckoutWithLines(lines, channel || (cart as any).metadata?.channel || 'default-channel', userId);
+                        const checkoutFingerprint = lines
+                            .map((l) => `${l.variantId}:${l.quantity || 1}`)
+                            .sort()
+                            .join('|');
+                        const metaUnchanged = (cart as any).metadata == null
+                            ? sql`metadata IS NULL`
+                            : sql`metadata = ${JSON.stringify((cart as any).metadata)}::jsonb`;
 
-                        // Save checkpoint inside the cart so payment phase skips recreating
-                        await db.execute(sql`
-                            UPDATE carts SET metadata = jsonb_set(COALESCE(metadata, '{}'::jsonb), '{saleorCheckoutId}', ${JSON.stringify(checkoutResult.checkoutId)}::jsonb)
+                        // Save checkpoint inside the cart only if the cart has not changed since read
+                        const updateRes = await db.execute(sql`
+                            UPDATE carts
+                            SET metadata = CASE
+                                WHEN jsonb_typeof(metadata) = 'array' THEN '{}'::jsonb
+                                ELSE COALESCE(metadata, '{}'::jsonb)
+                            END || ${JSON.stringify({
+                                saleorCheckoutId: checkoutResult.checkoutId,
+                                saleorCheckoutFingerprint: checkoutFingerprint,
+                            })}::jsonb
                             WHERE id = ${cart.id}::uuid
+                              AND items = ${JSON.stringify((cart as any).items)}::jsonb
+                              AND ${metaUnchanged}
+                            RETURNING id
                         `);
-                        logger.info(`[UserSyncWorker] Prepared checkout ${checkoutResult.checkoutId} for user ${userId}`);
+                        if (updateRes.rows.length > 0) {
+                            logger.info(`[UserSyncWorker] Prepared checkout ${checkoutResult.checkoutId} for user ${userId}`);
+                        } else {
+                            logger.info(`[UserSyncWorker] Cart ${cart.id} changed during checkout prep; skipped checkpoint for ${checkoutResult.checkoutId}`);
+                        }
                     }
                 }
 

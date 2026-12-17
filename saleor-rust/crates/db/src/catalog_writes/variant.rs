@@ -44,6 +44,9 @@ pub async fn create_variant(
     quantity_limit: Option<i32>,
     external_reference: Option<String>,
 ) -> Result<i32> {
+    if quantity_limit.is_some_and(|l| l <= 0) {
+        return Err(DbError::Catalog("quantity limit must be positive".into()));
+    }
     if let Some(s) = sku.as_deref() {
         if !s.is_empty() {
             let st = Statement::from_sql_and_values(
@@ -90,6 +93,9 @@ pub struct VariantPatch {
 }
 
 pub async fn update_variant(db: &DatabaseConnection, id: i32, p: &VariantPatch) -> Result<()> {
+    if p.quantity_limit_per_customer.flatten().is_some_and(|l| l <= 0) {
+        return Err(DbError::Catalog("quantity limit must be positive".into()));
+    }
     if let Some(Some(s)) = p.sku.as_ref() {
         if !s.is_empty() {
             let st = Statement::from_sql_and_values(
@@ -159,10 +165,19 @@ pub async fn upsert_variant_listing(
     prior: Option<Decimal>,
     is_available_for_purchase: Option<bool>,
 ) -> Result<()> {
+    if price < Decimal::ZERO {
+        return Err(DbError::Catalog("price cannot be negative".into()));
+    }
+    if cost.is_some_and(|c| c < Decimal::ZERO) {
+        return Err(DbError::Catalog("cost price cannot be negative".into()));
+    }
+    if prior.is_some_and(|p| p < Decimal::ZERO) {
+        return Err(DbError::Catalog("prior price cannot be negative".into()));
+    }
     let txn = db.begin().await.map_err(DbError::SeaOrm)?;
     let sel = Statement::from_sql_and_values(
         sea_orm::DatabaseBackend::Postgres,
-        "SELECT id FROM product_productvariantchannellisting WHERE variant_id = $1 AND channel_id = $2",
+        "SELECT id FROM product_productvariantchannellisting WHERE variant_id = $1 AND channel_id = $2 FOR UPDATE",
         [variant_id.into(), channel_id.into()],
     );
     let existing: Option<i32> = txn
@@ -236,19 +251,32 @@ pub async fn set_variant_stock(
     warehouse_id: Uuid,
     quantity: i32,
 ) -> Result<()> {
+    if quantity < 0 {
+        return Err(DbError::Catalog("stock quantity cannot be negative".into()));
+    }
     let txn = db.begin().await.map_err(DbError::SeaOrm)?;
     let sel = Statement::from_sql_and_values(
         sea_orm::DatabaseBackend::Postgres,
-        "SELECT id FROM warehouse_stock WHERE product_variant_id = $1 AND warehouse_id = $2::uuid",
+        "SELECT id, quantity_allocated FROM warehouse_stock WHERE product_variant_id = $1 AND warehouse_id = $2::uuid FOR UPDATE",
         [variant_id.into(), warehouse_id.to_string().into()],
     );
-    let existing: Option<i32> = txn
+    let existing: Option<(i32, i32)> = txn
         .query_one(sel)
         .await
         .map_err(DbError::SeaOrm)?
-        .and_then(|r| r.try_get::<i32>("", "id").ok());
+        .and_then(|r| {
+            Some((
+                r.try_get::<i32>("", "id").ok()?,
+                r.try_get::<i32>("", "quantity_allocated").ok()?,
+            ))
+        });
     match existing {
-        Some(sid) => {
+        Some((sid, allocated)) => {
+            if quantity < allocated {
+                return Err(DbError::Catalog(format!(
+                    "stock quantity ({quantity}) cannot be less than allocated ({allocated})"
+                )));
+            }
             exec(&txn, "UPDATE warehouse_stock SET quantity = $2 WHERE id = $1", vec![sid.into(), quantity.into()]).await?;
         }
         None => {
@@ -267,11 +295,36 @@ pub async fn set_variant_stock(
 
 /// Set an absolute stock quantity by stock row id (dashboard stock editor).
 pub async fn update_stock_qty(db: &DatabaseConnection, stock_id: i32, quantity: i32) -> Result<()> {
-    let n = exec(db, "UPDATE warehouse_stock SET quantity = $2 WHERE id = $1",
-        vec![stock_id.into(), quantity.into()]).await?;
+    if quantity < 0 {
+        return Err(DbError::Catalog("stock quantity cannot be negative".into()));
+    }
+    let txn = db.begin().await.map_err(DbError::SeaOrm)?;
+    let sel = Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "SELECT quantity_allocated FROM warehouse_stock WHERE id = $1 FOR UPDATE",
+        [stock_id.into()],
+    );
+    let row = txn
+        .query_one(sel)
+        .await
+        .map_err(DbError::SeaOrm)?
+        .ok_or_else(|| DbError::Catalog("stock not found".into()))?;
+    let allocated: i32 = row.try_get("", "quantity_allocated").map_err(DbError::SeaOrm)?;
+    if quantity < allocated {
+        return Err(DbError::Catalog(format!(
+            "stock quantity ({quantity}) cannot be less than allocated ({allocated})"
+        )));
+    }
+    let n = exec(
+        &txn,
+        "UPDATE warehouse_stock SET quantity = $2 WHERE id = $1",
+        vec![stock_id.into(), quantity.into()],
+    )
+    .await?;
     if n == 0 {
         return Err(DbError::Catalog("stock not found".into()));
     }
+    txn.commit().await.map_err(DbError::SeaOrm)?;
     Ok(())
 }
 

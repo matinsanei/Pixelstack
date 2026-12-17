@@ -3,7 +3,7 @@ use chrono::Utc;
 use rust_decimal::Decimal;
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait,
-    PaginatorTrait, QueryFilter, QueryOrder, Set, TransactionTrait,
+    PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Set, TransactionTrait,
 };
 use uuid::Uuid;
 
@@ -35,17 +35,20 @@ impl<'a> MarketplaceOrderService<'a> {
     }
 
     /// Checkout buyer cart with atomic transaction:
-    /// 1. Validates stock and prices
-    /// 2. Decrements stock quantities atomically
-    /// 3. Computes vendor commissions and automatic order splitting
-    /// 4. Creates parent MarketplaceOrder and child VendorSubOrders with OrderItems
-    /// 5. Clears the cart items
+    /// 1. Locks buyer cart row exclusively (matching CartService lock order)
+    /// 2. Locks variants in deterministic ID order, validates stock and prices
+    /// 3. Decrements stock quantities atomically
+    /// 4. Computes vendor commissions and automatic order splitting
+    /// 5. Creates parent MarketplaceOrder and child VendorSubOrders with OrderItems
+    /// 6. Clears the cart items
     pub async fn checkout_cart_tx(&self, buyer_id: Uuid) -> Result<CheckoutResult> {
         let txn = self.db.begin().await?;
 
-        // 1. Find buyer cart
+        // 1. Find and exclusively lock buyer cart so concurrent add_item, remove_item,
+        //    or duplicate checkout_cart_tx calls serialize on the cart row.
         let cart = MarketplaceCart::find()
             .filter(marketplace_cart::Column::UserId.eq(buyer_id))
+            .lock_exclusive()
             .one(&txn)
             .await?
             .ok_or_else(|| DbError::Catalog("buyer does not have an active cart".into()))?;
@@ -59,10 +62,14 @@ impl<'a> MarketplaceOrderService<'a> {
             return Err(DbError::Catalog("cart is empty; cannot proceed to checkout".into()));
         }
 
-        // 2. Fetch variants & products for validation
-        let variant_ids: Vec<Uuid> = cart_items.iter().map(|i| i.product_variant_id).collect();
+        // 2. Fetch & lock variants in deterministic ID order, then fetch products
+        let mut variant_ids: Vec<Uuid> = cart_items.iter().map(|i| i.product_variant_id).collect();
+        variant_ids.sort();
+        variant_ids.dedup();
         let variants = ProductVariant::find()
             .filter(product_variant::Column::Id.is_in(variant_ids))
+            .order_by_asc(product_variant::Column::Id)
+            .lock_exclusive()
             .all(&txn)
             .await?;
 

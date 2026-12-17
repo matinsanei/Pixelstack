@@ -23,7 +23,7 @@ This directory contains a comprehensive, enterprise-grade security implementatio
 - **Current**: Single flat bridge network (172.20.0.0/16)
 - **Target**: Multi-zone segmented architecture
 
-## ��️ Security Layers
+## ️ Security Layers
 
 ### 1. Network Micro-Segmentation (`network/`)
 - Multiple isolated Docker networks based on trust zones
@@ -229,7 +229,7 @@ Management → All: ✅ Admin access (authenticated)
 
 ## 📝 License
 
-Copyright © 2025 PixelStack. All rights reserved.
+Copyright © 2025–2026 Matin Sanei (PixelStack Enterprise / Artemify Platform). All Rights Reserved. Proprietary — No License Granted.
 
 ## 🤝 Contributing
 

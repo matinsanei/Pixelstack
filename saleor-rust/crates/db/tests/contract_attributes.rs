@@ -38,6 +38,7 @@ async fn mk_attr(db: &DatabaseConnection, tag: &str, input_type: &str) -> i32 {
             entity_type: None,
             unit: None,
             value_required: false,
+            is_variant_only: false,
             external_reference: None,
             reference_types: vec![],
         },
