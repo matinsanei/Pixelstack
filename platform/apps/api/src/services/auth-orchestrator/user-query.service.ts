@@ -1,5 +1,5 @@
 // apps/api/src/services/auth-orchestrator/user-query.service.ts
-import { db, users, eq, and, currentShopId } from './config.js';
+import { db, users, eq, and, sql, currentShopId } from './config.js';
 import { toLegacyUser } from './helpers.js';
 import { logger } from '../../utils/logger.js';
 import type { User } from './types.js';
@@ -27,28 +27,42 @@ export async function findUserByEmailOrPhone(
   identifier: { email?: string; phone?: string }
 ): Promise<User> {
   try {
-    let query;
+    let user;
 
     // Shop-scoped: OTP/magic-link verification must resolve the account of
     // THIS shop only — never a same-identifier row from another shop.
     const shop = currentShopId();
     if (identifier.email) {
-      query = db
+      [user] = await db
         .select()
         .from(users)
         .where(and(eq(users.email, identifier.email), eq(users.shopId, shop)))
         .limit(1);
     } else if (identifier.phone) {
-      query = db
+      const canonicalPhone = identifier.phone.replace(/[\s()-]+/g, '').trim();
+      [user] = await db
         .select()
         .from(users)
-        .where(and(eq(users.phone, identifier.phone), eq(users.shopId, shop)))
+        .where(and(eq(users.phone, canonicalPhone), eq(users.shopId, shop)))
         .limit(1);
+
+      if (!user) {
+        // Legacy fallback: existing accounts may have formatted phone values
+        // (e.g. "0912 345-6789") that would otherwise miss the exact lookup.
+        [user] = await db
+          .select()
+          .from(users)
+          .where(
+            and(
+              sql`translate(REGEXP_REPLACE(replace(${users.phone}, chr(160), ''), '[\\s()-]+', '', 'g'), '۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩', '01234567890123456789') = ${canonicalPhone}`,
+              eq(users.shopId, shop)
+            )
+          )
+          .limit(1);
+      }
     } else {
       throw new Error('Either email or phone must be provided');
     }
-
-    const [user] = await query;
 
     if (!user) {
       const error = new Error('User not found.');
