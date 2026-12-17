@@ -4,10 +4,24 @@
 # Backup PostgreSQL, Redis, ClickHouse, MinIO
 # ═══════════════════════════════════════════════════════════════════
 
-set -e
+set -eo pipefail
 
 # Configuration
-BACKUP_DIR="/home/matin/PixelStack/database-infrastructure/backups"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BACKUP_DIR="${BACKUP_DIR:-${SCRIPT_DIR}/backups}"
+mkdir -p "${BACKUP_DIR}"
+BACKUP_DIR="$(cd "${BACKUP_DIR}" && pwd)"
+if [ -z "${REDIS_PASSWORD:-}" ] && [ -f "${SCRIPT_DIR}/.env" ]; then
+  _raw_redis_line="$(grep -E '^[[:space:]]*(export[[:space:]]+)?REDIS_PASSWORD=' "${SCRIPT_DIR}/.env" | tail -n 1 || true)"
+  _raw_redis_val="${_raw_redis_line#*=}"
+  case "$_raw_redis_val" in
+    \"*) _raw_redis_val="${_raw_redis_val#\"}"; _raw_redis_val="${_raw_redis_val%%\"*}" ;;
+    \'*) _raw_redis_val="${_raw_redis_val#\'}"; _raw_redis_val="${_raw_redis_val%%\'*}" ;;
+    *) _raw_redis_val="${_raw_redis_val%%#*}"; _raw_redis_val="$(printf '%s' "$_raw_redis_val" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')" ;;
+  esac
+  REDIS_PASSWORD="$_raw_redis_val"
+fi
+REDIS_PASSWORD="${REDIS_PASSWORD:?REDIS_PASSWORD must be set}"
 DATE=$(date +%Y%m%d_%H%M%S)
 RETENTION_DAYS=7
 
@@ -47,7 +61,7 @@ echo -e "${GREEN}✅ PostgreSQL backup completed${NC}"
 echo -e "${YELLOW}📦 Backing up Redis...${NC}"
 
 # Trigger SAVE
-docker exec pixelstack_redis_master redis-cli -a "redis_secure_password_2025" SAVE > /dev/null 2>&1
+docker exec -e REDISCLI_AUTH="${REDIS_PASSWORD}" pixelstack_redis_master redis-cli SAVE > /dev/null
 
 # Copy RDB file
 docker cp pixelstack_redis_master:/data/dump.rdb \
@@ -62,12 +76,16 @@ echo -e "${YELLOW}📦 Backing up ClickHouse...${NC}"
 
 # Export all databases
 docker exec pixelstack_clickhouse_shard1 clickhouse-client \
-  --query="SHOW DATABASES" | while read db; do
-    if [ "$db" != "system" ] && [ "$db" != "INFORMATION_SCHEMA" ]; then
+  --query="SHOW DATABASES" | while read -r db; do
+    if [ "$db" != "system" ] && [ "$db" != "information_schema" ] && [ "$db" != "INFORMATION_SCHEMA" ]; then
       echo "  Backing up database: $db"
+      mkdir -p "${BACKUP_DIR}/clickhouse/${db}"
       docker exec pixelstack_clickhouse_shard1 clickhouse-client \
-        --query="SELECT * FROM $db.* FORMAT Native" > \
-        "${BACKUP_DIR}/clickhouse/${db}_${DATE}.native"
+        --query="SHOW TABLES FROM \`$db\`" | while read -r tbl; do
+          docker exec pixelstack_clickhouse_shard1 clickhouse-client \
+            --query="SELECT * FROM \`$db\`.\`$tbl\` FORMAT Native" > \
+            "${BACKUP_DIR}/clickhouse/${db}/${tbl}_${DATE}.native"
+        done
     fi
   done
 

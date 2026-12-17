@@ -27,7 +27,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::{
-    entities::{order_order, order_orderevent, order_orderline, product_product, product_producttype, product_productvariant},
+    entities::{checkout_checkout, order_order, order_orderevent, order_orderline, product_product, product_producttype, product_productvariant},
     DbError, Result,
 };
 
@@ -61,6 +61,8 @@ pub async fn create_order_row(
     db: &impl sea_orm::ConnectionTrait,
     new: &NewOrder,
     total: Decimal,
+    subtotal: Decimal,
+    shipping: Decimal,
     lines_count: i32,
 ) -> Result<(Uuid, i32)> {
     let id = Uuid::new_v4();
@@ -88,15 +90,15 @@ pub async fn create_order_row(
         total_gross_amount: Set(total),
         undiscounted_total_net_amount: Set(total),
         undiscounted_total_gross_amount: Set(total),
-        subtotal_net_amount: Set(total),
-        subtotal_gross_amount: Set(total),
+        subtotal_net_amount: Set(subtotal),
+        subtotal_gross_amount: Set(subtotal),
         total_charged_amount: Set(Decimal::ZERO),
         total_authorized_amount: Set(Decimal::ZERO),
-        shipping_price_net_amount: Set(Decimal::ZERO),
-        shipping_price_gross_amount: Set(Decimal::ZERO),
-        base_shipping_price_amount: Set(Decimal::ZERO),
-        undiscounted_base_shipping_price_amount: Set(Decimal::ZERO),
-        base_subtotal_amount: Set(total),
+        shipping_price_net_amount: Set(shipping),
+        shipping_price_gross_amount: Set(shipping),
+        base_shipping_price_amount: Set(shipping),
+        undiscounted_base_shipping_price_amount: Set(shipping),
+        base_subtotal_amount: Set(subtotal),
         base_total_amount: Set(total),
         lines_count: Set(lines_count),
         metadata: Set(json!({})),
@@ -379,9 +381,11 @@ pub async fn mint_from_checkout(
 
     let email = checkout.email.clone();
     let currency = checkout.currency.clone();
-    // Payable total minus the order-promotion discount (gifts already
-    // contribute zero via domain total). Django's order total carries the
-    // ORDER_PROMOTION discount the same way.
+    // Prefer the checkout row's refreshed total: it already carries line
+    // and order promotion/voucher discounts (order promotions are evaluated
+    // by the totals refresh). Minting from the pre-discount domain total
+    // would charge more than the completion gate accepted. Fall back to
+    // the domain total when the checkout row is already gone (direct mint).
     let mut total_amount = Decimal::ZERO;
     for line in &checkout.lines {
         if line.is_gift {
@@ -395,9 +399,26 @@ pub async fn mint_from_checkout(
         })?;
         total_amount += unit.amount * Decimal::from(line.quantity);
     }
+    let mut subtotal_amount = total_amount;
+    let mut shipping_amount = Decimal::ZERO;
     if let Ok(token) = checkout.id.parse::<Uuid>() {
-        let promo = crate::order_promotions::order_promotion_total(db, token).await?;
-        total_amount = (total_amount - promo).max(Decimal::ZERO);
+        let stored = checkout_checkout::Entity::find_by_id(token)
+            .select_only()
+            .column(checkout_checkout::Column::TotalGrossAmount)
+            .column(checkout_checkout::Column::SubtotalGrossAmount)
+            .column(checkout_checkout::Column::ShippingPriceGrossAmount)
+            .into_tuple::<(Decimal, Decimal, Decimal)>()
+            .one(db)
+            .await?;
+        if let Some((amount, subtotal, shipping)) = stored {
+            total_amount = amount;
+            subtotal_amount = subtotal;
+            shipping_amount = shipping;
+        } else {
+            let promo = crate::order_promotions::order_promotion_total(db, token).await?;
+            total_amount = (total_amount - promo).max(Decimal::ZERO);
+            subtotal_amount = total_amount;
+        }
     }
     let total = Money::new(total_amount, currency.clone());
     let auto_confirm: Option<bool> = channel_channel::Entity::find_by_id(channel_id)
@@ -422,8 +443,15 @@ pub async fn mint_from_checkout(
         status,
     };
     // All domain lines incl. gifts (carry_to_order adds the gift rows next).
-    let (id, number) =
-        create_order_row(db, &new, total_amount, checkout.lines.len() as i32).await?;
+    let (id, number) = create_order_row(
+        db,
+        &new,
+        total_amount,
+        subtotal_amount,
+        shipping_amount,
+        checkout.lines.len() as i32,
+    )
+    .await?;
 
     let vids: Vec<i32> = checkout
         .lines

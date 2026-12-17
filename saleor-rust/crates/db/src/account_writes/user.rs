@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use super::common::{
     email_taken, fail, identity, in_scope, manageable_after_removal, new_token_key, set_grants,
+    user_perm_codes,
 };
 use super::event::log_event;
 use crate::{
@@ -94,7 +95,7 @@ pub async fn create_staff(
     .insert(&txn)
     .await?
     .id;
-    set_grants(&txn, id, &input.group_ids, &input.permissions).await?;
+    set_grants(&txn, id, Some(&input.group_ids), Some(&input.permissions)).await?;
     if !in_scope(&txn, req_id, id).await? {
         txn.rollback().await?;
         return Err(fail("you cannot manage users with out-of-scope permissions"));
@@ -146,7 +147,7 @@ pub async fn create_customer(
     .insert(&txn)
     .await?
     .id;
-    set_grants(&txn, id, &input.group_ids, &input.permissions).await?;
+    set_grants(&txn, id, Some(&input.group_ids), Some(&input.permissions)).await?;
     log_event(&txn, id, "account_created", None, json!({})).await?;
     txn.commit().await?;
     Ok(id)
@@ -187,6 +188,10 @@ pub async fn update_user(
         } else {
             "cannot manage a staff account here"
         }));
+    }
+    if !in_scope(&txn, req_id, target_id).await? {
+        txn.rollback().await?;
+        return Err(fail("you cannot manage users with out-of-scope permissions"));
     }
     if let Some(false) = patch.is_active {
         if target_id == req_id {
@@ -252,14 +257,29 @@ pub async fn update_user(
         am.update(&txn).await?;
     }
     if patch.group_ids.is_some() || patch.permissions.is_some() {
+        let req_ident = identity(&txn, req_id)
+            .await?
+            .ok_or_else(|| fail("requester not found"))?;
+        let req_prior_perms: std::collections::HashSet<String> = if req_ident.is_superuser {
+            std::collections::HashSet::new()
+        } else {
+            user_perm_codes(&txn, req_id).await?.into_iter().collect()
+        };
         set_grants(
             &txn,
             target_id,
-            patch.group_ids.as_deref().unwrap_or(&[]),
-            patch.permissions.as_deref().unwrap_or(&[]),
+            patch.group_ids.as_deref(),
+            patch.permissions.as_deref(),
         )
         .await?;
-        if !in_scope(&txn, req_id, target_id).await? {
+        if !in_scope(&txn, req_id, target_id).await?
+            || (!req_ident.is_superuser
+                && target_id == req_id
+                && user_perm_codes(&txn, target_id)
+                    .await?
+                    .iter()
+                    .any(|code| !req_prior_perms.contains(code)))
+        {
             txn.rollback().await?;
             return Err(fail("you cannot manage users with out-of-scope permissions"));
         }
@@ -300,23 +320,27 @@ pub async fn delete_user(
             "cannot delete a staff account here"
         }));
     }
+    if !in_scope(&txn, req_id, target_id).await? {
+        txn.rollback().await?;
+        return Err(fail("you cannot delete users with out-of-scope permissions"));
+    }
     if !manageable_after_removal(&txn, Some(target_id)).await? {
         txn.rollback().await?;
         return Err(fail("at least one active staff member with manage_staff must remain"));
     }
     // Gift-card PROTECT (Django raises before the collector runs).
-    let guarded: Vec<String> = crate::entities::giftcard_giftcard::Entity::find()
+    let guarded: Vec<i32> = crate::entities::giftcard_giftcard::Entity::find()
         .select_only()
-        .column(crate::entities::giftcard_giftcard::Column::Code)
+        .column(crate::entities::giftcard_giftcard::Column::Id)
         .filter(crate::entities::giftcard_giftcard::Column::AssignedToId.eq(target_id))
-        .into_tuple::<String>()
+        .into_tuple::<i32>()
         .all(&txn)
         .await?;
     if !guarded.is_empty() {
         txn.rollback().await?;
         return Err(fail(format!(
-            "user has assigned gift cards ({}) — unassign them first",
-            guarded.join(", ")
+            "user has {} assigned gift card(s) — unassign them first",
+            guarded.len()
         )));
     }
     account_customerevent::Entity::delete_many()
@@ -396,6 +420,31 @@ pub async fn delete_own_account(db: &DatabaseConnection, user_id: i32) -> Result
     Ok(())
 }
 
+/// Result of a bulk user operation with per-target failure reasons.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BulkUserOutcome {
+    pub count: u64,
+    pub errors: Vec<(i32, String)>,
+}
+
+/// Bulk delete with per-row guards (Django collects per-object errors; a
+/// guarded row never aborts the survivors). Returns deleted count and per-target errors.
+pub async fn bulk_delete_users_detailed(
+    db: &DatabaseConnection,
+    req_id: i32,
+    ids: &[i32],
+    staff_scope: bool,
+) -> Result<BulkUserOutcome> {
+    let mut out = BulkUserOutcome::default();
+    for id in ids {
+        match delete_user(db, req_id, *id, staff_scope).await {
+            Ok(()) => out.count += 1,
+            Err(e) => out.errors.push((*id, e.to_string())),
+        }
+    }
+    Ok(out)
+}
+
 /// Bulk delete with per-row guards (Django collects per-object errors; a
 /// guarded row never aborts the survivors). Returns deleted count.
 pub async fn bulk_delete_users(
@@ -404,13 +453,32 @@ pub async fn bulk_delete_users(
     ids: &[i32],
     staff_scope: bool,
 ) -> Result<u64> {
-    let mut n = 0;
+    Ok(bulk_delete_users_detailed(db, req_id, ids, staff_scope).await?.count)
+}
+
+/// Bulk activate/deactivate (Django `UserBulkSetActive` guards) with per-target errors.
+pub async fn bulk_set_active_detailed(
+    db: &DatabaseConnection,
+    req_id: i32,
+    ids: &[i32],
+    is_active: bool,
+) -> Result<BulkUserOutcome> {
+    let mut out = BulkUserOutcome::default();
     for id in ids {
-        if delete_user(db, req_id, *id, staff_scope).await.is_ok() {
-            n += 1;
+        // Scope follows the target (staff rows via staff guards, the rest
+        // via customer guards) — one guarded path per row, never mixed.
+        let scope = identity(db, *id).await?.map(|i| i.is_staff);
+        let Some(staff_scope) = scope else {
+            out.errors.push((*id, "user not found".to_string()));
+            continue;
+        };
+        let patch = UserPatch { is_active: Some(is_active), ..Default::default() };
+        match update_user(db, req_id, *id, staff_scope, &patch).await {
+            Ok(()) => out.count += 1,
+            Err(e) => out.errors.push((*id, e.to_string())),
         }
     }
-    Ok(n)
+    Ok(out)
 }
 
 /// Bulk activate/deactivate (Django `UserBulkSetActive` guards).
@@ -420,18 +488,7 @@ pub async fn bulk_set_active(
     ids: &[i32],
     is_active: bool,
 ) -> Result<u64> {
-    let mut n = 0;
-    for id in ids {
-        // Scope follows the target (staff rows via staff guards, the rest
-        // via customer guards) — one guarded path per row, never mixed.
-        let scope = identity(db, *id).await?.map(|i| i.is_staff);
-        let Some(staff_scope) = scope else { continue };
-        let patch = UserPatch { is_active: Some(is_active), ..Default::default() };
-        if update_user(db, req_id, *id, staff_scope, &patch).await.is_ok() {
-            n += 1;
-        }
-    }
-    Ok(n)
+    Ok(bulk_set_active_detailed(db, req_id, ids, is_active).await?.count)
 }
 
 /// Set a password + rotate `jwt_token_key` (kills access+refresh everywhere,

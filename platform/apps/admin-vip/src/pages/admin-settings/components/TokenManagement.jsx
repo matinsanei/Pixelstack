@@ -11,6 +11,7 @@ const TokenManagement = () => {
     scopes: [],
     expires: 'never'
   });
+  const [customExpiry, setCustomExpiry] = useState('');
   const [generatedToken, setGeneratedToken] = useState('');
   const [showTokenReveal, setShowTokenReveal] = useState(false);
 
@@ -24,19 +25,34 @@ const TokenManagement = () => {
   ];
 
   const handleCreateToken = () => {
-    const bytes = new Uint8Array(24);
-    crypto.getRandomValues(bytes);
-    const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
-    const token = 'pxs_' + hex;
-    let expiresDisplay = 'Never';
-    if (newToken.expires !== 'never') {
-      const days = Number(newToken.expires);
-      if (Number.isFinite(days) && days > 0) {
-        expiresDisplay = new Date(Date.now() + days * 86400000).toISOString().split('T')[0];
+    let expiresLabel = 'Never';
+    const expiresValue = String(newToken.expires || 'never').trim();
+    if (expiresValue !== 'never') {
+      const durationMatch = expiresValue.match(/^(\d+)d?$/);
+      if (durationMatch) {
+        const days = Number(durationMatch[1]);
+        if (days <= 0) {
+          alert('Expiration duration must be greater than 0 days.');
+          return;
+        }
+        expiresLabel = new Date(Date.now() + days * 86_400_000).toISOString().split('T')[0];
+      } else if (/^\d{4}-\d{2}-\d{2}$/.test(expiresValue)) {
+        const parsedDate = new Date(`${expiresValue}T00:00:00.000Z`);
+        const isValidDate = !Number.isNaN(parsedDate.getTime()) && parsedDate.toISOString().startsWith(expiresValue);
+        const today = new Date().toISOString().split('T')[0];
+        if (!isValidDate || expiresValue <= today) {
+          alert('Please choose a valid future expiration date.');
+          return;
+        }
+        expiresLabel = expiresValue;
       } else {
-        expiresDisplay = newToken.expires;
+        alert('Invalid expiration value.');
+        return;
       }
     }
+    const bytes = new Uint8Array(24);
+    crypto.getRandomValues(bytes);
+    const token = 'pxs_' + Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
     const createdToken = {
       id: Date.now(),
       name: newToken.name,
@@ -44,7 +60,7 @@ const TokenManagement = () => {
       scopes: newToken.scopes,
       created: new Date().toISOString().split('T')[0],
       lastUsed: 'Never',
-      expires: expiresDisplay,
+      expires: expiresLabel,
       token: token
     };
     setTokens([createdToken, ...tokens]);
@@ -52,6 +68,7 @@ const TokenManagement = () => {
     setShowCreateModal(false);
     setShowTokenReveal(true);
     setNewToken({ name: '', description: '', scopes: [], expires: 'never' });
+    setCustomExpiry('');
   };
 
   const handleDeleteToken = (id) => {
@@ -200,8 +217,15 @@ const TokenManagement = () => {
               <div>
                 <label className="block text-sm font-medium text-neutral-300 mb-2">Expiration</label>
                 <select
-                  value={newToken.expires}
-                  onChange={(e) => setNewToken(prev => ({ ...prev, expires: e.target.value }))}
+                  value={/^\d{4}-\d{2}-\d{2}$/.test(newToken.expires) ? 'custom' : newToken.expires}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    if (value === 'custom') {
+                      setNewToken(prev => ({ ...prev, expires: customExpiry || '' }));
+                    } else {
+                      setNewToken(prev => ({ ...prev, expires: value }));
+                    }
+                  }}
                   className="w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500/50 transition-all appearance-none"
                   style={{ backgroundImage: `url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3e%3c/svg%3e")`, backgroundPosition: 'right 0.5rem center', backgroundRepeat: 'no-repeat', backgroundSize: '1.5em 1.5em', paddingRight: '2.5rem' }}
                 >
@@ -209,8 +233,20 @@ const TokenManagement = () => {
                   <option value="30">30 days</option>
                   <option value="60">60 days</option>
                   <option value="90">90 days</option>
-                  <option value="365">1 year</option>
+                  <option value="custom">Custom date</option>
                 </select>
+                {/^\d{4}-\d{2}-\d{2}$/.test(newToken.expires) || newToken.expires === '' ? (
+                  <input
+                    type="date"
+                    value={/^\d{4}-\d{2}-\d{2}$/.test(newToken.expires) ? newToken.expires : customExpiry}
+                    min={new Date(Date.now() + 86_400_000).toISOString().split('T')[0]}
+                    onChange={(e) => {
+                      setCustomExpiry(e.target.value);
+                      setNewToken(prev => ({ ...prev, expires: e.target.value }));
+                    }}
+                    className="mt-2 w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+                  />
+                ) : null}
               </div>
 
               <div className="flex flex-wrap gap-3 justify-end pt-4 border-t border-white/10">

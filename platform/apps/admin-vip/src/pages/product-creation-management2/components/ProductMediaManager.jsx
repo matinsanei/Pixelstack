@@ -11,6 +11,34 @@ const ProductMediaManager = ({
 }) => {
   const [dragActive, setDragActive] = useState(false);
 
+  const handleFiles = useCallback((files) => {
+    const newImages = [];
+    let settled = 0;
+
+    files.forEach(file => {
+      const reader = new FileReader();
+      const finalize = () => {
+        settled += 1;
+        if (settled === files.length && newImages.length > 0) {
+          onImagesChange(prev => [...prev, ...newImages]);
+        }
+      };
+      reader.onload = (e) => {
+        const newImage = {
+          id: Date.now() + Math.random(),
+          file: file,
+          url: e.target.result,
+          altText: '',
+          isPrimary: images.length === 0 && newImages.length === 0
+        };
+        newImages.push(newImage);
+        finalize();
+      };
+      reader.onerror = finalize;
+      reader.readAsDataURL(file);
+    });
+  }, [images.length, onImagesChange]);
+
   const handleDrop = useCallback((e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -22,7 +50,7 @@ const ProductMediaManager = ({
     if (imageFiles.length > 0) {
       handleFiles(imageFiles);
     }
-  }, []);
+  }, [handleFiles]);
 
   const handleDrag = useCallback((e) => {
     e.preventDefault();
@@ -33,29 +61,6 @@ const ProductMediaManager = ({
       setDragActive(false);
     }
   }, []);
-
-  const handleFiles = (files) => {
-    const newImages = [];
-    
-    files.forEach(file => {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const newImage = {
-          id: Date.now() + Math.random(),
-          file: file,
-          url: e.target.result,
-          altText: '',
-          isPrimary: images.length === 0 && newImages.length === 0
-        };
-        newImages.push(newImage);
-        
-        if (newImages.length === files.length) {
-          onImagesChange([...images, ...newImages]);
-        }
-      };
-      reader.readAsDataURL(file);
-    });
-  };
 
   const handleFileInput = (e) => {
     const files = Array.from(e.target.files);
