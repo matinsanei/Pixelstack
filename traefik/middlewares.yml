@@ -56,10 +56,10 @@ http:
 
 
 
+    # Provisioned per environment via mounted htpasswd secret (never commit dev credentials here).
     monitoring-auth:
       basicAuth:
-        users:
-          - {{ env "TRAEFIK_MONITORING_USERS" | toJson }}
+        usersFile: "/run/secrets/monitoring_htpasswd"
         removeHeader: true
         realm: "IgniteStack Monitoring"
 

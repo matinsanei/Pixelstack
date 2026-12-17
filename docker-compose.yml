@@ -96,6 +96,7 @@ services:
       - "./traefik/certs:/certs:ro"
       - "./traefik/dynamic/tls.yml:/etc/traefik/dynamic/tls.yml:ro"
       - "./traefik/dynamic/headers.yml:/etc/traefik/dynamic/headers.yml:ro"
+      - "./traefik/secrets:/run/secrets:ro"
     networks:
       - pixelstack-network
     # depends_on:
