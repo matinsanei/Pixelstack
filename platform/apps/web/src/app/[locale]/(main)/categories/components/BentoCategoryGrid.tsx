@@ -111,7 +111,7 @@ function BentoCard({
           }
         />
       ) : (
-        <div className="absolute inset-0 from-purple-100 via-indigo-50 to-blue-100 dark:from-purple-900/40 dark:via-indigo-900/30 dark:to-blue-900/40" />
+        <div className="absolute inset-0 from-[#E6ECE2] via-[#F7F3EC] to-[#EFE9DE] dark:from-[#242B21] dark:via-[#181613] dark:to-[#2B2722]" />
       )}
 
       <div className="absolute inset-0 from-black/75 via-black/15 to-transparent" />

@@ -241,7 +241,7 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
         </div>
 
         {/* Embla momentum carousel viewport */}
-        <div className="overflow-hidden !py-4 touch-pan-y select-none" ref={emblaRef} dir={direction}>
+        <div className="overflow-hidden !py-4 touch-pan-y select-none" ref={emblaRef} dir={direction} data-horizontal-scroll>
           <div className="flex gap-4 sm:gap-6" style={{ willChange: 'transform' }}>
             {products.map((product) => (
               <div

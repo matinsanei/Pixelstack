@@ -7,7 +7,7 @@ import FooterVisibility from '@/shared/system/FooterVisibility';
 import PageTransition from '@/shared/system/PageTransition';
 
 const HeaderFallback = () => (
-  <div className="fixed inset-x-0 top-0 z-50 h-14 bg-white dark:bg-[#000000] border-b border-gray-200 dark:border-white/10" aria-hidden="true" />
+  <div className="fixed inset-x-0 top-0 z-50 h-14 bg-canvas dark:bg-canvas border-b border-border-subtle dark:border-border-strong" aria-hidden="true" />
 );
 
 const MainHeader = dynamic(() => import('@/shared/layout/Mainheader'), {
@@ -47,7 +47,7 @@ export default function MainLayoutClient({ children }: { children: React.ReactNo
         </div>
       )}
 
-      <main className="bg-white dark:bg-[#000000] transition-colors duration-300">
+      <main className="bg-canvas dark:bg-canvas transition-colors duration-300">
         <PageTransition>{children}</PageTransition>
       </main>
 

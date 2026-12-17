@@ -105,7 +105,7 @@ const RelatedProducts: React.FC<RelatedProductsProps> = ({ productId }) => {
           </div>
 
           {/* Carousel */}
-          <div className="embla overflow-visible -mx-2 sm:-mx-3" ref={emblaRef}>
+          <div className="embla overflow-visible -mx-2 sm:-mx-3 touch-pan-y select-none" ref={emblaRef} data-horizontal-scroll>
             <div className="embla__container flex gap-4 px-2 sm:px-3">
               {products.map((product: Product) => (
                 <div

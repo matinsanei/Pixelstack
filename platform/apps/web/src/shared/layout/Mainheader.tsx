@@ -73,12 +73,12 @@ const MessagesButton: React.FC<{ label: string }> = ({ label }) => {
       href="/messages"
       aria-label={label}
       className="w-[36px] h-[36px] flex items-center justify-center rounded-xl
-                 bg-gray-100 dark:bg-zinc-800
-                 hover:bg-gray-200 dark:hover:bg-zinc-700
-                 border border-gray-300/60 dark:border-zinc-600/60
+                 bg-surface-muted dark:bg-surface-muted
+                 hover:bg-surface-muted dark:hover:bg-surface-muted
+                 border border-border-subtle/60 dark:border-border-strong/60
                  transition-all duration-200 shadow-sm"
     >
-      <Icon name="Send" size={17} className="text-gray-700 dark:text-zinc-200" />
+      <Icon name="Send" size={17} className="text-text-primary dark:text-text-secondary" />
     </Link>
   );
 };
@@ -234,7 +234,7 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
 
   return (
     <header
-      className="fixed z-50 bg-white dark:bg-zinc-800 border-b border-zinc-200 dark:border-zinc-700"
+      className="fixed z-50 bg-surface dark:bg-surface-muted border-b border-border-subtle dark:border-border-strong"
       style={headerStyle}
       role="banner"
     >
@@ -255,8 +255,8 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
                   href={l.href}
                   className={`rounded-lg px-3.5 py-2 text-[13.5px] font-semibold transition-colors ${
                     pathname === l.href || pathname?.startsWith(`${l.href}/`)
-                      ? "text-zinc-900 dark:text-white bg-zinc-100 dark:bg-white/10"
-                      : "text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/5"
+                      ? "text-text-primary dark:text-brand-on bg-surface-muted dark:bg-surface/10"
+                      : "text-text-secondary hover:text-text-primary dark:hover:text-brand-on hover:bg-surface-muted dark:hover:bg-surface/5"
                   }`}
                 >
                   {l.label}
@@ -278,22 +278,22 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
                 onChange={(e) => setSearchValue(e.target.value)}
                 onFocus={() => setSearchOpen(true)}
                 placeholder={isSocial ? 'Search people and posts' : t('common.searchPlaceholder')}
-                className="w-full h-10 ps-11 pe-9 text-sm bg-zinc-100 dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-white/70 rounded-full transition-colors duration-200 outline-none hover:border-zinc-300 dark:hover:border-zinc-500 focus:bg-white dark:focus:bg-zinc-600 focus:border-zinc-400 dark:focus:border-zinc-500 focus:ring-2 focus:ring-white/15 dark:focus:ring-white/15"
+                className="w-full h-10 ps-11 pe-9 text-sm bg-surface-muted dark:bg-surface-muted border border-border-subtle dark:border-border-strong text-text-primary dark:text-text-primary placeholder:text-text-muted dark:placeholder:text-text-muted rounded-full transition-colors duration-200 outline-none hover:border-border-subtle dark:hover:border-border-strong focus:bg-surface dark:focus:bg-brand focus:border-border-subtle dark:focus:border-border-strong focus:ring-2 focus:ring-white/15 dark:focus:ring-white/15"
               />
               <div className="absolute start-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
-                <Icon name="Search" size={17} className="text-zinc-500 dark:text-white" />
+                <Icon name="Search" size={17} className="text-text-secondary dark:text-brand-on" />
               </div>
               {searchValue && (
-                <button onClick={() => setSearchValue("")} className="absolute end-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-zinc-500 dark:text-white hover:bg-white/15 transition-colors">
-                  <Icon name="X" size={13} className="text-white" />
+                <button onClick={() => setSearchValue("")} className="absolute end-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-text-secondary dark:text-brand-on hover:bg-surface/15 transition-colors">
+                  <Icon name="X" size={13} className="text-brand-on" />
                 </button>
               )}
             </div>
 
             {searchOpen && (searchLoading || suggestions.length > 0) && (
-              <div className="search-dropdown-in absolute top-full inset-x-0 mt-2 py-2 bg-white dark:bg-zinc-950 rounded-xl border border-zinc-200 dark:border-zinc-800 shadow-xl z-50 max-h-[26rem] overflow-y-auto">
+              <div className="search-dropdown-in absolute top-full inset-x-0 mt-2 py-2 bg-surface dark:bg-canvas rounded-xl border border-border-subtle dark:border-border-strong shadow-xl z-50 max-h-[26rem] overflow-y-auto">
                 {searchLoading ? (
-                  <div className="flex items-center justify-center gap-2 py-4 text-gray-500 dark:text-gray-400">
+                  <div className="flex items-center justify-center gap-2 py-4 text-text-secondary dark:text-text-muted">
                     <Icon name="LoaderCircle" size={16} className="animate-spin" />
                     <span className="text-sm">{t('common.searching')}</span>
                   </div>
@@ -301,30 +301,30 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
                   <>
                     {categorySuggestions.length > 0 && (
                       <div className="px-3 pt-2 pb-1">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">{t('common.categories')}</span>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-text-muted dark:text-text-secondary">{t('common.categories')}</span>
                       </div>
                     )}
                     {categorySuggestions.map((sugg, idx) => (
                       <div key={`cat-${sugg.id}`} onClick={() => handleSuggestionClick(sugg)}
                         style={{ animationDelay: `${Math.min(idx * 35, 175)}ms` }}
-                        className={`search-item-in flex items-center gap-3 px-4 py-2.5 cursor-pointer transition-colors ${selectedIndex === idx ? "bg-zinc-50 dark:bg-white/20" : "hover:bg-gray-50 dark:hover:bg-gray-800/50"}`}>
-                        <div className="p-2 rounded-lg bg-zinc-50 dark:bg-white/20">
-                          <Icon name="Folder" size={16} className="text-zinc-700 dark:text-white" />
+                        className={`search-item-in flex items-center gap-3 px-4 py-2.5 cursor-pointer transition-colors ${selectedIndex === idx ? "bg-canvas dark:bg-surface/20" : "hover:bg-canvas dark:hover:bg-surface/50"}`}>
+                        <div className="p-2 rounded-lg bg-canvas dark:bg-surface/20">
+                          <Icon name="Folder" size={16} className="text-text-primary dark:text-brand-on" />
                         </div>
-                        <span className="text-sm font-medium text-gray-900 dark:text-gray-100">{sugg.name}</span>
+                        <span className="text-sm font-medium text-text-primary dark:text-text-primary">{sugg.name}</span>
                       </div>
                     ))}
                     {productSuggestions.length > 0 && (
-                      <div className="px-3 pt-2 pb-1 border-t border-gray-100 dark:border-gray-800 mt-1">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">{t('common.products')}</span>
+                      <div className="px-3 pt-2 pb-1 border-t border-border-subtle dark:border-border-strong mt-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-text-muted dark:text-text-secondary">{t('common.products')}</span>
                       </div>
                     )}
                     {productSuggestions.map((sugg, idx) => (
                       <div key={`prod-${sugg.id}`} onClick={() => handleSuggestionClick(sugg)}
                         style={{ animationDelay: `${Math.min((categorySuggestions.length + idx) * 35, 280)}ms` }}
-                        className={`search-item-in flex items-center gap-3 px-4 py-2.5 cursor-pointer transition-colors ${selectedIndex === idx ? "bg-zinc-50 dark:bg-white/20" : "hover:bg-gray-50 dark:hover:bg-gray-800/50"}`}>
+                        className={`search-item-in flex items-center gap-3 px-4 py-2.5 cursor-pointer transition-colors ${selectedIndex === idx ? "bg-canvas dark:bg-surface/20" : "hover:bg-canvas dark:hover:bg-surface/50"}`}>
                         {sugg.image ? (
-                          <div className="relative w-10 h-10 flex-shrink-0 rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-800">
+                          <div className="relative w-10 h-10 flex-shrink-0 rounded-lg overflow-hidden bg-surface-muted dark:bg-surface-muted">
                             <Image
                               src={sugg.image}
                               alt={sugg.name}
@@ -335,12 +335,12 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
                             />
                           </div>
                         ) : (
-                          <div className="w-10 h-10 flex-shrink-0 rounded-lg bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
-                            <Icon name="Package" size={16} className="text-gray-400" />
+                          <div className="w-10 h-10 flex-shrink-0 rounded-lg bg-surface-muted dark:bg-surface-muted flex items-center justify-center">
+                            <Icon name="Package" size={16} className="text-text-muted" />
                           </div>
                         )}
                         <div className="flex-grow min-w-0">
-                          <div className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{sugg.name}</div>
+                          <div className="text-sm font-medium text-text-primary dark:text-text-primary truncate">{sugg.name}</div>
                         </div>
                         {sugg.price != null && (
                           <span className="font-body text-sm font-bold text-primary-600 dark:text-primary-400 flex-shrink-0">
@@ -363,7 +363,7 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
           {!isCatalog && (user && userName ? (
             <div className="relative" ref={menuRef}>
               <button onClick={() => setMenuOpen(!menuOpen)}
-                className="flex items-center gap-2 px-3.5 py-2 bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 hover:bg-gray-800 dark:hover:bg-gray-200 rounded-xl transition-all duration-200 font-medium text-sm shadow-sm border border-gray-800 dark:border-gray-200"
+                className="flex items-center gap-2 px-3.5 py-2 bg-brand dark:bg-brand text-brand-on dark:text-text-primary hover:bg-surface dark:hover:bg-surface-muted rounded-xl transition-all duration-200 font-medium text-sm shadow-sm border border-border-strong dark:border-border-subtle"
                 aria-expanded={menuOpen} aria-controls="user-menu">
                 <Icon name="User" size={16} />
                 <span className="whitespace-nowrap max-w-[120px] truncate">{userName}</span>
@@ -372,7 +372,7 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
             </div>
           ) : (
             <button onClick={() => router.push("/auth")}
-              className="flex items-center gap-2 px-3.5 py-2 bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 hover:bg-gray-800 dark:hover:bg-gray-200 rounded-xl transition-all duration-200 font-medium text-sm shadow-sm border border-gray-800 dark:border-gray-200">
+              className="flex items-center gap-2 px-3.5 py-2 bg-brand dark:bg-brand text-brand-on dark:text-text-primary hover:bg-surface dark:hover:bg-surface-muted rounded-xl transition-all duration-200 font-medium text-sm shadow-sm border border-border-strong dark:border-border-subtle">
               <Icon name="User" size={16} />
               <span>{t('common.login')}</span>
             </button>
@@ -389,12 +389,12 @@ const CatalogCartLink: React.FC = () => {
   return (
     <a
       href="/cart"
-      className="relative flex items-center gap-2 px-3 py-2 rounded-xl border border-gray-200 dark:border-zinc-700 text-sm font-medium"
+      className="relative flex items-center gap-2 px-3 py-2 rounded-xl border border-border-subtle dark:border-border-strong text-sm font-medium"
       aria-label="سبد سفارش"
     >
       <Icon name="ShoppingBag" size={16} />
       {count > 0 && (
-        <span className="absolute -top-1.5 -left-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-gray-900 px-1 text-[10px] font-bold text-white dark:bg-zinc-100 dark:text-gray-900">
+        <span className="absolute -top-1.5 -left-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-brand-on dark:bg-surface-muted dark:text-text-primary">
           {count}
         </span>
       )}
@@ -417,7 +417,7 @@ const MobileHeader: React.FC = () => {
 
   return (
     <header
-      className="fixed top-0 inset-x-0 z-50 h-14 bg-white dark:bg-zinc-800 border-b border-zinc-200 dark:border-zinc-700"
+      className="fixed top-0 inset-x-0 z-50 h-14 bg-surface dark:bg-surface-muted border-b border-border-subtle dark:border-border-strong"
       role="banner"
     >
       <div className="flex items-center h-full px-3 gap-2">
@@ -428,9 +428,10 @@ const MobileHeader: React.FC = () => {
         <button
           onClick={() => setSearchOpen(true)}
           aria-label="Search"
-          className="flex flex-1 min-w-0 h-10 items-center justify-center rounded-full bg-zinc-50 dark:bg-zinc-700 border border-zinc-200 dark:border-zinc-600 text-zinc-600 dark:text-white transition-colors hover:border-zinc-300 dark:hover:border-zinc-500"
+          className="flex flex-1 min-w-0 h-10 items-center gap-2 px-4 rounded-full bg-canvas dark:bg-surface-muted border border-border-subtle dark:border-border-strong text-text-secondary dark:text-text-primary transition-colors hover:border-border-subtle dark:hover:border-border-strong"
         >
-          <Icon name="Search" size={20} />
+          <Icon name="Search" size={18} />
+          <span className="truncate text-sm">جستجو در سارا استودیو</span>
         </button>
 
         <div className="flex items-center gap-2 flex-shrink-0">

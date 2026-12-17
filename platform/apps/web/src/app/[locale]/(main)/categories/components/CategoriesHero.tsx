@@ -45,7 +45,7 @@ export default function CategoriesHero({
             sizes="100vw"
           />
         ) : (
-          <div className="absolute inset-0 from-purple-900 via-gray-900 to-gray-950" />
+          <div className="absolute inset-0 from-[#2F2A24] via-[#221F1B] to-[#181613]" />
         )}
 
         <div className="absolute inset-0 from-black/80 via-black/30 to-black/50" />

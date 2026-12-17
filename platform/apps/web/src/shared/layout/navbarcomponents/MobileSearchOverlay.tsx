@@ -133,12 +133,11 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
     useEffect(() => {
       if (searchOpen) {
         setMounted(true);
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => setVisible(true));
-        });
+        const t = setTimeout(() => setVisible(true), 30);
+        return () => clearTimeout(t);
       } else {
         setVisible(false);
-        const timer = setTimeout(() => setMounted(false), 300);
+        const timer = setTimeout(() => setMounted(false), 320);
         return () => clearTimeout(timer);
       }
     }, [searchOpen]);
@@ -302,7 +301,7 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
     return (
       <div
         dir={isRtl ? "rtl" : "ltr"}
-        className="fixed inset-0 z-[9999] flex flex-col bg-white dark:bg-[#000000] transition-all duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
+        className="fixed inset-0 z-[9999] flex flex-col bg-white dark:bg-[#000000] transition-all duration-400 ease-[cubic-bezier(0.22,1,0.36,1)]"
         style={{
           touchAction: "none",
           opacity: visible ? 1 : 0,
@@ -315,7 +314,7 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
             <form onSubmit={handleSearchSubmit} className="flex items-center gap-2.5">
               <button
                 type="button"
-                className="flex-shrink-0 w-11 h-11 rounded-2xl flex items-center justify-center bg-gray-100 dark:bg-white/[0.06] text-gray-700 dark:text-white/80 border border-gray-200/60 dark:border-white/10 hover:bg-gray-200 dark:hover:bg-white/10 transition-colors active:scale-95"
+                className="flex-shrink-0 w-11 h-11 rounded-2xl flex items-center justify-center bg-canvas dark:bg-surface/40 text-text-primary dark:text-text-primary border border-border-subtle dark:border-border-strong hover:bg-gray-200 dark:hover:bg-white/10 transition-colors active:scale-95"
                 onClick={closeOverlay}
                 aria-label={t("common.close")}
               >
@@ -336,7 +335,7 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
                   type="text"
                   placeholder={isSocial ? "Search people and posts" : t("searchPlaceholder")}
                   dir="auto"
-                  className="w-full h-11 bg-zinc-700 dark:bg-zinc-800 text-white placeholder:text-white/70 rounded-2xl border border-zinc-600 dark:border-zinc-700 outline-none ps-11 pe-10 text-sm font-medium transition-all focus:bg-zinc-800 dark:focus:bg-zinc-700 focus:border-zinc-500 dark:focus:border-zinc-600 focus:ring-4 focus:ring-white/15"
+                  className="w-full h-11 bg-surface-muted dark:bg-surface-muted text-text-primary dark:text-text-primary placeholder:text-text-muted dark:placeholder:text-text-muted rounded-2xl border border-border-subtle dark:border-border-strong outline-none ps-11 pe-10 text-sm font-medium transition-all focus:bg-surface dark:focus:bg-surface focus:border-border-strong dark:focus:border-border-strong focus:ring-4 focus:ring-brand/15"
                   value={searchValue}
                   onChange={(e) => setSearchValue(e.target.value)}
                   onKeyDown={handleKeyDown}

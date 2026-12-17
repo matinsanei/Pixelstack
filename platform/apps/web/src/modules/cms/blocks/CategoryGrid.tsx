@@ -209,7 +209,7 @@ const CategoryGrid: React.FC<CategoryGridProps> = ({
 
         {/* Content */}
         {layout === "carousel" ? (
-          <div className="overflow-hidden touch-pan-y select-none" ref={emblaRef}>
+          <div className="overflow-hidden touch-pan-y select-none" ref={emblaRef} data-horizontal-scroll>
             <div className="flex gap-4 sm:gap-5 p-2" style={{ willChange: 'transform' }}>
               {isLoading
                 ? Array.from({ length: 8 }).map((_, i) => (

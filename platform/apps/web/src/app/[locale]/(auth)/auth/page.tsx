@@ -8,6 +8,7 @@ import api from "@/services/api";
 import toast from "react-hot-toast";
 import GoogleLoginButton from "@/shared/auth/GoogleLoginButton";
 import Logo from "@/shared/layout/navbarcomponents/Logo";
+import EmbroideryHoop from "@/shared/ui/EmbroideryHoop";
 import { branding } from "@/config/branding";
 import { useShop } from "@/core/providers/ShopContext";
 import { useTranslations, useLocale } from "next-intl";
@@ -363,7 +364,7 @@ const UnifiedAuthPage: React.FC = () => {
 
   return (
     <main
-      className="h-screen flex flex-col lg:flex-row lg:overflow-hidden overflow-y-auto from-indigo-50 via-white to-purple-50 dark:from-[#050505] dark:via-[#0B0B0F] dark:to-[#050505]"
+      className="h-screen flex flex-col lg:flex-row lg:overflow-hidden overflow-y-auto bg-canvas dark:bg-canvas"
       dir={locale === "fa" ? "rtl" : "ltr"}
     >
       <style>{`
@@ -391,7 +392,7 @@ const UnifiedAuthPage: React.FC = () => {
 
       {/* Left decorative panel — pure CSS (no photo): dark gradient, grid
           pattern, glow orbs + brand highlights. Matches hub/artemis aesthetic. */}
-      <div className="hidden lg:flex lg:w-1/2 relative h-full p-8 bg-[#0B0B0F] dark:bg-[#050505]">
+      <div className="hidden lg:flex lg:w-1/2 relative h-full p-8 bg-surface dark:bg-canvas">
         <div className="relative flex-1 overflow-hidden rounded-3xl border border-white/10 from-[#14141c] via-[#0B0B0F] to-[#050505]">
           <div
             className="absolute inset-0 opacity-[0.5]"
@@ -447,7 +448,10 @@ const UnifiedAuthPage: React.FC = () => {
       </div>
 
       {/* Right side – form */}
-      <div className="w-full lg:w-1/2 lg:h-full flex items-center justify-center p-4 sm:p-6 lg:p-8">
+      <div className="w-full lg:w-1/2 lg:h-full flex flex-col items-center justify-center gap-4 p-4 sm:p-6 lg:p-8">
+        <div className="mb-6 flex justify-center">
+          <EmbroideryHoop />
+        </div>
         <div className="w-full max-w-sm sm:max-w-md">
           <div className="lg:hidden mb-6 sm:mb-8 flex flex-col items-center text-center">
             <Logo showText={false} size={48} />

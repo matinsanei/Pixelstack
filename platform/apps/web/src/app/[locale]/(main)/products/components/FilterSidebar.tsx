@@ -553,7 +553,7 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
       <aside className="hidden lg:flex flex-col bg-white dark:bg-[#0a0a0a] border border-gray-200/70 dark:border-white/[0.06] shadow-[0_8px_30px_-6px_rgba(0,0,0,0.06)] dark:shadow-black/5 rounded-2xl max-h-[calc(100vh-8rem)] overflow-y-auto">
         <div className="p-4 pb-3 border-b border-gray-100 dark:border-white/[0.04] sticky top-0 bg-white/90 dark:bg-[#0a0a0a]/90 backdrop-blur-sm z-10 flex items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-gray-900 dark:text-white flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-lg from-purple-500 to-purple-600 flex items-center justify-center shadow-sm shadow-sm dark:shadow-sm">
+            <div className="w-7 h-7 rounded-lg bg-brand flex items-center justify-center shadow-sm shadow-sm dark:shadow-sm">
               <Icon name="Sliders" size={14} className="text-white" />
             </div>
             {t('filters')}
@@ -610,7 +610,7 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
         >
           <div className="p-4 pb-3 border-b border-gray-100 dark:border-white/[0.04] flex items-center justify-between shrink-0 gap-2">
             <h2 className="text-sm font-semibold text-gray-900 dark:text-white flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-lg from-purple-500 to-purple-600 flex items-center justify-center shadow-sm shadow-sm dark:shadow-sm">
+              <div className="w-7 h-7 rounded-lg bg-brand flex items-center justify-center shadow-sm shadow-sm dark:shadow-sm">
                 <Icon name="Sliders" size={14} className="text-white" />
               </div>
               {t('filters')}

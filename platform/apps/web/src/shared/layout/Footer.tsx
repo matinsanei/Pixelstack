@@ -85,7 +85,7 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
 
   return (
     <footer
-      className={`bg-white dark:bg-black text-zinc-500 border-t border-zinc-200 dark:border-zinc-900 ${className}`}
+      className={`bg-surface-muted dark:bg-surface-muted text-text-secondary border-t-2 border-brand dark:border-brand ${className}`}
       role="contentinfo"
     >
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-12">
@@ -104,7 +104,7 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
                     href={mapHref}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-start gap-1.5 text-[13px] leading-6 hover:text-zinc-900 dark:hover:text-white transition-colors"
+                    className="flex items-start gap-1.5 text-[13px] leading-6 hover:text-brand dark:hover:text-brand transition-colors"
                   >
                     <Icon name="MapPin" size={14} className="mt-1 shrink-0" />
                     <span>{shopAddress}</span>
@@ -123,7 +123,7 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
                 {supportPhone ? (
                   <a
                     href={`tel:${supportPhone.replace(/[^+\d]/g, "")}`}
-                    className="flex items-center gap-1.5 text-[13px] hover:text-zinc-900 dark:hover:text-white transition-colors"
+                    className="flex items-center gap-1.5 text-[13px] hover:text-brand dark:hover:text-brand transition-colors"
                   >
                     <Icon name="Phone" size={14} />
                     <span dir="ltr">{supportPhone}</span>
@@ -134,7 +134,7 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
                     href={supportTelegram.startsWith('http') ? supportTelegram : `https://t.me/${supportTelegram.replace(/^@/, '')}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center gap-1.5 text-[13px] hover:text-zinc-900 dark:hover:text-white transition-colors"
+                    className="flex items-center gap-1.5 text-[13px] hover:text-brand dark:hover:text-brand transition-colors"
                   >
                     <Icon name="Send" size={14} />
                     <span dir="ltr">{supportTelegram}</span>
@@ -151,7 +151,7 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
                     href={href}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="hover:text-zinc-900 dark:hover:text-white transition-colors"
+                    className="hover:text-brand dark:hover:text-brand transition-colors"
                   >
                     <Icon name="ExternalLink" size={16} />
                   </a>
@@ -170,7 +170,7 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
                   <li key={linkIndex}>
                     <button
                       onClick={() => handleLinkClick(link.path)}
-                      className="text-sm hover:text-zinc-900 dark:hover:text-white transition-colors whitespace-nowrap"
+                      className="text-sm hover:text-brand dark:hover:text-brand transition-colors whitespace-nowrap"
                     >
                       {link.name}
                     </button>
@@ -188,13 +188,13 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
             <div className="flex items-center gap-4">
               <button
                 onClick={() => handleLinkClick("/privacy")}
-                className="hover:text-zinc-900 dark:hover:text-white transition-colors"
+                className="hover:text-brand dark:hover:text-brand transition-colors"
               >
                 {t('privacy')}
               </button>
               <button
                 onClick={() => handleLinkClick("/terms")}
-                className="hover:text-zinc-900 dark:hover:text-white transition-colors"
+                className="hover:text-brand dark:hover:text-brand transition-colors"
               >
                 {t('terms')}
               </button>
@@ -205,7 +205,7 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
                 href={branding.urls.pixelstack}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="font-semibold text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white transition-colors"
+                className="font-semibold text-zinc-700 dark:text-zinc-300 hover:text-brand dark:hover:text-brand transition-colors"
               >
                 PixelStack
               </a>

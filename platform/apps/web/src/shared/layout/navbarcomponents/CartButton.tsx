@@ -16,9 +16,9 @@ const CartButton: React.FC<CartButtonProps> = ({ cartBump, cartItemsCount }) => 
     <button
       onClick={() => router.push("/cart")}
       className={`relative p-2 rounded-xl 
-                bg-gray-100 dark:bg-zinc-800 
-                hover:bg-gray-200 dark:hover:bg-zinc-700 
-                border border-gray-300/60 dark:border-zinc-600/60
+                bg-surface dark:bg-surface 
+                hover:bg-canvas dark:hover:bg-elevated 
+                border border-border-subtle dark:border-border-strong
                 transition-all duration-200 shadow-sm
                 animate-fade-in
                 ${cartBump ? "animate-cart-bump" : ""}`}
@@ -27,12 +27,12 @@ const CartButton: React.FC<CartButtonProps> = ({ cartBump, cartItemsCount }) => 
       <Icon
         name="ShoppingCart"
         size={18}
-        className="text-gray-900 dark:text-zinc-200"
+        className="text-text-primary dark:text-text-primary"
       />
       {cartItemsCount > 0 && (
         <span className="absolute -top-1.5 -end-1.5
-                       bg-zinc-900 dark:bg-zinc-700
-                       text-white text-xs font-bold
+                       bg-brand dark:bg-brand
+                       text-brand-on text-xs font-bold
                        rounded-full w-5 h-5 
                        flex items-center justify-center 
                        shadow-md border-2 border-white dark:border-gray-950

@@ -203,9 +203,11 @@ const MarqueeComponent: React.FC<MarqueeProps> = ({
   const loopWidthRef = useRef(0);
   const dirSignRef = useRef(rtl ? 1 : -1);
   const dragRef = useRef(false);
+  const dragAxisRef = useRef<"x" | "y" | null>(null);
   const movedRef = useRef(false);
   const dragSuppressRef = useRef(false);
   const dragStartX = useRef(0);
+  const dragStartY = useRef(0);
   const dragOffsetStart = useRef(0);
   const inertiaVelocityRef = useRef(0);
   const velocityHistoryRef = useRef<{ x: number; t: number }[]>([]);
@@ -349,8 +351,29 @@ const MarqueeComponent: React.FC<MarqueeProps> = ({
   const handleWindowMove = useCallback(
     (e: PointerEvent) => {
       if (!dragRef.current) return;
-      const dx = e.clientX - dragStartX.current;
-      if (Math.abs(dx) > 6) movedRef.current = true;
+      const rawDx = e.clientX - dragStartX.current;
+      const rawDy = e.clientY - dragStartY.current;
+      const absDx = Math.abs(rawDx);
+      const absDy = Math.abs(rawDy);
+
+      // Axis lock with safe zone + horizontal dominance so vertical/diagonal
+      // page scrolling never scrubs the marquee simultaneously.
+      if (dragAxisRef.current === null) {
+        if (absDx < 14 && absDy < 14) return;
+        if (absDx > absDy * 1.5) {
+          dragAxisRef.current = "x";
+        } else {
+          dragAxisRef.current = "y";
+          dragRef.current = false;
+          if (sectionRef.current) {
+            sectionRef.current.classList.remove("cursor-grabbing");
+            sectionRef.current.classList.add("cursor-grab");
+          }
+          return;
+        }
+      }
+
+      if (absDx > 6) movedRef.current = true;
 
       const now = performance.now();
       const hist = velocityHistoryRef.current;
@@ -360,7 +383,7 @@ const MarqueeComponent: React.FC<MarqueeProps> = ({
 
       // Drag follows the pointer in both directions; sign flips for RTL.
       offsetRef.current = wrapOffset(
-        dragOffsetStart.current + dx * dirSignRef.current,
+        dragOffsetStart.current + rawDx * dirSignRef.current,
         loopWidthRef.current
       );
       applyTransform();
@@ -369,8 +392,16 @@ const MarqueeComponent: React.FC<MarqueeProps> = ({
   );
 
   const handleWindowUp = useCallback(() => {
-    if (!dragRef.current) return;
+    window.removeEventListener("pointermove", handleWindowMove);
+    window.removeEventListener("pointerup", handleWindowUp);
+    window.removeEventListener("pointercancel", handleWindowUp);
+
+    if (!dragRef.current) {
+      dragAxisRef.current = null;
+      return;
+    }
     dragRef.current = false;
+    dragAxisRef.current = null;
     dragSuppressRef.current = movedRef.current;
     if (sectionRef.current) {
       sectionRef.current.classList.remove("cursor-grabbing");
@@ -393,19 +424,17 @@ const MarqueeComponent: React.FC<MarqueeProps> = ({
       }
     }
     velocityHistoryRef.current = [];
-
-    window.removeEventListener("pointermove", handleWindowMove);
-    window.removeEventListener("pointerup", handleWindowUp);
-    window.removeEventListener("pointercancel", handleWindowUp);
   }, [handleWindowMove]);
 
   const handlePointerDown = useCallback(
     (e: React.PointerEvent) => {
       if (!draggable || loopWidthRef.current <= 0 || e.button !== 0) return;
       dragRef.current = true;
+      dragAxisRef.current = null;
       movedRef.current = false;
       dragSuppressRef.current = false;
       dragStartX.current = e.clientX;
+      dragStartY.current = e.clientY;
       dragOffsetStart.current = offsetRef.current;
       inertiaVelocityRef.current = 0;
       velocityHistoryRef.current = [{ x: e.clientX, t: performance.now() }];
@@ -458,6 +487,7 @@ const MarqueeComponent: React.FC<MarqueeProps> = ({
       onClickCapture={handleClickCapture}
       onKeyDown={handleKeyDown}
       onDragStart={(e) => e.preventDefault()}
+      data-horizontal-scroll
       className={clsx(
         "relative w-full py-2 sm:py-3 lg:py-4 overflow-hidden select-none",
         " from-white via-white/90 to-white dark:from-[#000000] dark:via-[#101015] dark:to-[#000000]",

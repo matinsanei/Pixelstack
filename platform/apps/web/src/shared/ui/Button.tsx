@@ -76,7 +76,7 @@ const Button = forwardRef(
      * Base structural styling shared by all variants.
      */
     const baseClasses =
-      "inline-flex items-center justify-center transition-all duration-200 font-medium focus:ring-2 focus:outline-none focus:ring-zinc-400 focus:ring-offset-2 hover:scale-[1.04] active:scale-95";
+      "inline-flex items-center justify-center transition-all duration-200 font-medium focus:ring-2 focus:outline-none focus:ring-brand focus:ring-offset-2 hover:scale-[1.04] active:scale-95";
 
     /**
      * Size configuration mapping.
@@ -107,18 +107,18 @@ const Button = forwardRef(
      */
     const variantClasses: Record<string, string> = {
       primary:
-        "bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-100 dark:text-zinc-950 shadow-sm transition-colors",
+        "bg-brand hover:bg-brand-hover text-brand-on shadow-card transition-colors",
       secondary:
-        "bg-zinc-100 text-zinc-900 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-zinc-700",
-      success: "bg-green-600 text-white hover:bg-green-700",
-      danger: "bg-red-600 text-white hover:bg-red-700",
-      warning: "bg-yellow-500 text-gray-800 hover:bg-yellow-600",
-      info: "bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-950",
-      ghost: "bg-transparent text-zinc-900 hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-white/10",
-      link: "bg-transparent text-zinc-900 underline hover:text-zinc-700 p-0 dark:text-zinc-100 dark:hover:text-white",
+        "bg-surface-muted text-text-primary hover:bg-canvas dark:bg-surface-muted dark:text-text-primary dark:hover:bg-canvas border border-border-subtle",
+      success: "bg-status-success text-brand-on hover:opacity-90",
+      danger: "bg-status-danger text-brand-on hover:opacity-90",
+      warning: "bg-status-warning text-brand-on hover:opacity-90",
+      info: "bg-brand text-brand-on hover:bg-brand-hover",
+      ghost: "bg-transparent text-text-primary hover:bg-surface-muted dark:text-text-primary dark:hover:bg-surface-muted",
+      link: "bg-transparent text-brand underline hover:opacity-80 p-0",
       outline:
-        "border border-zinc-300 dark:border-zinc-700 bg-transparent text-zinc-900 hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-white/10",
-      text: "bg-transparent text-zinc-900 hover:bg-zinc-100/50 dark:text-zinc-100 dark:hover:bg-white/10",
+        "border border-border-subtle bg-transparent text-text-primary hover:bg-surface-muted",
+      text: "bg-transparent text-text-primary hover:bg-surface-muted/50",
     };
 
     const widthClasses = fullWidth ? "w-full" : "";

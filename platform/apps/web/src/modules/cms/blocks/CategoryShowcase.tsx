@@ -276,7 +276,7 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
         )}
 
         {/* Embla Viewport */}
-        <div className="overflow-hidden touch-pan-y select-none" ref={emblaRef}>
+        <div className="overflow-hidden touch-pan-y select-none" ref={emblaRef} data-horizontal-scroll>
           <div className="flex py-2" style={{ willChange: 'transform' }}>
             {isLoading
               ? Array.from({ length: Math.min(categories.length, 8) }).map((_, i) => (

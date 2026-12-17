@@ -11,6 +11,7 @@ import type {
 } from "@/shared/types/category";
 import { categoryHref } from "@/shared/utils/category-url";
 import { STRAPI_API_URL } from "@/config/domains";
+import { MOCK_CATEGORY_TREE } from "@/mocks/category-tree-mock";
 
 const IS_SERVER = typeof window === "undefined";
 const API_BASE_URL = IS_SERVER
@@ -32,7 +33,12 @@ async function getJson<T>(path: string, revalidateSeconds: number): Promise<T | 
 /** Full L0 tree + overview hero. Null when backend/Strapi unavailable. */
 export async function getCategoryTree(): Promise<CategoryTreeResponse> {
   const json = await getJson<CategoryTreeResponse>("/api/category-tree", 300);
-  if (!json || !Array.isArray(json.data)) return { data: [], overview: null };
+  if (!json || !Array.isArray(json.data) || json.data.length === 0) {
+    if (process.env.NODE_ENV !== "production") {
+      return { data: MOCK_CATEGORY_TREE as any, overview: null };
+    }
+    return { data: [], overview: null };
+  }
   return { data: json.data, overview: json.overview ?? null };
 }
 

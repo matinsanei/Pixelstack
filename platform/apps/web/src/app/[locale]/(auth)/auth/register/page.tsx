@@ -10,6 +10,7 @@ import { useTranslations } from 'next-intl';
 import { useLocale } from 'next-intl';
 import Logo from '@/shared/layout/navbarcomponents/Logo';
 import { branding } from '@/config/branding';
+import EmbroideryHoop from '@/shared/ui/EmbroideryHoop';
 import { isJwtExpired } from '@/lib/jwt';
 
 const API_URL =
@@ -58,7 +59,7 @@ function RegisterPage() {
   // Redirect only if token is actually valid (not just exists)
   useEffect(() => {
     if (authLoading) return;
-    if (accessToken && !isJwtExpired(accessToken)) {
+    if (process.env.NODE_ENV === 'production' && accessToken && !isJwtExpired(accessToken)) {
       router.replace('/dashboard');
     } else if (accessToken && isJwtExpired(accessToken)) {
       fetch('/api/auth/session', { method: 'DELETE' }).catch(() => {});
@@ -120,7 +121,7 @@ function RegisterPage() {
   };
 
   return (
-    <main className="min-h-screen flex flex-col lg:flex-row from-indigo-50 via-white to-purple-50 dark:from-[#101015] dark:via-[#101015] dark:to-[#101015]" dir={locale === "fa" ? "rtl" : "ltr"}>
+    <main className="min-h-screen flex flex-col lg:flex-row bg-canvas dark:bg-canvas" dir={locale === "fa" ? "rtl" : "ltr"}>
       <style>{`
         @keyframes fadeInUp {
           from { opacity: 0; transform: translateY(12px); }
@@ -191,7 +192,7 @@ function RegisterPage() {
       `}</style>
 
       {registered ? (
-        <div className="relative w-full flex items-center justify-center p-4 sm:p-6 lg:p-8 overflow-hidden from-indigo-50 via-white to-purple-50 dark:from-[#101015] dark:via-[#101015] dark:to-[#101015]">
+        <div className="relative w-full flex items-center justify-center p-4 sm:p-6 lg:p-8 overflow-hidden bg-canvas dark:bg-canvas">
           {/* Floating decorative blobs */}
           <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-zinc-700/20 dark:bg-white/10 blur-3xl floaty" />
           <div className="absolute -bottom-32 -left-24 w-80 h-80 rounded-full bg-zinc-700/20 dark:bg-white/10 blur-3xl floaty" style={{ animationDelay: '1.2s' }} />
@@ -214,7 +215,7 @@ function RegisterPage() {
               <div className="relative inline-flex items-center justify-center mb-8">
                 <span className="absolute inset-0 rounded-full bg-zinc-900/30 ripple" />
                 <span className="absolute inset-0 rounded-full bg-zinc-900/20 ripple-delay" />
-                <div className="relative w-24 h-24 rounded-full from-purple-500 to-indigo-500 flex items-center justify-center success-ring shadow-[0_0_35px_rgba(0,0,0,0.3)]">
+                <div className="relative w-24 h-24 rounded-full bg-brand flex items-center justify-center success-ring shadow-[0_0_35px_rgba(0,0,0,0.3)]">
                   <svg viewBox="0 0 24 24" fill="none" className="w-12 h-12 text-white">
                     <path
                       d="M5 13l4 4L19 7"
@@ -327,7 +328,10 @@ function RegisterPage() {
       </div>
 
       {/* Right side – form */}
-      <div className="w-full lg:w-1/2 lg:h-screen flex items-center justify-center p-4 sm:p-6 lg:p-8">
+      <div className="w-full lg:w-1/2 lg:h-screen flex flex-col items-center justify-center gap-4 p-4 sm:p-6 lg:p-8">
+        <div className="mb-4 flex justify-center">
+          <EmbroideryHoop />
+        </div>
         <div className="w-full max-w-sm sm:max-w-md">
           {/* Mobile back link + brand */}
           <div className="lg:hidden mb-6 flex flex-col items-center">
@@ -496,7 +500,7 @@ function RegisterPage() {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full h-12 rounded-xl px-4 bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-black font-semibold shadow-[0_8px_20px_rgba(0,0,0,0.25)] dark:shadow-[0_8px_20px_rgba(0,0,0,0.55)] active:scale-[0.98] transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed mt-2 text-sm animate-slideUp"
+                className="w-full h-12 rounded-xl px-4 bg-brand hover:bg-brand-hover text-brand-on font-semibold shadow-[0_8px_20px_rgba(0,0,0,0.25)] dark:shadow-[0_8px_20px_rgba(0,0,0,0.55)] active:scale-[0.98] transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed mt-2 text-sm animate-slideUp"
                 style={{ animationDelay: '0.25s' }}
               >
                 {isLoading ? (
