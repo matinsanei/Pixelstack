@@ -25,6 +25,10 @@ const toEnDigits = (value) => {
     .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
 };
 
+// Binding codes live under a distinct key namespace so a login code issued for
+// the same phone/shop cannot overwrite an outstanding binding code.
+const phoneBindingId = (phone) => `bind:${phone}`;
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const isValidEmail = (value) =>
   typeof value === 'string' && EMAIL_RE.test(value.trim());
@@ -731,8 +735,8 @@ export const handleSendPhoneVerificationOtp = async (req, res, next) => {
       throw error;
     }
 
-    // ✅ Generate and store OTP code
-    const code = await codeManager.storeCode(phone);
+    // ✅ Generate and store OTP code (binding-specific namespace)
+    const code = await codeManager.storeCode(phoneBindingId(phone));
 
     // ✅ Send SMS (error handling inside service)
     await smsService.sendVerificationCode(phone, code);
@@ -764,8 +768,11 @@ export const handleVerifyPhoneOtp = async (req, res, next) => {
       throw error;
     }
 
-    // ✅ Verify OTP code
-    if (!codeManager.verifyCode(phone, code)) {
+    // ✅ Claim the binding code without consuming it. The claim blocks
+    // concurrent requests, while keeping the code lets the user retry if the
+    // database update below fails.
+    const bindingId = phoneBindingId(phone);
+    if (!(await codeManager.claimCode(bindingId, code))) {
       const error = new Error('Invalid or expired verification code.');
       error.statusCode = 400;
       throw error;
@@ -788,7 +795,15 @@ export const handleVerifyPhoneOtp = async (req, res, next) => {
           phone: users.phone,
           isVerified: users.isVerified,
         });
+
+      if (result.length === 0) {
+        const error = new Error('Failed to update phone number.');
+        error.statusCode = 500;
+        throw error;
+      }
     } catch (dbError) {
+      // Release the claim but keep the code so the update can be retried.
+      await codeManager.releaseCodeClaim(bindingId);
       // Drizzle wraps the pg error — the SQLSTATE code lives on dbError.cause.
       if (dbError.code === '23505' || dbError.cause?.code === '23505') {
         // unique_violation — phone already exists for another user
@@ -799,10 +814,14 @@ export const handleVerifyPhoneOtp = async (req, res, next) => {
       throw dbError;
     }
 
-    if (result.length === 0) {
-      const error = new Error('Failed to update phone number.');
-      error.statusCode = 500;
-      throw error;
+    // Success: the database update is already committed, so a failed code
+    // cleanup must not turn this into an error response.
+    try {
+      await codeManager.consumeCode(bindingId, code);
+    } catch (cleanupError) {
+      logger.warn(
+        `[User] Phone verification committed but code cleanup failed for ${bindingId}: ${cleanupError.message}`
+      );
     }
 
     const updatedUser = result[0];
