@@ -38,10 +38,22 @@ fn minor_exp(currency: &str) -> u32 {
 fn minor_units(amount: Decimal, currency: &str) -> Result<i64, String> {
     use rust_decimal::RoundingStrategy;
     // Midpoint-away-from-zero: money rounds half-up, never banker's.
-    let scaled = (amount * Decimal::from(10i64.pow(minor_exp(currency))))
+    let scaled = amount
+        .checked_mul(Decimal::from(10i64.pow(minor_exp(currency))))
+        .ok_or_else(|| format!("amount {amount} out of range for {currency}"))?
         .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero);
     let divisor = 10i128.pow(scaled.scale());
     i64::try_from(scaled.mantissa() / divisor).map_err(|_| format!("amount {amount} out of range for {currency}"))
+}
+
+fn validate_payment_intent_id(id: &str) -> Result<&str, String> {
+    if !id.starts_with("pi_")
+        || id.len() <= 3
+        || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    {
+        return Err("invalid payment_intent id".into());
+    }
+    Ok(id)
 }
 
 #[derive(Debug, Deserialize)]
@@ -229,6 +241,10 @@ impl StripePsp {
     /// is given — create-and-capture in one step (automatic capture).
     async fn charge(&self, req: &PspRequest) -> PspOutcome {
         if let Some(pi) = Self::data_field(req, "payment_intent") {
+            let pi = match validate_payment_intent_id(&pi) {
+                Ok(pi) => pi,
+                Err(e) => return PspOutcome::Failed { error: e },
+            };
             let amount = match minor_units(req.amount, &req.currency) {
                 Ok(a) => a,
                 Err(e) => return PspOutcome::Failed { error: e },
@@ -308,6 +324,10 @@ impl StripePsp {
             return PspOutcome::Failed {
                 error: "stripe cancel needs data.payment_intent of a held intent".into(),
             };
+        };
+        let pi = match validate_payment_intent_id(&pi) {
+            Ok(pi) => pi,
+            Err(e) => return PspOutcome::Failed { error: e },
         };
         match self.post(&format!("/v1/payment_intents/{pi}/cancel"), &[], &req.idempotency_key).await {
             Ok(r) => self.parse_intent(r).await,

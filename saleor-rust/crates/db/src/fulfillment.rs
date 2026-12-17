@@ -338,6 +338,12 @@ pub async fn cancel_fulfillment(
         txn.commit().await?;
         return view(db, fulfillment_id).await;
     }
+    let order_id = f.order_id;
+    let _ = order_order::Entity::find_by_id(order_id)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("order not found"))?;
     if matches!(f.status.as_str(), "refunded" | "returned" | "refunded_and_returned") {
         return Err(fail(format!("{} fulfillments cannot be canceled", f.status)));
     }
@@ -345,17 +351,19 @@ pub async fn cancel_fulfillment(
         .filter(order_fulfillmentline::Column::FulfillmentId.eq(fulfillment_id))
         .all(&txn)
         .await?;
-    for fl in &lines {
-        let line = order_orderline::Entity::find_by_id(fl.order_line_id)
-            .lock(LockType::Update)
-            .one(&txn)
-            .await?
-            .ok_or_else(|| fail("order line not found"))?;
-        let mut lam: order_orderline::ActiveModel = line.into();
-        lam.quantity_fulfilled = Set((lam.quantity_fulfilled.clone().unwrap() - fl.quantity).max(0));
-        lam.update(&txn).await?;
-        if let Some(sid) = fl.stock_id {
-            increase_stock_qty(&txn, sid, fl.quantity).await?;
+    if f.status != "waiting_for_approval" {
+        for fl in &lines {
+            let line = order_orderline::Entity::find_by_id(fl.order_line_id)
+                .lock(LockType::Update)
+                .one(&txn)
+                .await?
+                .ok_or_else(|| fail("order line not found"))?;
+            let mut lam: order_orderline::ActiveModel = line.into();
+            lam.quantity_fulfilled = Set((lam.quantity_fulfilled.clone().unwrap() - fl.quantity).max(0));
+            lam.update(&txn).await?;
+            if let Some(sid) = fl.stock_id {
+                increase_stock_qty(&txn, sid, fl.quantity).await?;
+            }
         }
     }
     let mut fam: order_fulfillment::ActiveModel = f.into();
@@ -401,6 +409,7 @@ pub async fn refund_fulfillment_in(
     reason: &str,
     restock: bool,
 ) -> Result<i32> {
+    use sea_orm::sea_query::LockType;
     if items.is_empty() {
         return Err(fail("refund needs at least one line"));
     }
@@ -793,6 +802,15 @@ pub async fn approve_fulfillment(
     if f.status != "waiting_for_approval" {
         return Err(fail("only fulfillments waiting for approval can be approved"));
     }
+    let order_id = f.order_id;
+    let order = order_order::Entity::find_by_id(order_id)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("order not found"))?;
+    if matches!(order.status.as_str(), "canceled" | "draft" | "expired") {
+        return Err(fail(format!("order in status {} cannot be fulfilled", order.status)));
+    }
     let lines = order_fulfillmentline::Entity::find()
         .filter(order_fulfillmentline::Column::FulfillmentId.eq(fulfillment_id))
         .all(&txn)
@@ -810,28 +828,43 @@ pub async fn approve_fulfillment(
     };
     let tracked = tracked_map(&txn, &vids).await?;
     for fl in &lines {
-        let Some(l) = order_orderline::Entity::find_by_id(fl.order_line_id).one(&txn).await? else {
+        let Some(l) = order_orderline::Entity::find_by_id(fl.order_line_id)
+            .lock(LockType::Update)
+            .one(&txn)
+            .await?
+        else {
             continue;
         };
-        let Some(vid) = l.variant_id else { continue };
-        if !tracked.get(&vid).copied().unwrap_or(true) {
-            continue;
+        let done = fulfilled_qty(&txn, fl.order_line_id).await?;
+        if done + fl.quantity > l.quantity {
+            return Err(fail("fulfillment quantity exceeds remaining order line quantity"));
         }
-        let sid = match fl.stock_id {
-            Some(s) => s,
-            None => pick_stock(&txn, vid, fl.quantity).await?,
-        };
-        if allow_exceeded {
-            let s = warehouse_stock::Entity::find_by_id(sid)
-                .one(&txn)
-                .await?
-                .ok_or_else(|| fail("stock not found"))?;
-            let mut am: warehouse_stock::ActiveModel = s.into();
-            am.quantity = Set(am.quantity.clone().unwrap() - fl.quantity);
-            am.update(&txn).await?;
-        } else {
-            decrease_stock_qty(&txn, sid, fl.quantity).await?;
+        let is_tracked = l
+            .variant_id
+            .map(|vid| tracked.get(&vid).copied().unwrap_or(true))
+            .unwrap_or(false);
+        if is_tracked {
+            let vid = l.variant_id.ok_or_else(|| fail("line has no variant"))?;
+            let sid = match fl.stock_id {
+                Some(s) => s,
+                None => pick_stock(&txn, vid, fl.quantity).await?,
+            };
+            if allow_exceeded {
+                let s = warehouse_stock::Entity::find_by_id(sid)
+                    .lock(LockType::Update)
+                    .one(&txn)
+                    .await?
+                    .ok_or_else(|| fail("stock not found"))?;
+                let mut am: warehouse_stock::ActiveModel = s.into();
+                am.quantity = Set(am.quantity.clone().unwrap() - fl.quantity);
+                am.update(&txn).await?;
+            } else {
+                decrease_stock_qty(&txn, sid, fl.quantity).await?;
+            }
         }
+        let mut lam: order_orderline::ActiveModel = l.into();
+        lam.quantity_fulfilled = Set(lam.quantity_fulfilled.clone().unwrap() + fl.quantity);
+        lam.update(&txn).await?;
     }
     let mut fam: order_fulfillment::ActiveModel = f.into();
     fam.status = Set("fulfilled".to_string());
@@ -901,33 +934,41 @@ pub async fn cancel_fulfillment_to(
     if matches!(f.status.as_str(), "refunded" | "returned" | "refunded_and_returned") {
         return Err(fail(format!("{} fulfillments cannot be canceled", f.status)));
     }
+    let order_id = f.order_id;
+    let _ = order_order::Entity::find_by_id(order_id)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("order not found"))?;
     let lines = order_fulfillmentline::Entity::find()
         .filter(order_fulfillmentline::Column::FulfillmentId.eq(fulfillment_id))
         .all(&txn)
         .await?;
-    for fl in &lines {
-        let line = order_orderline::Entity::find_by_id(fl.order_line_id)
-            .lock(LockType::Update)
-            .one(&txn)
-            .await?
-            .ok_or_else(|| fail("order line not found"))?;
-        let mut lam: order_orderline::ActiveModel = line.into();
-        lam.quantity_fulfilled = Set((lam.quantity_fulfilled.clone().unwrap() - fl.quantity).max(0));
-        lam.update(&txn).await?;
-        let vid: Option<i32> = order_orderline::Entity::find_by_id(fl.order_line_id)
-            .one(&txn)
-            .await?
-            .and_then(|l| l.variant_id);
-        let sid = match (warehouse_id, vid) {
-            (Some(wid), Some(vid)) => stock_for_variant_warehouse(&txn, vid, wid)
+    if f.status != "waiting_for_approval" {
+        for fl in &lines {
+            let line = order_orderline::Entity::find_by_id(fl.order_line_id)
+                .lock(LockType::Update)
+                .one(&txn)
                 .await?
-                .ok_or_else(|| fail(format!("variant {vid} is not stocked in the chosen warehouse")))?,
-            _ => match fl.stock_id {
-                Some(s) => s,
-                None => continue,
-            },
-        };
-        increase_stock_qty(&txn, sid, fl.quantity).await?;
+                .ok_or_else(|| fail("order line not found"))?;
+            let mut lam: order_orderline::ActiveModel = line.into();
+            lam.quantity_fulfilled = Set((lam.quantity_fulfilled.clone().unwrap() - fl.quantity).max(0));
+            lam.update(&txn).await?;
+            let vid: Option<i32> = order_orderline::Entity::find_by_id(fl.order_line_id)
+                .one(&txn)
+                .await?
+                .and_then(|l| l.variant_id);
+            let sid = match (warehouse_id, vid) {
+                (Some(wid), Some(vid)) => stock_for_variant_warehouse(&txn, vid, wid)
+                    .await?
+                    .ok_or_else(|| fail(format!("variant {vid} is not stocked in the chosen warehouse")))?,
+                _ => match fl.stock_id {
+                    Some(s) => s,
+                    None => continue,
+                },
+            };
+            increase_stock_qty(&txn, sid, fl.quantity).await?;
+        }
     }
     let mut fam: order_fulfillment::ActiveModel = f.into();
     fam.status = Set("canceled".to_string());

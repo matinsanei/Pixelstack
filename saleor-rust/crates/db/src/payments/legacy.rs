@@ -85,7 +85,11 @@ pub async fn capture_legacy_payment(
         txn.rollback().await?;
         return Err(gateway_err("payment is not active"));
     }
-    if m.captured_amount + amount > m.total {
+    let Some(new_captured) = m.captured_amount.checked_add(amount) else {
+        txn.rollback().await?;
+        return Err(gateway_err("captured amount overflow"));
+    };
+    if new_captured > m.total {
         txn.rollback().await?;
         return Err(gateway_err(
             "cannot capture more than the uncaptured remainder",
@@ -93,8 +97,8 @@ pub async fn capture_legacy_payment(
     }
     let refunded = refunded_so_far(&m);
     let mut am: payment_payment::ActiveModel = m.into();
-    am.captured_amount = Set(am.captured_amount.clone().unwrap() + amount);
-    let captured = am.captured_amount.clone().unwrap();
+    am.captured_amount = Set(new_captured);
+    let captured = new_captured;
     let total = am.total.clone().unwrap();
     am.charge_status = Set(legacy_status(total, captured, refunded, true));
     am.modified_at = Set(chrono::Utc::now().into());
@@ -122,13 +126,17 @@ pub async fn refund_legacy_payment(
         return Err(gateway_err("payment not found"));
     };
     let refunded = refunded_so_far(&m);
-    if refunded + amount > m.captured_amount {
+    let Some(new_refunded) = refunded.checked_add(amount) else {
+        txn.rollback().await?;
+        return Err(gateway_err("refunded amount overflow"));
+    };
+    if new_refunded > m.captured_amount {
         txn.rollback().await?;
         return Err(gateway_err(
             "cannot refund more than captured-minus-refunded",
         ));
     }
-    let refunded = refunded + amount;
+    let refunded = new_refunded;
     let mut extra: serde_json::Value =
         serde_json::from_str(&m.extra_data).unwrap_or(serde_json::Value::Null);
     if !extra.is_object() {

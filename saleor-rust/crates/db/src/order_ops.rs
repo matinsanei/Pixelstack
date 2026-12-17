@@ -24,7 +24,7 @@ use chrono::Utc;
 use rust_decimal::Decimal;
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait,
-    QueryFilter, QuerySelect, Set, TransactionTrait,
+    QueryFilter, QuerySelect, Set, TransactionTrait, sea_query::LockType,
 };
 use serde_json::json;
 use uuid::Uuid;
@@ -85,7 +85,6 @@ async fn lock_order(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<order_
 /// line discounts from current line totals).
 async fn recalc_totals(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<()> {
     use std::collections::HashMap;
-    use crate::entities::{discount_orderdiscount, discount_orderlinediscount};
     let order = lock_order(txn, order_id).await?;
     let lines = order_orderline::Entity::find()
         .filter(order_orderline::Column::OrderId.eq(order_id))
@@ -145,13 +144,26 @@ async fn recalc_totals(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<()>
             }
         }
     }
-    let order_discounts: Decimal = discount_orderdiscount::Entity::find()
+    // Normalize persisted order discounts to monetary amounts before subtracting:
+    // imported percentage discounts can store the rate in `amount_value`.
+    let mut order_discounts = Decimal::ZERO;
+    for d in discount_orderdiscount::Entity::find()
         .filter(discount_orderdiscount::Column::OrderId.eq(order_id))
         .all(txn)
         .await?
-        .iter()
-        .map(|d| d.amount_value)
-        .sum();
+    {
+        let amount = if d.value_type.eq_ignore_ascii_case("percentage") {
+            (lines_total * d.value / Decimal::from(100)).min(lines_total)
+        } else {
+            d.amount_value.min(lines_total)
+        };
+        if amount != d.amount_value {
+            let mut dam: discount_orderdiscount::ActiveModel = d.into();
+            dam.amount_value = Set(amount);
+            dam.update(txn).await?;
+        }
+        order_discounts += amount;
+    }
     let net_total = (lines_total - line_discounts - order_discounts).max(Decimal::ZERO);
     let mut am: order_order::ActiveModel = order.into();
     am.total_net_amount = Set(net_total);
@@ -163,6 +175,7 @@ async fn recalc_totals(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<()>
     am.lines_count = Set(count);
     am.updated_at = Set(Utc::now().into());
     am.update(txn).await?;
+    crate::payments::refresh_order_statuses(txn, Some(order_id)).await?;
     Ok(())
 }
 
@@ -263,6 +276,7 @@ pub async fn capture_order(
         .select_only()
         .column(payment_transactionitem::Column::Id)
         .filter(payment_transactionitem::Column::OrderId.eq(order_id))
+        .lock(LockType::Update)
         .into_tuple()
         .all(&txn)
         .await?;
@@ -337,6 +351,7 @@ pub async fn refund_order(
         .select_only()
         .column(payment_transactionitem::Column::Id)
         .filter(payment_transactionitem::Column::OrderId.eq(order_id))
+        .lock(LockType::Update)
         .into_tuple()
         .all(&txn)
         .await?;
@@ -423,33 +438,36 @@ pub async fn mark_order_as_paid(
     transaction_reference: Option<String>,
     actor_id: Option<i32>,
 ) -> Result<()> {
-    let order = order_order::Entity::find_by_id(order_id)
-        .one(db)
-        .await?
-        .ok_or_else(|| fail(format!("order {order_id} not found")))?;
-    if order.status == "draft" {
-        return Err(fail("cannot mark a draft order as paid"));
-    }
-    let charged: Decimal = payment_transactionitem::Entity::find()
-        .select_only()
-        .column(payment_transactionitem::Column::ChargedValue)
-        .filter(payment_transactionitem::Column::OrderId.eq(order_id))
-        .into_tuple::<Decimal>()
-        .all(db)
-        .await?
-        .into_iter()
-        .sum();
-    let outstanding = order.total_gross_amount - charged;
-    if outstanding <= Decimal::ZERO {
-        return Err(fail("order is already paid"));
-    }
+    let (currency, outstanding) = {
+        let txn = db.begin().await?;
+        let order = lock_order(&txn, order_id).await?;
+        if order.status == "draft" {
+            return Err(fail("cannot mark a draft order as paid"));
+        }
+        let charged: Decimal = payment_transactionitem::Entity::find()
+            .select_only()
+            .column(payment_transactionitem::Column::ChargedValue)
+            .filter(payment_transactionitem::Column::OrderId.eq(order_id))
+            .into_tuple::<Decimal>()
+            .all(&txn)
+            .await?
+            .into_iter()
+            .sum();
+        let outstanding = order.total_gross_amount - charged;
+        if outstanding <= Decimal::ZERO {
+            return Err(fail("order is already paid"));
+        }
+        let currency = order.currency.clone();
+        txn.commit().await?;
+        (currency, outstanding)
+    };
     let key = format!("mark-paid-{order_id}");
     let created = crate::payments::create_transaction(
         db,
         &crate::payments::NewTransaction {
             checkout_id: None,
             order_id: Some(order_id),
-            currency: order.currency.clone(),
+            currency,
             name: String::new(),
             app_identifier: None,
             idempotency_key: Some(key.clone()),
@@ -599,6 +617,7 @@ pub async fn update_order_shipping(
     }
     am.updated_at = Set(Utc::now().into());
     am.update(&txn).await?;
+    recalc_totals(&txn, order_id).await?;
     write_event(&txn, order_id, "updated_address", json!({}), actor_id).await?;
     txn.commit().await?;
     Ok(())
@@ -784,6 +803,7 @@ pub async fn discount_add(
     }
     .insert(&txn)
     .await?;
+    recalc_totals(&txn, order_id).await?;
     write_event(&txn, order_id, "order_discount_added", json!({"discount_id": id.to_string()}), actor_id).await?;
     txn.commit().await?;
     Ok(id)
@@ -799,24 +819,35 @@ pub async fn discount_update(
     actor_id: Option<i32>,
 ) -> Result<Uuid> {
     let txn = db.begin().await?;
-    let d = discount_orderdiscount::Entity::find()
+    let d_init = discount_orderdiscount::Entity::find()
         .filter(discount_orderdiscount::Column::Id.eq(discount_id))
         .one(&txn)
         .await?
         .ok_or_else(|| fail(format!("discount {discount_id} not found")))?;
-    let oid = d.order_id.ok_or_else(|| fail("discount is not attached to an order"))?;
+    let oid = d_init.order_id.ok_or_else(|| fail("discount is not attached to an order"))?;
     let order = lock_order(&txn, oid).await?;
     require_editable(&order.status)?;
+    let d = discount_orderdiscount::Entity::find()
+        .filter(discount_orderdiscount::Column::Id.eq(discount_id))
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail(format!("discount {discount_id} not found")))?;
     if d.r#type != "manual" {
         return Err(fail("only manual discounts can be edited"));
     }
     let vt = value_type.as_deref().unwrap_or(&d.value_type).to_string();
     let vv = value.unwrap_or(d.value);
     parse_discount_value(&vt, vv)?;
-    let amount = if vt.eq_ignore_ascii_case("percentage") {
-        order.total_gross_amount * vv / Decimal::from(100)
+    let amount = if vt.eq_ignore_ascii_case(&d.value_type) && vv == d.value {
+        d.amount_value
     } else {
-        vv.min(order.total_gross_amount)
+        let base = order.total_gross_amount + d.amount_value;
+        if vt.eq_ignore_ascii_case("percentage") {
+            base * vv / Decimal::from(100)
+        } else {
+            vv.min(base)
+        }
     };
     let mut am: discount_orderdiscount::ActiveModel = d.into();
     am.value_type = Set(vt.to_lowercase());
@@ -826,6 +857,7 @@ pub async fn discount_update(
         am.reason = Set(reason);
     }
     am.update(&txn).await?;
+    recalc_totals(&txn, oid).await?;
     write_event(&txn, oid, "order_discount_updated", json!({"discount_id": discount_id.to_string()}), actor_id).await?;
     txn.commit().await?;
     Ok(oid)
@@ -851,6 +883,7 @@ pub async fn discount_delete(
     }
     let am: discount_orderdiscount::ActiveModel = d.into();
     am.delete(&txn).await?;
+    recalc_totals(&txn, oid).await?;
     write_event(&txn, oid, "order_discount_deleted", json!({"discount_id": discount_id.to_string()}), actor_id).await?;
     txn.commit().await?;
     Ok(oid)

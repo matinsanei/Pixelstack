@@ -617,6 +617,83 @@ pub async fn charge(
     .txn)
 }
 
+/// Atomically capture up to `max_amount` of authorized funds under the
+/// transaction row's `FOR UPDATE` lock, returning the amount actually captured.
+/// Transactional core of [`capture_up_to`]: locks the transaction row `FOR UPDATE`
+/// and captures up to `max_amount` from its remaining authorized balance inside an
+/// existing transaction.
+pub async fn capture_up_to_in(
+    txn: &impl sea_orm::ConnectionTrait,
+    transaction_id: i32,
+    max_amount: Decimal,
+    idempotency_key: &str,
+) -> Result<Decimal> {
+    if max_amount <= Decimal::ZERO {
+        return Ok(Decimal::ZERO);
+    }
+    use sea_orm::sea_query::LockType;
+    crate::entities::payment_transactionitem::Entity::find_by_id(transaction_id)
+        .lock(LockType::Update)
+        .one(txn)
+        .await?
+        .ok_or_else(|| {
+            crate::DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(transaction_id.to_string()))
+        })?;
+    let cur = view(txn, transaction_id).await?;
+    let take = cur.authorized.min(max_amount);
+    if take <= Decimal::ZERO {
+        return Ok(Decimal::ZERO);
+    }
+    let psp = Uuid::new_v4().to_string();
+    let mk = |t: String, k: String| NewEvent {
+        event_type: t,
+        amount: take,
+        currency: cur.currency.clone(),
+        psp_reference: Some(psp.clone()),
+        message: "manual gateway capture".to_string(),
+        idempotency_key: Some(k),
+        include_in_calculations: true,
+        related_granted_refund_id: None,
+        external_url: None,
+    };
+    report_event_in(
+        txn,
+        transaction_id,
+        &mk("charge_request".into(), format!("{idempotency_key}-req")),
+    )
+    .await?;
+    report_event_in(
+        txn,
+        transaction_id,
+        &mk("charge_success".into(), format!("{idempotency_key}-ok")),
+    )
+    .await?;
+    if let Some(actions) = post_actions(PspAction::Charge) {
+        set_actions(txn, transaction_id, actions, Some(psp)).await?;
+    }
+    Ok(take)
+}
+
+pub async fn capture_up_to(
+    db: &DatabaseConnection,
+    transaction_id: i32,
+    max_amount: Decimal,
+    idempotency_key: &str,
+) -> Result<Decimal> {
+    if max_amount <= Decimal::ZERO {
+        return Ok(Decimal::ZERO);
+    }
+    use sea_orm::TransactionTrait;
+    let txn = db.begin().await?;
+    let take = capture_up_to_in(&txn, transaction_id, max_amount, idempotency_key).await?;
+    txn.commit().await?;
+    if take > Decimal::ZERO {
+        let cur = view(db, transaction_id).await?;
+        refresh_order_statuses(db, cur.order_id).await?;
+    }
+    Ok(take)
+}
+
 /// Refund charged funds. Guarded: never above charged-minus-refunded.
 pub async fn refund(
     db: &DatabaseConnection,

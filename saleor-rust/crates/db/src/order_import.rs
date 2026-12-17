@@ -308,12 +308,19 @@ pub async fn import_order(db: &sea_orm::DatabaseConnection, o: &ImportOrder, act
         }
     }
     for d in &o.discounts {
+        // Persist a monetary amount: percentage discounts store the rate in
+        // `value`, so `amount_value` must be computed from the order total.
+        let amount_value = if d.value_type.eq_ignore_ascii_case("percentage") {
+            (total * d.value / Decimal::from(100)).min(total)
+        } else {
+            d.value.min(total)
+        };
         discount_orderdiscount::ActiveModel {
             id: Set(Uuid::new_v4()),
             r#type: Set("manual".to_string()),
             value_type: Set(d.value_type.clone()),
             value: Set(d.value),
-            amount_value: Set(d.value),
+            amount_value: Set(amount_value),
             currency: Set(o.currency.clone()),
             reason: Set(d.reason.clone()),
             order_id: Set(Some(id)),
