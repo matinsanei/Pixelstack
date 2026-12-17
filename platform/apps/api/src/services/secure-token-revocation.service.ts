@@ -48,6 +48,21 @@ export function __setRevocationStore(store: RevocationStore | null): void {
 
 async function resolveStore(): Promise<RevocationStore> {
   if (storeOverride) return storeOverride;
+  // Revocations share the dedicated auth Redis with OTP cooldowns, so general
+  // cache pressure cannot evict them.
+  const { authRedisClient } = await import('./cache.service.js');
+  return authRedisClient as unknown as RevocationStore;
+}
+
+/**
+ * Before REDIS_AUTH_URL existed, revocations were written to the main Redis.
+ * When the dedicated auth Redis is enabled, those legacy markers remain valid
+ * until their TTL expires, so a miss on the auth store must also check the
+ * legacy (main) store. Returns null when auth and main are the same client
+ * (no migration boundary) or when a test override is active.
+ */
+async function resolveLegacyStore(): Promise<RevocationStore | null> {
+  if (storeOverride || !process.env.REDIS_AUTH_URL) return null;
   const { redisClient } = await import('./cache.service.js');
   return redisClient as unknown as RevocationStore;
 }
@@ -74,8 +89,11 @@ async function withTimeout<T>(promise: Promise<T>): Promise<T | null> {
 }
 
 /**
- * Revoke a token by jti. Writes to BOTH Redis (hot path) and Postgres (fallback).
- * Returns true if revocation succeeded on at least one backend.
+ * Revoke a token by jti. Writes to BOTH Redis (hot path) and Postgres (durable
+ * fallback). Redis is ephemeral (a pod restart clears it), so revocation is
+ * only reported successful when the Postgres record is written. isTokenRevoked
+ * confirms every Redis miss against Postgres, so the durable row is what keeps
+ * a revoked token rejected after redis-auth is replaced.
  */
 export async function revokeTokenByJti(
   jti: string | undefined,
@@ -123,9 +141,11 @@ export async function revokeTokenByJti(
     logger.error('[REVOCATION] Postgres write failed:', error instanceof Error ? error.message : String(error));
   }
 
-  const success = redisOk || postgresOk;
+  const success = postgresOk;
   if (success) {
     logger.info(`[REVOCATION] Token ${jti} revoked (Redis: ${redisOk}, Postgres: ${postgresOk})`);
+  } else {
+    logger.error(`[REVOCATION] Token ${jti} revocation NOT durable: Postgres write failed (Redis: ${redisOk})`);
   }
   
   return success;
@@ -155,24 +175,47 @@ export async function isTokenRevoked(
     // Try Redis first (fast path)
     const store = await resolveStore();
     const redisBound = await withTimeout(store.exists(`${REVOKED_PREFIX}${jti}`));
-    
-    if (redisBound !== null) {
-      return Number(redisBound) > 0;
+
+    if (Number(redisBound) > 0) {
+      return true;
     }
-    
-    // Redis timed out: check Postgres as fallback
-    logger.warn('[REVOCATION] Redis timeout, checking Postgres fallback');
-    
+
+    // Legacy main-Redis markers written before REDIS_AUTH_URL was enabled stay
+    // effective until their remaining TTL expires. Bounded by withTimeout so a
+    // stalled legacy store cannot hold up the request.
+    const legacy = await resolveLegacyStore();
+    if (legacy) {
+      try {
+        const legacyBound = await withTimeout(legacy.exists(`${REVOKED_PREFIX}${jti}`));
+        if (Number(legacyBound) > 0) {
+          return true;
+        }
+      } catch (legacyErr) {
+        logger.warn(
+          '[REVOCATION] Legacy Redis lookup failed:',
+          legacyErr instanceof Error ? legacyErr.message : String(legacyErr),
+        );
+      }
+    }
+
+    // Redis miss (0) or timeout (null): the hot store is not authoritative for
+    // an absent key — Redis may have failed to persist the revocation write
+    // (e.g. OOM under noeviction). Always confirm against the durable table so
+    // a revoked token can never be accepted just because its key is missing.
+    if (redisBound === null) {
+      logger.warn('[REVOCATION] Redis timeout, checking Postgres fallback');
+    }
+
     // Hash the jti for lookup (SHA-256)
     const tokenHash = crypto.createHash('sha256').update(jti).digest('hex');
-    
+
     const result = await db.execute(sql`
       SELECT 1 FROM jwt_revoked_tokens
       WHERE token_hash = ${tokenHash}
       AND expires_at > NOW()
       LIMIT 1
     `);
-    
+
     const found = (result as any).rows?.length > 0;
     if (found) {
       logger.warn(`[REVOCATION] Token ${jti} found in Postgres fallback — marking revoked`);
@@ -237,11 +280,21 @@ export async function rememberRotation(
 
 export async function wasRotated(jti: string | undefined): Promise<boolean> {
   if (!jti || typeof jti !== 'string') return false;
+  const key = `${ROTATED_PREFIX}${jti}`;
   
   try {
     const store = await resolveStore();
-    const found = await withTimeout(store.exists(`${ROTATED_PREFIX}${jti}`));
-    return found !== null && Number(found) > 0;
+    const found = await withTimeout(store.exists(key));
+    if (found !== null && Number(found) > 0) return true;
+    // Revocation markers written before the auth-Redis switch live in the
+    // legacy (main) store. Check it on a miss so a concurrent refresh during
+    // the migration window still sees the grace marker.
+    const legacy = await resolveLegacyStore();
+    if (legacy) {
+      const legacyFound = await withTimeout(legacy.exists(key));
+      return legacyFound !== null && Number(legacyFound) > 0;
+    }
+    return false;
   } catch (error) {
     logger.error('[REVOCATION] rotation-grace check failed:', error instanceof Error ? error.message : String(error));
     return false;
