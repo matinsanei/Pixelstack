@@ -25,7 +25,13 @@ const toEnDigits = (value) => {
     .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
 };
 
+// Binding codes live under a distinct key namespace so a login code issued for
+// the same phone/shop cannot overwrite an outstanding binding code.
+const phoneBindingId = (phone) => `bind:${phone}`;
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const isValidEmail = (value) =>
+  typeof value === 'string' && EMAIL_RE.test(value.trim());
 const PHONE_RE = /^\+?[0-9]{8,15}$/;
 
 // 8–128 chars. Rules mirror what the frontend enforces, so the API stays the
@@ -53,6 +59,8 @@ const formatUserSettings = (user) => ({
   createdAt: user.createdAt,
   lastLogin: user.lastLogin,
   // ✅ Extract preferences from metadata JSONB
+  secondaryEmail: user.metadata?.secondaryEmail || '',
+  secondaryEmailVerified: !!user.metadata?.secondaryEmailVerified,
   preferences: user.metadata?.preferences || {},
   notifications: user.metadata?.notifications || {},
   language: user.metadata?.language || 'fa',
@@ -163,6 +171,7 @@ export const updateUserSettings = async (req, res, next) => {
         .select({ metadata: users.metadata })
         .from(users)
         .where(eq(users.id, userId))
+        .for('update')
         .limit(1);
 
       if (currentUser.length === 0) {
@@ -393,7 +402,7 @@ export const handleSendEmailChangeCode = async (req, res, next) => {
     }
 
     const code = await codeManager.storeCode(`me:email:${userId}`);
-    await redisClient.set(`pending:email:${userId}`, email, 'EX', 900);
+    await redisClient.set(`pending:email:${userId}`, email, { EX: 900 });
     await emailService.sendVerificationCode(email, code);
 
     logger.info(`✅ [User] Email change code sent for user ${userId}`);
@@ -467,6 +476,127 @@ export const handleVerifyEmailChange = async (req, res, next) => {
 };
 
 /**
+ * Send a verification code to the user's secondary email address.
+ * @route POST /api/me/secondary-email/send-code
+ */
+export const handleSendSecondaryEmailCode = async (req, res, next) => {
+  try {
+    const { userId } = req.user;
+    const email = String(req.body.email || '').trim().toLowerCase();
+
+    if (!isValidEmail(email)) {
+      throw badRequest('A valid email address is required.');
+    }
+    if (email.length > 255) {
+      throw badRequest('Email is too long.');
+    }
+
+    const [user] = await db
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+
+    if (!user) {
+      const error = new Error('User not found.');
+      error.statusCode = 404;
+      throw error;
+    }
+    if (user.email && email === user.email.toLowerCase()) {
+      throw badRequest('Secondary email must be different from your primary email.');
+    }
+
+    const code = await codeManager.storeCode(`me:secondary-email:${userId}:${email}`);
+    await redisClient.set(`pending:secondary-email:${userId}`, email, { EX: 900 });
+    await emailService.sendVerificationCode(email, code);
+
+    logger.info(`✅ [User] Secondary email verification code sent for user ${userId}`);
+    res.status(200).json({ success: true, message: 'Verification code sent to your secondary email.' });
+  } catch (error) {
+    logger.error('❌ [User] Error sending secondary email code:', error);
+    next(error);
+  }
+};
+
+/**
+ * Confirm the code for the pending secondary email and save it in user metadata.
+ * Does not modify the primary email address.
+ * @route POST /api/me/secondary-email/verify
+ */
+export const handleVerifySecondaryEmail = async (req, res, next) => {
+  try {
+    const { userId } = req.user;
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const code = String(req.body.code || '').trim();
+
+    if (!isValidEmail(email)) {
+      throw badRequest('A valid email address is required.');
+    }
+
+    const pendingEmail = await redisClient.get(`pending:secondary-email:${userId}`);
+    if (!pendingEmail || pendingEmail !== email) {
+      throw badRequest('No pending secondary email verification for this address. Please request a new code.');
+    }
+
+    const ok = await codeManager.verifyCode(`me:secondary-email:${userId}:${email}`, code);
+    if (!ok) {
+      throw badRequest('Invalid or expired verification code.');
+    }
+
+    const result = await db.transaction(async (tx) => {
+      const [currentUser] = await tx
+        .select({ metadata: users.metadata })
+        .from(users)
+        .where(eq(users.id, userId))
+        .for('update')
+        .limit(1);
+
+      if (!currentUser) {
+        const error = new Error('User not found.');
+        error.statusCode = 404;
+        throw error;
+      }
+
+      const updatedMetadata = {
+        ...(currentUser.metadata || {}),
+        secondaryEmail: email,
+        secondaryEmailVerified: true,
+      };
+
+      return tx
+        .update(users)
+        .set({ metadata: updatedMetadata, updatedAt: new Date() })
+        .where(eq(users.id, userId))
+        .returning();
+    });
+
+    if (result.length === 0) {
+      const error = new Error('Failed to save secondary email.');
+      error.statusCode = 500;
+      throw error;
+    }
+
+    // Delete the pending marker only if it still holds this verified address,
+    // so a newer challenge created by another tab is preserved.
+    const pendingKey = `pending:secondary-email:${userId}`;
+    await redisClient.eval(
+      "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end",
+      { keys: [pendingKey], arguments: [email] }
+    );
+
+    logger.info(`✅ [User] Secondary email verified for user ${userId}`);
+    res.status(200).json({
+      success: true,
+      message: 'Secondary email verified successfully.',
+      settings: formatUserSettings(result[0]),
+    });
+  } catch (error) {
+    logger.error('❌ [User] Error verifying secondary email:', error);
+    next(error);
+  }
+};
+
+/**
  * Send a verification OTP to the user's NEW phone number.
  * @route POST /api/user/phone/send-code
  */
@@ -505,7 +635,7 @@ export const handleSendPhoneChangeCode = async (req, res, next) => {
     }
 
     const code = await codeManager.storeCode(`me:phone:${userId}`);
-    await redisClient.set(`pending:phone:${userId}`, phone, 'EX', 900);
+    await redisClient.set(`pending:phone:${userId}`, phone, { EX: 900 });
     await smsService.sendVerificationCode(phone, code);
 
     logger.info(`✅ [User] Phone change OTP sent for user ${userId}`);
@@ -605,8 +735,8 @@ export const handleSendPhoneVerificationOtp = async (req, res, next) => {
       throw error;
     }
 
-    // ✅ Generate and store OTP code
-    const code = await codeManager.storeCode(phone);
+    // ✅ Generate and store OTP code (binding-specific namespace)
+    const code = await codeManager.storeCode(phoneBindingId(phone));
 
     // ✅ Send SMS (error handling inside service)
     await smsService.sendVerificationCode(phone, code);
@@ -638,8 +768,11 @@ export const handleVerifyPhoneOtp = async (req, res, next) => {
       throw error;
     }
 
-    // ✅ Verify OTP code
-    if (!codeManager.verifyCode(phone, code)) {
+    // ✅ Claim the binding code without consuming it. The claim blocks
+    // concurrent requests, while keeping the code lets the user retry if the
+    // database update below fails.
+    const bindingId = phoneBindingId(phone);
+    if (!(await codeManager.claimCode(bindingId, code))) {
       const error = new Error('Invalid or expired verification code.');
       error.statusCode = 400;
       throw error;
@@ -662,7 +795,15 @@ export const handleVerifyPhoneOtp = async (req, res, next) => {
           phone: users.phone,
           isVerified: users.isVerified,
         });
+
+      if (result.length === 0) {
+        const error = new Error('Failed to update phone number.');
+        error.statusCode = 500;
+        throw error;
+      }
     } catch (dbError) {
+      // Release the claim but keep the code so the update can be retried.
+      await codeManager.releaseCodeClaim(bindingId);
       // Drizzle wraps the pg error — the SQLSTATE code lives on dbError.cause.
       if (dbError.code === '23505' || dbError.cause?.code === '23505') {
         // unique_violation — phone already exists for another user
@@ -673,10 +814,14 @@ export const handleVerifyPhoneOtp = async (req, res, next) => {
       throw dbError;
     }
 
-    if (result.length === 0) {
-      const error = new Error('Failed to update phone number.');
-      error.statusCode = 500;
-      throw error;
+    // Success: the database update is already committed, so a failed code
+    // cleanup must not turn this into an error response.
+    try {
+      await codeManager.consumeCode(bindingId, code);
+    } catch (cleanupError) {
+      logger.warn(
+        `[User] Phone verification committed but code cleanup failed for ${bindingId}: ${cleanupError.message}`
+      );
     }
 
     const updatedUser = result[0];

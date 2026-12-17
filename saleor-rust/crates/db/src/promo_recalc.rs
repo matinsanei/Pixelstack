@@ -54,22 +54,6 @@ async fn dirty_rules(
         .map_err(DbError::SeaOrm)?;
     let mut out = Vec::new();
     for r in rules {
-        // Django's exclusion: null/zero reward or empty predicate never
-        // match anything (and would poison the M2M with junk).
-        let reward = r.reward_value.unwrap_or(Decimal::ZERO);
-        let pred_empty = r
-            .catalogue_predicate
-            .as_object()
-            .map(|o| o.is_empty())
-            .unwrap_or(true);
-        if reward <= Decimal::ZERO || pred_empty {
-            // Still clear the flag — upstream would exclude these from the
-            // batch but never revisit them either.
-            let mut am: crate::entities::discount_promotionrule::ActiveModel = r.clone().into();
-            am.variants_dirty = Set(Some(false));
-            am.update(db).await.map_err(DbError::SeaOrm)?;
-            continue;
-        }
         // Parent must be an ACTIVE catalogue promotion.
         use crate::entities::discount_promotion::{Column as PCol, Entity as PEnt};
         let active = PEnt::find_by_id(r.promotion_id)
@@ -116,28 +100,36 @@ pub async fn refresh_rule_variant_links(db: &sea_orm::DatabaseConnection) -> Res
     let mut ctx_cache: HashMap<i32, promotions::VariantContext> = HashMap::new();
     let mut done = 0;
     for r in rules {
-        let rule_view = promotions::ActiveRule {
-            rule_id: r.id,
-            reward_value_type: r.reward_value_type.clone().unwrap_or_default(),
-            reward_value: r.reward_value.unwrap_or(Decimal::ZERO),
-            promotion_name: String::new(),
-            rule_name: r.name.clone().unwrap_or_default(),
-            predicate: r.catalogue_predicate.clone(),
-            promotion_end: None,
-            reward_type: r.reward_type.clone().unwrap_or_default(),
-        };
+        // Evaluate the catalogue predicate directly (not `rule_matches_variant`,
+        // which treats existing M2M rows as a match) so removed variants are
+        // pruned. Null/zero reward or empty predicate yields an empty `wanted`
+        // set, clearing stale links and dirtying their listings.
+        let reward = r.reward_value.unwrap_or(Decimal::ZERO);
+        let pred_empty = r
+            .catalogue_predicate
+            .as_object()
+            .map(|o| o.is_empty())
+            .unwrap_or(true);
         let mut wanted: HashSet<i32> = HashSet::new();
-        for (vid, pid) in &variants {
-            let ctx = match ctx_cache.get(pid) {
-                Some(c) => c.clone(),
-                None => {
-                    let c = promotions::variant_context(db, *pid).await?;
-                    ctx_cache.insert(*pid, c.clone());
-                    c
+        if reward > Decimal::ZERO && !pred_empty {
+            for (vid, pid) in &variants {
+                let ctx = match ctx_cache.get(pid) {
+                    Some(c) => c.clone(),
+                    None => {
+                        let c = promotions::variant_context(db, *pid).await?;
+                        ctx_cache.insert(*pid, c.clone());
+                        c
+                    }
+                };
+                if saleor_rustify_core::discount::predicate_matches(
+                    &r.catalogue_predicate,
+                    *vid,
+                    ctx.product_id,
+                    ctx.category_id,
+                    &ctx.collection_ids,
+                ) {
+                    wanted.insert(*vid);
                 }
-            };
-            if promotions::rule_matches_variant(db, &rule_view, *vid, &ctx).await? {
-                wanted.insert(*vid);
             }
         }
         let existing: HashSet<i32> = MVEnt::find()

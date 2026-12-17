@@ -153,7 +153,7 @@ const MobileSearchOverlay: React.FC<MobileSearchOverlayProps> = memo(
         let cancelled = false;
         setIsLoading(true);
         api
-          .get<{ data: Suggestion[] }>(`/api/search/suggestions?q=${debouncedSearch}`)
+          .get<{ data: Suggestion[] }>(`/api/search/suggestions?q=${encodeURIComponent(debouncedSearch)}`)
           .then((res) => {
             if (!cancelled) {
               setSuggestions(res.data.data || []);

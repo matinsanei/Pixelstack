@@ -5,7 +5,7 @@ import {
   InternalServerError,
 } from "../utils/ApiError.js";
 import { verifyTokenWithCache } from "../services/jwt-verification-cache.service.js";
-import { isTokenRevoked } from "../services/secure-token-revocation.service.js";
+import { isTokenRevoked, RevocationUnavailableError } from "../services/secure-token-revocation.service.js";
 import { RequestContextStore } from "../core/request-context.js";
 
 declare global {
@@ -60,11 +60,22 @@ export const authMiddleware = async (
 
     // Revoked tokens (logout-everywhere, stolen-token kill) are rejected
     // even though the signature is valid. NOW FAIL-CLOSED by default:
-    // isTokenRevoked returns true on ANY backend failure.
-    if (await isTokenRevoked(payload.jti)) {
-      return next(
-        new UnauthorizedError("Session has been revoked. Please sign in again."),
-      );
+    // return 503 if the revocation store is unavailable, 401 if revoked.
+    try {
+      if (await isTokenRevoked(payload.jti, { throwOnError: true })) {
+        return next(
+          new UnauthorizedError("Session has been revoked. Please sign in again."),
+        );
+      }
+    } catch (revErr) {
+      if (revErr instanceof RevocationUnavailableError) {
+        _res.status(503).json({
+          success: false,
+          error: "Authentication service temporarily unavailable.",
+        });
+        return;
+      }
+      throw revErr;
     }
 
     // Phase-1 multi-tenancy: a token is bound to the shop it was minted for.

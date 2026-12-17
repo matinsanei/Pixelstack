@@ -23,9 +23,12 @@ scrape_configs:
   # ═════════════════════════════════════════════════════════════════════════
   - job_name: 'haproxy'
     static_configs:
-      - targets: ['haproxy:8404']
+      - targets: ['haproxy-lb:8404']
     metrics_path: '/metrics'
     scrape_interval: 5s
+    basic_auth:
+      username_file: '/etc/prometheus/auth/stats_user'
+      password_file: '/etc/prometheus/auth/stats_pass'
 
   # ═════════════════════════════════════════════════════════════════════════
   # NGINX Metrics

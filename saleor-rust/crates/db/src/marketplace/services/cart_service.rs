@@ -1,6 +1,6 @@
 use chrono::Utc;
 use sea_orm::{
-    sea_query::LockType, ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait,
+    ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait,
     QueryFilter, QuerySelect, Set, TransactionTrait,
 };
 use uuid::Uuid;
@@ -58,10 +58,10 @@ impl<'a> CartService<'a> {
 
         let txn = self.db.begin().await?;
 
-        // 1. Get or create cart (lock before touching items to match checkout_cart_tx)
+        // 1. Get or create cart (lock cart first to serialize with remove_item and checkout)
         let cart = match MarketplaceCart::find()
             .filter(marketplace_cart::Column::UserId.eq(user_id))
-            .lock(LockType::Update)
+            .lock_exclusive()
             .one(&txn)
             .await?
         {
@@ -78,7 +78,7 @@ impl<'a> CartService<'a> {
             }
         };
 
-        // 2. Fetch variant and its product to obtain vendor_id and pricing
+        // 2. Fetch variant and its product to obtain vendor_id and pricing (read-only; checkout locks variant for stock decrement)
         let variant = ProductVariant::find_by_id(product_variant_id)
             .one(&txn)
             .await?
@@ -88,11 +88,20 @@ impl<'a> CartService<'a> {
             .one(&txn)
             .await?
             .ok_or_else(|| DbError::Catalog(format!("product {} not found", variant.product_id)))?;
+        if !product.is_published {
+            return Err(DbError::Catalog("product is not published".into()));
+        }
+        if quantity > variant.stock_quantity {
+            return Err(DbError::Catalog(
+                "requested quantity exceeds available stock".into(),
+            ));
+        }
 
         // 3. Upsert cart item
         let existing_item = MarketplaceCartItem::find()
             .filter(marketplace_cart_item::Column::CartId.eq(cart.id))
             .filter(marketplace_cart_item::Column::ProductVariantId.eq(product_variant_id))
+            .lock_exclusive()
             .one(&txn)
             .await?;
 
@@ -100,7 +109,15 @@ impl<'a> CartService<'a> {
         let saved_item = match existing_item {
             Some(item) => {
                 let mut active: CartItemActive = item.clone().into();
-                let new_qty = item.quantity + quantity;
+                let new_qty = item
+                    .quantity
+                    .checked_add(quantity)
+                    .ok_or_else(|| DbError::Catalog("cart item quantity overflow".into()))?;
+                if new_qty > variant.stock_quantity {
+                    return Err(DbError::Catalog(
+                        "requested quantity exceeds available stock".into(),
+                    ));
+                }
                 active.quantity = Set(new_qty);
                 active.price_amount = Set(variant.price_amount);
                 active.update(&txn).await?
@@ -135,7 +152,7 @@ impl<'a> CartService<'a> {
 
         let cart = MarketplaceCart::find()
             .filter(marketplace_cart::Column::UserId.eq(user_id))
-            .lock(LockType::Update)
+            .lock_exclusive()
             .one(&txn)
             .await?
             .ok_or_else(|| DbError::Catalog("cart not found".into()))?;

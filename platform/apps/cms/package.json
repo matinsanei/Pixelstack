@@ -1,6 +1,8 @@
 {
   "name": "@pixelstack/cms-admin",
   "version": "1.0.0",
+  "license": "UNLICENSED",
+  "author": "Matin Sanei",
   "private": true,
   "type": "module",
   "scripts": {

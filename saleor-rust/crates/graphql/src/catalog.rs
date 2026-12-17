@@ -745,7 +745,15 @@ impl CatalogQuery {
             .await
             .map_err(|e| Error::new(e.to_string()))?;
         let total = all.len() as i32;
-        let assembled = assemble_list_products(db, all).await?;
+        let is_staff = crate::account::require_perm(ctx, "manage_products")
+            .await
+            .is_ok();
+        let mut assembled = assemble_list_products(db, all).await?;
+        if !is_staff {
+            for p in &mut assembled {
+                strip_product_cost_price(p);
+            }
+        }
         let edges = assembled
             .into_iter()
             .skip(off)
@@ -812,7 +820,15 @@ impl CatalogQuery {
         } else {
             items
         };
-        let out = assemble_list_products(db, items).await?;
+        let is_staff = crate::account::require_perm(ctx, "manage_products")
+            .await
+            .is_ok();
+        let mut out = assemble_list_products(db, items).await?;
+        if !is_staff {
+            for p in &mut out {
+                strip_product_cost_price(p);
+            }
+        }
         Ok(out.into_iter().next())
     }
 
@@ -896,15 +912,19 @@ impl CatalogQuery {
         }))
     }
 
-    /// Saleor `productVariant(id, sku, ...)`.
+    /// Saleor `productVariant(id, sku, channel, ...)`.
     async fn product_variant(
         &self,
         ctx: &Context<'_>,
         id: Option<ID>,
         sku: Option<String>,
+        channel: Option<String>,
     ) -> Result<Option<gen::ProductVariant>> {
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
+        let is_staff = crate::account::require_perm(ctx, "manage_products")
+            .await
+            .is_ok();
         let vid = match id
             .as_ref()
             .and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))
@@ -918,8 +938,38 @@ impl CatalogQuery {
                 None => return Ok(None),
             },
         };
+        if !is_staff {
+            let ch = channel
+                .or_else(|| request_channel(ctx))
+                .unwrap_or_else(saleor_rustify_db::catalog::fallback_channel_slug);
+            use sea_orm::{ConnectionTrait, Statement};
+            let published = db
+                .query_one(Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "SELECT 1 FROM product_productvariant v \
+                     JOIN product_productchannellisting pcl ON pcl.product_id = v.product_id \
+                     JOIN channel_channel ch ON ch.id = pcl.channel_id \
+                     WHERE v.id = $1 AND ch.slug = $2 AND pcl.is_published = TRUE \
+                     LIMIT 1"
+                        .to_string(),
+                    [vid.into(), ch.into()],
+                ))
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+                .is_some();
+            if !published {
+                return Ok(None);
+            }
+        }
         let out = assemble_variants(db, vec![vid]).await?;
-        Ok(out.into_iter().next().map(|(_, v)| v))
+        Ok(out.into_iter().next().map(|(_, mut v)| {
+            if !is_staff {
+                for l in &mut v.channel_listings {
+                    l.cost_price = None;
+                }
+            }
+            v
+        }))
     }
 
     /// Saleor `productVariants` list with filter/where/channel/ids/search.
@@ -937,12 +987,26 @@ impl CatalogQuery {
         before: Option<String>,
         last: Option<i32>,
     ) -> Result<Option<gen::ProductVariantCountableConnection>> {
-        let _ = (channel, sort_by, before, last);
+        let _ = (sort_by, before, last);
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
+        let is_staff = crate::account::require_perm(ctx, "manage_products")
+            .await
+            .is_ok();
         use saleor_rustify_db::entities::product_productvariant::Column as VCol;
         use sea_orm::{ColumnTrait, Condition, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
         let mut cond = Condition::all();
+        if !is_staff {
+            let ch = channel
+                .or_else(|| request_channel(ctx))
+                .unwrap_or_else(saleor_rustify_db::catalog::fallback_channel_slug);
+            cond = cond.add(sea_orm::sea_query::Expr::cust_with_values(
+                "product_id IN (SELECT pcl.product_id FROM product_productchannellisting pcl \
+                 JOIN channel_channel ch ON ch.id = pcl.channel_id \
+                 WHERE ch.slug = $1 AND pcl.is_published = TRUE)",
+                [ch],
+            ));
+        }
         // ids arg (direct GID list)
         if let Some(id_list) = ids.as_ref() {
             let list: Vec<i32> = id_list
@@ -1007,7 +1071,14 @@ impl CatalogQuery {
         let assembled = assemble_variants(db, page).await?;
         let edges = assembled
             .into_iter()
-            .map(|(_, v)| gen::ProductVariantCountableEdge { node: Some(v) })
+            .map(|(_, mut v)| {
+                if !is_staff {
+                    for l in &mut v.channel_listings {
+                        l.cost_price = None;
+                    }
+                }
+                gen::ProductVariantCountableEdge { node: Some(v) }
+            })
             .collect();
         Ok(Some(gen::ProductVariantCountableConnection {
             page_info: Some(crate::common::PageInfo {
@@ -1976,6 +2047,23 @@ pub(crate) async fn assemble_variants(
     Ok(out)
 }
 
+pub(crate) fn strip_variant_cost_price(v: &mut gen::ProductVariant) {
+    for l in &mut v.channel_listings {
+        l.cost_price = None;
+    }
+}
+
+pub(crate) fn strip_product_cost_price(p: &mut gen::Product) {
+    if let Some(dv) = &mut p.default_variant {
+        strip_variant_cost_price(dv);
+    }
+    if let Some(vs) = &mut p.variants {
+        for v in vs {
+            strip_variant_cost_price(v);
+        }
+    }
+}
+
 /// Variants grid (`product.productVariants`) with search + pagination.
 pub(crate) async fn product_variants_page(
     db: &sea_orm::DatabaseConnection,
@@ -1983,6 +2071,7 @@ pub(crate) async fn product_variants_page(
     search: Option<String>,
     first: Option<i32>,
     after: Option<String>,
+    include_cost_price: bool,
 ) -> Result<Option<gen::ProductVariantCountableConnection>> {
     use sea_orm::{ConnectionTrait, Statement};
     let mut sql = "SELECT id FROM product_productvariant WHERE product_id = $1".to_string();
@@ -2010,7 +2099,12 @@ pub(crate) async fn product_variants_page(
         .unwrap_or(0);
     let lim = first.unwrap_or(20).clamp(1, 100) as usize;
     let page_ids: Vec<i32> = ids.into_iter().skip(off).take(lim).collect();
-    let assembled = assemble_variants(db, page_ids).await?;
+    let mut assembled = assemble_variants(db, page_ids).await?;
+    if !include_cost_price {
+        for (_, v) in &mut assembled {
+            strip_variant_cost_price(v);
+        }
+    }
     let edges = assembled
         .into_iter()
         .map(|(_, v)| gen::ProductVariantCountableEdge { node: Some(v) })
@@ -2566,6 +2660,9 @@ async fn bulk_product_from(
     }
     let mut variants = vec![];
     for v in p.variants.clone().unwrap_or_default() {
+        if v.quantity_limit_per_customer.is_some_and(|l| l <= 0) {
+            return Err("quantity limit must be positive".to_string());
+        }
         if let Some(s) = v.sku.clone().filter(|s| !s.trim().is_empty()) {
             let taken: bool = saleor_rustify_db::entities::product_productvariant::Entity::find()
                 .filter(
@@ -4692,6 +4789,7 @@ impl CatalogWriteMutation {
             entity_type: input.entity_type.as_ref().map(entity_type_name),
             unit: input.unit.as_ref().map(|u| format!("{u:?}").to_lowercase()),
             value_required: input.value_required.unwrap_or(false),
+            is_variant_only: input.is_variant_only.unwrap_or(false),
             external_reference: input.external_reference.clone(),
             reference_types: input
                 .reference_types
@@ -5455,6 +5553,7 @@ pub(crate) async fn collection_products(
     channel: Option<&str>,
     first: Option<i32>,
     after: Option<String>,
+    include_cost_price: bool,
 ) -> Option<GqlProductConnection> {
     use sea_orm::{ConnectionTrait, Statement};
     let cid = saleor_rustify_db::catalog::parse_gid(coll_gid)?;
@@ -5496,7 +5595,12 @@ pub(crate) async fn collection_products(
     let items = saleor_rustify_db::catalog::list_products_filtered(db, &ch, &f, 100)
         .await
         .ok()?;
-    let assembled = assemble_list_products(db, items).await.ok()?;
+    let mut assembled = assemble_list_products(db, items).await.ok()?;
+    if !include_cost_price {
+        for p in &mut assembled {
+            strip_product_cost_price(p);
+        }
+    }
     let edges = assembled
         .into_iter()
         .map(|p| GqlProductEdge {

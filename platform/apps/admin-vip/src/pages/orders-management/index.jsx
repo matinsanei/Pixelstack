@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import Header from '../../components/ui/Header';
 import LoadingSpinner from '../../components/LoadingSpinner';
@@ -72,18 +72,29 @@ const OrdersManagement = () => {
   const [page, setPage] = useState(1);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState(null);
+  const detailReqRef = useRef(0);
+  // Refresh calls fetchOrders directly, so a response from a page the user
+  // has already left must not clamp or replace the current page.
+  const listReqRef = useRef(0);
+  const listAbortRef = useRef(null);
   const [sortBy, setSortBy] = useState('created_at');
   const [sortOrder, setSortOrder] = useState('desc');
   const LIMIT = 20;
 
-  const fetchOrders = useCallback(async () => {
+  const fetchOrders = useCallback(async (signal) => {
+    const reqId = ++listReqRef.current;
+    listAbortRef.current?.abort();
+    const ownController = signal ? null : new AbortController();
+    if (ownController) listAbortRef.current = ownController;
+    const effectiveSignal = signal || ownController.signal;
     setLoading(true);
     setError(null);
     try {
       const token = getAccessToken();
       const params = new URLSearchParams({
+        page: String(page),
         limit: String(LIMIT),
-        offset: String((page - 1) * LIMIT),
         sortBy,
         sortOrder,
       });
@@ -94,16 +105,32 @@ const OrdersManagement = () => {
       const res = await fetch(`${API_URL}/api/admin/orders?${params}`, {
         headers: { Authorization: `Bearer ${token}` },
         credentials: 'include',
+        signal: effectiveSignal,
       });
-      const data = await res.json();
-      if (data.success) {
-        setOrders(data.data);
-        setTotal(data.meta.total);
+      if (res.status === 401) {
+        window.location.href = '/login';
+        return;
       }
-    } catch {
-      setError(t('orders:errorLoad'));
+      const data = await res.json();
+      if (reqId !== listReqRef.current) return;
+      if (res.ok && data.success) {
+        const nextTotal = Number(data.meta?.total) || 0;
+        const maxPage = Math.max(1, Math.ceil(nextTotal / LIMIT));
+        if (data.data.length === 0 && page > maxPage) {
+          // The last row on this page disappeared; go back to a valid page
+          // instead of hiding pagination behind an empty state.
+          setPage(maxPage);
+          return;
+        }
+        setOrders(data.data);
+        setTotal(nextTotal);
+      } else {
+        setError(data.error || data.message || t('orders:errorLoad'));
+      }
+    } catch (err) {
+      if (reqId === listReqRef.current && err?.name !== 'AbortError') setError(t('orders:errorLoad'));
     } finally {
-      setLoading(false);
+      if (reqId === listReqRef.current && !effectiveSignal?.aborted) setLoading(false);
     }
   }, [page, search, statusFilter, paymentFilter, sortBy, sortOrder, t]);
 
@@ -120,20 +147,45 @@ const OrdersManagement = () => {
   }, []);
 
   const fetchOrderDetail = async (id) => {
+    const reqId = ++detailReqRef.current;
     setDetailLoading(true);
+    setDetailError(null);
     try {
       const token = getAccessToken();
       const res = await fetch(`${API_URL}/api/admin/orders/${id}`, {
         headers: { Authorization: `Bearer ${token}` },
         credentials: 'include',
       });
+      if (reqId !== detailReqRef.current) return;
+      if (res.status === 401) {
+        window.location.href = '/login';
+        return;
+      }
       const data = await res.json();
-      if (data.success) setSelectedOrder(data.data);
-    } catch { /* ignore */ }
-    finally { setDetailLoading(false); }
+      if (reqId !== detailReqRef.current) return;
+      if (res.ok && data.success) {
+        setSelectedOrder(data.data);
+      } else {
+        setDetailError(data.error || data.message || t('orders:errorLoad'));
+      }
+    } catch {
+      if (reqId === detailReqRef.current) setDetailError(t('orders:errorLoad'));
+    }
+    finally { if (reqId === detailReqRef.current) setDetailLoading(false); }
   };
 
-  useEffect(() => { fetchOrders(); }, [fetchOrders]);
+  useEffect(() => {
+    // Invalidate and abort any in-flight manual Refresh immediately when query
+    // parameters change so it cannot resolve or clamp during the search debounce.
+    ++listReqRef.current;
+    listAbortRef.current?.abort();
+    const controller = new AbortController();
+    const timer = setTimeout(() => fetchOrders(controller.signal), search ? 250 : 0);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [fetchOrders, search]);
   useEffect(() => { fetchStats(); }, [fetchStats]);
 
   const totalPages = Math.ceil(total / LIMIT);
@@ -224,6 +276,21 @@ const OrdersManagement = () => {
             ))}
           </select>
         </div>
+
+        {/* Detail Error Banner */}
+        {detailError && (
+          <div className="mb-4 p-4 bg-red-500/10 border border-red-500/20 rounded-xl flex items-center justify-between gap-4">
+            <p className="text-sm text-red-400">{detailError}</p>
+            <button
+              type="button"
+              onClick={() => setDetailError(null)}
+              aria-label={t('orders:dismissError')}
+              className="text-xs text-red-300 hover:text-white"
+            >
+              ✕
+            </button>
+          </div>
+        )}
 
         {/* Orders Table */}
         {loading ? (

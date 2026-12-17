@@ -44,6 +44,10 @@ spec:
           value: "/app/strapi-components"
         - name: REDIS_URL
           value: "redis://:$(REDIS_PASSWORD)@redis-master:6379"
+        # Auth keys (cooldowns, OTP codes, revocations) use their own Redis so
+        # cache pressure cannot reject or evict them.
+        - name: REDIS_AUTH_URL
+          value: "redis://:$(REDIS_PASSWORD)@redis-auth:6379"
         - name: DB_HOST
           value: "pgbouncer"
         - name: DB_PORT
@@ -463,6 +467,21 @@ spec:
           storage: 30Gi
 
 ---
+# Saleor Redis PersistentVolumeClaim (standalone PVC so StatefulSet updates
+# do not mutate immutable spec.volumeClaimTemplates on existing clusters)
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: saleor-redis-pvc
+  namespace: pixelstack
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+
+---
 # Saleor Redis StatefulSet
 apiVersion: apps/v1
 kind: StatefulSet
@@ -491,12 +510,42 @@ spec:
         - redis-server
         - --requirepass
         - $(REDIS_PASSWORD)
+        - --appendonly
+        - "yes"
+        - --save
+        - "60"
+        - "1"
+        - --dir
+        - /data
         env:
         - name: REDIS_PASSWORD
           valueFrom:
             secretKeyRef:
               name: pixelstack-secrets
               key: REDIS_PASSWORD
+        volumeMounts:
+        - name: saleor-redis-data
+          mountPath: /data
+        livenessProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -c
+            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 5
+        readinessProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -c
+            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli -e ping
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
         resources:
           requests:
             cpu: "50m"
@@ -504,3 +553,7 @@ spec:
           limits:
             cpu: "500m"
             memory: "512Mi"
+      volumes:
+      - name: saleor-redis-data
+        persistentVolumeClaim:
+          claimName: saleor-redis-pvc

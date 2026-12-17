@@ -55,7 +55,7 @@ pub fn closest_size(req: i32) -> i32 {
     }
     THUMBNAIL_SIZES
         .into_iter()
-        .min_by_key(|s| (s - req).abs())
+        .min_by_key(|s| (*s as i64 - req as i64).abs())
         .unwrap_or(4096)
 }
 
@@ -429,8 +429,9 @@ pub async fn serve_thumbnail(
         Err(s) => return plain(s, "Cannot found instance with the given id."),
     };
     let req_size: i32 = match size_raw.parse() {
-        Ok(n) => n,
+        Ok(n) if n > 0 => n,
         Err(_) => return plain(StatusCode::NOT_FOUND, "Invalid size."),
+        Ok(_) => return plain(StatusCode::NOT_FOUND, "Invalid size."),
     };
     let format = match normalize_format(kind, format_raw) {
         Ok(f) => f,

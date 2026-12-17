@@ -50,8 +50,12 @@ export class WalletService {
   }
 
   private assertPositiveAmount(amount: number): void {
-    if (!Number.isFinite(amount) || amount <= 0) {
-      const err: any = new Error('Amount must be a positive finite number');
+    if (
+      !Number.isFinite(amount) ||
+      amount < 0.01 ||
+      Number(amount.toFixed(2)) !== amount
+    ) {
+      const err: any = new Error('Amount must be at least 0.01 with at most 2 decimal places');
       err.statusCode = 400;
       throw err;
     }

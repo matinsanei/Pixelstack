@@ -1,9 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { useRouter } from 'next/navigation';
+import { Link, useRouter } from '@/i18n/navigation';
 import SmartImage from '@/shared/ui/SmartImage';
-import Link from 'next/link';
 import Icon from '@/shared/ui/AppIcon';
 import { formatMoney, intlLocale } from '@/lib/format-money';
 import { productHref } from '@/shared/utils/product-url';
@@ -15,6 +14,7 @@ import { toast } from 'sonner';
 import CartRecommendations from './components/CartRecommendations';
 import CartBenefits from './components/CartBenefits';
 import CartExpandableSection from './components/CartExpandableSection';
+import EmptyCart from './components/EmptyCart';
 // import StickyCheckoutBar from './components/StickyCheckoutBar'; // DISABLED: uncomment together with the consumer block (bottom of file)
 import InvoiceModal from './components/InvoiceModal';
 import VoucherInput from './components/VoucherInput';
@@ -413,7 +413,7 @@ export default function ShoppingCartClient() {
             </div>
           </div>
         ) : (
-          <EmptyCartContent />
+          <EmptyCart />
         )}
       </div>
 
@@ -460,6 +460,7 @@ interface CartItemCardProps {
 
 function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPrice }: CartItemCardProps) {
   const t = useTranslations('cart');
+  // Product links must keep the shopper's active locale.
   const locale = useLocale();
   const product = item.product;
   // The line always shows the gross (tax-included) price — the VAT is baked in.
@@ -485,7 +486,8 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
       <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 md:gap-5">
         <div className="flex items-start gap-3 sm:gap-4 md:gap-5">
 <Link
-                href={product?.slug ? productHref(product, locale) || `/${locale}/product/${product.slug}` : '#'}
+                href={product?.slug ? productHref(product) || `/product/${product.slug}` : '#'}
+                locale={locale}
             className="relative w-20 h-20 sm:w-24 sm:h-24 md:w-28 md:h-28 flex-shrink-0 
               bg-gray-100 dark:bg-[#000000] rounded-xl overflow-hidden group/image"
           >
@@ -501,7 +503,8 @@ function CartItemCard({ item, isProcessing, onQuantityChange, onRemove, formatPr
           <div className="flex-1 min-w-0 pt-0.5">
             <div className="flex items-start justify-between gap-2">
               <Link
-href={product?.slug ? productHref(product, locale) || `/${locale}/product/${product.slug}` : '#'}
+href={product?.slug ? productHref(product) || `/product/${product.slug}` : '#'}
+                locale={locale}
                 className="font-semibold text-gray-900 dark:text-[#E6E6E6] 
                   hover:text-zinc-900 dark:hover:text-[#C084FC] 
                   transition-colors line-clamp-2 text-sm sm:text-base md:text-lg
@@ -617,36 +620,6 @@ href={product?.slug ? productHref(product, locale) || `/${locale}/product/${prod
 }
 
 // ===============================================================================
-// EMPTY CART CONTENT
-// ===============================================================================
-
-function EmptyCartContent() {
-  const t = useTranslations('cart');
-  return (
-    <div className="max-w-md mx-auto text-center py-12 animate-fade-in-up">
-      <div className="relative w-24 h-24 mx-auto mb-6">
-        <div className="absolute inset-0 rounded-full bg-zinc-700/15 dark:bg-white/10 animate-ping" />
-        <div className="relative w-full h-full bg-gray-100 dark:bg-[#0a0a0a] rounded-full flex items-center justify-center border border-gray-200 dark:border-white/10">
-          <Icon name="ShoppingCart" size={48} className="text-gray-400 dark:text-[#6B7280]" />
-        </div>
-      </div>
-      <h2 className="text-2xl font-bold text-gray-900 dark:text-[#E6E6E6] mb-2">
-        {t('emptyTitle')}
-      </h2>
-      <p className="text-gray-500 dark:text-[#9CA3AF] mb-8">
-        {t('emptyDescription')}
-      </p>
-      <Link
-        href="/products"
-        className="inline-flex items-center gap-2 px-6 py-3 bg-zinc-900 hover:bg-zinc-900 dark:bg-[#A855F7] dark:hover:bg-[#9333EA] text-white rounded-xl font-medium transition-all shadow-md shadow-sm dark:shadow-sm active:scale-[0.97]"
-      >
-        {t('startShopping')}
-        <Icon name="ArrowRight" size={20} />
-      </Link>
-    </div>
-  );
-}
-
 // ===============================================================================
 // SKELETON LOADER (single, enterprise-grade)
 // ===============================================================================

@@ -1,5 +1,6 @@
 package cloud.artemify.mobile.data
 
+import java.util.Locale
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -18,12 +19,16 @@ object ShopCartManager {
 
     val subtotalFormatted: String
         get() {
-            var sum = 0
+            var sum = 0.0
             items.forEach { item ->
-                val num = item.product.priceFormatted.replace("$", "").replace(",", "").trim().toIntOrNull() ?: 100
-                sum += num * item.quantity
+                val unitPrice = if (item.product.priceAmount > 0.0) {
+                    item.product.priceAmount
+                } else {
+                    item.product.priceFormatted.replace("$", "").replace(",", "").trim().toDoubleOrNull() ?: 0.0
+                }
+                sum += unitPrice * item.quantity
             }
-            return "$$sum"
+            return String.format(Locale.US, "$%.2f", sum)
         }
 
     fun addToCart(product: MarketplaceProduct, variant: String = "Standard", qty: Int = 1) {

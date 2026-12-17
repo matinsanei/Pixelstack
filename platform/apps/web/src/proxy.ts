@@ -66,8 +66,8 @@ const CACHE_POLICY: Array<{ pattern: RegExp; value: string }> = [
   { pattern: /^\/(fa|en)\/products/, value: 'public, max-age=60, s-maxage=60, stale-while-revalidate=300' },
   // Product detail — ISR revalidate 300s
   { pattern: /^\/(fa|en)\/product\//, value: 'public, max-age=300, s-maxage=300, stale-while-revalidate=600' },
-  // Categories — ISR revalidate 300s
-  { pattern: /^\/(fa|en)\/categories/, value: 'public, max-age=300, s-maxage=300, stale-while-revalidate=600' },
+  // Categories varies by User-Agent (mobile vs desktop) while NGINX micro-cache
+  // does not include User-Agent in its key; intentionally omitted to retain no-store.
   // Static content pages (FAQ / support / license)
   { pattern: /^\/(fa|en)\/faq$/, value: 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400' },
   // CMS content pages ([...slug], ISR revalidate 120s) — excludes every
@@ -278,6 +278,26 @@ export async function proxy(request: NextRequest) {
     return res;
   };
 
+  const applySecurityHeaders = (res: NextResponse): NextResponse => {
+    res.headers.set('x-request-id', generateRequestId());
+    res.headers.set('X-Content-Type-Options', 'nosniff');
+    res.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.headers.set('X-DNS-Prefetch-Control', 'on');
+    if (request.nextUrl.protocol === 'https:') {
+      res.headers.set(
+        'Strict-Transport-Security',
+        'max-age=63072000; includeSubDomains; preload'
+      );
+      res.headers.set('Cross-Origin-Opener-Policy', 'same-origin');
+    }
+    res.headers.set(
+      'Content-Security-Policy',
+      `default-src 'self'; img-src 'self' data: blob: https://images.unsplash.com https://api.${DOMAIN} https://media.${DOMAIN} https://api-saleor.${DOMAIN} https://*.googleusercontent.com; media-src 'self' blob: https://media.${DOMAIN}; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' blob: https://api.${DOMAIN} https://media.${DOMAIN} https://api-saleor.${DOMAIN} wss://rt.${DOMAIN} https://rt.${DOMAIN}; frame-ancestors 'self' https://cms.${DOMAIN} http://cms.${DOMAIN}; base-uri 'self'; form-action 'self'`
+    );
+    res.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    return res;
+  };
+
   // Commerce guards for catalog-mode shops (no Saleor accounts/checkout).
   // /cart + /checkout render catalog branches internally; order-success
   // polls the generic payment status (shared tables) so it works too.
@@ -329,7 +349,7 @@ export async function proxy(request: NextRequest) {
         break;
       }
     }
-    return withShopHeaders(rewritten);
+    return applySecurityHeaders(withShopHeaders(rewritten));
   }
 
   // Multi-locale shops with a non-fa default (e.g. en-first shops):
@@ -349,7 +369,26 @@ export async function proxy(request: NextRequest) {
     if (!m) {
       const url = request.nextUrl.clone();
       url.pathname = `/${shopDefault}${pathname === '/' ? '' : pathname}`;
-      return withShopHeaders(NextResponse.rewrite(url, { request: { headers: shopHeaders } }));
+      const rewritten = applyNoIndex(NextResponse.rewrite(url, { request: { headers: shopHeaders } }));
+      const hasAuthCreds = Boolean(
+        request.headers.get('authorization') ||
+          request.cookies.get('session-token') ||
+          request.cookies.get('accessToken') ||
+          request.cookies.get('refreshToken') ||
+          request.cookies.get('__prerender_bypass') ||
+          request.cookies.get('__next_preview_data'),
+      );
+      if (hasAuthCreds) {
+        rewritten.headers.set('Cache-Control', 'private, no-store');
+      } else {
+        for (const rule of CACHE_POLICY) {
+          if (rule.pattern.test(url.pathname)) {
+            rewritten.headers.set('Cache-Control', rule.value);
+            break;
+          }
+        }
+      }
+      return applySecurityHeaders(withShopHeaders(rewritten));
     }
   }
   // ------------------------------
@@ -388,7 +427,7 @@ export async function proxy(request: NextRequest) {
         break;
       }
     }
-    return withShopHeaders(rewritten);
+    return applySecurityHeaders(withShopHeaders(rewritten));
   }
 
   // Merge i18n cookies into the response

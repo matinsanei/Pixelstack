@@ -4,7 +4,7 @@ import { authMiddleware } from '../../middlewares/auth.middleware.js';
 import { adminAuthMiddleware } from '../../middlewares/adminAuth.middleware.js';
 import {
   getWallet, getTransactions, getTransaction,
-  creditWallet, debitWallet, lockBalance, unlockBalance, getStatement,
+  creditWallet, debitWallet, lockBalance, unlockBalance, adminUnlockBalance, getStatement,
 } from './wallet.controller.js';
 
 const router = express.Router();
@@ -22,8 +22,10 @@ router.get('/transactions', getTransactions);
 router.get('/statement', getStatement);
 router.get('/transactions/:id', getTransaction);
 router.post('/credit', adminAuthMiddleware, creditWallet);
-router.post('/debit', debitWallet);
-router.post('/lock', lockBalance);
-router.post('/unlock', unlockBalance);
+router.post('/debit', adminAuthMiddleware, debitWallet);
+router.post('/lock', adminAuthMiddleware, lockBalance);
+router.post('/unlock', adminAuthMiddleware, unlockBalance);
+// Admin release path: an operator can unlock a customer's stuck balance.
+router.post('/users/:userId/unlock', adminAuthMiddleware, adminUnlockBalance);
 
 export default router;
