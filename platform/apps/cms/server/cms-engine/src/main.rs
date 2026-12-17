@@ -1375,6 +1375,30 @@ async fn admin_register_admin(
         .unwrap_or_default();
 
     let mut admins = state.admins.write().await;
+    // Re-check SQLite under the write lock: if the startup read failed, the
+    // in-memory list can look empty while an administrator row already exists.
+    // Never replace an existing row (e.g. id 1) on a failed read.
+    match state.db.load_admins().await {
+        Ok(db_admins) if !db_admins.is_empty() => {
+            return (StatusCode::FORBIDDEN, Json(json!({
+                "error": {
+                    "status": 403,
+                    "name": "ForbiddenError",
+                    "message": "Registration is disabled once an administrator exists"
+                }
+            }))).into_response();
+        }
+        Ok(_) => {}
+        Err(_) => {
+            return (StatusCode::SERVICE_UNAVAILABLE, Json(json!({
+                "error": {
+                    "status": 503,
+                    "name": "ServiceUnavailableError",
+                    "message": "Could not verify existing administrators"
+                }
+            }))).into_response();
+        }
+    }
     // Re-check under the write lock to close the concurrent first-admin race.
     if !admins.is_empty() {
         return (StatusCode::FORBIDDEN, Json(json!({
@@ -1667,7 +1691,13 @@ async fn admin_users_me_update(
     let mut admins = state.admins.write().await;
     let current_id = auth_user.0.id;
 
-    if let Some(email) = payload.get("email").and_then(|v| v.as_str()) {
+    let next_email = payload.get("email").and_then(|v| v.as_str()).map(|s| s.trim().to_string());
+    if let Some(ref email) = next_email {
+        if email.is_empty() {
+            return (StatusCode::BAD_REQUEST, Json(json!({
+                "error": { "status": 400, "name": "ValidationError", "message": "Email cannot be empty" }
+            }))).into_response();
+        }
         if admins
             .iter()
             .any(|u| u.id != current_id && u.email.eq_ignore_ascii_case(email))
@@ -1700,21 +1730,34 @@ async fn admin_users_me_update(
     };
 
     if let Some(user) = admins.iter_mut().find(|u| u.id == current_id) {
+        let prev = user.clone();
         if let Some(fname) = payload.get("firstname").and_then(|v| v.as_str()) {
             user.firstname = fname.to_string();
         }
         if let Some(lname) = payload.get("lastname").and_then(|v| v.as_str()) {
             user.lastname = lname.to_string();
         }
-        if let Some(email) = payload.get("email").and_then(|v| v.as_str()) {
-            user.email = email.to_string();
-            user.username = email.to_string();
+        if let Some(email) = next_email {
+            // Keep the account identity stable: only mirror the new address
+            // into username when the username still pointed at the previous
+            // email. A custom username must not change on an email edit.
+            let prev_email = prev.email.trim().to_string();
+            if user.username.trim().eq_ignore_ascii_case(&prev_email) {
+                user.username = email.clone();
+            }
+            user.email = email;
         }
         if let Some(hash) = new_hash {
             user.password_hash = hash;
         }
         let updated = user.clone();
-        let _ = state.db.upsert_admin(&updated).await;
+        if let Err(e) = state.db.upsert_admin(&updated).await {
+            *user = prev;
+            tracing::error!("Failed to persist admin profile update: {:?}", e);
+            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
+                "error": { "status": 500, "name": "InternalServerError", "message": "Failed to persist admin update" }
+            }))).into_response();
+        }
         drop(admins);
         let _ = state.save_admins().await;
         return (StatusCode::OK, Json(json!({ "data": updated }))).into_response();
@@ -1984,11 +2027,20 @@ async fn admin_create_user(
         password_hash,
     };
 
-    if let Err(e) = state.db.upsert_admin(&new_user).await {
-        error!("Failed to persist new admin user {}: {:?}", new_user.email, e);
-        return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
-            "error": { "status": 500, "name": "InternalServerError", "message": "Could not persist admin account" }
-        }))).into_response();
+    match state.db.insert_admin_if_absent(&new_user).await {
+        Ok(true) => {}
+        Ok(false) => {
+            // Another registration won the race: fail instead of overwriting.
+            return (StatusCode::CONFLICT, Json(json!({
+                "error": { "status": 409, "name": "ApplicationError", "message": "Could not persist admin: account already exists" }
+            }))).into_response();
+        }
+        Err(e) => {
+            error!("Failed to persist new admin user {}: {:?}", new_user.email, e);
+            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
+                "error": { "status": 500, "name": "InternalServerError", "message": "Could not persist admin account" }
+            }))).into_response();
+        }
     }
     admins.push(new_user.clone());
     drop(admins);
@@ -2036,7 +2088,13 @@ async fn admin_update_user(
 
     let mut admins = state.admins.write().await;
 
-    if let Some(email) = payload.get("email").and_then(|v| v.as_str()) {
+    let next_email = payload.get("email").and_then(|v| v.as_str()).map(|s| s.trim().to_string());
+    if let Some(ref email) = next_email {
+        if email.is_empty() {
+            return (StatusCode::BAD_REQUEST, Json(json!({
+                "error": { "status": 400, "name": "ValidationError", "message": "Email cannot be empty" }
+            }))).into_response();
+        }
         if admins.iter().any(|u| {
             u.id.to_string() != id && u.document_id != id && u.email.eq_ignore_ascii_case(email)
         }) {
@@ -2053,6 +2111,7 @@ async fn admin_update_user(
         .count();
 
     if let Some(user) = admins.iter_mut().find(|u| u.id.to_string() == id || u.document_id == id) {
+        let prev = user.clone();
         let was_active_super = is_super_admin(user) && user.is_active && !user.blocked;
         let next_blocked = payload.get("blocked").and_then(|v| v.as_bool()).unwrap_or(user.blocked);
         let next_active = payload
@@ -2095,9 +2154,15 @@ async fn admin_update_user(
         if let Some(lname) = payload.get("lastname").and_then(|v| v.as_str()) {
             user.lastname = lname.to_string();
         }
-        if let Some(email) = payload.get("email").and_then(|v| v.as_str()) {
-            user.email = email.to_string();
-            user.username = email.to_string();
+        if let Some(email) = next_email {
+            // Keep the account identity stable: only mirror the new address
+            // into username when the username still pointed at the previous
+            // email. A custom username must not change on an email edit.
+            let prev_email = prev.email.trim().to_string();
+            if user.username.trim().eq_ignore_ascii_case(&prev_email) {
+                user.username = email.clone();
+            }
+            user.email = email;
         }
         if let Some(blocked) = payload.get("blocked").and_then(|v| v.as_bool()) {
             user.blocked = blocked;
@@ -2116,7 +2181,13 @@ async fn admin_update_user(
             user.roles = next_roles;
         }
         let updated = user.clone();
-        let _ = state.db.upsert_admin(&updated).await;
+        if let Err(e) = state.db.upsert_admin(&updated).await {
+            *user = prev;
+            tracing::error!("Failed to persist admin user update: {:?}", e);
+            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
+                "error": { "status": 500, "name": "InternalServerError", "message": "Failed to persist admin update" }
+            }))).into_response();
+        }
         drop(admins);
         let _ = state.save_admins().await;
         return (StatusCode::OK, Json(json!({ "data": updated }))).into_response();
@@ -2150,7 +2221,13 @@ async fn admin_delete_user(
     let mut admins = state.admins.write().await;
     let before = admins.len();
     if let Some(u) = admins.iter().find(|u| u.id.to_string() == id || u.document_id == id) {
-        let _ = state.db.delete_admin(u.id).await;
+        let admin_id = u.id;
+        if let Err(e) = state.db.delete_admin(admin_id).await {
+            tracing::error!("Failed to delete admin {admin_id}: {e}");
+            return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
+                "error": { "status": 500, "name": "InternalServerError", "message": "Could not delete admin" }
+            }))).into_response();
+        }
     }
     admins.retain(|u| u.id.to_string() != id && u.document_id != id);
     if admins.len() != before {
@@ -2192,15 +2269,28 @@ async fn admin_batch_delete_users(
             deletable.push(u.id);
         }
     }
+    let mut delete_failed = false;
+    let mut confirmed: Vec<u64> = Vec::new();
     for admin_id in &deletable {
-        let _ = state.db.delete_admin(*admin_id).await;
+        match state.db.delete_admin(*admin_id).await {
+            Ok(()) => confirmed.push(*admin_id),
+            Err(e) => {
+                delete_failed = true;
+                tracing::error!("Failed to delete admin {admin_id}: {e}");
+            }
+        }
     }
-    admins.retain(|u| !deletable.contains(&u.id));
+    admins.retain(|u| !confirmed.contains(&u.id));
     let deleted_count = before - admins.len();
     drop(admins);
     let _ = state.save_admins().await;
+    if delete_failed {
+        return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
+            "error": { "status": 500, "name": "InternalServerError", "message": "Could not delete all admins" }
+        }))).into_response();
+    }
 
-    Json(json!({ "data": { "count": deleted_count } }))
+    Json(json!({ "data": { "count": deleted_count } })).into_response()
 }
 
 async fn admin_list_roles(State(state): State<Arc<AppState>>) -> impl IntoResponse {
