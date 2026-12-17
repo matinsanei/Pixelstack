@@ -141,6 +141,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Validate docker-compose.yml
+        env:
+          STOAT_RABBIT_PASS: ci-test-stoat-rabbit-pass
         run: docker compose -f docker-compose.yml config --quiet
       - name: Syntax-check & ShellCheck operational scripts
         run: |

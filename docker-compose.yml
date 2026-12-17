@@ -3104,8 +3104,9 @@ services:
     container_name: pixelstack_stoat_rabbit
     hostname: stoat-rabbit
     environment:
+      # Set STOAT_RABBIT_PASS in .env or the environment (shared by stoat-rabbit, stoat-api, and stoat-events)
       - RABBITMQ_DEFAULT_USER=${STOAT_RABBIT_USER:-stoat}
-      - RABBITMQ_DEFAULT_PASS=${STOAT_RABBIT_PASS:-}
+      - RABBITMQ_DEFAULT_PASS=${STOAT_RABBIT_PASS:?STOAT_RABBIT_PASS must be set}
     volumes:
       - stoat_rabbit_data:/var/lib/rabbitmq
     networks:

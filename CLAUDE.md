@@ -75,7 +75,7 @@ Full end-to-end commerce pipeline:
 
 The platform supports zero-env container bootstrapping:
 - Fallback secrets and hardcoded static passwords have been purged from `docker-compose.yml`.
-- Docker Compose parameter expansion defaults allow the stack to initialize gracefully without requiring manual `.env` file intervention.
+- Docker Compose parameter expansion defaults allow the stack to initialize gracefully without requiring manual `.env` file intervention. `scripts/stoat-init.sh` generates the required shared `STOAT_RABBIT_PASS` into `.env` (mode 0600) when missing; run it once before the first `docker compose up -d`.
 - Ephemeral tokens and internal service discovery negotiate communication credentials at runtime.
 
 ---
