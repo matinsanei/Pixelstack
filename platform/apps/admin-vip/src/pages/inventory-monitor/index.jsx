@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import Header from '../../components/ui/Header';
 import LoadingSpinner from '../../components/LoadingSpinner';
@@ -122,53 +122,86 @@ const InventoryMonitor = () => {
   const fetchCategories = useCallback(async () => {
     try {
       const token = getAccessToken();
+      const headers = token ? { Authorization: `Bearer ${token}` } : {};
       const res = await fetch(`${API_URL}/api/admin/inventory/categories`, {
-        headers: { Authorization: `Bearer ${token}` }, credentials: 'include',
+        headers, credentials: 'include',
       });
+      if (!res.ok) return;
       const data = await res.json();
       if (data.success) setCategories(data.data);
     } catch { /* ignore */ }
   }, []);
   useEffect(() => { fetchCategories(); }, [fetchCategories]);
 
+  const statsAbortRef = useRef(null);
+
   const fetchStats = useCallback(async () => {
+    statsAbortRef.current?.abort();
+    const controller = new AbortController();
+    statsAbortRef.current = controller;
+    const { signal } = controller;
     setStatsLoading(true);
     try {
       const token = getAccessToken();
+      const headers = token ? { Authorization: `Bearer ${token}` } : {};
       const params = new URLSearchParams();
       if (debouncedSearch) params.set('search', debouncedSearch);
       if (categoryFilter !== 'all') params.set('category', categoryFilter);
       const res = await fetch(`${API_URL}/api/admin/inventory/stats?${params}`, {
-        headers: { Authorization: `Bearer ${token}` }, credentials: 'include',
+        headers, credentials: 'include', signal,
       });
+      if (!res.ok) return;
       const data = await res.json();
       if (data.success) setStats(data.data);
-    } catch { /* ignore */ }
-    finally { setStatsLoading(false); }
+    } catch (e) {
+      if (e?.name !== 'AbortError') { /* ignore */ }
+    }
+    finally {
+      if (!signal?.aborted) setStatsLoading(false);
+    }
   }, [debouncedSearch, categoryFilter]);
 
+  const productsAbortRef = useRef(null);
+
   const fetchProducts = useCallback(async () => {
+    productsAbortRef.current?.abort();
+    const controller = new AbortController();
+    productsAbortRef.current = controller;
+    const { signal } = controller;
     setLoading(true);
     setError(null);
     try {
       const token = getAccessToken();
+      const headers = token ? { Authorization: `Bearer ${token}` } : {};
       const params = new URLSearchParams({ page: String(page), limit: String(limit), sortBy, sortOrder });
       if (debouncedSearch) params.set('search', debouncedSearch);
       if (staleFilter !== 'all') params.set('stale', staleFilter);
       if (stockFilter !== 'all') params.set('stockStatus', stockFilter);
       if (categoryFilter !== 'all') params.set('category', categoryFilter);
       const res = await fetch(`${API_URL}/api/admin/inventory?${params}`, {
-        headers: { Authorization: `Bearer ${token}` }, credentials: 'include',
+        headers, credentials: 'include', signal,
       });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       if (data.success) { setProducts(data.data); setTotal(data.meta.total); }
       else setError(data.error || t('inventory:errorLoad'));
-    } catch (e) { setError(e.message || t('inventory:errorLoad')); }
-    finally { setLoading(false); }
+    } catch (e) {
+      if (e?.name === 'AbortError') return;
+      setError(e.message || t('inventory:errorLoad'));
+    }
+    finally {
+      if (!signal.aborted) setLoading(false);
+    }
   }, [page, limit, debouncedSearch, staleFilter, stockFilter, categoryFilter, sortBy, sortOrder, t]);
 
-  useEffect(() => { fetchProducts(); }, [fetchProducts]);
-  useEffect(() => { fetchStats(); }, [fetchStats]);
+  useEffect(() => {
+    fetchProducts();
+    return () => productsAbortRef.current?.abort();
+  }, [fetchProducts]);
+  useEffect(() => {
+    fetchStats();
+    return () => statsAbortRef.current?.abort();
+  }, [fetchStats]);
 
   const totalPages = Math.ceil(total / limit);
   const toggleSort = (col) => {
@@ -389,7 +422,7 @@ const InventoryMonitor = () => {
         ) : error ? (
           <div className="p-6 bg-red-500/10 border border-red-500/20 rounded-xl text-center">
             <p className="text-red-400 text-sm">{error}</p>
-            <button onClick={fetchProducts} className="mt-3 text-xs text-red-300 underline">{t('inventory:retry')}</button>
+            <button onClick={() => fetchProducts()} className="mt-3 text-xs text-red-300 underline">{t('inventory:retry')}</button>
           </div>
         ) : products.length === 0 ? (
           <div className="text-center py-12 sm:py-20 bg-white/[0.02] border border-white/5 rounded-xl">

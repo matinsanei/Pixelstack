@@ -176,18 +176,25 @@ const ProductCatalogManagement = () => {
   const handleProductEdit = (productId) => navigate(`/dashboard/products/${productId}`);
   const handleAddProduct = () => navigate('/dashboard/products/add');
 
-  const handleBulkAction = async (action) => {
-    if (selectedProducts.length === 0) return;
+  const handleBulkAction = async (action, targetIds = selectedProducts) => {
+    if (!targetIds || targetIds.length === 0) return;
     try {
+      let errs = [];
       if (action === 'publish' || action === 'unpublish') {
-        await bulkPublish({ variables: { ids: selectedProducts, isPublished: action === 'publish' } });
+        const res = await bulkPublish({ variables: { ids: targetIds, isPublished: action === 'publish' } });
+        errs = res?.data?.productBulkPublish?.errors || [];
       } else if (action === 'delete') {
-        if (window.confirm(`Are you sure you want to delete ${selectedProducts.length} products?`)) {
-          await bulkDelete({ variables: { ids: selectedProducts } });
+        if (!window.confirm(`Are you sure you want to delete ${targetIds.length} product(s)?`)) {
+          return;
         }
+        const res = await bulkDelete({ variables: { ids: targetIds } });
+        errs = res?.data?.productBulkDelete?.errors || [];
       }
       setSelectedProducts([]);
       refetch();
+      if (errs.length > 0) {
+        throw new Error(errs.map((e) => e.message).join(', '));
+      }
     } catch (err) {
       console.error(`Error during bulk ${action}:`, err);
       alert(`An error occurred: ${err.message}`);
@@ -195,9 +202,7 @@ const ProductCatalogManagement = () => {
   };
   
   const handleProductDelete = async (productId) => {
-    if (window.confirm('Are you sure you want to delete this product?')) {
-        await handleBulkAction('delete', [productId]);
-    }
+    await handleBulkAction('delete', [productId]);
   };
 
   const handleClearFilters = () => {

@@ -205,6 +205,7 @@ const ProductCreationManagement = () => {
   const editingSteps = 7;
   const totalSteps = isEditing ? editingSteps : creationSteps;
   const [currentStep, setCurrentStep] = useState(1);
+  const [createdVariantId, setCreatedVariantId] = useState(null);
   
   const [productName, setProductName] = useState('');
   const [description, setDescription] = useState('');
@@ -399,7 +400,7 @@ const ProductCreationManagement = () => {
             };
             assertMutationOk(await updateChannelListing({ variables: { id: editId, input: channelListingInput } }), 'productChannelListingUpdate', 'Failed to update channel listing');
 
-            const variantId = productData?.product?.variants?.[0]?.id;
+            const variantId = productData?.product?.variants?.[0]?.id || createdVariantId;
             
             if (!variantId) {
                 const productType = productData?.product?.productType;
@@ -427,6 +428,7 @@ const ProductCreationManagement = () => {
                     const errorMsg = variantResult.data?.productVariantCreate?.errors?.[0]?.message || "Unknown error";
                     throw new Error(`Failed to create product variant: ${errorMsg}`);
                 }
+                setCreatedVariantId(newVariantId);
                 
                 const pricingInput = Object.keys(prices).map(channelId => ({
                   channelId: channelId,
@@ -497,7 +499,7 @@ const ProductCreationManagement = () => {
   }, [
     saving, isEditing, productName, productTypeId, description, weight, dimensions, customMetadata,
     selectedCategories, selectedCollections, seoTitle, seoDescription, publishStatus,
-    editId, productData, sku, trackInventory, stock, selectedWarehouseId, prices, availableChannels,
+    editId, productData, createdVariantId, sku, trackInventory, stock, selectedWarehouseId, prices, availableChannels,
     createProduct, updateProduct, updateMetadata, updateChannelListing,
     createVariant, updateVariant, updateStocks, updateVariantPricing, navigate
   ]);
@@ -505,12 +507,19 @@ const ProductCreationManagement = () => {
 
   useEffect(() => {
     const handleKeyDown = (event) => {
-        const isInputFocused = document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA' || document.activeElement.tagName === 'SELECT';
+        if (event.isComposing || event.keyCode === 229) return;
+        const activeEl = document.activeElement;
+        const tag = activeEl?.tagName;
+        const inputType = tag === 'INPUT' ? (activeEl.getAttribute('type') || 'text').toLowerCase() : '';
+        const isTextInput =
+          tag === 'INPUT' &&
+          !['file', 'checkbox', 'radio', 'button', 'submit', 'reset'].includes(inputType);
+        const isInputFocused = isTextInput || tag === 'SELECT';
         if (event.key === 'Enter' && !saving && isInputFocused) {
             event.preventDefault(); 
-            if (currentStep < totalSteps) { 
+            if (!isEditing && currentStep < totalSteps) { 
                 setCurrentStep(prevStep => prevStep + 1);
-            } else if (currentStep === totalSteps) {
+            } else {
                 handleSave();
             }
         }
@@ -519,7 +528,7 @@ const ProductCreationManagement = () => {
     return () => {
         document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [currentStep, saving, totalSteps, handleSave]);
+  }, [currentStep, saving, totalSteps, isEditing, handleSave]);
 
 
   const handleCancel = () => navigate('/product-catalog-management');

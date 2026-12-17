@@ -149,26 +149,33 @@ export class RevocationUnavailableError extends Error {
   }
 }
 
+export interface TokenRevocationStatus {
+  revoked: boolean;
+  unavailable: boolean;
+}
+
 /**
- * Check if a token is revoked. Uses FAIL-CLOSED by default.
+ * Check if a token is revoked while distinguishing confirmed revocation from
+ * backend verification outages. Uses FAIL-CLOSED by default.
  * Fail-open only if explicitly enabled via env flag.
  */
-export async function isTokenRevoked(
+export async function checkTokenRevocation(
   jti: string | undefined,
-  options?: { throwOnError?: boolean },
-): Promise<boolean> {
-  if (!jti || typeof jti !== 'string') return false;
+): Promise<TokenRevocationStatus> {
+  if (!jti || typeof jti !== 'string') {
+    return { revoked: false, unavailable: false };
+  }
 
   // FAIL-CLOSED is now the default (was fail-open before)
   const failOpen = process.env.TOKEN_REVOCATION_FAIL_OPEN === '1';
-  
+
   try {
     // Try Redis first (fast path)
     const store = await resolveStore();
     const redisBound = await withTimeout(store.exists(`${REVOKED_PREFIX}${jti}`));
 
     if (Number(redisBound) > 0) {
-      return true;
+      return { revoked: true, unavailable: false };
     }
 
     // Legacy main-Redis markers written before REDIS_AUTH_URL was enabled stay
@@ -179,7 +186,7 @@ export async function isTokenRevoked(
       try {
         const legacyBound = await withTimeout(legacy.exists(`${REVOKED_PREFIX}${jti}`));
         if (Number(legacyBound) > 0) {
-          return true;
+          return { revoked: true, unavailable: false };
         }
       } catch (legacyErr) {
         logger.warn(
@@ -211,23 +218,39 @@ export async function isTokenRevoked(
     if (found) {
       logger.warn(`[REVOCATION] Token ${jti} found in Postgres fallback — marking revoked`);
     }
-    return found;
+    return { revoked: found, unavailable: false };
   } catch (error) {
     const errorMsg = error instanceof Error ? error.message : String(error);
-    
+
     if (failOpen) {
       // Explicitly allow fail-open (not recommended)
       logger.error(`[REVOCATION] Check FAILED in fail-open mode: ${errorMsg}`);
-      return false;
+      return { revoked: false, unavailable: false };
     }
-    
+
     // Default: FAIL-CLOSED (deny on any backend failure)
     logger.error(`[REVOCATION] Check FAILED in fail-closed mode (strict): ${errorMsg}`);
-    if (options?.throwOnError) {
-      throw new RevocationUnavailableError(errorMsg);
-    }
-    return true; // ← DENY by default on error
+    return { revoked: false, unavailable: true }; // ← DENY by default on error
   }
+}
+
+/**
+ * Check if a token is revoked. Uses FAIL-CLOSED by default.
+ * Fail-open only if explicitly enabled via env flag.
+ */
+export async function isTokenRevoked(
+  jti: string | undefined,
+  options?: { throwOnError?: boolean },
+): Promise<boolean> {
+  if (!jti || typeof jti !== 'string') return false;
+  const status = await checkTokenRevocation(jti);
+  if (status.unavailable) {
+    if (options?.throwOnError) {
+      throw new RevocationUnavailableError();
+    }
+    return true;
+  }
+  return status.revoked;
 }
 
 /**

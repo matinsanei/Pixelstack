@@ -1,12 +1,25 @@
 import React, { useState, useEffect } from 'react';
 import { LayoutTemplate, Save, RefreshCw, History, Rocket, RotateCcw } from 'lucide-react';
 import { AdminPage, AdminCard, AdminMessage, adminInputCls, adminBtnCls, adminBtnPrimaryCls } from 'components/AdminShell';
+import { getAccessToken, handleUnauthorizedResponse } from 'services/authStore';
 
 const API = import.meta.env.VITE_ADMIN_API_URL || '';
-const auth = () => ({
-  Authorization: `Bearer ${sessionStorage.getItem('pixelstack_admin_token')}`,
-  'Content-Type': 'application/json'
-});
+const auth = () => {
+  const token = getAccessToken();
+  return {
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    'Content-Type': 'application/json',
+  };
+};
+const handleUnauthorized = async (res, setMsg) => {
+  if (res.status === 401) {
+    const body = await res.json().catch(() => ({}));
+    const msg = handleUnauthorizedResponse(body);
+    if (setMsg) setMsg({ ok: false, text: msg });
+    return true;
+  }
+  return false;
+};
 
 // The starter homepage every new shop is born with. Saved as a new version
 // (history kept); provisioning seeds it into the shop's CMS tenant.
@@ -27,10 +40,13 @@ export default function CmsTemplates() {
   const load = async () => {
     setLoading(true);
     try {
-      const [tplRes, preRes] = await Promise.all([
-        fetch(`${API}/api/admin/cms-templates`, { headers: auth() }),
-        fetch(`${API}/api/admin/cms-templates/presets`, { headers: auth() }),
+      const [tplResult, preResult] = await Promise.allSettled([
+        fetch(`${API}/api/admin/cms-templates`, { headers: auth(), credentials: 'include' }),
+        fetch(`${API}/api/admin/cms-templates/presets`, { headers: auth(), credentials: 'include' }),
       ]);
+      if (tplResult.status !== 'fulfilled') throw tplResult.reason;
+      const tplRes = tplResult.value;
+      if (await handleUnauthorized(tplRes, setMessage)) return;
       const data = await tplRes.json();
       if (!tplRes.ok) throw new Error(data.error || data.message || 'Load failed');
       setActive(data.active || null);
@@ -39,8 +55,8 @@ export default function CmsTemplates() {
         setName(data.active.name || '');
         setBlocksJson(JSON.stringify(data.active.blocks || [], null, 2));
       }
-      if (preRes.ok) {
-        const pdata = await preRes.json();
+      if (preResult.status === 'fulfilled' && preResult.value.ok) {
+        const pdata = await preResult.value.json();
         setPresets(pdata.presets || []);
         const def = (pdata.presets || []).find((p) => p.slug === pdata.default);
         if (def && !seedPreset) setSeedPreset(def.slug);
@@ -67,9 +83,14 @@ export default function CmsTemplates() {
       const res = await fetch(`${API}/api/admin/cms-templates`, {
         method: 'PUT',
         headers: auth(),
+        credentials: 'include',
         body: JSON.stringify({ name: name.trim() || 'Untitled template', blocks }),
       });
       const data = await res.json();
+      if (res.status === 401) {
+        // Keep the unsaved template in the editor while the user signs in.
+        throw new Error(handleUnauthorizedResponse(data));
+      }
       if (!res.ok) throw new Error(data.error || data.message || 'Save failed');
       setMessage({ ok: true, text: `Template '${data.template.name}' activated — new shops will use it.` });
       await load();
@@ -86,8 +107,10 @@ export default function CmsTemplates() {
       const res = await fetch(`${API}/api/admin/cms-templates/${id}/activate`, {
         method: 'POST',
         headers: auth(),
+        credentials: 'include',
       });
       const data = await res.json();
+      if (res.status === 401) throw new Error(handleUnauthorizedResponse(data));
       if (!res.ok) throw new Error(data.error || data.message || 'Activate failed');
       setMessage({ ok: true, text: 'Template version activated.' });
       await load();
@@ -113,9 +136,10 @@ export default function CmsTemplates() {
       const q = qs.toString() ? `?${qs.toString()}` : '';
       const res = await fetch(
         `${API}/api/admin/cms-templates/seed/${encodeURIComponent(shop)}${q}`,
-        { method: 'POST', headers: auth() }
+        { method: 'POST', headers: auth(), credentials: 'include' }
       );
       const data = await res.json();
+      if (res.status === 401) throw new Error(handleUnauthorizedResponse(data));
       if (!res.ok) throw new Error(data.error || data.message || 'Seed failed');
       setMessage({
         ok: true,
