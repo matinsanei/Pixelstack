@@ -13,24 +13,25 @@ WAIT_TIMEOUT="${WAIT_TIMEOUT:-60}"
 PGHOST="${PGHOST:-postgres-primary}"
 PGPORT="${PGPORT:-5432}"
 PGUSER="${PGUSER:-pixelstack}"
-PGPASSWORD="${PGPASSWORD:-pixelstack_secure_password_2025}"
+: "${PGPASSWORD:?PGPASSWORD must be set}"
 DB_NAMES="${DB_NAMES:-pixelstack_db strapi_core_db}"
 
 # Saleor PostgreSQL
 SALEOR_HOST="${SALEOR_HOST:-saleor-db}"
 SALEOR_PORT="${SALEOR_PORT:-5432}"
 SALEOR_USER="${SALEOR_USER:-saleor}"
-SALEOR_PASSWORD="${SALEOR_PASSWORD:-strongSaleorPassword123}"
+: "${SALEOR_PASSWORD:?SALEOR_PASSWORD must be set}"
 SALEOR_DB="${SALEOR_DB:-saleor}"
 
 # Setup .pgpass for reliable authentication
 setup_pgpass() {
+    umask 077
     : > /root/.pgpass
+    chmod 600 /root/.pgpass
     for DB_NAME in $DB_NAMES; do
         echo "${PGHOST}:${PGPORT}:${DB_NAME}:${PGUSER}:${PGPASSWORD}" >> /root/.pgpass
     done
     echo "${SALEOR_HOST}:${SALEOR_PORT}:${SALEOR_DB}:${SALEOR_USER}:${SALEOR_PASSWORD}" >> /root/.pgpass
-    chmod 600 /root/.pgpass
     export PGPASSFILE=/root/.pgpass
 }
 setup_pgpass
@@ -47,7 +48,7 @@ wait_for_pg() {
 
     elapsed=0
     while [ $elapsed -lt $WAIT_TIMEOUT ]; do
-        if pg_isready -h "$host" -p "$port" -U "$user" -q 2>/dev/null; then
+        if PGPASSWORD="$password" pg_isready -h "$host" -p "$port" -U "$user" -q 2>/dev/null; then
             echo "  ${label} is ready"
             return 0
         fi

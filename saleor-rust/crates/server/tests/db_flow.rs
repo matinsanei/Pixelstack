@@ -17,6 +17,36 @@ use saleor_rustify_server::{
 };
 use tonic::Request;
 
+// Generate (or reuse) an in-memory test signing key so the test does not
+// depend on an untracked PEM file. The same key is used to mint and verify.
+fn test_key() -> String {
+    saleor_rustify_core::auth::resolve_rsa_private_key()
+}
+
+async fn staff_req<T>(msg: T) -> Request<T> {
+    std::env::set_var("RSA_PRIVATE_KEY", test_key());
+    let db = saleor_rustify_db::connect(&database_url()).await.unwrap();
+    let (user, _) = saleor_rustify_db::auth::find_for_login(&db, "admin@example.com")
+        .await
+        .unwrap()
+        .unwrap();
+    let pair = saleor_rustify_core::auth::mint_tokens_with_key(
+        &test_key(),
+        "test",
+        &user.email,
+        user.id,
+        user.is_staff,
+        &user.jwt_token_key,
+    )
+    .unwrap();
+    let mut req = Request::new(msg);
+    req.metadata_mut().insert(
+        "authorization",
+        format!("Bearer {}", pair.access).parse().unwrap(),
+    );
+    req
+}
+
 async fn services() -> (CheckoutServiceImpl, OrderServiceImpl) {
     let db = saleor_rustify_db::connect(&database_url()).await.unwrap();
     let store = new_store();
@@ -100,7 +130,7 @@ async fn db_complete_mints_order_then_deletes_checkout() {
 
     // Order persisted with Django semantics.
     let order = order_svc
-        .get_order(Request::new(GetOrderRequest { id: done.order_id.clone() }))
+        .get_order(staff_req(GetOrderRequest { id: done.order_id.clone() }).await)
         .await
         .unwrap()
         .into_inner()
@@ -111,11 +141,14 @@ async fn db_complete_mints_order_then_deletes_checkout() {
 
     // Idempotent retry: same order back, never a second order (R7).
     let before = order_svc
-        .list_orders(Request::new(ListOrdersRequest {
-            first: 100_000,
-            after: String::new(),
-            status: String::new(),
-        }))
+        .list_orders(
+            staff_req(ListOrdersRequest {
+                first: 100_000,
+                after: String::new(),
+                status: String::new(),
+            })
+            .await,
+        )
         .await
         .unwrap()
         .into_inner()
@@ -131,11 +164,14 @@ async fn db_complete_mints_order_then_deletes_checkout() {
     assert!(retry.errors.is_empty());
     assert_eq!(retry.order_id, done.order_id);
     let after = order_svc
-        .list_orders(Request::new(ListOrdersRequest {
-            first: 100_000,
-            after: String::new(),
-            status: String::new(),
-        }))
+        .list_orders(
+            staff_req(ListOrdersRequest {
+                first: 100_000,
+                after: String::new(),
+                status: String::new(),
+            })
+            .await,
+        )
         .await
         .unwrap()
         .into_inner()

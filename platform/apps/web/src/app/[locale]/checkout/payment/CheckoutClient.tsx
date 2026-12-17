@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/i18n/navigation';
 import Button from '@/shared/ui/Button';
 import PhoneVerificationForm from './PhoneVerificationForm';
 import { CartData, AddressData } from '@/shared/types';
@@ -93,6 +93,7 @@ interface ShippingAddressFormProps {
   onAddressUpdate: (address: AddressData) => void;
   loading: boolean;
   accessToken?: string | null;
+  error?: string | null;
 }
 
 // Shared input style for the shipping address form: higher contrast, larger
@@ -101,7 +102,7 @@ interface ShippingAddressFormProps {
 const SHIPPING_INPUT_CLS =
   "w-full h-11 bg-white dark:bg-[#1c1c22] border-gray-300 dark:border-white/15 rounded-xl focus:ring-2 focus:ring-zinc-400 focus:border-transparent transition-all duration-150 placeholder:text-gray-400 dark:placeholder:text-gray-500 dark:text-white text-base px-3.5";
 
-const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpdate, loading, accessToken }) => {
+const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpdate, loading, accessToken, error }) => {
   const t = useTranslations('checkout');
   const API_BASE_URL = typeof window === 'undefined'
     ? (process.env.API_BASE_URL || 'http://custom-api:3000')
@@ -416,6 +417,11 @@ const ShippingAddressForm: React.FC<ShippingAddressFormProps> = ({ onAddressUpda
         />
         {errors.postalCode && <p className="text-red-500 text-xs mt-1 font-medium">{errors.postalCode}</p>}
       </div>
+      {error && (
+        <div className="mt-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/30 rounded-xl text-red-800 dark:text-red-300 text-sm text-center" role="alert">
+          {error}
+        </div>
+      )}
       <Button
         type="submit"
         fullWidth
@@ -653,22 +659,14 @@ interface OrderSummaryProps {
   isReadyForPayment: boolean;
   isSubmitting: boolean;
   handleFinalizePayment: () => void;
+  paymentError?: string | null;
 }
 
-const OrderSummary: React.FC<OrderSummaryProps> = ({ checkout, isReadyForPayment, isSubmitting, handleFinalizePayment }) => {
+const OrderSummary: React.FC<OrderSummaryProps> = ({ checkout, isReadyForPayment, isSubmitting, handleFinalizePayment, paymentError }) => {
   const t = useTranslations('checkout');
   const fmt = useFormatAmount();
-  if (!checkout) return null;
-
-  // The storefront always shows GROSS (tax-included / final) amounts; the
-  // Saleor toggle only controls the VAT breakdown on the product page.
-  const subtotalDisplay =
-    checkout.grossSubtotal ??
-    (checkout.subtotalPrice.gross.amount ?? 0) + (checkout.tax ?? 0);
-  const showSeparateTax = false;
-  const voucherDiscount = checkout.discount?.amount ?? 0;
   const undiscountedGross = useMemo(() => {
-    if (!checkout.lines?.length) return 0;
+    if (!checkout?.lines?.length) return 0;
     return checkout.lines.reduce((sum: number, l: any) => {
       const p = l.product;
       if (!p) return sum;
@@ -685,7 +683,17 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({ checkout, isReadyForPayment
       const eff = unitOriginalGross > unitGross ? unitOriginalGross : unitGross;
       return sum + eff * l.quantity;
     }, 0);
-  }, [checkout.lines]);
+  }, [checkout?.lines]);
+
+  if (!checkout) return null;
+
+  // The storefront always shows GROSS (tax-included / final) amounts; the
+  // Saleor toggle only controls the VAT breakdown on the product page.
+  const subtotalDisplay =
+    checkout.grossSubtotal ??
+    (checkout.subtotalPrice.gross.amount ?? 0) + (checkout.tax ?? 0);
+  const showSeparateTax = false;
+  const voucherDiscount = checkout.discount?.amount ?? 0;
   const catalogueDiscount = Math.max(0, undiscountedGross - subtotalDisplay);
   const totalSavings = catalogueDiscount + voucherDiscount;
   const rawShipping = checkout.shippingPrice.gross.amount ?? 0;
@@ -764,6 +772,11 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({ checkout, isReadyForPayment
       </div>
 
       <div className="space-y-2">
+        {paymentError && (
+          <div className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/30 rounded-xl text-red-800 dark:text-red-300 text-sm text-center" role="alert">
+            {paymentError}
+          </div>
+        )}
         <Button
           size="lg"
           fullWidth
@@ -1182,7 +1195,9 @@ const CheckoutClient: React.FC = () => {
         window.location.href = redirectUrl;
       } else if (transactionId) {
         // Gatesways without redirect (e.g. Cash On Delivery) will enter here
-        router.push(`/${locale}/order-success?txId=${transactionId}`);
+        // Keep the shopper's active locale so the confirmation page stays in
+        // the same language as the checkout flow.
+        router.push(`/order-success?txId=${transactionId}`, { locale });
       } else {
         throw new Error(t('noRedirectUrl'));
       }
@@ -1260,7 +1275,9 @@ const CheckoutClient: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           <div className="lg:col-span-2 space-y-6">
             {currentStep === 1 && (
-              <ShippingAddressForm onAddressUpdate={handleAddressUpdate} loading={addressUpdating || isAuthLoading} accessToken={accessToken} />
+              <div className="space-y-4">
+                <ShippingAddressForm onAddressUpdate={handleAddressUpdate} loading={addressUpdating || isAuthLoading} accessToken={accessToken} error={paymentError} />
+              </div>
             )}
             {currentStep === 2 && isAddressSubmitted && isPhoneVerificationRequired && (
               <div className="space-y-4">
@@ -1320,7 +1337,8 @@ const CheckoutClient: React.FC = () => {
             )}
             {currentStep === 3 && !isPhoneVerificationRequired && (
               <div className="space-y-4">
-                {/* Inline error banner — visible on mobile before sidebar */}
+                {/* Inline error banner — single live region for delivery-step errors
+                    since OrderSummary only renders paymentError on step 4. */}
                 {paymentError && (
                   <div className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/30 rounded-xl text-red-800 dark:text-red-300 text-sm text-center" role="alert">
                     {paymentError}
@@ -1392,13 +1410,11 @@ const CheckoutClient: React.FC = () => {
               isReadyForPayment={!!isReadyForPayment}
               isSubmitting={isSubmitting}
               handleFinalizePayment={handleFinalizePayment}
+              // One live region at a time: on the payment step the error sits
+              // right above Pay; before that the inline banner next to the form
+              // action shows it. Rendering both would announce it twice.
+              paymentError={currentStep === 4 ? paymentError : null}
             />
-
-            {paymentError && (
-              <div className="mt-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/30 rounded-xl text-red-800 dark:text-red-300 text-center">
-                {paymentError}
-              </div>
-            )}
           </div>
         </div>
       </div>

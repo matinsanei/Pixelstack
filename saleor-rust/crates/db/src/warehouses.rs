@@ -191,6 +191,7 @@ pub async fn upsert_stock(
     let existing = warehouse_stock::Entity::find()
         .filter(warehouse_stock::Column::WarehouseId.eq(warehouse_id))
         .filter(warehouse_stock::Column::ProductVariantId.eq(variant_id))
+        .lock(LockType::Update)
         .one(&txn)
         .await?;
     let out = match existing {

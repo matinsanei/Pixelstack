@@ -246,6 +246,11 @@ pub async fn refresh_grant_status(
     };
     let last = payment_transactionevent::Entity::find()
         .filter(payment_transactionevent::Column::TransactionId.eq(txn_id))
+        // Completion evidence must belong to THIS grant: an unrelated refund
+        // on the same transaction must not mark this grant successful.
+        .filter(
+            payment_transactionevent::Column::RelatedGrantedRefundId.eq(Some(grant_id)),
+        )
         .filter(
             payment_transactionevent::Column::Type.is_in(vec![
                 "refund_request".to_string(),
@@ -325,7 +330,7 @@ pub async fn execute_granted_refund_in(
     idempotency_key: &str,
 ) -> Result<bool> {
     let row = order_ordergrantedrefund::Entity::find_by_id(grant_id)
-        .lock(LockType::Update)
+        .lock(LockType::NoKeyUpdate)
         .one(txn)
         .await?
         .ok_or_else(|| fail(format!("granted refund {grant_id} not found")))?;
@@ -335,7 +340,10 @@ pub async fn execute_granted_refund_in(
     let Some(txn_id) = row.transaction_item_id else {
         return Err(fail("granted refund has no transaction linked"));
     };
-    payments::refund_in(txn, txn_id, row.amount_value, idempotency_key, Some(grant_id)).await?;
+    // Scope the key to the grant so a generic refund with the same key cannot
+    // collide with this grant's events.
+    let scoped_key = format!("grant-{grant_id}:{idempotency_key}");
+    payments::refund_in(txn, txn_id, row.amount_value, &scoped_key, Some(grant_id)).await?;
     refresh_grant_status(txn, grant_id).await?;
     Ok(false)
 }

@@ -216,7 +216,6 @@ const ALLOWED_MIME = new Set([
   'image/webp',
   'image/gif',
   'image/avif',
-  'image/svg+xml',
   'video/mp4',
   'video/webm',
 ]);
