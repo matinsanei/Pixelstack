@@ -77,6 +77,10 @@ services:
       # ── OpenTelemetry Tracing (Traefik v3) ────────────────────────────────────
       # - "--tracing.otlp=true"
       # - "--tracing.otlp.http.endpoint=http://jaeger:4318"
+    environment:
+      # Consumed by the file-provider Go template in traefik/middlewares.yml
+      # (monitoring-auth basicAuth users).
+      - TRAEFIK_MONITORING_USERS=${TRAEFIK_MONITORING_USERS:-}
     ports:
       - "80:80" # Traefik HTTP
       - "443:443" # Traefik HTTPS
