@@ -867,3 +867,122 @@ pub async fn request_action(
     }
     Ok(view(db, transaction_id).await?)
 }
+
+async fn success_event_exists(
+    db: &impl sea_orm::ConnectionTrait,
+    transaction_id: i32,
+    idempotency_key: &str,
+) -> Result<bool> {
+    Ok(payment_transactionevent::Entity::find()
+        .filter(payment_transactionevent::Column::TransactionId.eq(transaction_id))
+        .filter(
+            payment_transactionevent::Column::IdempotencyKey
+                .eq(format!("{idempotency_key}-ok")),
+        )
+        .one(db)
+        .await?
+        .is_some())
+}
+
+/// Transactional manual charge: request+success+actions in the caller's
+/// transaction, under the transaction row lock. Used by the atomic order
+/// capture flow so payment, order events and totals commit together.
+pub async fn charge_in(
+    txn: &impl sea_orm::ConnectionTrait,
+    transaction_id: i32,
+    amount: Decimal,
+    idempotency_key: &str,
+) -> Result<()> {
+    if amount <= Decimal::ZERO {
+        return Err(gateway_err("charge amount must be positive"));
+    }
+    use sea_orm::sea_query::LockType;
+    payment_transactionitem::Entity::find_by_id(transaction_id)
+        .lock(LockType::Update)
+        .one(txn)
+        .await?
+        .ok_or_else(|| {
+            DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(transaction_id.to_string()))
+        })?;
+    if success_event_exists(txn, transaction_id, idempotency_key).await? {
+        return Err(gateway_err(format!(
+            "idempotency key {idempotency_key} already completed"
+        )));
+    }
+    let cur = view(txn, transaction_id).await?;
+    if amount > cur.authorized {
+        return Err(gateway_err(format!(
+            "cannot charge {amount}: only {} authorized",
+            cur.authorized
+        )));
+    }
+    let psp = Uuid::new_v4().to_string();
+    let mk = |t: &str, k: String| NewEvent {
+        event_type: t.to_string(),
+        amount,
+        currency: cur.currency.clone(),
+        psp_reference: Some(psp.clone()),
+        message: "charge via manual".to_string(),
+        idempotency_key: Some(k),
+        include_in_calculations: true,
+        related_granted_refund_id: None,
+        external_url: None,
+    };
+    report_event_in(txn, transaction_id, &mk("charge_request", format!("{idempotency_key}-req"))).await?;
+    report_event_in(txn, transaction_id, &mk("charge_success", format!("{idempotency_key}-ok"))).await?;
+    if let Some(actions) = post_actions(PspAction::Charge) {
+        set_actions(txn, transaction_id, actions, Some(psp)).await?;
+    }
+    Ok(())
+}
+
+/// Transactional manual cancel: releases authorized funds in the caller's
+/// transaction with the transaction row lock held.
+pub async fn cancel_in(
+    txn: &impl sea_orm::ConnectionTrait,
+    transaction_id: i32,
+    amount: Decimal,
+    idempotency_key: &str,
+) -> Result<()> {
+    if amount <= Decimal::ZERO {
+        return Err(gateway_err("cancel amount must be positive"));
+    }
+    use sea_orm::sea_query::LockType;
+    payment_transactionitem::Entity::find_by_id(transaction_id)
+        .lock(LockType::Update)
+        .one(txn)
+        .await?
+        .ok_or_else(|| {
+            DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(transaction_id.to_string()))
+        })?;
+    if success_event_exists(txn, transaction_id, idempotency_key).await? {
+        return Err(gateway_err(format!(
+            "idempotency key {idempotency_key} already completed"
+        )));
+    }
+    let cur = view(txn, transaction_id).await?;
+    if amount > cur.authorized {
+        return Err(gateway_err(format!(
+            "cannot cancel {amount}: only {} authorized",
+            cur.authorized
+        )));
+    }
+    let psp = Uuid::new_v4().to_string();
+    let mk = |t: &str, k: String| NewEvent {
+        event_type: t.to_string(),
+        amount,
+        currency: cur.currency.clone(),
+        psp_reference: Some(psp.clone()),
+        message: "cancel via manual".to_string(),
+        idempotency_key: Some(k),
+        include_in_calculations: true,
+        related_granted_refund_id: None,
+        external_url: None,
+    };
+    report_event_in(txn, transaction_id, &mk("cancel_request", format!("{idempotency_key}-req"))).await?;
+    report_event_in(txn, transaction_id, &mk("cancel_success", format!("{idempotency_key}-ok"))).await?;
+    if let Some(actions) = post_actions(PspAction::Cancel) {
+        set_actions(txn, transaction_id, actions, Some(psp)).await?;
+    }
+    Ok(())
+}
