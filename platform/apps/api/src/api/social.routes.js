@@ -409,6 +409,7 @@ async function loadSpaceKindMeta(rawKind, slug) {
             id: socialGroups.id,
             slug: socialGroups.slug,
             name: socialGroups.name,
+            visibility: socialGroups.visibility,
             userPerms: socialGroups.userPerms,
             slowModeSeconds: socialGroups.slowModeSeconds,
             welcomeMessage: socialGroups.welcomeMessage,
@@ -421,6 +422,7 @@ async function loadSpaceKindMeta(rawKind, slug) {
             id: socialChannels.id,
             slug: socialChannels.slug,
             name: socialChannels.name,
+            visibility: socialChannels.visibility,
             userPerms: socialChannels.userPerms,
             slowModeSeconds: socialChannels.slowModeSeconds,
             welcomeMessage: socialChannels.welcomeMessage,
@@ -1487,6 +1489,23 @@ router.post(
 
       const profile = await ownProfileOr409(req, res);
       if (!profile) return;
+      if (group) {
+        const [grp] = await db
+          .select()
+          .from(socialGroups)
+          .where(eq(socialGroups.slug, group))
+          .limit(1);
+        if (!grp) {
+          return res.status(404).json({ success: false, error: "No such group." });
+        }
+        if (await activeBanRow("groups", grp.id, profile.id)) {
+          return res.status(403).json({ success: false, error: "You are banned from this group." });
+        }
+        const role = await groupRoleOf(profile.id, grp.id);
+        if (!role) {
+          return res.status(403).json({ success: false, error: "Group membership required to post." });
+        }
+      }
       const stackError = await validatePluginStackOwnership(pluginStack, req.user.userId);
       if (stackError) {
         return res.status(stackError.status).json({ success: false, error: stackError.error });
@@ -2507,6 +2526,9 @@ router.post(
         .limit(1);
       const group = groups[0];
       if (!group) return res.status(404).json({ success: false, error: "No such group." });
+      if (await activeBanRow("groups", group.id, profile.id)) {
+        return res.status(403).json({ success: false, error: "You are banned from this group." });
+      }
       // Private groups are invite/direct-add only — knowing the slug never
       // grants entry.
       if (group.visibility === "private") {
@@ -2983,6 +3005,9 @@ router.post(
         .limit(1);
       const group = groups[0];
       if (!group) return res.status(404).json({ success: false, error: "No such group." });
+      if (await activeBanRow("groups", group.id, profile.id)) {
+        return res.status(403).json({ success: false, error: "You are banned from this group." });
+      }
       const result = await db.transaction(async (tx) => {
         const inserted = await tx
           .insert(socialGroupMembers)
@@ -3914,6 +3939,12 @@ router.post(
         // read, owner/admin broadcast. Groups allow every member.
         const gate = await roomGate(profile.id, req.params.room, true);
         if (!gate.ok) return res.status(gate.status).json({ success: false, error: gate.error });
+        const deny = postingDeniedFor(gate);
+        if (deny) return res.status(deny.status).json({ success: false, error: deny.error });
+        const requiredPerm = kind === "audio" ? "send_voice" : kind === "file" ? "send_file" : "send_photo";
+        if (!gate.rights.isOwner && !gate.rights.isAdmin && !gate.rights.can(requiredPerm)) {
+          return res.status(403).json({ success: false, error: `You are not allowed to send ${kind} here.` });
+        }
 
         const caption = String(req.body?.caption || "").trim().slice(0, 2000);
         const spoiler = String(req.body?.spoiler || "") === "true";
@@ -4189,6 +4220,9 @@ router.post(
         .limit(1);
       const channel = channels[0];
       if (!channel) return res.status(404).json({ success: false, error: "No such channel." });
+      if (await activeBanRow("channels", channel.id, profile.id)) {
+        return res.status(403).json({ success: false, error: "You are banned from this channel." });
+      }
       // Private channels are invite/direct-add only — knowing the slug never
       // grants entry.
       if (channel.visibility === "private") {
@@ -4658,6 +4692,9 @@ router.post(
         .limit(1);
       const channel = channels[0];
       if (!channel) return res.status(404).json({ success: false, error: "No such channel." });
+      if (await activeBanRow("channels", channel.id, profile.id)) {
+        return res.status(403).json({ success: false, error: "You are banned from this channel." });
+      }
       const result = await db.transaction(async (tx) => {
         const inserted = await tx
           .insert(socialChannelMembers)
@@ -5368,6 +5405,40 @@ router.get("/:kind/:slug/live", socialAuthOptional, async (req, res, next) => {
   }
 });
 
+/** DM room ids are the two usernames sorted and joined with ":" or "-"
+ * (the Android client joins with "-"). Usernames may contain hyphens, so a
+ * plain split on "-" cannot tell "alice-bob" from a pair. Instead, cut the
+ * slug at every boundary where the requester's own username could sit and
+ * accept only when the other side is a real username. */
+async function dmSlugHasCounterpart(normSlug, uname, sep) {
+  const candidates = [];
+  if (normSlug.startsWith(`${uname}${sep}`)) {
+    candidates.push(normSlug.slice(uname.length + sep.length));
+  }
+  if (normSlug.endsWith(`${sep}${uname}`)) {
+    candidates.push(normSlug.slice(0, normSlug.length - uname.length - sep.length));
+  }
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    const [row] = await db
+      .select({ id: platformProfiles.id })
+      .from(platformProfiles)
+      .where(sql`lower(${platformProfiles.username}) = ${candidate}`)
+      .limit(1);
+    if (row) return true;
+  }
+  return false;
+}
+
+async function isDmCinemaParticipant(slug, profile) {
+  if (!profile?.username) return false;
+  const uname = profile.username.trim().toLowerCase();
+  const normSlug = String(slug || "").trim().toLowerCase();
+  if (!normSlug || !uname) return false;
+  if (normSlug.includes(":")) return dmSlugHasCounterpart(normSlug, uname, ":");
+  return dmSlugHasCounterpart(normSlug, uname, "-");
+}
+
 // POST /:kind/:slug/cinema { action: "start"|"sync"|"stop", url?, title?, isPlaying?, positionSec? }
 // manage_live or owners or session creator. Saves state in Redis (cinema:${kind}:${slug}) and fans CinemaEv to room members.
 router.post("/:kind/:slug/cinema", socialAuth, async (req, res, next) => {
@@ -5411,6 +5482,9 @@ router.post("/:kind/:slug/cinema", socialAuth, async (req, res, next) => {
         return res.status(403).json({ success: false, error: "Only the Cinema host or an admin can stop playback." });
       }
     } else {
+      if (!(await isDmCinemaParticipant(slug, profile))) {
+        return res.status(403).json({ success: false, error: "Not a participant of this DM." });
+      }
       const existingRaw = await redisClient.get(redisKey).catch(() => null);
       let existingState = null;
       try { if (existingRaw) existingState = JSON.parse(existingRaw); } catch {}
@@ -5520,7 +5594,34 @@ router.get("/:kind/:slug/cinema", socialAuthOptional, async (req, res, next) => 
     const rawKind = String(req.params.kind || "").trim();
     const slug = String(req.params.slug || "").trim();
     const isDm = rawKind === "dm" || rawKind === "direct";
-    const kind = isDm ? "dm" : rawKind;
+    let kind = isDm ? "dm" : rawKind;
+    if (isDm) {
+      if (!req.user) {
+        return res.status(401).json({ success: false, error: "Authentication required." });
+      }
+      const profile = await ownProfileOr409(req, res);
+      if (!profile) return;
+      if (!(await isDmCinemaParticipant(slug, profile))) {
+        return res.status(403).json({ success: false, error: "Not a participant of this DM." });
+      }
+    } else {
+      const loaded = await loadSpaceKindMeta(req.params.kind, req.params.slug);
+      if (loaded.error) {
+        return res.status(loaded.error.status).json({ success: false, error: loaded.error.message });
+      }
+      kind = loaded.kind;
+      if (loaded.space.visibility === "private") {
+        if (!req.user) {
+          return res.status(401).json({ success: false, error: "Authentication required." });
+        }
+        const profile = await ownProfileOr409(req, res);
+        if (!profile) return;
+        const { memberRow } = await spaceCallerContext(kind, loaded.space.id, profile.id, loaded.space.userPerms);
+        if (!memberRow) {
+          return res.status(403).json({ success: false, error: "Members only." });
+        }
+      }
+    }
     const redisKey = `cinema:${kind}:${slug}`;
     const raw = await redisClient.get(redisKey).catch(() => null);
     if (!raw) return res.json({ success: true, cinema: null });

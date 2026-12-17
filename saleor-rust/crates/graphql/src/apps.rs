@@ -649,6 +649,30 @@ async fn mini_app(db: &sea_orm::DatabaseConnection, aid: i32) -> Result<Option<g
     }))
 }
 
+async fn check_app_perm_scope(
+    db: &impl sea_orm::ConnectionTrait,
+    req_id: i32,
+    perms: &[&str],
+) -> std::result::Result<(), String> {
+    let is_super = saleor_rustify_db::account_writes::identity(db, req_id)
+        .await
+        .map_err(|e| e.to_string())?
+        .map(|i| i.is_superuser)
+        .unwrap_or(false);
+    if is_super {
+        return Ok(());
+    }
+    for code in perms {
+        if !saleor_rustify_db::auth::has_permission(db, req_id, code)
+            .await
+            .unwrap_or(false)
+        {
+            return Err(format!("you cannot grant or manage out-of-scope permission: {code}"));
+        }
+    }
+    Ok(())
+}
+
 #[Object]
 impl AppsMutation {
     /// Create a webhook on an app (Django `webhookCreate`).
@@ -912,7 +936,8 @@ impl AppsMutation {
 
     /// Register an app manually (Django `appCreate`): row + first token.
     async fn app_create(&self, ctx: &Context<'_>, input: gen::AppInput) -> Result<gen::AppCreate> {
-        let uid = crate::account::require_perm(ctx, "manage_apps").await?;
+        use sea_orm::TransactionTrait;
+        let req_id = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::AppCreate {
             auth_token: None,
@@ -923,21 +948,32 @@ impl AppsMutation {
         if name.trim().is_empty() {
             return Ok(err("name is required".into()));
         }
-        let perms: Vec<String> = input.permissions.clone().unwrap_or_default().iter().map(|p| crate::common::permission_enum_codename(*p).to_string()).collect();
-        if let Err(m) = ensure_caller_holds_perms(ctx, db, uid, &perms).await {
+        let perms: Vec<&'static str> = input.permissions.clone().unwrap_or_default().iter().map(|p| crate::common::permission_enum_codename(*p)).collect();
+        if let Err(m) = ensure_caller_holds_perms(ctx, db, req_id, &perms.iter().map(|s| s.to_string()).collect::<Vec<_>>()).await {
             return Ok(err(m));
         }
-        let aid = match saleor_rustify_db::apps::create_app(db, &name, &perms.iter().map(|s| s.as_str()).collect::<Vec<_>>()).await {
+        let txn = db.begin().await.map_err(|e| Error::new(e.to_string()))?;
+        let aid = match saleor_rustify_db::apps::create_app(&txn, &name, &perms).await {
             Ok(id) => id,
-            Err(e) => return Ok(err(e.to_string())),
+            Err(e) => {
+                let _ = txn.rollback().await;
+                return Ok(err(e.to_string()));
+            }
         };
         if let Some(ident) = input.identifier.clone().filter(|s| !s.trim().is_empty()) {
-            let _ = saleor_rustify_db::apps::update_app(db, aid, None, Some(ident), None).await;
+            if let Err(e) = saleor_rustify_db::apps::update_app(&txn, aid, None, Some(ident), None).await {
+                let _ = txn.rollback().await;
+                return Ok(err(e.to_string()));
+            }
         }
-        let raw = match saleor_rustify_db::apps::create_app_token(db, aid, "default").await {
+        let raw = match saleor_rustify_db::apps::create_app_token(&txn, aid, "default").await {
             Ok((_, r)) => r,
-            Err(e) => return Ok(err(e.to_string())),
+            Err(e) => {
+                let _ = txn.rollback().await;
+                return Ok(err(e.to_string()));
+            }
         };
+        txn.commit().await.map_err(|e| Error::new(e.to_string()))?;
         Ok(gen::AppCreate {
             auth_token: Some(raw),
             errors: vec![],
@@ -947,18 +983,43 @@ impl AppsMutation {
 
     /// Update an app (Django `appUpdate`).
     async fn app_update(&self, ctx: &Context<'_>, id: ID, input: gen::AppInput) -> Result<gen::AppUpdate> {
-        let uid = crate::account::require_perm(ctx, "manage_apps").await?;
+        use sea_orm::{ConnectionTrait, DatabaseBackend, Statement, TransactionTrait};
+        let req_id = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let aid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
         let perms = input.permissions.clone().map(|v| v.iter().map(|p| crate::common::permission_enum_codename(*p).to_string()).collect::<Vec<_>>());
+        let txn = db.begin().await.map_err(|e| Error::new(e.to_string()))?;
+        if txn.get_database_backend() == DatabaseBackend::Postgres {
+            txn.execute(Statement::from_sql_and_values(
+                DatabaseBackend::Postgres,
+                "SELECT pg_advisory_xact_lock(732420, $1)",
+                [aid.into()],
+            ))
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        }
+        let existing = saleor_rustify_db::apps::app_permissions(&txn, aid)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        if let Err(m) = ensure_caller_holds_perms(ctx, db, req_id, &existing).await {
+            let _ = txn.rollback().await;
+            return Ok(gen::AppUpdate { errors: vec![apperr(None, m)], app: None });
+        }
         if let Some(ref p) = perms {
-            if let Err(m) = ensure_caller_holds_perms(ctx, db, uid, p).await {
+            if let Err(m) = ensure_caller_holds_perms(ctx, db, req_id, p).await {
+                let _ = txn.rollback().await;
                 return Ok(gen::AppUpdate { errors: vec![apperr(None, m)], app: None });
             }
         }
-        match saleor_rustify_db::apps::update_app(db, aid, input.name.clone(), input.identifier.clone(), perms).await {
-            Ok(()) => Ok(gen::AppUpdate { errors: vec![], app: mini_app(db, aid).await? }),
-            Err(e) => Ok(gen::AppUpdate { errors: vec![apperr(None, e.to_string())], app: None }),
+        match saleor_rustify_db::apps::update_app(&txn, aid, input.name.clone(), input.identifier.clone(), perms).await {
+            Ok(()) => {
+                txn.commit().await.map_err(|e| Error::new(e.to_string()))?;
+                Ok(gen::AppUpdate { errors: vec![], app: mini_app(db, aid).await? })
+            }
+            Err(e) => {
+                let _ = txn.rollback().await;
+                Ok(gen::AppUpdate { errors: vec![apperr(None, e.to_string())], app: None })
+            }
         }
     }
 
@@ -1075,11 +1136,12 @@ impl AppsMutation {
     /// Install an app from a manifest (Django `appInstall`): fetch, create
     /// the app row + permissions, close the installation job.
     async fn app_install(&self, ctx: &Context<'_>, input: gen::AppInstallInput) -> Result<gen::AppInstall> {
-        let uid = crate::account::require_perm(ctx, "manage_apps").await?;
+        use sea_orm::TransactionTrait;
+        let req_id = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::AppInstall { errors: vec![apperr(None, m)], app_installation: None };
         let want: Vec<String> = input.permissions.clone().unwrap_or_default().iter().map(|p| crate::common::permission_enum_codename(*p).to_string()).collect();
-        if let Err(m) = ensure_caller_holds_perms(ctx, db, uid, &want).await {
+        if let Err(m) = ensure_caller_holds_perms(ctx, db, req_id, &want).await {
             return Ok(err(m));
         }
         let validated = match crate::net_security::validate_external_url(&input.manifest_url).await {
@@ -1108,6 +1170,7 @@ impl AppsMutation {
             }
         };
         // Requested permissions must cover the manifest's (Django parity).
+
         let need: Vec<String> = body.get("permissions").and_then(|p| p.as_array()).map(|a| {
             a.iter().filter_map(|x| x.as_str()).map(|s| s.to_lowercase()).collect()
         }).unwrap_or_default();
@@ -1115,21 +1178,45 @@ impl AppsMutation {
             let _ = saleor_rustify_db::apps::finish_installation(db, job, "failed", Some("manifest permissions exceed granted permissions".to_string())).await;
             return Ok(err("manifest permissions exceed granted permissions".into()));
         }
+        if let Err(m) = ensure_caller_holds_perms(ctx, db, req_id, &want).await {
+            let _ = saleor_rustify_db::apps::finish_installation(db, job, "failed", Some(m.clone())).await;
+            return Ok(err(m));
+        }
         let name = body.get("name").and_then(|v| v.as_str()).unwrap_or(&input.app_name).to_string();
-        let aid = match saleor_rustify_db::apps::create_app(db, &name, &want.iter().map(|s| s.as_str()).collect::<Vec<_>>()).await {
+        let txn = db.begin().await.map_err(|e| Error::new(e.to_string()))?;
+        let want_refs: Vec<&str> = want.iter().map(|s| s.as_str()).collect();
+        let aid = match saleor_rustify_db::apps::create_app(&txn, &name, &want_refs).await {
             Ok(id) => id,
             Err(e) => {
-                let _ = saleor_rustify_db::apps::finish_installation(db, job, "failed", Some(e.to_string())).await;
-                return Ok(err(e.to_string()));
+                let _ = txn.rollback().await;
+                let msg = e.to_string();
+                let _ = saleor_rustify_db::apps::finish_installation(db, job, "failed", Some(msg.clone())).await;
+                return Ok(err(msg));
             }
         };
         if let Some(ident) = body.get("id").and_then(|v| v.as_str()).or_else(|| body.get("identifier").and_then(|v| v.as_str())) {
-            let _ = saleor_rustify_db::apps::update_app(db, aid, None, Some(ident.to_string()), None).await;
+            if let Err(e) = saleor_rustify_db::apps::update_app(&txn, aid, None, Some(ident.to_string()), None).await {
+                let _ = txn.rollback().await;
+                let msg = e.to_string();
+                let _ = saleor_rustify_db::apps::finish_installation(db, job, "failed", Some(msg.clone())).await;
+                return Ok(err(msg));
+            }
         }
         if input.activate_after_installation == Some(false) {
-            let _ = saleor_rustify_db::apps::set_app_active(db, aid, false).await;
+            if let Err(e) = saleor_rustify_db::apps::set_app_active(&txn, aid, false).await {
+                let _ = txn.rollback().await;
+                let msg = e.to_string();
+                let _ = saleor_rustify_db::apps::finish_installation(db, job, "failed", Some(msg.clone())).await;
+                return Ok(err(msg));
+            }
         }
-        let _ = saleor_rustify_db::apps::finish_installation(db, job, "success", None).await;
+        if let Err(e) = saleor_rustify_db::apps::finish_installation(&txn, job, "success", None).await {
+            let _ = txn.rollback().await;
+            let msg = e.to_string();
+            let _ = saleor_rustify_db::apps::finish_installation(db, job, "failed", Some(msg.clone())).await;
+            return Ok(err(msg));
+        }
+        txn.commit().await.map_err(|e| Error::new(e.to_string()))?;
         Ok(gen::AppInstall { errors: vec![], app_installation: installation_row(db, job).await? })
     }
 

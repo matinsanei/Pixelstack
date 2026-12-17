@@ -1,5 +1,5 @@
 // apps/api/src/services/auth-orchestrator/user-registration.service.ts
-import { db, users, eq, and, currentShopId } from './config.js';
+import { db, users, eq, and, sql, currentShopId } from './config.js';
 import { hashPassword } from './helpers.js';
 import { toLegacyUser } from './helpers.js';
 import { logger } from '../../utils/logger.js';
@@ -60,7 +60,7 @@ export async function registerWithEmailPassword(
 
     return toLegacyUser(newUser);
   } catch (error: any) {
-    if (error.code === '23505') {
+    if (error?.code === '23505' || error?.cause?.code === '23505') {
       const e = new Error('User with this email already exists.');
       (e as any).statusCode = 409;
       throw e;
@@ -235,10 +235,17 @@ export async function registerWithPhone(
   try {
     logger.info(`[Auth] Registering new user with phone: ${data.phone}`);
 
+    const canonicalPhone = data.phone.replace(/[\s()-]+/g, '').trim();
+
     const existingUser = await db
       .select()
       .from(users)
-      .where(and(eq(users.phone, data.phone), eq(users.shopId, currentShopId())))
+      .where(
+        and(
+          sql`translate(REGEXP_REPLACE(replace(${users.phone}, chr(160), ''), '[\\s()-]+', '', 'g'), '۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩', '01234567890123456789') = ${canonicalPhone}`,
+          eq(users.shopId, currentShopId())
+        )
+      )
       .limit(1);
 
     if (existingUser.length > 0) {
@@ -252,7 +259,7 @@ export async function registerWithPhone(
     const inserted = await db
       .insert(users)
       .values({
-        phone: data.phone,
+        phone: canonicalPhone,
         passwordHash,
         isActive: true,
         isVerified: true,
@@ -273,7 +280,7 @@ export async function registerWithPhone(
 
     return toLegacyUser(newUser);
   } catch (error: any) {
-    if (error.code === '23505') {
+    if (error?.code === '23505' || error?.cause?.code === '23505') {
       const e = new Error('User with this phone number already exists.');
       (e as any).statusCode = 409;
       throw e;

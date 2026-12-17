@@ -80,22 +80,71 @@ async fn lock_order(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<order_
         .ok_or_else(|| fail(format!("order {order_id} not found")))
 }
 
-/// Recompute header totals from lines, shipping, and order discounts (pre-tax: net == gross).
+/// Recompute header totals from lines (pre-tax: net == gross), preserving
+/// carried order-level and line-level discounts (recalculating percentage
+/// line discounts from current line totals).
 async fn recalc_totals(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<()> {
+    use std::collections::HashMap;
     let order = lock_order(txn, order_id).await?;
-    let subtotal: Decimal = order_orderline::Entity::find()
+    let lines = order_orderline::Entity::find()
         .filter(order_orderline::Column::OrderId.eq(order_id))
         .all(txn)
-        .await?
+        .await?;
+    let lines_total: Decimal = lines.iter().map(|l| l.total_price_gross_amount).sum();
+    let count = lines.len() as i32;
+    let line_map: HashMap<Uuid, &order_orderline::Model> = lines
         .iter()
-        .map(|l| l.total_price_gross_amount)
-        .sum();
-    let count = order_orderline::Entity::find()
-        .filter(order_orderline::Column::OrderId.eq(order_id))
-        .count(txn)
-        .await? as i32;
-    let undiscounted_total = subtotal + order.shipping_price_gross_amount;
-    // Normalize persisted discounts to monetary amounts before subtracting:
+        .map(|l| (l.id, l))
+        .collect();
+    let line_ids: Vec<Uuid> = lines.iter().map(|l| l.id).collect();
+    let mut line_discounts = Decimal::ZERO;
+    if !line_ids.is_empty() {
+        let discounts = discount_orderlinediscount::Entity::find()
+            .filter(discount_orderlinediscount::Column::LineId.is_in(line_ids))
+            .all(txn)
+            .await?;
+        for d in discounts {
+            let line = d.line_id.and_then(|id| line_map.get(&id).copied());
+            let line_total = line
+                .map(|l| l.total_price_gross_amount)
+                .unwrap_or(Decimal::ZERO);
+            let is_per_unit = d.voucher_id.is_some()
+                || d.promotion_rule_id.is_some()
+                || matches!(d.unique_type.as_deref(), Some("voucher") | Some("promotion"));
+            let amount = if d.value_type.eq_ignore_ascii_case("percentage") && is_per_unit {
+                if let Some(l) = line {
+                    let unit = l.undiscounted_unit_price_gross_amount;
+                    let discounted = saleor_rustify_core::discount::apply_percentage(
+                        unit,
+                        d.value,
+                        &d.currency,
+                    );
+                    ((unit - discounted).max(Decimal::ZERO) * Decimal::from(l.quantity))
+                        .min(line_total)
+                } else {
+                    Decimal::ZERO
+                }
+            } else if d.value_type.eq_ignore_ascii_case("percentage") {
+                (line_total * d.value / Decimal::from(100)).min(line_total)
+            } else if is_per_unit {
+                if let Some(l) = line {
+                    (d.value.max(Decimal::ZERO) * Decimal::from(l.quantity)).min(line_total)
+                } else {
+                    Decimal::ZERO
+                }
+            } else {
+                let base = if d.value > Decimal::ZERO { d.value } else { d.amount_value };
+                base.min(line_total)
+            };
+            line_discounts += amount;
+            if amount != d.amount_value {
+                let mut dam: discount_orderlinediscount::ActiveModel = d.into();
+                dam.amount_value = Set(amount);
+                dam.update(txn).await?;
+            }
+        }
+    }
+    // Normalize persisted order discounts to monetary amounts before subtracting:
     // imported percentage discounts can store the rate in `amount_value`.
     let mut order_discounts = Decimal::ZERO;
     for d in discount_orderdiscount::Entity::find()
@@ -104,9 +153,9 @@ async fn recalc_totals(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<()>
         .await?
     {
         let amount = if d.value_type.eq_ignore_ascii_case("percentage") {
-            (undiscounted_total * d.value / Decimal::from(100)).min(undiscounted_total)
+            (lines_total * d.value / Decimal::from(100)).min(lines_total)
         } else {
-            d.amount_value.min(undiscounted_total)
+            d.amount_value.min(lines_total)
         };
         if amount != d.amount_value {
             let mut dam: discount_orderdiscount::ActiveModel = d.into();
@@ -115,14 +164,14 @@ async fn recalc_totals(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<()>
         }
         order_discounts += amount;
     }
-    let total = (undiscounted_total - order_discounts).max(Decimal::ZERO);
+    let net_total = (lines_total - line_discounts - order_discounts).max(Decimal::ZERO);
     let mut am: order_order::ActiveModel = order.into();
-    am.total_net_amount = Set(total);
-    am.total_gross_amount = Set(total);
-    am.undiscounted_total_net_amount = Set(undiscounted_total);
-    am.undiscounted_total_gross_amount = Set(undiscounted_total);
-    am.subtotal_net_amount = Set(subtotal);
-    am.subtotal_gross_amount = Set(subtotal);
+    am.total_net_amount = Set(net_total);
+    am.total_gross_amount = Set(net_total);
+    am.undiscounted_total_net_amount = Set(lines_total);
+    am.undiscounted_total_gross_amount = Set(lines_total);
+    am.subtotal_net_amount = Set(lines_total);
+    am.subtotal_gross_amount = Set(lines_total);
     am.lines_count = Set(count);
     am.updated_at = Set(Utc::now().into());
     am.update(txn).await?;
@@ -170,33 +219,44 @@ async fn am_channel(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<i32> {
 
 /// Refresh the order's money columns from its transaction sums (Django's
 /// `update_order_charge_status` also writes these, not just the statuses).
-pub async fn refresh_order_money(db: &sea_orm::DatabaseConnection, order_id: Uuid) -> Result<()> {
-    let txn = db.begin().await?;
-    if let Some(order) = order_order::Entity::find_by_id(order_id)
-        .lock(LockType::Update)
-        .one(&txn)
-        .await?
-    {
-        let txns = payment_transactionitem::Entity::find()
-            .filter(payment_transactionitem::Column::OrderId.eq(order_id))
-            .lock(LockType::Update)
-            .all(&txn)
-            .await?;
-        let authorized: Decimal = txns.iter().map(|t| t.authorized_value).sum();
-        let charged: Decimal = txns.iter().map(|t| t.charged_value).sum();
+pub async fn refresh_order_money(db: &impl ConnectionTrait, order_id: Uuid) -> Result<()> {
+    let txns = payment_transactionitem::Entity::find()
+        .filter(payment_transactionitem::Column::OrderId.eq(order_id))
+        .all(db)
+        .await?;
+    let authorized: Decimal = txns.iter().map(|t| t.authorized_value).sum();
+    let charged: Decimal = txns.iter().map(|t| t.charged_value).sum();
+    if let Some(order) = order_order::Entity::find_by_id(order_id).one(db).await? {
         let mut am: order_order::ActiveModel = order.into();
         am.total_authorized_amount = Set(authorized);
         am.total_charged_amount = Set(charged);
         am.updated_at = Set(Utc::now().into());
-        am.update(&txn).await?;
-        crate::payments::refresh_order_statuses(&txn, Some(order_id)).await?;
+        am.update(db).await?;
     }
-    txn.commit().await?;
+    crate::payments::refresh_order_statuses(db, Some(order_id)).await?;
     Ok(())
 }
 
-/// Capture `amount` across the order's transactions (charge authorized remainders).
-/// Returns the captured total.
+/// Monotonic per-order operation sequence derived from immutable
+/// `order_orderevent` rows inside the order row-lock transaction (so user-editable
+/// `private_metadata` cannot reset it). A failed transaction rolls back the
+/// event insert, while committed partial operations advance the sequence.
+async fn next_op_seq(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<u64> {
+    let count = order_orderevent::Entity::find()
+        .filter(order_orderevent::Column::OrderId.eq(order_id))
+        .filter(order_orderevent::Column::Type.is_in([
+            "payment_captured",
+            "payment_refunded",
+            "payment_voided",
+        ]))
+        .count(txn)
+        .await?;
+    Ok(count + 1)
+}
+
+/// Capture `amount` across the order's transactions (charge authorized
+/// remainders). Payment events, order events and totals commit atomically in
+/// one transaction under the order row lock. Returns the captured total.
 pub async fn capture_order(
     db: &sea_orm::DatabaseConnection,
     order_id: Uuid,
@@ -207,7 +267,11 @@ pub async fn capture_order(
         return Err(fail("capture amount must be positive"));
     }
     let txn = db.begin().await?;
-    let order = lock_order(&txn, order_id).await?;
+    let order = order_order::Entity::find_by_id(order_id)
+        .lock(sea_orm::sea_query::LockType::Update)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail(format!("order {order_id} not found")))?;
     let ids: Vec<i32> = payment_transactionitem::Entity::find()
         .select_only()
         .column(payment_transactionitem::Column::Id)
@@ -217,20 +281,29 @@ pub async fn capture_order(
         .all(&txn)
         .await?;
     if ids.is_empty() {
+        txn.rollback().await?;
         return Err(fail("order has no transactions to capture"));
     }
+    let seq = next_op_seq(&txn, order_id).await?;
     let mut left = amount;
     let mut captured = Decimal::ZERO;
     for tid in ids {
         if left <= Decimal::ZERO {
             break;
         }
-        let key = format!("order-capture-{order_id}-{tid}-{}", Uuid::new_v4());
-        let taken = crate::payments::capture_up_to_in(&txn, tid, left, &key).await?;
-        captured += taken;
-        left -= taken;
+        let v = crate::payments::view(&txn, tid).await?;
+        let avail = v.authorized;
+        if avail <= Decimal::ZERO {
+            continue;
+        }
+        let take = avail.min(left);
+        let key = format!("order-capture-{order_id}-{tid}-{seq}");
+        crate::payments::charge_in(&txn, tid, take, &key).await?;
+        captured += take;
+        left -= take;
     }
     if captured <= Decimal::ZERO {
+        txn.rollback().await?;
         return Err(fail("nothing available to capture"));
     }
     write_event(
@@ -253,8 +326,8 @@ pub async fn capture_order(
     if fresh >= order.total_gross_amount {
         write_event(&txn, order_id, "order_fully_paid", json!({}), actor_id).await?;
     }
+    refresh_order_money(&txn, order_id).await?;
     txn.commit().await?;
-    refresh_order_money(db, order_id).await?;
     Ok(captured)
 }
 
@@ -269,7 +342,11 @@ pub async fn refund_order(
         return Err(fail("refund amount must be positive"));
     }
     let txn = db.begin().await?;
-    let _order = lock_order(&txn, order_id).await?;
+    let order = order_order::Entity::find_by_id(order_id)
+        .lock(sea_orm::sea_query::LockType::Update)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail(format!("order {order_id} not found")))?;
     let ids: Vec<i32> = payment_transactionitem::Entity::find()
         .select_only()
         .column(payment_transactionitem::Column::Id)
@@ -278,6 +355,7 @@ pub async fn refund_order(
         .into_tuple()
         .all(&txn)
         .await?;
+    let seq = next_op_seq(&txn, order_id).await?;
     let mut left = amount;
     let mut refunded = Decimal::ZERO;
     for tid in ids {
@@ -290,12 +368,13 @@ pub async fn refund_order(
             continue;
         }
         let take = avail.min(left);
-        let key = format!("order-refund-{order_id}-{tid}-{}", Uuid::new_v4());
+        let key = format!("order-refund-{order_id}-{tid}-{seq}");
         crate::payments::refund_in(&txn, tid, take, &key, None).await?;
         refunded += take;
         left -= take;
     }
     if refunded <= Decimal::ZERO {
+        txn.rollback().await?;
         return Err(fail("nothing available to refund"));
     }
     write_event(
@@ -306,8 +385,8 @@ pub async fn refund_order(
         actor_id,
     )
     .await?;
+    refresh_order_money(&txn, order_id).await?;
     txn.commit().await?;
-    refresh_order_money(db, order_id).await?;
     Ok(refunded)
 }
 
@@ -317,33 +396,37 @@ pub async fn void_order(
     order_id: Uuid,
     actor_id: Option<i32>,
 ) -> Result<()> {
-    if order_order::Entity::find_by_id(order_id).one(db).await?.is_none() {
-        return Err(fail(format!("order {order_id} not found")));
-    }
+    let txn = db.begin().await?;
+    let order = order_order::Entity::find_by_id(order_id)
+        .lock(sea_orm::sea_query::LockType::Update)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail(format!("order {order_id} not found")))?;
     let ids: Vec<i32> = payment_transactionitem::Entity::find()
         .select_only()
         .column(payment_transactionitem::Column::Id)
         .filter(payment_transactionitem::Column::OrderId.eq(order_id))
         .into_tuple()
-        .all(db)
+        .all(&txn)
         .await?;
+    let seq = next_op_seq(&txn, order_id).await?;
     let mut n = 0;
     for tid in ids {
-        let v = crate::payments::view(db, tid).await?;
+        let v = crate::payments::view(&txn, tid).await?;
         let avail = v.authorized;
         if avail > Decimal::ZERO {
-            let key = format!("order-void-{order_id}-{tid}");
-            crate::payments::cancel(db, tid, avail, &key).await?;
+            let key = format!("order-void-{order_id}-{tid}-{seq}");
+            crate::payments::cancel_in(&txn, tid, avail, &key).await?;
             n += 1;
         }
     }
     if n == 0 {
+        txn.rollback().await?;
         return Err(fail("nothing available to void"));
     }
-    let txn = db.begin().await?;
     write_event(&txn, order_id, "payment_voided", json!({}), actor_id).await?;
+    refresh_order_money(&txn, order_id).await?;
     txn.commit().await?;
-    refresh_order_money(db, order_id).await?;
     Ok(())
 }
 
@@ -665,6 +748,10 @@ pub async fn delete_line(
     if line.order_id != order_id {
         return Err(fail("order line does not belong to this order"));
     }
+    discount_orderlinediscount::Entity::delete_many()
+        .filter(discount_orderlinediscount::Column::LineId.eq(line_id))
+        .exec(&txn)
+        .await?;
     let lam: order_orderline::ActiveModel = line.into();
     lam.delete(&txn).await?;
     recalc_totals(&txn, order_id).await?;

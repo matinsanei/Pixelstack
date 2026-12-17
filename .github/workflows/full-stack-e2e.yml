@@ -41,6 +41,8 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Pull prebuilt stack images
+        env:
+          STOAT_RABBIT_PASS: ci-test-stoat-rabbit-pass
         run: docker compose pull --ignore-pull-failures
 
       - name: Boot full stack, wait for health, run E2E checks & collect logs

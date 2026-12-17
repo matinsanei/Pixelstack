@@ -18,21 +18,8 @@ const REDIS_TIMEOUT_MS = 500;
 const MAX_TTL_SECONDS = 30 * 24 * 3600; // refresh-token lifetime cap
 const ROTATION_GRACE_SECONDS = 120;
 
-// Create revocation table in schema if not exists
-// (You'll need to add migration after this file)
-export const revokedTokens = sql`
-  CREATE TABLE IF NOT EXISTS jwt_revoked_tokens (
-    jti VARCHAR(36) PRIMARY KEY,
-    user_id UUID NOT NULL,
-    revoked_at TIMESTAMPTZ DEFAULT NOW(),
-    expires_at TIMESTAMPTZ NOT NULL,
-    reason VARCHAR(100),
-    created_at TIMESTAMPTZ DEFAULT NOW()
-  );
-  
-  CREATE INDEX idx_jwt_revoked_expires ON jwt_revoked_tokens(expires_at);
-  CREATE INDEX idx_jwt_revoked_user ON jwt_revoked_tokens(user_id);
-`;
+// Table `jwt_revoked_tokens` is defined in src/db/schema.ts (jwtRevokedTokens)
+// and created by drizzle/0067_silent_lizard.sql.
 
 interface RevocationStore {
   setex(key: string, seconds: number, value: string): Promise<unknown>;
@@ -126,19 +113,23 @@ export async function revokeTokenByJti(
   // Postgres: Fallback durable revocation
   // Hash the jti for storage (SHA-256)
   const tokenHash = crypto.createHash('sha256').update(jti).digest('hex');
-  
-  try {
-    await db.execute(sql`
-      INSERT INTO jwt_revoked_tokens (user_id, token_hash, expires_at, revoked_reason)
-      VALUES (${userId || null}, ${tokenHash}, ${expiresAt}, ${reason})
-      ON CONFLICT (token_hash) DO UPDATE SET
-        revoked_at = NOW(),
-        expires_at = ${expiresAt},
-        revoked_reason = ${reason}
-    `);
-    postgresOk = true;
-  } catch (error) {
-    logger.error('[REVOCATION] Postgres write failed:', error instanceof Error ? error.message : String(error));
+
+  if (userId) {
+    try {
+      await db.execute(sql`
+        INSERT INTO jwt_revoked_tokens (user_id, token_hash, expires_at, revoked_reason)
+        VALUES (${userId}, ${tokenHash}, ${expiresAt}, ${reason})
+        ON CONFLICT (token_hash) DO UPDATE SET
+          revoked_at = NOW(),
+          expires_at = ${expiresAt},
+          revoked_reason = ${reason}
+      `);
+      postgresOk = true;
+    } catch (error) {
+      logger.error('[REVOCATION] Postgres write failed:', error instanceof Error ? error.message : String(error));
+    }
+  } else {
+    logger.warn('[REVOCATION] Skipping Postgres revocation write: missing userId');
   }
 
   const success = postgresOk;
@@ -257,6 +248,65 @@ export async function cleanupExpiredRevocations(): Promise<number> {
   } catch (error) {
     logger.error('[REVOCATION] Cleanup failed:', error);
     return 0;
+  }
+}
+
+// --- Session revocation (password reset, forced sign-out) ---
+//
+// Deleting a row from `sessions` stops refresh, but an access token already
+// issued stays valid for its full 15 minutes. Every access token carries the
+// `sid` claim, so a killed session also blocks its access tokens through this
+// marker. Revoke the sid whenever a session row is deleted.
+
+const SID_PREFIX = 'jwt:sid-revoked:';
+/** A little over the 15-minute access-token lifetime. */
+const SID_REVOKE_SECONDS = 20 * 60;
+
+export async function revokeSessionId(
+  sid: string | undefined,
+  ttlSeconds: number = SID_REVOKE_SECONDS,
+): Promise<boolean> {
+  if (!sid || typeof sid !== 'string') return false;
+
+  const ttl = Math.max(
+    1,
+    Math.min(Math.floor(ttlSeconds) || SID_REVOKE_SECONDS, MAX_TTL_SECONDS),
+  );
+  try {
+    const store = await resolveStore();
+    const done = await withTimeout(store.setex(`${SID_PREFIX}${sid}`, ttl, '1'));
+    if (done === null) {
+      logger.warn('[REVOCATION] session setex timed out — sid NOT revoked');
+      return false;
+    }
+    return true;
+  } catch (error) {
+    logger.error(
+      '[REVOCATION] session revoke failed:',
+      error instanceof Error ? error.message : String(error),
+    );
+    return false;
+  }
+}
+
+export async function isSessionRevoked(sid: string | undefined): Promise<boolean> {
+  if (!sid || typeof sid !== 'string') return false;
+
+  // Same posture as isTokenRevoked: fail-closed unless explicitly relaxed.
+  const failOpen = process.env.TOKEN_REVOCATION_FAIL_OPEN === '1';
+  try {
+    const store = await resolveStore();
+    const found = await withTimeout(store.exists(`${SID_PREFIX}${sid}`));
+    if (found === null) throw new Error('session revocation check timed out');
+    return Number(found) > 0;
+  } catch (error) {
+    const errorMsg = error instanceof Error ? error.message : String(error);
+    if (failOpen) {
+      logger.error(`[REVOCATION] Session check FAILED in fail-open mode: ${errorMsg}`);
+      return false;
+    }
+    logger.error(`[REVOCATION] Session check FAILED in fail-closed mode: ${errorMsg}`);
+    return true;
   }
 }
 

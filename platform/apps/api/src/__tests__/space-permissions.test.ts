@@ -164,6 +164,16 @@ describe("resolveMemberRights — custom role admin", () => {
     expect(r.can("manage_live")).toBe(false);  // not in role
   });
 
+  it("channel admin can post every media kind", () => {
+    // Channels default their member map to reactions + invites only, but
+    // admins/owner are the ones allowed to broadcast there, so media must
+    // resolve to true for them.
+    const r = resolveMemberRights({ spaceKind: "channels", memberRow: adminRow, spaceUserPerms: null, roleRow: null });
+    for (const kind of ["send_text", "send_photo", "send_video", "send_file", "send_voice", "embed_link"]) {
+      expect(r.can(kind)).toBe(true);
+    }
+  });
+
   it("custom role with manage_story grants story upload", () => {
     const roleRow = { id: "editor", name: "Editor", permissions: ["manage_story", "change_info"] };
     const r = resolveMemberRights({ spaceKind: "channels", memberRow: adminRow, spaceUserPerms: null, roleRow });

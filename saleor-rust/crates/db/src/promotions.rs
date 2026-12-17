@@ -686,7 +686,7 @@ pub async fn shipping_voucher_total(
         .sum())
 }
 
-async fn voucher_rows_by_kind(
+pub(crate) async fn voucher_rows_by_kind(
     db: &impl sea_orm::ConnectionTrait,
     checkout_token: Uuid,
     shipping: bool,

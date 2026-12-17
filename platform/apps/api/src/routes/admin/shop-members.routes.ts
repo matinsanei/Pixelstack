@@ -2,9 +2,9 @@ import express, { Request, Response, NextFunction } from "express";
 import { eq, and, ne } from "drizzle-orm";
 import { db, readDb } from "../../config/drizzle.js";
 import { shopMembers, users } from "../../db/schema.js";
-import { BadRequestError, NotFoundError } from "../../utils/ApiError.js";
+import { BadRequestError, ForbiddenError, NotFoundError } from "../../utils/ApiError.js";
 import { RequestContextStore } from "../../core/request-context.js";
-import { bindShopParam } from "../../middlewares/shopAdmin.middleware.js";
+import { bindShopParam, isPlatformAdmin } from "../../middlewares/shopAdmin.middleware.js";
 import { listShops } from "../../config/shops.js";
 import { logger } from "../../utils/logger.js";
 
@@ -13,6 +13,24 @@ import { logger } from "../../utils/logger.js";
 // Paths: /api/admin/shop-members/:shopId/members [...]
 
 const router = express.Router();
+
+async function requireMemberManager(req: Request, shopId: string): Promise<void> {
+  if (isPlatformAdmin(req)) return;
+  const callerId =
+    (req.user as { userId?: string } | undefined)?.userId ??
+    (req.user as { sub?: string } | undefined)?.sub;
+  if (!callerId) {
+    throw new ForbiddenError("Only shop owners or admins can manage members.");
+  }
+  const [membership] = await readDb
+    .select({ role: shopMembers.role })
+    .from(shopMembers)
+    .where(and(eq(shopMembers.userId, callerId), eq(shopMembers.shopId, shopId)))
+    .limit(1);
+  if (!membership || (membership.role !== "owner" && membership.role !== "admin")) {
+    throw new ForbiddenError("Only shop owners or admins can manage members.");
+  }
+}
 
 export const MEMBER_ROLES = new Set([
   "owner",
@@ -85,6 +103,7 @@ router.get("/:shopId/members", async (req: Request, res: Response, next: NextFun
 router.post("/:shopId/members", async (req: Request, res: Response, next: NextFunction) => {
   try {
     const shopId = String(req.params.shopId);
+    await requireMemberManager(req, shopId);
     const role = String(req.body?.role || "").trim();
     if (!MEMBER_ROLES.has(role)) {
       throw new BadRequestError(
@@ -140,6 +159,7 @@ router.delete(
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const shopId = String(req.params.shopId);
+      await requireMemberManager(req, shopId);
       const memberId = String(req.params.userId);
 
       const [existing] = await readDb

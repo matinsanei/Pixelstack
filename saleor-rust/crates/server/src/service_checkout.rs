@@ -586,6 +586,11 @@ impl CheckoutService for CheckoutServiceImpl {
                         "EMPTY_CHECKOUT"
                     } else if msg.contains("insufficient stock") {
                         "INSUFFICIENT_STOCK"
+                    } else if msg.contains("payment required")
+                        || msg.contains("not fully paid")
+                        || msg.contains("not authorized or covered")
+                    {
+                        "PAYMENT_REQUIRED"
                     } else if msg.contains("not applicable") || msg.contains("invalid") {
                         "NOT_APPLICABLE"
                     } else {
@@ -692,4 +697,3 @@ impl CheckoutService for CheckoutServiceImpl {
         }
     }
 }
-
