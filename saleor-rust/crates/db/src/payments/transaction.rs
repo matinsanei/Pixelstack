@@ -229,22 +229,13 @@ pub async fn apply_amount_targets(
         }
     }
     // Additive families: deltas as SUCCESS events; shrinkage rejected.
+    // `charged` is stored net of refunds, while callers send the gross
+    // charged target, so compare against charged + refunded.
+    let cur = view(db, transaction_id).await?;
     for (family, target, current) in [
-        (
-            "charge",
-            targets.charged,
-            view(db, transaction_id).await?.charged,
-        ),
-        (
-            "refund",
-            targets.refunded,
-            view(db, transaction_id).await?.refunded,
-        ),
-        (
-            "cancel",
-            targets.canceled,
-            view(db, transaction_id).await?.canceled,
-        ),
+        ("charge", targets.charged, cur.charged + cur.refunded),
+        ("refund", targets.refunded, cur.refunded),
+        ("cancel", targets.canceled, cur.canceled),
     ] {
         let Some(t) = target else { continue };
         if t < Decimal::ZERO {

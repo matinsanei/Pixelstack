@@ -14,8 +14,9 @@
 //!   older than the newest adjustment is skipped, and the adjustment
 //!   overwrites `authorized` (`_get_authorize_events`).
 //! - Events WITHOUT psp_reference (app-managed, `transactionCreate` style)
-//!   bypass grouping: successes add with NO previous-bucket move, an
-//!   adjustment assigns (`_handle_events_without_psp_reference`).
+//!   bypass grouping: successes add with NO previous-bucket move (except
+//!   `refund_success`, which reduces `charged` so `charged` stays net of
+//!   refunds); an adjustment assigns (`_handle_events_without_psp_reference`).
 //! - `charge_back` subtracts `charged`; `refund_reverse` adds `charged`
 //!   and subtracts `refunded`.
 //! - `*_action_required` / `info` are customer-action records: no bucket
@@ -216,14 +217,18 @@ pub fn recalculate(events: &[CalcEvent]) -> Buckets {
 }
 
 /// App-managed amounts without psp_reference: plain adds, no
-/// previous-bucket moves; adjustment assigns.
+/// previous-bucket moves (`refund_success` reduces `charged` so `charged`
+/// stays net of refunds); adjustment assigns.
 fn apply_pspless(b: &mut Buckets, event_type: &str, amount: Decimal) {
     match event_type {
         "authorization_success" => b.authorized += amount,
         "authorization_adjustment" => b.authorized = amount,
         "charge_success" => b.charged += amount,
         "charge_back" => b.charged -= amount,
-        "refund_success" => b.refunded += amount,
+        "refund_success" => {
+            b.charged -= amount;
+            b.refunded += amount;
+        }
         "refund_reverse" => {
             b.charged += amount;
             b.refunded -= amount;

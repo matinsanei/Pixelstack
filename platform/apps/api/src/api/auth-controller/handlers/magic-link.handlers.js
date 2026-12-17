@@ -32,7 +32,7 @@ export const handleMagicLinkRequest = async (req, res, next) => {
 
     const jti = randomUUID();
     const magicToken = jwt.sign(
-      { userId: user.id, jti },
+      { userId: user.id, jti, type: "login" },
       JWT_MAGIC_LINK_SECRET,
       { expiresIn: "15m" }
     );
@@ -55,14 +55,15 @@ export const handleMagicLinkVerify = async (req, res, next) => {
     try {
       decoded = jwt.verify(token, JWT_MAGIC_LINK_SECRET);
     } catch {
-      try {
-        decoded = jwt.verify(token, JWT_EMAIL_VERIFICATION_SECRET);
-      } catch {
-        throw new Error("Invalid or expired magic link.");
-      }
+      throw new Error("Invalid or expired magic link.");
     }
 
-    if (decoded.type === "login" && !(await injectedServices.codes.consumeNonce(decoded.jti))) { // await added
+    if (
+      decoded?.action === "complete-profile" ||
+      decoded?.purpose === "complete-profile" ||
+      !decoded?.jti ||
+      !(await injectedServices.codes.consumeNonce(decoded.jti))
+    ) {
       throw new Error("Invalid or already used magic link.");
     }
 

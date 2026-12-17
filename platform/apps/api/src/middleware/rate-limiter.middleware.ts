@@ -304,7 +304,7 @@ export const authRateLimit = new RateLimiter({
     return `ratelimit:auth:${ipOf(req)}`;
   },
   // Only apply to credential-based routes — skip /me, /refresh, /logout, OAuth, etc.
-  skip: (req) => !CREDENTIAL_ROUTES.some(route => req.path === route || req.path.endsWith(route)),
+  skip: (req) => isPathMatching(req, ['/reset-password']) || !CREDENTIAL_ROUTES.some(route => req.path === route || req.path.endsWith(route)),
 });
 
 // Aggregate per-IP limiter (30 attempts/15min) across ALL credential routes.
@@ -315,6 +315,29 @@ export const authIpLimiter = new RateLimiter({
   message: 'Too many authentication attempts from this IP. Please try again after 15 minutes.',
   keyGenerator: (req) => `ratelimit:auth:ip:${ipOf(req)}`,
   skip: (req) => !isPathMatching(req, CREDENTIAL_ROUTES),
+});
+
+// Password-reset IP limiter (5 req / 15 min per IP, Redis-backed across workers).
+export const passwordResetIpLimiter = new RateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  message: 'Too many requests from this IP. Please try again later.',
+  keyGenerator: (req) => `ratelimit:password-reset:ip:${ipOf(req)}`,
+});
+
+// Password-reset per-email limiter (5 req / 15 min) — separate from ratelimit:auth:<email>
+// so reset traffic cannot exhaust the sign-in lockout budget.
+export const passwordResetEmailLimiter = new RateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  message: 'Too many password reset attempts. Please try again after 15 minutes.',
+  keyGenerator: (req) => {
+    const email = req.body?.email;
+    if (typeof email === 'string' && email.trim()) {
+      return `ratelimit:password-reset:email:${email.trim().toLowerCase()}`;
+    }
+    return `ratelimit:password-reset:email:ip:${ipOf(req)}`;
+  },
 });
 
 // Google OAuth — redirect + callback are GETs (no identifier in body), so they

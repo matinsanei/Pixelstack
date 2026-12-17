@@ -81,11 +81,19 @@ router.post('/checkout', async (req, res) => {
     }
 
     const gateways = await paymentService.getAvailableGateways(currency || undefined);
-    const gw = (gateway && gateways.find((g) => g.slug === gateway))
-      || gateways.find((g) => g.slug === 'zarinpal')
-      || gateways[0];
-    if (!gw) {
-      return res.status(503).json({ error: 'No payment gateway available' });
+    const requestedGateway = typeof gateway === 'string' ? gateway.trim() : '';
+    let gw;
+    if (requestedGateway) {
+      gw = gateways.find((g) => g.slug === requestedGateway);
+      if (!gw) {
+        return res.status(400).json({ error: 'Requested payment gateway is not available' });
+      }
+    } else {
+      const onlineGateways = gateways.filter((g) => g.slug !== 'cod');
+      gw = onlineGateways.find((g) => g.slug === 'zarinpal') || onlineGateways[0];
+      if (!gw) {
+        return res.status(503).json({ error: 'No online payment gateway available' });
+      }
     }
 
     const [order] = await db

@@ -397,12 +397,13 @@ describe("Payment Gateway — CodGateway", () => {
     expect(result.redirectUrl).toBeUndefined();
   });
 
-  it("verifyTransaction always returns success", async () => {
-    const result = await gw.verifyTransaction(
-      { gatewayTxId: "cod-tx-1", callbackData: {} },
-      {},
-    );
-    expect(result.status).toBe("success");
+  it("verifyTransaction rejects public callback verification", async () => {
+    await expect(
+      gw.verifyTransaction(
+        { gatewayTxId: "cod-tx-1", callbackData: {} },
+        {},
+      ),
+    ).rejects.toThrow("COD transactions cannot be verified via public callback");
   });
 
   it("healthCheck always returns true", async () => {

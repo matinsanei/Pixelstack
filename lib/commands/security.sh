@@ -24,15 +24,41 @@ security_regen_auth() {
     new_pass=$(openssl rand -base64 14 | tr -d '=/+' | head -c 16)
     log_warn "Generated new password: ${new_pass}"
   fi
-  local new_hash
-  new_hash=$(openssl passwd -apr1 "$new_pass")
-  local safe_hash
-  safe_hash=$(printf '%s' "$new_hash" | sed -e 's/[&\\/]/\\&/g')
+  local new_hash=""
+  if command -v htpasswd >/dev/null 2>&1; then
+    new_hash=$(htpasswd -nbB admin "$new_pass" | cut -d: -f2-)
+  fi
+  if [ -z "$new_hash" ]; then
+    new_hash=$(openssl passwd -apr1 "$new_pass")
+  fi
+  if [ -z "$new_hash" ]; then
+    log_error "Failed to generate BasicAuth password hash."
+    return 1
+  fi
+  local monitor_dir="$PIXELSTACK_ROOT/traefik/secrets"
+  local monitor_file="$monitor_dir/monitoring_htpasswd"
+  if ! mkdir -p "$monitor_dir"; then
+    log_error "Failed to create directory $monitor_dir."
+    return 1
+  fi
+  local tmp_file
+  tmp_file=$(umask 077 && mktemp "$monitor_dir/.monitoring_htpasswd.XXXXXX") || {
+    log_error "Failed to create temporary credential file in $monitor_dir."
+    return 1
+  }
+  if ! printf 'admin:%s\n' "$new_hash" > "$tmp_file" || ! chmod 600 "$tmp_file" || ! mv -f "$tmp_file" "$monitor_file"; then
+    rm -f "$tmp_file"
+    log_error "Failed to write BasicAuth credentials to $monitor_file."
+    return 1
+  fi
   local middleware_file="$PIXELSTACK_ROOT/traefik/middlewares.yml"
-  require_file "$middleware_file"
-  sed -i "s|\"admin:[^\"]*\"|\"admin:$safe_hash\"|g" "$middleware_file"
+  if [ -f "$middleware_file" ] && grep -q '"admin:' "$middleware_file"; then
+    local safe_hash
+    safe_hash=$(printf '%s' "$new_hash" | sed -e 's/[&\\/]/\\&/g')
+    sed -i "s|\"admin:[^\"]*\"|\"admin:$safe_hash\"|g" "$middleware_file"
+  fi
   set_env_value "MONITOR_ADMIN_PASS" "$new_pass"
-  log_success "BasicAuth password updated."
+  log_success "BasicAuth password updated in $monitor_file."
   log_info "User: admin"
   log_info "Password: $new_pass"
   log_warn "Restart Traefik to apply the change."

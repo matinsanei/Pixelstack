@@ -58,11 +58,17 @@ const Login = () => {
         const urlParams = new URLSearchParams(window.location.search);
         const isPopup = urlParams.get('returnTo') === 'artemis';
 
-        if (isPopup && window.opener) {
-          window.opener.postMessage(
-            { type: 'ADMIN_LOGIN_SUCCESS', accessToken: json.accessToken },
-            window.location.origin
-          );
+        if (isPopup) {
+          if (window.opener) {
+            const domain = import.meta.env.VITE_DOMAIN_NAME;
+            const artemisOrigin =
+              import.meta.env.VITE_ARTEMIS_ORIGIN ||
+              (domain ? `https://artemis.${domain}` : window.location.origin);
+            window.opener.postMessage(
+              { type: 'ADMIN_LOGIN_SUCCESS', accessToken: json.accessToken },
+              artemisOrigin
+            );
+          }
           return;
         }
 

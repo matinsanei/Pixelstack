@@ -370,10 +370,14 @@ export const DynamicZoneBuilder: React.FC<DynamicZoneBuilderProps> = ({
     onChange(next);
   };
 
-  const handleFieldChange = (index: number, key: string, value: any) => {
+  const handleFieldsChange = (index: number, patch: Record<string, any>) => {
     const next = [...blocks];
-    next[index] = { ...next[index], [key]: value };
+    next[index] = { ...next[index], ...patch };
     onChange(next);
+  };
+
+  const handleFieldChange = (index: number, key: string, value: any) => {
+    handleFieldsChange(index, { [key]: value });
   };
 
   const handleJsonChange = (index: number, jsonStr: string) => {
@@ -640,8 +644,8 @@ export const DynamicZoneBuilder: React.FC<DynamicZoneBuilderProps> = ({
                             type="text"
                             value={block.ctaText || block.button_text || ''}
                             onChange={(e) => {
-                              handleFieldChange(index, 'ctaText', e.target.value);
-                              handleFieldChange(index, 'button_text', e.target.value);
+                              const val = e.target.value;
+                              handleFieldsChange(index, { ctaText: val, button_text: val });
                             }}
                             placeholder="e.g. Shop Now..."
                             className="w-full px-3 py-1.5 text-xs border border-[#dcdce4] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4945ff]"
@@ -657,8 +661,8 @@ export const DynamicZoneBuilder: React.FC<DynamicZoneBuilderProps> = ({
                             type="text"
                             value={block.link || block.button_link || ''}
                             onChange={(e) => {
-                              handleFieldChange(index, 'link', e.target.value);
-                              handleFieldChange(index, 'button_link', e.target.value);
+                              const val = e.target.value;
+                              handleFieldsChange(index, { link: val, button_link: val });
                             }}
                             placeholder="e.g. /products or /deals"
                             className="w-full px-3 py-1.5 text-xs border border-[#dcdce4] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4945ff]"
@@ -678,8 +682,8 @@ export const DynamicZoneBuilder: React.FC<DynamicZoneBuilderProps> = ({
                               type="text"
                               value={block.imageUrl || block.image || ''}
                               onChange={(e) => {
-                                handleFieldChange(index, 'imageUrl', e.target.value);
-                                handleFieldChange(index, 'image', e.target.value);
+                                const val = e.target.value;
+                                handleFieldsChange(index, { imageUrl: val, image: val });
                               }}
                               placeholder="/images/hero-1.webp"
                               className="flex-1 px-3 py-1.5 text-xs border border-[#dcdce4] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4945ff]"
