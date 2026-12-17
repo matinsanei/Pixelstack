@@ -16,7 +16,8 @@ CYAN='\033[0;36m'
 NC='\033[0m' # No Color
 
 CONTAINER_NAME="pixelstack_pgbouncer"
-DB_USER="${POSTGRES_USER:-pixelstack}"
+DB_USER="${PGBOUNCER_ADMIN_USER:-postgres}"
+DB_PORT="${PGBOUNCER_PORT:-5432}"
 
 echo -e "${CYAN}╔════════════════════════════════════════════════════════════╗${NC}"
 echo -e "${CYAN}║         PgBouncer Real-Time Monitoring                     ║${NC}"
@@ -34,7 +35,7 @@ echo ""
 
 # Function to execute PgBouncer command
 pgb_cmd() {
-    docker exec -i "${CONTAINER_NAME}" psql -U "${DB_USER}" -d pgbouncer -t -A -c "$1" 2>/dev/null
+    docker exec -i "${CONTAINER_NAME}" psql -h 127.0.0.1 -p "${DB_PORT}" -U "${DB_USER}" -d pgbouncer -t -A -c "$1" 2>/dev/null
 }
 
 # =============================================
