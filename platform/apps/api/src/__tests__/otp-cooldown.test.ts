@@ -86,12 +86,21 @@ const mockRedis = {
       }
       return 0;
     }
+    // 6. atomic INCR + initial EXPIRE (incrementWithTtl)
+    if (script.includes("if c == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1])")) {
+      const cur = store.get(key);
+      const next = cur ? Number(cur.value) + 1 : 1;
+      const ttl = next === 1 ? Number(arg1) : cur.ttl;
+      store.set(key, { value: String(next), ttl });
+      return next;
+    }
     throw new Error(`Unexpected eval script: ${script}`);
   }),
 };
 
 vi.mock("../services/cache.service.js", () => ({
   redisClient: mockRedis,
+  authRedisClient: mockRedis,
 }));
 
 vi.mock("../utils/logger.js", () => ({

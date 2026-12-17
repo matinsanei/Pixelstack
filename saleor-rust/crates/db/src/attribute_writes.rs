@@ -31,8 +31,9 @@ fn fail(msg: impl Into<String>) -> DbError {
     DbError::Catalog(msg.into())
 }
 
-/// Django `slugify`: lowercase, non-alphanumeric runs become one hyphen.
-pub fn slugify(s: &str) -> String {
+/// Normalize a slug: lowercase, non-alphanumeric runs become one hyphen
+/// (without the `"x"` fallback used by [`slugify`]).
+pub fn normalize_slug(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut dash = false;
     for c in s.to_lowercase().chars() {
@@ -47,6 +48,12 @@ pub fn slugify(s: &str) -> String {
     while out.ends_with('-') {
         out.pop();
     }
+    out
+}
+
+/// Django `slugify`: lowercase, non-alphanumeric runs become one hyphen.
+pub fn slugify(s: &str) -> String {
+    let out = normalize_slug(s);
     if out.is_empty() { "x".to_string() } else { out }
 }
 
@@ -146,13 +153,18 @@ pub async fn assign_attributes(
     product_type_id: i32,
     ops: &[AssignOp],
 ) -> Result<()> {
-    if !product_type_exists(db, product_type_id).await? {
+    let txn = db.begin().await?;
+    if !product_type_exists(&txn, product_type_id).await? {
         return Err(fail("product type not found"));
     }
+    let mut seen = std::collections::HashSet::new();
     // Validate everything before writing anything (Django raises the full
     // error dict; we surface the first failure as errors[]).
     for op in ops {
-        let Some(a) = attr_row(db, op.attr_id).await? else {
+        if !seen.insert(op.attr_id) {
+            return Err(fail(format!("duplicate attribute {} in assignment", op.attr_id)));
+        }
+        let Some(a) = attr_row(&txn, op.attr_id).await? else {
             return Err(fail(format!("attribute {} doesn't exist", op.attr_id)));
         };
         if a.kind != "product-type" {
@@ -167,14 +179,13 @@ pub async fn assign_attributes(
                 op.attr_id
             )));
         }
-        if assigned_elsewhere(db, product_type_id, op.attr_id).await? {
+        if assigned_elsewhere(&txn, product_type_id, op.attr_id).await? {
             return Err(fail(format!(
                 "attribute {} has already been assigned to this product type",
                 op.attr_id
             )));
         }
     }
-    let txn = db.begin().await?;
     for op in ops {
         match op.kind {
             AssignKind::Product => {
@@ -208,23 +219,25 @@ pub async fn assign_attributes(
 
 /// Unassign attributes from a product type (both scopes, like Django).
 pub async fn unassign_attributes(
-    db: &impl ConnectionTrait,
+    db: &sea_orm::DatabaseConnection,
     product_type_id: i32,
     attr_ids: &[i32],
 ) -> Result<u64> {
-    if !product_type_exists(db, product_type_id).await? {
+    let txn = db.begin().await?;
+    if !product_type_exists(&txn, product_type_id).await? {
         return Err(fail("product type not found"));
     }
     let a = attribute_attributeproduct::Entity::delete_many()
         .filter(attribute_attributeproduct::Column::ProductTypeId.eq(product_type_id))
         .filter(attribute_attributeproduct::Column::AttributeId.is_in(attr_ids.to_vec()))
-        .exec(db)
+        .exec(&txn)
         .await?;
     let b = attribute_attributevariant::Entity::delete_many()
         .filter(attribute_attributevariant::Column::ProductTypeId.eq(product_type_id))
         .filter(attribute_attributevariant::Column::AttributeId.is_in(attr_ids.to_vec()))
-        .exec(db)
+        .exec(&txn)
         .await?;
+    txn.commit().await?;
     Ok(a.rows_affected + b.rows_affected)
 }
 
@@ -262,6 +275,7 @@ pub struct AttributeCreate {
     pub entity_type: Option<String>,
     pub unit: Option<String>,
     pub value_required: bool,
+    pub is_variant_only: bool,
     pub external_reference: Option<String>,
     /// Reference page/product type ids (stored when entity_type is set).
     pub reference_types: Vec<i32>,
@@ -319,18 +333,19 @@ async fn set_reference_types(
 }
 
 /// Create an attribute (Django `AttributeCreate`).
-pub async fn create_attribute(db: &impl ConnectionTrait, input: &AttributeCreate) -> Result<i32> {
+pub async fn create_attribute(db: &sea_orm::DatabaseConnection, input: &AttributeCreate) -> Result<i32> {
     let name = input.name.trim();
     if name.is_empty() {
         return Err(fail("name is required"));
     }
     let slug = slugify(input.slug.as_deref().unwrap_or(name));
+    let txn = db.begin().await?;
     let taken = attribute_attribute::Entity::find()
         .select_only()
         .column(attribute_attribute::Column::Id)
         .filter(attribute_attribute::Column::Slug.eq(&slug))
         .into_tuple::<i32>()
-        .one(db)
+        .one(&txn)
         .await?
         .is_some();
     if taken {
@@ -347,7 +362,7 @@ pub async fn create_attribute(db: &impl ConnectionTrait, input: &AttributeCreate
         value_required: Set(input.value_required),
         external_reference: Set(input.external_reference.clone()),
         visible_in_storefront: Set(true),
-        is_variant_only: Set(false),
+        is_variant_only: Set(input.is_variant_only),
         filterable_in_storefront: Set(false),
         filterable_in_dashboard: Set(false),
         available_in_grid: Set(false),
@@ -356,10 +371,11 @@ pub async fn create_attribute(db: &impl ConnectionTrait, input: &AttributeCreate
         private_metadata: Set(json!({})),
         ..Default::default()
     }
-    .insert(db)
+    .insert(&txn)
     .await?
     .id;
-    set_reference_types(db, id, input.entity_type.as_deref(), &input.reference_types).await?;
+    set_reference_types(&txn, id, input.entity_type.as_deref(), &input.reference_types).await?;
+    txn.commit().await?;
     Ok(id)
 }
 
@@ -415,7 +431,11 @@ pub async fn update_attribute(
     {
         let mut am: attribute_attribute::ActiveModel = m.into();
         if let Some(n) = patch.name.as_ref() {
-            am.name = Set(n.clone());
+            let trimmed = n.trim();
+            if trimmed.is_empty() {
+                return Err(fail("name is required"));
+            }
+            am.name = Set(trimmed.to_string());
         }
         if let Some(s) = patch.slug.as_ref() {
             am.slug = Set(slugify(s));
@@ -452,7 +472,7 @@ pub async fn update_attribute(
         }
         am.update(&txn).await?;
     }
-    if patch.reference_types.is_some() || patch.entity_type.is_some() {
+    if let Some(ref_types) = patch.reference_types.as_deref() {
         // Resolve the effective entity type for the reference rows.
         let et: Option<String> = attribute_attribute::Entity::find_by_id(attr_id)
             .select_only()
@@ -461,15 +481,21 @@ pub async fn update_attribute(
             .one(&txn)
             .await?
             .flatten();
-        set_reference_types(
-            &txn,
-            attr_id,
-            et.as_deref(),
-            patch.reference_types.as_deref().unwrap_or(&[]),
-        )
-        .await?;
+        set_reference_types(&txn, attr_id, et.as_deref(), ref_types).await?;
     }
     for vid in remove_value_ids {
+        let belongs = attribute_attributevalue::Entity::find()
+            .select_only()
+            .column(attribute_attributevalue::Column::Id)
+            .filter(attribute_attributevalue::Column::Id.eq(*vid))
+            .filter(attribute_attributevalue::Column::AttributeId.eq(attr_id))
+            .into_tuple::<i32>()
+            .one(&txn)
+            .await?
+            .is_some();
+        if !belongs {
+            return Err(fail(format!("value {vid} does not belong to attribute {attr_id}")));
+        }
         delete_attribute_value(&txn, *vid).await?;
     }
     // Django `AttributeUpdate.addValues`: always CREATE new values (the
@@ -651,7 +677,11 @@ pub async fn update_attribute_value(
     };
     let mut am: attribute_attributevalue::ActiveModel = m.into();
     if let Some(n) = patch.name.as_ref() {
-        am.name = Set(n.clone());
+        let trimmed = n.trim();
+        if trimmed.is_empty() {
+            return Err(fail("value name is required"));
+        }
+        am.name = Set(trimmed.to_string());
     }
     if let Some(v) = patch.value.as_ref() {
         am.value = Set(v.clone());
@@ -713,10 +743,11 @@ pub async fn bulk_delete_attribute_values(
 
 /// Reorder values (`moves: [{id, sortOrder}]`, Django `AttributeReorderValues`).
 pub async fn reorder_attribute_values(
-    db: &impl ConnectionTrait,
+    db: &sea_orm::DatabaseConnection,
     attr_id: i32,
     moves: &[(i32, i32)],
 ) -> Result<()> {
+    let txn = db.begin().await?;
     for (value_id, sort_order) in moves {
         let n = attribute_attributevalue::Entity::update_many()
             .col_expr(
@@ -725,23 +756,25 @@ pub async fn reorder_attribute_values(
             )
             .filter(attribute_attributevalue::Column::Id.eq(*value_id))
             .filter(attribute_attributevalue::Column::AttributeId.eq(attr_id))
-            .exec(db)
+            .exec(&txn)
             .await?;
         if n.rows_affected == 0 {
             return Err(fail(format!("value {value_id} does not belong to attribute {attr_id}")));
         }
     }
+    txn.commit().await?;
     Ok(())
 }
 
 /// Reorder products inside a collection
 /// (Django `CollectionReorderProducts`).
 pub async fn reorder_collection_products(
-    db: &impl ConnectionTrait,
+    db: &sea_orm::DatabaseConnection,
     collection_id: i32,
     moves: &[(i32, i32)],
 ) -> Result<()> {
     use crate::entities::product_collectionproduct;
+    let txn = db.begin().await?;
     for (product_id, sort_order) in moves {
         let n = product_collectionproduct::Entity::update_many()
             .col_expr(
@@ -750,7 +783,7 @@ pub async fn reorder_collection_products(
             )
             .filter(product_collectionproduct::Column::CollectionId.eq(collection_id))
             .filter(product_collectionproduct::Column::ProductId.eq(*product_id))
-            .exec(db)
+            .exec(&txn)
             .await?;
         if n.rows_affected == 0 {
             return Err(fail(format!(
@@ -758,5 +791,6 @@ pub async fn reorder_collection_products(
             )));
         }
     }
+    txn.commit().await?;
     Ok(())
 }

@@ -1,6 +1,8 @@
 # PixelStack Enterprise (Artemify Platform)
 
-A unified, open-source, multi-tenant **Social Commerce, Real-Time Chat & Dynamic Storefront** monorepo — powered by **Rust** microservices (`saleor-rust`, `social-rust`, `ar-cms`), a **Node.js/TypeScript** BFF (`platform/apps/api`), **Next.js / React** web apps, and a **4.5 MB Native Kotlin / Jetpack Compose** Android client.
+> **PROPRIETARY SOFTWARE — ALL RIGHTS RESERVED.** Copyright © 2025–2026 Matin Sanei. Public visibility is for CI/CD only. No license is granted to use, copy, modify, host, deploy, or train AI/ML models on this codebase. See [LICENSE](LICENSE).
+
+A unified, proprietary (All Rights Reserved), multi-tenant **Social Commerce, Real-Time Chat & Dynamic Storefront** monorepo — powered by **Rust** microservices (`saleor-rust`, `social-rust`, `ar-cms`), a **Node.js/TypeScript** BFF (`platform/apps/api`), **Next.js / React** web apps, and a **4.5 MB Native Kotlin / Jetpack Compose** Android client.
 
 ## Mobile App Showcase (4.5 MB Release APK)
 
@@ -81,4 +83,4 @@ kubectl apply -f k8s/00-namespace.yaml -f k8s/01-secrets.yaml -f k8s/02-configma
 
 ## License
 
-See [LICENSE.md](LICENSE.md).
+**Proprietary — All Rights Reserved.** Copyright © 2025–2026 Matin Sanei. No license is granted to use, copy, modify, host, deploy, redistribute, or train AI/ML models on this software. See [LICENSE](LICENSE) and [LICENSE.md](LICENSE.md).

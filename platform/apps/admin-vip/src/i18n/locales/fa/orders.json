@@ -59,5 +59,6 @@
   "statusHistory": "تاریخچه وضعیت",
   "shippingAddress": "آدرس ارسال",
   "tel": "تلفن: {{phone}}",
-  "errorLoad": "دریافت سفارش‌ها ناموفق بود."
+  "errorLoad": "دریافت سفارش‌ها ناموفق بود.",
+  "dismissError": "بستن خطا"
 }

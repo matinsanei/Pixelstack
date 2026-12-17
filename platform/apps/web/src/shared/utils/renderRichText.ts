@@ -26,6 +26,29 @@ interface RichTextNode {
   content?: RichTextNode[];
 }
 
+const escapeHtml = (value: string): string =>
+  value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+const sanitizeUrl = (raw?: string): string => {
+  if (!raw) return '';
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('/')) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (['http:', 'https:', 'mailto:', 'tel:'].includes(parsed.protocol)) {
+      return trimmed;
+    }
+  } catch {
+    return '';
+  }
+  return '';
+};
+
 export const convertSaleorJsonToHtml = (jsonContent: RichTextNode | null): string => {
   if (!jsonContent || typeof jsonContent !== 'object' || !jsonContent.content) {
     return '';
@@ -34,7 +57,7 @@ export const convertSaleorJsonToHtml = (jsonContent: RichTextNode | null): strin
   const htmlParts: string[] = [];
 
   const processMarks = (textNode: RichTextNode): string => {
-    let text = textNode.text || '';
+    let text = escapeHtml(textNode.text || '');
     if (textNode.marks) {
       textNode.marks.forEach(mark => {
         switch (mark.type) {
@@ -53,9 +76,13 @@ export const convertSaleorJsonToHtml = (jsonContent: RichTextNode | null): strin
           case 'code':
             text = `<code>${text}</code>`;
             break;
-          case 'link':
-            text = `<a href="${mark.attrs?.href || ''}"${mark.attrs?.target ? ` target="${mark.attrs.target}"` : ''}>${text}</a>`;
+          case 'link': {
+            const safeHref = escapeHtml(sanitizeUrl(mark.attrs?.href));
+            const target = mark.attrs?.target === '_blank' ? '_blank' : '';
+            const targetAttr = target ? ' target="_blank" rel="noopener noreferrer"' : '';
+            text = `<a href="${safeHref}"${targetAttr}>${text}</a>`;
             break;
+          }
           default:
             break;
         }
@@ -81,8 +108,10 @@ export const convertSaleorJsonToHtml = (jsonContent: RichTextNode | null): strin
         return contentHtml;
       case 'paragraph':
         return `<p>${contentHtml || '&nbsp;'}</p>`; // Use &nbsp; for empty paragraphs to maintain space
-      case 'heading':
-        return `<h${node.attrs?.level || 1}>${contentHtml}</h${node.attrs?.level || 1}>`;
+      case 'heading': {
+        const level = Math.min(6, Math.max(1, Number(node.attrs?.level) || 2));
+        return `<h${level}>${contentHtml}</h${level}>`;
+      }
       case 'bulletList':
         return `<ul>${contentHtml}</ul>`;
       case 'orderedList':
@@ -97,8 +126,12 @@ export const convertSaleorJsonToHtml = (jsonContent: RichTextNode | null): strin
         return `<hr>`;
       case 'hardBreak':
         return `<br>`;
-      case 'image':
-        return `<img src="${node.attrs?.src || ''}" alt="${node.attrs?.alt || ''}" title="${node.attrs?.title || ''}" />`;
+      case 'image': {
+        const safeSrc = escapeHtml(sanitizeUrl(node.attrs?.src));
+        const safeAlt = escapeHtml(node.attrs?.alt || '');
+        const safeTitle = escapeHtml(node.attrs?.title || '');
+        return `<img src="${safeSrc}" alt="${safeAlt}" title="${safeTitle}" />`;
+      }
       default:
         console.warn(`Unsupported node type: ${node.type}`);
         return contentHtml;

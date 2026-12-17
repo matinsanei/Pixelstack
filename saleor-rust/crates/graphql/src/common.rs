@@ -42,6 +42,39 @@ pub fn permission_enum_code(codename: &str) -> String {
     .to_string()
 }
 
+/// Convert a `PermissionEnum` variant to its canonical DB permission codename
+/// (e.g. `PermissionEnum::MANAGEORDERS` -> `"manage_orders"`).
+pub fn permission_enum_codename(p: crate::gen::PermissionEnum) -> &'static str {
+    use crate::gen::PermissionEnum::*;
+    match p {
+        MANAGEUSERS => "manage_users",
+        MANAGESTAFF => "manage_staff",
+        IMPERSONATEUSER => "impersonate_user",
+        MANAGEAPPS => "manage_apps",
+        MANAGEOBSERVABILITY => "manage_observability",
+        MANAGECHECKOUTS => "manage_checkouts",
+        HANDLECHECKOUTS => "handle_checkouts",
+        HANDLETAXES => "handle_taxes",
+        MANAGETAXES => "manage_taxes",
+        MANAGECHANNELS => "manage_channels",
+        MANAGECUSTOMERTYPESANDATTRIBUTES => "manage_customer_types_and_attributes",
+        MANAGEDISCOUNTS => "manage_discounts",
+        MANAGEGIFTCARD => "manage_gift_card",
+        MANAGEMENUS => "manage_menus",
+        MANAGEORDERS => "manage_orders",
+        MANAGEORDERSIMPORT => "manage_orders_import",
+        MANAGEPAGES => "manage_pages",
+        MANAGEPAGETYPESANDATTRIBUTES => "manage_page_types_and_attributes",
+        HANDLEPAYMENTS => "handle_payments",
+        MANAGEPLUGINS => "manage_plugins",
+        MANAGEPRODUCTS => "manage_products",
+        MANAGEPRODUCTTYPESANDATTRIBUTES => "manage_product_types_and_attributes",
+        MANAGESHIPPING => "manage_shipping",
+        MANAGESETTINGS => "manage_settings",
+        MANAGETRANSLATIONS => "manage_translations",
+    }
+}
+
 #[derive(SimpleObject, Clone)]
 pub struct PageInfo {
     #[graphql(name = "hasNextPage")]
@@ -128,7 +161,22 @@ pub fn encode_cursor(i: usize) -> String {
 /// object storage is on, else `SALEOR_MEDIA_URL`, else localhost.
 pub fn media_url(path: &str) -> String {
     let base = crate::storage::public_base();
-    format!("{}/{path}", base.trim_end_matches('/'))
+    format!("{}/{}", base.trim_end_matches('/'), encode_url_path(path))
+}
+
+/// Percent-encode the characters that would change the meaning of a URL path
+/// (`#` fragment, `?` query, `%` escape) and leave everything else, including
+/// `/` and non-ASCII, as it is. Keys stored before sanitisation still resolve.
+fn encode_url_path(path: &str) -> String {
+    let mut out = String::with_capacity(path.len());
+    for c in path.chars() {
+        match c {
+            '#' | '?' | '%' | '"' | '<' | '>' | '\\' | '|' | '{' | '}' | '^' | '[' | ']'
+            | '`' | ' ' => out.push_str(&format!("%{:02X}", c as u32)),
+            _ => out.push(c),
+        }
+    }
+    out
 }
 
 pub fn decode_cursor(s: &str) -> Option<usize> {

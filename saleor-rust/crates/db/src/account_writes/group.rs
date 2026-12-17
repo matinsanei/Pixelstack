@@ -56,6 +56,11 @@ pub async fn create_group_full(
     if !scope_perms_ok(db, req_id, &input.permission_codenames).await? {
         return Err(fail("you cannot grant out-of-scope permissions"));
     }
+    for uid in &input.user_ids {
+        if !in_scope(db, req_id, *uid).await? {
+            return Err(fail("you cannot manage out-of-scope users"));
+        }
+    }
     let txn = db.begin().await?;
     let gid = account_group::ActiveModel {
         name: Set(input.name.trim().to_string()),
@@ -199,6 +204,16 @@ pub async fn update_group_full(
         txn.rollback().await?;
         return Err(fail("you cannot grant out-of-scope permissions"));
     }
+    if !scope_perms_ok(&txn, req_id, &patch.remove_permissions).await? {
+        txn.rollback().await?;
+        return Err(fail("you cannot remove out-of-scope permissions"));
+    }
+    for uid in &patch.remove_users {
+        if !in_scope(&txn, req_id, *uid).await? {
+            txn.rollback().await?;
+            return Err(fail("you cannot manage out-of-scope users"));
+        }
+    }
     // CANNOT_REMOVE_FROM_LAST_GROUP (Django `permission_group_update`).
     if patch.remove_users.contains(&req_id) {
         let mine = user_groups(&txn, req_id).await?;
@@ -253,7 +268,27 @@ pub async fn delete_group_full(db: &DatabaseConnection, req_id: i32, gid: i32) -
         txn.rollback().await?;
         return Err(fail("you cannot delete your last group"));
     }
-    use crate::entities::{account_group_channels, account_group_permissions};
+    use crate::entities::{account_group_channels, account_group_permissions, permission_permission};
+    let perm_ids: Vec<i32> = account_group_permissions::Entity::find()
+        .select_only()
+        .column(account_group_permissions::Column::PermissionId)
+        .filter(account_group_permissions::Column::GroupId.eq(gid))
+        .into_tuple::<i32>()
+        .all(&txn)
+        .await?;
+    if !perm_ids.is_empty() {
+        let group_codes: Vec<String> = permission_permission::Entity::find()
+            .select_only()
+            .column(permission_permission::Column::Codename)
+            .filter(permission_permission::Column::Id.is_in(perm_ids))
+            .into_tuple::<String>()
+            .all(&txn)
+            .await?;
+        if !scope_perms_ok(&txn, req_id, &group_codes).await? {
+            txn.rollback().await?;
+            return Err(fail("you cannot delete a group with out-of-scope permissions"));
+        }
+    }
     account_user_groups::Entity::delete_many()
         .filter(account_user_groups::Column::GroupId.eq(gid))
         .exec(&txn)

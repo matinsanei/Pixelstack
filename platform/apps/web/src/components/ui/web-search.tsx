@@ -457,7 +457,7 @@ function SkeletonCard({ reduced, delay }: { reduced: boolean; delay: number }) {
       </span>
       {!reduced && (
         <motion.span
-          className="absolute inset-0 bg-linear-to-r from-transparent via-white/60 to-transparent dark:via-white/[0.06]"
+          className="absolute inset-0 bg-gradient-to-r from-transparent via-white/60 to-transparent dark:via-white/[0.06]"
           initial={{ x: "-100%" }}
           animate={{ x: "100%" }}
           transition={{
