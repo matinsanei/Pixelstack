@@ -1812,6 +1812,7 @@ impl CommerceQuery {
     async fn warehouse(
         &self, ctx: &Context<'_>, id: Option<ID>, #[graphql(name = "externalReference")] external_reference: Option<String>,
     ) -> Result<Option<gen::Warehouse>> {
+        let _ = crate::account::require_any_perm(ctx, &["manage_products", "manage_orders", "manage_shipping"]).await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let wid = match resolve_warehouse_id(db, id.as_ref(), external_reference.as_deref()).await {
             Ok(w) => w,
@@ -1822,9 +1823,18 @@ impl CommerceQuery {
 
     /// One webhook (Django `webhook`).
     async fn webhook(&self, ctx: &Context<'_>, id: ID) -> Result<Option<gen::Webhook>> {
-        let _ = crate::account::require_perm(ctx, "manage_apps").await?;
+        let actor = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let hid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
+        if let Some(caller_app) = crate::account::app_scope(ctx, db, actor).await? {
+            use sea_orm::EntityTrait;
+            let row = saleor_rustify_db::entities::webhook_webhook::Entity::find_by_id(hid)
+                .one(db).await.map_err(|e| Error::new(e.to_string()))?;
+            match row {
+                Some(w) if w.app_id == caller_app => {}
+                _ => return Err(Error::new("permission denied: webhook belongs to another app")),
+            }
+        }
         crate::apps::assemble_webhook(db, hid).await
     }
 
@@ -1866,6 +1876,7 @@ impl CommerceQuery {
 
     /// One plugin by id (Django `plugin`: global or channel-scoped id).
     async fn plugin(&self, ctx: &Context<'_>, id: ID) -> Result<Option<gen::Plugin>> {
+        let _ = crate::account::require_perm(ctx, "manage_plugins").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         assemble_plugin(db, &id.0).await
     }
@@ -1878,6 +1889,7 @@ impl CommerceQuery {
         first: Option<i32>, after: Option<String>, before: Option<String>, last: Option<i32>,
     ) -> Result<Option<gen::PluginCountableConnection>> {
         let _ = (filter, sort_by, before, last);
+        let _ = crate::account::require_perm(ctx, "manage_plugins").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         use sea_orm::{ConnectionTrait, Statement};
         let rows = db.query_all(Statement::from_string(
@@ -2221,6 +2233,7 @@ impl CommerceQuery {
         filter: Option<gen::WarehouseFilterInput>, #[graphql(name = "sortBy")] sort_by: Option<gen::WarehouseSortingInput>,
         channel: Option<String>,
     ) -> Result<gen::WarehouseCountableConnection> {
+        let _ = crate::account::require_any_perm(ctx, &["manage_products", "manage_orders", "manage_shipping"]).await?;
         let _ = (before, last, filter, sort_by);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let off = after.and_then(|c| crate::common::decode_cursor(&c)).unwrap_or(0);
@@ -2293,6 +2306,7 @@ impl CommerceQuery {
     /// Saleor `stock(id)` / `stocks` — warehouse stock rows with channel
     /// visibility inherited from the variant (dashboard inventory views).
     async fn stock(&self, ctx: &Context<'_>, id: ID) -> Result<Option<gen::Stock>> {
+        let _ = crate::account::require_perm(ctx, "manage_products").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let Some(sid) = saleor_rustify_db::catalog::parse_gid(&id.0) else { return Ok(None) };
         stock_node(db, sid).await.map_err(Error::new)
@@ -2303,6 +2317,7 @@ impl CommerceQuery {
         first: Option<i32>, after: Option<String>, before: Option<String>, last: Option<i32>,
         filter: Option<gen::StockFilterInput>,
     ) -> Result<Option<GqlStockConnection>> {
+        let _ = crate::account::require_perm(ctx, "manage_products").await?;
         let _ = (before, last);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let off = after.and_then(|c| crate::common::decode_cursor(&c)).unwrap_or(0);
@@ -2907,7 +2922,7 @@ impl CommerceMutation {
     /// Adjust a gift card balance (Django `giftCardBalanceAdjust` → new
     /// balance + event row via `adjust_balance`).
     async fn gift_card_balance_adjust(&self, ctx: &Context<'_>, amount: rust_decimal::Decimal, id: ID) -> Result<GqlGiftCardBalanceAdjust> {
-        let req = crate::account::require_perm(ctx, "manage_gift_card").await?;
+        let req = crate::account::require_user_perm(ctx, "manage_gift_card").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| GqlGiftCardBalanceAdjust { gift_card: None, errors: vec![gcerr(None, m)] };
         let Some(cid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
@@ -2931,7 +2946,7 @@ impl CommerceMutation {
     /// Full gift-card create (Django `giftCardCreate`): balance, custom
     /// code (validated unique), tags, note, assignment, metadata.
     async fn gift_card_create(&self, ctx: &Context<'_>, input: gen::GiftCardCreateInput) -> Result<gen::GiftCardCreate> {
-        let staff = crate::account::require_perm(ctx, "manage_gift_card").await?;
+        let staff = crate::account::require_user_perm(ctx, "manage_gift_card").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::GiftCardCreate { errors: vec![gcerr(None, m)], gift_card: None };
         let amount = input.balance.amount.0.parse::<rust_decimal::Decimal>().unwrap_or(rust_decimal::Decimal::ZERO);
@@ -3025,7 +3040,7 @@ impl CommerceMutation {
     /// Gift-card update (Django `giftCardUpdate`): tags, expiry, balance,
     /// metadata. Activation rides activate/deactivate.
     async fn gift_card_update(&self, ctx: &Context<'_>, id: ID, input: gen::GiftCardUpdateInput) -> Result<gen::GiftCardUpdate> {
-        let staff = crate::account::require_perm(ctx, "manage_gift_card").await?;
+        let staff = crate::account::require_user_perm(ctx, "manage_gift_card").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::GiftCardUpdate { errors: vec![gcerr(None, m)], gift_card: None };
         let Some(cid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
@@ -3072,7 +3087,7 @@ impl CommerceMutation {
 
     /// Delete an unused card (spent cards are history and refuse).
     async fn gift_card_delete(&self, ctx: &Context<'_>, id: ID) -> Result<gen::GiftCardDelete> {
-        let _ = crate::account::require_perm(ctx, "manage_gift_card").await?;
+        let _ = crate::account::require_user_perm(ctx, "manage_gift_card").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let Some(cid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
             return Ok(gen::GiftCardDelete { errors: vec![gcerr(Some("id".into()), "bad gift card id".into())] });
@@ -3085,7 +3100,7 @@ impl CommerceMutation {
 
     /// Activate a card.
     async fn gift_card_activate(&self, ctx: &Context<'_>, id: ID) -> Result<gen::GiftCardActivate> {
-        let staff = crate::account::require_perm(ctx, "manage_gift_card").await?;
+        let staff = crate::account::require_user_perm(ctx, "manage_gift_card").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::GiftCardActivate { gift_card: None, errors: vec![gcerr(None, m)] };
         match gift_card_code(db, &id.0).await {
@@ -3099,7 +3114,7 @@ impl CommerceMutation {
 
     /// Deactivate a card.
     async fn gift_card_deactivate(&self, ctx: &Context<'_>, id: ID) -> Result<gen::GiftCardDeactivate> {
-        let staff = crate::account::require_perm(ctx, "manage_gift_card").await?;
+        let staff = crate::account::require_user_perm(ctx, "manage_gift_card").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::GiftCardDeactivate { gift_card: None, errors: vec![gcerr(None, m)] };
         match gift_card_code(db, &id.0).await {
@@ -3113,7 +3128,7 @@ impl CommerceMutation {
 
     /// Staff note on a card (returns the card + the note event).
     async fn gift_card_add_note(&self, ctx: &Context<'_>, id: ID, input: gen::GiftCardAddNoteInput) -> Result<gen::GiftCardAddNote> {
-        let staff = crate::account::require_perm(ctx, "manage_gift_card").await?;
+        let staff = crate::account::require_user_perm(ctx, "manage_gift_card").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::GiftCardAddNote { gift_card: None, event: None, errors: vec![gcerr(None, m)] };
         let Some(cid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
@@ -3147,7 +3162,7 @@ impl CommerceMutation {
 
     /// Resend the card code (event recorded; send rides the SMTP milestone).
     async fn gift_card_resend(&self, ctx: &Context<'_>, input: gen::GiftCardResendInput) -> Result<gen::GiftCardResend> {
-        let staff = crate::account::require_perm(ctx, "manage_gift_card").await?;
+        let staff = crate::account::require_user_perm(ctx, "manage_gift_card").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::GiftCardResend { gift_card: None, errors: vec![gcerr(None, m)] };
         let Some(cid) = saleor_rustify_db::catalog::parse_gid(&input.id.0) else {
@@ -3198,7 +3213,7 @@ impl CommerceMutation {
 
     /// Bulk issue cards (Django `giftCardBulkCreate`, max 100).
     async fn gift_card_bulk_create(&self, ctx: &Context<'_>, input: gen::GiftCardBulkCreateInput) -> Result<gen::GiftCardBulkCreate> {
-        let staff = crate::account::require_perm(ctx, "manage_gift_card").await?;
+        let staff = crate::account::require_user_perm(ctx, "manage_gift_card").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let amount = input.balance.amount.0.parse::<rust_decimal::Decimal>().unwrap_or(rust_decimal::Decimal::ZERO);
         if amount <= rust_decimal::Decimal::ZERO {
@@ -3226,7 +3241,7 @@ impl CommerceMutation {
 
     /// Bulk delete (attempt all; failures collected as messages).
     async fn gift_card_bulk_delete(&self, ctx: &Context<'_>, ids: Vec<ID>) -> Result<gen::GiftCardBulkDelete> {
-        let _ = crate::account::require_perm(ctx, "manage_gift_card").await?;
+        let _ = crate::account::require_user_perm(ctx, "manage_gift_card").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let mut errors = vec![];
         for i in &ids {
@@ -3244,7 +3259,7 @@ impl CommerceMutation {
 
     /// Bulk activate.
     async fn gift_card_bulk_activate(&self, ctx: &Context<'_>, ids: Vec<ID>) -> Result<gen::GiftCardBulkActivate> {
-        let staff = crate::account::require_perm(ctx, "manage_gift_card").await?;
+        let staff = crate::account::require_user_perm(ctx, "manage_gift_card").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let mut n = 0;
         let mut errors = vec![];
@@ -3262,7 +3277,7 @@ impl CommerceMutation {
 
     /// Bulk deactivate.
     async fn gift_card_bulk_deactivate(&self, ctx: &Context<'_>, ids: Vec<ID>) -> Result<gen::GiftCardBulkDeactivate> {
-        let staff = crate::account::require_perm(ctx, "manage_gift_card").await?;
+        let staff = crate::account::require_user_perm(ctx, "manage_gift_card").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let mut n = 0;
         let mut errors = vec![];
@@ -3280,7 +3295,7 @@ impl CommerceMutation {
 
     /// Assign a card to a user.
     async fn gift_card_assign_user(&self, ctx: &Context<'_>, id: ID, #[graphql(name = "userId")] user_id: ID) -> Result<gen::GiftCardAssignUser> {
-        let staff = crate::account::require_perm(ctx, "manage_gift_card").await?;
+        let staff = crate::account::require_user_perm(ctx, "manage_gift_card").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::GiftCardAssignUser { gift_card: None, errors: vec![gcerr(None, m)] };
         let uid = saleor_rustify_db::catalog::parse_gid(&user_id.0).unwrap_or(-1);
@@ -3305,7 +3320,7 @@ impl CommerceMutation {
 
     /// Unassign a card.
     async fn gift_card_unassign_user(&self, ctx: &Context<'_>, id: ID) -> Result<gen::GiftCardUnassignUser> {
-        let staff = crate::account::require_perm(ctx, "manage_gift_card").await?;
+        let staff = crate::account::require_user_perm(ctx, "manage_gift_card").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::GiftCardUnassignUser { gift_card: None, errors: vec![gcerr(None, m)] };
         match gift_card_code(db, &id.0).await {

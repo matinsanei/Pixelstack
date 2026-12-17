@@ -109,11 +109,89 @@ pub async fn connect(database_url: &str) -> Result<DatabaseConnection> {
     Ok(Database::connect(opt).await?)
 }
 
-pub fn database_url() -> String {
-    std::env::var("RUSTIFY_DATABASE_URL")
-        .or_else(|_| std::env::var("DATABASE_URL"))
-        .or_else(|_| std::env::var("SALEOR_DATABASE_URL"))
-        .unwrap_or_else(|_| {
-            "postgres://saleor:saleor@localhost:5434/saleor".to_string()
+/// Percent-encode a URL component. Only RFC 3986 unreserved characters are
+/// passed through, so credentials containing reserved characters (`#`, `@`,
+/// `/`, `:`, `%`, `?`, …) produce a parseable connection URL.
+fn percent_encode_component(value: &str) -> String {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                out.push(byte as char);
+            }
+            _ => {
+                out.push('%');
+                out.push(HEX[(byte >> 4) as usize] as char);
+                out.push(HEX[(byte & 0x0f) as usize] as char);
+            }
+        }
+    }
+    out
+}
+
+/// Build the connection URL from individual `POSTGRES_*` variables, encoding
+/// each component. Returns `None` when `POSTGRES_USER` or `POSTGRES_PASSWORD`
+/// is missing or blank.
+///
+/// # Panics
+/// Panics if `POSTGRES_PORT` is non-blank and not a valid `u16`, or if
+/// `POSTGRES_DB` is `"."` or `".."`.
+fn database_url_from_parts() -> Option<String> {
+    let non_blank = |key: &str| {
+        std::env::var(key)
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+    };
+    let user = non_blank("POSTGRES_USER")?;
+    let password = non_blank("POSTGRES_PASSWORD")?;
+    let host = non_blank("POSTGRES_HOST").unwrap_or_else(|| "db".to_string());
+    // Bare IPv6 literals (e.g. ::1) must be bracketed in a URL authority.
+    // DNS names, IPv4 addresses and already-bracketed literals stay unchanged.
+    let host = if host.contains(':') && !(host.starts_with('[') && host.ends_with(']')) {
+        format!("[{host}]")
+    } else {
+        host
+    };
+    let port: u16 = non_blank("POSTGRES_PORT")
+        .map(|v| {
+            v.trim()
+                .parse::<u16>()
+                .expect("POSTGRES_PORT must be a valid TCP port (0..=65535)")
         })
+        .unwrap_or(5432);
+    let database = non_blank("POSTGRES_DB").unwrap_or_else(|| "saleor".to_string());
+    if database == "." || database == ".." {
+        panic!("POSTGRES_DB must not be a URL dot segment ('.' or '..')");
+    }
+
+    Some(format!(
+        "postgres://{}:{}@{}:{}/{}",
+        percent_encode_component(&user),
+        percent_encode_component(&password),
+        host,
+        port,
+        percent_encode_component(&database),
+    ))
+}
+
+/// Resolve the Saleor PostgreSQL connection URL from environment overrides or
+/// `POSTGRES_*` variables, falling back to the local dev default.
+///
+/// # Panics
+/// Propagates panics from [`database_url_from_parts`] when `POSTGRES_PORT` is
+/// invalid or `POSTGRES_DB` is `"."` or `".."`.
+pub fn database_url() -> String {
+    // Ignore blank/whitespace-only overrides so an empty DATABASE_URL cannot
+    // mask a valid POSTGRES_* set (or the derived URL).
+    let non_blank = |key: &str| {
+        std::env::var(key)
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+    };
+    non_blank("RUSTIFY_DATABASE_URL")
+        .or_else(|| non_blank("DATABASE_URL"))
+        .or_else(|| non_blank("SALEOR_DATABASE_URL"))
+        .or_else(database_url_from_parts)
+        .unwrap_or_else(|| "postgres://saleor:saleor@localhost:5434/saleor".to_string())
 }

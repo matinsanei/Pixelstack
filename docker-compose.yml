@@ -77,6 +77,10 @@ services:
       # ── OpenTelemetry Tracing (Traefik v3) ────────────────────────────────────
       # - "--tracing.otlp=true"
       # - "--tracing.otlp.http.endpoint=http://jaeger:4318"
+    environment:
+      # Consumed by the file-provider Go template in traefik/middlewares.yml
+      # (monitoring-auth basicAuth users).
+      - TRAEFIK_MONITORING_USERS=${TRAEFIK_MONITORING_USERS:-}
     ports:
       - "80:80" # Traefik HTTP
       - "443:443" # Traefik HTTPS
@@ -307,11 +311,11 @@ services:
     hostname: postgres-primary
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-pixelstack}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme_postgres_password}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
       POSTGRES_DB: ${POSTGRES_DB:-pixelstack_db}
       POSTGRES_INITDB_ARGS: "-E UTF8 --locale=en_US.UTF-8"
       POSTGRES_REPLICATION_USER: ${POSTGRES_REPL_USER:-replicator}
-      POSTGRES_REPLICATION_PASSWORD: ${POSTGRES_REPL_PASSWORD:-replicator_secure_password}
+      POSTGRES_REPLICATION_PASSWORD: ${POSTGRES_REPL_PASSWORD:-}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
@@ -361,12 +365,12 @@ services:
     hostname: postgres-replica-1
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-pixelstack}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme_postgres_password}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
       POSTGRES_DB: ${POSTGRES_DB:-pixelstack_db}
       POSTGRES_PRIMARY_HOST: postgres-primary
       POSTGRES_PRIMARY_PORT: 5432
       POSTGRES_REPLICATION_USER: ${POSTGRES_REPL_USER:-replicator}
-      POSTGRES_REPLICATION_PASSWORD: ${POSTGRES_REPL_PASSWORD:-replicator_secure_password}
+      POSTGRES_REPLICATION_PASSWORD: ${POSTGRES_REPL_PASSWORD:-}
       POSTGRES_REPLICA_SLOT: replica_slot
     ports:
       - "127.0.0.1:5433:5432"
@@ -413,12 +417,12 @@ services:
     hostname: postgres-replica-2
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-pixelstack}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme_postgres_password}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
       POSTGRES_DB: ${POSTGRES_DB:-pixelstack_db}
       POSTGRES_PRIMARY_HOST: postgres-primary
       POSTGRES_PRIMARY_PORT: 5432
       POSTGRES_REPLICATION_USER: ${POSTGRES_REPL_USER:-replicator}
-      POSTGRES_REPLICATION_PASSWORD: ${POSTGRES_REPL_PASSWORD:-replicator_secure_password}
+      POSTGRES_REPLICATION_PASSWORD: ${POSTGRES_REPL_PASSWORD:-}
       POSTGRES_REPLICA_SLOT: replica_slot_2
     ports:
       - "127.0.0.1:5434:5432"
@@ -464,7 +468,7 @@ services:
         soft: 65535
         hard: 65535
     environment:
-      DATABASE_URL: "postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-changeme_postgres_password}@postgres-primary:5432/${POSTGRES_DB:-pixelstack_db}"
+      DATABASE_URL: "postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-}@postgres-primary:5432/${POSTGRES_DB:-pixelstack_db}"
       POOL_MODE: transaction
       MAX_CLIENT_CONN: 10000
       DEFAULT_POOL_SIZE: 100
@@ -510,17 +514,23 @@ services:
     hostname: redis-master
     sysctls:
       net.core.somaxconn: 65535
-    command: >
-      redis-server
-      --requirepass ${REDIS_PASSWORD:-changeme_redis_password}
-      --masterauth ${REDIS_PASSWORD:-changeme_redis_password}
-      --maxmemory ${REDIS_MAXMEMORY:-2gb}
-      --maxmemory-policy noeviction
-      --appendonly yes
-      --appendfsync everysec
-      --save 900 1
-      --save 300 10
-      --save 60 10000
+    command:
+      - sh
+      - -c
+      - |
+        set -- redis-server \
+          --maxmemory "$${REDIS_MAXMEMORY:-2gb}" \
+          --maxmemory-policy noeviction \
+          --appendonly yes \
+          --appendfsync everysec \
+          --save 900 1 --save 300 10 --save 60 10000
+        if [ -n "$$REDIS_PASSWORD" ]; then
+          set -- "$$@" --requirepass "$$REDIS_PASSWORD" --masterauth "$$REDIS_PASSWORD"
+        fi
+        exec "$$@"
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDIS_MAXMEMORY: ${REDIS_MAXMEMORY:-2gb}
     ports:
       - "127.0.0.1:6379:6379"
     volumes:
@@ -535,7 +545,7 @@ services:
           "redis-cli",
           "--no-auth-warning",
           "-a",
-          "${REDIS_PASSWORD:-changeme_redis_password}",
+          "${REDIS_PASSWORD:-}",
           "ping",
         ]
       interval: 5s
@@ -562,14 +572,22 @@ services:
     hostname: redis-replica-1
     sysctls:
       net.core.somaxconn: 65535
-    command: >
-      redis-server
-      --requirepass ${REDIS_PASSWORD:-changeme_redis_password}
-      --masterauth ${REDIS_PASSWORD:-changeme_redis_password}
-      --replicaof redis-master 6379
-      --maxmemory ${REDIS_MAXMEMORY:-2gb}
-      --maxmemory-policy noeviction
-      --appendonly yes
+    command:
+      - sh
+      - -c
+      - |
+        set -- redis-server \
+          --replicaof redis-master 6379 \
+          --maxmemory "$${REDIS_MAXMEMORY:-2gb}" \
+          --maxmemory-policy noeviction \
+          --appendonly yes
+        if [ -n "$$REDIS_PASSWORD" ]; then
+          set -- "$$@" --requirepass "$$REDIS_PASSWORD" --masterauth "$$REDIS_PASSWORD"
+        fi
+        exec "$$@"
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDIS_MAXMEMORY: ${REDIS_MAXMEMORY:-2gb}
     ports:
       - "127.0.0.1:6380:6379"
     volumes:
@@ -594,7 +612,7 @@ services:
           "redis-cli",
           "--no-auth-warning",
           "-a",
-          "${REDIS_PASSWORD:-changeme_redis_password}",
+          "${REDIS_PASSWORD:-}",
           "ping",
         ]
       interval: 5s
@@ -611,14 +629,22 @@ services:
     hostname: redis-replica-2
     sysctls:
       net.core.somaxconn: 65535
-    command: >
-      redis-server
-      --requirepass ${REDIS_PASSWORD:-changeme_redis_password}
-      --masterauth ${REDIS_PASSWORD:-changeme_redis_password}
-      --replicaof redis-master 6379
-      --maxmemory ${REDIS_MAXMEMORY:-2gb}
-      --maxmemory-policy noeviction
-      --appendonly yes
+    command:
+      - sh
+      - -c
+      - |
+        set -- redis-server \
+          --replicaof redis-master 6379 \
+          --maxmemory "$${REDIS_MAXMEMORY:-2gb}" \
+          --maxmemory-policy noeviction \
+          --appendonly yes
+        if [ -n "$$REDIS_PASSWORD" ]; then
+          set -- "$$@" --requirepass "$$REDIS_PASSWORD" --masterauth "$$REDIS_PASSWORD"
+        fi
+        exec "$$@"
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDIS_MAXMEMORY: ${REDIS_MAXMEMORY:-2gb}
     ports:
       - "127.0.0.1:6381:6379"
     volumes:
@@ -643,7 +669,7 @@ services:
           "redis-cli",
           "--no-auth-warning",
           "-a",
-          "${REDIS_PASSWORD:-changeme_redis_password}",
+          "${REDIS_PASSWORD:-}",
           "ping",
         ]
       interval: 5s
@@ -660,7 +686,7 @@ services:
     hostname: redis-sentinel-1
     command: sh -c 'grep -v "^sentinel auth-pass" /etc/redis/sentinel.conf.orig > /tmp/sentinel.conf && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf'
     environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme_redis_password}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
     ports:
       - "127.0.0.1:26379:26379"
     volumes:
@@ -693,7 +719,7 @@ services:
     hostname: redis-sentinel-2
     command: sh -c 'grep -v "^sentinel auth-pass" /etc/redis/sentinel.conf.orig > /tmp/sentinel.conf && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf'
     environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme_redis_password}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
     ports:
       - "127.0.0.1:26380:26379"
     volumes:
@@ -726,7 +752,7 @@ services:
     hostname: redis-sentinel-3
     command: sh -c 'grep -v "^sentinel auth-pass" /etc/redis/sentinel.conf.orig > /tmp/sentinel.conf && printf "\nsentinel auth-pass mymaster %s\n" "$${REDIS_PASSWORD}" >> /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf'
     environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme_redis_password}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
     ports:
       - "127.0.0.1:26381:26379"
     volumes:
@@ -831,8 +857,8 @@ services:
     hostname: rustfs-1
     user: "0:0"
     environment:
-      RUSTFS_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
-      RUSTFS_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-changeme_minio_password}
+      RUSTFS_ACCESS_KEY: ${MINIO_ROOT_USER:-}
+      RUSTFS_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-}
       RUSTFS_ADDRESS: ":9000"
       RUSTFS_CONSOLE_ENABLE: "true"
       RUSTFS_CONSOLE_ADDRESS: ":9001"
@@ -872,8 +898,8 @@ services:
     hostname: rustfs-2
     user: "0:0"
     environment:
-      RUSTFS_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
-      RUSTFS_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-changeme_minio_password}
+      RUSTFS_ACCESS_KEY: ${MINIO_ROOT_USER:-}
+      RUSTFS_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-}
       RUSTFS_ADDRESS: ":9000"
       RUSTFS_CONSOLE_ENABLE: "true"
       RUSTFS_CONSOLE_ADDRESS: ":9001"
@@ -913,8 +939,8 @@ services:
     hostname: rustfs-3
     user: "0:0"
     environment:
-      RUSTFS_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
-      RUSTFS_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-changeme_minio_password}
+      RUSTFS_ACCESS_KEY: ${MINIO_ROOT_USER:-}
+      RUSTFS_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-}
       RUSTFS_ADDRESS: ":9000"
       RUSTFS_CONSOLE_ENABLE: "true"
       RUSTFS_CONSOLE_ADDRESS: ":9001"
@@ -954,8 +980,8 @@ services:
     hostname: rustfs-4
     user: "0:0"
     environment:
-      RUSTFS_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
-      RUSTFS_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-changeme_minio_password}
+      RUSTFS_ACCESS_KEY: ${MINIO_ROOT_USER:-}
+      RUSTFS_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-}
       RUSTFS_ADDRESS: ":9000"
       RUSTFS_CONSOLE_ENABLE: "true"
       RUSTFS_CONSOLE_ADDRESS: ":9001"
@@ -998,7 +1024,7 @@ services:
       - "127.0.0.1:9005:9000"
       - "127.0.0.1:5115:9001"
     volumes:
-      - ./database-infrastructure/minio/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./database-infrastructure/minio/rustfs-nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on:
       - rustfs-1
       - rustfs-2
@@ -1068,13 +1094,13 @@ services:
       - DB_PRIMARY_HOST=pgbouncer
       - DB_PRIMARY_PORT=5432
       - POSTGRES_USER=${POSTGRES_USER:-pixelstack}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-changeme_postgres_password}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-}
       - POSTGRES_DB=${POSTGRES_DB:-pixelstack_db}
       # Saleor DB for views
       - SALEOR_DB_HOST=saleor-db
       - SALEOR_DB_PORT=5432
       - SALEOR_DB_USER=saleor
-      - SALEOR_DB_PASSWORD=${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}
+      - SALEOR_DB_PASSWORD=${SALEOR_DB_PASSWORD:-}
       - SALEOR_DB_NAME=saleor
       - SALEOR_DB_URL_WRITE=postgres://saleor:${SALEOR_DB_PASSWORD}@saleor-db:5432/saleor
       # Wait for database
@@ -1112,10 +1138,10 @@ services:
     environment:
       - NODE_ENV=${NODE_ENV:-production}
       # Redis
-      - REDIS_URL=redis://:${REDIS_PASSWORD:-changeme_redis_password}@redis-master:6379
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-}@redis-master:6379
       - REDIS_HOST=redis-master
       - REDIS_PORT=6379
-      - REDIS_PASSWORD=${REDIS_PASSWORD:-changeme_redis_password}
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
       - SALEOR_DB_URL_WRITE=postgres://saleor:${SALEOR_DB_PASSWORD}@saleor-db:5432/saleor
       # Saleor & Payload CMS
       - SALEOR_API_URL=http://saleor-api:8000/graphql/
@@ -1140,7 +1166,7 @@ services:
       - DB_PRIMARY_HOST=pgbouncer
       - DB_PRIMARY_PORT=5432
       - POSTGRES_USER=${POSTGRES_USER:-pixelstack}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-changeme_postgres_password}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-}
       - POSTGRES_DB=${POSTGRES_DB:-pixelstack_db}
       # ✅ Cluster: spawn 4 workers (4 cores, each with pool max=10 → 40 conns to PgBouncer)
       - WORKERS=4
@@ -1169,7 +1195,7 @@ services:
       # ✅ Cache purge — internal URLs for Next.js ISR revalidation and Varnish BAN/PURGE
       - NEXTJS_INTERNAL_URL=http://web-frontend:3000
       - VARNISH_INTERNAL_URL=http://varnish-cache:80
-      - REVALIDATE_SECRET=${REVALIDATE_SECRET:-changeme_revalidate_secret}
+      - REVALIDATE_SECRET=${REVALIDATE_SECRET:-}
       # ✅ Signed CMS preview (HMAC — server-only, never in browser bundles).
       # Must match on custom-api, web-frontend and payload-cms.
       - PREVIEW_SIGNING_SECRET=${PREVIEW_SIGNING_SECRET}
@@ -1178,12 +1204,12 @@ services:
       # ✅ Payload CMS draft source (storefront preview of Payload drafts)
       - PAYLOAD_CMS_URL=http://payload-cms:3000
       - PAYLOAD_SERVICE_EMAIL=${PAYLOAD_SERVICE_EMAIL:-svc-preview@${DOMAIN_NAME}}
-      - PAYLOAD_SERVICE_PASSWORD=${PAYLOAD_SERVICE_PASSWORD:-change-me}
+      - PAYLOAD_SERVICE_PASSWORD=${PAYLOAD_SERVICE_PASSWORD:-}
 
       - SALEOR_DB_HOST=saleor-db
       - SALEOR_DB_PORT=5432
       - SALEOR_DB_USER=saleor
-      - SALEOR_DB_PASSWORD=${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}
+      - SALEOR_DB_PASSWORD=${SALEOR_DB_PASSWORD:-}
       - SALEOR_DB_NAME=saleor
       # ✅ Backup — shared host directory so CLI and admin panel see the same backups
       - BACKUP_DIR=${BACKUP_DIR:-/opt/pixelstack/backups}
@@ -1192,8 +1218,8 @@ services:
       - SALEOR_DB_HOST=saleor-db
       - SALEOR_DB_PORT=5432
       - MINIO_ENDPOINT=${MINIO_ENDPOINT:-http://rustfs-lb:9000}
-      - MINIO_ROOT_USER=${MINIO_ROOT_USER:-minioadmin}
-      - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:-changeme_minio_password}
+      - MINIO_ROOT_USER=${MINIO_ROOT_USER:-}
+      - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:-}
       # ── Social media buckets (SECURITY-ASSESSMENT findings 1 + 2) ────
       # PUBLIC hub-media (feed/avatar/cover, anon download) vs PRIVATE
       # hub-private (DM/room media — presigned reads ONLY, no anon policy).
@@ -1301,7 +1327,7 @@ services:
       - path: .env
         required: false
     environment:
-      - SOCIAL_DATABASE_URL=postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-changeme_postgres_password}@postgres-primary:5432/${POSTGRES_DB:-pixelstack_db}
+      - SOCIAL_DATABASE_URL=postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-}@postgres-primary:5432/${POSTGRES_DB:-pixelstack_db}
       - SOCIAL_DB_POOL=${SOCIAL_DB_POOL:-16}
       # Shared signing secret for gRPC JWT auth (same key the BFF signs
       # access tokens with). Empty/missing → social-rust refuses ALL tokens
@@ -1370,9 +1396,9 @@ services:
       - path: .env
         required: false
     environment:
-      - SOCIAL_DATABASE_URL=postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-changeme_postgres_password}@postgres-primary:5432/${POSTGRES_DB:-pixelstack_db}
+      - SOCIAL_DATABASE_URL=postgres://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-}@postgres-primary:5432/${POSTGRES_DB:-pixelstack_db}
       - SOCIAL_DB_POOL=${REALTIME_DB_POOL:-8}
-      - REDIS_URL=redis://:${REDIS_PASSWORD:-changeme_redis_password}@redis-master:6379
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-}@redis-master:6379
       - REALTIME_TICKET_SECRET=${REALTIME_TICKET_SECRET}
       - RT_WS_ADDR=0.0.0.0:7001
       - RT_WT_ADDR=0.0.0.0:7002
@@ -1470,8 +1496,24 @@ services:
     image: coturn/coturn:4.6.3-debian
     container_name: pixelstack_coturn
     restart: unless-stopped
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        : "$${TURN_STATIC_SECRET:?TURN_STATIC_SECRET must be set}"
+        exec turnserver "$$@"
+      - --
+    environment:
+      TURN_STATIC_SECRET: "${TURN_STATIC_SECRET:-}"
     command:
       - "--static-auth-secret=${TURN_STATIC_SECRET:-}"
+      - "--use-auth-secret"
+      - "--denied-peer-ip=0.0.0.0-0.255.255.255"
+      - "--denied-peer-ip=10.0.0.0-10.255.255.255"
+      - "--denied-peer-ip=127.0.0.0-127.255.255.255"
+      - "--denied-peer-ip=169.254.0.0-169.254.255.255"
+      - "--denied-peer-ip=172.16.0.0-172.31.255.255"
+      - "--denied-peer-ip=192.168.0.0-192.168.255.255"
       - "--realm=${TURN_REALM:-turn.${DOMAIN_NAME:-artemify.cloud}}"
       - "--listening-port=3478"
       - "--tls-listening-port=5349"
@@ -1559,7 +1601,7 @@ services:
       # 3. Internal connection to Custom API
       - API_BASE_URL=http://custom-api:3000
       # ✅ Next.js ISR on-demand revalidation secret (must match custom-api REVALIDATE_SECRET)
-      - REVALIDATE_SECRET=${REVALIDATE_SECRET:-changeme_revalidate_secret}
+      - REVALIDATE_SECRET=${REVALIDATE_SECRET:-}
       # ✅ Draft-mode entry (signed preview URLs — no shared secret needed)
       - PREVIEW_PUBLIC_URL=https://${DOMAIN_NAME}
 
@@ -1739,12 +1781,12 @@ services:
       - ./private_key.pem:/app/private_key.pem:ro
     environment:
       # shop1 engine config (mirrors the shop2 block on saleor-rust).
-      - RUSTIFY_DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}@saleor-db:5432/saleor
+      - RUSTIFY_DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-}@saleor-db:5432/saleor
       - RUSTIFY_GRAPHQL_ADDR=0.0.0.0:8000
       - RUST_LOG=${RUST_LOG:-info}
       # Media → MinIO (same bucket layout as the old Python containers).
-      - AWS_ACCESS_KEY_ID=${MINIO_ROOT_USER:-minioadmin}
-      - AWS_SECRET_ACCESS_KEY=${MINIO_ROOT_PASSWORD:-changeme_minio_password}
+      - AWS_ACCESS_KEY_ID=${MINIO_ROOT_USER:-}
+      - AWS_SECRET_ACCESS_KEY=${MINIO_ROOT_PASSWORD:-}
       - AWS_STORAGE_BUCKET_NAME=saleor-media
       - AWS_MEDIA_BUCKET_NAME=saleor-media
       - AWS_MEDIA_CUSTOM_DOMAIN=media.${DOMAIN_NAME}/saleor-media
@@ -1823,8 +1865,8 @@ services:
       - |
         set -e
         # ── shop1 (existing tenant DB; auto-created as POSTGRES_DB) ──
-        DATABASE_URL="postgres://saleor:$${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}@saleor-db:5432/saleor" python /app/manage.py migrate --no-input;
-        DATABASE_URL="postgres://saleor:$${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}@saleor-db:5432/saleor" python /app/manage.py shell --no-imports -c '
+        DATABASE_URL="postgres://saleor:$${SALEOR_DB_PASSWORD:?SALEOR_DB_PASSWORD must be set}@saleor-db:5432/saleor" python /app/manage.py migrate --no-input;
+        DATABASE_URL="postgres://saleor:$${SALEOR_DB_PASSWORD:?SALEOR_DB_PASSWORD must be set}@saleor-db:5432/saleor" python /app/manage.py shell --no-imports -c '
         import os;
         from django.contrib.auth import get_user_model;
         from django.conf import settings;
@@ -1832,8 +1874,11 @@ services:
         User = get_user_model();
         # Create superuser only if none exists
         if not User.objects.filter(is_superuser=True).exists():
+            su_pw = os.environ.get("SALEOR_SUPERUSER_PASSWORD");
+            if not su_pw:
+                raise RuntimeError("SALEOR_SUPERUSER_PASSWORD must be set");
             user = User(email="admin@example.com", is_staff=True, is_superuser=True);
-            user.set_password(os.environ.get("SALEOR_SUPERUSER_PASSWORD", "changeme_superuser_password"));
+            user.set_password(su_pw);
             user.save();
             print("Superuser created: admin@example.com");
         else:
@@ -1847,8 +1892,10 @@ services:
         python - <<'PYEOF'
         import os
         import psycopg
-        admin_dsn = "postgres://saleor:{}@saleor-db:5432/postgres".format(
-            os.environ.get("SALEOR_DB_PASSWORD", "changeme_saleor_db_password"))
+        saleor_db_pw = os.environ.get("SALEOR_DB_PASSWORD")
+        if not saleor_db_pw:
+            raise RuntimeError("SALEOR_DB_PASSWORD must be set")
+        admin_dsn = "postgres://saleor:{}@saleor-db:5432/postgres".format(saleor_db_pw)
         db = os.environ.get("SHOP2_DB_NAME", "saleor_shop2")
         conn = psycopg.connect(admin_dsn, autocommit=True)
         row = conn.execute(
@@ -1861,13 +1908,13 @@ services:
         PYEOF
         # Schema comes from Django's own migration history (the Rust engine
         # is schema-faithful by design; `migrate` shells out to this).
-        DATABASE_URL="postgres://saleor:$${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}@saleor-db:5432/$${SHOP2_DB_NAME:-saleor_shop2}" python /app/manage.py migrate --no-input;
+        DATABASE_URL="postgres://saleor:$${SALEOR_DB_PASSWORD:?SALEOR_DB_PASSWORD must be set}@saleor-db:5432/$${SHOP2_DB_NAME:-saleor_shop2}" python /app/manage.py migrate --no-input;
         echo 'shop1+shop2 DBs ready';
     environment:
-      - SALEOR_DB_PASSWORD=${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}
+      - SALEOR_DB_PASSWORD=${SALEOR_DB_PASSWORD:-}
       - SHOP2_DB_NAME=${SHOP2_DB_NAME:-saleor_shop2}
-      - SECRET_KEY=${SALEOR_SECRET_KEY:-changeme_saleor_secret_key}
-      - SALEOR_SUPERUSER_PASSWORD=${SALEOR_SUPERUSER_PASSWORD:-changeme_superuser_password}
+      - SECRET_KEY=${SALEOR_SECRET_KEY:-}
+      - SALEOR_SUPERUSER_PASSWORD=${SALEOR_SUPERUSER_PASSWORD:-}
     networks:
       - pixelstack-network
     depends_on:
@@ -1883,14 +1930,14 @@ services:
     image: ghcr.io/matinsanei/pixelstack/saleor-rust:${RUSTIFY_TAG:-latest}
     container_name: pixelstack_saleor_rust
     environment:
-      - RUSTIFY_DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}@saleor-db:5432/${SHOP2_DB_NAME:-saleor_shop2}
+      - RUSTIFY_DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-}@saleor-db:5432/${SHOP2_DB_NAME:-saleor_shop2}
       - RUSTIFY_GRAPHQL_ADDR=0.0.0.0:8000
       - RUST_LOG=${RUST_LOG:-info}
       # Staff JWT signing (per-shop keypair — NEVER reuse shop1's key).
       - RSA_PRIVATE_KEY=${SHOP2_RSA_PRIVATE_KEY:-}
       # Media → MinIO (same conventions as the Python containers).
-      - AWS_ACCESS_KEY_ID=${MINIO_ROOT_USER:-minioadmin}
-      - AWS_SECRET_ACCESS_KEY=${MINIO_ROOT_PASSWORD:-changeme_minio_password}
+      - AWS_ACCESS_KEY_ID=${MINIO_ROOT_USER:-}
+      - AWS_SECRET_ACCESS_KEY=${MINIO_ROOT_PASSWORD:-}
       - AWS_MEDIA_BUCKET_NAME=${SHOP2_MEDIA_BUCKET:-saleor-media-shop2}
       - AWS_STORAGE_BUCKET_NAME=${SHOP2_MEDIA_BUCKET:-saleor-media-shop2}
       - AWS_MEDIA_CUSTOM_DOMAIN=media.${DOMAIN_NAME}/${SHOP2_MEDIA_BUCKET:-saleor-media-shop2}
@@ -1942,7 +1989,7 @@ services:
     container_name: pixelstack_saleor_rust_worker
     command: ["worker"]
     environment:
-      - RUSTIFY_DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}@saleor-db:5432/${SHOP2_DB_NAME:-saleor_shop2}
+      - RUSTIFY_DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-}@saleor-db:5432/${SHOP2_DB_NAME:-saleor_shop2}
       - RUST_LOG=${RUST_LOG:-info}
       - RUSTIFY_WORKER_SECS=10
       - RSA_PRIVATE_KEY=${SHOP2_RSA_PRIVATE_KEY:-}
@@ -1972,7 +2019,7 @@ services:
     container_name: pixelstack_saleor_rust_beat
     command: ["beat"]
     environment:
-      - RUSTIFY_DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}@saleor-db:5432/${SHOP2_DB_NAME:-saleor_shop2}
+      - RUSTIFY_DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-}@saleor-db:5432/${SHOP2_DB_NAME:-saleor_shop2}
       - RUST_LOG=${RUST_LOG:-info}
       - RSA_PRIVATE_KEY=${SHOP2_RSA_PRIVATE_KEY:-}
     restart: unless-stopped
@@ -2050,7 +2097,7 @@ services:
       - saleor_db_data:/var/lib/postgresql/data
     environment:
       - POSTGRES_USER=saleor
-      - POSTGRES_PASSWORD=${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}
+      - POSTGRES_PASSWORD=${SALEOR_DB_PASSWORD:-}
       - POSTGRES_DB=saleor
     restart: unless-stopped
     networks:
@@ -2130,10 +2177,10 @@ services:
       - ./private_key.pem:/app/private_key.pem:ro
     environment:
       # shop1 worker config (same DB/engine as saleor-api above).
-      - RUSTIFY_DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}@saleor-db:5432/saleor
+      - RUSTIFY_DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-}@saleor-db:5432/saleor
       - RUST_LOG=${RUST_LOG:-info}
-      - AWS_ACCESS_KEY_ID=${MINIO_ROOT_USER:-minioadmin}
-      - AWS_SECRET_ACCESS_KEY=${MINIO_ROOT_PASSWORD:-changeme_minio_password}
+      - AWS_ACCESS_KEY_ID=${MINIO_ROOT_USER:-}
+      - AWS_SECRET_ACCESS_KEY=${MINIO_ROOT_PASSWORD:-}
       - AWS_STORAGE_BUCKET_NAME=saleor-media
       - AWS_MEDIA_BUCKET_NAME=saleor-media
       - AWS_MEDIA_CUSTOM_DOMAIN=media.${DOMAIN_NAME}/saleor-media
@@ -2179,7 +2226,7 @@ services:
       - ./private_key.pem:/app/private_key.pem:ro
     environment:
       # shop1 scheduler config (same DB/engine as saleor-api above).
-      - RUSTIFY_DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}@saleor-db:5432/saleor
+      - RUSTIFY_DATABASE_URL=postgres://saleor:${SALEOR_DB_PASSWORD:-}@saleor-db:5432/saleor
       - RUST_LOG=${RUST_LOG:-info}
 
     security_opt:
@@ -2202,7 +2249,7 @@ services:
         condition: service_healthy
     entrypoint: >
       /bin/sh -c "
-      until curl -sf http://rustfs-lb:9000/health >/dev/null 2>&1 && rc alias set mycluster http://rustfs-lb:9000 ${MINIO_ROOT_USER:-minioadmin} ${MINIO_ROOT_PASSWORD:-changeme_minio_password}; do sleep 2; done;
+      until curl -sf http://rustfs-lb:9000/health >/dev/null 2>&1 && rc alias set mycluster http://rustfs-lb:9000 ${MINIO_ROOT_USER:-} ${MINIO_ROOT_PASSWORD:-}; do sleep 2; done;
       rc mb --ignore-existing mycluster/saleor-media;
       rc anonymous set download mycluster/saleor-media;
       rc mb --ignore-existing mycluster/saleor-media-shop2;
@@ -2319,10 +2366,60 @@ services:
     cap_drop:
       - ALL
     logging: *default-logging
+  haproxy-auth-init:
+    image: alpine:3.20
+    container_name: haproxy-auth-init
+    restart: "no"
+    environment:
+      HAPROXY_STATS_USER: "${HAPROXY_STATS_USER:-prometheus}"
+      HAPROXY_STATS_PASS: "${HAPROXY_STATS_PASS:-}"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        # Prometheus trims surrounding whitespace when it reads username_file /
+        # password_file but HAProxy keeps it, so a padded value would answer
+        # 401 forever. Reject it here instead.
+        case "$${HAPROXY_STATS_USER:-prometheus}" in
+          " "*|*" ") echo "HAPROXY_STATS_USER must not start or end with whitespace" >&2; exit 1;;
+          *:*) echo "HAPROXY_STATS_USER must not contain a colon" >&2; exit 1;;
+        esac
+        case "$${HAPROXY_STATS_PASS:-}" in
+          " "*|*" ") echo "HAPROXY_STATS_PASS must not start or end with whitespace" >&2; exit 1;;
+        esac
+        mkdir -p /auth
+        printf '%s' "$${HAPROXY_STATS_USER:-prometheus}" > /auth/stats_user
+        if [ -n "$${HAPROXY_STATS_PASS:-}" ]; then
+          printf '%s' "$$HAPROXY_STATS_PASS" > /auth/stats_pass
+        elif [ ! -s /auth/stats_pass ]; then
+          head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > /auth/stats_pass
+        fi
+        chown -R 99:99 /auth
+        chmod 0755 /auth
+        chmod 0644 /auth/stats_user /auth/stats_pass
+    volumes:
+      - haproxy_stats_auth:/auth
+
   haproxy-lb:
     image: haproxy:3.0-alpine
     container_name: haproxy-lb
     restart: always
+    environment:
+      HAPROXY_STATS_USER: "${HAPROXY_STATS_USER:-prometheus}"
+      HAPROXY_STATS_PASS: "${HAPROXY_STATS_PASS:-}"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        if [ -z "$$HAPROXY_STATS_PASS" ]; then
+          HAPROXY_STATS_PASS="$$(cat /etc/haproxy/auth/stats_pass 2>/dev/null || true)"
+        fi
+        if [ -z "$$HAPROXY_STATS_PASS" ]; then
+          echo "HAProxy stats password is missing" >&2
+          exit 1
+        fi
+        export HAPROXY_STATS_PASS
+        exec /usr/local/bin/docker-entrypoint.sh haproxy -f /usr/local/etc/haproxy/haproxy.cfg
     ports:
       - "127.0.0.1:8080:80" # HAProxy HTTP - Alternative direct access
       - "127.0.0.1:8443:443" # HAProxy HTTPS
@@ -2330,6 +2427,7 @@ services:
     volumes:
       - ./performance/haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
       - haproxy_logs:/var/log/haproxy
+      - haproxy_stats_auth:/etc/haproxy/auth
     # HAProxy is an internal LB - NOT exposed via Traefik (web-frontend handles ${DOMAIN_NAME})
     # Access directly via port 8080 (HTTP) or 8404 (stats) if needed
     labels:
@@ -2373,13 +2471,6 @@ services:
       - "traefik.docker.network=pixelstack-network"
       - "traefik.http.routers.web-frontend.service=web-frontend"
 
-      - "traefik.http.routers.haproxy-stats.rule=Host(`haproxy.${DOMAIN_NAME}`)"
-      - "traefik.http.routers.haproxy-stats.entrypoints=websecure"
-      - "traefik.http.routers.haproxy-stats.tls=true"
-      - "traefik.http.services.haproxy-stats.loadbalancer.server.port=8404"
-      - "traefik.http.routers.haproxy-stats.service=haproxy-stats"
-
-      - "traefik.docker.network=pixelstack-network"
 
     networks:
       - pixelstack-network
@@ -2414,6 +2505,8 @@ services:
     #   retries: 3
     #   start_period: 30s
     depends_on:
+      haproxy-auth-init:
+        condition: service_completed_successfully
       varnish-cache:
         condition: service_healthy
       nginx-static:
@@ -2555,6 +2648,7 @@ services:
   #     - ./database-infrastructure/monitoring/prometheus/prometheus-traefik.yml:/etc/prometheus/prometheus-traefik.yml
   #     - ./database-infrastructure/monitoring/prometheus/alerts:/etc/prometheus/alerts
   #     - prometheus_data:/prometheus
+  #     - haproxy_stats_auth:/etc/prometheus/auth:ro
   #   command:
   #     - "--config.file=/etc/prometheus/prometheus.yml"
   #     - "--storage.tsdb.path=/prometheus"
@@ -2567,6 +2661,7 @@ services:
   #     - pixelstack-network
   #   depends_on:
   #     - traefik
+  #     - haproxy-lb
   #   restart: unless-stopped
   #   healthcheck:
   #     test:
@@ -2651,7 +2746,7 @@ services:
   #   image: prometheuscommunity/postgres-exporter:latest
   #   container_name: pixelstack_postgres_exporter
   #   environment:
-  #     DATA_SOURCE_NAME: "postgresql://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-changeme_postgres_password}@postgres-primary:5432/${POSTGRES_DB:-pixelstack_db}?sslmode=disable"
+  #     DATA_SOURCE_NAME: "postgresql://${POSTGRES_USER:-pixelstack}:${POSTGRES_PASSWORD:-}@postgres-primary:5432/${POSTGRES_DB:-pixelstack_db}?sslmode=disable"
   #   ports:
   #     - "9187:9187"
   #   depends_on:
@@ -2734,13 +2829,13 @@ services:
       - PGHOST=postgres-primary
       - PGPORT=5432
       - PGUSER=${POSTGRES_USER:-pixelstack}
-      - PGPASSWORD=${POSTGRES_PASSWORD:-changeme_postgres_password}
+      - PGPASSWORD=${POSTGRES_PASSWORD:-}
       - DB_NAMES=pixelstack_db payload_cms_db
       # Saleor PostgreSQL
       - SALEOR_HOST=saleor-db
       - SALEOR_PORT=5432
       - SALEOR_USER=saleor
-      - SALEOR_PASSWORD=${SALEOR_DB_PASSWORD:-changeme_saleor_db_password}
+      - SALEOR_PASSWORD=${SALEOR_DB_PASSWORD:-}
       - SALEOR_DB=saleor
       # Backup settings
       - BACKUP_DIR=/opt/backups
@@ -2772,7 +2867,7 @@ services:
   #   image: rediscommander/redis-commander:latest
   #   container_name: pixelstack_redis_commander
   #   environment:
-  #     REDIS_HOSTS: "master:redis-master:6379:0:${REDIS_PASSWORD:-changeme_redis_password},replica1:redis-replica-1:6379:0:${REDIS_PASSWORD:-changeme_redis_password}"
+  #     REDIS_HOSTS: "master:redis-master:6379:0:${REDIS_PASSWORD:-},replica1:redis-replica-1:6379:0:${REDIS_PASSWORD:-}"
   #   ports:
   #     - "8081:8081"
   #   depends_on:
@@ -2810,7 +2905,7 @@ services:
   #   container_name: pixelstack_redis_exporter
   #   environment:
   #     - REDIS_ADDR=redis-master:6379
-  #     - REDIS_PASSWORD=${REDIS_PASSWORD:-changeme_redis_password}
+  #     - REDIS_PASSWORD=${REDIS_PASSWORD:-}
   #   networks:
   #     - pixelstack-network
   #   depends_on:
@@ -3047,11 +3142,11 @@ services:
       - path: ./stoat/secrets.env
         required: false
     environment:
-      REVOLT__DATABASE__REDIS: "${REVOLT__DATABASE__REDIS:-redis://:${REDIS_PASSWORD:-changeme_redis_password}@redis-master:6379}"
+      REVOLT__DATABASE__REDIS: "${REVOLT__DATABASE__REDIS:-redis://:${REDIS_PASSWORD:-}@redis-master:6379}"
       REVOLT__DATABASE__MONGODB: "${REVOLT__DATABASE__MONGODB:-mongodb://stoat-mongo:27017}"
       REVOLT__RABBIT__HOST: "${REVOLT__RABBIT__HOST:-stoat-rabbit}"
       REVOLT__RABBIT__USERNAME: "${REVOLT__RABBIT__USERNAME:-${STOAT_RABBIT_USER:-stoat}}"
-      REVOLT__RABBIT__PASSWORD: "${REVOLT__RABBIT__PASSWORD:-${STOAT_RABBIT_PASS:-stoat_local_pass}}"
+      REVOLT__RABBIT__PASSWORD: "${REVOLT__RABBIT__PASSWORD:-${STOAT_RABBIT_PASS:-}}"
     # Connection strings live in Revolt.toml ([database]/[rabbit] sections) +
     # REVOLT__* overrides in stoat/secrets.env. Plain MONGODB=/REDIS= vars
     # are IGNORED by the binary — do not add them here.
@@ -3099,11 +3194,11 @@ services:
       - path: ./stoat/secrets.env
         required: false
     environment:
-      REVOLT__DATABASE__REDIS: "${REVOLT__DATABASE__REDIS:-redis://:${REDIS_PASSWORD:-changeme_redis_password}@redis-master:6379}"
+      REVOLT__DATABASE__REDIS: "${REVOLT__DATABASE__REDIS:-redis://:${REDIS_PASSWORD:-}@redis-master:6379}"
       REVOLT__DATABASE__MONGODB: "${REVOLT__DATABASE__MONGODB:-mongodb://stoat-mongo:27017}"
       REVOLT__RABBIT__HOST: "${REVOLT__RABBIT__HOST:-stoat-rabbit}"
       REVOLT__RABBIT__USERNAME: "${REVOLT__RABBIT__USERNAME:-${STOAT_RABBIT_USER:-stoat}}"
-      REVOLT__RABBIT__PASSWORD: "${REVOLT__RABBIT__PASSWORD:-${STOAT_RABBIT_PASS:-stoat_local_pass}}"
+      REVOLT__RABBIT__PASSWORD: "${REVOLT__RABBIT__PASSWORD:-${STOAT_RABBIT_PASS:-}}"
     # Connection strings live in Revolt.toml ([database]/[rabbit] sections) +
     # REVOLT__* overrides in stoat/secrets.env. Plain MONGODB=/REDIS= vars
     # are IGNORED by the binary — do not add them here.
@@ -3167,6 +3262,8 @@ volumes:
   varnish_cache:
   nginx_cache:
   haproxy_logs:
+  haproxy_stats_auth:
+    name: pixelstack_haproxy_stats_auth
 
   # --- Application Specific ---
   # mongodb_data: Removed - migrated to PostgreSQL

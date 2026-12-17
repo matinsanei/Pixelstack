@@ -4,12 +4,12 @@ import React, { createContext, useContext, useState, useRef, useEffect } from 'r
 import { useLocale } from 'next-intl';
 import { useRouter, usePathname } from '@/i18n/navigation';
 import { toast } from 'sonner';
+import { useAuth } from '@/core/providers/AuthContext';
 import {
   AI_MODELS,
   INITIAL_API_KEYS,
   INITIAL_MCP_SERVERS,
   INITIAL_USAGE_LOGS,
-  generateMockAssistantReply,
   type AiModel,
   type ChatMessage,
   type ChatThread,
@@ -95,6 +95,7 @@ export function AiHubProvider({ children }: { children: React.ReactNode }) {
   const isFa = locale === 'fa';
   const router = useRouter();
   const pathname = usePathname();
+  const { accessToken } = useAuth();
 
   const activeTab = getTabFromPathname(pathname);
 
@@ -182,6 +183,20 @@ export function AiHubProvider({ children }: { children: React.ReactNode }) {
     systemPrompt?: string,
     replyTo?: ChatMessage['replyTo'],
   ) => {
+    const MAX_CONTENT_CHARS = 8000;
+    const MAX_BODY_BYTES = 256 * 1024;
+    const rawOutboundContent = replyTo
+      ? `[Replying to ${replyTo.sender}: "${replyTo.excerpt}"]\n\n${content}`
+      : content;
+    if (rawOutboundContent.length > MAX_CONTENT_CHARS) {
+      toast.error(
+        isFa
+          ? `پیام بیش از حد طولانی است (حداکثر ${MAX_CONTENT_CHARS} کاراکتر).`
+          : `Message is too long (maximum ${MAX_CONTENT_CHARS} characters).`,
+      );
+      return;
+    }
+
     const model = selectedModel;
     const now = new Date().toLocaleTimeString(isFa ? 'fa-IR' : 'en-US', {
       hour: '2-digit',
@@ -206,10 +221,35 @@ export function AiHubProvider({ children }: { children: React.ReactNode }) {
       createdAt: now,
     };
 
-    const priorMessages = activeMessages.map((m) => ({
-      role: m.role,
-      content: m.content,
-    }));
+    const priorMessages = activeMessages
+      .filter((m) => typeof m.content === 'string' && m.content.length > 0)
+      .map((m) => ({
+        role: m.role,
+        content: m.content.slice(0, MAX_CONTENT_CHARS),
+      }))
+      .slice(-29);
+
+    const currentOutboundContent = (
+      replyTo
+        ? `[Replying to ${replyTo.sender}: "${replyTo.excerpt}"]\n\n${content}`
+        : content
+    ).slice(0, MAX_CONTENT_CHARS);
+    const currentOutboundMsg = { role: 'user' as const, content: currentOutboundContent };
+    const boundedSystemPrompt = systemPrompt ? systemPrompt.slice(0, MAX_CONTENT_CHARS) : systemPrompt;
+
+    const textEncoder = new TextEncoder();
+    const trimmedHistory = [...priorMessages];
+    const buildBody = (hist: typeof trimmedHistory) =>
+      JSON.stringify({
+        modelId: model.id,
+        systemPrompt: boundedSystemPrompt,
+        messages: [...hist, currentOutboundMsg],
+      });
+    let requestBody = buildBody(trimmedHistory);
+    while (trimmedHistory.length > 0 && textEncoder.encode(requestBody).length > MAX_BODY_BYTES) {
+      trimmedHistory.shift();
+      requestBody = buildBody(trimmedHistory);
+    }
 
     let targetThreadId = activeThreadId;
     if (!targetThreadId) {
@@ -266,25 +306,18 @@ export function AiHubProvider({ children }: { children: React.ReactNode }) {
     try {
       const res = await fetch('/api/ai/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          modelId: model.id,
-          systemPrompt,
-          messages: [
-            ...priorMessages,
-            {
-              role: 'user',
-              content: replyTo
-                ? `[Replying to ${replyTo.sender}: "${replyTo.excerpt}"]\n\n${content}`
-                : content,
-            },
-          ],
-        }),
+        headers: {
+          'Content-Type': 'application/json',
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
+        body: requestBody,
         signal: controller.signal,
       });
 
       if (!res.ok || !res.body) {
-        throw new Error(`API status ${res.status}`);
+        const errPayload = await res.json().catch(() => null);
+        const detail = errPayload?.error ? `: ${errPayload.error}` : '';
+        throw new Error(`API status ${res.status}${detail}`);
       }
 
       const reader = res.body.getReader();
@@ -415,12 +448,13 @@ export function AiHubProvider({ children }: { children: React.ReactNode }) {
         setIsStreaming(false);
         return;
       }
-      const fallback = generateMockAssistantReply(content, model, isFa);
-      updateAssistant(fallback, {
-        tokens: 120,
-        latencyMs: model.latencyMs,
-        costToman: 25,
-      });
+      const errMsg = err instanceof Error ? err.message : 'Request failed';
+      updateAssistant(
+        isFa
+          ? `⚠️ خطا در ارسال درخواست (${errMsg}). لطفاً دوباره تلاش کنید.`
+          : `⚠️ Request failed (${errMsg}). Please try again.`,
+      );
+      toast.error(isFa ? 'ارسال پیام ناموفق بود.' : 'Failed to get AI response.');
       setIsStreaming(false);
     }
   };

@@ -63,6 +63,8 @@ pub async fn create_order_row(
     db: &impl sea_orm::ConnectionTrait,
     new: &NewOrder,
     total: Decimal,
+    subtotal: Decimal,
+    shipping: Decimal,
     lines_count: i32,
 ) -> Result<(Uuid, i32)> {
     let id = Uuid::new_v4();
@@ -92,15 +94,15 @@ pub async fn create_order_row(
         total_gross_amount: Set(total),
         undiscounted_total_net_amount: Set(total),
         undiscounted_total_gross_amount: Set(total),
-        subtotal_net_amount: Set(total),
-        subtotal_gross_amount: Set(total),
+        subtotal_net_amount: Set(subtotal),
+        subtotal_gross_amount: Set(subtotal),
         total_charged_amount: Set(Decimal::ZERO),
         total_authorized_amount: Set(Decimal::ZERO),
-        shipping_price_net_amount: Set(Decimal::ZERO),
-        shipping_price_gross_amount: Set(Decimal::ZERO),
-        base_shipping_price_amount: Set(Decimal::ZERO),
-        undiscounted_base_shipping_price_amount: Set(Decimal::ZERO),
-        base_subtotal_amount: Set(total),
+        shipping_price_net_amount: Set(shipping),
+        shipping_price_gross_amount: Set(shipping),
+        base_shipping_price_amount: Set(shipping),
+        undiscounted_base_shipping_price_amount: Set(shipping),
+        base_subtotal_amount: Set(subtotal),
         base_total_amount: Set(total),
         lines_count: Set(lines_count),
         metadata: Set(json!({})),
@@ -411,6 +413,7 @@ pub async fn mint_from_checkout(
     }
     let mut subtotal_amount = undiscounted_total;
     let mut total_amount = undiscounted_total;
+    let mut shipping_amount = Decimal::ZERO;
     let mut voucher_code: Option<String> = None;
     let mut voucher_id: Option<i32> = None;
     let mut order_voucher_rows: Vec<discount_checkoutdiscount::Model> = Vec::new();
@@ -435,13 +438,32 @@ pub async fn mint_from_checkout(
             }
             voucher_code = co_voucher_code;
         }
-        crate::promotions::sync_checkout_voucher_discounts(db, token).await?;
-        let promo = crate::order_promotions::order_promotion_total(db, token).await?;
-        let order_voucher = crate::promotions::checkout_voucher_total(db, token).await?;
-        let line_voucher = crate::promotions::lines_voucher_total(db, token).await?;
-        subtotal_amount = (undiscounted_total - line_voucher).max(Decimal::ZERO);
-        total_amount =
-            (undiscounted_total - promo - order_voucher - line_voucher).max(Decimal::ZERO);
+        // Prefer the checkout row's refreshed totals: they already carry line
+        // and order promotion/voucher discounts plus shipping. Minting from the
+        // pre-discount domain total would charge more than the completion gate
+        // accepted. Recompute only when the checkout row is already gone
+        // (direct mint) or the stored totals are not available.
+        let stored = checkout_checkout::Entity::find_by_id(token)
+            .select_only()
+            .column(checkout_checkout::Column::TotalGrossAmount)
+            .column(checkout_checkout::Column::SubtotalGrossAmount)
+            .column(checkout_checkout::Column::ShippingPriceGrossAmount)
+            .into_tuple::<(Decimal, Decimal, Decimal)>()
+            .one(db)
+            .await?;
+        if let Some((amount, subtotal, shipping)) = stored {
+            total_amount = amount;
+            subtotal_amount = subtotal;
+            shipping_amount = shipping;
+        } else {
+            crate::promotions::sync_checkout_voucher_discounts(db, token).await?;
+            let promo = crate::order_promotions::order_promotion_total(db, token).await?;
+            let order_voucher = crate::promotions::checkout_voucher_total(db, token).await?;
+            let line_voucher = crate::promotions::lines_voucher_total(db, token).await?;
+            subtotal_amount = (undiscounted_total - line_voucher).max(Decimal::ZERO);
+            total_amount =
+                (undiscounted_total - promo - order_voucher - line_voucher).max(Decimal::ZERO);
+        }
 
         if let Some(ref code) = voucher_code {
             order_voucher_rows = discount_checkoutdiscount::Entity::find()
@@ -523,8 +545,15 @@ pub async fn mint_from_checkout(
         voucher_code: voucher_code.clone(),
     };
     // All domain lines incl. gifts (carry_to_order adds the gift rows next).
-    let (id, number) =
-        create_order_row(db, &new, total_amount, checkout.lines.len() as i32).await?;
+    let (id, number) = create_order_row(
+        db,
+        &new,
+        total_amount,
+        subtotal_amount,
+        shipping_amount,
+        checkout.lines.len() as i32,
+    )
+    .await?;
 
     if subtotal_amount != total.amount || undiscounted_total != total.amount {
         if let Some(orow) = order_order::Entity::find_by_id(id).one(db).await? {

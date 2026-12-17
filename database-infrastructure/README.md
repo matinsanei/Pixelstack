@@ -92,6 +92,15 @@ This project provides a **Production-Ready** and **Enterprise-Grade** database a
 - **Load Balancer**: Nginx used for request distribution
 - **Use Cases**: Product images, media files, and user uploads
 
+> **Config file split:** the DB stack (`docker-compose.db.yml`) mounts
+> `minio/nginx-minio.conf` with `minio-1..4` upstreams. The root stack mounts
+> `minio/rustfs-nginx.conf` with `rustfs-1..4` upstreams. A `rustfs-lb`
+> container created before this split keeps the old bind mount (Docker keeps
+> the old file until the container is recreated), so nginx would load
+> `minio-1..4` names that do not exist on the root network. Recreate it once
+> after upgrading:
+> `docker compose up -d --force-recreate rustfs-lb`.
+
 ### Monitoring
 - **Prometheus**: Metrics collection and time‑series storage
 - **Grafana**: Visualization dashboards and monitoring UI
