@@ -5,6 +5,47 @@ async fn db() -> DatabaseConnection {
     saleor_rustify_db::connect(&database_url()).await.unwrap()
 }
 
+/// Attach a fully charged transaction so the completion payment gate passes
+/// without changing the shared channel's `allow_unpaid_orders` flag.
+async fn cover_checkout(db: &DatabaseConnection, token: uuid::Uuid, amount: rust_decimal::Decimal, currency: &str) {
+    use sea_orm::{ActiveModelTrait, Set};
+    use saleor_rustify_db::entities::payment_transactionitem;
+    let t = chrono::Utc::now();
+    payment_transactionitem::ActiveModel {
+        token: Set(uuid::Uuid::new_v4()),
+        created_at: Set(t.into()),
+        modified_at: Set(t.into()),
+        private_metadata: Set(serde_json::json!({})),
+        metadata: Set(serde_json::json!({})),
+        available_actions: Set(vec![]),
+        currency: Set(currency.to_string()),
+        charged_value: Set(amount),
+        authorized_value: Set(rust_decimal::Decimal::ZERO),
+        refunded_value: Set(rust_decimal::Decimal::ZERO),
+        checkout_id: Set(Some(token)),
+        order_id: Set(None),
+        app_id: Set(None),
+        app_identifier: Set(None),
+        authorize_pending_value: Set(rust_decimal::Decimal::ZERO),
+        cancel_pending_value: Set(rust_decimal::Decimal::ZERO),
+        canceled_value: Set(rust_decimal::Decimal::ZERO),
+        charge_pending_value: Set(rust_decimal::Decimal::ZERO),
+        external_url: Set(None),
+        message: Set(None),
+        name: Set(Some("guest test cover".into())),
+        psp_reference: Set(Some(format!("guest-{token}"))),
+        refund_pending_value: Set(rust_decimal::Decimal::ZERO),
+        user_id: Set(None),
+        use_old_id: Set(false),
+        last_refund_success: Set(false),
+        idempotency_key: Set(None),
+        ..Default::default()
+    }
+    .insert(db)
+    .await
+    .unwrap();
+}
+
 #[tokio::test]
 async fn guest_email_links_to_existing_user_on_complete() {
     let db = db().await;
@@ -16,6 +57,7 @@ async fn guest_email_links_to_existing_user_on_complete() {
     let vid: i32 = products.iter().flat_map(|p| &p.variants).find(|v| v.quantity_available >= 1).unwrap().id.parse().unwrap();
     let pricing = catalog::checkout_pricing(&db, "default-channel", &[vid]).await.unwrap();
     checkout_store::add_line_row(&db, token, vid, 1, pricing[&vid].0.amount, &currency, None).await.unwrap();
+    cover_checkout(&db, token, pricing[&vid].0.amount, &currency).await;
     let out = complete::complete_checkout(&db, token).await.unwrap();
     let (header, _) = saleor_rustify_db::order_store::get_order_rows(&db, out.order_id).await.unwrap().unwrap();
     // The order should have user_id of admin (id 1-ish) – at least not None, and email matches.
@@ -57,6 +99,7 @@ async fn authenticated_checkout_links_user_and_addresses() {
     let vid: i32 = products.iter().flat_map(|p| &p.variants).find(|v| v.quantity_available >= 1).unwrap().id.parse().unwrap();
     let pricing = catalog::checkout_pricing(&db, "default-channel", &[vid]).await.unwrap();
     checkout_store::add_line_row(&db, token, vid, 1, pricing[&vid].0.amount, &currency, None).await.unwrap();
+    cover_checkout(&db, token, pricing[&vid].0.amount, &currency).await;
     let out = complete::complete_checkout(&db, token).await.unwrap();
     let order_user: Option<i32> = {
         use sea_orm::{EntityTrait, QuerySelect};

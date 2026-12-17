@@ -374,12 +374,84 @@ pub fn to_domain(
 /// Status mirrors Django's order creation: channels with
 /// `automatically_confirm_all_new_orders` (default true) mint
 /// `unfulfilled`, others mint `unconfirmed`.
+async fn line_price_overrides(
+    db: &impl sea_orm::ConnectionTrait,
+    checkout_token: Uuid,
+) -> Result<std::collections::HashMap<Uuid, Decimal>> {
+    use crate::entities::checkout_checkoutline;
+    let rows = checkout_checkoutline::Entity::find()
+        .filter(checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
+        .filter(checkout_checkoutline::Column::PriceOverride.is_not_null())
+        .all(db)
+        .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|r| r.price_override.map(|p| (r.id, p)))
+        .collect())
+}
+
+/// Single payable-total calculation shared by the completion payment gate and
+/// [`mint_from_checkout`] so both evaluate the exact same amount (respecting
+/// explicit `price_override` values, `ORDER_PROMOTION`, catalog promotions, and voucher discounts).
+pub async fn checkout_payable_total(
+    db: &impl sea_orm::ConnectionTrait,
+    checkout: &Checkout,
+    pricing: &std::collections::HashMap<i32, (Money, String)>,
+) -> Result<Decimal> {
+    let token = checkout.id.parse::<Uuid>().ok();
+    let overrides = match token {
+        Some(t) => line_price_overrides(db, t).await?,
+        None => std::collections::HashMap::new(),
+    };
+    let mut total_amount = Decimal::ZERO;
+    for line in &checkout.lines {
+        if line.is_gift {
+            continue;
+        }
+        let unit_amount = match line.id.as_deref().and_then(|s| s.parse::<Uuid>().ok()).and_then(|id| overrides.get(&id).copied()) {
+            Some(ov) => ov,
+            None => {
+                let vid: i32 = line.variant_id.parse().map_err(|_| {
+                    DbError::SeaOrm(sea_orm::DbErr::Custom(format!("bad variant {}", line.variant_id)))
+                })?;
+                let (unit, _) = pricing.get(&vid).ok_or_else(|| {
+                    DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(format!("variant {vid}")))
+                })?;
+                unit.amount
+            }
+        };
+        total_amount += unit_amount * Decimal::from(line.quantity);
+    }
+    if let Some(token) = token {
+        let promo = crate::order_promotions::order_promotion_total(db, token).await?;
+        let cat_promo = crate::promotions::checkout_promotion_total(db, token).await?;
+        let voucher = crate::promotions::checkout_voucher_total(db, token).await?;
+        let line_voucher = crate::promotions::lines_voucher_total(db, token).await?;
+        total_amount = (total_amount - promo - cat_promo - voucher - line_voucher).max(Decimal::ZERO);
+    }
+    Ok(total_amount)
+}
+
 pub async fn mint_from_checkout(
     db: &impl sea_orm::ConnectionTrait,
     checkout: &Checkout,
     channel_id: i32,
     channel_slug: &str,
     pricing: &std::collections::HashMap<i32, (Money, String)>,
+) -> Result<Order> {
+    let total_amount = checkout_payable_total(db, checkout, pricing).await?;
+    mint_from_checkout_with_total(db, checkout, channel_id, channel_slug, pricing, total_amount).await
+}
+
+/// Mint using a payable total already computed by the caller (the completion
+/// payment gate), so validation and minting share one snapshot.
+pub async fn mint_from_checkout_with_total(
+    db: &impl sea_orm::ConnectionTrait,
+    checkout: &Checkout,
+    channel_id: i32,
+    channel_slug: &str,
+    pricing: &std::collections::HashMap<i32, (Money, String)>,
+    total_amount: Decimal,
 ) -> Result<Order> {
     use crate::entities::channel_channel;
     use std::collections::{HashMap, VecDeque};
@@ -391,8 +463,12 @@ pub async fn mint_from_checkout(
 
     let email = checkout.email.clone();
     let currency = checkout.currency.clone();
+    let overrides = match checkout.id.parse::<Uuid>() {
+        Ok(t) => line_price_overrides(db, t).await?,
+        Err(_) => std::collections::HashMap::new(),
+    };
     // Use checkout line unit_price (preserving any price_override) for non-gift lines,
-    // falling back to catalog pricing only when line.unit_price is zero.
+    // falling back to catalog pricing only when the override/unit price is absent.
     let mut undiscounted_total = Decimal::ZERO;
     for line in &checkout.lines {
         if line.is_gift {
@@ -404,15 +480,21 @@ pub async fn mint_from_checkout(
         let (catalog_unit, _) = pricing.get(&vid).ok_or_else(|| {
             DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(format!("variant {vid}")))
         })?;
-        let unit_amount = if line.unit_price.amount > Decimal::ZERO {
-            line.unit_price.amount
-        } else {
-            catalog_unit.amount
-        };
+        let checkout_line_id = line.id.as_deref().and_then(|s| s.parse::<Uuid>().ok());
+        let unit_amount = checkout_line_id
+            .and_then(|clid| overrides.get(&clid).copied())
+            .or_else(|| {
+                if line.unit_price.amount > Decimal::ZERO {
+                    Some(line.unit_price.amount)
+                } else {
+                    None
+                }
+            })
+            .unwrap_or(catalog_unit.amount);
         undiscounted_total += unit_amount * Decimal::from(line.quantity);
     }
-    let mut subtotal_amount = undiscounted_total;
-    let mut total_amount = undiscounted_total;
+    let mut total_amount = total_amount;
+    let mut subtotal_amount = total_amount;
     let mut shipping_amount = Decimal::ZERO;
     let mut voucher_code: Option<String> = None;
     let mut voucher_id: Option<i32> = None;
@@ -438,11 +520,10 @@ pub async fn mint_from_checkout(
             }
             voucher_code = co_voucher_code;
         }
-        // Prefer the checkout row's refreshed totals: they already carry line
-        // and order promotion/voucher discounts plus shipping. Minting from the
-        // pre-discount domain total would charge more than the completion gate
-        // accepted. Recompute only when the checkout row is already gone
-        // (direct mint) or the stored totals are not available.
+        // Prefer the checkout row's refreshed total/subtotal/shipping: the total
+        // already carries line and order promotion/voucher discounts, and the
+        // header keeps shipping separate from subtotal. Fall back to the payable
+        // total passed by the caller when the checkout row is already gone.
         let stored = checkout_checkout::Entity::find_by_id(token)
             .select_only()
             .column(checkout_checkout::Column::TotalGrossAmount)
@@ -457,12 +538,8 @@ pub async fn mint_from_checkout(
             shipping_amount = shipping;
         } else {
             crate::promotions::sync_checkout_voucher_discounts(db, token).await?;
-            let promo = crate::order_promotions::order_promotion_total(db, token).await?;
-            let order_voucher = crate::promotions::checkout_voucher_total(db, token).await?;
             let line_voucher = crate::promotions::lines_voucher_total(db, token).await?;
             subtotal_amount = (undiscounted_total - line_voucher).max(Decimal::ZERO);
-            total_amount =
-                (undiscounted_total - promo - order_voucher - line_voucher).max(Decimal::ZERO);
         }
 
         if let Some(ref code) = voucher_code {
@@ -606,88 +683,71 @@ pub async fn mint_from_checkout(
         let vid: i32 = line.variant_id.parse().map_err(|_| {
             DbError::SeaOrm(sea_orm::DbErr::Custom(format!("bad variant {}", line.variant_id)))
         })?;
-        let (catalog_unit, name) = pricing.get(&vid).ok_or_else(|| {
+        let (listed_unit, name) = pricing.get(&vid).ok_or_else(|| {
             DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(format!("variant {vid}")))
         })?;
-        let unit_amount = if line.unit_price.amount > Decimal::ZERO {
-            line.unit_price.amount
-        } else {
-            catalog_unit.amount
-        };
+        let checkout_line_id = line.id.as_deref().and_then(|s| s.parse::<Uuid>().ok());
+        let unit_amount = checkout_line_id
+            .and_then(|clid| overrides.get(&clid).copied())
+            .or_else(|| {
+                if line.unit_price.amount > Decimal::ZERO {
+                    Some(line.unit_price.amount)
+                } else {
+                    None
+                }
+            })
+            .unwrap_or(listed_unit.amount);
+        let unit = Money::new(unit_amount, currency.clone());
         let detail = details.get(&vid).ok_or_else(|| {
             DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(format!("variant {vid}")))
         })?;
-        let parsed_lid = line.id.as_deref().and_then(|s| s.parse::<Uuid>().ok());
-        let line_disc = parsed_lid
-            .and_then(|lid| {
-                let removed = line_voucher_by_line_id.remove(&lid);
-                if removed.is_some() {
-                    if let Some(q) = line_voucher_by_variant.get_mut(&vid) {
-                        q.retain(|(q_lid, _)| *q_lid != Some(lid));
-                    }
+        let order_line_id =
+            create_line_row(db, id, detail, line.quantity, unit_amount, &currency).await?;
+        if let Some(clid) = checkout_line_id {
+            let line_discounts = discount_checkoutlinediscount::Entity::find()
+                .filter(discount_checkoutlinediscount::Column::LineId.eq(clid))
+                .filter(
+                    discount_checkoutlinediscount::Column::UniqueType
+                        .is_in(["voucher", "promotion"]),
+                )
+                .all(db)
+                .await?;
+            for ld in line_discounts {
+                discount_orderlinediscount::ActiveModel {
+                    id: Set(Uuid::new_v4()),
+                    created_at: Set(Utc::now().into()),
+                    r#type: Set(ld.r#type),
+                    value_type: Set(ld.value_type),
+                    value: Set(ld.value),
+                    amount_value: Set(ld.amount_value),
+                    currency: Set(ld.currency),
+                    name: Set(ld.name),
+                    translated_name: Set(ld.translated_name),
+                    reason: Set(ld.reason),
+                    line_id: Set(Some(order_line_id)),
+                    promotion_rule_id: Set(ld.promotion_rule_id),
+                    sale_id: Set(ld.sale_id),
+                    voucher_id: Set(ld.voucher_id),
+                    voucher_code: Set(ld.voucher_code),
+                    unique_type: Set(ld.unique_type),
                 }
-                removed
-            })
-            .or_else(|| {
-                line_voucher_by_variant
-                    .get_mut(&vid)
-                    .and_then(|q| q.pop_front().map(|(_, d)| d))
-            });
-        let order_line_id = create_line_row(db, id, detail, line.quantity, unit_amount, &currency).await?;
-        let mut line_unit = unit_amount;
-        let mut line_total = unit_amount * Decimal::from(line.quantity);
-        if let Some(d) = line_disc {
-            let disc_amt = d.amount_value.min(line_total).max(Decimal::ZERO);
-            line_total = (line_total - disc_amt).max(Decimal::ZERO);
-            line_unit = if line.quantity > 0 {
-                line_total / Decimal::from(line.quantity)
-            } else {
-                unit_amount
-            };
-            let unit_disc_amt = (unit_amount - line_unit).max(Decimal::ZERO);
-            if let Some(lrow) = order_orderline::Entity::find_by_id(order_line_id).one(db).await? {
-                let mut lam: order_orderline::ActiveModel = lrow.into();
-                lam.unit_price_net_amount = Set(line_unit);
-                lam.unit_price_gross_amount = Set(line_unit);
-                lam.total_price_net_amount = Set(line_total);
-                lam.total_price_gross_amount = Set(line_total);
-                lam.base_unit_price_amount = Set(line_unit);
-                lam.unit_discount_amount = Set(unit_disc_amt);
-                lam.unit_discount_value = Set(d.value);
-                lam.unit_discount_type = Set(Some(d.value_type.clone()));
-                lam.unit_discount_reason = Set(d.reason.clone().or_else(|| Some("Voucher".to_string())));
-                lam.voucher_code = Set(d.voucher_code.clone());
-                lam.update(db).await?;
+                .insert(db)
+                .await?;
             }
-            discount_orderlinediscount::ActiveModel {
-                id: Set(Uuid::new_v4()),
-                created_at: Set(Utc::now().into()),
-                r#type: Set("voucher".to_string()),
-                value_type: Set(d.value_type),
-                value: Set(d.value),
-                amount_value: Set(disc_amt),
-                currency: Set(d.currency),
-                name: Set(d.name),
-                translated_name: Set(d.translated_name),
-                reason: Set(d.reason),
-                line_id: Set(Some(order_line_id)),
-                promotion_rule_id: Set(None),
-                sale_id: Set(None),
-                voucher_id: Set(d.voucher_id),
-                voucher_code: Set(d.voucher_code),
-                unique_type: Set(Some("voucher".to_string())),
-            }
-            .insert(db)
-            .await?;
         }
         domain_lines.push(OrderLine {
             variant_id: line.variant_id.clone(),
             product_name: name.clone(),
             quantity: line.quantity,
-            unit_price: Money::new(line_unit, currency.clone()),
-            total_price: Money::new(line_total, currency.clone()),
+            unit_price: unit,
+            total_price: Money::new(
+                unit_amount * Decimal::from(line.quantity),
+                currency.clone(),
+            ),
         });
     }
+    // Keep the line-voucher maps referenced (used for apply_once_per_order bookkeeping).
+    let _ = (&line_voucher_by_line_id, &line_voucher_by_variant);
     Ok(Order {
         id: id.to_string(),
         number: number.to_string(),

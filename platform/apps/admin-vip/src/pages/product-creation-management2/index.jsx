@@ -62,6 +62,7 @@ const ProductCreationManagement = () => {
           setProductName(product.name || '');
           setDescription(product.description || '');
           setImages(product.images || []);
+          setPrimaryImageIndex(product.primaryImageIndex ?? 0);
           setPrice(product.price || 0);
           setComparePrice(product.comparePrice || 0);
           setCurrency(product.currency || 'IRR');
@@ -90,6 +91,20 @@ const ProductCreationManagement = () => {
     }
   }, [isEditing, editId]);
 
+  // A key of the current form values. It restarts the auto-save timer on every
+  // edit, so the timer never runs with a stale snapshot of the form.
+  const imageSnapshotKeys = images.map((img, i) =>
+    typeof img === 'string'
+      ? `${i}:${img.length}:${img.slice(0, 32)}`
+      : `${i}:${img?.id ?? ''}:${img?.url?.length ?? 0}`,
+  );
+  const autoSaveSnapshotKey = JSON.stringify({
+    productName, description, images: imageSnapshotKeys, primaryImageIndex, price, comparePrice,
+    currency, sku, stock, trackInventory, weight, dimensions, variants,
+    attributes, selectedCategories, selectedCollections, seoTitle,
+    seoDescription, publishStatus, scheduledDate,
+  });
+
   // Auto-save functionality
   useEffect(() => {
     if (autoSaveEnabled && hasUnsavedChanges && !saving) {
@@ -99,7 +114,8 @@ const ProductCreationManagement = () => {
 
       return () => clearTimeout(autoSaveTimer);
     }
-  }, [hasUnsavedChanges, autoSaveEnabled, saving]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasUnsavedChanges, autoSaveEnabled, saving, autoSaveSnapshotKey]);
 
   // Mark as having unsaved changes when form data changes
   useEffect(() => {
@@ -108,16 +124,36 @@ const ProductCreationManagement = () => {
     productName, description, images, price, comparePrice, currency,
     sku, stock, trackInventory, weight, dimensions, variants, attributes,
     selectedCategories, selectedCollections, seoTitle, seoDescription,
-    publishStatus, scheduledDate
+    publishStatus, scheduledDate, primaryImageIndex
   ]);
 
   const handleAutoSave = async () => {
-    if (!hasUnsavedChanges) return;
+    if (!hasUnsavedChanges || !isEditing || !editId) return;
 
     try {
       setSaving(true);
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      await productApi.updateProduct(editId, {
+        name: productName,
+        description,
+        images,
+        primaryImageIndex,
+        price,
+        comparePrice,
+        currency,
+        sku,
+        stock,
+        trackInventory,
+        weight,
+        dimensions,
+        variants,
+        attributes,
+        selectedCategories,
+        selectedCollections,
+        seoTitle,
+        seoDescription,
+        publishStatus,
+        scheduledDate
+      });
       setLastSaved(new Date());
       setHasUnsavedChanges(false);
     } catch (error) {
@@ -171,8 +207,11 @@ const ProductCreationManagement = () => {
         scheduledDate
       };
 
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 2000));
+      if (isEditing && editId) {
+        await productApi.updateProduct(editId, productData);
+      } else {
+        await productApi.createProduct(productData);
+      }
       
       setLastSaved(new Date());
       setHasUnsavedChanges(false);

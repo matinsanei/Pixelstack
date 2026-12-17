@@ -3,7 +3,11 @@ import { randomUUID } from "crypto";
 import { logger } from "../utils/logger.js";
 import { verifyTokenWithCache } from "../services/jwt-verification-cache.service.js";
 
-import { isTokenRevoked } from "../services/secure-token-revocation.service.js";
+import {
+  isTokenRevoked,
+  isSessionRevoked,
+} from "../services/secure-token-revocation.service.js";
+import { isSessionActive } from "./auth.middleware.js";
 
 /**
  * Tries to authenticate if a Bearer token is present.
@@ -38,9 +42,17 @@ export const optionalAuthMiddleware = async (
             secrets as unknown as { access: string; refresh: string },
           );
           if (payload && payload.userId) {
-            if (await isTokenRevoked(payload.jti)) {
+            const uuidRe =
+              /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+            if (
+              (await isTokenRevoked(payload.jti)) ||
+              (await isSessionRevoked(payload.sid)) ||
+              typeof payload.sid !== "string" ||
+              !uuidRe.test(payload.sid) ||
+              !(await isSessionActive(payload.sid))
+            ) {
               logger.warn(
-                `[OptionalAuth] Revoked token for ${payload.userId} – proceeding as guest`,
+                `[OptionalAuth] Revoked or invalid session for ${payload.userId} – proceeding as guest`,
               );
             } else {
               req.user = payload;

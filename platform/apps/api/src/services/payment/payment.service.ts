@@ -17,6 +17,10 @@ const API_BASE_URL =
   'http://custom-api:3000';
 const FRONTEND_URL = process.env.NEXT_PUBLIC_BASE_URL || (DOMAIN ? `https://${DOMAIN}` : '');
 
+// Fail-closed: mock gateway is allowed only in explicit development or test environments.
+const isMockGatewayAllowed = (): boolean =>
+  process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test';
+
 export const paymentService = {
   async getAvailableGateways(currency?: string): Promise<any[]> {
     const result = await db.execute(sql`
@@ -37,6 +41,10 @@ export const paymentService = {
       sortOrder: row.sort_order,
     }));
 
+    if (!isMockGatewayAllowed()) {
+      gateways = gateways.filter((g: any) => g.slug !== 'mock');
+    }
+
     if (currency) {
       gateways = gateways.filter((g: any) =>
         !g.supportedCurrencies ||
@@ -48,12 +56,26 @@ export const paymentService = {
     return gateways;
   },
 
+  /** Validate that a gateway exists and is allowed in this environment.
+   *  Call before mutating checkout state so a rejected gateway cannot leave
+   *  a deleted Saleor checkout cached on the cart. */
+  async assertGatewayEligible(gatewaySlug: string): Promise<void> {
+    const gateway = await getGateway(gatewaySlug);
+    if (!gateway) {
+      throw new Error(`Payment gateway not found: ${gatewaySlug}`);
+    }
+    if (gateway.adapter.slug === 'mock' && !isMockGatewayAllowed()) {
+      throw new Error('Mock payment gateway is disabled in this environment');
+    }
+  },
+
   async initiatePayment(orderId: string, gatewaySlug: string, currency?: string, locale: string = 'fa'): Promise<{
     transactionId: string;
     redirectUrl?: string;
     clientSecret?: string;
     status: string;
   }> {
+    await paymentService.assertGatewayEligible(gatewaySlug);
     const gateway = await getGateway(gatewaySlug);
     if (!gateway) {
       throw new Error(`Payment gateway not found: ${gatewaySlug}`);
@@ -75,6 +97,7 @@ export const paymentService = {
       SELECT id, status, redirect_url FROM payment_transactions
       WHERE order_id = ${orderId} AND gateway_id = ${gateway.dbId} AND status IN ('pending', 'processing')
         AND created_at > now() - interval '15 minutes'
+        AND (${gateway.adapter.slug === 'cod'} OR redirect_url IS NOT NULL)
       ORDER BY created_at DESC LIMIT 1
     `);
 
@@ -111,19 +134,29 @@ export const paymentService = {
     const callbackUrl = buildCallbackUrl(urls.callbackUrl || API_BASE_URL, gatewaySlug, transactionId);
     const returnUrl = buildReturnUrl(urls.frontendUrl || FRONTEND_URL, transactionId);
 
-    const result = await gateway.adapter.createTransaction(
-      {
-        orderId,
-        amount,
-        // Empty string is resolved by the gateway adapter to its own default;
-        // the real currency always comes from Saleor via order.currency.
-        currency: effectiveCurrency || '',
-        description: `Order ${order.order_number}`,
-        callbackUrl,
-        returnUrl,
-      },
-      gateway.config
-    );
+    let result;
+    try {
+      result = await gateway.adapter.createTransaction(
+        {
+          orderId,
+          amount,
+          // Empty string is resolved by the gateway adapter to its own default;
+          // the real currency always comes from Saleor via order.currency.
+          currency: effectiveCurrency || '',
+          description: `Order ${order.order_number}`,
+          callbackUrl,
+          returnUrl,
+        },
+        gateway.config
+      );
+    } catch (createErr) {
+      await db.execute(sql`
+        UPDATE payment_transactions
+        SET status = 'failed'
+        WHERE id = ${transactionId}
+      `).catch(() => {});
+      throw createErr;
+    }
 
     await db.execute(sql`
       UPDATE payment_transactions
@@ -159,7 +192,7 @@ export const paymentService = {
     // double-processing TOCTOU described in the audit report.
     return await db.transaction(async (tx) => {
       const txResult = await tx.execute(sql`
-        SELECT t.id, t.order_id, t.gateway_tx_id, t.status, t.amount
+        SELECT t.id, t.order_id, t.gateway_id, t.gateway_tx_id, t.status, t.amount
         FROM payment_transactions t
         WHERE t.id = ${txId}
         FOR UPDATE
@@ -170,6 +203,16 @@ export const paymentService = {
       }
 
       const row = txResult.rows[0]!;
+
+      if (String(row.gateway_id) !== String(gateway.dbId)) {
+        throw new Error(`Payment gateway mismatch for transaction ${txId}`);
+      }
+      if (gateway.adapter.slug === 'cod') {
+        throw new Error('COD transactions cannot be settled via public callback');
+      }
+      if (gateway.adapter.slug === 'mock' && !isMockGatewayAllowed()) {
+        throw new Error('Mock payment gateway is disabled in this environment');
+      }
 
       if (row.status === 'success' || row.status === 'failed') {
         return { status: row.status as PaymentStatus, orderId: String(row.order_id) };

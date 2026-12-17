@@ -90,6 +90,7 @@ import adminLdapRoutes from "./routes/admin/lldap.routes.js";
 import adminPrintRoutes from "./routes/admin/print.routes.js";
 import adminInventoryRoutes from "./routes/admin/inventory.routes.js";
 import adminCatalogRoutes from "./routes/admin/catalog.routes.js";
+import adminProductRoutes from "./routes/admin/products.routes.js";
 import adminShopMembersRoutes from "./routes/admin/shop-members.routes.js";
 import adminHubApplicationsRoutes from "./routes/admin/hub-applications.routes.js";
 import adminCmsTemplatesRoutes from "./routes/admin/cms-templates.routes.js";
@@ -325,6 +326,7 @@ export const createApp = (): Express => {
   adminRouter.use("/print", adminPrintRoutes);
   adminRouter.use("/inventory", adminInventoryRoutes);
   adminRouter.use("/catalog", adminCatalogRoutes);
+  adminRouter.use("/products", adminProductRoutes);
   adminRouter.use("/shop-members", adminShopMembersRoutes);
   adminRouter.use("/hub-applications", adminHubApplicationsRoutes);
   adminRouter.use("/cms-templates", adminCmsTemplatesRoutes);

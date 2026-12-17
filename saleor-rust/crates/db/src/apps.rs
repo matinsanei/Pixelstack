@@ -49,8 +49,7 @@ pub async fn create_app(
 ) -> Result<i32> {
     use chrono::Utc;
     use serde_json::json;
-    use std::collections::HashSet;
-    let txn = db.begin().await?;
+        let txn = db.begin().await?;
     let row = app_app::ActiveModel {
         private_metadata: Set(json!({})),
         metadata: Set(json!({})),
@@ -65,7 +64,7 @@ pub async fn create_app(
     }
     .insert(&txn)
     .await?;
-    let mut seen = HashSet::new();
+    let mut seen = std::collections::HashSet::new();
     for codename in permissions {
         if !seen.insert(*codename) {
             continue;
@@ -235,8 +234,7 @@ pub async fn update_app(
     identifier: Option<String>,
     permissions: Option<Vec<String>>,
 ) -> Result<()> {
-    use std::collections::HashSet;
-    let txn = db.begin().await?;
+        let txn = db.begin().await?;
     let app = app_app::Entity::find_by_id(app_id)
         .one(&txn)
         .await?
@@ -257,7 +255,10 @@ pub async fn update_app(
             .filter(app_app_permissions::Column::AppId.eq(app_id))
             .exec(&txn)
             .await?;
-        let mut seen = HashSet::new();
+        // Dedupe: a codename submitted twice would insert the same
+        // (app_id, permission_id) pair twice and the second insert fails,
+        // which used to drop the remaining grants in the same call.
+        let mut seen = std::collections::HashSet::new();
         for codename in perms {
             if !seen.insert(codename.clone()) {
                 continue;

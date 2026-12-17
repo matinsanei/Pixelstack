@@ -230,24 +230,37 @@ pub async fn attach_to_checkout(
 }
 
 /// Detach a card (`remove_gift_card_code_from_checkout_or_error`).
+/// Serializes against `complete_checkout` via `FOR UPDATE` on the checkout row
+/// and refreshes checkout totals in the same transaction.
 pub async fn detach_from_checkout(
-    db: &impl ConnectionTrait,
+    db: &DatabaseConnection,
     checkout_token: Uuid,
     code: &str,
 ) -> Result<()> {
-    let card = get_by_code(db, code)
+    use sea_orm::TransactionTrait;
+    let txn = db.begin().await?;
+    let checkout_exists = crate::entities::checkout_checkout::Entity::find_by_id(checkout_token)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+        .is_some();
+    let card = get_by_code(&txn, code)
         .await?
         .ok_or_else(|| DbError::GiftCardNotFound(code.to_string()))?;
     let deleted = checkout_checkout_gift_cards::Entity::delete_many()
         .filter(checkout_checkout_gift_cards::Column::CheckoutId.eq(checkout_token))
         .filter(checkout_checkout_gift_cards::Column::GiftcardId.eq(card.id))
-        .exec(db)
+        .exec(&txn)
         .await?;
     if deleted.rows_affected == 0 {
         return Err(DbError::GiftCardNotApplicable(
             "cannot remove a gift card not attached to this checkout".into(),
         ));
     }
+    if checkout_exists {
+        crate::checkout_store::refresh_totals(&txn, checkout_token).await?;
+    }
+    txn.commit().await?;
     Ok(())
 }
 
@@ -262,6 +275,21 @@ pub async fn checkout_cards(
         .filter(checkout_checkout_gift_cards::Column::CheckoutId.eq(checkout_token))
         .order_by_asc(giftcard_giftcard::Column::Code)
         .all(db)
+        .await?)
+}
+
+/// Cards attached to a checkout, locked `FOR UPDATE` in code order so
+/// coverage checks and subsequent redemptions hold row locks until commit.
+pub async fn checkout_cards_for_update(
+    txn: &impl ConnectionTrait,
+    checkout_token: Uuid,
+) -> Result<Vec<giftcard_giftcard::Model>> {
+    Ok(giftcard_giftcard::Entity::find()
+        .inner_join(checkout_checkout_gift_cards::Entity)
+        .filter(checkout_checkout_gift_cards::Column::CheckoutId.eq(checkout_token))
+        .order_by_asc(giftcard_giftcard::Column::Code)
+        .lock(LockType::Update)
+        .all(txn)
         .await?)
 }
 
@@ -310,7 +338,7 @@ pub async fn redeem_for_order(
 ) -> Result<Decimal> {
     use sea_orm::TransactionTrait;
     let txn = db.begin().await?;
-    let take = redeem_for_order_tx(&txn, code, order_id, requested, user_id).await?;
+    let take = redeem_for_order_tx(&txn, code, order_id, requested, user_id, today()).await?;
     txn.commit().await?;
     Ok(take)
 }
@@ -324,9 +352,10 @@ pub async fn redeem_for_order_tx(
     order_id: Option<Uuid>,
     requested: Decimal,
     user_id: Option<i32>,
+    eligibility_date: NaiveDate,
 ) -> Result<Decimal> {
     let card = lock_card(txn, code).await?;
-    if !domain::is_active_card(card.is_active, card.expiry_date, today()) {
+    if !domain::is_active_card(card.is_active, card.expiry_date, eligibility_date) {
         return Err(DbError::GiftCardNotApplicable(
             "gift card is not active".into(),
         ));

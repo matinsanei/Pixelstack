@@ -5,9 +5,10 @@
 //!
 //! Lock ordering (deadlock prevention, R6) — always this sequence:
 //!  1. checkout row (`FOR UPDATE`)
-//!  2. stock rows, ascending id (`warehouses::allocate_order_lines`)
+//!  2. gift-card rows (`FOR UPDATE` in code order via `checkout_cards_for_update`)
+//!  2b. payment_transactionitem and payment_payment rows (`FOR UPDATE`, ascending id)
 //!  3. voucher code row (`promotions::increase_usage` locks it)
-//!  4. gift-card rows (`FOR UPDATE` in `redeem_for_order_tx`)
+//!  4. stock rows, ascending id (`warehouses::allocate_order_lines`)
 //!
 //! SHARED LOCK CONTRACT: `cancel_order` (cancel.rs) takes the SAME order —
 //! order row first, then stock rows ascending by id. Any future writer that
@@ -33,8 +34,8 @@ use uuid::Uuid;
 use crate::{
     catalog, checkout_store,
     entities::{
-        account_user, checkout_checkout, order_order, order_orderevent, payment_payment,
-        payment_transactionitem, warehouse_reservation,
+        account_user, channel_channel, checkout_checkout, order_order, order_orderevent,
+        payment_payment, payment_transactionitem, warehouse_reservation,
     },
     giftcards, order_store, promotions, warehouses, webhooks,
     DbError, Result,
@@ -138,7 +139,7 @@ pub async fn complete_checkout(
         .lock(LockType::Update)
         .one(&txn)
         .await?;
-    let Some(co) = co_opt else {
+    let Some(_co) = co_opt else {
         // The row is gone: it never existed, or a concurrent completion
         // committed between our replay read and our lock (R7 race window —
         // in READ COMMITTED the locked read skips the deleted row).
@@ -166,8 +167,7 @@ pub async fn complete_checkout(
         return Ok(done);
     }
     // Re-sync catalogue prices/promotions and persist the payable total under
-    // the lock. The mint then consumes this exact total, so the amount the
-    // completion gate accepted and the order total can never diverge.
+    // the checkout lock, so the gate and the mint evaluate the same amount.
     checkout_store::refresh_checkout_discounts_and_totals(&txn, token).await?;
     lines = crate::entities::checkout_checkoutline::Entity::find()
         .filter(crate::entities::checkout_checkoutline::Column::CheckoutId.eq(token))
@@ -179,14 +179,120 @@ pub async fn complete_checkout(
     if lines.is_empty() {
         return Err(fail("checkout has no lines"));
     }
+    let co = checkout_checkout::Entity::find_by_id(token)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("checkout not found"))?;
     let ch_slug = catalog::channel_slug_for_id(&txn, co.channel_id).await?;
+
+    // Lock attached gift cards once before any coverage check or voucher
+    // increment so every completion path (including zero-total / unpaid /
+    // status-covered) acquires gift-card locks before the voucher row lock.
+    let cards = giftcards::checkout_cards_for_update(&txn, token).await?;
+    // Read the UTC date once so the coverage gate and redemption agree on
+    // which gift cards are active even across a UTC midnight boundary.
+    let utc_today = Utc::now().date_naive();
+
     let domain = checkout_store::to_domain(&co, &lines, &ch_slug);
     let vids: Vec<i32> = lines.iter().map(|l| l.variant_id).collect();
     let pricing = catalog::checkout_pricing(&txn, &ch_slug, &vids).await?;
+    let payable_total = order_store::checkout_payable_total(&txn, &domain, &pricing).await?;
+
+    // Enforce payment / gift-card coverage before minting an order when payable total > 0.
+    if payable_total > Decimal::ZERO {
+        let allow_unpaid = channel_channel::Entity::find_by_id(co.channel_id)
+            .select_only()
+            .column(channel_channel::Column::AllowUnpaidOrders)
+            .into_tuple::<bool>()
+            .one(&txn)
+            .await?
+            .unwrap_or(false);
+        let status_covered = co.authorize_status == "full"
+            || co.charge_status == "full"
+            || co.charge_status == "overcharged";
+        if !allow_unpaid && !status_covered {
+            let tx_covered: Decimal = payment_transactionitem::Entity::find()
+                .select_only()
+                .column(payment_transactionitem::Column::ChargedValue)
+                .column(payment_transactionitem::Column::AuthorizedValue)
+                .filter(payment_transactionitem::Column::CheckoutId.eq(token))
+                .filter(payment_transactionitem::Column::Currency.eq(co.currency.as_str()))
+                .order_by_asc(payment_transactionitem::Column::Id)
+                .lock(LockType::Update)
+                .into_tuple::<(Decimal, Decimal)>()
+                .all(&txn)
+                .await?
+                .into_iter()
+                .map(|(c, a)| c + a)
+                .sum();
+            let legacy_covered: Decimal = payment_payment::Entity::find()
+                .select_only()
+                .column(payment_payment::Column::CapturedAmount)
+                .column(payment_payment::Column::ExtraData)
+                .filter(payment_payment::Column::CheckoutId.eq(token))
+                .filter(payment_payment::Column::Currency.eq(co.currency.as_str()))
+                .filter(payment_payment::Column::IsActive.eq(true))
+                .filter(payment_payment::Column::ChargeStatus.is_in([
+                    "partially-charged",
+                    "fully-charged",
+                    "partially-refunded",
+                ]))
+                .order_by_asc(payment_payment::Column::Id)
+                .lock(LockType::Update)
+                .into_tuple::<(Decimal, String)>()
+                .all(&txn)
+                .await?
+                .into_iter()
+                .map(|(captured, extra_data)| {
+                    let refunded = serde_json::from_str::<serde_json::Value>(&extra_data)
+                        .ok()
+                        .and_then(|v| v.get("refunded").cloned())
+                        .and_then(|v| {
+                            if let Some(s) = v.as_str() {
+                                s.parse::<Decimal>().ok()
+                            } else if v.is_number() {
+                                v.to_string().parse::<Decimal>().ok()
+                            } else {
+                                None
+                            }
+                        })
+                        .unwrap_or(Decimal::ZERO);
+                    (captured - refunded).max(Decimal::ZERO)
+                })
+                .sum();
+            let gc_total: Decimal = cards
+                .iter()
+                .filter(|c| {
+                    c.currency == co.currency
+                        && saleor_rustify_core::giftcard::is_active_card(
+                            c.is_active,
+                            c.expiry_date,
+                            utc_today,
+                        )
+                })
+                .map(|c| c.current_balance_amount)
+                .sum();
+            let covered = tx_covered + legacy_covered + gc_total;
+            if covered < payable_total {
+                return Err(fail(format!(
+                    "payment required: checkout is not fully paid (covered {} of {})",
+                    covered, payable_total
+                )));
+            }
+        }
+    }
 
     // 2. Mint the order (header + lines, pre-tax — base-calculation parity).
-    let order = order_store::mint_from_checkout(&txn, &domain, co.channel_id, &ch_slug, &pricing)
-        .await?;
+    // Reuse the gated payable total so validation and minting share one value.
+    let order = order_store::mint_from_checkout_with_total(
+        &txn,
+        &domain,
+        co.channel_id,
+        &ch_slug,
+        &pricing,
+        payable_total,
+    )
+    .await?;
     let order_id: Uuid = order.id.parse().map_err(|_| fail("minted bad order id"))?;
 
     // 2b. Order-promotion carry (T3): ORDER_PROMOTION discount row +
@@ -239,7 +345,6 @@ pub async fn complete_checkout(
     // Cover base: the MINTED order total (post order-promotion discount),
     // not the pre-discount domain total — Django charges gift cards on the
     // discounted total too.
-    let cards = giftcards::checkout_cards(&txn, token).await?;
     if !cards.is_empty() {
         let minted_total: Decimal = order_store::get_order_rows(&txn, order_id)
             .await?
@@ -252,21 +357,41 @@ pub async fn complete_checkout(
                     && saleor_rustify_core::giftcard::is_active_card(
                         c.is_active,
                         c.expiry_date,
-                        Utc::now().date_naive(),
+                        utc_today,
                     )
             })
             .map(|c| c.current_balance_amount)
             .collect();
         let mut remaining = saleor_rustify_core::giftcard::cover_total(minted_total, &balances).0;
-        for card in cards.iter().filter(|c| c.currency == co.currency) {
+        for card in cards.iter().filter(|c| {
+            c.currency == co.currency
+                && saleor_rustify_core::giftcard::is_active_card(
+                    c.is_active,
+                    c.expiry_date,
+                    utc_today,
+                )
+        }) {
             if remaining <= Decimal::ZERO {
                 break;
             }
             let take = card.current_balance_amount.min(remaining);
             if take > Decimal::ZERO {
-                giftcards::redeem_for_order_tx(&txn, &card.code, Some(order_id), take, co.user_id)
-                    .await?;
-                remaining -= take;
+                let taken = giftcards::redeem_for_order_tx(
+                    &txn,
+                    &card.code,
+                    Some(order_id),
+                    take,
+                    co.user_id,
+                    utc_today,
+                )
+                .await?;
+                if taken < take {
+                    return Err(fail(format!(
+                        "gift card {} balance insufficient during redemption (needed {}, got {})",
+                        card.code, take, taken
+                    )));
+                }
+                remaining -= taken;
             }
         }
     }
