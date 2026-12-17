@@ -61,6 +61,8 @@ pub async fn create_order_row(
     db: &impl sea_orm::ConnectionTrait,
     new: &NewOrder,
     total: Decimal,
+    subtotal: Decimal,
+    shipping: Decimal,
     lines_count: i32,
 ) -> Result<(Uuid, i32)> {
     let id = Uuid::new_v4();
@@ -88,15 +90,15 @@ pub async fn create_order_row(
         total_gross_amount: Set(total),
         undiscounted_total_net_amount: Set(total),
         undiscounted_total_gross_amount: Set(total),
-        subtotal_net_amount: Set(total),
-        subtotal_gross_amount: Set(total),
+        subtotal_net_amount: Set(subtotal),
+        subtotal_gross_amount: Set(subtotal),
         total_charged_amount: Set(Decimal::ZERO),
         total_authorized_amount: Set(Decimal::ZERO),
-        shipping_price_net_amount: Set(Decimal::ZERO),
-        shipping_price_gross_amount: Set(Decimal::ZERO),
-        base_shipping_price_amount: Set(Decimal::ZERO),
-        undiscounted_base_shipping_price_amount: Set(Decimal::ZERO),
-        base_subtotal_amount: Set(total),
+        shipping_price_net_amount: Set(shipping),
+        shipping_price_gross_amount: Set(shipping),
+        base_shipping_price_amount: Set(shipping),
+        undiscounted_base_shipping_price_amount: Set(shipping),
+        base_subtotal_amount: Set(subtotal),
         base_total_amount: Set(total),
         lines_count: Set(lines_count),
         metadata: Set(json!({})),
@@ -397,18 +399,25 @@ pub async fn mint_from_checkout(
         })?;
         total_amount += unit.amount * Decimal::from(line.quantity);
     }
+    let mut subtotal_amount = total_amount;
+    let mut shipping_amount = Decimal::ZERO;
     if let Ok(token) = checkout.id.parse::<Uuid>() {
-        let stored_total = checkout_checkout::Entity::find_by_id(token)
+        let stored = checkout_checkout::Entity::find_by_id(token)
             .select_only()
             .column(checkout_checkout::Column::TotalGrossAmount)
-            .into_tuple::<Decimal>()
+            .column(checkout_checkout::Column::SubtotalGrossAmount)
+            .column(checkout_checkout::Column::ShippingPriceGrossAmount)
+            .into_tuple::<(Decimal, Decimal, Decimal)>()
             .one(db)
             .await?;
-        if let Some(amount) = stored_total {
+        if let Some((amount, subtotal, shipping)) = stored {
             total_amount = amount;
+            subtotal_amount = subtotal;
+            shipping_amount = shipping;
         } else {
             let promo = crate::order_promotions::order_promotion_total(db, token).await?;
             total_amount = (total_amount - promo).max(Decimal::ZERO);
+            subtotal_amount = total_amount;
         }
     }
     let total = Money::new(total_amount, currency.clone());
@@ -434,8 +443,15 @@ pub async fn mint_from_checkout(
         status,
     };
     // All domain lines incl. gifts (carry_to_order adds the gift rows next).
-    let (id, number) =
-        create_order_row(db, &new, total_amount, checkout.lines.len() as i32).await?;
+    let (id, number) = create_order_row(
+        db,
+        &new,
+        total_amount,
+        subtotal_amount,
+        shipping_amount,
+        checkout.lines.len() as i32,
+    )
+    .await?;
 
     let vids: Vec<i32> = checkout
         .lines
