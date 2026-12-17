@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import { eq, and } from "drizzle-orm";
 import { ForbiddenError } from "../utils/ApiError.js";
-import { readDb } from "../config/drizzle.js";
+import { db } from "../config/drizzle.js";
 import { shopMembers } from "../db/schema.js";
 import { RequestContextStore } from "../core/request-context.js";
 
@@ -82,7 +82,9 @@ export const shopAdminMiddleware = async (
     if (roles.includes("admin")) return next(); // platform admin
 
     const shopId = RequestContextStore.get().shopId || "default";
-    const [membership] = await readDb
+    // Authorization must use the primary pool: a lagging read replica could
+    // still report membership for a manager who was just removed.
+    const [membership] = await db
       .select({ role: shopMembers.role })
       .from(shopMembers)
       .where(

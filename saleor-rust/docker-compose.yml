@@ -1,8 +1,44 @@
 # One-command demo (Phase 2): Postgres + rustygod-saleor.
 #
-#   docker compose up --build
+# Fresh volume startup. POSTGRES_USER / POSTGRES_PASSWORD may contain reserved
+# URL characters (#, @, /, :, %, ?, whitespace): the application builds its
+# connection URL from the separate POSTGRES_* fields below and percent-encodes
+# each component instead of interpolating them raw.
 #
-# gRPC on :50051, Prometheus metrics on :9000. The database starts EMPTY —
+#   POSTGRES_PASSWORD=devpass docker compose up --build
+#
+# Existing `saleor-pg` volume (data-preserving credential migration):
+#   PostgreSQL only applies POSTGRES_PASSWORD on initial volume creation.
+#   To update the stored password on an existing `saleor-pg` volume without
+#   deleting data:
+#     0. Export credentials matching your Compose environment before starting
+#        (use a URL-safe password):
+#          export POSTGRES_PASSWORD='<new-password>'
+#          # If .env sets POSTGRES_USER, export the same value here too:
+#          export POSTGRES_USER='<configured-user>'
+#     1. Start only the database:
+#          docker compose up -d --wait db
+#     2. Update the role password inside PostgreSQL (using the container's POSTGRES_USER):
+#          docker compose exec -T db sh -c \
+#            'psql -U "$POSTGRES_USER" -d saleor \
+#              -v user="$POSTGRES_USER" -v pw="$POSTGRES_PASSWORD" -f -' <<'SQL'
+#          ALTER USER :"user" WITH PASSWORD :'pw';
+#          SQL
+#        (The SQL is sent on stdin because psql does not interpolate -v
+#         variables in -c SQL; :"user" applies SQL-identifier quoting and :'pw'
+#         applies SQL-literal quoting, so embedded quotes/backslashes in either
+#         value are safe.)
+#     3. Start the remaining services with the same exported credentials:
+#          docker compose up --build
+#
+#   Note: the PostgreSQL image only applies POSTGRES_PASSWORD when the volume
+#   is first created. Host-side Rust clients (e.g. the contract tests under
+#   saleor-rust/crates/db/tests) default to
+#   postgres://saleor:saleor@localhost:5434/saleor; after a non-default
+#   rotation, export a matching RUSTIFY_DATABASE_URL (or POSTGRES_* variables)
+#   for those processes too.
+#
+# gRPC on 127.0.0.1:50051, Prometheus metrics on 127.0.0.1:9000 (loopback only). The database starts EMPTY —
 # point it at Saleor data one of two ways:
 #   1. restore a Saleor dump:  ./scripts/restore.sh dumpfile.dump
 #   2. fresh schema + demo data from saleor-core:
@@ -16,15 +52,15 @@ services:
   db:
     image: postgres:15-alpine
     environment:
-      POSTGRES_USER: saleor
-      POSTGRES_PASSWORD: saleor
+      POSTGRES_USER: ${POSTGRES_USER:-saleor}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
       POSTGRES_DB: saleor
     volumes:
       - saleor-pg:/var/lib/postgresql/data
     ports:
-      - "5434:5432"
+      - "127.0.0.1:5434:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U saleor"]
+      test: ["CMD", "pg_isready", "-U", "${POSTGRES_USER:-saleor}"]
       interval: 3s
       timeout: 2s
       retries: 20
@@ -35,12 +71,17 @@ services:
       db:
         condition: service_healthy
     environment:
-      RUSTIFY_DATABASE_URL: postgres://saleor:saleor@db:5432/saleor
+      # Connection URL is built (and percent-encoded) from these fields.
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: saleor
+      POSTGRES_USER: ${POSTGRES_USER:-saleor}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
       RUSTIFY_ADDR: 0.0.0.0:50051
       RUSTIFY_METRICS_ADDR: 0.0.0.0:9000
     ports:
-      - "50051:50051"
-      - "9000:9000"
+      - "127.0.0.1:50051:50051"
+      - "127.0.0.1:9000:9000"
 
   # Saleor's celery worker: webhook outbox delivery loop (no ports).
   worker:
@@ -50,7 +91,12 @@ services:
         condition: service_healthy
     command: ["worker"]
     environment:
-      RUSTIFY_DATABASE_URL: postgres://saleor:saleor@db:5432/saleor
+      # Connection URL is built (and percent-encoded) from these fields.
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: saleor
+      POSTGRES_USER: ${POSTGRES_USER:-saleor}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
       RUSTIFY_WORKER_SECS: 10
 
   # Saleor's celery beat: periodic scheduler (CELERY_BEAT_SCHEDULE).
@@ -61,7 +107,12 @@ services:
         condition: service_healthy
     command: ["beat"]
     environment:
-      RUSTIFY_DATABASE_URL: postgres://saleor:saleor@db:5432/saleor
+      # Connection URL is built (and percent-encoded) from these fields.
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: saleor
+      POSTGRES_USER: ${POSTGRES_USER:-saleor}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
 
 volumes:
   saleor-pg:

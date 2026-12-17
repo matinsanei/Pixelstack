@@ -515,19 +515,23 @@ async fn manage_py(extra: &[String], cmd: &[&str]) -> Result<(), Box<dyn std::er
     let mut args: Vec<&str> = vec!["manage.py"];
     args.extend_from_slice(cmd);
     tracing::info!("manage: {} {}", py, args.join(" "));
-    // Point Django at the same database we use (explicit DATABASE_URL wins).
+    // Point Django at the same database we use, but keep an explicit
+    // DATABASE_URL from the operator (it wins over the derived one).
+    let db_url = std::env::var("DATABASE_URL")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .unwrap_or_else(saleor_rustify_db::database_url);
+    let settings_module = std::env::var("DJANGO_SETTINGS_MODULE")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .unwrap_or_else(|| "saleor.settings".to_string());
     let status = tokio::process::Command::new(&py)
         .arg("manage.py")
         .args(cmd)
         .args(extra)
         .current_dir(&dir)
-        .env("DJANGO_SETTINGS_MODULE", "saleor.settings")
-        .env(
-            "DATABASE_URL",
-            std::env::var("DATABASE_URL")
-                .or_else(|_| std::env::var("RUSTIFY_DATABASE_URL"))
-                .unwrap_or_default(),
-        )
+        .env("DJANGO_SETTINGS_MODULE", settings_module)
+        .env("DATABASE_URL", db_url)
         .stdin(std::process::Stdio::inherit())
         .stdout(std::process::Stdio::inherit())
         .stderr(std::process::Stdio::inherit())

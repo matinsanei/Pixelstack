@@ -1,7 +1,16 @@
 // Phase-1 multi-tenancy: authMiddleware shop binding + revocation.
 // Real tokens, fake revocation store — no Redis, no DB.
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import jwt from "jsonwebtoken";
+
+// This suite has no database. `isTokenRevoked` always confirms a Redis miss
+// against the durable Postgres table, so stub the DB with an empty result set.
+vi.mock("../config/drizzle.js", () => ({
+  db: {
+    execute: async () => ({ rows: [] }),
+    select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
+  },
+}));
 import {
   authMiddleware,
   __setSessionLookup,

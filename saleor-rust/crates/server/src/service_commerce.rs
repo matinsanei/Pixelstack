@@ -322,7 +322,9 @@ impl AccountService for AccountServiceImpl {
         &self,
         request: Request<GetCustomerRequest>,
     ) -> Result<Response<GetCustomerResponse>, Status> {
-        match commerce::get_customer(self.db()?, &request.into_inner().email)
+        let db = self.db()?;
+        crate::access::authorize(db, request.metadata(), crate::access::MANAGE_STAFF).await?;
+        match commerce::get_customer(db, &request.into_inner().email)
             .await
             .map_err(|e| Status::internal(e.to_string()))?
         {

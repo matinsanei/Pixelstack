@@ -8,6 +8,7 @@ import { verifyTokenWithCache } from "../services/jwt-verification-cache.service
 import {
   isTokenRevoked,
   isSessionRevoked,
+  RevocationUnavailableError,
 } from "../services/secure-token-revocation.service.js";
 import { RequestContextStore } from "../core/request-context.js";
 import { eq } from "drizzle-orm";
@@ -85,11 +86,22 @@ export const authMiddleware = async (
 
     // Revoked tokens (logout-everywhere, stolen-token kill) are rejected
     // even though the signature is valid. NOW FAIL-CLOSED by default:
-    // isTokenRevoked returns true on ANY backend failure.
-    if (await isTokenRevoked(payload.jti)) {
-      return next(
-        new UnauthorizedError("Session has been revoked. Please sign in again."),
-      );
+    // return 503 if the revocation store is unavailable, 401 if revoked.
+    try {
+      if (await isTokenRevoked(payload.jti, { throwOnError: true })) {
+        return next(
+          new UnauthorizedError("Session has been revoked. Please sign in again."),
+        );
+      }
+    } catch (revErr) {
+      if (revErr instanceof RevocationUnavailableError) {
+        _res.status(503).json({
+          success: false,
+          error: "Authentication service temporarily unavailable.",
+        });
+        return;
+      }
+      throw revErr;
     }
 
     // A deleted session (password reset, forced sign-out) also kills the

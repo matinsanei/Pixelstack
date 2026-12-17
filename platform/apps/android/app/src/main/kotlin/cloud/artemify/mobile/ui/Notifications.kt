@@ -198,7 +198,7 @@ object NotificationCenter {
         val id = target.hashCode() and 0x7fffffff
         val person = Person.Builder().setName(title).build()
 
-        synchronized(threads) {
+        val (historySnapshot, countSnapshot) = synchronized(threads) {
             val thread = threads.getOrPut(target) { Thread() }
             thread.title = title
             thread.preview = text
@@ -206,12 +206,12 @@ object NotificationCenter {
             thread.at = now
             thread.history.add(NotificationCompat.MessagingStyle.Message(text, now, person))
             while (thread.history.size > MAX_HISTORY) thread.history.removeAt(0)
+            thread.history.toList() to thread.count
         }
 
-        val thread = synchronized(threads) { threads[target] } ?: return
         val style = NotificationCompat.MessagingStyle(Person.Builder().setName("You").build())
         if (isRoom) style.setConversationTitle(title)
-        thread.history.forEach { style.addMessage(it) }
+        historySnapshot.forEach { style.addMessage(it) }
         val builder = NotificationCompat.Builder(context, if (isRoom) CH_GROUPS else CH_MESSAGES)
             .setSmallIcon(R.drawable.ic_stat_arta)
             .also { b -> largeIcon(context)?.let { b.setLargeIcon(it) } }
@@ -223,7 +223,7 @@ object NotificationCenter {
             .setShowWhen(true)
             .setAutoCancel(true)
             .setOnlyAlertOnce(false)
-            .setNumber(thread.count)
+            .setNumber(countSnapshot)
             .setGroup(GROUP_CHAT)
             .setContentIntent(activityIntent(context, target))
 
@@ -261,10 +261,12 @@ object NotificationCenter {
 
     private fun postSummary(context: Context) {
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
-        val snapshot = synchronized(threads) { threads.entries.map { it.key to it.value } }
+        val snapshot = synchronized(threads) {
+            threads.values.map { Triple(it.title, it.preview, it.count) }
+        }
         if (snapshot.isEmpty()) return
-        val lines = snapshot.takeLast(5).map { (_, t) -> "${t.title}: ${t.preview}" }
-        val total = snapshot.sumOf { it.second.count }
+        val lines = snapshot.takeLast(5).map { (title, preview, _) -> "$title: $preview" }
+        val total = snapshot.sumOf { it.third }
         val style = NotificationCompat.InboxStyle()
             .setBigContentTitle("Artemify")
             .setSummaryText("$total new message${if (total == 1) "" else "s"}")
