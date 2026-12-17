@@ -248,7 +248,8 @@ impl AppState {
                     }
                     if migrated {
                         if let Ok(json) = serde_json::to_string_pretty(&pe) {
-                            if let Err(err) = fs::write(&path, json) {
+                            let tmp = path.with_extension("json.tmp");
+                            if let Err(err) = fs::write(&tmp, json).and_then(|_| fs::rename(&tmp, &path)) {
                                 error!("Failed to persist migrated entries file {:?}: {:?}", path, err);
                             }
                         }
@@ -323,7 +324,8 @@ impl AppState {
 
                         if migrated {
                             if let Ok(json) = serde_json::to_string_pretty(&pt) {
-                                if let Err(e) = fs::write(&tokens_file, json) {
+                                let tmp = data_dir.join("tokens.json.tmp");
+                                if let Err(e) = fs::write(&tmp, json).and_then(|_| fs::rename(&tmp, &tokens_file)) {
                                     error!("Failed to persist migrated tokens.json: {:?}", e);
                                 }
                             }
