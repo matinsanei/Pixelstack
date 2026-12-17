@@ -5,8 +5,34 @@ import {
   InternalServerError,
 } from "../utils/ApiError.js";
 import { verifyTokenWithCache } from "../services/jwt-verification-cache.service.js";
-import { isTokenRevoked, RevocationUnavailableError } from "../services/secure-token-revocation.service.js";
+import {
+  isTokenRevoked,
+  isSessionRevoked,
+  RevocationUnavailableError,
+} from "../services/secure-token-revocation.service.js";
 import { RequestContextStore } from "../core/request-context.js";
+import { eq } from "drizzle-orm";
+import { db } from "../config/drizzle.js";
+import { sessions } from "../db/schema.js";
+
+export type SessionLookup = (sid: string) => Promise<boolean>;
+
+const defaultSessionLookup: SessionLookup = async (sid: string) => {
+  const activeSessions = await db
+    .select({ id: sessions.id })
+    .from(sessions)
+    .where(eq(sessions.id, sid))
+    .limit(1);
+  return activeSessions.length > 0;
+};
+
+let sessionLookup: SessionLookup = defaultSessionLookup;
+
+export function __setSessionLookup(fn?: SessionLookup): void {
+  sessionLookup = fn ?? defaultSessionLookup;
+}
+
+export const isSessionActive: SessionLookup = (sid: string) => sessionLookup(sid);
 
 declare global {
   namespace Express {
@@ -76,6 +102,30 @@ export const authMiddleware = async (
         return;
       }
       throw revErr;
+    }
+
+    // A deleted session (password reset, forced sign-out) also kills the
+    // access tokens minted for it: the signature and jti are still valid, but
+    // the `sid` claim is marked revoked. Without this an attacker holding a
+    // stolen access token keeps access for its full 15 minutes.
+    if (await isSessionRevoked(payload.sid)) {
+      return next(
+        new UnauthorizedError("Session has been revoked. Please sign in again."),
+      );
+    }
+
+    // Enforce session linkage & row presence so bootstrap tokens without sid
+    // and sessions deleted during a revocation-store outage are still rejected.
+    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (typeof payload.sid !== "string" || !uuidRe.test(payload.sid)) {
+      return next(
+        new UnauthorizedError("Session has been revoked. Please sign in again."),
+      );
+    }
+    if (!(await sessionLookup(payload.sid))) {
+      return next(
+        new UnauthorizedError("Session has been revoked. Please sign in again."),
+      );
     }
 
     // Phase-1 multi-tenancy: a token is bound to the shop it was minted for.

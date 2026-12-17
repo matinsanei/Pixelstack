@@ -366,7 +366,56 @@ function getNextReplicaPool(): pkg.Pool {
 }
 
 function createDrizzleInstance(targetPool: pkg.Pool) {
-  return drizzle(targetPool, { schema });
+  const instance = drizzle(targetPool, { schema });
+  type TxFn = typeof instance.transaction;
+  // Work around drizzle-orm 0.45.2 leaking a checked-out pg client when BEGIN fails.
+  instance.transaction = (async (
+    callback: Parameters<TxFn>[0],
+    config?: Parameters<TxFn>[1],
+  ) => {
+    const client = await targetPool.connect();
+    let destroyErr: unknown;
+    try {
+      const txInstance = drizzle(client, { schema });
+      const beginParts = ["BEGIN"];
+      if (config?.isolationLevel) {
+        beginParts.push(`ISOLATION LEVEL ${config.isolationLevel}`);
+      }
+      if (config?.accessMode) {
+        beginParts.push(config.accessMode);
+      }
+      if (config?.deferrable !== undefined) {
+        beginParts.push(config.deferrable ? "DEFERRABLE" : "NOT DEFERRABLE");
+      }
+      try {
+        await client.query(beginParts.join(" "));
+      } catch (beginErr) {
+        destroyErr = beginErr;
+        throw beginErr;
+      }
+      try {
+        const result = await callback(
+          txInstance as unknown as Parameters<Parameters<TxFn>[0]>[0],
+        );
+        await client.query("COMMIT");
+        return result;
+      } catch (err) {
+        await client.query("ROLLBACK").catch((rollbackErr: unknown) => {
+          destroyErr = rollbackErr;
+        });
+        throw err;
+      }
+    } finally {
+      client.release(
+        destroyErr
+          ? destroyErr instanceof Error
+            ? destroyErr
+            : new Error(String(destroyErr))
+          : undefined,
+      );
+    }
+  }) as TxFn;
+  return instance;
 }
 
 // ==============================
