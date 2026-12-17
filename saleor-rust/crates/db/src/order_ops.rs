@@ -94,14 +94,27 @@ async fn recalc_totals(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<()>
         .filter(order_orderline::Column::OrderId.eq(order_id))
         .count(txn)
         .await? as i32;
-    let order_discounts: Decimal = discount_orderdiscount::Entity::find()
+    let undiscounted_total = subtotal + order.shipping_price_gross_amount;
+    // Normalize persisted discounts to monetary amounts before subtracting:
+    // imported percentage discounts can store the rate in `amount_value`.
+    let mut order_discounts = Decimal::ZERO;
+    for d in discount_orderdiscount::Entity::find()
         .filter(discount_orderdiscount::Column::OrderId.eq(order_id))
         .all(txn)
         .await?
-        .iter()
-        .map(|d| d.amount_value)
-        .sum();
-    let undiscounted_total = subtotal + order.shipping_price_gross_amount;
+    {
+        let amount = if d.value_type.eq_ignore_ascii_case("percentage") {
+            (undiscounted_total * d.value / Decimal::from(100)).min(undiscounted_total)
+        } else {
+            d.amount_value.min(undiscounted_total)
+        };
+        if amount != d.amount_value {
+            let mut dam: discount_orderdiscount::ActiveModel = d.into();
+            dam.amount_value = Set(amount);
+            dam.update(txn).await?;
+        }
+        order_discounts += amount;
+    }
     let total = (undiscounted_total - order_discounts).max(Decimal::ZERO);
     let mut am: order_order::ActiveModel = order.into();
     am.total_net_amount = Set(total);
