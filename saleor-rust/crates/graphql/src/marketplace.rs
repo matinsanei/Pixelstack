@@ -246,7 +246,6 @@ pub struct VendorRegisterInput {
     pub bio: Option<String>,
     pub logo_url: Option<String>,
     pub banner_url: Option<String>,
-    pub commission_rate: Option<Decimal>,
 }
 
 #[derive(SimpleObject)]
@@ -635,7 +634,7 @@ impl MarketplaceMutation {
                 input.bio,
                 input.logo_url,
                 input.banner_url,
-                input.commission_rate,
+                None,
                 None,
             )
             .await

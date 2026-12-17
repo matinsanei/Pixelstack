@@ -11,7 +11,7 @@ const ProductOrganization = ({
   const [newCategory, setNewCategory] = useState('');
   const [newCollection, setNewCollection] = useState('');
 
-  const availableCategories = [
+  const [availableCategories, setAvailableCategories] = useState([
     { id: 'electronics', name: 'Electronics' },
     { id: 'clothing', name: 'Clothing' },
     { id: 'home-garden', name: 'Home & Garden' },
@@ -20,16 +20,16 @@ const ProductOrganization = ({
     { id: 'toys', name: 'Toys' },
     { id: 'beauty', name: 'Beauty' },
     { id: 'automotive', name: 'Automotive' }
-  ];
+  ]);
 
-  const availableCollections = [
+  const [availableCollections, setAvailableCollections] = useState([
     { id: 'summer-sale', name: 'Summer Sale 2024' },
     { id: 'new-arrivals', name: 'New Arrivals' },
     { id: 'bestsellers', name: 'Best Sellers' },
     { id: 'featured', name: 'Featured Products' },
     { id: 'clearance', name: 'Clearance' },
     { id: 'premium', name: 'Premium Collection' }
-  ];
+  ]);
 
   const toggleCategory = (categoryId) => {
     if (selectedCategories.includes(categoryId)) {
@@ -53,7 +53,7 @@ const ProductOrganization = ({
       const customCategory = { id: customId, name: newCategory.trim() };
       
       // In a real app, this would be sent to the backend
-      availableCategories.push(customCategory);
+      setAvailableCategories(prev => [...prev, customCategory]);
       onCategoriesChange([...selectedCategories, customId]);
       setNewCategory('');
     }
@@ -65,7 +65,7 @@ const ProductOrganization = ({
       const customCollection = { id: customId, name: newCollection.trim() };
       
       // In a real app, this would be sent to the backend
-      availableCollections.push(customCollection);
+      setAvailableCollections(prev => [...prev, customCollection]);
       onCollectionsChange([...selectedCollections, customId]);
       setNewCollection('');
     }

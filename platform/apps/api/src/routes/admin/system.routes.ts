@@ -34,9 +34,11 @@ const SALEOR_DB_HOST = process.env.SALEOR_DB_HOST || 'saleor-db';
 const SALEOR_DB_PORT = parseInt(process.env.SALEOR_DB_PORT || '5432', 10);
 const MINIO_ENDPOINT = process.env.MINIO_ENDPOINT || 'http://minio-lb:9000';
 
-function sanitizeShellParam(param: string): string {
-  if (!/^[a-zA-Z0-9_\-.\/: ]+$/.test(param)) {
-    throw new Error(`Invalid parameter: "${param}" contains unsafe characters`);
+class InvalidParamError extends Error {}
+
+function sanitizeIdentifier(param: string): string {
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(param)) {
+    throw new InvalidParamError(`Invalid parameter: "${param}" contains unsafe characters`);
   }
   return param;
 }
@@ -71,10 +73,31 @@ function dockerExec(container: string, cmd: string): Promise<string> {
  * `-c DROP` (psql: "ERROR: syntax error at end of input LINE 1: DROP") and leaving an
  * empty token behind ("/bin/sh: : Permission denied"). Used for backup/restore.
  */
+const ISO_TS_RE = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})(?:\s|$)/;
+
+function normalizeTimestampKey(line: string): string | null {
+  const m = ISO_TS_RE.exec(line);
+  if (!m) return null;
+  const ms = Date.parse(`${m[1]}${m[3]}`);
+  if (Number.isNaN(ms)) return null;
+  const fracNs = (m[2] || '').padEnd(9, '0').slice(0, 9);
+  return `${new Date(ms).toISOString().slice(0, 19)}.${fracNs}Z`;
+}
+
+/** Buffered-output ceiling for spawned commands (same bound as run()). */
+const DEFAULT_MAX_OUTPUT_BYTES = 10 * 1024 * 1024;
+
 function spawnCmd(
   bin: string,
   args: string[],
-  opts: { timeout?: number; env?: Record<string, string>; tolerateErrors?: boolean } = {}
+  opts: {
+    timeout?: number;
+    env?: Record<string, string>;
+    tolerateErrors?: boolean;
+    mergeStderr?: boolean;
+    maxOutputBytes?: number;
+    truncateOnLimit?: boolean;
+  } = {}
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const timeout = opts.timeout || 60000;
@@ -83,24 +106,122 @@ function spawnCmd(
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+
+    let settled = false;
+    let totalBytes = 0;
     let stdout = '';
     let stderr = '';
-    const timer = setTimeout(() => {
-      child.kill('SIGKILL');
-      reject(new Error(`${bin} timed out after ${timeout}ms with args: ${args.join(' ')}`));
-    }, timeout);
+    let stdoutBuf = '';
+    let stderrBuf = '';
+    let seqCounter = 0;
+    let lastStdoutTs: string | null = null;
+    let lastStderrTs: string | null = null;
+    const mergedRecords: Array<{ ts: string | null; seq: number; line: string }> = [];
 
-    child.stdout.on('data', (d) => { stdout += d.toString(); });
-    child.stderr.on('data', (d) => { stderr += d.toString(); });
-    child.on('error', (err) => {
+    const pushLine = (line: string, isStderr: boolean) => {
+      const parsed = normalizeTimestampKey(line);
+      const ts = parsed !== null ? parsed : (isStderr ? lastStderrTs : lastStdoutTs);
+      if (parsed !== null) {
+        if (isStderr) lastStderrTs = parsed;
+        else lastStdoutTs = parsed;
+      }
+      mergedRecords.push({ ts, seq: seqCounter++, line });
+    };
+
+    const consumeLines = (chunk: string, isStderr: boolean) => {
+      if (isStderr) {
+        stderrBuf += chunk;
+        const parts = stderrBuf.split('\n');
+        stderrBuf = parts.pop() ?? '';
+        for (const line of parts) pushLine(line, true);
+      } else {
+        stdoutBuf += chunk;
+        const parts = stdoutBuf.split('\n');
+        stdoutBuf = parts.pop() ?? '';
+        for (const line of parts) pushLine(line, false);
+      }
+    };
+
+    const fail = (err: Error) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
       reject(err);
+    };
+
+    // Always cap the buffered output: a caller that reads all retained container
+    // logs (lines=-1) can otherwise fill the worker heap. run() uses the same
+    // 10 MiB bound.
+    const maxOutputBytes = opts.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES;
+    let outputTruncated = false;
+    const checkOutputLimit = (chunk: string): boolean => {
+      if (outputTruncated) return false;
+      totalBytes += Buffer.byteLength(chunk, 'utf8');
+      if (totalBytes > maxOutputBytes) {
+        if (opts.truncateOnLimit) {
+          outputTruncated = true;
+          return false;
+        }
+        child.kill('SIGKILL');
+        fail(new Error(`${bin} output exceeded ${maxOutputBytes} bytes`));
+        return false;
+      }
+      return true;
+    };
+
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      fail(new Error(`${bin} timed out after ${timeout}ms with args: ${args.join(' ')}`));
+    }, timeout);
+
+    child.stdout.on('data', (chunk: string) => {
+      if (!checkOutputLimit(chunk)) return;
+      if (opts.mergeStderr) {
+        consumeLines(chunk, false);
+      } else {
+        stdout += chunk;
+      }
+    });
+    child.stderr.on('data', (chunk: string) => {
+      if (!checkOutputLimit(chunk)) return;
+      if (opts.mergeStderr) {
+        consumeLines(chunk, true);
+      } else {
+        stderr += chunk;
+      }
+    });
+    child.on('error', (err) => {
+      fail(err);
     });
     child.on('close', (code) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
       if (code === 0 || opts.tolerateErrors) {
-        if (stderr.trim()) logger.warn(`[${bin}] ${stderr.trim()}`);
-        resolve(stdout.trim());
+        // With mergeStderr the stderr text is response data, not a diagnostic:
+        // logging it again would copy retrieved container errors back into the
+        // same container log.
+        if (!opts.mergeStderr && stderr.trim()) logger.warn(`[${bin}] ${stderr.trim()}`);
+        if (opts.mergeStderr) {
+          if (stdoutBuf.length > 0) pushLine(stdoutBuf, false);
+          if (stderrBuf.length > 0) pushLine(stderrBuf, true);
+          mergedRecords.sort((a, b) => {
+            if (a.ts !== null && b.ts !== null) {
+              if (a.ts < b.ts) return -1;
+              if (a.ts > b.ts) return 1;
+            } else if (a.ts !== null) {
+              return -1;
+            } else if (b.ts !== null) {
+              return 1;
+            }
+            return a.seq - b.seq;
+          });
+          resolve(mergedRecords.map((r) => r.line).join('\n').trim());
+        } else {
+          resolve(stdout.trim());
+        }
       } else {
         reject(new Error(stderr.trim() || `${bin} exited with code ${code}`));
       }
@@ -173,12 +294,15 @@ router.get('/resources', async (_req, res) => {
 });
 
 router.post('/restart/:service', async (req, res) => {
-  const service = sanitizeShellParam(req.params.service);
   try {
-    await run(`docker compose -f ${PIXELSTACK_ROOT}/docker-compose.yml restart ${service}`, { timeout: 60000 });
+    const service = sanitizeIdentifier(req.params.service);
+    await spawnCmd('docker', ['compose', '-f', `${PIXELSTACK_ROOT}/docker-compose.yml`, 'restart', service], { timeout: 60000 });
     logger.info(`[Admin] Service restarted: ${service}`);
     return res.json({ success: true, message: `${service} restarted` });
   } catch (error: any) {
+    if (error instanceof InvalidParamError) {
+      return res.status(400).json({ error: error.message });
+    }
     return res.status(500).json({ error: error.message });
   }
 });
@@ -186,6 +310,21 @@ router.post('/restart/:service', async (req, res) => {
 // =========================================================================
 // BACKUPS
 // =========================================================================
+
+function resolveBackupDir(rawId: string): string | null {
+  if (!rawId || !rawId.trim() || rawId === '.' || rawId === '..' || rawId.startsWith('-')) {
+    return null;
+  }
+  if (!/^[a-zA-Z0-9._ -]+$/.test(rawId)) {
+    return null;
+  }
+  const base = path.resolve(BACKUP_DIR);
+  const resolved = path.resolve(base, rawId);
+  if (!resolved.startsWith(base + path.sep)) {
+    return null;
+  }
+  return resolved;
+}
 
 router.get('/backups', async (_req, res) => {
   try {
@@ -327,21 +466,31 @@ router.post('/backups/upload', upload.single('file'), async (req, res) => {
       throw new Error('Archive is empty — not a valid backup');
     }
 
+    const fallbackId = () => new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const allocateUniqueBackupDir = (baseId: string): string => {
+      const safeBase = resolveBackupDir(baseId) ? baseId : fallbackId();
+      let candidate = resolveBackupDir(safeBase) ?? path.join(BACKUP_DIR, fallbackId());
+      let suffix = 1;
+      while (fs.existsSync(candidate)) {
+        const nextId = `${safeBase}-${suffix++}`;
+        candidate = resolveBackupDir(nextId) ?? path.join(BACKUP_DIR, `${fallbackId()}-${suffix}`);
+      }
+      return candidate;
+    };
+
     let targetDir: string;
     const firstEntry = entries[0] as string;
     const onlyOneDir = entries.length === 1 && fs.statSync(path.join(staging, firstEntry)).isDirectory();
     if (onlyOneDir) {
       // e.g. pixelstack-backup-2026-08-01T15-47-49.tar.gz → contains <id>/
-      targetDir = path.join(BACKUP_DIR, firstEntry);
+      const sanitized = firstEntry.replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '');
+      const importId = sanitized || fallbackId();
+      targetDir = allocateUniqueBackupDir(importId);
     } else {
       // Loose files — create a timestamped dir for them
-      targetDir = path.join(BACKUP_DIR, new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19));
-      fs.mkdirSync(targetDir, { recursive: true });
+      targetDir = allocateUniqueBackupDir(fallbackId());
     }
 
-    if (fs.existsSync(targetDir)) {
-      fs.rmSync(targetDir, { recursive: true, force: true });
-    }
     fs.renameSync(onlyOneDir ? path.join(staging, firstEntry) : staging, targetDir);
 
     const id = path.basename(targetDir);
@@ -469,7 +618,10 @@ async function mcMirror(endpoint: string, accessKey: string, secretKey: string, 
 
 router.post('/backups/:id/restore', async (req, res) => {
   const { id } = req.params;
-  const backupDir = path.join(BACKUP_DIR, id);
+  const backupDir = resolveBackupDir(id);
+  if (!backupDir) {
+    return res.status(400).json({ error: 'Invalid backup id' });
+  }
 
   if (!fs.existsSync(backupDir)) {
     return res.status(404).json({ error: 'Backup not found' });
@@ -643,7 +795,7 @@ async function pgRestore(host: string, port: number, user: string, pass: string,
   await spawnCmd(
     'pg_restore',
     ['-h', host, '-p', String(port), '-U', user, '-d', db, '--clean', '--if-exists', '--no-owner', file],
-    { timeout: 600000, env: { PGPASSWORD: pass }, tolerateErrors: true }
+    { timeout: 600000, env: { PGPASSWORD: pass }, tolerateErrors: true, truncateOnLimit: true }
   );
 }
 
@@ -651,7 +803,10 @@ async function pgRestore(host: string, port: number, user: string, pass: string,
 
 router.delete('/backups/:id', async (req, res) => {
   const { id } = req.params;
-  const backupDir = path.join(BACKUP_DIR, id);
+  const backupDir = resolveBackupDir(id);
+  if (!backupDir) {
+    return res.status(400).json({ error: 'Invalid backup id' });
+  }
   if (!fs.existsSync(backupDir)) {
     return res.status(404).json({ error: 'Backup not found' });
   }
@@ -662,18 +817,23 @@ router.delete('/backups/:id', async (req, res) => {
 
 router.get('/backups/:id/download', (req, res) => {
   const { id } = req.params;
-  const backupDir = path.join(BACKUP_DIR, id);
+  const backupDir = resolveBackupDir(id);
+  if (!backupDir) {
+    res.status(400).json({ error: 'Invalid backup id' });
+    return;
+  }
 
   if (!fs.existsSync(backupDir)) {
     res.status(404).json({ error: 'Backup not found' });
     return;
   }
 
-  const archiveName = `pixelstack-backup-${id}.tar.gz`;
+  const safeId = path.basename(backupDir);
+  const archiveName = `pixelstack-backup-${safeId}.tar.gz`;
   res.setHeader('Content-Type', 'application/gzip');
   res.setHeader('Content-Disposition', `attachment; filename="${archiveName}"`);
 
-  const tar = spawn('tar', ['-czf', '-', '-C', BACKUP_DIR, id], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const tar = spawn('tar', ['-czf', '-', '-C', BACKUP_DIR, '--', safeId], { stdio: ['ignore', 'pipe', 'pipe'] });
   tar.stdout.pipe(res);
 
   tar.on('error', (err: Error) => {
@@ -742,16 +902,28 @@ router.get('/db/status', async (_req, res) => {
 
 router.get('/db/tables', async (req, res) => {
   try {
-    const db = sanitizeShellParam((req.query.db as string) || 'pixelstack_db');
-    const result = await dockerExec('postgres-primary',
-      `psql -U pixelstack -d ${db} -t -c "SELECT tablename, pg_size_pretty(pg_total_relation_size(schemaname||'.'||tablename)) as size FROM pg_tables WHERE schemaname='public' ORDER BY pg_total_relation_size(schemaname||'.'||tablename) DESC;"`
-    );
+    const db = sanitizeIdentifier((req.query.db as string) || 'pixelstack_db');
+    const result = await spawnCmd('docker', [
+      'exec',
+      'postgres-primary',
+      'psql',
+      '-U',
+      'pixelstack',
+      '-d',
+      db,
+      '-t',
+      '-c',
+      "SELECT tablename, pg_size_pretty(pg_total_relation_size(schemaname||'.'||tablename)) as size FROM pg_tables WHERE schemaname='public' ORDER BY pg_total_relation_size(schemaname||'.'||tablename) DESC;",
+    ]);
     const tables = result.split('\n').filter(Boolean).map((line) => {
       const [name, size] = line.split('|').map((s) => s.trim());
       return { name, size };
     });
     return res.json({ database: db, tables });
   } catch (error: any) {
+    if (error instanceof InvalidParamError) {
+      return res.status(400).json({ error: error.message });
+    }
     return res.status(500).json({ error: error.message });
   }
 });
@@ -864,13 +1036,31 @@ router.post('/workers/scale', async (req, res) => {
 // LOGS
 // =========================================================================
 
+const MAX_LOG_LINES = 5000;
+const MAX_LOG_OUTPUT_BYTES = 10 * 1024 * 1024;
+
 router.get('/logs/:service', async (req, res) => {
-  const service = sanitizeShellParam(req.params.service);
-  const lines = parseInt(req.query.lines as string) || 100;
   try {
-    const result = await run(`docker logs --tail ${lines} --timestamps ${service} 2>&1`);
+    const service = sanitizeIdentifier(req.params.service);
+    const rawLines = req.query.lines;
+    let lines = 100;
+    if (rawLines !== undefined && rawLines !== '') {
+      const parsed = Number(rawLines);
+      if (!Number.isInteger(parsed) || parsed < 1 || parsed > MAX_LOG_LINES) {
+        return res.status(400).json({ error: `Invalid lines parameter: must be an integer between 1 and ${MAX_LOG_LINES}` });
+      }
+      lines = parsed;
+    }
+    const result = await spawnCmd(
+      'docker',
+      ['logs', '--tail', String(lines), '--timestamps', service],
+      { mergeStderr: true, maxOutputBytes: MAX_LOG_OUTPUT_BYTES }
+    );
     return res.json({ service, logs: result.split('\n') });
   } catch (error: any) {
+    if (error instanceof InvalidParamError) {
+      return res.status(400).json({ error: error.message });
+    }
     return res.status(500).json({ error: error.message });
   }
 });
@@ -886,39 +1076,42 @@ const BLOCKED_SERVICES = [
 ];
 
 router.post('/chaos/kill/:service', async (req, res) => {
-  const service = sanitizeShellParam(req.params.service);
-  const { confirm } = req.body;
-
-  // Block critical infrastructure services — never kill these
-  if (BLOCKED_SERVICES.includes(service)) {
-    logger.warn(`[Chaos] BLOCKED attempt to kill critical service: ${service} by admin ${(req as any).user?.userId}`);
-    return res.status(403).json({
-      error: `Killing "${service}" is not allowed — it is a critical infrastructure service.`,
-      blockedServices: BLOCKED_SERVICES,
-    });
-  }
-
-  // Require confirmation for any kill
-  if (!confirm) {
-    return res.status(400).json({
-      error: 'You must send { confirm: true } to kill a service.',
-      service,
-      hint: 'This will stop the container. Auto-restart in 30s.',
-    });
-  }
-
   try {
-    await run(`docker kill ${service}`);
+    const service = sanitizeIdentifier(req.params.service);
+    const { confirm } = req.body;
+
+    // Block critical infrastructure services — never kill these
+    if (BLOCKED_SERVICES.includes(service)) {
+      logger.warn(`[Chaos] BLOCKED attempt to kill critical service: ${service} by admin ${(req as any).user?.userId}`);
+      return res.status(403).json({
+        error: `Killing "${service}" is not allowed — it is a critical infrastructure service.`,
+        blockedServices: BLOCKED_SERVICES,
+      });
+    }
+
+    // Require confirmation for any kill
+    if (!confirm) {
+      return res.status(400).json({
+        error: 'You must send { confirm: true } to kill a service.',
+        service,
+        hint: 'This will stop the container. Auto-restart in 30s.',
+      });
+    }
+
+    await spawnCmd('docker', ['kill', service]);
     const adminId = (req as any).user?.userId || 'unknown';
     logger.warn(`[Chaos] Service killed: ${service} by admin ${adminId}`);
     // Auto-restart after 30s
     setTimeout(() => {
-      run(`docker start ${service}`).then(() => {
+      spawnCmd('docker', ['start', service]).then(() => {
         logger.info(`[Chaos] Service auto-restarted: ${service}`);
       }).catch(() => {});
     }, 30000);
     return res.json({ success: true, message: `${service} killed. Auto-restart in 30s.`, autoRestartAt: new Date(Date.now() + 30000).toISOString() });
   } catch (error: any) {
+    if (error instanceof InvalidParamError) {
+      return res.status(400).json({ error: error.message });
+    }
     return res.status(500).json({ error: error.message });
   }
 });

@@ -149,7 +149,7 @@ pub async fn complete_checkout(
         }
         return Err(fail("checkout not found"));
     };
-    let lines = crate::entities::checkout_checkoutline::Entity::find()
+    let mut lines = crate::entities::checkout_checkoutline::Entity::find()
         .filter(crate::entities::checkout_checkoutline::Column::CheckoutId.eq(token))
         .order_by_asc(crate::entities::checkout_checkoutline::Column::CreatedAt)
         .order_by_asc(crate::entities::checkout_checkoutline::Column::Id)
@@ -164,6 +164,20 @@ pub async fn complete_checkout(
     if let Some(done) = existing_order(&txn, token).await? {
         txn.commit().await?;
         return Ok(done);
+    }
+    // Re-sync catalogue prices/promotions and persist the payable total under
+    // the lock. The mint then consumes this exact total, so the amount the
+    // completion gate accepted and the order total can never diverge.
+    checkout_store::refresh_checkout_discounts_and_totals(&txn, token).await?;
+    lines = crate::entities::checkout_checkoutline::Entity::find()
+        .filter(crate::entities::checkout_checkoutline::Column::CheckoutId.eq(token))
+        .order_by_asc(crate::entities::checkout_checkoutline::Column::CreatedAt)
+        .order_by_asc(crate::entities::checkout_checkoutline::Column::Id)
+        .lock(LockType::Update)
+        .all(&txn)
+        .await?;
+    if lines.is_empty() {
+        return Err(fail("checkout has no lines"));
     }
     let ch_slug = catalog::channel_slug_for_id(&txn, co.channel_id).await?;
     let domain = checkout_store::to_domain(&co, &lines, &ch_slug);
@@ -312,13 +326,7 @@ pub async fn complete_checkout(
         .filter(payment_payment::Column::CheckoutId.eq(token))
         .exec(&txn)
         .await?;
-    if let Some(order_row) = order_order::Entity::find_by_id(order_id).one(&txn).await? {
-        let mut am: order_order::ActiveModel = order_row.into();
-        am.authorize_status = Set(co.authorize_status.clone());
-        am.charge_status = Set(co.charge_status.clone());
-        am.updated_at = Set(Utc::now().into());
-        am.update(&txn).await?;
-    }
+    crate::payments::refresh_order_statuses(&txn, Some(order_id)).await?;
 
     // 9. Delete the checkout (same end state as Django).
     checkout_store::delete_checkout_row(&txn, token).await?;
