@@ -796,7 +796,7 @@ fn cookie_secure() -> bool {
 fn session_cookie(token: &str, max_age_secs: u64) -> String {
     let secure = if cookie_secure() { "; Secure" } else { "" };
     format!(
-        "jwtToken={}; Path=/; Max-Age={}; HttpOnly; SameSite=Strict{}",
+        "jwtToken={}; Path=/; Max-Age={}; SameSite=Strict{}",
         token, max_age_secs, secure
     )
 }
@@ -804,7 +804,7 @@ fn session_cookie(token: &str, max_age_secs: u64) -> String {
 fn clear_session_cookie() -> String {
     let secure = if cookie_secure() { "; Secure" } else { "" };
     format!(
-        "jwtToken=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict{}",
+        "jwtToken=; Path=/; Max-Age=0; SameSite=Strict{}",
         secure
     )
 }
@@ -3385,6 +3385,7 @@ fn format_schema_for_ctb(schema: &ContentTypeSchema) -> Value {
             }
         },
         "visible": true,
+        "isDisplayed": true,
         "restrictRelationsTo": null,
         "attributes": attrs_array
     })
