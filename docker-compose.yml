@@ -1147,6 +1147,9 @@ services:
       # Saleor & Payload CMS
       - SALEOR_API_URL=http://saleor-api:8000/graphql/
       - PAYLOAD_CMS_URL=http://ar-cms:8088
+      - CMS_API_URL=http://ar-cms:8088
+      - CMS_SEED_ADMIN_EMAIL=${CMS_SEED_ADMIN_EMAIL:-admin@${DOMAIN_NAME}}
+      - CMS_SEED_ADMIN_PASSWORD=${CMS_SEED_ADMIN_PASSWORD:-}
       # Hub SSO ticket minting (passwordless hop to apps).
       - HUB_SSO_SECRET=${HUB_SSO_SECRET}
       # Edge (Authelia/LLDAP) provisioning — hub shop owners get an LLDAP
@@ -1204,6 +1207,9 @@ services:
       - PAYLOAD_REVALIDATE_SECRET=${PAYLOAD_REVALIDATE_SECRET}
       # ✅ Payload CMS draft source (storefront preview of Payload drafts)
       - PAYLOAD_CMS_URL=http://ar-cms:8088
+      - CMS_API_URL=http://ar-cms:8088
+      - CMS_SEED_ADMIN_EMAIL=${CMS_SEED_ADMIN_EMAIL:-admin@${DOMAIN_NAME}}
+      - CMS_SEED_ADMIN_PASSWORD=${CMS_SEED_ADMIN_PASSWORD:-}
       - PAYLOAD_SERVICE_EMAIL=${PAYLOAD_SERVICE_EMAIL:-svc-preview@${DOMAIN_NAME}}
       - PAYLOAD_SERVICE_PASSWORD=${PAYLOAD_SERVICE_PASSWORD:-}
 
