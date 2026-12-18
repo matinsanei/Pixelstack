@@ -3779,8 +3779,17 @@ async fn content_manager_update_component_configuration(Path(uid): Path<String>)
 
 async fn get_all_content_types(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let schemas = state.schemas.read().await;
-    let list: Vec<Value> = schemas.values().map(format_schema_for_ctb).collect();
-    Json(json!({ "data": list }))
+    let mut collection_types = Vec::new();
+    let mut single_types = Vec::new();
+    for schema in schemas.values() {
+        let formatted = format_schema_for_ctb(schema);
+        if schema.kind == "singleType" {
+            single_types.push(formatted);
+        } else {
+            collection_types.push(formatted);
+        }
+    }
+    Json(json!({ "data": { "collectionType": collection_types, "singleType": single_types } }))
 }
 
 fn get_schema_main_field(schema: &ContentTypeSchema) -> String {
