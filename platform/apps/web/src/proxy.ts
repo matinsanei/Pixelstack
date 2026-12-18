@@ -211,7 +211,9 @@ export async function proxy(request: NextRequest) {
   shopHeaders.set('x-shop-locales', shop.locales.join(','));
   shopHeaders.set('x-shop-channel', shop.channelSlug);
   shopHeaders.set('x-shop-known', shop.known ? '1' : '0');
-  if (shop.brand.name) shopHeaders.set('x-shop-brand', shop.brand.name);
+  // Brand name travels via the base64url x-shop-profile header below. HTTP
+  // headers cannot carry non-ASCII (Persian) brand names directly, so the
+  // granular x-shop-brand header is intentionally not set here.
   // Full profile as one header (base64url JSON, ~1-2KB): downstream RSC
   // parse brand + settings without another API round-trip. Granular
   // x-shop-* headers above stay for backward compat.
