@@ -3391,6 +3391,37 @@ fn format_schema_for_ctb(schema: &ContentTypeSchema) -> Value {
     })
 }
 
+fn format_schema_for_content_manager(schema: &ContentTypeSchema) -> Value {
+    let mut attrs_obj = serde_json::Map::new();
+    for (attr_name, attr_def) in &schema.attributes {
+        let mut attr_obj = serde_json::to_value(attr_def).unwrap_or(json!({}));
+        if let Some(obj) = attr_obj.as_object_mut() {
+            obj.remove("name");
+        }
+        attrs_obj.insert(attr_name.clone(), attr_obj);
+    }
+
+    json!({
+        "uid": schema.uid,
+        "modelName": schema.info.singular_name,
+        "apiID": schema.info.singular_name,
+        "kind": schema.kind,
+        "modelType": "contentType",
+        "collectionName": schema.info.plural_name,
+        "info": schema.info,
+        "options": schema.options,
+        "pluginOptions": {
+            "i18n": {
+                "localized": true
+            }
+        },
+        "visible": true,
+        "isDisplayed": true,
+        "restrictRelationsTo": null,
+        "attributes": attrs_obj
+    })
+}
+
 async fn get_all_schemas(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let schemas = state.schemas.read().await;
     let formatted_content_types: HashMap<String, Value> = schemas
@@ -3722,7 +3753,7 @@ async fn get_update_schema_status() -> impl IntoResponse {
 async fn content_manager_init(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let schemas = state.schemas.read().await;
     let mut field_sizes = HashMap::new();
-    let content_types: Vec<Value> = schemas.values().map(format_schema_for_ctb).collect();
+    let content_types: Vec<Value> = schemas.values().map(format_schema_for_content_manager).collect();
 
     for schema in schemas.values() {
         let mut sizes = HashMap::new();
