@@ -38,7 +38,11 @@ services:
       - "--entrypoints.web.http.redirections.entryPoint.permanent=true"
       # HTTP → HTTPS global redirect
       - "--entrypoints.websecure.address=:443"
+      - "--entrypoints.websecure.http.tls.certResolver=le"
       - "--entrypoints.websecure.http2.maxConcurrentStreams=250"
+      - "--certificatesresolvers.le.acme.email=${LETSENCRYPT_EMAIL:-admin@${DOMAIN_NAME}}"
+      - "--certificatesresolvers.le.acme.storage=/letsencrypt/acme.json"
+      - "--certificatesresolvers.le.acme.tlschallenge=true"
       # WebTransport (QUIC/HTTP-3, UDP): L4 passthrough to realtime:7002.
       # TCP :443 and UDP :443 coexist (different sockets). If a front proxy
       # eats UDP (Cloudflare orange-cloud), clients fall back to WSS.
@@ -94,6 +98,7 @@ services:
       - "./traefik/middlewares.yml:/etc/traefik/dynamic/middlewares.yml:ro"
       - "./traefik/tcp-routers.yml:/etc/traefik/dynamic/tcp-routers.yml:ro"
       - "./traefik/certs:/certs:ro"
+      - "./traefik/letsencrypt:/letsencrypt"
       - "./traefik/dynamic/tls.yml:/etc/traefik/dynamic/tls.yml:ro"
       - "./traefik/dynamic/headers.yml:/etc/traefik/dynamic/headers.yml:ro"
       - "./traefik/secrets:/run/secrets:ro"
