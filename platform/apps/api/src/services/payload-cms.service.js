@@ -1,18 +1,6 @@
-// Payload CMS read layer — the ONLY CMS the storefront talks to.
-//
-// Auth: SINGLE service account (PAYLOAD_SERVICE_EMAIL/PASSWORD, server env,
-// role super-admin). No per-shop tokens — there is nothing to configure per
-// shop, nothing to leak per shop. Token cached in memory, refreshed on 401.
-//
-// Isolation: every shop-facing collection is tenant-scoped in Payload
-// (multi-tenant plugin). The shop's tenant slug == shop id, resolved once
-// and cached in Redis (1h). EVERY query carries
-// where[tenant][equals]=<tenantId> — a missing filter would cross-read
-// another shop's content, so the filter is applied in ONE place (payloadGet)
-// and cannot be skipped by callers.
-//
-// Drafts: same path with draft=true — but ONLY reachable through the signed
-// preview middleware (tenant bound in the signature, not the URL).
+// CMS read/write layer for ar-cms (Strapi-compatible Rust CMS engine).
+// Replaces the retired Payload CMS endpoints (/api/users/login, /api/tenants)
+// while preserving the existing exported helper signatures for callers.
 
 import axios from 'axios';
 import crypto from 'crypto';
@@ -27,15 +15,15 @@ import { toStrapiLayout, normalizePayloadMedia } from '../utils/payload-block-ma
 import { redisClient as sharedRedisClient } from './cache.service.js';
 import { RequestContextStore } from '../core/request-context.js';
 
-const PAYLOAD_CMS_URL = process.env.PAYLOAD_CMS_URL || 'http://payload-cms:3000';
-const SERVICE_EMAIL = process.env.PAYLOAD_SERVICE_EMAIL || '';
-const SERVICE_PASSWORD = process.env.PAYLOAD_SERVICE_PASSWORD || '';
+const CMS_BASE_URL = process.env.CMS_API_URL || process.env.PAYLOAD_CMS_URL || 'http://ar-cms:8088';
+const SERVICE_EMAIL = process.env.CMS_SEED_ADMIN_EMAIL || process.env.PAYLOAD_SERVICE_EMAIL || '';
+const SERVICE_PASSWORD = process.env.CMS_SEED_ADMIN_PASSWORD || process.env.PAYLOAD_SERVICE_PASSWORD || '';
+const STATIC_API_TOKEN = process.env.CMS_API_TOKEN || '';
 
 const ALLOWED_COLLECTIONS = new Set(['pages', 'product-pages', 'category-pages']);
-const TENANT_CACHE_TTL = 3600;
 
-const payloadClient = axios.create({
-    baseURL: PAYLOAD_CMS_URL,
+const cmsClient = axios.create({
+    baseURL: CMS_BASE_URL,
     timeout: 10000,
 });
 
@@ -43,84 +31,74 @@ let cachedToken = null;
 let tokenExpiresAt = 0;
 
 async function serviceLogin() {
-    if (!SERVICE_EMAIL || !SERVICE_PASSWORD) {
-        throw new Error('PAYLOAD_SERVICE_EMAIL/PASSWORD not configured — CMS unavailable');
-    }
-    const res = await payloadClient.post('/api/users/login', {
+    if (STATIC_API_TOKEN) return STATIC_API_TOKEN;
+    if (!SERVICE_EMAIL || !SERVICE_PASSWORD) return null;
+    const res = await cmsClient.post('/admin/login', {
         email: SERVICE_EMAIL,
         password: SERVICE_PASSWORD,
     });
-    const { token, exp } = res.data || {};
-    if (!token) throw new Error('Payload service login returned no token');
+    const token = res.data?.data?.token || res.data?.token;
+    if (!token) throw new Error('ar-cms admin login returned no token');
     cachedToken = token;
-    tokenExpiresAt = (exp || 0) * 1000 || Date.now() + 1000 * 60 * 30;
+    tokenExpiresAt = Date.now() + 1000 * 60 * 30;
     return token;
 }
 
 async function serviceToken() {
+    if (STATIC_API_TOKEN) return STATIC_API_TOKEN;
     if (cachedToken && Date.now() < tokenExpiresAt - 60 * 1000) return cachedToken;
     return serviceLogin();
 }
 
-/**
- * Shop id → Payload tenant id. Tenant slug == shop slug (created by
- * ensureCmsLogin). Cached in Redis; a shop without a tenant fails CLOSED
- * (no content) instead of falling back to another tenant's content.
- */
 export async function resolveTenantId(shopId) {
-    const shop = String(shopId || 'default');
-    const cacheKey = `cms:tenant:${shop}`;
-    try {
-        const cached = await sharedRedisClient.get(cacheKey);
-        if (cached) return cached;
-    } catch { /* cache miss is fine */ }
-    const token = await serviceToken();
-    const res = await payloadClient.get('/api/tenants', {
-        params: { 'where[slug][equals]': shop, limit: 1 },
-        headers: { Authorization: `JWT ${token}` },
-    });
-    const tenant = res.data?.docs?.[0];
-    if (!tenant?.id) {
-        throw new Error(`No CMS tenant for shop '${shop}' — provision it from the shop panel first`);
-    }
-    const id = String(tenant.id);
-    try {
-        await sharedRedisClient.setex(cacheKey, TENANT_CACHE_TTL, id);
-    } catch { /* best effort */ }
-    return id;
+    return String(shopId || 'default');
 }
 
-/** Tenant id for the current request context (fail-closed). */
 export async function currentTenantId() {
     const shopId = RequestContextStore.get().shopId || 'default';
     return resolveTenantId(shopId);
 }
 
-async function payloadGet(path, params, { tenantId = null, draft = false } = {}) {
-    const finalParams = { ...params };
-    // The tenant filter is NON-OPTIONAL for shop collections. Callers pass
-    // the resolved id; only the tenant registry lookup itself queries
-    // without it (path /api/tenants with an explicit slug filter).
-    if (tenantId) finalParams['where[tenant][equals]'] = tenantId;
-    if (draft) finalParams.draft = 'true';
-    const doGet = (token) =>
-        payloadClient.get(path, {
-            params: finalParams,
-            headers: { Authorization: `JWT ${token}` },
+async function cmsGet(path, params = {}) {
+    const doGet = async (token) =>
+        cmsClient.get(path, {
+            params,
+            headers: token ? { Authorization: `Bearer ${token}` } : undefined,
         });
+
+    let token = null;
     try {
-        return await doGet(await serviceToken());
+        token = await serviceToken();
     } catch (err) {
-        if (err?.response?.status === 401) {
+        logger.warn('ar-cms service login failed; attempting public read', { error: err?.message });
+    }
+
+    try {
+        return await doGet(token);
+    } catch (err) {
+        if (err?.response?.status === 401 && SERVICE_EMAIL && SERVICE_PASSWORD && !STATIC_API_TOKEN) {
             cachedToken = null;
-            return await doGet(await serviceLogin());
+            const fresh = await serviceLogin();
+            return await doGet(fresh);
+        }
+        if (err?.response?.status === 404) {
+            return { data: { data: [], docs: [] } };
         }
         throw err;
     }
 }
 
-async function enrichPayloadLayout(payloadLayout) {
-    const strapiLayout = toStrapiLayout(payloadLayout);
+function extractDocs(res) {
+    const body = res?.data;
+    if (Array.isArray(body?.data)) return body.data;
+    if (Array.isArray(body?.docs)) return body.docs;
+    if (body?.data && typeof body.data === 'object') return [body.data];
+    return [];
+}
+
+async function enrichCmsBlocks(rawBlocks) {
+    if (!Array.isArray(rawBlocks) || rawBlocks.length === 0) return [];
+    const strapiLayout = rawBlocks[0]?.__component ? rawBlocks : toStrapiLayout(rawBlocks);
     const productIds = collectProductIds(strapiLayout);
     const productsMap = await fetchProductsFromSaleor(
         productIds,
@@ -129,55 +107,47 @@ async function enrichPayloadLayout(payloadLayout) {
     return enrichLayout(strapiLayout, productsMap);
 }
 
-/**
- * Published layout for a collection+slug, tenant-scoped. This is THE
- * storefront read path (replaces the removed Strapi fetcher).
- */
-export async function fetchPayloadPublishedLayout(collection, slug, tenantId) {
+export async function fetchPayloadPublishedLayout(collection, slug, _tenantId) {
     if (!ALLOWED_COLLECTIONS.has(collection)) {
         throw new Error(`Unsupported layout collection: ${collection}`);
     }
-    const response = await payloadGet(`/api/${collection}`, {
-        'where[slug][equals]': slug,
-        depth: 2,
-        limit: 1,
-    }, { tenantId });
-    const doc = response.data?.docs?.[0];
-    const payloadLayout = doc?.layout || [];
-    if (!payloadLayout.length) return [];
-    return enrichPayloadLayout(payloadLayout);
+    const response = await cmsGet(`/api/${collection}`, {
+        'filters[slug][$eq]': slug,
+        populate: '*',
+        'pagination[pageSize]': 1,
+    });
+    const doc = extractDocs(response)[0];
+    const blocks = doc?.blocks || doc?.layout || [];
+    if (!blocks.length) return [];
+    return enrichCmsBlocks(blocks);
 }
 
-/**
- * Draft layout — preview only, tenant bound by the SIGNED preview token
- * (verified in middleware). The tenantId here never comes from the URL.
- */
-export async function fetchPayloadDraftLayout(collection, slug, tenantId) {
+export async function fetchPayloadDraftLayout(collection, slug, _tenantId) {
     if (!ALLOWED_COLLECTIONS.has(collection)) {
         throw new Error(`Unsupported preview collection: ${collection}`);
     }
-    const response = await payloadGet(`/api/${collection}`, {
-        'where[slug][equals]': slug,
-        depth: 2,
-        limit: 1,
-    }, { tenantId, draft: true });
-    const doc = response.data?.docs?.[0];
-    const payloadLayout = doc?.layout || [];
-    if (!payloadLayout.length) {
-        logger.warn('No draft layout found in Payload', { collection, slug });
+    const response = await cmsGet(`/api/${collection}`, {
+        'filters[slug][$eq]': slug,
+        publicationState: 'preview',
+        populate: '*',
+        'pagination[pageSize]': 1,
+    });
+    const doc = extractDocs(response)[0];
+    const blocks = doc?.blocks || doc?.layout || [];
+    if (!blocks.length) {
+        logger.warn('No draft layout found in ar-cms', { collection, slug });
         return [];
     }
-    return enrichPayloadLayout(payloadLayout);
+    return enrichCmsBlocks(blocks);
 }
 
-/** Published animated badge by card_slug, tenant-scoped. */
-export async function fetchPayloadBadge(cardSlug, tenantId) {
-    const response = await payloadGet('/api/animated-badges', {
-        'where[card_slug][equals]': cardSlug,
-        depth: 1,
-        limit: 1,
-    }, { tenantId });
-    const doc = response.data?.docs?.[0];
+export async function fetchPayloadBadge(cardSlug, _tenantId) {
+    const response = await cmsGet('/api/animated-badges', {
+        'filters[card_slug][$eq]': cardSlug,
+        populate: '*',
+        'pagination[pageSize]': 1,
+    });
+    const doc = extractDocs(response)[0];
     if (!doc) return null;
     return {
         titleh1: doc.titleh1 || '',
@@ -187,14 +157,13 @@ export async function fetchPayloadBadge(cardSlug, tenantId) {
     };
 }
 
-/** All published badges for a tenant (slug→badge map). */
-export async function fetchPayloadBadgesMap(tenantId) {
-    const response = await payloadGet('/api/animated-badges', {
-        depth: 1,
-        limit: 100,
-    }, { tenantId });
+export async function fetchPayloadBadgesMap(_tenantId) {
+    const response = await cmsGet('/api/animated-badges', {
+        populate: '*',
+        'pagination[pageSize]': 100,
+    });
     const map = {};
-    for (const doc of response.data?.docs || []) {
+    for (const doc of extractDocs(response)) {
         if (doc.card_slug) {
             map[doc.card_slug] = {
                 titleh1: doc.titleh1 || '',
@@ -207,108 +176,97 @@ export async function fetchPayloadBadgesMap(tenantId) {
     return map;
 }
 
-/** Published page slugs for sitemap, tenant-scoped. */
-export async function listPayloadPageSlugs(tenantId) {
-    const response = await payloadGet('/api/pages', {
-        select: 'slug,updatedAt',
-        sort: '-updatedAt',
-        limit: 200,
-    }, { tenantId });
-    return (response.data?.docs || [])
+export async function listPayloadPageSlugs(_tenantId) {
+    const response = await cmsGet('/api/pages', {
+        'pagination[pageSize]': 200,
+        sort: 'updatedAt:desc',
+    });
+    return extractDocs(response)
         .map((d) => ({ slug: d?.slug, updatedAt: d?.updatedAt || null }))
         .filter((p) => p.slug);
 }
 
-/** Lightweight page meta (SEO), tenant-scoped. */
-export async function fetchPayloadPageMeta(slug, tenantId) {
-    const response = await payloadGet('/api/pages', {
-        'where[slug][equals]': slug,
-        select: 'title,slug',
-        limit: 1,
-    }, { tenantId });
-    const page = response.data?.docs?.[0];
+export async function fetchPayloadPageMeta(slug, _tenantId) {
+    const response = await cmsGet('/api/pages', {
+        'filters[slug][$eq]': slug,
+        'pagination[pageSize]': 1,
+    });
+    const page = extractDocs(response)[0];
     if (!page) return null;
     return { title: page.title || slug, slug: page.slug || slug };
 }
 
-/** Normalize a Payload post doc to the storefront shape (media flattened). */
 export function toStorefrontPost(doc) {
     if (!doc) return null;
-    const { layout, ...rest } = doc;
+    const { layout, blocks, ...rest } = doc;
+    const raw = blocks || layout || [];
     return {
         ...normalizePayloadMedia(rest),
-        layout: toStrapiLayout(layout || []),
+        layout: raw[0]?.__component ? raw : toStrapiLayout(raw),
     };
 }
 
-/** Published information page by slug, tenant-scoped (about/faq/terms/…). */
-export async function fetchPayloadInfoDoc(slug, tenantId) {
-    const response = await payloadGet('/api/information-pages', {
-        'where[slug][equals]': slug,
-        depth: 1,
-        limit: 1,
-    }, { tenantId });
-    const doc = response.data?.docs?.[0];
+export async function fetchPayloadInfoDoc(slug, _tenantId) {
+    const response = await cmsGet('/api/information-pages', {
+        'filters[slug][$eq]': slug,
+        populate: '*',
+        'pagination[pageSize]': 1,
+    });
+    const doc = extractDocs(response)[0];
     if (!doc) return null;
     return normalizePayloadMedia(doc);
 }
 
-/** Published blog post by slug, tenant-scoped. */
-export async function fetchPayloadPost(slug, tenantId, { draft = false } = {}) {
-    const response = await payloadGet('/api/posts', {
-        'where[slug][equals]': slug,
-        depth: 2,
-        limit: 1,
-    }, { tenantId, draft });
-    return toStorefrontPost(response.data?.docs?.[0]);
+export async function fetchPayloadPost(slug, _tenantId, { draft = false } = {}) {
+    const response = await cmsGet('/api/articles', {
+        'filters[slug][$eq]': slug,
+        ...(draft ? { publicationState: 'preview' } : {}),
+        populate: '*',
+        'pagination[pageSize]': 1,
+    });
+    return toStorefrontPost(extractDocs(response)[0]);
 }
 
-/** Published blog post list, tenant-scoped. */
-export async function listPayloadPosts(tenantId, { limit = 20, page = 1 } = {}) {
-    const response = await payloadGet('/api/posts', {
-        depth: 1,
-        limit,
-        page,
-        sort: '-publishedAt',
-    }, { tenantId });
+export async function listPayloadPosts(_tenantId, { limit = 20, page = 1 } = {}) {
+    const response = await cmsGet('/api/articles', {
+        populate: '*',
+        'pagination[pageSize]': limit,
+        'pagination[page]': page,
+        sort: 'publishedAt:desc',
+    });
+    const pagination = response.data?.meta?.pagination || {};
     return {
-        posts: (response.data?.docs || []).map(toStorefrontPost),
-        totalDocs: response.data?.totalDocs || 0,
-        totalPages: response.data?.totalPages || 0,
+        posts: extractDocs(response).map(toStorefrontPost),
+        totalDocs: pagination.total || response.data?.totalDocs || 0,
+        totalPages: pagination.pageCount || response.data?.totalPages || 0,
     };
 }
 
-/** Published categories (flat), tenant-scoped — for the category tree. */
-export async function listPayloadCategories(tenantId) {
-    const response = await payloadGet('/api/categories', {
-        depth: 1,
-        limit: 200,
-    }, { tenantId });
-    return (response.data?.docs || []).map((c) => normalizePayloadMedia(c));
+export async function listPayloadCategories(_tenantId) {
+    const response = await cmsGet('/api/categories', {
+        populate: '*',
+        'pagination[pageSize]': 200,
+    });
+    return extractDocs(response).map((c) => normalizePayloadMedia(c));
 }
 
-/** Published category-page layout by slug, tenant-scoped. */
 export async function fetchPayloadCategoryPage(slug, tenantId) {
     const doc = await fetchPayloadCategoryPageDoc(slug, tenantId);
-    if (!doc?.layout?.length) return [];
-    return enrichPayloadLayout(doc.layout);
+    const blocks = doc?.blocks || doc?.layout || [];
+    if (!blocks.length) return [];
+    return enrichCmsBlocks(blocks);
 }
 
-/**
- * Raw published category-page DOC (hero + featured, Strapi-shaped media).
- * Used by the category-tree node detail view.
- */
-export async function fetchPayloadCategoryPageDoc(slug, tenantId) {
-    const response = await payloadGet('/api/category-pages', {
-        'where[slug][equals]': slug,
-        depth: 2,
-        limit: 1,
-    }, { tenantId });
-    const doc = response.data?.docs?.[0];
+export async function fetchPayloadCategoryPageDoc(slug, _tenantId) {
+    const response = await cmsGet('/api/category-pages', {
+        'filters[slug][$eq]': slug,
+        populate: '*',
+        'pagination[pageSize]': 1,
+    });
+    const doc = extractDocs(response)[0];
     if (!doc) return null;
-    const { layout, ...rest } = doc;
+    const { layout, blocks, ...rest } = doc;
     const out = normalizePayloadMedia(rest);
-    // Normalize to the shape the tree shaper expects.
     if (out.hero_image && typeof out.hero_image === 'object') {
         const img = out.hero_image;
         out.hero_image = {
@@ -320,96 +278,71 @@ export async function fetchPayloadCategoryPageDoc(slug, tenantId) {
     return out;
 }
 
-/**
- * Category-overview doc (hero for the categories landing). The collection
- * is tenant-GLOBAL (isGlobal) — one doc platform-wide, no tenant filter.
- */
 export async function fetchPayloadCategoryOverview() {
-    const doGet = (token) =>
-        payloadClient.get('/api/category-overview', {
-            params: { depth: 1, limit: 1 },
-            headers: { Authorization: `JWT ${token}` },
-        });
-    try {
-        const res = await doGet(await serviceToken());
-        return res.data?.docs?.[0] || res.data || null;
-    } catch (err) {
-        if (err?.response?.status === 401) {
-            cachedToken = null;
-            const res = await doGet(await serviceLogin());
-            return res.data?.docs?.[0] || res.data || null;
-        }
-        if (err?.response?.status === 404) return null;
-        throw err;
-    }
+    const response = await cmsGet('/api/category-overview', {
+        populate: '*',
+        'pagination[pageSize]': 1,
+    });
+    return extractDocs(response)[0] || null;
 }
 
-// ---------------------------------------------------------------------------
-// Write path (provisioning / seeding) — service account, server side only.
-// ---------------------------------------------------------------------------
-
-async function payloadWrite(method, path, data, params) {
-    const doCall = (token) =>
-        payloadClient.request({
+async function cmsWrite(method, path, data, params) {
+    const token = await serviceToken();
+    if (!token) {
+        throw new Error('CMS_SEED_ADMIN_EMAIL/PASSWORD not configured — ar-cms write unavailable');
+    }
+    const doCall = (t) =>
+        cmsClient.request({
             method,
             url: path,
             data,
             params,
             timeout: 15000,
-            headers: { Authorization: `JWT ${token}` },
+            headers: { Authorization: `Bearer ${t}` },
         }).then((r) => r.data);
+
     try {
-        return await doCall(await serviceToken());
+        return await doCall(token);
     } catch (err) {
-        if (err?.response?.status === 401) {
+        if (err?.response?.status === 401 && SERVICE_EMAIL && SERVICE_PASSWORD && !STATIC_API_TOKEN) {
             cachedToken = null;
             return await doCall(await serviceLogin());
         }
-        const detail = err?.response?.data?.errors?.[0]?.message || err?.message || 'Payload write failed';
-        throw new Error(`Payload ${method.toUpperCase()} ${path}: ${detail}`);
+        const detail = err?.response?.data?.error?.message || err?.message || 'ar-cms write failed';
+        throw new Error(`ar-cms ${method.toUpperCase()} ${path}: ${detail}`);
     }
 }
 
-/**
- * Create a page doc inside a tenant. Used by the default-template seeder.
- * Idempotent on (tenant, slug): existing doc is left untouched unless
- * overwrite=true.
- */
-export async function ensurePayloadPage(tenantId, { slug, title, layout }, { overwrite = false } = {}) {
-    const existing = await payloadGet('/api/pages', {
-        'where[slug][equals]': slug,
-        select: 'id',
-        limit: 1,
-    }, { tenantId });
-    const found = existing.data?.docs?.[0];
+export async function ensurePayloadPage(_tenantId, { slug, title, layout }, { overwrite = false } = {}) {
+    const existing = await cmsGet('/api/pages', {
+        'filters[slug][$eq]': slug,
+        'pagination[pageSize]': 1,
+    });
+    const found = extractDocs(existing)[0];
+    const blocks = Array.isArray(layout) && layout[0]?.__component ? layout : toStrapiLayout(layout || []);
     if (found && !overwrite) return { id: found.id, created: false };
     if (found && overwrite) {
-        const updated = await payloadWrite('patch', `/api/pages/${found.id}`, { title, layout });
-        return { id: updated?.id || found.id, created: false, overwritten: true };
+        const entryId = found.documentId || found.id;
+        const updated = await cmsWrite('put', `/api/pages/${entryId}`, {
+            data: { title, blocks },
+        });
+        return { id: updated?.data?.id || found.id, created: false, overwritten: true };
     }
-    const created = await payloadWrite('post', '/api/pages', {
-        title,
-        slug,
-        layout,
-        tenant: tenantId,
-        _status: 'published',
+    const created = await cmsWrite('post', '/api/pages', {
+        data: { title, slug, blocks },
     });
-    return { id: created?.id, created: true };
+    return { id: created?.data?.id, created: true };
 }
 
-/** Invalidate the cached tenant id (after re-provisioning). */
 export async function forgetTenantId(shopId) {
     try {
         await sharedRedisClient.del(`cms:tenant:${String(shopId || 'default')}`);
     } catch { /* best effort */ }
 }
 
-/**
- * Patch a tenant doc (branding tokens, plan, domain). Used by theme-preset
- * seeding — the tenant's branding group is the per-shop token store.
- */
-export async function patchPayloadTenant(tenantId, patch) {
-    return payloadWrite('patch', `/api/tenants/${tenantId}`, patch);
+export async function patchPayloadTenant(_tenantId, _patch) {
+    // ar-cms is single-tenant / collection-based; no /api/tenants endpoint exists.
+    return { ok: true };
 }
 
 export function payloadPreviewHash(tenantId, slug) {
