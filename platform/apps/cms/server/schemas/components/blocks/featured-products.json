@@ -1,0 +1,21 @@
+{
+  "collectionName": "components_blocks_featured_products",
+  "info": {
+    "displayName": "FeaturedProducts"
+  },
+  "options": {},
+  "attributes": {
+    "title": {
+      "type": "string"
+    },
+    "subtitle": {
+      "type": "string"
+    },
+    "prod_id": {
+      "type": "component",
+      "component": "blocks.product-reference",
+      "repeatable": true
+    }
+  },
+  "config": {}
+}

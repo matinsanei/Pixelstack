@@ -39,6 +39,7 @@ pub struct AppState {
     pub jwt_secret: String,
     pub webhook_dispatcher: webhook::WebhookDispatcher,
     pub schemas: RwLock<HashMap<String, ContentTypeSchema>>,
+    pub components: RwLock<HashMap<String, ComponentSchema>>,
     pub entries: RwLock<HashMap<String, Vec<ContentEntry>>>,
     pub single_entries: RwLock<HashMap<String, HashMap<String, Value>>>,
     pub admins: RwLock<Vec<AdminUser>>,
@@ -212,6 +213,48 @@ impl AppState {
                             if let Ok(schema) = serde_json::from_str::<ContentTypeSchema>(&content) {
                                 let _ = db.upsert_content_type(&schema).await;
                                 schemas.insert(schema.uid.clone(), schema);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2b. Load components from DB, fallback to schemas_dir/components
+        let mut components = db.load_components().await.unwrap_or_default();
+        if components.is_empty() {
+            let components_dir = schemas_dir.join("components");
+            if let Ok(cat_entries) = fs::read_dir(&components_dir) {
+                for cat_entry in cat_entries.flatten() {
+                    let cat_path = cat_entry.path();
+                    if !cat_path.is_dir() {
+                        continue;
+                    }
+                    let category = match cat_path.file_name().and_then(|n| n.to_str()) {
+                        Some(c) if !c.is_empty() => c.to_string(),
+                        _ => continue,
+                    };
+                    if let Ok(files) = fs::read_dir(&cat_path) {
+                        for file_entry in files.flatten() {
+                            let fpath = file_entry.path();
+                            if fpath.extension().and_then(|e| e.to_str()) != Some("json") {
+                                continue;
+                            }
+                            let stem = match fpath.file_stem().and_then(|n| n.to_str()) {
+                                Some(s) if !s.is_empty() => s.to_string(),
+                                _ => continue,
+                            };
+                            if let Ok(content) = fs::read_to_string(&fpath) {
+                                if let Ok(mut comp) = serde_json::from_str::<ComponentSchema>(&content) {
+                                    if comp.uid.is_empty() {
+                                        comp.uid = format!("{}.{}", category, stem);
+                                    }
+                                    if comp.category.is_empty() {
+                                        comp.category = category.clone();
+                                    }
+                                    let _ = db.upsert_component(&comp).await;
+                                    components.insert(comp.uid.clone(), comp);
+                                }
                             }
                         }
                     }
@@ -449,6 +492,7 @@ impl AppState {
             jwt_secret,
             webhook_dispatcher: webhook::WebhookDispatcher::new(),
             schemas: RwLock::new(schemas),
+            components: RwLock::new(components),
             entries: RwLock::new(initial_entries),
             single_entries: RwLock::new(single_entries),
             admins: RwLock::new(admins),
@@ -3729,12 +3773,101 @@ async fn update_schema_batch(
     (StatusCode::OK, Json(json!({ "data": {}, "success": true }))).into_response()
 }
 
-async fn ctb_get_components() -> impl IntoResponse {
-    Json(json!({ "data": {} }))
+fn format_component_for_cm(comp: &ComponentSchema) -> Value {
+    let mut attrs_obj = serde_json::Map::new();
+    for (attr_name, attr_def) in &comp.attributes {
+        let mut attr_obj = serde_json::to_value(attr_def).unwrap_or(json!({}));
+        if let Some(obj) = attr_obj.as_object_mut() {
+            obj.remove("name");
+        }
+        attrs_obj.insert(attr_name.clone(), attr_obj);
+    }
+    json!({
+        "uid": comp.uid,
+        "category": comp.category,
+        "modelType": "component",
+        "modelName": comp.uid,
+        "apiID": comp.uid,
+        "collectionName": comp.collection_name,
+        "info": comp.info,
+        "options": comp.options,
+        "isDisplayed": true,
+        "attributes": attrs_obj
+    })
 }
 
-async fn ctb_get_component_by_uid(Path(_uid): Path<String>) -> impl IntoResponse {
-    (StatusCode::NOT_FOUND, Json(json!({ "error": "Component not found" })))
+fn build_component_config(comp: &ComponentSchema) -> Value {
+    let mut metadatas = HashMap::new();
+    let mut edit_views = Vec::new();
+    let mut attr_keys: Vec<String> = comp.attributes.keys().cloned().collect();
+    attr_keys.sort();
+
+    for attr_name in &attr_keys {
+        let label = attr_name
+            .split('_')
+            .map(|w| {
+                let mut c = w.chars();
+                match c.next() {
+                    None => String::new(),
+                    Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+                }
+            })
+            .collect::<Vec<String>>()
+            .join(" ");
+
+        metadatas.insert(
+            attr_name.clone(),
+            json!({
+                "edit": { "label": label, "description": "", "placeholder": "", "visible": true, "editable": true },
+                "list": { "label": label, "searchable": true, "sortable": true }
+            }),
+        );
+        let size = match comp.attributes.get(attr_name).map(|a| a.field_type.as_str()) {
+            Some("richtext" | "json" | "component" | "dynamiczone") => 12,
+            _ => 6,
+        };
+        edit_views.push(json!({ "name": attr_name, "size": size }));
+    }
+
+    let main_field = attr_keys
+        .iter()
+        .find(|k| matches!(k.as_str(), "title" | "name" | "label" | "heading" | "slug"))
+        .cloned()
+        .unwrap_or_else(|| attr_keys.first().cloned().unwrap_or_else(|| "id".to_string()));
+
+    json!({
+        "uid": comp.uid,
+        "category": comp.category,
+        "settings": {
+            "mainField": main_field,
+            "defaultSortBy": "id",
+            "defaultSortOrder": "ASC"
+        },
+        "metadatas": metadatas,
+        "layouts": {
+            "edit": if edit_views.is_empty() { vec![] } else { vec![edit_views] }
+        }
+    })
+}
+
+async fn ctb_get_components(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    let components = state.components.read().await;
+    let map: HashMap<String, Value> = components
+        .iter()
+        .map(|(uid, comp)| (uid.clone(), format_component_for_cm(comp)))
+        .collect();
+    Json(json!({ "data": map }))
+}
+
+async fn ctb_get_component_by_uid(
+    State(state): State<Arc<AppState>>,
+    Path(uid): Path<String>,
+) -> impl IntoResponse {
+    let components = state.components.read().await;
+    if let Some(comp) = components.get(&uid) {
+        return (StatusCode::OK, Json(json!({ "data": format_component_for_cm(comp) }))).into_response();
+    }
+    (StatusCode::NOT_FOUND, Json(json!({ "error": "Component not found" }))).into_response()
 }
 
 async fn get_update_schema_status() -> impl IntoResponse {
@@ -3752,14 +3885,16 @@ async fn get_update_schema_status() -> impl IntoResponse {
 
 async fn content_manager_init(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let schemas = state.schemas.read().await;
+    let components_map = state.components.read().await;
     let mut field_sizes = HashMap::new();
     let content_types: Vec<Value> = schemas.values().map(format_schema_for_content_manager).collect();
+    let components: Vec<Value> = components_map.values().map(format_component_for_cm).collect();
 
     for schema in schemas.values() {
         let mut sizes = HashMap::new();
         for (attr_name, attr_def) in &schema.attributes {
             let width = match attr_def.field_type.as_str() {
-                "richtext" | "json" | "component" => 12,
+                "richtext" | "json" | "component" | "dynamiczone" => 12,
                 "text" => 8,
                 _ => 6,
             };
@@ -3771,7 +3906,7 @@ async fn content_manager_init(State(state): State<Arc<AppState>>) -> impl IntoRe
     Json(json!({
         "data": {
             "contentTypes": content_types,
-            "components": [],
+            "components": components,
             "fieldSizes": field_sizes
         }
     }))
@@ -3789,11 +3924,23 @@ async fn content_manager_uid_check_availability() -> impl IntoResponse {
     Json(json!({ "isAvailable": true }))
 }
 
-async fn content_manager_get_components() -> impl IntoResponse {
-    Json(json!({ "data": {} }))
+async fn content_manager_get_components(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    let components = state.components.read().await;
+    let map: HashMap<String, Value> = components
+        .iter()
+        .map(|(uid, comp)| (uid.clone(), format_component_for_cm(comp)))
+        .collect();
+    Json(json!({ "data": map }))
 }
 
-async fn content_manager_get_component_configuration(Path(uid): Path<String>) -> impl IntoResponse {
+async fn content_manager_get_component_configuration(
+    State(state): State<Arc<AppState>>,
+    Path(uid): Path<String>,
+) -> impl IntoResponse {
+    let components = state.components.read().await;
+    if let Some(comp) = components.get(&uid) {
+        return Json(json!({ "data": build_component_config(comp) }));
+    }
     Json(json!({
         "data": {
             "uid": uid,
@@ -3920,12 +4067,23 @@ async fn get_content_type_configuration(
                 }),
             );
 
-            if list_views.len() < 5 {
+            let is_complex = matches!(
+                schema.attributes.get(attr_name).map(|a| a.field_type.as_str()),
+                Some("dynamiczone" | "component" | "json")
+            );
+            if !is_complex && list_views.len() < 5 {
                 list_views.push(attr_name.clone());
             }
 
-            edit_views.push(json!({ "name": attr_name, "size": 6 }));
+            let size = if is_complex { 12 } else { 6 };
+            edit_views.push(json!({ "name": attr_name, "size": size }));
         }
+
+        let components = state.components.read().await;
+        let components_cfg: HashMap<String, Value> = components
+            .iter()
+            .map(|(cuid, comp)| (cuid.clone(), build_component_config(comp)))
+            .collect();
 
         return (StatusCode::OK, Json(json!({
             "data": {
@@ -3946,7 +4104,7 @@ async fn get_content_type_configuration(
                         "edit": [edit_views]
                     }
                 },
-                "components": {}
+                "components": components_cfg
             }
         })));
     }

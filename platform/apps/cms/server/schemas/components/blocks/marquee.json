@@ -1,0 +1,15 @@
+{
+  "collectionName": "components_blocks_marquees",
+  "info": {
+    "displayName": "Marquee"
+  },
+  "options": {},
+  "attributes": {
+    "tags": {
+      "type": "component",
+      "component": "blocks.tag",
+      "repeatable": true
+    }
+  },
+  "config": {}
+}

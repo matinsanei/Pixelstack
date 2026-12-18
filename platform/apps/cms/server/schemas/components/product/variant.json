@@ -1,0 +1,27 @@
+{
+  "collectionName": "components_product_variants",
+  "info": {
+    "displayName": "Variant"
+  },
+  "options": {},
+  "attributes": {
+    "name": {
+      "type": "string",
+      "required": true
+    },
+    "sku": {
+      "type": "string"
+    },
+    "price": {
+      "type": "integer"
+    },
+    "stock": {
+      "type": "integer",
+      "default": 0
+    },
+    "isAvailable": {
+      "type": "boolean"
+    }
+  },
+  "config": {}
+}

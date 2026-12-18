@@ -1,0 +1,27 @@
+{
+  "collectionName": "components_mock_blocks_feature_items",
+  "info": {
+    "displayName": "Feature Item",
+    "icon": "arrowDown"
+  },
+  "options": {},
+  "attributes": {
+    "icon": {
+      "type": "media",
+      "multiple": false,
+      "allowedTypes": [
+        "images",
+        "files",
+        "videos",
+        "audios"
+      ]
+    },
+    "title": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    }
+  },
+  "config": {}
+}
