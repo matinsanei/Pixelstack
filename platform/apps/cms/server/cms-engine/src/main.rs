@@ -1045,8 +1045,8 @@ async fn main() -> anyhow::Result<()> {
         .route("/upload/configuration", get(upload_get_configuration))
         .route("/upload/folders", get(upload_get_folders))
         .route("/upload/folders/", get(upload_get_folders))
-        .route("/upload/files", get(upload_list_files))
-        .route("/upload/files/", get(upload_list_files))
+        .route("/upload/files", get(upload_list_files).post(upload_single_file))
+        .route("/upload/files/", get(upload_list_files).post(upload_single_file))
         .route("/upload/files/:id", get(upload_get_file).delete(upload_delete_file))
         .route("/upload", post(upload_file))
         .route("/content-type-builder/schema", get(get_all_schemas))
@@ -3214,10 +3214,10 @@ async fn upload_delete_file(
     (StatusCode::NOT_FOUND, Json(json!({ "error": "File not found" }))).into_response()
 }
 
-async fn upload_file(
-    State(state): State<Arc<AppState>>,
+async fn handle_upload_inner(
+    state: Arc<AppState>,
     multipart: axum::extract::Multipart,
-) -> impl IntoResponse {
+) -> Result<Vec<models::MediaAsset>, (StatusCode, Json<Value>)> {
     match media::MediaService::handle_upload(multipart, &state.uploads_dir, "").await {
         Ok(assets) => {
             let mut media_list = state.media_assets.write().await;
@@ -3225,15 +3225,44 @@ async fn upload_file(
                 let _ = state.db.upsert_media(asset).await;
                 media_list.insert(0, asset.clone());
             }
-            (StatusCode::CREATED, Json(json!(assets))).into_response()
+            Ok(assets)
         }
         Err(e) => {
             tracing::error!("Upload failed: {:?}", e);
-            (
+            Err((
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": { "message": "Upload failed" } })),
-            ).into_response()
+            ))
         }
+    }
+}
+
+async fn upload_file(
+    State(state): State<Arc<AppState>>,
+    multipart: axum::extract::Multipart,
+) -> impl IntoResponse {
+    match handle_upload_inner(state, multipart).await {
+        Ok(assets) => (StatusCode::CREATED, Json(json!(assets))).into_response(),
+        Err(err_resp) => err_resp.into_response(),
+    }
+}
+
+async fn upload_single_file(
+    State(state): State<Arc<AppState>>,
+    multipart: axum::extract::Multipart,
+) -> impl IntoResponse {
+    match handle_upload_inner(state, multipart).await {
+        Ok(mut assets) => {
+            if let Some(asset) = assets.drain(..).next() {
+                (StatusCode::CREATED, Json(json!(asset))).into_response()
+            } else {
+                (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({ "error": { "message": "No file uploaded" } })),
+                ).into_response()
+            }
+        }
+        Err(err_resp) => err_resp.into_response(),
     }
 }
 
