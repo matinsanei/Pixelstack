@@ -38,7 +38,11 @@ services:
       - "--entrypoints.web.http.redirections.entryPoint.permanent=true"
       # HTTP → HTTPS global redirect
       - "--entrypoints.websecure.address=:443"
+      - "--entrypoints.websecure.http.tls.certResolver=le"
       - "--entrypoints.websecure.http2.maxConcurrentStreams=250"
+      - "--certificatesresolvers.le.acme.email=${LETSENCRYPT_EMAIL:-admin@${DOMAIN_NAME}}"
+      - "--certificatesresolvers.le.acme.storage=/letsencrypt/acme.json"
+      - "--certificatesresolvers.le.acme.tlschallenge=true"
       # WebTransport (QUIC/HTTP-3, UDP): L4 passthrough to realtime:7002.
       # TCP :443 and UDP :443 coexist (different sockets). If a front proxy
       # eats UDP (Cloudflare orange-cloud), clients fall back to WSS.
@@ -94,6 +98,7 @@ services:
       - "./traefik/middlewares.yml:/etc/traefik/dynamic/middlewares.yml:ro"
       - "./traefik/tcp-routers.yml:/etc/traefik/dynamic/tcp-routers.yml:ro"
       - "./traefik/certs:/certs:ro"
+      - "./traefik/letsencrypt:/letsencrypt"
       - "./traefik/dynamic/tls.yml:/etc/traefik/dynamic/tls.yml:ro"
       - "./traefik/dynamic/headers.yml:/etc/traefik/dynamic/headers.yml:ro"
       - "./traefik/secrets:/run/secrets:ro"
@@ -1146,7 +1151,10 @@ services:
       - SALEOR_DB_URL_WRITE=postgres://saleor:${SALEOR_DB_PASSWORD}@saleor-db:5432/saleor
       # Saleor & Payload CMS
       - SALEOR_API_URL=http://saleor-api:8000/graphql/
-      - PAYLOAD_CMS_URL=http://payload-cms:3000
+      - PAYLOAD_CMS_URL=http://ar-cms:8088
+      - CMS_API_URL=http://ar-cms:8088
+      - CMS_SEED_ADMIN_EMAIL=${CMS_SEED_ADMIN_EMAIL:-admin@${DOMAIN_NAME}}
+      - CMS_SEED_ADMIN_PASSWORD=${CMS_SEED_ADMIN_PASSWORD:-}
       # Hub SSO ticket minting (passwordless hop to apps).
       - HUB_SSO_SECRET=${HUB_SSO_SECRET}
       # Edge (Authelia/LLDAP) provisioning — hub shop owners get an LLDAP
@@ -1203,7 +1211,10 @@ services:
       # ✅ Payload revalidate webhook (shared with payload-cms).
       - PAYLOAD_REVALIDATE_SECRET=${PAYLOAD_REVALIDATE_SECRET}
       # ✅ Payload CMS draft source (storefront preview of Payload drafts)
-      - PAYLOAD_CMS_URL=http://payload-cms:3000
+      - PAYLOAD_CMS_URL=http://ar-cms:8088
+      - CMS_API_URL=http://ar-cms:8088
+      - CMS_SEED_ADMIN_EMAIL=${CMS_SEED_ADMIN_EMAIL:-admin@${DOMAIN_NAME}}
+      - CMS_SEED_ADMIN_PASSWORD=${CMS_SEED_ADMIN_PASSWORD:-}
       - PAYLOAD_SERVICE_EMAIL=${PAYLOAD_SERVICE_EMAIL:-svc-preview@${DOMAIN_NAME}}
       - PAYLOAD_SERVICE_PASSWORD=${PAYLOAD_SERVICE_PASSWORD:-}
 
@@ -1611,7 +1622,7 @@ services:
 
       # 5. Internal connection to Payload CMS (very important for SSR)
       # Direct reference to the Payload CMS container name
-      - CMS_API_URL=http://payload-cms:3000
+      - CMS_API_URL=http://ar-cms:8088
 
       # 6. MinIO Media Server URLs
       # Public URL (for client-side image requests)
@@ -1910,7 +1921,20 @@ services:
         # Schema comes from Django's own migration history (the Rust engine
         # is schema-faithful by design; `migrate` shells out to this).
         DATABASE_URL="postgres://saleor:$${SALEOR_DB_PASSWORD:?SALEOR_DB_PASSWORD must be set}@saleor-db:5432/$${SHOP2_DB_NAME:-saleor_shop2}" python /app/manage.py migrate --no-input;
+        # Ensure extra columns expected by saleor-rust exist on both DBs (idempotent).
+        python - <<'PYEOF'
+        import os, pathlib, psycopg
+        pw = os.environ.get("SALEOR_DB_PASSWORD")
+        sql = pathlib.Path("/app/saleor-schema-ensure.sql").read_text()
+        for db_name in ("saleor", os.environ.get("SHOP2_DB_NAME", "saleor_shop2")):
+            dsn = f"postgres://saleor:{pw}@saleor-db:5432/{db_name}"
+            with psycopg.connect(dsn, autocommit=True) as conn:
+                conn.execute(sql)
+            print(f"Verified saleor-rust schema columns on {db_name}")
+        PYEOF
         echo 'shop1+shop2 DBs ready';
+    volumes:
+      - ./database-infrastructure/postgres/saleor-schema-ensure.sql:/app/saleor-schema-ensure.sql:ro
     environment:
       - SALEOR_DB_PASSWORD=${SALEOR_DB_PASSWORD:-}
       - SHOP2_DB_NAME=${SHOP2_DB_NAME:-saleor_shop2}
@@ -3234,6 +3258,44 @@ services:
     cap_drop:
       - ALL
     logging: *default-logging
+
+  # --- Rust CMS Engine (cms.DOMAIN_NAME) ---
+  ar-cms:
+    image: ghcr.io/matinsanei/pixelstack/ar-cms:latest
+    container_name: pixelstack_ar_cms
+    restart: unless-stopped
+    environment:
+      - PORT=8088
+      - CMS_SCHEMAS_DIR=/app/schemas
+      - CMS_DATA_DIR=/app/data
+      - CMS_SEED_ADMIN_EMAIL=${CMS_SEED_ADMIN_EMAIL:-admin@${DOMAIN_NAME}}
+      - CMS_SEED_ADMIN_PASSWORD=${CMS_SEED_ADMIN_PASSWORD:-}
+      - JWT_SECRET=${JWT_SECRET}
+    volumes:
+      - ./platform/apps/cms/server/schemas:/app/schemas:ro
+      - cms_data:/app/data
+    networks:
+      - pixelstack-network
+
+  # --- CMS Admin SPA (cms.DOMAIN_NAME) ---
+  cms-admin:
+    image: ghcr.io/matinsanei/pixelstack/cms-admin:latest
+    container_name: pixelstack_cms_admin
+    restart: unless-stopped
+    depends_on:
+      - ar-cms
+    networks:
+      - pixelstack-network
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=pixelstack-network"
+      - "traefik.http.routers.cms-admin.rule=Host(`cms.${DOMAIN_NAME}`)"
+      - "traefik.http.routers.cms-admin.entrypoints=websecure"
+      - "traefik.http.routers.cms-admin.tls=true"
+      - "traefik.http.routers.cms-admin.priority=100"
+      - "traefik.http.routers.cms-admin.service=cms-admin"
+      - "traefik.http.services.cms-admin.loadbalancer.server.port=80"
+
 volumes:
   # --- Infrastructure ---
   postgres_primary_data:
@@ -3270,6 +3332,7 @@ volumes:
   # --- Application Specific ---
   # mongodb_data: Removed - migrated to PostgreSQL
   saleor_db_data:
+  cms_data:
   saleor_redis_data:
   saleor-media:
   rustfs_data:
