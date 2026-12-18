@@ -3258,15 +3258,25 @@ services:
       - cms_data:/app/data
     networks:
       - pixelstack-network
+
+  # --- CMS Admin SPA (cms.DOMAIN_NAME) ---
+  cms-admin:
+    image: ghcr.io/matinsanei/pixelstack/cms-admin:latest
+    container_name: pixelstack_cms_admin
+    restart: unless-stopped
+    depends_on:
+      - ar-cms
+    networks:
+      - pixelstack-network
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=pixelstack-network"
-      - "traefik.http.routers.ar-cms.rule=Host(`cms.${DOMAIN_NAME}`)"
-      - "traefik.http.routers.ar-cms.entrypoints=websecure"
-      - "traefik.http.routers.ar-cms.tls=true"
-      - "traefik.http.routers.ar-cms.priority=60"
-      - "traefik.http.routers.ar-cms.service=ar-cms"
-      - "traefik.http.services.ar-cms.loadbalancer.server.port=8088"
+      - "traefik.http.routers.cms-admin.rule=Host(`cms.${DOMAIN_NAME}`)"
+      - "traefik.http.routers.cms-admin.entrypoints=websecure"
+      - "traefik.http.routers.cms-admin.tls=true"
+      - "traefik.http.routers.cms-admin.priority=100"
+      - "traefik.http.routers.cms-admin.service=cms-admin"
+      - "traefik.http.services.cms-admin.loadbalancer.server.port=80"
 
 volumes:
   # --- Infrastructure ---

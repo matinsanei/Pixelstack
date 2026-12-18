@@ -16,6 +16,7 @@ on:
           - web-frontend
           - admin-vip
           - ar-cms
+          - cms-admin
   push:
     branches: [main]
     tags: ['v*']
@@ -54,7 +55,15 @@ jobs:
             admin-vip:
               - 'platform/apps/admin-vip/**'
             ar-cms:
-              - 'platform/apps/cms/**'
+              - 'platform/apps/cms/server/cms-engine/**'
+              - 'platform/apps/cms/Dockerfile'
+            cms-admin:
+              - 'platform/apps/cms/src/**'
+              - 'platform/apps/cms/index.html'
+              - 'platform/apps/cms/package.json'
+              - 'platform/apps/cms/vite.config.ts'
+              - 'platform/apps/cms/nginx.conf'
+              - 'platform/apps/cms/Dockerfile.admin'
       - name: Compute changed service matrix
         id: set-matrix
         run: |
@@ -68,6 +77,7 @@ jobs:
               {"name": "web-frontend", "context": "platform/apps/web", "dockerfile": "platform/apps/web/Dockerfile"},
               {"name": "admin-vip", "context": "platform/apps/admin-vip", "dockerfile": "platform/apps/admin-vip/Dockerfile"},
               {"name": "ar-cms", "context": "platform/apps/cms/server/cms-engine", "dockerfile": "platform/apps/cms/Dockerfile"},
+              {"name": "cms-admin", "context": "platform/apps/cms", "dockerfile": "platform/apps/cms/Dockerfile.admin"},
           ]
 
           event = "${{ github.event_name }}"
@@ -80,6 +90,7 @@ jobs:
               "web-frontend": "${{ steps.filter.outputs.web-frontend }}" == "true",
               "admin-vip": "${{ steps.filter.outputs.admin-vip }}" == "true",
               "ar-cms": "${{ steps.filter.outputs.ar-cms }}" == "true",
+              "cms-admin": "${{ steps.filter.outputs.cms-admin }}" == "true",
           }
 
           if ref.startswith("refs/tags/"):
