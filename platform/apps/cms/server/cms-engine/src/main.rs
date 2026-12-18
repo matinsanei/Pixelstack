@@ -4412,6 +4412,21 @@ async fn get_entry(
     )
 }
 
+fn find_entry_pos(entries: &[ContentEntry], id: &str, req_locale: Option<&str>) -> Option<usize> {
+    if let Ok(num_id) = id.parse::<u64>() {
+        entries.iter().position(|e| e.id == num_id)
+    } else if let Some(loc) = req_locale {
+        entries
+            .iter()
+            .position(|e| e.document_id == id && e.locale.as_deref() == Some(loc))
+            .or_else(|| entries.iter().position(|e| e.document_id == id))
+    } else {
+        entries
+            .iter()
+            .position(|e| e.document_id == id || e.id.to_string() == id)
+    }
+}
+
 async fn update_entry(
     Path((uid, id)): Path<(String, String)>,
     State(state): State<Arc<AppState>>,
@@ -4441,14 +4456,7 @@ async fn update_entry(
     let mut entries_map = state.entries.write().await;
     let entries = entries_map.entry(uid.clone()).or_default();
 
-    let entry_pos = if let Ok(num_id) = id.parse::<u64>() {
-        entries.iter().position(|e| e.id == num_id)
-    } else if let Some(ref loc) = target_locale {
-        entries.iter().position(|e| e.document_id == id && e.locale.as_deref() == Some(loc))
-            .or_else(|| entries.iter().position(|e| e.document_id == id))
-    } else {
-        entries.iter().position(|e| e.document_id == id || e.id.to_string() == id)
-    };
+    let entry_pos = find_entry_pos(entries, &id, target_locale.as_deref());
 
     if let Some(pos) = entry_pos {
         let entry = &mut entries[pos];
@@ -4552,23 +4560,43 @@ async fn publish_entry(
     Path((uid, id)): Path<(String, String)>,
     State(state): State<Arc<AppState>>,
     Query(params): Query<HashMap<String, String>>,
+    body: Option<Json<HashMap<String, Value>>>,
 ) -> impl IntoResponse {
     let default_loc = state.default_locale_code().await;
     let now = chrono::Utc::now().to_rfc3339();
     let mut entries_map = state.entries.write().await;
     let entries = entries_map.entry(uid.clone()).or_default();
 
-    let req_locale = params.get("locale").or_else(|| params.get("plugins[i18n][locale]"));
-    let entry_pos = if let Ok(num_id) = id.parse::<u64>() {
-        entries.iter().position(|e| e.id == num_id)
-    } else if let Some(loc) = req_locale {
-        entries.iter().position(|e| e.document_id == id && e.locale.as_deref() == Some(loc))
-    } else {
-        entries.iter().position(|e| e.document_id == id || e.id.to_string() == id)
-    };
+    let mut payload = body.map(|Json(p)| p).unwrap_or_default();
+    let body_locale = payload
+        .remove("locale")
+        .and_then(|v| v.as_str().map(|s| s.to_string()));
+    let req_locale = body_locale
+        .as_deref()
+        .or_else(|| params.get("locale").map(|s| s.as_str()))
+        .or_else(|| params.get("plugins[i18n][locale]").map(|s| s.as_str()));
+
+    let entry_pos = find_entry_pos(entries, &id, req_locale);
 
     if let Some(pos) = entry_pos {
         let entry = &mut entries[pos];
+
+        payload.remove("id");
+        payload.remove("documentId");
+        payload.remove("createdAt");
+        payload.remove("updatedAt");
+        payload.remove("publishedAt");
+        payload.remove("status");
+        payload.remove("_expectedUpdatedAt");
+        payload.remove("_collisionCheckUpdatedAt");
+        payload.remove("_forceOverwrite");
+        for (k, v) in payload {
+            entry.fields.insert(k, v);
+        }
+        if let Some(loc) = body_locale {
+            entry.locale = Some(loc);
+        }
+
         entry.published_at = Some(now.clone());
         entry.updated_at = now.clone();
         entry.status = Some("published".to_string());
@@ -4612,13 +4640,7 @@ async fn unpublish_entry(
     let entries = entries_map.entry(uid.clone()).or_default();
 
     let req_locale = params.get("locale").or_else(|| params.get("plugins[i18n][locale]"));
-    let entry_pos = if let Ok(num_id) = id.parse::<u64>() {
-        entries.iter().position(|e| e.id == num_id)
-    } else if let Some(loc) = req_locale {
-        entries.iter().position(|e| e.document_id == id && e.locale.as_deref() == Some(loc))
-    } else {
-        entries.iter().position(|e| e.document_id == id || e.id.to_string() == id)
-    };
+    let entry_pos = find_entry_pos(entries, &id, req_locale.map(|s| s.as_str()));
 
     if let Some(pos) = entry_pos {
         let entry = &mut entries[pos];
