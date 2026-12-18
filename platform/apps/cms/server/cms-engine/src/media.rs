@@ -175,21 +175,32 @@ impl MediaService {
         base_url: &str,
     ) -> Result<Vec<MediaAsset>> {
         let mut uploaded_assets = Vec::new();
+        let mut file_infos: Vec<Value> = Vec::new();
         fs::create_dir_all(uploads_dir)?;
 
         let cache_dir = uploads_dir.join("cache");
         let _ = fs::create_dir_all(&cache_dir);
 
         while let Some(field) = multipart.next_field().await? {
-            let file_name = field
-                .file_name()
-                .map(|s| s.to_string())
-                .unwrap_or_else(|| format!("file_{}", Uuid::new_v4()));
+            let field_name = field.name().map(|s| s.to_string()).unwrap_or_default();
+            let raw_file_name = field.file_name().map(|s| s.to_string());
 
             let bytes = field.bytes().await?;
             if bytes.is_empty() {
                 continue;
             }
+
+            // Strapi upload sends metadata in a `fileInfo` JSON field alongside `files`.
+            if field_name == "fileInfo" || raw_file_name.is_none() {
+                if field_name == "fileInfo" {
+                    if let Ok(info_val) = serde_json::from_slice::<Value>(&bytes) {
+                        file_infos.push(info_val);
+                    }
+                }
+                continue;
+            }
+
+            let file_name = raw_file_name.unwrap();
             if bytes.len() > MAX_UPLOAD_BYTES {
                 bail!("Upload exceeds the 25 MB limit");
             }
@@ -251,6 +262,20 @@ impl MediaService {
             };
 
             uploaded_assets.push(asset);
+        }
+
+        for (idx, asset) in uploaded_assets.iter_mut().enumerate() {
+            if let Some(info) = file_infos.get(idx) {
+                if let Some(name) = info.get("name").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
+                    asset.name = name.to_string();
+                }
+                if let Some(alt) = info.get("alternativeText").and_then(|v| v.as_str()) {
+                    asset.alternative_text = Some(alt.to_string());
+                }
+                if let Some(cap) = info.get("caption").and_then(|v| v.as_str()) {
+                    asset.caption = Some(cap.to_string());
+                }
+            }
         }
 
         Ok(uploaded_assets)
