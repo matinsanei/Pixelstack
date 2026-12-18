@@ -47,39 +47,39 @@ import contentManager from '@strapi/content-manager/strapi-admin';
 import contentTypeBuilder from '@strapi/content-type-builder/strapi-admin';
 import upload from '@strapi/upload/strapi-admin';
 
-// Default to Sara Studio sage-green light theme if not previously chosen
+// Force dark mode as the default experience if not previously chosen
 if (typeof window !== 'undefined' && !localStorage.getItem('STRAPI_THEME')) {
-  localStorage.setItem('STRAPI_THEME', 'light');
+  localStorage.setItem('STRAPI_THEME', 'dark');
 }
 
-// Sara Studio Sage Green & Cream Light Theme
+// Sleek Modern Light Theme with Royal Purple / Violet Accents
 const customLightTheme = {
   colors: {
-    // Surface backgrounds - Warm Cream cards over Sage Green (#94ad6c) canvas
-    neutral0: '#fbf9f2',      // Primary card, panel, modal background
-    neutral100: '#94ad6c',    // Global app page background (Sara Studio sage green)
-    neutral150: '#f1eee2',    // Elevated surfaces, input hover states
-    neutral200: '#dcd7c5',    // Subtle borders & dividers
-    neutral300: '#b7b29e',    // Secondary borders
-    neutral400: '#7a7d72',    // Placeholder text, icons
-    neutral500: '#5e6256',    // Muted labels, secondary descriptions
-    neutral600: '#3f4439',    // Body text
-    neutral700: '#272c22',    // Emphasized body text
-    neutral800: '#1d2219',    // Headings
-    neutral900: '#181c14',    // Main headings
+    // Surface backgrounds - Clean White & GitHub Light Grays
+    neutral0: '#ffffff',      // Primary card, panel, modal background
+    neutral100: '#f6f8fa',    // Global app page background (GitHub light canvas)
+    neutral150: '#eaeef2',    // Elevated surfaces, input hover states
+    neutral200: '#d0d7de',    // Subtle borders & dividers
+    neutral300: '#afb8c1',    // Secondary borders
+    neutral400: '#8c959f',    // Placeholder text, icons
+    neutral500: '#6e7781',    // Muted labels, secondary descriptions
+    neutral600: '#424a53',    // Body text
+    neutral700: '#24292f',    // Emphasized body text
+    neutral800: '#1f2328',    // Headings
+    neutral900: '#1f2328',    // Main headings
     neutral1000: '#000000',   // Maximum contrast text
 
-    // Primary - Sara Studio Sage / Olive Green
-    primary100: '#edf3e2',    // Soft sage badge background
-    primary200: '#d7e4c2',    // Soft sage outline
-    primary500: '#94ad6c',    // Sage interactive hover
-    primary600: '#647d3f',    // Deep sage primary action buttons
-    primary700: '#4f6430',    // Active / pressed primary
+    // Primary - Royal Violet / Purple
+    primary100: '#f5f3ff',    // Very soft purple badge background
+    primary200: '#ede9fe',    // Soft purple outline
+    primary500: '#8b5cf6',    // Purple interactive hover
+    primary600: '#7c3aed',    // Royal Violet primary action buttons
+    primary700: '#6d28d9',    // Active / pressed primary
 
     // Button colors
-    buttonPrimary500: '#7b9653',
-    buttonPrimary600: '#647d3f',
-    buttonNeutral0: '#fbf9f2',
+    buttonPrimary500: '#8b5cf6',
+    buttonPrimary600: '#7c3aed',
+    buttonNeutral0: '#ffffff',
 
     // Success - Emerald
     success100: '#dafbe1',
@@ -102,12 +102,12 @@ const customLightTheme = {
     warning600: '#9a6700',
     warning700: '#7d4e00',
 
-    // Alternative - Soft Sage
-    alternative100: '#edf3e2',
-    alternative200: '#d7e4c2',
-    alternative500: '#94ad6c',
-    alternative600: '#647d3f',
-    alternative700: '#4f6430',
+    // Alternative - Soft Purple
+    alternative100: '#f5f3ff',
+    alternative200: '#ede9fe',
+    alternative500: '#8b5cf6',
+    alternative600: '#7c3aed',
+    alternative700: '#6d28d9',
 
     // Secondary - Slate Gray
     secondary100: '#f6f8fa',
@@ -123,34 +123,34 @@ const customLightTheme = {
   },
 };
 
-// Deep Sage Forest Dark Theme with Sara Studio Sage Green Accents
+// GitHub & Discord Sleek Charcoal / Matte Gray Dark Theme with Royal Purple Accents
 const customDarkTheme = {
   colors: {
-    // Surface backgrounds - Deep Sage Charcoal
-    neutral0: '#2b3520',      // Primary card, panel, modal background
-    neutral100: '#222a19',    // Global app page background
-    neutral150: '#354227',    // Elevated surfaces, input background, hover states
-    neutral200: '#455634',    // Sharp subtle borders & dividers
-    neutral300: '#576c42',    // Secondary borders / inactive tabs
-    neutral400: '#879873',    // Placeholder text, muted icons
-    neutral500: '#a3b38f',    // Muted labels, secondary descriptions
-    neutral600: '#d3dcc7',    // Regular body text
-    neutral700: '#ebf0e4',    // High contrast body text
-    neutral800: '#f4f7ef',    // Subheadings and emphasized text
-    neutral900: '#fbf9f2',    // Main headings (warm cream)
+    // Surface backgrounds - GitHub Dark Canvas & Discord Matte Charcoal
+    neutral0: '#161b22',      // Primary card, panel, modal background (GitHub Dark surface / Discord #2b2d31)
+    neutral100: '#0d1117',    // Global app page background (GitHub Dark canvas / Discord #1e1f22)
+    neutral150: '#21262d',    // Elevated surfaces, input background, hover states (GitHub Dark elevated / Discord #313338)
+    neutral200: '#30363d',    // Sharp subtle borders & dividers (GitHub Dark border / Discord #383a40)
+    neutral300: '#3c444d',    // Secondary borders / inactive tabs (Discord #4e5058)
+    neutral400: '#6e7681',    // Placeholder text, muted icons (Discord #80848e)
+    neutral500: '#8b949e',    // Muted labels, secondary descriptions (Discord #949ba4)
+    neutral600: '#c9d1d9',    // Regular body text (Discord #dbdee1)
+    neutral700: '#e6edf3',    // High contrast body text (GitHub text-primary)
+    neutral800: '#f0f6fc',    // Subheadings and emphasized text
+    neutral900: '#ffffff',    // Main headings (pure white)
     neutral1000: '#ffffff',   // Maximum contrast text
 
-    // Primary - Sara Studio Sage Green
-    primary100: '#313d23',    // Subtle sage tint for active badges
-    primary200: '#475933',    // Outline / selection border
-    primary500: '#a3bc7d',    // Sage hover state
-    primary600: '#94ad6c',    // Sara Studio sage primary action button
-    primary700: '#7a9353',    // Active / pressed primary action
+    // Primary - Vibrant Discord / Royal Violet Purple
+    primary100: '#241e3d',    // Subtle purple/charcoal tint for active badges
+    primary200: '#3c2e64',    // Outline / selection border
+    primary500: '#8b5cf6',    // Purple hover state
+    primary600: '#7c3aed',    // Royal Violet primary action button
+    primary700: '#6d28d9',    // Active / pressed primary action
 
     // Button colors
-    buttonPrimary500: '#94ad6c',
-    buttonPrimary600: '#7a9353',
-    buttonNeutral0: '#fbf9f2',
+    buttonPrimary500: '#8b5cf6',
+    buttonPrimary600: '#7c3aed',
+    buttonNeutral0: '#ffffff',
 
     // Success - GitHub Green
     success100: '#13231b',
@@ -173,12 +173,12 @@ const customDarkTheme = {
     warning600: '#bb8009',
     warning700: '#f8e3a1',
 
-    // Alternative - Soft Sage
-    alternative100: '#313d23',
-    alternative200: '#475933',
-    alternative500: '#a3bc7d',
-    alternative600: '#94ad6c',
-    alternative700: '#dce8c8',
+    // Alternative - Discord Soft Purple
+    alternative100: '#26203a',
+    alternative200: '#382e59',
+    alternative500: '#a78bfa',
+    alternative600: '#8b5cf6',
+    alternative700: '#ddd6fe',
 
     // Secondary - Discord / GitHub Neutral Gray
     secondary100: '#161b22',
@@ -205,10 +205,10 @@ if (container) {
     },
     customisations: {
       auth: {
-        logo: '/logo.png',
+        logo: '/logo.png?v=2',
       },
       menu: {
-        logo: '/logo-menu.png',
+        logo: '/logo-menu.png?v=2',
       },
       config: {
         theme: {
@@ -216,10 +216,10 @@ if (container) {
           dark: customDarkTheme,
         },
         auth: {
-          logo: '/logo.png',
+          logo: '/logo.png?v=2',
         },
         menu: {
-          logo: '/logo-menu.png',
+          logo: '/logo-menu.png?v=2',
         },
         locales: ['en', 'fa'],
         notifications: {
