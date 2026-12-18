@@ -5,9 +5,6 @@ import { useRouter, usePathname, Link } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import Icon from "@/shared/ui/AppIcon";
 import { useCart } from "@/core/providers/CartContext";
-import { useShop } from "@/core/providers/ShopContext";
-import { isSocialPath } from "@/lib/social-paths";
-import { useOwnProfileQuery } from "@/features/social/queries";
 
 interface MobileMenuLink {
   title: string;
@@ -32,7 +29,6 @@ interface MobileFooterProps {
 const MobileFooter: React.FC<MobileFooterProps> = ({ cartItemsCount = 0 }) => {
   const pathname = usePathname();
   const router = useRouter();
-  const shop = useShop();
   const [isDarkMode, setIsDarkMode] = useState(true);
   const t = useTranslations("nav");
 
@@ -42,25 +38,7 @@ const MobileFooter: React.FC<MobileFooterProps> = ({ cartItemsCount = 0 }) => {
   const cartCount = cartItemsCount > 0 ? cartItemsCount : liveCartCount;
 
   // Real platform profile handle (claimed username) for the Profile tab.
-  // Falls back to login when the session has no claimed profile yet.
-  const me = useOwnProfileQuery();
-  const profilePath = me.data?.username ? `/u/${me.data.username}` : "/auth/login";
-
   const mobileMenuLinks: MobileMenuLink[] = useMemo(() => {
-    // Social surface gets its own tabs (Feed/Explore/Post/Messages/Profile).
-    // Shop tabs stay exactly as they were everywhere else. The Artemify apex
-    // is social on every path (including /dashboard).
-    if (isSocialPath(pathname) || shop.id === 'artemify') {
-      return [
-        { title: t("feed"), path: "/feed", icon: "Home", activeIcon: "HomeFill" },
-        // Compass: explore = discovery, not literal text search.
-        { title: t("explore"), path: "/explore", icon: "Compass", activeIcon: "CompassFill" },
-        // Messages active fill uses the contrast chip so the plane's fold
-        // notch reads as inverse-color interior lines (user request).
-        { title: t("messages"), path: "/messages", icon: "Send", activeIcon: "SendFill" },
-        { title: t("profile"), path: profilePath, icon: "User", activeIcon: "UserFill" },
-      ];
-    }
     return [
       { title: t("home"), path: "/", icon: "Home" },
       { title: t("categories"), path: "/categories", icon: "Grid" },
@@ -68,7 +46,7 @@ const MobileFooter: React.FC<MobileFooterProps> = ({ cartItemsCount = 0 }) => {
       { title: t("cart"), path: "/cart", icon: "ShoppingCart" },
       { title: t("dashboard"), path: "/dashboard", icon: "User" },
     ];
-  }, [t, pathname, profilePath, shop.id]);
+  }, [t]);
 
   // Prefetch all destinations so navigation feels instant like an SPA.
   useEffect(() => {

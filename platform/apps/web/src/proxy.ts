@@ -192,66 +192,18 @@ export async function proxy(request: NextRequest) {
   }
 
   // ------------------------------
-  // Non-API: resolve shop, stamp headers, locale + mode guards
+  // Non-API: single-shop Sara Studio routing (no multi-tenant / social redirects)
   // ------------------------------
   const host = request.headers.get('host') || '';
   const shop: ShopProfile = await resolveShop(host).catch(() => FALLBACK_SHOP);
+  const applyNoIndex = (res: NextResponse): NextResponse => res;
 
-  // Unknown shop address (e.g. a typo'd `<slug>.artemify.cloud`): render a
-  // branded "store not found" page instead of silently serving the wrong
-  // shop. Scoped to the managed subdomain space only — apex, custom (BYOD)
-  // and local/dev hosts keep the legacy fallback and never 404 here.
-  const bareHost = host.toLowerCase().split(':')[0] || '';
-  // SEO policy (hub): auto-subdomain shops (<slug>.artemify.cloud) are
-  // ALWAYS noindex — the operator takes no indexing risk for shops without
-  // their own domain. Custom-domain shops are indexable. Applied as
-  // X-Robots-Tag (covers every response incl. cached/edge) — page-level
-  // robots meta is a second layer, not the enforcement.
-  const hubBase = (process.env.NEXT_PUBLIC_HUB_BASE_DOMAIN || 'artemify.cloud').toLowerCase();
-  const noIndexHost = bareHost.endsWith(`.${hubBase}`);
-  const applyNoIndex = (res: NextResponse): NextResponse => {
-    if (noIndexHost) res.headers.set('X-Robots-Tag', 'noindex, nofollow');
-    return res;
-  };
-  if (
-    !shop.known &&
-    bareHost.endsWith(`.${hubBase}`) &&
-    pathname !== '/store-not-found' &&
-    !pathname.startsWith('/store-not-found/')
-  ) {
+  // Removed social/chat/AI frontend routes in single-shop branch -> redirect home
+  if (/^\/(?:(fa|en)\/)?(feed|explore|messages|ai|g|post|u|c)(?:\/|$)/.test(pathname)) {
     const url = request.nextUrl.clone();
-    url.pathname = '/store-not-found';
+    url.pathname = '/';
     url.search = '';
-    return applyNoIndex(NextResponse.rewrite(url));
-  }
-
-  // Apex home is the social product (feed/messenger), not the shop
-  // storefront: artemify.cloud/ lands on the feed. Scoped to the bare apex
-  // host only — shop subdomains and custom domains keep their own home.
-  // Prefixless /feed resolves to the default locale via the i18n rewrite
-  // below; an explicit /fa|/en prefix is preserved.
-  // Disabled on localhost and in mocked mode so shop development and local storefront testing work correctly.
-  const isLocalOrMocked = bareHost === 'localhost' || bareHost === '127.0.0.1' || process.env.NEXT_PUBLIC_MOCKED === '1';
-  if (!isLocalOrMocked && bareHost === apexHost && (pathname === '/' || /^\/(fa|en)\/?$/.test(pathname))) {
-    const m = pathname.match(/^\/(fa|en)(?=\/|$)/);
-    const url = request.nextUrl.clone();
-    url.pathname = m ? `/${m[1]}/feed` : '/feed';
-    url.search = request.nextUrl.search;
     return NextResponse.redirect(url);
-  }
-
-  // Apex auth is hub-style (email OTP + Google on /auth): the password form
-  // at /auth/login is disabled for the social profile, so deep links land
-  // on the working page instead of a "method locked" wall. Locale prefix
-  // and query string are preserved.
-  if (bareHost === apexHost) {
-    const loginMatch = pathname.match(/^\/(fa|en)\/auth\/login(\/|$)/) || pathname.match(/^\/auth\/login(\/|$)/);
-    if (loginMatch) {
-      const url = request.nextUrl.clone();
-      url.pathname = pathname.replace('/auth/login', '/auth').replace(/\/+$/, '') || '/auth';
-      url.search = request.nextUrl.search;
-      return NextResponse.redirect(url);
-    }
   }
   const shopHeaders = new Headers(request.headers);
   shopHeaders.set('x-shop-id', shop.id);

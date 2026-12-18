@@ -60,42 +60,24 @@ export interface ShopProfile {
   known: boolean;
 }
 
-const LEGACY_PROFILE: ShopProfile = {
+const SARA_STUDIO_PROFILE: ShopProfile = {
   id: 'default',
   mode: 'full',
   locales: ['fa', 'en'],
   channelSlug: 'default-channel',
   domains: [],
-  brand: {},
-  settings: { currency: 'IRT', authMethods: ['otp', 'email'], requireCheckoutOtp: true, themePreset: 'starter' },
+  brand: {
+    name: 'سارا استادیو',
+    seoTitle: 'سارا استادیو | گلدوزی دست‌دوز',
+  },
+  settings: {
+    currency: 'IRT',
+    authMethods: ['otp', 'password', 'email'],
+    requireCheckoutOtp: true,
+    themePreset: 'starter',
+  },
   known: true,
 };
-
-// Artemify social home (apex). Multi-tenancy is parked: the apex host never
-// hits the shop registry — it is the English-only social product with its
-// own brand, email+Google auth (same as the hub) and no shop chrome.
-const ARTEMIFY_SOCIAL_PROFILE: ShopProfile = {
-  id: 'artemify',
-  mode: 'full',
-  // Single 'en' locale: canonical URLs stay prefixless AND every /fa URL
-  // redirects to the clean form (proxy single-locale branch). English locked.
-  locales: ['en'],
-  channelSlug: 'default-channel',
-  domains: [],
-  // NOTE: no brand.logoUrl here on purpose. The house mark ships as a
-  // white/dark twin pair and <Logo> swaps them per theme; pinning the white
-  // /images/logo.png as a "custom" logo disables the swap and renders the
-  // mark white-on-white in light mode (header + /auth).
-  brand: { name: 'Artemify' },
-  settings: { currency: 'IRT', authMethods: ['email'], requireCheckoutOtp: true, themePreset: 'starter' },
-  known: true,
-};
-
-function apexHost(): string {
-  const base = (process.env.NEXT_PUBLIC_DOMAIN_NAME || process.env.DOMAIN_NAME || 'artemify.cloud')
-    .toLowerCase().replace(/^www\./, '');
-  return base;
-}
 
 const TTL_MS = 60_000;
 const cache = new Map<string, { at: number; profile: ShopProfile }>();
@@ -136,39 +118,9 @@ function sanitize(profile: unknown): ShopProfile | null {
   };
 }
 
-/** Resolve the shop owning `host` (server-only — uses internal API URL). */
-export async function resolveShop(host: string): Promise<ShopProfile> {
-  const key = (host || '').toLowerCase().split(':')[0] || 'default';
-  const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < TTL_MS) return hit.profile;
-  // Apex is the social product, not a shop — short-circuit before the registry.
-  if (key === apexHost()) {
-    cache.set(key, { at: Date.now(), profile: ARTEMIFY_SOCIAL_PROFILE });
-    return ARTEMIFY_SOCIAL_PROFILE;
-  }
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4000);
-    try {
-      const res = await fetch(
-        `${apiBase()}/api/shops/resolve?host=${encodeURIComponent(key)}`,
-        { signal: controller.signal, cache: 'no-store' },
-      );
-      if (res.ok) {
-        const profile = sanitize(await res.json().catch(() => null));
-        if (profile) {
-          cache.set(key, { at: Date.now(), profile });
-          return profile;
-        }
-      }
-    } finally {
-      clearTimeout(timer);
-    }
-  } catch {
-    /* fail-open to legacy below */
-  }
-  cache.set(key, { at: Date.now(), profile: LEGACY_PROFILE });
-  return LEGACY_PROFILE;
+/** Single-shop Sara Studio deployment: always resolve to the main store profile. */
+export async function resolveShop(_host: string): Promise<ShopProfile> {
+  return SARA_STUDIO_PROFILE;
 }
 
 /** For tests/dev: bypass the cache. */

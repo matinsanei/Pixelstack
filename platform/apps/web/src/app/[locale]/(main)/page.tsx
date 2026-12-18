@@ -63,7 +63,7 @@ export default async function HomePage({
   const isMocked = process.env.NEXT_PUBLIC_MOCKED === '1' || process.env.NODE_ENV === 'development';
   const baseLayout = (fetched && fetched.length > 0)
     ? fetched
-    : MOCK_HOME_LAYOUT;
+    : (isMocked ? MOCK_HOME_LAYOUT : []);
 
   if (!baseLayout || baseLayout.length === 0) {
     return <LayoutErrorFallback />;
@@ -112,7 +112,7 @@ export default async function HomePage({
   return (
     <>
       <OrganizationSchema
-        name={brand.name || brand.seoTitle || "Online store"}
+        name={brand.name || brand.seoTitle || "سارا استادیو"}
         url={WEBSITE_URL}
         logo={brand.logoUrl || (process.env.NEXT_PUBLIC_MEDIA_URL ? `${process.env.NEXT_PUBLIC_MEDIA_URL}/logo.png` : '/images/logo.png')}
         telephone={brand.supportPhone || undefined}

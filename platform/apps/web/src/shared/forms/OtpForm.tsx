@@ -36,7 +36,7 @@ const OtpForm: React.FC<OtpFormProps> = ({ identifier, initialRetryAfter = 0 }) 
   const { login } = useAuth();
   const router = useRouter();
   // Social home (apex) has no shop dashboard — land on the feed instead.
-  const homeAfterLogin = useShop().id === 'artemify' ? '/feed' : '/dashboard';
+  const homeAfterLogin = '/dashboard';
 
   const handleChange = useCallback(
     (index: number, value: string) => {

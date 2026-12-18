@@ -99,7 +99,7 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
   // Social surface: shop nav (Products/Categories/FAQ/Blog) and cart do not
   // belong here — but shop routes keep every pixel untouched.
   const pathname = usePathname();
-  const isSocial = isSocialPath(pathname) || shop.id === 'artemify';
+  const isSocial = false;
 
   const { cart } = useCart();
   const cartItemsCount = cart?.lines?.reduce((s, l) => s + (l.quantity || 0), 0) ?? 0;
@@ -356,7 +356,6 @@ const DesktopHeader: React.FC<{ variant: string }> = ({ variant }) => {
           </div>
 
           {!isSocial && !isCatalog && <CartButton cartBump={cartBump} cartItemsCount={cartItemsCount} />}
-          <MessagesButton label={t('nav.messages')} />
           {!isSocial && isCatalog && <CatalogCartLink />}
           <ThemeSwitcher />
 
@@ -413,7 +412,7 @@ const MobileHeader: React.FC = () => {
   const shop = useShop();
   const isCatalog = shop.mode === 'catalog';
   const mobilePathname = usePathname();
-  const isSocialMobile = isSocialPath(mobilePathname) || shop.id === 'artemify';
+  const isSocialMobile = false;
 
   return (
     <header
