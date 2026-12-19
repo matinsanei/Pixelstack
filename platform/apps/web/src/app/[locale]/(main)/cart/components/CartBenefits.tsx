@@ -1,83 +1,80 @@
 "use client";
 
-import React from 'react';
-import Icon from '@/shared/ui/AppIcon';
-import { useTranslations } from 'next-intl';
+import React from "react";
+import { useTranslations } from "next-intl";
+import {
+  StitchedReturnIcon,
+  StitchedShieldIcon,
+  StitchedSupportIcon,
+  StitchedTruckIcon,
+} from "@/shared/ui/EmbroideryIcons";
 
 const benefits = [
   {
-    icon: 'Truck',
-    titleKey: 'fastShipping',
-    descriptionKey: 'freeOver50',
-    bgGradient: 'from-blue-50 to-blue-100 dark:from-blue-500/10 dark:to-blue-500/5',
-    iconColor: 'text-zinc-900 dark:text-white',
+    Icon: StitchedTruckIcon,
+    titleKey: "fastShipping",
+    descriptionKey: "freeOver50",
   },
   {
-    icon: 'RefreshCw',
-    titleKey: 'returnPolicy',
-    descriptionKey: 'returnsDesc',
-    bgGradient: 'from-emerald-50 to-emerald-100 dark:from-emerald-500/10 dark:to-emerald-500/5',
-    iconColor: 'text-emerald-600 dark:text-emerald-400',
+    Icon: StitchedReturnIcon,
+    titleKey: "returnPolicy",
+    descriptionKey: "returnsDesc",
   },
   {
-    icon: 'Headphones',
-    titleKey: 'support247',
-    descriptionKey: 'supportDesc',
-    bgGradient: 'from-purple-50 to-purple-100 dark:from-purple-500/10 dark:to-purple-500/5',
-    iconColor: 'text-zinc-900 dark:text-white',
+    Icon: StitchedSupportIcon,
+    titleKey: "support247",
+    descriptionKey: "supportDesc",
   },
   {
-    icon: 'Shield',
-    titleKey: 'secureCheckout',
-    descriptionKey: 'secureCheckoutDesc',
-    bgGradient: 'from-amber-50 to-amber-100 dark:from-amber-500/10 dark:to-amber-500/5',
-    iconColor: 'text-amber-600 dark:text-amber-400',
+    Icon: StitchedShieldIcon,
+    titleKey: "secureCheckout",
+    descriptionKey: "secureCheckoutDesc",
   },
 ];
 
 const CartBenefits: React.FC = () => {
-  const t = useTranslations('cart');
+  const t = useTranslations("cart");
   return (
-    <section className="py-12 md:py-16 bg-white dark:bg-[#000000]  transition-colors duration-300">
+    <section className="py-12 md:py-16 bg-[#FAF7F2] dark:bg-[#1c261a] border-t border-dashed border-[#8CA86E]/50 dark:border-[#5b6258]/60 transition-colors duration-300">
       <div className="container mx-auto px-4">
         {/* Section Header */}
         <div className="text-center mb-8 md:mb-10">
-          <h2 className="text-xl md:text-2xl font-black text-gray-900 dark:text-[#E6E6E6]">
-            {t('whyShopWithUs')}
+          <h2 className="text-xl md:text-2xl font-medium text-[#172118] dark:text-[#d7d7cb]">
+            {t("whyShopWithUs")}
           </h2>
-          <p className="text-sm text-gray-500 dark:text-[#9CA3AF] mt-1">
-            {t('shoppingExperience')}
+          <p className="text-sm text-[#535C52] dark:text-[#d7d7cb]/70 mt-1.5">
+            {t("shoppingExperience")}
           </p>
         </div>
 
         {/* Benefits Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          {benefits.map((item, idx) => (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+          {benefits.map(({ Icon, titleKey, descriptionKey }) => (
             <div
-              key={idx}
-              className={`group bg-gradient-to-br ${item.bgGradient} rounded-2xl p-5 text-center transition-all duration-300 hover:shadow-lg hover:-translate-y-1 border border-gray-100 dark:border-white/5`}
+              key={titleKey}
+              className="group bg-[#F5F2DF] dark:bg-[#262f25] rounded-2xl p-5 text-center transition-colors duration-200 border border-dashed border-[#8CA86E]/50 dark:border-[#5b6258]/60 hover:border-[#5B7344] dark:hover:border-[#8CA86E]"
             >
-              <div className={`inline-flex p-3 rounded-xl bg-white dark:bg-[#0a0a0a] shadow-sm mb-3 ${item.iconColor}`}>
-                <Icon name={item.icon} size={24} />
+              <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-[#FAF7F2] dark:bg-[#1c261a] border border-[#172118]/10 dark:border-[#5b6258]/50 mb-3.5 text-[#5B7344] dark:text-[#8CA86E]">
+                <Icon size={22} />
               </div>
-              <h3 className="text-base md:text-lg font-bold text-gray-800 dark:text-[#E6E6E6] mb-1">
-                {t(item.titleKey)}
+              <h3 className="text-sm md:text-base font-medium text-[#172118] dark:text-[#d7d7cb] mb-1">
+                {t(titleKey)}
               </h3>
-              <p className="text-sm text-gray-500 dark:text-[#9CA3AF]">
-                {t(item.descriptionKey)}
+              <p className="text-xs md:text-sm text-[#535C52] dark:text-[#d7d7cb]/70 leading-[1.7]">
+                {t(descriptionKey)}
               </p>
             </div>
           ))}
         </div>
 
-        {/* Optional Trust Badge Line */}
-        <div className="mt-10 text-center">
-          <p className="text-xs text-gray-400 dark:text-[#6B7280] flex items-center justify-center gap-2 flex-wrap">
-            <span>{t('authenticProducts')}</span>
-            <span className="hidden sm:inline">•</span>
-            <span>{t('priceMatch')}</span>
-            <span className="hidden sm:inline">•</span>
-            <span>{t('lifetimeWarranty')}</span>
+        {/* Subtle Atelier Trust Line */}
+        <div className="mt-8 text-center">
+          <p className="text-xs text-[#535C52] dark:text-[#d7d7cb]/60 flex items-center justify-center gap-2.5 flex-wrap">
+            <span>دوخت کاملاً دست‌ساز</span>
+            <span>·</span>
+            <span>کتان و لنین طبیعی</span>
+            <span>·</span>
+            <span>بسته‌بندی هدیه آتلیه سارا</span>
           </p>
         </div>
       </div>

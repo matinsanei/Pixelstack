@@ -1,9 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Link, useRouter } from "@/i18n/navigation";
-import Icon from "@/shared/ui/AppIcon";
-import Button from "@/shared/ui/Button";
+import { Link } from "@/i18n/navigation";
 import Image from "next/image";
 import { useTranslations, useLocale } from "next-intl";
 import { formatMoney, intlLocale } from "@/lib/format-money";
@@ -11,10 +9,22 @@ import api from "@/services/api";
 import { useShop } from "@/core/providers/ShopContext";
 import { productHref } from "@/shared/utils/product-url";
 import type { Product } from "@/shared/types/filters";
+import {
+  EmbroideryHoopIcon,
+  StitchedArrowLeftIcon,
+  StitchedBagIcon,
+  StitchedEmptyBagIllustration,
+  StitchedGiftBoxIcon,
+  StitchedHelpIcon,
+  StitchedHomeIcon,
+  StitchedPhoneIcon,
+  StitchedPlusIcon,
+  ThreadedNeedleIcon,
+} from "@/shared/ui/EmbroideryIcons";
 
-interface Category {
+interface AtelierCategory {
   name: string;
-  icon: string;
+  Icon: React.FC<{ size?: number; className?: string }>;
   path: string;
   description: string;
 }
@@ -35,16 +45,35 @@ function getProductImageUrl(product: CatalogProduct): string | null {
 }
 
 const EmptyCart: React.FC = () => {
-  const router = useRouter();
-  const t = useTranslations('cart');
+  const t = useTranslations("cart");
   const locale = useLocale();
   const shop = useShop();
 
-  const categories: Category[] = [
-    { name: "Plastic Containers", icon: "Package", path: "/products", description: "Food storage and meal containers" },
-    { name: "Bags & Packaging", icon: "ShoppingBag", path: "/products", description: "Shopping bags and packaging materials" },
-    { name: "Bottles & Jars", icon: "Bottle", path: "/products", description: "Water bottles and liquid containers" },
-    { name: "Household Items", icon: "Home", path: "/products", description: "Kitchen tools and household utilities" },
+  const categories: AtelierCategory[] = [
+    {
+      name: "تابلوهای گلدوزی",
+      Icon: EmbroideryHoopIcon,
+      path: "/collection",
+      description: "آثار دست‌دوز روی کتان با قاب چوبی طبیعی",
+    },
+    {
+      name: "کیف و اکسسوری",
+      Icon: StitchedBagIcon,
+      path: "/collection",
+      description: "دوخت‌های ظریف روی لنین و پارچه ارگانیک",
+    },
+    {
+      name: "هدیه و یادگاری",
+      Icon: StitchedGiftBoxIcon,
+      path: "/custom-order",
+      description: "بسته‌بندی اختصاصی با نام و تاریخ دلخواه",
+    },
+    {
+      name: "سفارش اختصاصی",
+      Icon: ThreadedNeedleIcon,
+      path: "/custom-order",
+      description: "طراحی و دوخت دقیقاً طبق ایده و سلیقه شما",
+    },
   ];
 
   const [popularProducts, setPopularProducts] = useState<CatalogProduct[]>([]);
@@ -52,11 +81,13 @@ const EmptyCart: React.FC = () => {
   useEffect(() => {
     let cancelled = false;
     api
-      // Bind the request to the active storefront: without this header the API
-      // resolves the default channel and can return another shop's catalog.
-      .post("/api/products", { first: 3 }, {
-        headers: { "x-pixelstack-channel": shop.channelSlug },
-      })
+      .post(
+        "/api/products",
+        { first: 3 },
+        {
+          headers: { "x-pixelstack-channel": shop.channelSlug },
+        }
+      )
       .then((res) => {
         if (cancelled) return;
         const list = res.data?.data?.products;
@@ -72,100 +103,99 @@ const EmptyCart: React.FC = () => {
     };
   }, [shop.channelSlug]);
 
-  // Live catalog results: format with the product's own gross amount and
-  // currency, the same presentation the storefront ProductCard uses.
   const formatPrice = useCallback(
     (price: number | null | undefined, currency?: string | null) =>
       formatMoney(price, currency, intlLocale(locale), shop.settings?.currency),
-    [locale, shop.settings?.currency],
+    [locale, shop.settings?.currency]
   );
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-8">
-      {/* Empty Cart Illustration */}
-      <div className="text-center mb-8">
-        <div className="w-32 h-32 mx-auto mb-6 bg-secondary-100 rounded-full flex items-center justify-center">
-          <Icon name="ShoppingCart" size={64} className="text-secondary-400" />
+    <div className="max-w-4xl mx-auto px-4 py-8 sm:py-12">
+      {/* Empty Cart Stitched Illustration */}
+      <div className="text-center mb-12 sm:mb-14">
+        <div className="relative w-36 h-36 mx-auto mb-6 rounded-full bg-[#F5F2DF] dark:bg-[#262f25] border border-dashed border-[#8CA86E]/60 dark:border-[#5b6258]/70 flex items-center justify-center">
+          <StitchedEmptyBagIllustration
+            size={112}
+            className="text-[#5B7344] dark:text-[#8CA86E]"
+          />
         </div>
 
-        <h1 className="text-2xl font-bold text-text-primary mb-2">
-          {t('empty')}
+        <h1 className="text-2xl sm:text-3xl font-semibold text-[#172118] dark:text-[#d7d7cb] mb-3 leading-[1.4]">
+          {t("empty")}
         </h1>
 
-        <p className="text-secondary-600 mb-6 max-w-md mx-auto">
-          {t('emptyDesc')}
+        <p className="text-sm sm:text-base text-[#535C52] dark:text-[#d7d7cb]/75 mb-7 max-w-md mx-auto leading-[1.8]">
+          {t("emptyDesc")}
         </p>
 
-        <div className="flex flex-col sm:flex-row gap-3 justify-center">
-          <Button
-            variant="primary"
-            size="lg"
-            onClick={() => router.push("/products")}
-            iconName="ArrowRight"
-            iconPosition="right"
+        <div className="flex flex-col sm:flex-row gap-3 justify-center items-stretch sm:items-center">
+          <Link
+            href="/products"
+            className="inline-flex items-center justify-center gap-2 h-12 px-7 rounded-xl bg-[#5B7344] hover:bg-[#4a5f36] text-[#FAF7F2] text-sm font-medium transition-colors duration-200"
           >
-            {t('browseProducts')}
-          </Button>
+            <span>{t("browseProducts")}</span>
+            <StitchedArrowLeftIcon size={16} />
+          </Link>
 
-          <Button
-            variant="outline"
-            size="lg"
-            onClick={() => router.push("/")}
-            iconName="Home"
-            iconPosition="right"
+          <Link
+            href="/"
+            className="inline-flex items-center justify-center gap-2 h-12 px-7 rounded-xl bg-[#FAF7F2] dark:bg-[#262f25] hover:bg-[#F5F2DF] dark:hover:bg-[#363e33] text-[#172118] dark:text-[#d7d7cb] border border-dashed border-[#8CA86E]/70 dark:border-[#5b6258] text-sm font-medium transition-colors duration-200"
           >
-            {t('returnHome')}
-          </Button>
+            <StitchedHomeIcon size={17} />
+            <span>{t("returnHome")}</span>
+          </Link>
         </div>
       </div>
 
-      {/* Product Categories */}
-      <div className="mb-12">
-        <h2 className="text-xl font-semibold text-text-primary mb-6 text-center">
-          {t('categories')}
+      {/* Stitched Divider */}
+      <div className="border-t border-dashed border-[#8CA86E]/50 dark:border-[#5b6258]/60 mb-10 sm:mb-12" />
+
+      {/* Atelier Categories */}
+      <div className="mb-12 sm:mb-14">
+        <h2 className="text-lg sm:text-xl font-medium text-[#172118] dark:text-[#d7d7cb] mb-6 text-center">
+          دسته‌بندی‌های آتلیه سارا
         </h2>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {categories.map((category, index) => (
-            <Link
-              key={index}
-              href={category.path}
-              className="p-6 bg-surface border border-border rounded-lg hover:shadow-elevation-2 hover:border-primary-200 transition-all duration-200 text-center group"
-            >
-              <div className="w-12 h-12 mx-auto mb-3 bg-primary-50 rounded-lg flex items-center justify-center group-hover:bg-primary-100 transition-colors duration-200">
-                <Icon
-                  name={category.icon}
-                  size={24}
-                  className="text-primary-600"
-                />
-              </div>
+          {categories.map((category) => {
+            const CatIcon = category.Icon;
+            return (
+              <Link
+                key={category.name}
+                href={category.path}
+                className="group p-5 bg-[#F5F2DF] dark:bg-[#262f25] border border-dashed border-[#8CA86E]/50 dark:border-[#5b6258]/60 hover:border-[#5B7344] dark:hover:border-[#8CA86E] rounded-2xl transition-colors duration-200 text-center"
+              >
+                <div className="w-12 h-12 mx-auto mb-3.5 rounded-xl bg-[#FAF7F2] dark:bg-[#1c261a] border border-[#172118]/10 dark:border-[#5b6258]/50 flex items-center justify-center text-[#5B7344] dark:text-[#8CA86E] transition-colors duration-200">
+                  <CatIcon size={22} />
+                </div>
 
-              <h3 className="font-medium text-text-primary mb-1 group-hover:text-primary-700 transition-colors duration-200">
-                {category.name}
-              </h3>
+                <h3 className="text-sm sm:text-base font-medium text-[#172118] dark:text-[#d7d7cb] mb-1.5 group-hover:text-[#5B7344] dark:group-hover:text-[#8CA86E] transition-colors">
+                  {category.name}
+                </h3>
 
-              <p className="text-sm text-secondary-600">
-                {category.description}
-              </p>
-            </Link>
-          ))}
+                <p className="text-xs sm:text-sm text-[#535C52] dark:text-[#d7d7cb]/70 leading-[1.7]">
+                  {category.description}
+                </p>
+              </Link>
+            );
+          })}
         </div>
       </div>
 
       {/* Popular Products */}
       {popularProducts.length > 0 && (
-        <div className="mb-8">
-          <h2 className="text-xl font-semibold text-text-primary mb-6 text-center">
-            {t('popularProducts')}
+        <div className="mb-12">
+          <h2 className="text-lg sm:text-xl font-medium text-[#172118] dark:text-[#d7d7cb] mb-6 text-center">
+            {t("popularProducts")}
           </h2>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {popularProducts.map((product) => {
               const href = productHref(product);
               const imageUrl = getProductImageUrl(product);
               const cardContent = (
                 <>
-                  <div className="aspect-[1/1] relative overflow-hidden bg-secondary-50 flex items-center justify-center">
+                  <div className="aspect-square relative overflow-hidden bg-[#F4F2EC] dark:bg-[#1c261a] flex items-center justify-center">
                     {imageUrl ? (
                       <Image
                         src={imageUrl}
@@ -173,39 +203,41 @@ const EmptyCart: React.FC = () => {
                         fill
                         sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
                         style={{ objectFit: "cover" }}
-                        className="w-full h-full group-hover:scale-105 transition-transform duration-300"
+                        className="w-full h-full group-hover:opacity-95 transition-opacity duration-200"
                       />
                     ) : (
-                      <Icon name="Package" size={40} className="text-secondary-300" />
+                      <EmbroideryHoopIcon
+                        size={40}
+                        className="text-[#8CA86E]/60 dark:text-[#5b6258]"
+                      />
                     )}
                   </div>
 
                   <div className="p-4">
-                    <h3 className="font-medium text-text-primary mb-2 line-clamp-2 group-hover:text-primary-700 transition-colors duration-200">
+                    <h3 className="text-sm sm:text-base font-medium text-[#172118] dark:text-[#d7d7cb] mb-2 line-clamp-2 group-hover:text-[#5B7344] dark:group-hover:text-[#8CA86E] transition-colors">
                       {product.name}
                     </h3>
 
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <div className="flex flex-col">
-                        <span className="text-lg font-semibold text-primary-700">
+                        <span className="text-base font-semibold text-[#172118] dark:text-[#d7d7cb]">
                           {formatPrice(product.grossPrice ?? product.price, product.currency)}
                         </span>
 
-                        {((product.originalPriceGross ?? product.originalPrice) ?? 0) > 0 && (
-                          <span className="text-sm text-secondary-500 line-through">
-                            {formatPrice(product.originalPriceGross ?? product.originalPrice, product.currency)}
+                        {(product.originalPriceGross ?? product.originalPrice ?? 0) > 0 && (
+                          <span className="text-xs text-[#535C52] dark:text-[#d7d7cb]/60 line-through">
+                            {formatPrice(
+                              product.originalPriceGross ?? product.originalPrice,
+                              product.currency
+                            )}
                           </span>
                         )}
                       </div>
 
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        iconName="Plus"
-                        className="opacity-0 group-hover:opacity-100 transition-opacity duration-200"
-                      >
-                        {t('add')}
-                      </Button>
+                      <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#5B7344] text-[#FAF7F2] text-xs font-medium">
+                        <StitchedPlusIcon size={12} />
+                        {t("add")}
+                      </span>
                     </div>
                   </div>
                 </>
@@ -215,14 +247,14 @@ const EmptyCart: React.FC = () => {
                 <Link
                   key={product.id}
                   href={href}
-                  className="block bg-surface border border-border rounded-lg overflow-hidden hover:shadow-elevation-2 transition-all duration-200 group"
+                  className="block bg-white dark:bg-[#262f25] border border-[#172118]/10 dark:border-[#5b6258]/50 rounded-2xl overflow-hidden hover:border-[#5B7344]/60 dark:hover:border-[#8CA86E]/60 transition-colors duration-200 group"
                 >
                   {cardContent}
                 </Link>
               ) : (
                 <div
                   key={product.id}
-                  className="bg-surface border border-border rounded-lg overflow-hidden"
+                  className="bg-white dark:bg-[#262f25] border border-[#172118]/10 dark:border-[#5b6258]/50 rounded-2xl overflow-hidden"
                 >
                   {cardContent}
                 </div>
@@ -233,31 +265,27 @@ const EmptyCart: React.FC = () => {
       )}
 
       {/* Support Section */}
-      <div className="bg-secondary-50 rounded-lg p-6 text-center">
-        <Icon
-          name="HelpCircle"
-          size={32}
-          className="text-secondary-500 mx-auto mb-3"
-        />
+      <div className="bg-[#F5F2DF] dark:bg-[#262f25] border border-dashed border-[#8CA86E]/60 dark:border-[#5b6258]/70 rounded-2xl p-6 sm:p-8 text-center">
+        <div className="w-12 h-12 mx-auto mb-3.5 rounded-full bg-[#FAF7F2] dark:bg-[#1c261a] border border-[#8CA86E]/40 dark:border-[#5b6258]/50 flex items-center justify-center text-[#5B7344] dark:text-[#8CA86E]">
+          <StitchedHelpIcon size={24} />
+        </div>
 
-        <h3 className="font-medium text-text-primary mb-2">
-          {t('needAssistance')}
+        <h3 className="text-base sm:text-lg font-medium text-[#172118] dark:text-[#d7d7cb] mb-2">
+          {t("needAssistance")}
         </h3>
 
-        <p className="text-secondary-600 mb-4">
-          {t('supportDesc')}
+        <p className="text-sm text-[#535C52] dark:text-[#d7d7cb]/75 mb-5 max-w-md mx-auto leading-[1.75]">
+          {t("supportDesc")}
         </p>
 
-        <div className="flex flex-col sm:flex-row gap-3 justify-center">
-          <Button
-            variant="outline"
-            size="md"
-            iconName="Phone"
-            iconPosition="right"
-            onClick={() => router.push('/support')}
+        <div className="flex justify-center">
+          <Link
+            href="/support"
+            className="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-xl bg-[#FAF7F2] dark:bg-[#1c261a] hover:bg-white dark:hover:bg-[#363e33] text-[#172118] dark:text-[#d7d7cb] border border-[#172118]/15 dark:border-[#5b6258] text-sm font-medium transition-colors duration-200"
           >
-            {t('contactSupport')}
-          </Button>
+            <StitchedPhoneIcon size={17} />
+            <span>{t("contactSupport")}</span>
+          </Link>
         </div>
       </div>
     </div>

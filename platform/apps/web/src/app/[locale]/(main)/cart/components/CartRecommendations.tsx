@@ -1,12 +1,17 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from 'react';
-import Link from 'next/link';
-import Icon from '@/shared/ui/AppIcon';
-import { formatMoney } from '@/lib/format-money';
-import { productHref } from '@/shared/utils/product-url';
-import api from '@/services/api';
-import { useLocale, useTranslations } from 'next-intl';
+import React, { useState, useEffect, useCallback } from "react";
+import Link from "next/link";
+import { formatMoney } from "@/lib/format-money";
+import { productHref } from "@/shared/utils/product-url";
+import api from "@/services/api";
+import { useLocale, useTranslations } from "next-intl";
+import {
+  EmbroideryHoopIcon,
+  StitchedArrowLeftIcon,
+  StitchedSparkIcon,
+  StitchedStarIcon,
+} from "@/shared/ui/EmbroideryIcons";
 
 interface RecommendedProduct {
   id: string;
@@ -21,29 +26,26 @@ interface RecommendedProduct {
   isAvailable: boolean;
 }
 
-// NOTE: Frontend should only connect to backend API, not directly to Saleor.
-// This URL is kept for reference but should be accessed through the backend.
-
 const CartRecommendations: React.FC = () => {
   const locale = useLocale();
-  const t = useTranslations('cart');
+  const t = useTranslations("cart");
   const [products, setProducts] = useState<RecommendedProduct[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const fetchRecommendations = async () => {
       try {
-        const response = await api.post('/api/products', {
+        const response = await api.post("/api/products", {
           first: 8,
-          sortBy: { field: 'CREATED_AT', direction: 'DESC' },
-          filter: {}
+          sortBy: { field: "CREATED_AT", direction: "DESC" },
+          filter: {},
         });
-        
+
         if (response.data?.data?.products) {
           setProducts(response.data.data.products.slice(0, 8));
         }
       } catch (error) {
-        console.error('Failed to fetch recommendations:', error);
+        console.error("Failed to fetch recommendations:", error);
       } finally {
         setLoading(false);
       }
@@ -60,21 +62,23 @@ const CartRecommendations: React.FC = () => {
   }, []);
 
   const getImageUrl = useCallback((image?: string) => {
-    if (!image || image.trim() === '') return undefined;
-    if (image.startsWith('http')) return image;
-    const relativePath = image.startsWith('/media') ? image : `/media/${image}`;
-    return relativePath;
+    if (!image || image.trim() === "") return undefined;
+    if (image.startsWith("http")) return image;
+    return image.startsWith("/media") ? image : `/media/${image}`;
   }, []);
 
   if (loading) {
     return (
-      <section className="py-8 md:py-12 bg-white dark:bg-[#000000] transition-colors duration-300">
+      <section className="py-10 md:py-12 bg-[#FAF7F2] dark:bg-[#1c261a] transition-colors duration-300">
         <div className="container mx-auto px-4">
           <div className="animate-pulse">
-            <div className="h-6 md:h-8 bg-gray-200 dark:bg-[#1e1e27] rounded w-48 md:w-64 mb-6 md:mb-8" />
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
+            <div className="h-7 bg-[#F5F2DF] dark:bg-[#262f25] rounded-lg w-52 mb-6" />
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               {[...Array(4)].map((_, i) => (
-                <div key={i} className="bg-gray-100 dark:bg-[#0a0a0a] rounded-xl h-64 md:h-80 border border-gray-200 dark:border-white/5" />
+                <div
+                  key={i}
+                  className="bg-[#F5F2DF] dark:bg-[#262f25] rounded-2xl h-64 md:h-80 border border-dashed border-[#8CA86E]/40 dark:border-[#5b6258]/50"
+                />
               ))}
             </div>
           </div>
@@ -86,88 +90,89 @@ const CartRecommendations: React.FC = () => {
   if (products.length === 0) return null;
 
   return (
-    <section className="py-8 md:py-12 bg-white dark:bg-[#000000] transition-colors duration-300">
+    <section className="py-10 md:py-14 bg-[#FAF7F2] dark:bg-[#1c261a] border-t border-dashed border-[#8CA86E]/50 dark:border-[#5b6258]/60 transition-colors duration-300">
       <div className="container mx-auto px-4">
         {/* Section Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6 md:mb-8">
-          <div className="flex items-center gap-2 md:gap-3">
-            <div className="p-1.5 md:p-2 bg-zinc-100 dark:bg-white/10 rounded-lg flex-shrink-0">
-              <Icon name="Sparkles" size={20} className="md:w-6 md:h-6 text-zinc-900 dark:text-[#C084FC]" />
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-[#F5F2DF] dark:bg-[#262f25] border border-dashed border-[#8CA86E]/60 dark:border-[#5b6258]/60 flex items-center justify-center flex-shrink-0 text-[#5B7344] dark:text-[#8CA86E]">
+              <StitchedSparkIcon size={20} />
             </div>
             <div>
-              <h2 className="text-lg md:text-xl lg:text-2xl font-bold text-gray-900 dark:text-[#E6E6E6]">
-                {t('youMayAlsoLike')}
+              <h2 className="text-lg md:text-xl font-medium text-[#172118] dark:text-[#d7d7cb]">
+                {t("youMayAlsoLike")}
               </h2>
-              <p className="text-[11px] md:text-xs text-gray-500 dark:text-[#9CA3AF] mt-0.5">
-                {t('recommendedForYou')}
+              <p className="text-xs text-[#535C52] dark:text-[#d7d7cb]/70 mt-0.5">
+                {t("recommendedForYou")}
               </p>
             </div>
           </div>
           <Link
             href="/products"
-            className="hidden sm:flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-[#C084FC] hover:text-zinc-900 dark:hover:text-[#D8B4FE] transition-colors flex-shrink-0"
+            className="hidden sm:inline-flex items-center gap-1.5 text-sm font-medium text-[#5B7344] dark:text-[#8CA86E] border-b border-current pb-0.5 hover:opacity-80 transition-opacity flex-shrink-0"
           >
-            {t('viewAll')}
-            <Icon name="ArrowRight" size={16} />
+            <span>{t("viewAll")}</span>
+            <StitchedArrowLeftIcon size={15} />
           </Link>
         </div>
 
         {/* Products Grid */}
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4 lg:gap-6">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-5">
           {products.map((product) => {
             const discount = calculateDiscount(product.originalPrice, product.price);
             const imageUrl = getImageUrl(product.image);
-            
+
             return (
               <Link
                 key={product.id}
                 href={productHref(product, locale) || `/${locale}/product/${product.slug}`}
-                className="group flex flex-col h-full bg-white dark:bg-[#0a0a0a] rounded-xl border border-gray-200 dark:border-white/10 overflow-hidden hover:border-zinc-300 dark:hover:border-white/15 hover:shadow-xl hover:shadow-sm dark:hover:shadow-sm transition-all duration-300"
+                className="group flex flex-col h-full bg-white dark:bg-[#262f25] rounded-2xl border border-[#172118]/10 dark:border-[#5b6258]/50 overflow-hidden hover:border-[#5B7344]/60 dark:hover:border-[#8CA86E]/60 transition-colors duration-200"
               >
-                {/* Image Container — padding-bottom hack for bulletproof 1:1 */}
-                <div className="relative w-full pb-[100%] overflow-hidden bg-gray-100 dark:bg-[#000000] flex-shrink-0">
+                <div className="relative w-full pb-[100%] overflow-hidden bg-[#F4F2EC] dark:bg-[#1c261a] flex-shrink-0">
                   {imageUrl ? (
                     <img
                       src={imageUrl}
                       alt={product.name}
-                      className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      className="absolute inset-0 w-full h-full object-cover group-hover:opacity-95 transition-opacity duration-300"
                       loading="lazy"
                     />
                   ) : (
                     <div className="absolute inset-0 flex items-center justify-center">
-                      <Icon name="Package" size={40} className="text-gray-300 dark:text-gray-700" />
+                      <EmbroideryHoopIcon
+                        size={38}
+                        className="text-[#8CA86E]/60 dark:text-[#5b6258]"
+                      />
                     </div>
                   )}
-                  
+
                   {discount > 0 && (
-                    <div className="absolute top-2 left-2 from-red-500 to-rose-500 text-white text-[11px] md:text-xs font-bold px-1.5 md:px-2 py-0.5 md:py-1 rounded-md shadow-lg z-10">
-                      {t('off', { discount })}
+                    <div className="absolute top-2.5 start-2.5 bg-[#5B7344] text-[#FAF7F2] text-xs font-medium px-2 py-0.5 rounded-md z-10">
+                      {t("off", { discount })}
                     </div>
                   )}
                 </div>
 
-                {/* Content */}
                 <div className="flex flex-col flex-1 p-3 md:p-4">
-                  <h3 className="text-[13px] md:text-sm font-medium text-gray-900 dark:text-[#E6E6E6] line-clamp-2 mb-2 leading-snug group-hover:text-zinc-900 dark:group-hover:text-[#C084FC] transition-colors min-h-[36px] md:min-h-[40px]">
+                  <h3 className="text-[13px] md:text-sm font-medium text-[#172118] dark:text-[#d7d7cb] line-clamp-2 mb-2 leading-snug group-hover:text-[#5B7344] dark:group-hover:text-[#8CA86E] transition-colors min-h-[36px] md:min-h-[40px]">
                     {product.name}
                   </h3>
 
                   <div className="flex items-center justify-between gap-1 mt-auto pt-1">
                     <div className="flex flex-col">
                       {discount > 0 && (
-                        <span className="text-[11px] font-normal text-gray-400 dark:text-[#6B7280] line-through">
+                        <span className="text-[11px] font-normal text-[#535C52] dark:text-[#d7d7cb]/60 line-through">
                           {formatMoney(Number(product.originalPrice), product.currency, locale)}
                         </span>
                       )}
-                      <span className="text-sm md:text-[15px] font-semibold text-gray-900 dark:text-[#E6E6E6]">
+                      <span className="text-sm md:text-[15px] font-semibold text-[#172118] dark:text-[#d7d7cb]">
                         {formatMoney(Number(product.price), product.currency, locale)}
                       </span>
                     </div>
 
                     {product.rating && product.rating > 0 && (
-                      <div className="flex items-center gap-0.5 bg-amber-50 dark:bg-amber-500/10 px-1.5 md:px-2 py-0.5 md:py-1 rounded-md">
-                        <Icon name="Star" size={12} className="text-amber-400 fill-current" />
-                        <span className="text-xs font-medium text-amber-600 dark:text-amber-300">
+                      <div className="flex items-center gap-1 bg-[#F5F2DF] dark:bg-[#1c261a] px-2 py-0.5 rounded-md border border-[#8CA86E]/30 dark:border-[#5b6258]/50">
+                        <StitchedStarIcon size={12} className="text-[#8CA86E]" />
+                        <span className="text-xs font-medium text-[#172118] dark:text-[#d7d7cb]">
                           {product.rating.toFixed(1)}
                         </span>
                       </div>
@@ -180,13 +185,13 @@ const CartRecommendations: React.FC = () => {
         </div>
 
         {/* Mobile View All Button */}
-        <div className="mt-6 md:mt-8 sm:hidden">
+        <div className="mt-6 sm:hidden">
           <Link
             href="/products"
-            className="flex items-center justify-center gap-2 w-full py-3 bg-zinc-50 dark:bg-white/10 text-zinc-900 dark:text-[#C084FC] rounded-xl font-bold hover:bg-zinc-100 dark:hover:bg-white/20 transition-colors text-sm border border-zinc-200 dark:border-white/15"
+            className="flex items-center justify-center gap-2 w-full h-11 bg-[#F5F2DF] dark:bg-[#262f25] text-[#172118] dark:text-[#d7d7cb] rounded-xl font-medium hover:bg-[#eae6cf] dark:hover:bg-[#363e33] transition-colors text-sm border border-dashed border-[#8CA86E]/60 dark:border-[#5b6258]/70"
           >
-            {t('viewAllProducts')}
-            <Icon name="ArrowRight" size={16} />
+            <span>{t("viewAllProducts")}</span>
+            <StitchedArrowLeftIcon size={15} />
           </Link>
         </div>
       </div>
