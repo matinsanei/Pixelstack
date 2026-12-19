@@ -6715,6 +6715,9 @@ pub struct ProductError {
     #[graphql(name = "attributes")]
     pub attributes: Vec<ID>,
 
+    #[graphql(name = "values")]
+    pub values: Vec<ID>,
+
 }
 
 

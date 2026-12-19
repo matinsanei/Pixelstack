@@ -2473,6 +2473,7 @@ fn perr(field: Option<String>, message: String) -> gen::ProductError {
         message: Some(message),
         code: None,
         attributes: vec![],
+        values: vec![],
     }
 }
 

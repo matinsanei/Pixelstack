@@ -25,7 +25,6 @@ saleor-rustify-plugins = { path = "../plugins" }
 saleor-rustify-graphql = { path = "../graphql" }
 saleor-rustify-psp = { path = "../psp" }
 async-graphql = { version = "7", features = ["chrono", "uuid", "decimal"] }
-async-graphql-axum = "7"
 axum = { version = "0.7", features = ["json"] }
 sea-orm = { workspace = true }
 tokio-stream = { workspace = true }

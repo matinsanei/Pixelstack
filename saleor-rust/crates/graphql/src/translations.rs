@@ -905,6 +905,7 @@ fn perr(message: String) -> gen::ProductError {
         message: Some(message),
         code: None,
         attributes: vec![],
+        values: vec![],
     }
 }
 
