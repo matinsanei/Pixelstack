@@ -36,7 +36,7 @@ const StaticHero: React.FC<StaticHeroProps> = ({
   const validButtons = linked_buttons.filter((b) => b.text && b.link);
 
   return (
-    <section className="relative w-full min-h-[78svh] sm:min-h-[82svh] flex items-end sm:items-center overflow-hidden bg-sage-core rounded-b-[28px]">
+    <section className="relative w-full min-h-[82svh] sm:min-h-[84svh] flex items-end sm:items-center overflow-hidden bg-sage-core rounded-b-[20px]">
       <div ref={setRef as React.RefCallback<HTMLDivElement>} className="absolute inset-0">
         <Image
           src={src}
@@ -61,7 +61,7 @@ const StaticHero: React.FC<StaticHeroProps> = ({
               {eyebrow}
             </p>
           )}
-          <h1 className="font-heading text-3xl sm:text-4xl lg:text-5xl font-bold leading-[1.2] rtl:leading-[1.45] rtl:tracking-normal text-ivory mb-4">
+          <h1 className="font-heading text-3xl sm:text-4xl lg:text-5xl font-medium leading-[1.35] rtl:leading-[1.45] tracking-normal text-ivory mb-4">
             {title}
           </h1>
           <p className="text-sm sm:text-base lg:text-lg leading-[1.7] text-ivory/90 mb-8">
@@ -74,7 +74,7 @@ const StaticHero: React.FC<StaticHeroProps> = ({
                   <Link
                     key={i}
                     href={button.link}
-                    className="inline-flex items-center justify-center px-7 py-3 rounded-xl bg-sage-cta text-alabaster text-sm sm:text-base font-medium border border-sage-cta hover:bg-moss-ink hover:border-moss-ink transition-[background-color,border-color,transform] duration-150 ease-out enabled:active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ivory"
+                    className="inline-flex items-center justify-center px-7 py-3 rounded-lg bg-sage-cta text-alabaster text-sm sm:text-base font-medium border border-sage-cta hover:bg-moss-ink hover:border-moss-ink transition-[background-color,border-color,transform] duration-150 ease-out enabled:active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ivory"
                   >
                     {button.text}
                   </Link>

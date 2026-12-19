@@ -78,10 +78,10 @@ const ProductCard: React.FC<{
 
   return (
     <Link href={productHref(product, locale) || '#'} prefetch={false} className="h-full block group">
-      <article className="h-full rounded-[24px] p-2 bg-alabaster overflow-hidden relative border border-hairline transition-colors duration-200">
+      <article className="h-full rounded-[18px] p-1.5 bg-alabaster border border-hairline overflow-hidden relative">
         <div
           ref={setRef as React.RefCallback<HTMLDivElement>}
-          className="relative w-full aspect-[4/5] rounded-2xl outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 bg-parchment overflow-hidden"
+          className="relative w-full aspect-[4/5] rounded-xl outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 bg-[#F4F2EC] overflow-hidden"
         >
           <Image
             src={src}
@@ -96,7 +96,7 @@ const ProductCard: React.FC<{
           />
 
           {/* Quiet editorial badge */}
-          <div className="absolute top-3 start-3 rounded-lg bg-alabaster/95 text-moss-ink text-[11px] font-medium px-2.5 py-0.5 border border-hairline z-10">
+          <div className="absolute top-2.5 start-2.5 rounded-md bg-alabaster/85 text-moss-ink text-[11px] font-medium px-2 py-0.5 border border-hairline/80 z-10">
             {pt('common.new')}
           </div>
 

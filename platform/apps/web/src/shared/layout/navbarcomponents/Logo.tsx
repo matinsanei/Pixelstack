@@ -17,7 +17,7 @@ const Logo: React.FC<LogoProps> = ({ showText = false, size = 34 }) => {
   const shop = useShop();
   const displayName =
     shop.brand.name || (locale === "fa" ? "سارا استادیو" : "Sara Studio");
-  const logoSrc = shop.brand.logoUrl || "/images/sara-logo-sage.png";
+  const logoSrc = shop.brand.logoUrl || "/images/sara-logo-forest.png";
   const isHouseLogo = !shop.brand.logoUrl;
   const wordmarkWidth = Math.round(size * 2.85);
 
@@ -29,7 +29,7 @@ const Logo: React.FC<LogoProps> = ({ showText = false, size = 34 }) => {
       dir="ltr"
     >
       <div
-        className="bg-transparent flex items-center justify-center transition-transform hover:scale-[1.03] relative"
+        className="bg-transparent flex items-center justify-center relative"
         style={{ width: isHouseLogo ? wordmarkWidth : size, height: size }}
       >
         {isHouseLogo ? (
@@ -47,7 +47,7 @@ const Logo: React.FC<LogoProps> = ({ showText = false, size = 34 }) => {
               className="object-contain w-full h-full hidden dark:block"
             />
             <Image
-              src="/images/sara-logo-sage.png"
+              src="/images/sara-logo-forest.png"
               alt={displayName}
               width={wordmarkWidth}
               height={size}

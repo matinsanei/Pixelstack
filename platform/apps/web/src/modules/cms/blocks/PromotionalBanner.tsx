@@ -72,11 +72,11 @@ const PromotionalBanner: React.FC<PromotionalBannerProps> = ({
   return (
     <section
       ref={sectionRef}
-      className="relative mx-3 sm:mx-6 my-4 overflow-hidden rounded-[28px] bg-sage-core text-forest-ink"
+      className="relative mx-3 sm:mx-5 my-4 overflow-hidden rounded-[20px] bg-sage-core text-forest-ink"
     >
-      <div className="grid grid-cols-1 lg:grid-cols-2 min-h-[420px] lg:min-h-[500px]">
+      <div className="grid grid-cols-1 lg:grid-cols-2 min-h-[420px] lg:min-h-[520px]">
         {/* Media half (graceful matte sage fallback when omitted) */}
-        <div className="relative min-h-[280px] lg:min-h-full overflow-hidden rounded-[24px] lg:rounded-e-none bg-sage-core m-2 lg:m-0">
+        <div className="relative min-h-[300px] lg:min-h-full overflow-hidden rounded-[14px] lg:rounded-e-none bg-sage-core m-1.5 lg:m-0">
           {media && bgSrc ? (
             <>
               <div
@@ -109,7 +109,7 @@ const PromotionalBanner: React.FC<PromotionalBannerProps> = ({
         {/* Content half — STRICT WCAG AA: #172118 Forest Ink on #8CA86E Sage (6.27:1) */}
         <div className="flex flex-col justify-center px-6 py-12 sm:px-12 lg:px-16 xl:px-20 text-start">
           <div className="max-w-lg">
-            <h2 className="font-heading text-2xl sm:text-3xl lg:text-4xl font-bold leading-[1.2] rtl:leading-[1.4] rtl:tracking-normal text-[#172118]">
+            <h2 className="font-heading text-2xl sm:text-3xl lg:text-4xl font-medium leading-[1.35] rtl:leading-[1.45] tracking-normal text-[#172118]">
               {title}
             </h2>
 
@@ -144,7 +144,7 @@ const PromotionalBanner: React.FC<PromotionalBannerProps> = ({
               {button_text && button_link && (
                 <Link
                   href={button_link}
-                  className="inline-flex items-center gap-2 px-7 py-3 rounded-xl bg-[#5B7344] text-[#FAF7F2] text-sm sm:text-base font-medium hover:bg-[#425531] transition-[background-color,transform] duration-150 ease-out enabled:active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#172118]"
+                  className="inline-flex items-center gap-2 px-7 py-3 rounded-lg bg-[#5B7344] text-[#FAF7F2] text-sm sm:text-base font-medium hover:bg-[#425531] transition-[background-color,transform] duration-150 ease-out enabled:active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#172118]"
                 >
                   <span>{button_text}</span>
                   <svg

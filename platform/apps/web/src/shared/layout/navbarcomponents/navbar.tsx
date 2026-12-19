@@ -45,15 +45,11 @@ const NavBar: React.FC<NavBarProps> = () => {
   return (
     <nav className="flex items-center gap-2">
       {navLinks.map((link, index) => {
-        const linkClassName = `flex items-center gap-2 px-3.5 py-2 rounded-xl font-medium text-sm
-                    transition-all duration-200 animate-fade-in
-                    ${
-                      link.featured
-                        ? "bg-zinc-900 text-white shadow-sm border border-zinc-700 hover:bg-zinc-900"
-                        : isActivePage(link.path)
-                          ? "bg-gray-900 dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-sm border border-gray-800 dark:border-zinc-300"
-                          : "bg-gray-100/80 dark:bg-zinc-800/80 text-gray-700 dark:text-zinc-300 hover:bg-gray-200 dark:hover:bg-zinc-700 border border-gray-300/60 dark:border-zinc-600/60"
-                    }`;
+        const linkClassName = `flex items-center gap-1.5 px-3 py-1.5 font-normal text-sm transition-colors duration-150 border-b ${
+          isActivePage(link.path)
+            ? "text-forest-ink dark:text-ivory border-forest-ink dark:border-ivory font-medium"
+            : "text-forest-ink/75 dark:text-ivory/75 border-transparent hover:text-forest-ink dark:hover:text-ivory hover:border-forest-ink/40"
+        }`;
         // Categories entry owns the desktop hover mega menu (data-rich);
         // the /categories island page stays for mobile + direct visits.
         if (link.path === "/categories") {

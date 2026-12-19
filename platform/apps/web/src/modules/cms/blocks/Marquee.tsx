@@ -32,17 +32,9 @@ import { useLocale } from "next-intl";
 import useWeakDevice from "@/shared/hooks/useWeakDevice";
 
 import {
-  Sparkle as Sparkles,
-  Lightning as Zap,
-  TrendUp as TrendingUp,
-  Trophy as Award,
-  Star,
-  Crown,
-  Flame,
-  Rocket,
-  Target,
-  ShieldCheck as Shield,
-} from "@/generated-icons";
+  EMBROIDERY_ICON_CYCLE,
+  StitchDiamondIcon,
+} from "@/shared/ui/EmbroideryIcons";
 
 // ============================================================================
 // Types
@@ -95,19 +87,7 @@ const PremiumTag: React.FC<{ tag: TagData; index: number; isDuplicate?: boolean 
   const displayText = tag.text || tag.title;
   if (!displayText) return null;
 
-  const icons = [
-    Sparkles,
-    Zap,
-    TrendingUp,
-    Award,
-    Star,
-    Crown,
-    Flame,
-    Rocket,
-    Target,
-    Shield,
-  ];
-  const Icon = icons[index % icons.length];
+  const EmbroideryIcon = EMBROIDERY_ICON_CYCLE[index % EMBROIDERY_ICON_CYCLE.length];
 
   return (
     <Link
@@ -115,48 +95,18 @@ const PremiumTag: React.FC<{ tag: TagData; index: number; isDuplicate?: boolean 
       tabIndex={isDuplicate ? -1 : undefined}
       aria-hidden={isDuplicate ? "true" : undefined}
       draggable={false}
-      className="inline-block group m-2 select-none"
+      className="inline-flex items-center gap-4 sm:gap-6 px-3 sm:px-5 py-1.5 group select-none"
     >
-      <div
-        className="
-          relative overflow-hidden rounded-xl
-          border border-black/10 dark:border-white/10
-          bg-white/40 dark:bg-white/5
-          shadow-sm
-          transform transition-[transform,box-shadow,border-color] duration-300
-          group-hover:scale-[1.03] group-hover:shadow-md
-          group-hover:border-zinc-500/40 dark:group-hover:border-zinc-400/40
-        "
-      >
-        <div className="relative flex items-center gap-1.5 sm:gap-2 lg:gap-2.5 px-3 py-1.5 sm:px-4 sm:py-2 lg:px-5 lg:py-2.5">
-          <Icon
-            className="
-              w-3 h-3 sm:w-4 sm:h-4 lg:w-5 lg:h-5
-              text-gray-600 dark:text-gray-400
-              transition-colors
-              group-hover:text-zinc-700 dark:group-hover:text-zinc-400
-            "
-          />
-          <span
-            className="
-              relative text-gray-700 dark:text-gray-200
-              group-hover:text-black dark:group-hover:text-white
-              font-medium text-xs sm:text-sm lg:text-base tracking-wide
-              transition-colors
-            "
-          >
-            {displayText}
-          </span>
-        </div>
-
-        <div
-          className="
-            absolute bottom-0 left-0 right-0 h-0.5 bg-zinc-900 dark:bg-white
-            scale-x-0 origin-right group-hover:scale-x-100 group-hover:origin-left
-            transition-transform duration-300
-          "
+      <span className="inline-flex items-center gap-2 text-forest-ink dark:text-ivory group-hover:text-moss-ink transition-colors duration-150">
+        <EmbroideryIcon
+          size={16}
+          className="text-brass shrink-0"
         />
-      </div>
+        <span className="font-normal text-xs sm:text-sm tracking-normal whitespace-nowrap">
+          {displayText}
+        </span>
+      </span>
+      <StitchDiamondIcon size={6} className="text-sage-core/80 shrink-0" />
     </Link>
   );
 };

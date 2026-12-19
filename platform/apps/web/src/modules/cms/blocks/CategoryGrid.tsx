@@ -80,7 +80,7 @@ const CategoryCard = React.memo(({ item, layout }: { item: CategoryItem; layout:
     return (
       <div role="listitem" className={clsx("group flex-shrink-0", layout === "carousel" ? "w-[180px] sm:w-[200px] md:w-[240px]" : "w-full")}>
         <Link href={item.link || "#"} className="block focus:outline-none">
-          <div ref={setRef as React.RefCallback<HTMLDivElement>} className="relative aspect-[4/5] overflow-hidden rounded-2xl outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 bg-parchment">
+          <div ref={setRef as React.RefCallback<HTMLDivElement>} className="relative aspect-[4/5] overflow-hidden rounded-xl outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 bg-[#F4F2EC]">
             <img
               src={src}
               alt={item.label}

@@ -72,9 +72,9 @@ const PromoCard: React.FC<{
   return (
     <Link
       href={card.link || "#"}
-      className="group flex flex-col h-full rounded-[24px] p-2 bg-alabaster border border-hairline transition-colors duration-200 overflow-hidden"
+      className="group flex flex-col h-full rounded-[18px] p-1.5 bg-alabaster border border-hairline overflow-hidden"
     >
-      <div ref={setRef as React.RefCallback<HTMLDivElement>} className={`relative overflow-hidden rounded-2xl outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 bg-parchment w-full ${aspect}`}>
+      <div ref={setRef as React.RefCallback<HTMLDivElement>} className={`relative overflow-hidden rounded-xl outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 bg-[#F4F2EC] w-full ${aspect}`}>
         <Image
           src={src}
           alt={alt}
@@ -85,7 +85,7 @@ const PromoCard: React.FC<{
           style={imgStyle}
         />
         {card.tag && (
-          <div className="absolute top-3 start-3 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-alabaster/75 backdrop-blur-md text-forest-ink text-[11px] font-medium border border-alabaster/40 z-10">
+          <div className="absolute top-2.5 start-2.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-alabaster/75 backdrop-blur-md text-forest-ink text-[11px] font-medium border border-alabaster/40 z-10">
             <Sparkles className="w-3 h-3 text-brass" />
             {card.tag}
           </div>

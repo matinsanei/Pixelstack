@@ -88,7 +88,7 @@ const MacroStitchSpotlight: React.FC<MacroStitchSpotlightProps> = ({
         <div className="relative">
           <div
             ref={frameRef}
-            className="relative w-full aspect-[4/5] rounded-[24px] outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 bg-parchment overflow-hidden select-none touch-none cursor-crosshair"
+            className="relative w-full aspect-[4/5] rounded-[20px] outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 bg-[#F4F2EC] overflow-hidden select-none touch-none cursor-crosshair"
             onPointerEnter={(e) => {
               if (e.pointerType === "mouse" && !isWeakDevice && view === "front") {
                 setIsTouch(false);
@@ -184,7 +184,7 @@ const MacroStitchSpotlight: React.FC<MacroStitchSpotlightProps> = ({
                   setView("front");
                   setLoupeActive(false);
                 }}
-                className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-medium border transition-[background-color,color,border-color,transform] duration-150 ease-out enabled:active:scale-[0.96] ${
+                className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-medium border transition-[background-color,color,border-color,transform] duration-150 ease-out enabled:active:scale-[0.96] ${
                   view === "front"
                     ? "bg-sage-cta text-alabaster border-sage-cta"
                     : "bg-transparent text-forest-ink border-hairline hover:border-moss-ink"
@@ -198,7 +198,7 @@ const MacroStitchSpotlight: React.FC<MacroStitchSpotlightProps> = ({
                   setView("back");
                   setLoupeActive(false);
                 }}
-                className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-medium border transition-[background-color,color,border-color,transform] duration-150 ease-out enabled:active:scale-[0.96] ${
+                className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-medium border transition-[background-color,color,border-color,transform] duration-150 ease-out enabled:active:scale-[0.96] ${
                   view === "back"
                     ? "bg-sage-cta text-alabaster border-sage-cta"
                     : "bg-transparent text-forest-ink border-hairline hover:border-moss-ink"
@@ -251,7 +251,7 @@ const MacroStitchSpotlight: React.FC<MacroStitchSpotlightProps> = ({
             <div className="mt-8">
               <Link
                 href={ctaLink}
-                className="inline-flex items-center gap-2 px-7 py-3 rounded-xl bg-sage-cta text-alabaster text-sm sm:text-base font-medium hover:bg-moss-ink transition-[background-color,transform] duration-150 ease-out enabled:active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-ink"
+                className="inline-flex items-center gap-2 px-7 py-3 rounded-lg bg-sage-cta text-alabaster text-sm sm:text-base font-medium hover:bg-moss-ink transition-[background-color,transform] duration-150 ease-out enabled:active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-ink"
               >
                 <span>{ctaText}</span>
                 <span aria-hidden="true" className="inline-block rtl:-scale-x-100">→</span>

@@ -85,78 +85,104 @@ const SearchBar: React.FC<SearchBarProps> = memo(
     );
 
     return (
-      <>
-        {searchOpen ? (
-          <form
-            ref={searchContainerRef}
-            onSubmit={handleSearchSubmit}
-            className="relative w-full max-w-md animate-fade-in"
-          >
-            <div className="relative flex items-center">
-              <Icon
-                name="Search"
-                size={20}
-                className="absolute end-3 top-1/2 -translate-y-1/2 text-gray-500 dark:text-gray-400"
-              />
-              <input
-                ref={inputRef}
-                type="text"
-                placeholder={t('searchPlaceholder')}
-                className="w-full h-10 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-gray-200 border border-gray-200 dark:border-gray-600 rounded-lg outline-none ps-4 pe-10 text-base font-semibold focus:border-zinc-500 transition-colors"
-                value={searchValue}
-                onChange={(e) => setSearchValue(e.target.value)}
-                onKeyDown={handleKeyDown}
-                autoFocus
-              />
-            </div>
-            {suggestions.length > 0 && (
-              <ul className="absolute inset-x-0 top-12 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg shadow-lg z-50 px-2 py-1 space-y-1 max-h-60 overflow-auto animate-fade-in">
-                {suggestions.map((sugg, idx) => (
-                  <li
-                    key={sugg.label}
-                    className={`flex items-center gap-3 p-2 rounded-md cursor-pointer transition-colors ${
-                      selectedIndex === idx
-                        ? "bg-zinc-100 dark:bg-gray-700"
-                        : "hover:bg-zinc-50 dark:hover:bg-gray-700"
-                    }`}
-                    onClick={() => handleSuggestionClick(sugg)}
-                    onMouseEnter={() => setSelectedIndex(idx)}
-                  >
-                    {sugg.image && (
-                      <Image
-                        src={sugg.image}
-                        alt=""
-                        width={32}
-                        height={32}
-                        className="w-8 h-8 rounded-md object-cover bg-white border border-gray-200 dark:border-gray-600"
-                      />
-                    )}
-                    {!sugg.image && (
-                      <Icon
-                        name={sugg.icon}
-                        size={20}
-                        className="text-zinc-700 dark:text-white"
-                      />
-                    )}
-                    <span className="font-semibold text-base text-gray-900 dark:text-gray-200">
-                      {sugg.label}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </form>
-        ) : (
+      <form
+        ref={searchContainerRef}
+        onSubmit={handleSearchSubmit}
+        className="relative w-full max-w-md"
+      >
+        <div className="group relative flex items-center h-10 rounded-lg bg-alabaster dark:bg-[#221E1B] border border-hairline dark:border-[#3A332C] focus-within:border-forest-ink dark:focus-within:border-ivory transition-colors duration-200 overflow-hidden">
           <button
-            onClick={() => setSearchOpen(true)}
-            className="hidden md:flex items-center justify-start w-full max-w-md px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:border-zinc-400 hover:shadow-sm transition-colors animate-fade-in"
+            type="button"
+            onClick={() => {
+              setSearchOpen(true);
+              inputRef.current?.focus();
+            }}
             aria-label={t('search')}
+            className="shrink-0 w-10 h-full flex items-center justify-center text-forest-ink/75 dark:text-ivory/75"
           >
-            <Icon name="Search" size={20} className="ms-2" />
-            <span className="text-sm font-medium">{t('searchPlaceholder')}</span>
+            <Icon name="Search" size={17} />
           </button>
+
+          {/* Sara Studio mark sits behind the input when idle and slides aside on focus */}
+          <div
+            aria-hidden="true"
+            dir="ltr"
+            className={`pointer-events-none absolute inset-y-0 start-10 flex items-center transition-all duration-300 ease-out ${
+              searchOpen || searchValue
+                ? "opacity-0 translate-x-6"
+                : "opacity-35 translate-x-0"
+            }`}
+          >
+            <Image
+              src="/images/sara-logo-forest.png"
+              alt=""
+              width={68}
+              height={22}
+              unoptimized
+              className="h-5 w-auto object-contain dark:hidden"
+            />
+            <Image
+              src="/images/sara-logo-cream.png"
+              alt=""
+              width={68}
+              height={22}
+              unoptimized
+              className="h-5 w-auto object-contain hidden dark:block"
+            />
+          </div>
+
+          <input
+            ref={inputRef}
+            type="text"
+            onFocus={() => setSearchOpen(true)}
+            onBlur={() => {
+              if (!searchValue.trim()) setSearchOpen(false);
+            }}
+            placeholder={searchOpen ? t('searchPlaceholder') : ''}
+            aria-label={t('searchPlaceholder')}
+            className="relative z-10 w-full h-full bg-transparent text-forest-ink dark:text-ivory placeholder:text-muted-olive outline-none pe-3 text-sm font-normal"
+            value={searchValue}
+            onChange={(e) => setSearchValue(e.target.value)}
+            onKeyDown={handleKeyDown}
+          />
+        </div>
+        {searchOpen && suggestions.length > 0 && (
+          <ul className="absolute inset-x-0 top-11 bg-alabaster dark:bg-[#221E1B] border border-hairline dark:border-[#3A332C] z-50 divide-y divide-hairline dark:divide-[#3A332C] max-h-60 overflow-auto">
+            {suggestions.map((sugg, idx) => (
+              <li
+                key={sugg.label}
+                className={`flex items-center gap-3 px-3 py-2.5 cursor-pointer transition-colors ${
+                  selectedIndex === idx
+                    ? "bg-ivory dark:bg-[#2B2722]"
+                    : "hover:bg-ivory/60 dark:hover:bg-[#2B2722]/60"
+                }`}
+                onClick={() => handleSuggestionClick(sugg)}
+                onMouseEnter={() => setSelectedIndex(idx)}
+              >
+                {sugg.image && (
+                  <Image
+                    src={sugg.image}
+                    alt=""
+                    width={32}
+                    height={32}
+                    className="w-8 h-8 object-cover bg-parchment border border-hairline"
+                  />
+                )}
+                {!sugg.image && (
+                  <Icon
+                    name={sugg.icon}
+                    size={16}
+                    className="text-forest-ink dark:text-ivory"
+                  />
+                )}
+                <span className="font-normal text-sm text-forest-ink dark:text-ivory">
+                  {sugg.label}
+                </span>
+              </li>
+            ))}
+          </ul>
         )}
-      </>
+      </form>
     );
   }
 );

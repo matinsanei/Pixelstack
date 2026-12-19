@@ -162,7 +162,7 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
           </div>
 
           <div className="lg:col-span-5">
-            <div className="rounded-[24px] bg-[#262f25] border border-[#454d42] p-6 sm:p-7 text-start">
+            <div className="rounded-[20px] bg-[#262f25] border border-[#454d42] p-6 sm:p-7 text-start">
               <p className="text-xs font-medium text-[#d7d7cb]/70 mb-1.5">
                 {isFa ? "نامه‌های آتلیه" : "Studio Letters"}
               </p>
@@ -173,7 +173,7 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
               </h3>
 
               {subscribed ? (
-                <div className="mt-5 rounded-xl bg-[#1c261a] border border-[#454d42] px-4 py-3 text-sm text-[#d7d7cb]">
+                <div className="mt-5 rounded-lg bg-[#1c261a] border border-[#454d42] px-4 py-3 text-sm text-[#d7d7cb]">
                   {isFa
                     ? "ایمیل شما با موفقیت ثبت شد. سپاس از همراهی‌تان!"
                     : "Thank you — your email has been noted."}
@@ -188,11 +188,11 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder={isFa ? "you@example.com" : "you@example.com"}
                     aria-label={isFa ? "ایمیل شما" : "Your email"}
-                    className="flex-1 min-w-0 rounded-xl bg-[#1c261a] border border-[#454d42] px-4 py-3 text-sm text-[#d7d7cb] placeholder:text-[#5b6258] focus:outline-none focus:border-[#d7d7cb]/60 transition-colors"
+                    className="flex-1 min-w-0 rounded-lg bg-[#1c261a] border border-[#454d42] px-4 py-3 text-sm text-[#d7d7cb] placeholder:text-[#5b6258] focus:outline-none focus:border-[#d7d7cb]/60 transition-colors"
                   />
                   <button
                     type="submit"
-                    className="shrink-0 rounded-xl bg-[#d7d7cb] text-[#1c261a] px-6 py-3 text-sm font-semibold hover:bg-[#d7d7cb]/90 transition-[background-color,transform] duration-150 ease-out enabled:active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d7d7cb]"
+                    className="shrink-0 rounded-lg bg-[#d7d7cb] text-[#1c261a] px-6 py-3 text-sm font-medium hover:bg-[#d7d7cb]/90 transition-[background-color,transform] duration-150 ease-out enabled:active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d7d7cb]"
                   >
                     {isFa ? "عضویت" : "Join"}
                   </button>

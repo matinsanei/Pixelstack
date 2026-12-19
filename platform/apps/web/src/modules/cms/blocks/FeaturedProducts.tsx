@@ -114,11 +114,11 @@ const ProductCard = React.memo<{
         }
         onProductClick(product);
       }}
-      className="group rounded-[24px] p-2 bg-alabaster border border-hairline transition-colors duration-200 flex flex-col w-full h-full text-start"
+      className="group rounded-[18px] p-1.5 bg-alabaster border border-hairline flex flex-col w-full h-full text-start"
     >
       <div
         ref={setRef as React.RefCallback<HTMLDivElement>}
-        className="relative aspect-[4/5] rounded-2xl outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 overflow-hidden bg-parchment"
+        className="relative aspect-[4/5] rounded-xl outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 overflow-hidden bg-[#F4F2EC]"
       >
         <Image
           src={src}
