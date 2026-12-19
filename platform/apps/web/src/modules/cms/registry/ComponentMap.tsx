@@ -16,6 +16,7 @@ import CategoryShowcase from "@/modules/cms/blocks/CategoryShowcase";
 import ImageFeaturesSection from "@/modules/cms/blocks/ImageFeaturesSection";
 import SearchHeroBlock from "@/modules/cms/blocks/SearchHeroBlock";
 import PromoCard from "@/modules/cms/blocks/PromoCard";
+import MacroStitchSpotlight from "@/modules/cms/blocks/MacroStitchSpotlight";
 import ArtemisComponentHost from "@/modules/artemis/components/ArtemisComponentHost";
 import { BLOCK_SLUGS } from "@/modules/cms/registry/block-manifest";
 
@@ -130,6 +131,7 @@ const RENDERERS: Record<string, React.ComponentType<any>> = {
 // render instead of falling back to an error.
 const LEGACY_RENDERERS: Record<string, React.ComponentType<any>> = {
   "blocks.blog-section": BlogSection,
+  "blocks.macro-stitch-spotlight": MacroStitchSpotlight,
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

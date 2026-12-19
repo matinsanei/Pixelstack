@@ -447,6 +447,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|manifest.json|ai-catalog.json|llms.txt|public|images|media|fonts|health|mock|spoiler|wallpaper|emoji|wasm|.well-known|[^/]+\\.(?:js|mjs|wasm|png|jpg|jpeg|webp|avif|svg|ico|woff|woff2|txt|json)).*)',
+    '/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|manifest.json|ai-catalog.json|llms.txt|public|images|media|uploads|fonts|health|mock|spoiler|wallpaper|emoji|wasm|.well-known|[^/]+\\.(?:js|mjs|wasm|png|jpg|jpeg|webp|avif|svg|ico|woff|woff2|txt|json)).*)',
   ],
 };

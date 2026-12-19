@@ -78,15 +78,15 @@ const ProductCard: React.FC<{
 
   return (
     <Link href={productHref(product, locale) || '#'} prefetch={false} className="h-full block group">
-      <article className="h-full bg-white dark:bg-[#0a0a0a] rounded-2xl border border-gray-100 dark:border-white/5 overflow-hidden relative transition-[transform,box-shadow,border-color] duration-300 ease-out shadow-sm dark:shadow-none hover:shadow-md hover:border-zinc-200 dark:hover:border-white/15 hover:-translate-y-1">
+      <article className="h-full rounded-[24px] p-2 bg-alabaster overflow-hidden relative border border-hairline transition-colors duration-200">
         <div
           ref={setRef as React.RefCallback<HTMLDivElement>}
-          className="relative w-full aspect-[4/5] bg-gray-50 dark:bg-white/5 overflow-hidden"
+          className="relative w-full aspect-[4/5] rounded-2xl outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 bg-parchment overflow-hidden"
         >
           <Image
             src={src}
             alt={thumbnail?.alt || name}
-            className={`object-cover object-center transition-transform duration-700 group-hover:scale-110`}
+            className="object-cover object-center transition-transform duration-500 ease-out group-hover:scale-[1.03]"
             fill
             sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, (max-width: 1280px) 25vw, (max-width: 1536px) 20vw, 17vw"
             quality={75}
@@ -95,34 +95,19 @@ const ProductCard: React.FC<{
             style={imgStyle}
           />
 
-          {/* Badge: New Product */}
-          <div className="absolute top-3 start-3 bg-zinc-900 text-white text-[10px] font-bold px-2 py-1 rounded-full shadow-sm z-10">
-{pt('common.new')}
+          {/* Quiet editorial badge */}
+          <div className="absolute top-3 start-3 rounded-lg bg-alabaster/95 text-moss-ink text-[11px] font-medium px-2.5 py-0.5 border border-hairline z-10">
+            {pt('common.new')}
           </div>
 
-          {/* Action Overlay (visible on hover for desktop devices) —
-              single "view product" affordance; the whole card already links
-              to the product page where the shopper picks the variant */}
-          <div className="absolute inset-x-0 bottom-0 p-4 translate-y-full group-hover:translate-y-0 transition-transform duration-300 z-20 flex gap-2 justify-center pb-6 from-white/90 to-transparent dark:from-black/95 dark:to-transparent pt-10">
-            <span
-              className="
-                bg-gray-900 dark:bg-white text-white dark:text-gray-900
-                ps-4 pe-5 py-2.5 rounded-full
-                hover:bg-zinc-800 dark:hover:bg-zinc-200
-                transition-colors shadow-md
-                flex items-center gap-2 text-sm font-semibold
-              "
-            >
-              <Eye size={18} />
-              {pt('products.viewProduct')}
-            </span>
-          </div>
+          {/* Subtle gradient scrim on hover (with proper bg-gradient-to-t) */}
+          <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-footer-bg/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-10" />
         </div>
 
         {/* Product Information */}
-        <div className="p-4 flex flex-col gap-2">
+        <div className="py-3.5 px-1 flex flex-col gap-1.5 text-start">
           {/* Product Title */}
-          <h3 className="text-gray-800 dark:text-gray-100 font-medium text-sm leading-6 line-clamp-2 min-h-[3rem] group-hover:text-zinc-900 dark:group-hover:text-white transition-colors">
+          <h3 className="text-forest-ink font-medium text-sm leading-6 line-clamp-2 min-h-[3rem] rtl:tracking-normal group-hover:text-moss-ink transition-colors">
             {name}
           </h3>
 

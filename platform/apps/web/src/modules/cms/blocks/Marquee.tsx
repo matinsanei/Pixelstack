@@ -489,8 +489,7 @@ const MarqueeComponent: React.FC<MarqueeProps> = ({
       onDragStart={(e) => e.preventDefault()}
       data-horizontal-scroll
       className={clsx(
-        "relative w-full py-2 sm:py-3 lg:py-4 overflow-hidden select-none",
-        " from-white via-white/90 to-white dark:from-[#000000] dark:via-[#101015] dark:to-[#000000]",
+        "relative w-full py-2.5 sm:py-3 overflow-hidden select-none bg-alabaster",
         draggable && "cursor-grab",
         className
       )}
@@ -512,9 +511,9 @@ const MarqueeComponent: React.FC<MarqueeProps> = ({
         />
       </div>
 
-      {/* Top/Bottom subtle borders */}
-      <div className="absolute top-0 left-0 right-0 h-px from-transparent via-black/10 dark:via-white/10 to-transparent pointer-events-none" />
-      <div className="absolute bottom-0 left-0 right-0 h-px from-transparent via-black/10 dark:via-white/10 to-transparent pointer-events-none" />
+      {/* Top/Bottom hairline borders */}
+      <div className="absolute top-0 start-0 end-0 h-px bg-hairline pointer-events-none" />
+      <div className="absolute bottom-0 start-0 end-0 h-px bg-hairline pointer-events-none" />
 
       {/* Bounded viewport — hard-clipped at max-w-2000px like FeaturedProducts */}
       <div
@@ -522,8 +521,8 @@ const MarqueeComponent: React.FC<MarqueeProps> = ({
         className="relative z-10 max-w-[2000px] mx-auto overflow-hidden"
       >
         {/* Fade edges — anchored to the viewport bounds, pointer-events-none so drag still works over them */}
-        <div className="absolute inset-y-0 left-0 w-4 sm:w-6 lg:w-10 from-white dark:from-[#000000] via-white/70 dark:via-[#000000]/80 to-transparent z-20 pointer-events-none" />
-        <div className="absolute inset-y-0 right-0 w-4 sm:w-6 lg:w-10 from-white dark:from-[#000000] via-white/70 dark:via-[#000000]/80 to-transparent z-20 pointer-events-none" />
+        <div className="absolute inset-y-0 start-0 w-8 sm:w-12 bg-gradient-to-r from-alabaster to-transparent rtl:bg-gradient-to-l z-20 pointer-events-none" />
+        <div className="absolute inset-y-0 end-0 w-8 sm:w-12 bg-gradient-to-l from-alabaster to-transparent rtl:bg-gradient-to-r z-20 pointer-events-none" />
         <div
           ref={trackRef}
           className="flex w-max items-center will-change-transform"

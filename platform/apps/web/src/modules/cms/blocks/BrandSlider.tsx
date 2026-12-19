@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useLocale } from 'next-intl';
-import { useAutoCarousel, useSlidesInView } from '@/shared/hooks/useBlockCarousel';
+import { useAutoCarousel } from '@/shared/hooks/useBlockCarousel';
 import { useProgressiveImage } from '@/shared/ui/ProgressiveImg';
 import type { StrapiMedia } from '@/lib/progressive-image';
 
@@ -64,10 +64,11 @@ const BrandItem = React.memo<{ brand: BrandLogo }>(({ brand }) => {
 
 const BrandSlider: React.FC<BrandSliderProps> = ({ title, BrandLogo: brands = [] }) => {
   const locale = useLocale();
+  const isRtl = locale === 'fa' || locale === 'ar';
   const [emblaRef] = useAutoCarousel({
     align: 'start',
     loop: true,
-    direction: locale === 'fa' ? 'rtl' : 'ltr',
+    direction: isRtl ? 'rtl' : 'ltr',
     slidesToScroll: 1,
     skipSnaps: false,
     delay: 2500,

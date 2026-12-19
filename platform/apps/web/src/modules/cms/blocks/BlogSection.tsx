@@ -1,12 +1,9 @@
 // src/components/page-blocks/BlogSection.tsx
 
 import React from "react";
+import Link from "next/link";
 import BlogPostCard from "@/features/blog/BlogPostCard";
 
-/**
- * Blog post data structure compatible with BlogPostCard.
- * Designed for strict type safety and predictable rendering.
- */
 interface PostData {
   slug: string;
   title: string;
@@ -27,42 +24,66 @@ interface PostData {
 
 interface BlogSectionProps {
   title: string;
-  description: string;
+  description?: string;
   posts: PostData[];
+  viewAllLink?: string;
+  viewAllLabel?: string;
 }
 
-/**
- * BlogSection
- *
- * Renders a blog preview section containing up to three recent posts.
- * This component is typically used on landing or marketing pages
- * to highlight editorial content and drive users to the blog.
- */
 const BlogSection: React.FC<BlogSectionProps> = ({
   title,
   description,
   posts,
+  viewAllLink = "/blog",
+  viewAllLabel = "مشاهده همه یادداشت‌ها",
 }) => {
-  return (
-    <div className="relative bg-gray-50 px-4 pt-16 pb-20 sm:px-6 lg:px-8">
-      <div className="relative mx-auto max-w-7xl">
-        <div className="text-center">
-          <h2 className="text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">
-            {title}
-          </h2>
+  if (!posts || posts.length === 0) return null;
 
-          <p className="mx-auto mt-3 max-w-2xl text-xl text-gray-500 sm:mt-4">
-            {description}
-          </p>
+  const visiblePosts = posts.slice(0, 3);
+
+  return (
+    <section className="relative bg-alabaster px-5 py-16 sm:px-8 lg:px-12 border-t border-hairline">
+      <div className="relative mx-auto max-w-7xl">
+        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 pb-8 border-b border-hairline">
+          <div className="text-start max-w-2xl">
+            <h2 className="font-heading text-2xl sm:text-3xl font-bold leading-[1.2] rtl:leading-[1.4] rtl:tracking-normal text-forest-ink">
+              {title}
+            </h2>
+            {description && (
+              <p className="mt-2 text-sm sm:text-base leading-[1.7] text-muted-olive">
+                {description}
+              </p>
+            )}
+          </div>
+          {viewAllLink && (
+            <Link
+              href={viewAllLink}
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-moss-ink border-b border-moss-ink/60 hover:border-moss-ink pb-0.5 self-start sm:self-auto shrink-0 transition-colors"
+            >
+              <span>{viewAllLabel}</span>
+              <span aria-hidden="true" className="inline-block rtl:-scale-x-100">→</span>
+            </Link>
+          )}
         </div>
 
-        <div className="mx-auto mt-12 grid max-w-lg gap-8 lg:max-w-none lg:grid-cols-3">
-          {posts?.slice(0, 3).map((post, index) => (
-            <BlogPostCard key={post.slug} post={post} priority={index === 0} />
-          ))}
+        <div className="mt-10 grid gap-8 lg:grid-cols-12">
+          {visiblePosts[0] && (
+            <div className="lg:col-span-7">
+              <BlogPostCard post={visiblePosts[0]} priority />
+            </div>
+          )}
+          {visiblePosts.length > 1 && (
+            <div className="lg:col-span-5 flex flex-col divide-y divide-hairline">
+              {visiblePosts.slice(1).map((post) => (
+                <div key={post.slug} className="py-6 first:pt-0 last:pb-0">
+                  <BlogPostCard post={post} />
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
-    </div>
+    </section>
   );
 };
 

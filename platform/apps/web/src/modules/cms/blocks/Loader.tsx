@@ -8,14 +8,13 @@ import React from "react";
  */
 const Loader: React.FC = () => {
   return (
-    <div className="flex justify-center items-center py-20">
+    <div className="flex justify-center items-center py-20" role="status" aria-label="Loading">
       <div
         className="
-          w-12 h-12
-          border-4 border-zinc-500 border-t-transparent
-          rounded-full shadow-md
+          w-10 h-10
+          border-2 border-sage-core/40 border-t-sage-cta
+          rounded-full
           animate-spin
-          transition-all duration-300
         "
       />
     </div>

@@ -90,7 +90,7 @@ const MarqueeText = ({ text }: { text: string }) => {
             {text}
           </span>
           {isOverflowing && (
-            <span className="inline-block px-2 py-2 text-sm font-medium text-gray-900 dark:text-gray-100 ml-4">
+            <span className="inline-block px-2 py-2 text-sm font-medium text-forest-ink me-4">
               {text}
             </span>
           )}
@@ -261,7 +261,7 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
                 aria-label={t('common.previous')}
                 disabled={!emblaApi?.canScrollPrev()}
               >
-                <ChevronRight className="w-5 h-5" />
+                <ChevronRight className="w-5 h-5 ltr:-scale-x-100" />
               </button>
               <button
                 onClick={scrollNext}
@@ -269,7 +269,7 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
                 aria-label={t('common.next')}
                 disabled={!emblaApi?.canScrollNext()}
               >
-                <ChevronLeft className="w-5 h-5" />
+                <ChevronLeft className="w-5 h-5 ltr:-scale-x-100" />
               </button>
             </div>
           </header>

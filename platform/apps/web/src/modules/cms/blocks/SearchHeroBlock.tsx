@@ -27,7 +27,7 @@ interface SearchHeroBlockProps {
 const SearchHeroBlock: React.FC<SearchHeroBlockProps> = ({
   title,
   subtitle,
-  backgroundClasses = "from-gray-900 via-gray-800 to-gray-900",
+  backgroundClasses = "bg-gradient-to-br from-footer-bg via-[#233025] to-footer-bg",
   initialQuery = "",
   showTitle: rawShowTitle,
   showSubtitle: rawShowSubtitle,
@@ -98,7 +98,7 @@ const SearchHeroBlock: React.FC<SearchHeroBlockProps> = ({
                 opacity: isFullQuality ? 1 : 0.85,
               }}
             />
-            <div className="absolute inset-0 from-black/50 via-black/30 to-black/60" />
+            <div className="absolute inset-0 bg-gradient-to-b from-footer-bg/60 via-footer-bg/40 to-footer-bg/70" />
           </>
         ) : (
           <div className={`absolute inset-0 ${backgroundClasses}`} />

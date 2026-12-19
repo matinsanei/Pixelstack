@@ -27,7 +27,7 @@ html {
  * overscroll glow and form controls consistent with the theme.
  */
 :root.dark {
-    background-color: #000;
+    background-color: #181513;
     color-scheme: dark;
 }
 html:not(.dark) {
@@ -249,21 +249,37 @@ body {
     --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
     --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 
-    /* Sara Bagheri Studio — artisanal theme tokens (light) */
-    --bg-canvas: #F7F3EC;
-    --bg-surface: #FFFFFF;
-    --bg-surface-muted: #EFE9DE;
-    --bg-accent-soft: #E6ECE2;
-    --border-subtle: #E4DDD1;
+    /* Sara Bagheri Studio — WCAG 2.1 AA/AAA artisanal theme tokens (light) */
+    --color-alabaster: #FAF7F2;
+    --color-ivory: #F5F2DF;
+    --color-parchment: #EFEAD9;
+    --color-mist-sage: #E6E9DF;
+    --color-sage-core: #8CA86E;
+    --color-sage-cta: #5B7344;
+    --color-moss-ink: #425531;
+    --color-muted-olive: #535C52;
+    --color-forest-ink: #172118;
+    --color-footer-bg: #1B241D;
+    --color-hairline: #DCD5C6;
+    --color-hairline-dark: #D6CEBD;
+    --color-brass: #8A7142;
+    --color-muted-gold: #A38B5D;
+    --color-umber: #9E5B43;
+
+    --bg-canvas: #FAF7F2;
+    --bg-surface: #F5F2DF;
+    --bg-surface-muted: #EFEAD9;
+    --bg-accent-soft: #E6E9DF;
+    --border-subtle: #DCD5C6;
     --border-strong: #CFC5B4;
-    --text-primary: #2F2A24;
-    --text-secondary: #6E655A;
-    --text-muted: #968D81;
-    --brand-primary: #5F6F52;
-    --brand-primary-hover: #4E5C43;
-    --brand-on-primary: #FAF8F4;
-    --accent-mustard: #D4A037;
-    --accent-terracotta: #C46B49;
+    --text-primary: #172118;
+    --text-secondary: #425531;
+    --text-muted: #535C52;
+    --brand-primary: #5B7344;
+    --brand-primary-hover: #425531;
+    --brand-on-primary: #FAF7F2;
+    --accent-mustard: #8A7142;
+    --accent-terracotta: #9E5B43;
     --accent-rose: #C87D87;
     --status-success: #4F7750;
     --status-warning: #C98A2E;
@@ -302,19 +318,35 @@ body {
     --color-active-soft: rgba(255, 122, 26, 0.16);
     --color-active-glow: rgba(255, 122, 26, 0.4);
 
-    /* Sara Bagheri Studio — artisanal theme tokens (dark) */
-    --bg-canvas: #181613;
-    --bg-surface: #221F1B;
+    /* Sara Bagheri Studio — warm charcoal artisanal theme tokens (dark) */
+    --color-alabaster: #181513;
+    --color-ivory: #221E1B;
+    --color-parchment: #28231F;
+    --color-mist-sage: #232A20;
+    --color-sage-core: #8CA86E;
+    --color-sage-cta: #5B7344;
+    --color-moss-ink: #A3BC88;
+    --color-muted-olive: #B5AEA1;
+    --color-forest-ink: #F5F2DF;
+    --color-footer-bg: #141B15;
+    --color-hairline: #3A332C;
+    --color-hairline-dark: #4A4239;
+    --color-brass: #B89D68;
+    --color-muted-gold: #C7AD79;
+    --color-umber: #C97D63;
+
+    --bg-canvas: #181513;
+    --bg-surface: #221E1B;
     --bg-surface-muted: #2B2722;
-    --bg-accent-soft: #242B21;
-    --border-subtle: #353029;
+    --bg-accent-soft: #232A20;
+    --border-subtle: #3A332C;
     --border-strong: #4A433A;
-    --text-primary: #F2ECE1;
-    --text-secondary: #B9AFA2;
-    --text-muted: #857B70;
-    --brand-primary: #849974;
-    --brand-primary-hover: #97AD86;
-    --brand-on-primary: #141712;
+    --text-primary: #F5F2DF;
+    --text-secondary: #CFC7B8;
+    --text-muted: #A39B8F;
+    --brand-primary: #8CA86E;
+    --brand-primary-hover: #9EB881;
+    --brand-on-primary: #172118;
     --accent-mustard: #E0B24C;
     --accent-terracotta: #D87F5C;
     --accent-rose: #D6929B;

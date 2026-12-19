@@ -54,26 +54,6 @@ interface HotDealsProps {
 }
 
 /* -------------------------------------------------------------------------- */
-/*                              Section Logo                                  */
-/* -------------------------------------------------------------------------- */
-
-const SectionLogo = () => (
-  <div className="flex-shrink-0 w-8 h-8 md:w-10 md:h-10 relative">
-    {/* Ensure the logo file exists inside /public/images/logo.png */}
-          <Image
-            src="/images/logo.png"
-            alt="Hot Deals"
-            fill
-            priority
-            unoptimized
-            fetchPriority="low"
-            sizes="40px"
-            className="object-contain"
-          />
-  </div>
-);
-
-/* -------------------------------------------------------------------------- */
 /*                         Individual Product Card                            */
 /* -------------------------------------------------------------------------- */
 

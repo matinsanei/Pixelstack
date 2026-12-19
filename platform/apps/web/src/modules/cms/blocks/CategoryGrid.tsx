@@ -1,11 +1,11 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React from "react";
 import Link from "next/link";
 import { useTranslations, useLocale } from "next-intl";
 import { FiArrowRight, FiArrowLeft } from "react-icons/fi";
 import clsx from "clsx";
-import { useAutoCarousel, useMomentumCarousel } from "@/shared/hooks/useBlockCarousel";
+import { useAutoCarousel } from "@/shared/hooks/useBlockCarousel";
 import { useProgressiveImage } from "@/shared/ui/ProgressiveImg";
 import type { StrapiMedia as StrapiMediaType } from "@/lib/progressive-image";
 
@@ -71,53 +71,32 @@ const SkeletonCard = ({ layout }: { layout: "carousel" | "grid" }) => (
 
 const CategoryCard = React.memo(({ item, layout }: { item: CategoryItem; layout: "carousel" | "grid" }) => {
     const media = extractMedia(item.icon);
-    const { src } = useProgressiveImage(media, {
+    const { src, setRef, imgStyle } = useProgressiveImage(media, {
       priority: false,
       rootMargin: "300px",
       maxQuality: 'medium',
     });
 
-    const [isVisible, setIsVisible] = useState(false);
-    const itemRef = useRef<HTMLDivElement>(null);
-
-    useEffect(() => {
-      const el = itemRef.current;
-      if (!el) return;
-      const observer = new IntersectionObserver(
-        ([entry]) => {
-          if (entry.isIntersecting) {
-            setIsVisible(true);
-            observer.disconnect();
-          }
-        },
-        { rootMargin: '200px', threshold: 0 }
-      );
-      observer.observe(el);
-      return () => observer.disconnect();
-    }, []);
-
     return (
-      <div role="listitem" className={clsx("group flex-shrink-0", layout === "carousel" ? "w-[160px] sm:w-[180px] md:w-[240px]" : "w-full")}>
+      <div role="listitem" className={clsx("group flex-shrink-0", layout === "carousel" ? "w-[180px] sm:w-[200px] md:w-[240px]" : "w-full")}>
         <Link href={item.link || "#"} className="block focus:outline-none">
-          <div ref={itemRef} className="relative aspect-[4/3] overflow-hidden rounded-2xl ring-1 ring-gray-200 dark:ring-neutral-800 group-hover:ring-2 group-hover:ring-zinc-400/60 shadow-sm group-hover:shadow-md transition-all duration-300 bg-gray-100 dark:bg-neutral-900">
-            {isVisible && (
-              <img
-                src={src}
-                alt={item.label}
-                loading="lazy"
-                decoding="async"
-                fetchPriority="low"
-                draggable={false}
-                onError={(e) => {
-                  const el = e.currentTarget;
-                  if (!el.src.includes('/error.svg')) {
-                    el.src = '/error.svg';
-                  }
-                }}
-                className="w-full h-full object-cover"
-              />
-            )}
-            <div className="absolute inset-0 rounded-2xl ring-2 ring-transparent group-hover:ring-zinc-400/40 transition-all duration-300 pointer-events-none" />
+          <div ref={setRef as React.RefCallback<HTMLDivElement>} className="relative aspect-[4/5] overflow-hidden rounded-2xl outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 bg-parchment">
+            <img
+              src={src}
+              alt={item.label}
+              loading="lazy"
+              decoding="async"
+              fetchPriority="low"
+              draggable={false}
+              style={imgStyle}
+              onError={(e) => {
+                const el = e.currentTarget;
+                if (!el.src.includes('/error.svg')) {
+                  el.src = '/error.svg';
+                }
+              }}
+              className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+            />
           </div>
 
           <div className="mt-2.5 sm:mt-3 px-1 space-y-1.5">

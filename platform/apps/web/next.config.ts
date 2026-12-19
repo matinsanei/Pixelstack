@@ -561,6 +561,17 @@ const nextConfig: NextConfig = {
     loaderFile: './src/lib/image-loader.ts',
   },
 
+  async rewrites() {
+    if (process.env.NODE_ENV !== 'development') return [];
+    const shopOrigin = `https://shop.${BASE_DOMAIN}`;
+    return [
+      {
+        source: '/uploads/:path*',
+        destination: `${shopOrigin}/uploads/:path*`,
+      },
+    ];
+  },
+
 };
 
 // Workspace dual-version drift: @next/bundle-analyzer's .d.ts resolves the

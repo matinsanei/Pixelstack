@@ -122,7 +122,7 @@ export default async function LocaleLayout({
       lang={locale}
       dir={direction}
       data-scroll-behavior="smooth"
-      className={`${inter.variable} ${arad.variable} ${vazirmatn.variable} ${shabnam.variable} ${ganjnameh.variable} ${jetbrainsMono.variable} dark`}
+      className={`${inter.variable} ${arad.variable} ${vazirmatn.variable} ${shabnam.variable} ${ganjnameh.variable} ${jetbrainsMono.variable}`}
       suppressHydrationWarning
     >
       <link rel="preconnect" href={MEDIA_URL || ''} />
@@ -138,29 +138,25 @@ export default async function LocaleLayout({
           {`
               (function() {
                 function applyTheme() {
-                  // Hard-dark default: only an explicit 'light' choice
-                  // leaves light mode on (social contract).
+                  // Default storefront theme is light mode so embroidery thread
+                  // colors render accurately; only explicit 'dark' opts in.
                   var saved = null;
                   try { saved = localStorage.getItem('theme'); } catch (e) {}
-                  if (saved === 'light') {
-                    document.documentElement.classList.remove('dark');
-                  } else {
+                  if (saved === 'dark') {
                     document.documentElement.classList.add('dark');
+                  } else {
+                    document.documentElement.classList.remove('dark');
                   }
                 }
                 applyTheme();
 
-                // React owns the <html> className (server-rendered WITH the
-                // 'dark' class now). Any root re-render can rewrite it and
-                // silently drop the theme. Guard against that so dark mode
-                // can never be lost to a re-render.
                 try {
                   new MutationObserver(function () {
                     var saved = null;
                     try { saved = localStorage.getItem('theme'); } catch (e) {}
                     var hasDark = document.documentElement.classList.contains('dark');
-                    if (saved !== 'light' && !hasDark) document.documentElement.classList.add('dark');
-                    if (saved === 'light' && hasDark) document.documentElement.classList.remove('dark');
+                    if (saved === 'dark' && !hasDark) document.documentElement.classList.add('dark');
+                    if (saved !== 'dark' && hasDark) document.documentElement.classList.remove('dark');
                   }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
                 } catch (e) {}
               })();

@@ -2,27 +2,29 @@ import React from "react";
 import Icon from "@/shared/ui/AppIcon";
 
 /**
- * Feature item card — rendered inside the grid.
- * Clean, isolated, and animation-safe for enterprise UI components.
+ * Feature item row — hairline-separated editorial craft promise.
+ * Safe under prefers-reduced-motion (never traps content at opacity-0).
  */
 const FeatureItem: React.FC<{
   icon_name?: string;
   title: string;
   description: string;
 }> = ({ icon_name, title, description }) => (
-  <div className="text-center group p-4 bg-white/80 backdrop-blur-md rounded-2xl shadow-md hover:shadow-xl border border-gray-200/50 transition-all duration-300 h-full flex flex-col justify-center opacity-0 animate-fade-in">
+  <div className="group py-6 border-b border-hairline h-full flex items-start gap-4 text-start transition-colors duration-200">
     {icon_name && (
-      <div className="w-14 h-14 bg-zinc-100 rounded-full flex items-center justify-center mx-auto mb-3 shadow-md transition-all duration-300 group-hover:bg-zinc-200 group-hover:scale-110">
-        <Icon name={icon_name} size={28} className="text-zinc-900" />
+      <div className="w-10 h-10 shrink-0 flex items-center justify-center text-brass mt-0.5">
+        <Icon name={icon_name} size={22} className="stroke-[1.25]" />
       </div>
     )}
-
-    <h3 className="text-lg font-semibold text-gray-800 mb-1">{title}</h3>
-    <p className="text-sm text-gray-600">{description}</p>
+    <div className="min-w-0">
+      <h3 className="text-base sm:text-lg font-semibold text-forest-ink rtl:tracking-normal mb-1">
+        {title}
+      </h3>
+      <p className="text-sm leading-[1.7] text-muted-olive">{description}</p>
+    </div>
   </div>
 );
 
-// Types
 interface FeatureData {
   id: string | number;
   icon_name: string;
@@ -36,40 +38,32 @@ interface IconGridProps {
   IconItem?: FeatureData[];
 }
 
-/**
- * IconGrid Component
- * Enterprise-grade section renderer for feature/service highlights.
- * Includes defensive guards and supports Strapi-driven content structures.
- */
 const IconGrid: React.FC<IconGridProps> = ({
   title,
   subtitle,
   IconItem = [],
 }) => {
-  // Defensive guard — do not render empty sections.
   if (!IconItem || IconItem.length === 0) return null;
 
   return (
-    <section className="w-full py-12 bg-gray-50/50">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <section className="w-full py-12 sm:py-16 bg-ivory">
+      <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12">
         {(title || subtitle) && (
-          <div className="text-center mb-10 max-w-3xl mx-auto">
+          <div className="text-start mb-8 max-w-2xl">
             {title && (
-              <h2 className="text-2xl md:text-3xl font-bold text-gray-900 mb-3 tracking-tight">
+              <h2 className="font-heading text-2xl sm:text-3xl font-bold text-forest-ink rtl:tracking-normal mb-2">
                 {title}
               </h2>
             )}
-
             {subtitle && (
-              <p className="text-gray-500 text-sm md:text-base leading-relaxed">
+              <p className="text-muted-olive text-sm sm:text-base leading-[1.7]">
                 {subtitle}
               </p>
             )}
           </div>
         )}
 
-        {/* Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 lg:gap-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10 border-t border-hairline">
           {IconItem.map((item) => (
             <div key={item.id} className="h-full">
               <FeatureItem

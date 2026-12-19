@@ -11,61 +11,58 @@ interface LogoProps {
   size?: number;
 }
 
-const Logo: React.FC<LogoProps> = ({ showText = true, size = 24 }) => {
+const Logo: React.FC<LogoProps> = ({ showText = false, size = 34 }) => {
   const router = useRouter();
   const locale = useLocale();
-  // Fleet: per-shop brand overrides the build-time branding (single-shop
-  // deployments see identical output — brand fields are empty there).
   const shop = useShop();
   const displayName =
-    shop.brand.name || (locale === "fa" ? "فروشگاه اینترنتی" : "Online store");
-  const logoSrc = shop.brand.logoUrl || "/images/logo.png";
-  // House logo is a pure-white mark: invisible on light surfaces. Swap to
-  // the pre-rendered black twin in light mode. Custom per-shop brand logos
-  // are untouched (never inverted).
+    shop.brand.name || (locale === "fa" ? "سارا استادیو" : "Sara Studio");
+  const logoSrc = shop.brand.logoUrl || "/images/sara-logo-sage.png";
   const isHouseLogo = !shop.brand.logoUrl;
+  const wordmarkWidth = Math.round(size * 2.85);
 
   return (
     <button
       onClick={() => router.push("/")}
-      className="flex items-center gap-2 focus:outline-none"
+      className="flex items-center gap-2 focus:outline-none shrink-0"
       aria-label={`${displayName} Home`}
+      dir="ltr"
     >
       <div
-        className="rounded-lg bg-transparent flex items-center justify-center transition-transform hover:scale-105 overflow-hidden relative"
-        style={{ width: size, height: size }}
+        className="bg-transparent flex items-center justify-center transition-transform hover:scale-[1.03] relative"
+        style={{ width: isHouseLogo ? wordmarkWidth : size, height: size }}
       >
         {isHouseLogo ? (
           <>
             <Image
-              src="/images/logo.png"
-              alt={`${displayName} Logo`}
-              width={size}
+              src="/images/sara-logo-cream.png"
+              alt={displayName}
+              width={wordmarkWidth}
               height={size}
-              sizes={`${size}px`}
+              sizes={`${wordmarkWidth}px`}
               priority
               loading="eager"
               fetchPriority="high"
               unoptimized
-              className="object-contain hidden dark:block"
+              className="object-contain w-full h-full hidden dark:block"
             />
             <Image
-              src="/images/logo-dark.png"
-              alt={`${displayName} Logo`}
-              width={size}
+              src="/images/sara-logo-sage.png"
+              alt={displayName}
+              width={wordmarkWidth}
               height={size}
-              sizes={`${size}px`}
+              sizes={`${wordmarkWidth}px`}
               priority
               loading="eager"
               fetchPriority="high"
               unoptimized
-              className="object-contain dark:hidden"
+              className="object-contain w-full h-full dark:hidden"
             />
           </>
         ) : (
           <Image
             src={logoSrc}
-            alt={`${displayName} Logo`}
+            alt={displayName}
             width={size}
             height={size}
             sizes={`${size}px`}
@@ -77,8 +74,8 @@ const Logo: React.FC<LogoProps> = ({ showText = true, size = 24 }) => {
           />
         )}
       </div>
-      {showText && (
-        <span className="font-extrabold text-xl text-gray-900 dark:text-white tracking-tight">
+      {showText && !isHouseLogo && (
+        <span className="font-extrabold text-xl text-forest-ink dark:text-ivory tracking-normal">
           {displayName}
         </span>
       )}

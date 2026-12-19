@@ -162,13 +162,9 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
                 const isFirst = index === 0;
                 const mobileMedia = slide.image?.[0];
                 const desktopMedia = slide.desktopImage?.[0] ?? mobileMedia;
-                // Full-resolution original as optimizer source — the Next
-                // optimizer (/_next/image) resizes + converts to webp/avif
-                // server-side, so the browser never downloads the multi-MB
-                // original. Capping the source at Strapi 'large' (~1000px)
-                // forces a 1000→1920 upscale on desktop = blurry hero.
-                const imageUrl = desktopMedia?.url;
-                const altText = desktopMedia?.alternativeText ?? slide.title ?? t('common.heroImage');
+                const mobileUrl = mobileMedia?.url ?? desktopMedia?.url;
+                const desktopUrl = desktopMedia?.url ?? mobileMedia?.url;
+                const altText = desktopMedia?.alternativeText ?? mobileMedia?.alternativeText ?? slide.title ?? t('common.heroImage');
 
                 return (
                   <div
@@ -179,29 +175,53 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
                       href={slide.link ?? '#'}
                       className="block w-full h-full relative"
                     >
-                      {imageUrl && (
+                      {(mobileUrl || desktopUrl) && (
                         isFirst ? (
-                          <Image
-                            src={imageUrl}
-                            alt={altText}
-                            fill
-                            priority
-                            fetchPriority="high"
-                            loading="eager"
-                            quality={75}
-                            sizes="(max-width: 768px) 100vw, (max-width: 1200px) 100vw, 1920px"
-                            className="object-cover"
-                            draggable={false}
-                            onError={(e) => {
-                              const el = e.currentTarget;
-                              if (!el.src.includes('/error.svg')) {
-                                el.src = '/error.svg';
-                              }
-                            }}
-                          />
+                          <>
+                            {mobileUrl && (
+                              <Image
+                                src={mobileUrl}
+                                alt={altText}
+                                fill
+                                priority
+                                fetchPriority="high"
+                                loading="eager"
+                                quality={75}
+                                sizes="100vw"
+                                className="object-cover md:hidden"
+                                draggable={false}
+                                onError={(e) => {
+                                  const el = e.currentTarget;
+                                  if (!el.src.includes('/error.svg')) {
+                                    el.src = '/error.svg';
+                                  }
+                                }}
+                              />
+                            )}
+                            {desktopUrl && (
+                              <Image
+                                src={desktopUrl}
+                                alt={altText}
+                                fill
+                                priority
+                                fetchPriority="high"
+                                loading="eager"
+                                quality={75}
+                                sizes="(max-width: 1200px) 100vw, 1920px"
+                                className="object-cover hidden md:block"
+                                draggable={false}
+                                onError={(e) => {
+                                  const el = e.currentTarget;
+                                  if (!el.src.includes('/error.svg')) {
+                                    el.src = '/error.svg';
+                                  }
+                                }}
+                              />
+                            )}
+                          </>
                         ) : (
                           <LazySlideImage
-                            src={imageUrl}
+                            src={(desktopUrl || mobileUrl)!}
                             alt={altText}
                             fetchPriority="low"
                           />

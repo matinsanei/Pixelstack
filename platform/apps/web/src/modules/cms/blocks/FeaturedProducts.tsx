@@ -1,9 +1,9 @@
 "use client";
 
 import React, { useCallback, useRef } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import Button from "@/shared/ui/Button";
 import { productHref } from "@/shared/utils/product-url";
 import { FiChevronLeft, FiChevronRight, FiEye } from "react-icons/fi";
 import { useTranslations, useLocale } from "next-intl";
@@ -99,21 +99,26 @@ const ProductCard = React.memo<{
   const pressPosRef = useRef<{ x: number; y: number } | null>(null);
 
   return (
-    <div
+    <Link
+      href={productHref(product, locale) || '#'}
+      prefetch={false}
       onPointerDown={(e: React.PointerEvent) => {
         pressPosRef.current = { x: e.clientX, y: e.clientY };
       }}
       onClick={(e: React.MouseEvent) => {
         const p = pressPosRef.current;
         pressPosRef.current = null;
-        if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 6) return;
+        if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 6) {
+          e.preventDefault();
+          return;
+        }
         onProductClick(product);
       }}
-      className="group bg-white dark:bg-[#0a0a0a] rounded-2xl border border-gray-100 dark:border-white/5 shadow-sm dark:shadow-none md:hover:shadow-md transition-colors duration-200 cursor-pointer flex flex-col w-full h-full"
+      className="group rounded-[24px] p-2 bg-alabaster border border-hairline transition-colors duration-200 flex flex-col w-full h-full text-start"
     >
       <div
         ref={setRef as React.RefCallback<HTMLDivElement>}
-        className="relative h-56 overflow-hidden rounded-t-2xl"
+        className="relative aspect-[4/5] rounded-2xl outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 overflow-hidden bg-parchment"
       >
         <Image
           src={src}
@@ -123,7 +128,7 @@ const ProductCard = React.memo<{
           quality={75}
           decoding="async"
           draggable={false}
-          className="w-full h-full object-cover md:group-hover:scale-105 transition-transform duration-300"
+          className="w-full h-full object-cover md:group-hover:scale-[1.03] transition-transform duration-500 ease-out"
           fetchPriority="low"
           style={imgStyle}
           onError={(e) => {
@@ -135,39 +140,28 @@ const ProductCard = React.memo<{
         />
       </div>
 
-      <div className="p-4 flex flex-col flex-grow">
-        <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100 mb-2 group-hover:text-zinc-900 dark:group-hover:text-white flex-grow">
+      <div className="py-3.5 px-1 flex flex-col flex-grow">
+        <h3 className="text-sm sm:text-base font-medium text-forest-ink mb-2 rtl:tracking-normal group-hover:text-moss-ink flex-grow transition-colors">
           {name}
         </h3>
 
-        <div className="flex items-center justify-between my-3">
+        <div className="flex items-center justify-between pt-1">
           {price ? (
-            <span className="text-lg font-bold text-gray-800 dark:text-gray-100">
+            <span className="text-sm sm:text-base font-semibold text-forest-ink">
               {formatPrice(price.amount, price.currency, locale)}
             </span>
           ) : (
-            <span className="text-lg font-bold text-gray-500 dark:text-gray-400">
+            <span className="text-sm text-muted-olive">
               {t("noProducts")}
             </span>
           )}
+          <span className="inline-flex items-center gap-1 text-xs font-medium text-moss-ink">
+            <span>{t("viewProduct")}</span>
+            <FiEye className="w-3.5 h-3.5" aria-hidden="true" />
+          </span>
         </div>
-
-        <Button
-          variant="primary"
-          size="sm"
-          fullWidth
-          onClick={(e: React.MouseEvent) => {
-            e.stopPropagation();
-            // Go to the product page so the shopper picks the variant
-            // (e.g. color) there — the card has no variant context.
-            onProductClick(product);
-          }}
-        >
-          <span className="me-2">{t("viewProduct")}</span>
-          <FiEye />
-        </Button>
       </div>
-    </div>
+    </Link>
   );
 });
 

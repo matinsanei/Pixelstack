@@ -69,62 +69,41 @@ const PromoCard: React.FC<{
   // Dynamic aspect ratio based on card position
   const aspect = variant === "side" ? "aspect-[4/3] sm:aspect-[1/1] lg:aspect-[4/3]" : "aspect-[4/3] md:aspect-[16/9] lg:aspect-[4/3]";
 
-  const [isVisible, setIsVisible] = React.useState(false);
-  const itemRef = React.useRef<HTMLDivElement>(null);
-
-  React.useEffect(() => {
-    const el = itemRef.current;
-    if (!el) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setIsVisible(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: '200px', threshold: 0 }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
   return (
     <Link
       href={card.link || "#"}
-      className="group flex flex-col h-full rounded-2xl bg-white dark:bg-neutral-900 border border-gray-100 dark:border-neutral-800 shadow-sm hover:shadow-xl transition-all duration-300 overflow-hidden"
+      className="group flex flex-col h-full rounded-[24px] p-2 bg-alabaster border border-hairline transition-colors duration-200 overflow-hidden"
     >
-      <div ref={itemRef} className={`relative overflow-hidden bg-gray-50 dark:bg-neutral-800 w-full ${aspect}`}>
-        {isVisible && (
-          <Image
-            src={src}
-            alt={alt}
-            fill
-            className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-            sizes="(max-width: 1024px) 50vw, 25vw"
-            fetchPriority="low"
-            style={imgStyle}
-          />
-        )}
+      <div ref={setRef as React.RefCallback<HTMLDivElement>} className={`relative overflow-hidden rounded-2xl outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 bg-parchment w-full ${aspect}`}>
+        <Image
+          src={src}
+          alt={alt}
+          fill
+          className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+          sizes="(max-width: 1024px) 50vw, 25vw"
+          fetchPriority="low"
+          style={imgStyle}
+        />
         {card.tag && (
-          <div className="absolute top-3 left-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/90 dark:bg-black/60 backdrop-blur-md text-gray-800 dark:text-gray-100 text-[10px] sm:text-xs font-semibold shadow-sm border border-black/5 dark:border-white/10 z-10">
-            <Sparkles className="w-3 h-3 text-zinc-800 dark:text-zinc-200" />
+          <div className="absolute top-3 start-3 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-alabaster/75 backdrop-blur-md text-forest-ink text-[11px] font-medium border border-alabaster/40 z-10">
+            <Sparkles className="w-3 h-3 text-brass" />
             {card.tag}
           </div>
         )}
       </div>
 
-      <div className="flex flex-col flex-grow p-4 sm:p-5">
-        <h3 className="text-gray-900 dark:text-white font-bold text-sm sm:text-base leading-snug line-clamp-2">
+      <div className="flex flex-col flex-grow py-3.5 px-1 text-start">
+        <h3 className="text-forest-ink font-medium text-sm sm:text-base leading-snug line-clamp-2 rtl:tracking-normal">
           {card.title}
         </h3>
         {card.subtitle && (
-          <p className="text-gray-500 dark:text-gray-400 text-xs sm:text-sm line-clamp-1 mt-1.5 font-medium">
+          <p className="text-muted-olive text-xs sm:text-sm line-clamp-1 mt-1">
             {card.subtitle}
           </p>
         )}
-        <div className="mt-auto pt-4 flex items-center gap-1.5 text-zinc-900 dark:text-white text-xs sm:text-sm font-semibold">
+        <div className="mt-auto pt-3 flex items-center gap-1.5 text-moss-ink text-xs sm:text-sm font-medium">
           {pt('common.explore')}
-          <ArrowRight className="w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-1" />
+          <ArrowRight className="w-3.5 h-3.5 rtl:-scale-x-100 transition-transform duration-200 group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5" />
         </div>
       </div>
     </Link>
@@ -162,8 +141,8 @@ const MainHeroPanel: React.FC<{
         />
       </div>
 
-      <div className="absolute inset-0 from-black/90 via-black/40 to-transparent pointer-events-none" />
-      <div className="absolute inset-0 from-black/60 via-transparent to-transparent pointer-events-none sm:hidden lg:block" />
+      <div className="absolute inset-0 bg-gradient-to-t from-footer-bg/85 via-footer-bg/35 to-transparent pointer-events-none" />
+      <div className="absolute inset-0 bg-gradient-to-tr from-footer-bg/55 via-transparent to-transparent pointer-events-none sm:hidden lg:block" />
 
       <div className="relative h-full flex flex-col justify-end p-6 sm:p-8 lg:p-12 lg:w-3/4 xl:w-2/3">
         <div className="mb-4 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white text-xs font-semibold w-fit shadow-sm">

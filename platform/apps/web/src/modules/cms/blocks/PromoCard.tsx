@@ -25,42 +25,54 @@ const PromoCard: React.FC<PromoCardProps> = ({ card }) => {
   if (!card) return null;
 
   const media = card.image?.[0] ?? null;
-  const { src, isFullQuality, setRef, imgStyle } = useProgressiveImage(media, {
+  const { src, setRef, imgStyle } = useProgressiveImage(media, {
     priority: false,
     rootMargin: '300px',
     maxQuality: 'medium',
   });
 
   return (
-    <div className="group relative bg-white/80 backdrop-blur-sm rounded-2xl shadow-md hover:shadow-xl overflow-hidden h-full transition-all duration-300 hover:-translate-y-1 hover:scale-[1.02]">
-      <Link href={card.link || '#'} className="h-full flex flex-col rounded-2xl">
-        <div className="relative flex-grow rounded-2xl overflow-hidden min-h-[200px]">
+    <div className="group relative rounded-[24px] p-2 bg-alabaster overflow-hidden h-full border border-hairline transition-colors duration-200">
+      <Link href={card.link || '#'} className="h-full flex flex-col text-start">
+        <div className="relative flex-grow overflow-hidden rounded-2xl outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 aspect-[4/5] bg-parchment">
           <div ref={setRef as React.RefCallback<HTMLDivElement>} className="absolute inset-0">
             <Image
               src={src}
               alt={card.title || 'Promo Image'}
-              className={`object-cover rounded-2xl transition-all duration-700`}
+              className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
               fill
               sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
               fetchPriority="low"
               style={imgStyle}
             />
           </div>
-          <div className="absolute inset-0 from-black/25 to-transparent rounded-2xl" />
+          <div
+            className="absolute inset-0 bg-gradient-to-t from-footer-bg/35 via-transparent to-transparent"
+            aria-hidden="true"
+          />
         </div>
 
-        <div className="p-4 bg-white/60 rounded-b-2xl">
-          {card.tag && (
-            <span className="text-xs font-bold text-zinc-900 bg-zinc-100 px-2 py-1 rounded-full shadow-md">
-              {card.tag}
-            </span>
-          )}
-          <h3 className="text-lg font-semibold text-gray-800 mt-2">{card.title}</h3>
-          {card.subtitle && <p className="text-sm text-gray-600">{card.subtitle}</p>}
-        </div>
-
-        <div className="absolute top-3 right-3 text-white opacity-70 group-hover:opacity-100 transition-opacity">
-          <FiArrowRight size={20} />
+        <div className="pt-3 pb-4 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            {card.tag && (
+              <span className="text-xs font-medium text-moss-ink">
+                {card.tag}
+              </span>
+            )}
+            <h3 className="text-base sm:text-lg font-medium text-forest-ink rtl:tracking-normal mt-1">
+              {card.title}
+            </h3>
+            {card.subtitle && (
+              <p className="text-sm text-muted-olive mt-0.5 leading-[1.6]">
+                {card.subtitle}
+              </p>
+            )}
+          </div>
+          <FiArrowRight
+            size={18}
+            className="shrink-0 mt-1 text-moss-ink rtl:-scale-x-100 opacity-75 group-hover:opacity-100 transition-opacity"
+            aria-hidden="true"
+          />
         </div>
       </Link>
     </div>

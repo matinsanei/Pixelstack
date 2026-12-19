@@ -43,47 +43,38 @@ const CategoryCard: React.FC<CategoryCardProps> = ({
   return (
     <Link
       href={link || "#"}
-      className="
-        group relative block w-full overflow-hidden rounded-2xl
-        bg-neutral-100 dark:bg-neutral-800
-        shadow-sm hover:shadow-md
-        transition-[box-shadow,transform] duration-300 ease-out
-        hover:-translate-y-1
-        transform-gpu
-      "
-      style={{ aspectRatio: '4 / 3' }}
+      className="group block w-full text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-cta"
     >
       <div
         ref={setRef as React.RefCallback<HTMLDivElement>}
-        className="absolute inset-0"
+        className="relative w-full overflow-hidden rounded-2xl outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 bg-parchment aspect-[4/5]"
       >
         <Image
           src={src}
           alt={altText}
           fill
-          className="object-cover"
-          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+          className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+          sizes="(max-width: 640px) 80vw, (max-width: 1024px) 50vw, 33vw"
           loading="lazy"
           decoding="async"
           fetchPriority="low"
           style={imgStyle}
         />
+        <div
+          className="absolute inset-0 bg-gradient-to-t from-footer-bg/30 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+          aria-hidden="true"
+        />
       </div>
 
-      <div className="absolute inset-0 from-black/70 via-black/20 to-transparent" />
-
-      <div className="relative z-10 flex h-full w-full flex-col items-end justify-between p-4 text-right sm:p-5 md:p-6">
-        <h3 className="text-base font-bold text-white drop-shadow-lg sm:text-lg md:text-xl [text-wrap:balance]">
+      <div className="pt-3 pb-2 border-b border-hairline flex items-baseline justify-between gap-3">
+        <h3 className="text-base sm:text-lg font-medium text-forest-ink rtl:tracking-normal [text-wrap:balance]">
           {title}
         </h3>
-
-        <div className="flex items-center gap-1.5 rounded-full bg-white/90 px-3 py-1.5 text-xs font-semibold text-gray-800 transition-all duration-300 hover:bg-white hover:scale-105 sm:gap-2 sm:px-4 sm:py-2 sm:text-sm">
-          <span>{buttonText || "View All"}</span>
-          <ArrowLeft className="h-3 w-3 transition-transform duration-300 group-hover:-translate-x-1 sm:h-4 sm:w-4" />
-        </div>
+        <span className="inline-flex items-center gap-1 text-xs font-medium text-moss-ink shrink-0">
+          <span>{buttonText || "مشاهده"}</span>
+          <ArrowLeft className="h-3.5 w-3.5 ltr:-scale-x-100 transition-transform duration-200 group-hover:-translate-x-0.5 ltr:group-hover:translate-x-0.5" />
+        </span>
       </div>
-
-      <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-zinc-900 dark:bg-white scale-x-0 origin-right group-hover:scale-x-100 group-hover:origin-left transition-transform duration-300 z-20" />
     </Link>
   );
 };
