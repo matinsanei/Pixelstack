@@ -4023,10 +4023,57 @@ async fn content_manager_count_draft_relations() -> impl IntoResponse {
     }))
 }
 
-async fn content_manager_preview_url() -> impl IntoResponse {
+async fn content_manager_preview_url(
+    Path(uid): Path<String>,
+    Query(params): Query<HashMap<String, String>>,
+    State(state): State<Arc<AppState>>,
+) -> impl IntoResponse {
+    let client_url = std::env::var("CLIENT_URL")
+        .or_else(|_| std::env::var("FRONTEND_URL"))
+        .unwrap_or_else(|_| {
+            std::env::var("DOMAIN_NAME")
+                .map(|d| format!("https://shop.{}", d))
+                .unwrap_or_else(|_| "https://shop.artemify.cloud".to_string())
+        });
+    let base = client_url.trim_end_matches('/');
+
+    let doc_id = params.get("documentId").or_else(|| params.get("id"));
+    let slug = if let Some(id) = doc_id {
+        let entries_map = state.entries.read().await;
+        entries_map
+            .get(&uid)
+            .and_then(|list| {
+                list.iter()
+                    .find(|e| &e.document_id == id || &e.id.to_string() == id)
+            })
+            .and_then(|e| e.fields.get("slug").and_then(|v| v.as_str()).map(|s| s.to_string()))
+    } else {
+        None
+    };
+
+    let preview_path = match uid.as_str() {
+        "api::page.page" => match slug.as_deref() {
+            Some("home") | None => "/".to_string(),
+            Some(s) => format!("/{}", s.trim_start_matches('/')),
+        },
+        "api::article.article" => match slug.as_deref() {
+            Some(s) => format!("/blog/{}", s.trim_start_matches('/')),
+            None => "/blog".to_string(),
+        },
+        "api::product.product" => match slug.as_deref() {
+            Some(s) => format!("/products/{}", s.trim_start_matches('/')),
+            None => "/products".to_string(),
+        },
+        "api::category.category" => match slug.as_deref() {
+            Some(s) => format!("/categories/{}", s.trim_start_matches('/')),
+            None => "/categories".to_string(),
+        },
+        _ => "/".to_string(),
+    };
+
     Json(json!({
         "data": {
-            "url": null
+            "url": format!("{}{}", base, preview_path)
         }
     }))
 }
@@ -4100,7 +4147,11 @@ async fn get_content_type_configuration(
                 schema.attributes.get(attr_name).map(|a| a.field_type.as_str()),
                 Some("dynamiczone" | "component" | "json")
             );
-            if !is_complex && list_views.len() < 5 {
+            let is_list_hidden = matches!(
+                schema.attributes.get(attr_name).map(|a| a.field_type.as_str()),
+                Some("dynamiczone" | "component" | "json" | "media" | "relation" | "blocks" | "richtext")
+            ) || attr_name == "blocks" || attr_name == "seo";
+            if !is_list_hidden && list_views.len() < 5 {
                 list_views.push(attr_name.clone());
             }
 

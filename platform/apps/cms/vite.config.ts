@@ -32,8 +32,34 @@ const backendProxy = {
   '/api': 'http://127.0.0.1:8088',
 };
 
+/**
+ * Disables Strapi v5's "Empty entry / Use existing content…" popup menu on
+ * component & repeatable fields so clicking "+" adds a blank entry directly.
+ * Survives npm install & Docker rebuilds with zero forked dependencies.
+ */
+function disableComponentCopyMenu() {
+  return {
+    name: 'disable-component-copy-menu',
+    transform(code: string, id: string) {
+      if (
+        id.includes('@strapi/content-manager') &&
+        code.includes('const canCopyFromExisting = currentDocumentMeta.collectionType === COLLECTION_TYPES;')
+      ) {
+        return {
+          code: code.replaceAll(
+            'const canCopyFromExisting = currentDocumentMeta.collectionType === COLLECTION_TYPES;',
+            'const canCopyFromExisting = false;',
+          ),
+          map: null,
+        };
+      }
+      return null;
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [disableComponentCopyMenu(), react()],
   css: {
     postcss: {
       plugins: [],
