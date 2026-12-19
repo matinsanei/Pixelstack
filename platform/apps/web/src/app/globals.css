@@ -374,19 +374,22 @@ body {
   }
 
   html {
-    /* NOTE: no `scroll-behavior: smooth` here — deliberately.
-     * A global smooth behavior turns every programmatic scrollTo (notably the
-     * back-navigation scroll restore in ProductListingClient) into a visible
-     * sweep animation from the top of the page. Inline `scrollBehavior='auto'`
-     * does override the stylesheet, but only for scrolls issued while it is
-     * set — the browser's and Next.js' own restoration scrolls happen outside
-     * our window, so the only robust fix is to keep the default `auto`.
-     * Opt-in smooth scrolling is available per-element via `.smooth-scroll`
-     * below, or per-call via scrollIntoView({ behavior: 'smooth' }) /
-     * window.scrollTo({ behavior: 'smooth' }).
-     */
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Apple-style continuous squircle corner smoothing (zero JS overhead).
+   * Supported natively in Chromium 139+; gracefully falls back to standard
+   * border-radius arcs in Safari/Firefox. */
+  @supports (corner-shape: squircle) {
+    .rounded-md,
+    .rounded-lg,
+    .rounded-xl,
+    .rounded-2xl,
+    .rounded-3xl,
+    [class*="rounded-["] {
+      corner-shape: squircle;
+    }
   }
 
   /* Opt-in smooth scrolling for containers that explicitly want it

@@ -401,44 +401,35 @@ const CatalogCartLink: React.FC = () => {
   );
 };
 
-// ─── Mobile Header (simple sticky, no transforms, no lag) ───
+// ─── Mobile Header (Symmetrical luxury boutique: Search · Centered Sara Logo · Theme) ───
 const MobileHeader: React.FC = () => {
-  const cartBump = useCartBump();
-
-  const { cart } = useCart();
-  const cartItemsCount = cart?.lines?.reduce((s, l) => s + (l.quantity || 0), 0) ?? 0;
   const [searchOpen, setSearchOpen] = useState(false);
   const t = useTranslations();
-  const shop = useShop();
-  const isCatalog = shop.mode === 'catalog';
-  const mobilePathname = usePathname();
-  const isSocialMobile = false;
 
   return (
     <header
-      className="fixed top-0 inset-x-0 z-50 h-14 bg-surface dark:bg-surface-muted border-b border-border-subtle dark:border-border-strong"
+      className="fixed top-0 inset-x-0 z-50 h-14 bg-[#FAF7F2]/85 dark:bg-[#1c261a]/88 backdrop-blur-md border-b border-[#DCD5C6]/80 dark:border-[#363e33] transition-colors duration-200"
       role="banner"
     >
-      <div className="flex items-center h-full px-3 gap-2">
-        <div className="flex items-center flex-shrink-0">
-          <Logo showText={false} size={28.8} />
-        </div>
-
+      <div className="relative flex items-center justify-between h-full px-3.5">
+        {/* Start: Minimal search icon opening full overlay */}
         <button
+          type="button"
           onClick={() => setSearchOpen(true)}
-          aria-label="Search"
-          className="flex flex-1 min-w-0 h-10 items-center gap-2 px-4 rounded-full bg-canvas dark:bg-surface-muted border border-border-subtle dark:border-border-strong text-text-secondary dark:text-text-primary transition-colors hover:border-border-subtle dark:hover:border-border-strong"
+          aria-label={t('common.search') || 'جستجو'}
+          className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-[#172118] dark:text-[#d7d7cb] hover:bg-[#5B7344]/10 dark:hover:bg-[#d7d7cb]/10 transition-[background-color,transform] duration-150 ease-out active:scale-[0.94]"
         >
-          <Icon name="Search" size={18} />
-          <span className="truncate text-sm">جستجو در سارا استودیو</span>
+          <Icon name="Search" size={20} className="stroke-[1.5]" />
         </button>
 
-        <div className="flex items-center gap-2 flex-shrink-0">
-          {/* Messages stays in the mobile tab bar only — duplicating it here
-              crowded the compact header (user request). */}
+        {/* Center: Prominent unmirrored Sara calligraphy mark */}
+        <div className="absolute left-1/2 -translate-x-1/2 flex items-center justify-center">
+          <Logo showText={false} size={32} />
+        </div>
+
+        {/* End: Theme switcher (Cart lives under the thumb in the floating bottom bar) */}
+        <div className="flex items-center justify-end">
           <ThemeSwitcher />
-          {!isSocialMobile && !isCatalog && <CartButton cartBump={cartBump} cartItemsCount={cartItemsCount} />}
-          {!isSocialMobile && isCatalog && <CatalogCartLink />}
         </div>
       </div>
 
