@@ -1,64 +1,73 @@
 'use client';
 
 import Link from 'next/link';
-import Icon from '@/shared/ui/AppIcon';
+import Image from 'next/image';
 import { useTranslations } from 'next-intl';
 import { useShop } from '@/core/providers/ShopContext';
+import { EmbroideryHoopIcon } from '@/shared/ui/EmbroideryIcons';
 
-/**
- * 404 Not Found Page — Clean monochromatic enterprise design.
- * Strict black, white, and zinc palette with zero gradient effects and zero search button.
- */
 export default function NotFound() {
   const t = useTranslations('notFound');
   const shop = useShop();
   const storeName = shop.brand.name || t('storeFallback');
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center bg-white px-4 py-8 text-zinc-900 dark:bg-black sm:px-6 sm:py-12 dark:text-zinc-50">
-      <div className="relative z-10 mx-auto w-full max-w-xl text-center">
-        <div className="relative overflow-hidden rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm sm:p-9 md:p-12 dark:border-zinc-800 dark:bg-zinc-950">
-          {/* 404 watermark */}
-          <span
-            aria-hidden
-            className="pointer-events-none absolute left-1/2 top-1/2 z-0 -translate-x-1/2 -translate-y-1/2 select-none whitespace-nowrap text-[clamp(6rem,20vw,11rem)] font-extrabold leading-none text-zinc-100 dark:text-zinc-900"
-          >
-            404
-          </span>
+    <div className="relative flex min-h-screen items-center justify-center bg-[#FAF7F2] dark:bg-[#1c261a] px-4 py-12 text-[#172118] dark:text-[#d7d7cb]">
+      <div className="relative z-10 mx-auto w-full max-w-lg text-center">
+        {/* Sara Calligraphy Mark */}
+        <div className="mb-8 flex justify-center" dir="ltr">
+          <Image
+            src="/images/sara-logo-forest.png"
+            alt={storeName}
+            width={132}
+            height={46}
+            unoptimized
+            className="h-11 w-auto object-contain dark:hidden"
+          />
+          <Image
+            src="/images/sara-logo-cream.png"
+            alt={storeName}
+            width={132}
+            height={46}
+            unoptimized
+            className="h-11 w-auto object-contain hidden dark:block"
+          />
+        </div>
+
+        <div className="relative overflow-hidden rounded-[24px] border border-[#DCD5C6] dark:border-[#454d42] bg-[#F5F2DF] dark:bg-[#262f25] p-8 sm:p-11">
+          {/* Subtle hand-sewn dashed inner seam */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-3 rounded-[16px] border border-dashed border-[#DCD5C6] dark:border-[#454d42]/80"
+          />
 
           <div className="relative z-10 flex flex-col items-center">
-            {/* Status chip */}
-            <span className="mb-5 inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-zinc-100 px-3.5 py-1 text-xs font-semibold text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
-              <span className="h-1.5 w-1.5 rounded-full bg-zinc-500 dark:bg-zinc-400" />
+            <span className="mb-5 inline-flex items-center gap-2 rounded-lg border border-[#DCD5C6] dark:border-[#454d42] bg-[#FAF7F2] dark:bg-[#1c261a] px-3 py-1 text-xs font-medium text-[#425531] dark:text-[#d7d7cb]/85">
               {t('errorCode', { code: 404 })}
             </span>
 
-            {/* Glyph */}
-            <div className="mb-5 inline-flex rounded-2xl border border-zinc-200 bg-zinc-100 p-4 dark:border-zinc-800 dark:bg-zinc-900">
-              <Icon
-                name="Compass"
-                className="h-10 w-10 sm:h-12 sm:w-12 text-zinc-800 dark:text-zinc-200"
-              />
+            <div className="mb-5 inline-flex h-16 w-16 items-center justify-center rounded-2xl border border-[#DCD5C6] dark:border-[#454d42] bg-[#FAF7F2] dark:bg-[#1c261a] text-[#5B7344] dark:text-[#d7d7cb]">
+              <EmbroideryHoopIcon size={30} />
             </div>
 
-            <h1 className="mb-2.5 text-xl font-bold tracking-tight text-zinc-900 dark:text-white sm:text-3xl md:text-4xl">
+            <h1 className="mb-3 font-heading text-2xl sm:text-3xl font-medium leading-[1.4] tracking-normal text-[#172118] dark:text-[#d7d7cb]">
               {t('title')}
             </h1>
 
-            <p className="mb-7 max-w-md text-sm leading-relaxed text-zinc-600 sm:text-base dark:text-zinc-400">
+            <p className="mb-8 max-w-sm text-sm sm:text-base leading-[1.8] text-[#535C52] dark:text-[#d7d7cb]/75">
               {t('description')}
             </p>
 
-            <div className="mx-auto flex w-full max-w-xs flex-col items-center gap-3 sm:max-w-sm">
+            <div className="flex w-full max-w-xs flex-col items-center gap-3 sm:max-w-none sm:flex-row sm:justify-center">
               <Link
                 href="/"
-                className="w-full rounded-full bg-zinc-900 px-8 py-3 text-sm font-semibold text-white transition-colors hover:bg-zinc-800 sm:w-auto sm:px-12 sm:text-base dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-100"
+                className="w-full sm:w-auto rounded-xl bg-[#5B7344] dark:bg-[#d7d7cb] px-8 py-3 text-sm font-medium text-[#FAF7F2] dark:text-[#1c261a] transition-[background-color,transform] duration-150 ease-out hover:bg-[#425531] dark:hover:bg-[#d7d7cb]/90 active:scale-[0.96]"
               >
                 {t('backHome')}
               </Link>
               <Link
                 href="/support"
-                className="w-full rounded-full border border-zinc-300 px-6 py-2.5 text-sm font-medium text-zinc-800 transition-colors hover:bg-zinc-100 sm:w-auto sm:px-8 sm:text-base dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-900"
+                className="w-full sm:w-auto rounded-xl border border-[#DCD5C6] dark:border-[#454d42] px-7 py-3 text-sm font-medium text-[#172118] dark:text-[#d7d7cb] transition-colors hover:bg-[#EFEAD9] dark:hover:bg-[#363e33]"
               >
                 {t('visitSupport')}
               </Link>
@@ -66,7 +75,7 @@ export default function NotFound() {
           </div>
         </div>
 
-        <p className="mt-6 select-none text-xs text-zinc-400 dark:text-zinc-600">
+        <p className="mt-6 select-none text-xs text-[#535C52]/80 dark:text-[#d7d7cb]/50">
           © {new Date().getFullYear()} {storeName}
         </p>
       </div>

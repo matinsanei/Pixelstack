@@ -3,9 +3,9 @@
 import { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
-import Button from '@/shared/ui/Button';
-import Icon from '@/shared/ui/AppIcon';
+import Image from 'next/image';
 import { isFaPathname, errorStrings } from '@/shared/system/error-page-strings';
+import { ThreadedNeedleIcon } from '@/shared/ui/EmbroideryIcons';
 
 export default function Error({
   error,
@@ -22,57 +22,66 @@ export default function Error({
   }, [error]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-white dark:bg-[#101015] p-4 transition-colors duration-300">
-      <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-2xl shadow-sm dark:shadow-sm rounded-2xl p-8 md:p-12 max-w-lg w-full text-center animate-in fade-in zoom-in duration-300">
-
-        <div className="bg-zinc-100 dark:bg-white/20 w-20 h-20 rounded-2xl flex items-center justify-center mx-auto mb-6 shadow-inner border border-zinc-200 dark:border-white/15">
-          <Icon name="XCircle" className="w-10 h-10 text-zinc-900 dark:text-white" />
+    <div className="relative flex min-h-screen items-center justify-center bg-[#FAF7F2] dark:bg-[#1c261a] px-4 py-12 text-[#172118] dark:text-[#d7d7cb]">
+      <div className="relative z-10 mx-auto w-full max-w-lg text-center">
+        <div className="mb-8 flex justify-center" dir="ltr">
+          <Image
+            src="/images/sara-logo-forest.png"
+            alt="Sara Studio"
+            width={132}
+            height={46}
+            unoptimized
+            className="h-11 w-auto object-contain dark:hidden"
+          />
+          <Image
+            src="/images/sara-logo-cream.png"
+            alt="Sara Studio"
+            width={132}
+            height={46}
+            unoptimized
+            className="h-11 w-auto object-contain hidden dark:block"
+          />
         </div>
 
-        <h1 className="text-2xl md:text-3xl font-bold text-gray-900 dark:text-white mb-2">
-          {t.title}
-        </h1>
-        <p className="text-gray-500 dark:text-gray-400 text-sm md:text-base mb-8 max-w-[32ch] mx-auto leading-relaxed">
-          {t.description}
-        </p>
+        <div className="relative overflow-hidden rounded-[24px] border border-[#DCD5C6] dark:border-[#454d42] bg-[#F5F2DF] dark:bg-[#262f25] p-8 sm:p-11">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-3 rounded-[16px] border border-dashed border-[#DCD5C6] dark:border-[#454d42]/80"
+          />
 
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-          <Button
-            onClick={reset}
-            className="w-full sm:w-auto bg-zinc-900 hover:bg-zinc-900 text-white rounded-xl shadow-lg shadow-sm transition-all duration-200 hover:scale-[1.02]"
-            iconName="RefreshCw"
-            iconPosition="right"
-          >
-            {t.tryAgain}
-          </Button>
-          <Button
-            as={Link}
-            href="/"
-            className="w-full sm:w-auto bg-gray-100 dark:bg-[#2a2a30] hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-xl transition-all duration-200"
-            iconName="Home"
-            iconPosition="right"
-          >
-            {t.backToHome}
-          </Button>
-        </div>
+          <div className="relative z-10 flex flex-col items-center">
+            <span className="mb-5 inline-flex items-center gap-2 rounded-lg border border-[#DCD5C6] dark:border-[#454d42] bg-[#FAF7F2] dark:bg-[#1c261a] px-3 py-1 text-xs font-medium text-[#9E5B43] dark:text-[#d7d7cb]/85">
+              {t.code}
+            </span>
 
-        {process.env.NODE_ENV === 'development' && (
-          <div className="mt-8 text-left">
-            <details className="bg-gray-50 dark:bg-[#2a2a30] border border-gray-200 dark:border-white/5 rounded-xl p-4 text-sm text-gray-700 dark:text-gray-300 open:ring-1 open:ring-zinc-400/20">
-              <summary className="cursor-pointer font-medium hover:text-zinc-900 dark:hover:text-white transition-colors">
-                {t.details}
-              </summary>
-              <pre className="mt-3 whitespace-pre-wrap bg-white dark:bg-[#101015] p-3 rounded-lg border border-gray-200 dark:border-white/5 text-xs text-gray-800 dark:text-gray-200 overflow-x-auto">
-                {error.message}
-              </pre>
-              {error.digest && (
-                <p className="mt-2 text-xs text-gray-500 dark:text-gray-500 font-mono">
-                  {t.errorId} {error.digest}
-                </p>
-              )}
-            </details>
+            <div className="mb-5 inline-flex h-16 w-16 items-center justify-center rounded-2xl border border-[#DCD5C6] dark:border-[#454d42] bg-[#FAF7F2] dark:bg-[#1c261a] text-[#9E5B43] dark:text-[#d7d7cb]">
+              <ThreadedNeedleIcon size={30} />
+            </div>
+
+            <h1 className="mb-3 font-heading text-2xl sm:text-3xl font-medium leading-[1.4] tracking-normal text-[#172118] dark:text-[#d7d7cb]">
+              {t.title}
+            </h1>
+            <p className="mx-auto mb-8 max-w-sm text-sm sm:text-base leading-[1.8] text-[#535C52] dark:text-[#d7d7cb]/75">
+              {t.description}
+            </p>
+
+            <div className="flex w-full max-w-xs flex-col items-center gap-3 sm:max-w-none sm:flex-row sm:justify-center">
+              <button
+                type="button"
+                onClick={reset}
+                className="w-full sm:w-auto rounded-xl bg-[#5B7344] dark:bg-[#d7d7cb] px-8 py-3 text-sm font-medium text-[#FAF7F2] dark:text-[#1c261a] transition-[background-color,transform] duration-150 ease-out hover:bg-[#425531] dark:hover:bg-[#d7d7cb]/90 active:scale-[0.96]"
+              >
+                {t.tryAgain}
+              </button>
+              <Link
+                href="/"
+                className="w-full sm:w-auto rounded-xl border border-[#DCD5C6] dark:border-[#454d42] px-7 py-3 text-sm font-medium text-[#172118] dark:text-[#d7d7cb] transition-colors hover:bg-[#EFEAD9] dark:hover:bg-[#363e33]"
+              >
+                {t.backToHome}
+              </Link>
+            </div>
           </div>
-        )}
+        </div>
       </div>
     </div>
   );

@@ -2,8 +2,8 @@
 
 import { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
-import Icon from '@/shared/ui/AppIcon';
 import { isFaPathname, errorStrings } from '@/shared/system/error-page-strings';
+import { ThreadedNeedleIcon } from '@/shared/ui/EmbroideryIcons';
 
 export default function GlobalError({
   error,
@@ -29,53 +29,43 @@ export default function GlobalError({
           }}
         />
       </head>
-      <body className="bg-white dark:bg-[#000000] text-gray-900 dark:text-white antialiased">
+      <body className="bg-[#FAF7F2] dark:bg-[#1c261a] text-[#172118] dark:text-[#d7d7cb] antialiased">
         <div className="min-h-screen flex items-center justify-center p-4">
-          <div className="w-full max-w-lg text-center bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-2xl rounded-2xl p-8 md:p-12">
-            <div className="bg-red-100 dark:bg-red-900/20 w-20 h-20 rounded-2xl flex items-center justify-center mx-auto mb-6 border border-red-200 dark:border-red-900/30">
-              <Icon name="AlertOctagon" className="w-10 h-10 text-red-600 dark:text-red-400" />
-            </div>
-
-            <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-500/10 border border-red-500/20 text-xs font-medium text-red-600 dark:text-red-400 mb-4">
-              <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
-              {t.code}
-            </span>
-
-            <h1 className="text-2xl md:text-3xl font-bold text-gray-900 dark:text-white mb-2">
-              {t.title}
-            </h1>
-            <p className="text-gray-500 dark:text-gray-400 text-sm md:text-base mb-8 max-w-[32ch] mx-auto leading-relaxed">
-              {t.description}
-            </p>
-
-            <button
-              onClick={reset}
-              className="inline-flex items-center gap-2 px-6 py-3 bg-zinc-900 hover:bg-zinc-900 text-white rounded-xl shadow-lg shadow-sm transition-all duration-200 hover:scale-[1.02]"
-            >
-              <Icon name="RefreshCw" className="w-5 h-5" />
-              {t.tryAgain}
-            </button>
-
-            {error.digest && (
-              <p className="mt-6 text-xs text-gray-400 dark:text-gray-500 font-mono">
-                {t.errorId} {error.digest}
-              </p>
-            )}
-
-            {process.env.NODE_ENV === 'development' && (
-              <div className="mt-8 text-left">
-                <details className="bg-gray-50 dark:bg-[#2a2a30] border border-gray-200 dark:border-white/5 rounded-xl p-4 text-sm text-gray-700 dark:text-gray-300">
-                  <summary className="cursor-pointer font-medium hover:text-zinc-900 dark:hover:text-white transition-colors">
-                    {t.details}
-                  </summary>
-                  <pre className="mt-3 whitespace-pre-wrap bg-white dark:bg-[#101015] p-3 rounded-lg border border-gray-200 dark:border-white/5 text-xs text-gray-800 dark:text-gray-200 overflow-x-auto">
-                    {error.message}
-                    {'\n'}
-                    {error.stack}
-                  </pre>
-                </details>
+          <div className="relative w-full max-w-lg text-center overflow-hidden rounded-[24px] border border-[#DCD5C6] dark:border-[#454d42] bg-[#F5F2DF] dark:bg-[#262f25] p-8 sm:p-11">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-3 rounded-[16px] border border-dashed border-[#DCD5C6] dark:border-[#454d42]/80"
+            />
+            <div className="relative z-10 flex flex-col items-center">
+              <div className="mb-5 inline-flex h-16 w-16 items-center justify-center rounded-2xl border border-[#DCD5C6] dark:border-[#454d42] bg-[#FAF7F2] dark:bg-[#1c261a] text-[#9E5B43] dark:text-[#d7d7cb]">
+                <ThreadedNeedleIcon size={30} />
               </div>
-            )}
+
+              <span className="mb-4 inline-flex items-center rounded-lg border border-[#DCD5C6] dark:border-[#454d42] bg-[#FAF7F2] dark:bg-[#1c261a] px-3 py-1 text-xs font-medium text-[#9E5B43] dark:text-[#d7d7cb]/85">
+                {t.code}
+              </span>
+
+              <h1 className="mb-3 text-2xl sm:text-3xl font-medium leading-[1.4]">
+                {t.title}
+              </h1>
+              <p className="mb-8 max-w-sm text-sm sm:text-base leading-[1.8] text-[#535C52] dark:text-[#d7d7cb]/75">
+                {t.description}
+              </p>
+
+              <button
+                type="button"
+                onClick={reset}
+                className="rounded-xl bg-[#5B7344] dark:bg-[#d7d7cb] px-8 py-3 text-sm font-medium text-[#FAF7F2] dark:text-[#1c261a] transition-colors hover:bg-[#425531] dark:hover:bg-[#d7d7cb]/90"
+              >
+                {t.tryAgain}
+              </button>
+
+              {error.digest && (
+                <p className="mt-6 text-xs text-[#535C52] dark:text-[#d7d7cb]/55 font-mono">
+                  {t.errorId} {error.digest}
+                </p>
+              )}
+            </div>
           </div>
         </div>
       </body>
