@@ -158,7 +158,7 @@ const CategoryGrid: React.FC<CategoryGridProps> = ({
     <section dir={rtl ? "rtl" : "ltr"} className="w-full pb-3 lg:pb-5">
       <div className="mx-auto max-w-[1600px] w-full px-4 sm:px-6 lg:px-8">
         {/* Header */}
-        <header className="flex items-center justify-between gap-x-6 gap-y-3 flex-wrap mb-6 lg:mb-8 pb-4 border-b border-gray-100 dark:border-neutral-800">
+        <header className="mt-2 flex items-center justify-between gap-x-6 gap-y-3 flex-wrap mb-6 lg:mb-8 pb-4 border-b border-gray-100 dark:border-neutral-800">
           <div className="min-w-0">
             <h2 className="text-xl sm:text-2xl lg:text-3xl font-extrabold tracking-tight text-gray-900 dark:text-white">
               {title}

@@ -97,16 +97,16 @@ const PremiumTag: React.FC<{ tag: TagData; index: number; isDuplicate?: boolean 
       draggable={false}
       className="inline-flex items-center gap-4 sm:gap-6 px-3 sm:px-5 py-1.5 group select-none"
     >
-      <span className="inline-flex items-center gap-2 text-forest-ink dark:text-ivory group-hover:text-moss-ink transition-colors duration-150">
+      <span className="inline-flex items-center gap-2 text-[#172118] dark:text-[#d7d7cb] group-hover:text-[#425531] dark:group-hover:text-[#FAF7F2] transition-colors duration-150">
         <EmbroideryIcon
           size={16}
-          className="text-brass shrink-0"
+          className="text-[#8A7142] dark:text-[#d7d7cb]/80 shrink-0"
         />
         <span className="font-normal text-xs sm:text-sm tracking-normal whitespace-nowrap">
           {displayText}
         </span>
       </span>
-      <StitchDiamondIcon size={6} className="text-sage-core/80 shrink-0" />
+      <StitchDiamondIcon size={6} className="text-[#8CA86E] dark:text-[#5b6258] shrink-0" />
     </Link>
   );
 };
@@ -439,7 +439,7 @@ const MarqueeComponent: React.FC<MarqueeProps> = ({
       onDragStart={(e) => e.preventDefault()}
       data-horizontal-scroll
       className={clsx(
-        "relative w-full py-2.5 sm:py-3 overflow-hidden select-none bg-alabaster",
+        "relative w-full py-2.5 sm:py-3 overflow-hidden select-none bg-[#FAF7F2] dark:bg-[#1c261a]",
         draggable && "cursor-grab",
         className
       )}
@@ -462,8 +462,8 @@ const MarqueeComponent: React.FC<MarqueeProps> = ({
       </div>
 
       {/* Top/Bottom hairline borders */}
-      <div className="absolute top-0 start-0 end-0 h-px bg-hairline pointer-events-none" />
-      <div className="absolute bottom-0 start-0 end-0 h-px bg-hairline pointer-events-none" />
+      <div className="absolute top-0 start-0 end-0 h-px bg-[#DCD5C6] dark:bg-[#363e33] pointer-events-none" />
+      <div className="absolute bottom-0 start-0 end-0 h-px bg-[#DCD5C6] dark:bg-[#363e33] pointer-events-none" />
 
       {/* Bounded viewport — hard-clipped at max-w-2000px like FeaturedProducts */}
       <div
@@ -471,8 +471,8 @@ const MarqueeComponent: React.FC<MarqueeProps> = ({
         className="relative z-10 max-w-[2000px] mx-auto overflow-hidden"
       >
         {/* Fade edges — anchored to the viewport bounds, pointer-events-none so drag still works over them */}
-        <div className="absolute inset-y-0 start-0 w-8 sm:w-12 bg-gradient-to-r from-alabaster to-transparent rtl:bg-gradient-to-l z-20 pointer-events-none" />
-        <div className="absolute inset-y-0 end-0 w-8 sm:w-12 bg-gradient-to-l from-alabaster to-transparent rtl:bg-gradient-to-r z-20 pointer-events-none" />
+        <div className="absolute inset-y-0 start-0 w-8 sm:w-12 bg-gradient-to-r from-[#FAF7F2] dark:from-[#1c261a] to-transparent rtl:bg-gradient-to-l z-20 pointer-events-none" />
+        <div className="absolute inset-y-0 end-0 w-8 sm:w-12 bg-gradient-to-l from-[#FAF7F2] dark:from-[#1c261a] to-transparent rtl:bg-gradient-to-r z-20 pointer-events-none" />
         <div
           ref={trackRef}
           className="flex w-max items-center will-change-transform"

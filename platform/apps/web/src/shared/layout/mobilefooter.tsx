@@ -3,13 +3,18 @@
 import React, { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, usePathname, Link } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
-import Icon from "@/shared/ui/AppIcon";
 import { useCart } from "@/core/providers/CartContext";
+import {
+  StitchedHomeIcon,
+  StitchedGridIcon,
+  StitchedBagIcon,
+  StitchedUserIcon,
+} from "@/shared/ui/EmbroideryIcons";
 
 interface MobileMenuLink {
   title: string;
   path: string;
-  icon: string;
+  IconComp: React.ComponentType<{ size?: number; className?: string }>;
 }
 
 interface MobileFooterProps {
@@ -22,8 +27,8 @@ interface MobileFooterProps {
 /**
  * Floating iOS 26-inspired Squircle Tab Bar for Sara Studio.
  * - Uses native CSS `corner-shape: squircle` (via globals.css) with rounded-[22px]
- * - 4 focused thumb-zone destinations (Home, Categories, Cart, Profile)
- * - Auto-hides gently on scroll down, reappears on scroll up
+ * - Custom hand-stitched embroidery SVG icons (Home, Categories, Bag, Profile)
+ * - 3-second delayed smooth auto-hide after scrolling down; instant reappear on scroll up
  * - Yields on Product Detail Pages (/product/...) to never clash with Sticky Add-to-Cart
  */
 const MobileFooter: React.FC<MobileFooterProps> = ({ cartItemsCount = 0 }) => {
@@ -38,10 +43,10 @@ const MobileFooter: React.FC<MobileFooterProps> = ({ cartItemsCount = 0 }) => {
 
   const mobileMenuLinks: MobileMenuLink[] = useMemo(
     () => [
-      { title: t("home"), path: "/", icon: "Home" },
-      { title: t("categories"), path: "/categories", icon: "Grid" },
-      { title: t("cart"), path: "/cart", icon: "ShoppingBag" },
-      { title: t("dashboard"), path: "/dashboard", icon: "User" },
+      { title: t("home"), path: "/", IconComp: StitchedHomeIcon },
+      { title: t("categories"), path: "/categories", IconComp: StitchedGridIcon },
+      { title: t("cart"), path: "/cart", IconComp: StitchedBagIcon },
+      { title: t("dashboard"), path: "/dashboard", IconComp: StitchedUserIcon },
     ],
     [t]
   );
@@ -64,7 +69,6 @@ const MobileFooter: React.FC<MobileFooterProps> = ({ cartItemsCount = 0 }) => {
     );
   };
 
-  // Hide on Product Detail Pages so the sticky Add-to-Cart bar has full ownership
   const isProductDetail = /^\/(fa|en)?\/?product(\/|$)/.test(pathname || "");
 
   // Keyboard-aware hide
@@ -88,26 +92,47 @@ const MobileFooter: React.FC<MobileFooterProps> = ({ cartItemsCount = 0 }) => {
     };
   }, []);
 
-  // Scroll-direction auto-hide (smooth iOS 26 style)
+  // 3-second delayed scroll-down auto-hide, instant smooth return on scroll up
   const [scrollHide, setScrollHide] = useState(false);
   const lastScrollY = useRef(0);
+  const hideTimerRef = useRef<number | null>(null);
+
   useEffect(() => {
+    const clearHideTimer = () => {
+      if (hideTimerRef.current !== null) {
+        window.clearTimeout(hideTimerRef.current);
+        hideTimerRef.current = null;
+      }
+    };
+
     const onScroll = () => {
       const y = window.scrollY || document.documentElement.scrollTop || 0;
       const diff = y - lastScrollY.current;
-      if (Math.abs(diff) < 10) return;
+      if (Math.abs(diff) < 8) return;
 
-      if (diff > 0 && y > 90) {
-        setScrollHide(true);
-      } else if (diff < 0) {
+      if (diff > 0 && y > 120) {
+        // Start a 3-second delay timer if not already waiting to hide
+        if (hideTimerRef.current === null && !scrollHide) {
+          hideTimerRef.current = window.setTimeout(() => {
+            setScrollHide(true);
+            hideTimerRef.current = null;
+          }, 3000);
+        }
+      } else if (diff < 0 || y <= 80) {
+        // Cancel pending hide immediately and bring the bar back smoothly
+        clearHideTimer();
         setScrollHide(false);
       }
+
       lastScrollY.current = y <= 0 ? 0 : y;
     };
 
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+    return () => {
+      clearHideTimer();
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, [scrollHide]);
 
   if (isProductDetail) return null;
 
@@ -115,7 +140,7 @@ const MobileFooter: React.FC<MobileFooterProps> = ({ cartItemsCount = 0 }) => {
 
   return (
     <div
-      className={`lg:hidden fixed z-[100] inset-x-0 flex justify-center pointer-events-none transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+      className={`lg:hidden fixed z-[100] inset-x-0 flex justify-center pointer-events-none transition-[transform,opacity] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
         hidden ? "translate-y-[150%] opacity-0" : "translate-y-0 opacity-100"
       }`}
       style={{
@@ -124,10 +149,11 @@ const MobileFooter: React.FC<MobileFooterProps> = ({ cartItemsCount = 0 }) => {
     >
       <nav
         aria-label="Tabs"
-        className="pointer-events-auto w-[92%] max-w-[400px] grid grid-cols-4 gap-1 p-1.5 rounded-[22px] bg-[#FAF7F2]/85 dark:bg-[#1c261a]/90 backdrop-blur-xl border border-[#DCD5C6] dark:border-[#454d42] shadow-[0_10px_30px_rgba(23,33,24,0.10)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.42)]"
+        className="pointer-events-auto w-[92%] max-w-[400px] grid grid-cols-4 gap-1 p-1.5 rounded-[22px] bg-[#FAF7F2]/90 dark:bg-[#1c261a]/95 backdrop-blur-xl border border-[#DCD5C6] dark:border-[#454d42] shadow-[0_10px_30px_rgba(23,33,24,0.10)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.45)]"
       >
         {mobileMenuLinks.map((link) => {
           const isActive = isActivePage(link.path);
+          const { IconComp } = link;
 
           return (
             <Link
@@ -137,16 +163,12 @@ const MobileFooter: React.FC<MobileFooterProps> = ({ cartItemsCount = 0 }) => {
               aria-current={isActive ? "page" : undefined}
               className={`relative flex flex-col items-center justify-center gap-0.5 h-[50px] rounded-[16px] transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.94] ${
                 isActive
-                  ? "bg-[#5B7344]/12 text-[#425531] dark:bg-[#d7d7cb]/14 dark:text-[#d7d7cb] font-medium"
-                  : "text-[#535C52] dark:text-[#d7d7cb]/65 hover:text-[#172118] dark:hover:text-[#d7d7cb] font-normal"
+                  ? "bg-[#5B7344]/15 text-[#425531] dark:bg-[#d7d7cb]/15 dark:text-[#d7d7cb] font-medium"
+                  : "text-[#535C52] dark:text-[#d7d7cb]/70 hover:text-[#172118] dark:hover:text-[#d7d7cb] font-normal"
               }`}
             >
               <div className="relative">
-                <Icon
-                  name={link.icon}
-                  size={19}
-                  className={isActive ? "stroke-[1.9]" : "stroke-[1.4]"}
-                />
+                <IconComp size={20} />
                 {link.path === "/cart" && cartCount > 0 && (
                   <span className="absolute -top-1.5 -end-2.5 min-w-[15px] h-[15px] px-1 rounded-full bg-[#5B7344] text-[#FAF7F2] dark:bg-[#d7d7cb] dark:text-[#1c261a] text-[9px] font-medium flex items-center justify-center leading-none">
                     {cartCount > 99 ? "99+" : cartCount}

@@ -408,7 +408,7 @@ const MobileHeader: React.FC = () => {
 
   return (
     <header
-      className="fixed top-0 inset-x-0 z-50 h-14 bg-[#FAF7F2]/85 dark:bg-[#1c261a]/88 backdrop-blur-md border-b border-[#DCD5C6]/80 dark:border-[#363e33] transition-colors duration-200"
+      className="fixed top-0 inset-x-0 z-50 h-14 bg-[#FAF7F2]/95 dark:bg-[#1c261a]/95 backdrop-blur-md border-b border-[#DCD5C6] dark:border-[#363e33] transition-colors duration-200"
       role="banner"
     >
       <div className="relative flex items-center justify-between h-full px-3.5">
@@ -424,7 +424,7 @@ const MobileHeader: React.FC = () => {
 
         {/* Center: Prominent unmirrored Sara calligraphy mark */}
         <div className="absolute left-1/2 -translate-x-1/2 flex items-center justify-center">
-          <Logo showText={false} size={32} />
+          <Logo showText={false} size={40} />
         </div>
 
         {/* End: Theme switcher (Cart lives under the thumb in the floating bottom bar) */}

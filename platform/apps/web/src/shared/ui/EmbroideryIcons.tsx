@@ -84,6 +84,48 @@ export const StitchDiamondIcon: React.FC<IconProps> = ({ size = 10, className })
   </svg>
 );
 
+/** Stitched Atelier Home icon for mobile navigation */
+export const StitchedHomeIcon: React.FC<IconProps> = ({ size = 20, className }) => (
+  <svg {...baseProps(size, className)}>
+    <path d="M3.5 11.2L12 4l8.5 7.2" />
+    <path d="M5.5 9.8V19a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V9.8" />
+    <path d="M9.5 20v-5.5a2.5 2.5 0 0 1 5 0V20" strokeDasharray="2 1.8" />
+    <circle cx="12" cy="8.5" r="0.8" fill="currentColor" stroke="none" />
+  </svg>
+);
+
+/** Stitched Fabric Grid / Categories icon for mobile navigation */
+export const StitchedGridIcon: React.FC<IconProps> = ({ size = 20, className }) => (
+  <svg {...baseProps(size, className)}>
+    <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" />
+    <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" strokeDasharray="2 1.6" />
+    <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" strokeDasharray="2 1.6" />
+    <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" />
+    <circle cx="7.25" cy="7.25" r="0.8" fill="currentColor" stroke="none" />
+    <circle cx="16.75" cy="16.75" r="0.8" fill="currentColor" stroke="none" />
+  </svg>
+);
+
+/** Stitched Linen Tote Bag / Cart icon for mobile navigation */
+export const StitchedBagIcon: React.FC<IconProps> = ({ size = 20, className }) => (
+  <svg {...baseProps(size, className)}>
+    <path d="M5.5 8.5h13l-1 11a1.5 1.5 0 0 1-1.5 1.5H8a1.5 1.5 0 0 1-1.5-1.5l-1-11Z" />
+    <path d="M8.5 8.5V6.5a3.5 3.5 0 0 1 7 0v2" />
+    <path d="M8.5 13.5h7" strokeDasharray="2 1.8" />
+    <circle cx="12" cy="16.8" r="0.8" fill="currentColor" stroke="none" />
+  </svg>
+);
+
+/** Stitched Hoop Portrait / Profile icon for mobile navigation */
+export const StitchedUserIcon: React.FC<IconProps> = ({ size = 20, className }) => (
+  <svg {...baseProps(size, className)}>
+    <circle cx="12" cy="12" r="8" />
+    <path d="M10.8 4V2.8h2.4V4" />
+    <circle cx="12" cy="10" r="2.5" />
+    <path d="M7.5 17.5a5 5 0 0 1 9 0" strokeDasharray="2 1.6" />
+  </svg>
+);
+
 export const EMBROIDERY_ICON_CYCLE = [
   ThreadedNeedleIcon,
   EmbroideryHoopIcon,
