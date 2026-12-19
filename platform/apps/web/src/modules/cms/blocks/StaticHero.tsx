@@ -36,7 +36,7 @@ const StaticHero: React.FC<StaticHeroProps> = ({
   const validButtons = linked_buttons.filter((b) => b.text && b.link);
 
   return (
-    <section className="relative w-full min-h-[82svh] sm:min-h-[84svh] flex items-end sm:items-center overflow-hidden bg-sage-core rounded-b-[20px]">
+    <section className="relative w-full min-h-[82svh] sm:min-h-[84svh] flex items-end sm:items-center overflow-hidden bg-sage-core">
       <div ref={setRef as React.RefCallback<HTMLDivElement>} className="absolute inset-0">
         <Image
           src={src}

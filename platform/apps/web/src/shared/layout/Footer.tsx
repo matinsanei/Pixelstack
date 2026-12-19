@@ -162,7 +162,7 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
           </div>
 
           <div className="lg:col-span-5">
-            <div className="rounded-[20px] bg-[#262f25] border border-[#454d42] p-6 sm:p-7 text-start">
+            <div className="rounded-xl bg-[#262f25] border border-[#454d42] p-6 sm:p-7 text-start">
               <p className="text-xs font-medium text-[#d7d7cb]/70 mb-1.5">
                 {isFa ? "نامه‌های آتلیه" : "Studio Letters"}
               </p>

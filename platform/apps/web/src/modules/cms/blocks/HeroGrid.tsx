@@ -72,9 +72,9 @@ const PromoCard: React.FC<{
   return (
     <Link
       href={card.link || "#"}
-      className="group flex flex-col h-full rounded-[18px] p-1.5 bg-alabaster border border-hairline overflow-hidden"
+      className="group flex flex-col h-full rounded-xl p-1.5 bg-alabaster border border-hairline overflow-hidden"
     >
-      <div ref={setRef as React.RefCallback<HTMLDivElement>} className={`relative overflow-hidden rounded-xl outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 bg-[#F4F2EC] w-full ${aspect}`}>
+      <div ref={setRef as React.RefCallback<HTMLDivElement>} className={`relative overflow-hidden rounded-lg outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 bg-[#F4F2EC] w-full ${aspect}`}>
         <Image
           src={src}
           alt={alt}

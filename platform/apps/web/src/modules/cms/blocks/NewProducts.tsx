@@ -78,10 +78,10 @@ const ProductCard: React.FC<{
 
   return (
     <Link href={productHref(product, locale) || '#'} prefetch={false} className="h-full block group">
-      <article className="h-full rounded-[18px] p-1.5 bg-alabaster border border-hairline overflow-hidden relative">
+      <article className="h-full rounded-xl p-1.5 bg-alabaster border border-hairline overflow-hidden relative">
         <div
           ref={setRef as React.RefCallback<HTMLDivElement>}
-          className="relative w-full aspect-[4/5] rounded-xl outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 bg-[#F4F2EC] overflow-hidden"
+          className="relative w-full aspect-[4/5] rounded-lg outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 bg-[#F4F2EC] overflow-hidden"
         >
           <Image
             src={src}

@@ -155,7 +155,7 @@ const HeroSection: React.FC<HeroSectionProps> = ({ heroslider: slides = [] }) =>
       onMouseLeave={handleMouseLeave}
     >
       <div className="w-full max-w-[2000px] mx-auto overflow-hidden">
-        <div className="relative aspect-[4/5] min-h-[440px] sm:aspect-[16/9] md:aspect-[21/9] lg:aspect-[3/1] xl:aspect-[3.5/1] 2xl:aspect-[4/1] overflow-hidden rounded-b-[20px]">
+        <div className="relative aspect-[4/5] min-h-[440px] sm:aspect-[16/9] md:aspect-[21/9] lg:aspect-[3/1] xl:aspect-[3.5/1] 2xl:aspect-[4/1] overflow-hidden">
           <div className="w-full h-full touch-pan-y select-none" ref={emblaRef} data-horizontal-scroll>
             <div className="flex h-full" style={{ willChange: 'transform' }}>
               {slides.map((slide, index) => {

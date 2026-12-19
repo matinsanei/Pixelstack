@@ -72,11 +72,11 @@ const PromotionalBanner: React.FC<PromotionalBannerProps> = ({
   return (
     <section
       ref={sectionRef}
-      className="relative mx-3 sm:mx-5 my-4 overflow-hidden rounded-[20px] bg-sage-core text-forest-ink"
+      className="relative mx-3 sm:mx-5 my-4 overflow-hidden rounded-xl bg-sage-core text-forest-ink"
     >
       <div className="grid grid-cols-1 lg:grid-cols-2 min-h-[420px] lg:min-h-[520px]">
         {/* Media half (graceful matte sage fallback when omitted) */}
-        <div className="relative min-h-[300px] lg:min-h-full overflow-hidden rounded-[14px] lg:rounded-e-none bg-sage-core m-1.5 lg:m-0">
+        <div className="relative min-h-[300px] lg:min-h-full overflow-hidden rounded-lg lg:rounded-e-none bg-sage-core m-1.5 lg:m-0">
           {media && bgSrc ? (
             <>
               <div

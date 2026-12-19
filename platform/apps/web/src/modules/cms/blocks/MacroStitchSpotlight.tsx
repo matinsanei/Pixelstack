@@ -88,7 +88,7 @@ const MacroStitchSpotlight: React.FC<MacroStitchSpotlightProps> = ({
         <div className="relative">
           <div
             ref={frameRef}
-            className="relative w-full aspect-[4/5] rounded-[20px] outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 bg-[#F4F2EC] overflow-hidden select-none touch-none cursor-crosshair"
+            className="relative w-full aspect-[4/5] rounded-xl outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 bg-[#F4F2EC] overflow-hidden select-none touch-none cursor-crosshair"
             onPointerEnter={(e) => {
               if (e.pointerType === "mouse" && !isWeakDevice && view === "front") {
                 setIsTouch(false);

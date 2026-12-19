@@ -32,9 +32,9 @@ const PromoCard: React.FC<PromoCardProps> = ({ card }) => {
   });
 
   return (
-    <div className="group relative rounded-[18px] p-1.5 bg-alabaster border border-hairline overflow-hidden h-full">
+    <div className="group relative rounded-xl p-1.5 bg-alabaster border border-hairline overflow-hidden h-full">
       <Link href={card.link || '#'} className="h-full flex flex-col text-start">
-        <div className="relative flex-grow overflow-hidden rounded-xl outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 aspect-[4/5] bg-[#F4F2EC]">
+        <div className="relative flex-grow overflow-hidden rounded-lg outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 aspect-[4/5] bg-[#F4F2EC]">
           <div ref={setRef as React.RefCallback<HTMLDivElement>} className="absolute inset-0">
             <Image
               src={src}
