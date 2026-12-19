@@ -703,7 +703,7 @@ impl MarketplaceMutation {
     }
 
     /// Vendor Studio Mutation: create a product with variants and media
-    async fn product_create(
+    async fn marketplace_product_create(
         &self,
         ctx: &Context<'_>,
         input: MarketplaceProductCreateInput,
@@ -788,7 +788,7 @@ impl MarketplaceMutation {
     }
 
     /// Vendor Studio Mutation: update a product with vendor RBAC
-    async fn product_update(
+    async fn marketplace_product_update(
         &self,
         ctx: &Context<'_>,
         input: MarketplaceProductUpdateInput,
@@ -867,7 +867,7 @@ impl MarketplaceMutation {
     }
 
     /// Vendor Studio Mutation: delete product
-    async fn product_delete(&self, ctx: &Context<'_>, id: ID) -> Result<SuccessPayload> {
+    async fn marketplace_product_delete(&self, ctx: &Context<'_>, id: ID) -> Result<SuccessPayload> {
         let db = ctx.data::<GqlContext>()?.db().map_err(|e| Error::new(e.to_string()))?;
         let user_id = resolve_user_id(ctx, None)?;
         let vendor_svc = VendorService::new(db);

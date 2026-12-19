@@ -389,7 +389,7 @@ pub async fn refund_order(
         return Err(fail("refund amount must be positive"));
     }
     let txn = db.begin().await?;
-    let order = order_order::Entity::find_by_id(order_id)
+    let _order = order_order::Entity::find_by_id(order_id)
         .lock(sea_orm::sea_query::LockType::Update)
         .one(&txn)
         .await?
@@ -443,7 +443,7 @@ pub async fn void_order(
     actor_id: Option<i32>,
 ) -> Result<()> {
     let txn = db.begin().await?;
-    let order = order_order::Entity::find_by_id(order_id)
+    let _order = order_order::Entity::find_by_id(order_id)
         .lock(sea_orm::sea_query::LockType::Update)
         .one(&txn)
         .await?

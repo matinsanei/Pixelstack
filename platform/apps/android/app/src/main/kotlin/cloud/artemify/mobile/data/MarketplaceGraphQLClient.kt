@@ -464,7 +464,7 @@ object MarketplaceGraphQLClient {
     ): MarketplaceProduct? {
         val mutation = """
             mutation ProductCreate(${"$"}input: MarketplaceProductCreateInput!) {
-              productCreate(input: ${"$"}input) {
+              marketplaceProductCreate(input: ${"$"}input) {
                 product {
                   id
                   title
@@ -502,7 +502,7 @@ object MarketplaceGraphQLClient {
         }
 
         val data = execute(mutation, buildJsonObject { put("input", inputObj) })
-        val prodObj = data?.get("productCreate")?.jsonObject?.get("product")?.jsonObject ?: return null
+        val prodObj = data?.get("marketplaceProductCreate")?.jsonObject?.get("product")?.jsonObject ?: return null
         val id = prodObj["id"]?.jsonPrimitive?.content ?: ""
         val prodTitle = prodObj["title"]?.jsonPrimitive?.content ?: title
         val firstVariant = prodObj["variants"]?.jsonArray?.firstOrNull()?.jsonObject
@@ -537,7 +537,7 @@ object MarketplaceGraphQLClient {
     ): Boolean {
         val mutation = """
             mutation ProductUpdate(${"$"}input: MarketplaceProductUpdateInput!) {
-              productUpdate(input: ${"$"}input) {
+              marketplaceProductUpdate(input: ${"$"}input) {
                 product {
                   id
                 }
@@ -554,7 +554,7 @@ object MarketplaceGraphQLClient {
         }
 
         val data = execute(mutation, buildJsonObject { put("input", inputObj) })
-        val errors = data?.get("productUpdate")?.jsonObject?.get("errors")?.jsonArray
+        val errors = data?.get("marketplaceProductUpdate")?.jsonObject?.get("errors")?.jsonArray
         return errors == null || errors.isEmpty()
     }
 

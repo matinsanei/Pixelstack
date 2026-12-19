@@ -649,6 +649,7 @@ async fn mini_app(db: &sea_orm::DatabaseConnection, aid: i32) -> Result<Option<g
     }))
 }
 
+#[allow(dead_code)]
 async fn check_app_perm_scope(
     db: &impl sea_orm::ConnectionTrait,
     req_id: i32,
