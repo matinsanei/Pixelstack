@@ -13,4 +13,13 @@ Operational rules for all AI coding agents working in **PixelStack Enterprise** 
 
 - Never commit real credentials, private keys (`*.pem`, `*.key`), `.env` files, or cluster Secret dumps (`k8s/cluster-*`).
 - In the root `docker-compose.yml` stack, object storage uses **RustFS** (`rustfs-1..4`, `rustfs-lb`, `pixelstack_rustfs_setup`), not MinIO.
+## Saleor Version Pin & Parity Rules (MANDATORY)
+
+- **Pinned Upstream Version**: `saleor-rust` MUST remain 100% compatible with **Saleor `3.23.56`** and **Saleor Dashboard `fa-3.23.33`** (`ghcr.io/matinsanei/saleor-dashboard:fa-3.23.33`). Never upgrade the Dashboard or upstream test clone without pinning and verifying both together.
+- **Zero-Compromise Parity Modules**:
+  - **Orders** (`graphql/order`) & **Checkout** (`graphql/checkout`) — including strict atomic/concurrent transaction handling at every step.
+  - **Core Dashboard & Operations**: `graphql/product`, `graphql/warehouse`, `graphql/discount`, `graphql/shipping`, `graphql/channel`, `graphql/tax`, `graphql/page`, `graphql/giftcard`, `graphql/app`, `graphql/invoice`, `graphql/csv`, `graphql/thumbnail`, `graphql/shop` (site settings), permissions (inside `graphql/account`), and **`tests/e2e/`** (pure HTTP black-box flows).
+- **Explicitly Out-of-Scope** (custom in PixelStack — do NOT spend time chasing upstream Saleor parity here):
+  - Saleor's built-in **payment gateway** tests (PixelStack uses its own payment system & orchestrator).
+  - Saleor's built-in **user creation / auth flow** tests (PixelStack uses its own auth lifecycle).
 - See [CLAUDE.md](./CLAUDE.md) for full service architecture, PgBouncer transaction rules, and operational runbooks.

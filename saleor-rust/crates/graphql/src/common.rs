@@ -131,6 +131,56 @@ pub fn json_to_metadata_items(v: &serde_json::Value) -> Vec<MetadataItem> {
     }).collect()).unwrap_or_default()
 }
 
+/// Transliterate unicode to ASCII using the system Python `text_unidecode`
+/// (Saleor uses the same library). Falls back to the input on failure.
+pub fn unidecode(s: &str) -> String {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let mut child = match Command::new("python3")
+        .args(["-c", "import sys; from text_unidecode import unidecode; sys.stdout.write(unidecode(sys.stdin.read()))"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+    {
+        Ok(c) => c,
+        Err(_) => return s.to_string(),
+    };
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(s.as_bytes());
+    }
+    match child.wait_with_output() {
+        Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout).to_string(),
+        _ => s.to_string(),
+    }
+}
+
+/// Saleor-style slugify (unidecode + Django slugify).
+pub fn slugify(s: &str) -> String {
+    let s = unidecode(s).to_lowercase();
+    let mut filtered = String::new();
+    for c in s.chars() {
+        if c.is_alphanumeric() || c == '_' || c == '-' || c.is_whitespace() {
+            filtered.push(c);
+        }
+    }
+    let mut out = String::new();
+    let mut prev_dash = false;
+    for c in filtered.chars() {
+        if c == '-' || c.is_whitespace() {
+            if !prev_dash {
+                out.push('-');
+            }
+            prev_dash = true;
+        } else {
+            out.push(c);
+            prev_dash = false;
+        }
+    }
+    let out = out.trim_matches(|c| c == '-' || c == '_').to_string();
+    if out.is_empty() { "x".to_string() } else { out }
+}
+
 /// Merge `[{key, value}]` inputs into a metadata JSON object (upsert by key).
 pub fn merge_metadata(base: &serde_json::Value, inputs: &[MetadataInput]) -> serde_json::Value {
     let mut map = base.as_object().cloned().unwrap_or_default();
@@ -160,6 +210,9 @@ pub fn encode_cursor(i: usize) -> String {
 /// Base comes from `crate::storage::public_base()`: S3 custom domain when
 /// object storage is on, else `SALEOR_MEDIA_URL`, else localhost.
 pub fn media_url(path: &str) -> String {
+    if path.starts_with("http://") || path.starts_with("https://") {
+        return path.to_string();
+    }
     let base = crate::storage::public_base();
     format!("{}/{}", base.trim_end_matches('/'), encode_url_path(path))
 }
@@ -226,6 +279,33 @@ pub fn split_gid_or_raw(s: &str) -> Option<(String, String)> {
 /// inner `(Type, pk)` when the raw part itself decodes to one.
 pub fn unsplit_double(raw: &str) -> Option<(String, String)> {
     split_gid(raw)
+}
+
+/// Django `PermissionDenied` GraphQL error shape:
+/// message `To access this path, you need one of the following permissions: ...`
+/// and `extensions.exception.code = "PermissionDenied"`.
+pub fn permission_denied(codenames: &[&str]) -> Error {
+    let message = if codenames.is_empty() {
+        "You do not have permission to perform this action".to_string()
+    } else {
+        let names: Vec<String> = codenames
+            .iter()
+            .map(|c| permission_enum_code(c))
+            .collect();
+        format!(
+            "To access this path, you need one of the following permissions: {}",
+            names.join(", ")
+        )
+    };
+    use async_graphql::{ErrorExtensions, Name, Value};
+    (&message).extend_with(|_, ext| {
+        let mut exc = async_graphql::indexmap::IndexMap::<Name, Value>::new();
+        exc.insert(
+            Name::new("code"),
+            Value::String("PermissionDenied".to_string()),
+        );
+        ext.set("exception", Value::Object(exc));
+    })
 }
 
 /// Parse a UUID-typed ID: plain UUID or global (`T3JkZXI6...`).

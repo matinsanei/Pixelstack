@@ -364,7 +364,7 @@ impl CatalogQuery {
             params,
         )).await.map_err(|e| Error::new(e.to_string()))?;
         let total = rows.len() as i32;
-        let off = after
+    let off = after
             .and_then(|c| crate::common::decode_cursor(&c))
             .unwrap_or(0);
         let lim = first.unwrap_or(20).clamp(1, 100) as usize;
@@ -1415,6 +1415,8 @@ pub(crate) async fn load_variant_batches(
             warehouse: Some(w),
             quantity: Some(qty),
             quantity_allocated: Some(alc),
+            quantity_reserved: Some(0),
+            product_variant: None,
         });
     }
     // variant media (through m2m, objects from product media rows)
@@ -1514,6 +1516,7 @@ pub(crate) fn build_variant(
                 cost_price: cost.map(|c| money(c, cur.clone())),
                 prior_price: prior_price.map(|p| money(p, cur.clone())),
                 is_available_for_purchase: Some(is_avail),
+                preorder_threshold: None,
             },
         )
         .collect();
@@ -2472,9 +2475,87 @@ fn perr(field: Option<String>, message: String) -> gen::ProductError {
         field,
         message: Some(message),
         code: None,
-        attributes: vec![],
-        values: vec![],
+        attributes: None,
+        values: None,
     }
+}
+
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "ProductVariantChannelListingAvailabilityUpdate")]
+pub struct GqlProductVariantChannelListingAvailabilityUpdate {
+    pub variant: Option<gen::ProductVariant>,
+    pub errors: Vec<gen::ProductError>,
+}
+
+async fn category_payload(
+    db: &sea_orm::DatabaseConnection,
+    cid: i32,
+) -> Result<Option<gen::Category>> {
+    use saleor_rustify_db::entities::product_category::{Column as CatCol, Entity as Cat};
+    use sea_orm::{EntityTrait, QuerySelect};
+    let row: Option<(i32, String, String, Option<String>, Option<String>, i32, Option<String>)> =
+        Cat::find_by_id(cid)
+            .select_only()
+            .column(CatCol::Id)
+            .column(CatCol::Name)
+            .column(CatCol::Slug)
+            .column(CatCol::SeoTitle)
+            .column(CatCol::SeoDescription)
+            .column(CatCol::Level)
+            .column(CatCol::ExternalReference)
+            .into_tuple()
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+    Ok(row.map(|(id, name, slug, seo_t, seo_d, level, ext_ref)| gen::Category {
+        id: Some(ID(crate::common::gid("Category", id))),
+        private_metadata: vec![],
+        metadata: vec![],
+        seo_title: seo_t,
+        seo_description: seo_d,
+        name: Some(name),
+        description: None,
+        full_description: None,
+        slug: Some(slug),
+        parent: None,
+        level: Some(level),
+        updated_at: None,
+        external_reference: ext_ref,
+    }))
+}
+
+async fn collection_payload(
+    db: &sea_orm::DatabaseConnection,
+    cid: i32,
+) -> Result<Option<gen::Collection>> {
+    use saleor_rustify_db::entities::product_collection::{Column as ColCol, Entity as Col};
+    use sea_orm::{EntityTrait, QuerySelect};
+    let row: Option<(i32, String, String, Option<String>, Option<String>, Option<String>)> =
+        Col::find_by_id(cid)
+            .select_only()
+            .column(ColCol::Id)
+            .column(ColCol::Name)
+            .column(ColCol::Slug)
+            .column(ColCol::SeoTitle)
+            .column(ColCol::SeoDescription)
+            .column(ColCol::ExternalReference)
+            .into_tuple()
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+    Ok(row.map(|(id, name, slug, seo_t, seo_d, ext_ref)| gen::Collection {
+        id: Some(ID(crate::common::gid("Collection", id))),
+        private_metadata: vec![],
+        metadata: vec![],
+        seo_title: seo_t,
+        seo_description: seo_d,
+        name: Some(name),
+        description: None,
+        full_description: None,
+        slug: Some(slug),
+        external_reference: ext_ref,
+        channel_listings: vec![],
+    }))
 }
 
 #[derive(SimpleObject, Clone)]
@@ -2650,7 +2731,17 @@ async fn bulk_product_from(
                 )
             }
         };
-        attributes.push((aid, a.values.clone().unwrap_or_default()));
+        let vals: Vec<String> = a
+            .values
+            .clone()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|v| match v.0 {
+                serde_json::Value::String(s) => s,
+                other => other.to_string(),
+            })
+            .collect();
+        attributes.push((aid, vals));
     }
     let mut channel_listings = vec![];
     for l in p.channel_listings.clone().unwrap_or_default() {
@@ -2779,7 +2870,7 @@ async fn assemble_product_type(
     tid: i32,
 ) -> Result<Option<gen::ProductType>, Error> {
     use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
-    let row: Option<(String, String, bool, bool, f64, String)> =
+    let row: Option<(String, String, bool, bool, f64, String, Option<i32>)> =
         saleor_rustify_db::entities::product_producttype::Entity::find_by_id(tid)
             .select_only()
             .column(saleor_rustify_db::entities::product_producttype::Column::Name)
@@ -2788,12 +2879,35 @@ async fn assemble_product_type(
             .column(saleor_rustify_db::entities::product_producttype::Column::IsShippingRequired)
             .column(saleor_rustify_db::entities::product_producttype::Column::Weight)
             .column(saleor_rustify_db::entities::product_producttype::Column::Kind)
+            .column(saleor_rustify_db::entities::product_producttype::Column::TaxClassId)
             .into_tuple()
             .one(db)
             .await
             .map_err(|e| Error::new(e.to_string()))?;
-    let Some((name, slug, has_variants, shipping, weight, kind)) = row else {
+    let Some((name, slug, has_variants, shipping, weight, kind, tax_class_id)) = row else {
         return Ok(None);
+    };
+    let tax_class = if let Some(tcid) = tax_class_id {
+        use sea_orm::{ConnectionTrait, DatabaseBackend, Statement};
+        let tc_name = db
+            .query_one(Statement::from_sql_and_values(
+                DatabaseBackend::Postgres,
+                "SELECT name FROM tax_taxclass WHERE id = $1",
+                vec![tcid.into()],
+            ))
+            .await
+            .ok()
+            .flatten()
+            .and_then(|r| r.try_get::<String>("", "name").ok());
+        Some(gen::TaxClass {
+            id: Some(ID(crate::common::gid("TaxClass", tcid))),
+            private_metadata: vec![],
+            metadata: vec![],
+            name: tc_name,
+            countries: vec![],
+        })
+    } else {
+        None
     };
     let pa: Vec<i32> = saleor_rustify_db::entities::attribute_attributeproduct::Entity::find()
         .select_only()
@@ -2852,7 +2966,7 @@ async fn assemble_product_type(
             value: Some(weight),
         }),
         kind: Some(kind.to_uppercase()),
-        tax_class: None,
+        tax_class,
         assigned_variant_attributes,
         product_attributes,
     }))
@@ -3210,8 +3324,8 @@ impl CatalogWriteMutation {
             .collect();
         match saleor_rustify_db::catalog_writes::create_product_type(
             db,
-            input.name.clone(),
-            input.slug.clone(),
+            input.name.clone().take(),
+            input.slug.clone().take(),
             kind,
             input.has_variants.unwrap_or(true),
             input.is_shipping_required.unwrap_or(true),
@@ -3243,11 +3357,75 @@ impl CatalogWriteMutation {
         let _ = crate::account::require_perm(ctx, "manage_product_types_and_attributes").await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
-        let err = |m: String| gen::ProductTypeUpdate {
-            errors: vec![perr(None, m)],
+        let perr_coded = |field: Option<&str>, message: String, code: Option<gen::ProductErrorCode>, attributes: Option<Vec<ID>>| gen::ProductTypeUpdate {
+            errors: vec![gen::ProductError {
+                field: field.map(str::to_string),
+                message: Some(message),
+                code,
+                attributes,
+                values: None,
+            }],
             product_type: None,
         };
         let tid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
+        let slug_opt = match &input.slug {
+            async_graphql::MaybeUndefined::Undefined => None,
+            async_graphql::MaybeUndefined::Null => {
+                return Ok(perr_coded(
+                    Some("slug"),
+                    "Slug value cannot be blank.".to_string(),
+                    Some(gen::ProductErrorCode::REQUIRED),
+                    None,
+                ));
+            }
+            async_graphql::MaybeUndefined::Value(v) => {
+                if v.trim().is_empty() {
+                    return Ok(perr_coded(
+                        Some("slug"),
+                        "Slug value cannot be blank.".to_string(),
+                        Some(gen::ProductErrorCode::REQUIRED),
+                        None,
+                    ));
+                }
+                Some(v.clone())
+            }
+        };
+        let name_opt = match &input.name {
+            async_graphql::MaybeUndefined::Undefined => None,
+            async_graphql::MaybeUndefined::Null => {
+                return Ok(perr_coded(
+                    Some("name"),
+                    "This field cannot be blank.".to_string(),
+                    Some(gen::ProductErrorCode::REQUIRED),
+                    None,
+                ));
+            }
+            async_graphql::MaybeUndefined::Value(v) => {
+                if v.trim().is_empty() {
+                    return Ok(perr_coded(
+                        Some("name"),
+                        "This field cannot be blank.".to_string(),
+                        Some(gen::ProductErrorCode::REQUIRED),
+                        None,
+                    ));
+                }
+                Some(v.clone())
+            }
+        };
+        let weight_kg = input
+            .weight
+            .as_ref()
+            .and_then(|w| parse_catalog_weight(&w.0));
+        if let Some(w) = weight_kg {
+            if w < 0.0 {
+                return Ok(perr_coded(
+                    Some("weight"),
+                    "Product type cannot have negative weight.".to_string(),
+                    Some(gen::ProductErrorCode::INVALID),
+                    None,
+                ));
+            }
+        }
         let pa = input.product_attributes.clone().map(|v| {
             v.iter()
                 .filter_map(|a| saleor_rustify_db::catalog::parse_gid(&a.0))
@@ -3258,17 +3436,56 @@ impl CatalogWriteMutation {
                 .filter_map(|a| saleor_rustify_db::catalog::parse_gid(&a.0))
                 .collect::<Vec<_>>()
         });
+        // Validate attribute types (only PRODUCT_TYPE attributes may be assigned)
+        for (field, maybe_ids) in [("productAttributes", &pa), ("variantAttributes", &va)] {
+            if let Some(ids) = maybe_ids {
+                if !ids.is_empty() {
+                    use saleor_rustify_db::entities::attribute_attribute::{Column as ACol, Entity as AEnt};
+                    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+                    let bad_rows: Vec<(i32, String)> = AEnt::find()
+                        .select_only()
+                        .column(ACol::Id)
+                        .column(ACol::Type)
+                        .filter(ACol::Id.is_in(ids.clone()))
+                        .into_tuple()
+                        .all(db)
+                        .await
+                        .map_err(|e| Error::new(e.to_string()))?;
+                    let bad_gids: Vec<ID> = bad_rows
+                        .into_iter()
+                        .filter(|(_, ty)| ty != "product-type")
+                        .map(|(aid, _)| ID(crate::common::gid("Attribute", aid)))
+                        .collect();
+                    if !bad_gids.is_empty() {
+                        return Ok(perr_coded(
+                            Some(field),
+                            "Only product type attributes are allowed.".to_string(),
+                            Some(gen::ProductErrorCode::INVALID),
+                            Some(bad_gids),
+                        ));
+                    }
+                }
+            }
+        }
+        let kind = input.kind.as_ref().map(|k| match k {
+            gen::ProductTypeKindEnum::NORMAL => "normal".to_string(),
+            gen::ProductTypeKindEnum::GIFTCARD => "gift_card".to_string(),
+        });
+        let tax_class_id = input
+            .tax_class
+            .as_ref()
+            .and_then(|t| saleor_rustify_db::catalog::parse_gid(&t.0));
         match saleor_rustify_db::catalog_writes::update_product_type(
             db,
             tid,
-            input.name.clone(),
-            input.slug.clone(),
+            name_opt,
+            slug_opt,
+            kind,
+            input.has_variants,
             input.is_shipping_required,
             input.is_digital,
-            input
-                .weight
-                .as_ref()
-                .and_then(|w| parse_catalog_weight(&w.0)),
+            weight_kg,
+            tax_class_id,
             pa,
             va,
         )
@@ -3278,7 +3495,19 @@ impl CatalogWriteMutation {
                 errors: vec![],
                 product_type: assemble_product_type(db, tid).await?,
             }),
-            Err(e) => Ok(err(e.to_string())),
+            Err(e) => {
+                let msg = e.to_string();
+                if msg.contains("slug already exists") {
+                    Ok(perr_coded(
+                        Some("slug"),
+                        "Product type with this Slug already exists.".to_string(),
+                        Some(gen::ProductErrorCode::UNIQUE),
+                        None,
+                    ))
+                } else {
+                    Ok(perr_coded(None, msg, None, None))
+                }
+            }
         }
     }
 
@@ -3292,10 +3521,11 @@ impl CatalogWriteMutation {
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let tid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
+        let existing = assemble_product_type(db, tid).await?;
         match saleor_rustify_db::catalog_writes::delete_product_type(db, tid).await {
             Ok(()) => Ok(gen::ProductTypeDelete {
                 errors: vec![],
-                product_type: None,
+                product_type: existing,
             }),
             Err(e) => Ok(gen::ProductTypeDelete {
                 errors: vec![perr(None, e.to_string())],
@@ -3426,15 +3656,59 @@ impl CatalogWriteMutation {
         let db = g.db()?;
         let vid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
         match saleor_rustify_db::catalog_writes::deactivate_preorder(db, vid).await {
-            Ok(()) => Ok(GqlProductVariantPreorderDeactivate {
-                product_variant: None,
-                errors: vec![],
-            }),
+            Ok(()) => {
+                let product_variant = load_variant_batches(db, &[vid])
+                    .await
+                    .ok()
+                    .map(|m| build_variant(&m, vid, String::new(), String::new(), 0));
+                Ok(GqlProductVariantPreorderDeactivate {
+                    product_variant,
+                    errors: vec![],
+                })
+            }
             Err(e) => Ok(GqlProductVariantPreorderDeactivate {
                 product_variant: None,
                 errors: vec![perr(None, e.to_string())],
             }),
         }
+    }
+
+    async fn product_variant_channel_listing_availability_update(
+        &self,
+        ctx: &Context<'_>,
+        id: Option<ID>,
+        sku: Option<String>,
+        input: Vec<gen::ProductVariantChannelListingAvailabilityInput>,
+    ) -> Result<GqlProductVariantChannelListingAvailabilityUpdate> {
+        let _ = crate::account::require_perm(ctx, "manage_products").await?;
+        let g = ctx.data::<GqlContext>()?;
+        let db = g.db()?;
+        let vid = match resolve_variant(db, id, None, sku).await? {
+            Some(v) => v,
+            None => {
+                return Ok(GqlProductVariantChannelListingAvailabilityUpdate {
+                    errors: vec![perr(None, "variant not found".to_string())],
+                    variant: None,
+                })
+            }
+        };
+        for inp in &input {
+            let ch = saleor_rustify_db::catalog::parse_gid(&inp.channel_id.0).unwrap_or(-1);
+            if ch <= 0 { continue; }
+            let _ = sea_orm::ConnectionTrait::execute(db, sea_orm::Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "UPDATE product_productvariantchannellisting SET is_available_for_purchase = $1 WHERE variant_id = $2 AND channel_id = $3",
+                vec![inp.is_available_for_purchase.into(), vid.into(), ch.into()],
+            )).await;
+        }
+        let variant = load_variant_batches(db, &[vid])
+            .await
+            .ok()
+            .map(|m| build_variant(&m, vid, String::new(), String::new(), 0));
+        Ok(GqlProductVariantChannelListingAvailabilityUpdate {
+            errors: vec![],
+            variant,
+        })
     }
 
     /// Dashboard `ProductVariantStocksDelete` (by variant + warehouses, or sku).
@@ -4014,45 +4288,7 @@ impl CatalogWriteMutation {
         #[graphql(name = "externalReference")] external_reference: Option<String>,
         input: gen::ProductInput,
     ) -> Result<gen::ProductUpdate> {
-        let _ = crate::account::require_perm(ctx, "manage_products").await?;
-        let g = ctx.data::<GqlContext>()?;
-        let db = g.db()?;
-        let Some(pid) = resolve_product(db, id, external_reference).await? else {
-            return Ok(gen::ProductUpdate {
-                errors: vec![perr(Some("id".into()), "product not found".into())],
-            });
-        };
-        let (cur_md, cur_pmd) = read_meta(db, "product_product", pid).await;
-        let patch = saleor_rustify_db::catalog_writes::ProductPatch {
-            name: input.name.clone(),
-            slug: input.slug.clone(),
-            description: input.description.clone().map(|d| d.0.clone()),
-            category_id: input
-                .category
-                .as_ref()
-                .map(|c| saleor_rustify_db::catalog::parse_gid(&c.0)),
-            seo_title: input.seo.clone().and_then(|s| s.title),
-            seo_description: input.seo.clone().and_then(|s| s.description),
-            rating: input.rating,
-            tax_class_id: input
-                .tax_class
-                .as_ref()
-                .map(|t| saleor_rustify_db::catalog::parse_gid(&t.0)),
-            charge_taxes: input.charge_taxes,
-            collections: input.collections.as_ref().map(|c| {
-                c.iter()
-                    .filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0))
-                    .collect()
-            }),
-            metadata: merged(cur_md, input.metadata.clone()),
-            private_metadata: merged(cur_pmd, input.private_metadata.clone()),
-        };
-        match saleor_rustify_db::catalog_writes::update_product(db, pid, &patch).await {
-            Ok(()) => Ok(gen::ProductUpdate { errors: vec![] }),
-            Err(e) => Ok(gen::ProductUpdate {
-                errors: vec![perr(None, e.to_string())],
-            }),
-        }
+        crate::product_crud::update(ctx, id, external_reference, input).await
     }
 
     async fn product_delete(
@@ -4067,8 +4303,11 @@ impl CatalogWriteMutation {
         let Some(pid) = resolve_product(db, id, external_reference).await? else {
             return Ok(gen::ProductDelete {
                 errors: vec![perr(Some("id".into()), "product not found".into())],
+                product: None,
             });
         };
+        // Capture the product before deletion (upstream payload returns it).
+        let deleted = product_node(db, pid).await?;
         let paths =
             saleor_rustify_db::catalog_writes::product_media_image_paths(db, pid).await;
         let thumbs =
@@ -4078,10 +4317,14 @@ impl CatalogWriteMutation {
                 for p in paths.into_iter().chain(thumbs) {
                     crate::storage::delete_upload(&p).await;
                 }
-                Ok(gen::ProductDelete { errors: vec![] })
+                Ok(gen::ProductDelete {
+                    errors: vec![],
+                    product: deleted,
+                })
             }
             Err(e) => Ok(gen::ProductDelete {
                 errors: vec![perr(None, e.to_string())],
+                product: deleted,
             }),
         }
     }
@@ -4369,10 +4612,36 @@ impl CatalogWriteMutation {
         let slug = input
             .slug
             .clone()
-            .unwrap_or_else(|| name.to_lowercase().replace(' ', "-"));
+            .filter(|x| !x.trim().is_empty())
+            .unwrap_or_else(|| crate::common::slugify(&name));
         let pid = parent
             .map(|p| saleor_rustify_db::catalog::parse_gid(&p.0))
             .unwrap_or(None);
+        // Duplicate external reference check (Saleor parity).
+        if let Some(er) = input.external_reference.as_deref() {
+            let st = sea_orm::Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "SELECT 1 FROM product_category WHERE external_reference = $1 LIMIT 1",
+                [er.to_string().into()],
+            );
+            if let Ok(Some(_)) = sea_orm::ConnectionTrait::query_one(db, st).await {
+                return Ok(gen::CategoryCreate {
+                    errors: vec![gen::ProductError {
+                        field: Some("externalReference".into()),
+                        message: Some("Category with this External reference already exists.".into()),
+                        code: Some(gen::ProductErrorCode::UNIQUE),
+                        attributes: None,
+                        values: None,
+                    }],
+                    category: None,
+                });
+            }
+        }
+        // Advisory lock for category tree (Saleor parity).
+        let _ = sea_orm::ConnectionTrait::execute(db, sea_orm::Statement::from_string(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT pg_advisory_xact_lock(21218, 1)".to_string(),
+        )).await;
         match saleor_rustify_db::catalog_writes::create_category(
             db,
             &name,
@@ -4386,11 +4655,7 @@ impl CatalogWriteMutation {
         {
             Ok(id) => Ok(gen::CategoryCreate {
                 errors: vec![],
-                category: Some(crate::metadata::lit_category(
-                    crate::common::gid("Category", id),
-                    vec![],
-                    vec![],
-                )),
+                category: category_payload(db, id).await?,
             }),
             Err(e) => Ok(gen::CategoryCreate {
                 errors: vec![perr(None, e.to_string())],
@@ -4416,7 +4681,7 @@ impl CatalogWriteMutation {
         };
         let patch = saleor_rustify_db::catalog_writes::CategoryPatch {
             name: input.name.clone(),
-            slug: input.slug.clone(),
+            slug: input.slug.clone().filter(|x| !x.trim().is_empty()),
             description: input.description.clone().map(|d| d.0.clone()),
             seo_title: input.seo.clone().and_then(|s| s.title),
             seo_description: input.seo.clone().and_then(|s| s.description),
@@ -4426,7 +4691,7 @@ impl CatalogWriteMutation {
         match saleor_rustify_db::catalog_writes::update_category(db, cid, &patch).await {
             Ok(()) => Ok(gen::CategoryUpdate {
                 errors: vec![],
-                category: None,
+                category: category_payload(db, cid).await?,
             }),
             Err(e) => Ok(gen::CategoryUpdate {
                 errors: vec![perr(None, e.to_string())],
@@ -4439,6 +4704,10 @@ impl CatalogWriteMutation {
         let _ = crate::account::require_perm(ctx, "manage_products").await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
+        let _ = sea_orm::ConnectionTrait::execute(db, sea_orm::Statement::from_string(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT pg_advisory_xact_lock(21218, 1)".to_string(),
+        )).await;
         let Some(cid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
             return Ok(gen::CategoryDelete {
                 errors: vec![perr(Some("id".into()), "bad category id".into())],
@@ -4470,7 +4739,26 @@ impl CatalogWriteMutation {
         let slug = input
             .slug
             .clone()
-            .unwrap_or_else(|| name.to_lowercase().replace(' ', "-"));
+            .filter(|x| !x.trim().is_empty())
+            .unwrap_or_else(|| crate::common::slugify(&name));
+        // Duplicate external reference check (Saleor parity).
+        if let Some(er) = input.external_reference.as_deref() {
+            let st = sea_orm::Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "SELECT 1 FROM product_collection WHERE external_reference = $1 LIMIT 1",
+                [er.to_string().into()],
+            );
+            if let Ok(Some(_)) = sea_orm::ConnectionTrait::query_one(db, st).await {
+                return Ok(gen::CollectionCreate {
+                    errors: vec![gen::CollectionError {
+                        field: Some("externalReference".into()),
+                        message: Some("Collection with this External reference already exists.".into()),
+                        code: Some("UNIQUE".to_string()),
+                    }],
+                    collection: None,
+                });
+            }
+        }
         let prods: Vec<i32> = input
             .products
             .as_ref()
@@ -4494,11 +4782,7 @@ impl CatalogWriteMutation {
         {
             Ok(id) => Ok(gen::CollectionCreate {
                 errors: vec![],
-                collection: Some(crate::metadata::lit_collection(
-                    crate::common::gid("Collection", id),
-                    vec![],
-                    vec![],
-                )),
+                collection: collection_payload(db, id).await?,
             }),
             Err(e) => Ok(gen::CollectionCreate {
                 errors: vec![cerr(None, e.to_string())],
@@ -4510,21 +4794,111 @@ impl CatalogWriteMutation {
     async fn collection_update(
         &self,
         ctx: &Context<'_>,
-        id: ID,
+        id: Option<ID>,
+        #[graphql(name = "externalReference")] external_reference: Option<String>,
         input: gen::CollectionInput,
     ) -> Result<gen::CollectionUpdate> {
         let _ = crate::account::require_perm(ctx, "manage_products").await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
-        let Some(cid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
+        // Resolve id (id or externalReference) - Saleor parity.
+        let has_id = id.is_some();
+        let cid = if let Some(i) = id {
+            saleor_rustify_db::catalog::parse_gid(&i.0)
+        } else if let Some(er) = external_reference.as_deref() {
+            // lookup by external reference
+            use sea_orm::Statement;
+            let st = Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "SELECT id FROM product_collection WHERE external_reference = $1 LIMIT 1",
+                [er.to_string().into()],
+            );
+            match sea_orm::ConnectionTrait::query_one(db, st).await {
+                Ok(Some(r)) => r.try_get::<i32>("", "id").ok(),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        let Some(cid) = cid else {
+            // missing identifiers or not found
+            if external_reference.as_deref().map(|s| s.trim().is_empty()).unwrap_or(true) && !has_id {
+                return Ok(gen::CollectionUpdate {
+                    errors: vec![cerr(None, "At least one of arguments is required: 'id', 'external_reference'.".into())],
+                    collection: None,
+                });
+            }
             return Ok(gen::CollectionUpdate {
-                errors: vec![cerr(Some("id".into()), "bad collection id".into())],
+                errors: vec![cerr(Some("externalReference".into()), "Couldn't resolve to a node".into())],
                 collection: None,
             });
         };
+        // Validation for blank slug/name (Saleor parity).
+        match &input.slug {
+            async_graphql::MaybeUndefined::Null => {
+                return Ok(gen::CollectionUpdate {
+                    errors: vec![gen::CollectionError { field: Some("slug".into()), message: Some("Slug value cannot be blank.".into()), code: Some("REQUIRED".to_string()) }],
+                    collection: None,
+                });
+            }
+            async_graphql::MaybeUndefined::Value(v) if v.trim().is_empty() => {
+                return Ok(gen::CollectionUpdate {
+                    errors: vec![gen::CollectionError { field: Some("slug".into()), message: Some("Slug value cannot be blank.".into()), code: Some("REQUIRED".to_string()) }],
+                    collection: None,
+                });
+            }
+            _ => {}
+        }
+        match &input.name {
+            async_graphql::MaybeUndefined::Null => {
+                return Ok(gen::CollectionUpdate {
+                    errors: vec![gen::CollectionError { field: Some("name".into()), message: Some("This field cannot be blank.".into()), code: Some("REQUIRED".to_string()) }],
+                    collection: None,
+                });
+            }
+            async_graphql::MaybeUndefined::Value(v) if v.trim().is_empty() => {
+                return Ok(gen::CollectionUpdate {
+                    errors: vec![gen::CollectionError { field: Some("name".into()), message: Some("This field cannot be blank.".into()), code: Some("REQUIRED".to_string()) }],
+                    collection: None,
+                });
+            }
+            _ => {}
+        }
+        // Duplicate external reference check (Saleor parity).
+        if let async_graphql::MaybeUndefined::Value(er) = &input.external_reference {
+            let st = sea_orm::Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "SELECT 1 FROM product_collection WHERE external_reference = $1 AND id <> $2 LIMIT 1",
+                [er.to_string().into(), cid.into()],
+            );
+            if let Ok(Some(_)) = sea_orm::ConnectionTrait::query_one(db, st).await {
+                return Ok(gen::CollectionUpdate {
+                    errors: vec![gen::CollectionError {
+                        field: Some("externalReference".into()),
+                        message: Some("Collection with this External reference already exists.".into()),
+                        code: Some("UNIQUE".to_string()),
+                    }],
+                    collection: None,
+                });
+            }
+        }
+        // Clear background image if explicitly null.
+        if let async_graphql::MaybeUndefined::Null = &input.background_image {
+            let _ = sea_orm::ConnectionTrait::execute(db, sea_orm::Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "UPDATE product_collection SET background_image = NULL, background_image_alt = '' WHERE id = $1",
+                [cid.into()],
+            )).await;
+        }
         let patch = saleor_rustify_db::catalog_writes::CollectionPatch {
-            name: input.name.clone(),
-            slug: input.slug.clone(),
+            name: match &input.name {
+                async_graphql::MaybeUndefined::Value(v) => Some(v.clone()),
+                _ => None,
+            },
+            slug: match &input.slug {
+                async_graphql::MaybeUndefined::Value(v) => Some(v.clone()),
+                _ => None,
+            },
             description: input.description.clone().map(|d| d.0.clone()),
             is_published: input.is_published,
             seo_title: input.seo.clone().and_then(|s| s.title),
@@ -4532,18 +4906,36 @@ impl CatalogWriteMutation {
             // CollectionInput carries no products (dashboard manages
             // membership via collectionAdd/RemoveProducts).
             products: None,
-            external_reference: input.external_reference.clone(),
+            external_reference: match &input.external_reference {
+                async_graphql::MaybeUndefined::Undefined => None,
+                async_graphql::MaybeUndefined::Null => Some(None),
+                async_graphql::MaybeUndefined::Value(v) => Some(Some(v.clone())),
+            },
             full_description: input.full_description.clone().map(|d| d.0.clone()),
         };
         match saleor_rustify_db::catalog_writes::update_collection(db, cid, &patch).await {
             Ok(()) => Ok(gen::CollectionUpdate {
                 errors: vec![],
-                collection: None,
+                collection: collection_payload(db, cid).await?,
             }),
-            Err(e) => Ok(gen::CollectionUpdate {
-                errors: vec![cerr(None, e.to_string())],
-                collection: None,
-            }),
+            Err(e) => {
+                let msg = e.to_string();
+                let (field, code, message) = if msg.contains("slug already exists") {
+                    (Some("slug".to_string()), Some("UNIQUE".to_string()), "Collection with this Slug already exists.".to_string())
+                } else if msg.contains("external") {
+                    (Some("externalReference".to_string()), Some("UNIQUE".to_string()), "Collection with this External reference already exists.".to_string())
+                } else {
+                    (None, None, msg.clone())
+                };
+                Ok(gen::CollectionUpdate {
+                    errors: vec![gen::CollectionError {
+                        field,
+                        message: Some(message),
+                        code,
+                    }],
+                    collection: None,
+                })
+            }
         }
     }
 
@@ -5128,6 +5520,7 @@ impl CatalogWriteMutation {
             field: None,
             message: Some(m),
             code: None,
+            path: None,
             attributes: vec![],
             values: vec![],
             warehouses: vec![],
@@ -5217,6 +5610,7 @@ impl CatalogWriteMutation {
                 field: None,
                 message: Some(m),
                 code: None,
+                path: None,
                 attributes: vec![],
                 values: vec![],
                 warehouses: vec![],
@@ -5852,7 +6246,28 @@ pub(crate) async fn attribute_choices(
 ) -> Option<gen::AttributeValueCountableConnection> {
     use sea_orm::{ConnectionTrait, Statement};
     let aid = saleor_rustify_db::catalog::parse_gid(attr_gid)?;
-    let mut sql = "SELECT id, name, slug, value, input_type FROM attribute_attributevalue WHERE attribute_id = $1".to_string();
+    // choices only for predefined-choice input types
+    {
+        use sea_orm::{ConnectionTrait, Statement};
+        let rows = db.query_all(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT input_type FROM attribute_attribute WHERE id = $1",
+            [aid.into()],
+        )).await.ok()?;
+        let it = rows.into_iter().next().and_then(|r| r.try_get::<String>("", "input_type").ok()).unwrap_or_default().to_uppercase();
+        if !["DROPDOWN", "MULTISELECT", "SWATCH"].contains(&it.as_str()) {
+            return Some(gen::AttributeValueCountableConnection {
+                page_info: Some(crate::common::PageInfo {
+                    has_next_page: false,
+                    has_previous_page: false,
+                    start_cursor: None,
+                    end_cursor: None,
+                }),
+                edges: vec![],
+            });
+        }
+    }
+    let mut sql = "SELECT id, name, slug, value, boolean, date_time, rich_text, plain_text FROM attribute_attributevalue WHERE attribute_id = $1".to_string();
     let mut params: Vec<sea_orm::Value> = vec![aid.into()];
     if let Some(s) = search.as_ref().filter(|s| !s.trim().is_empty()) {
         params.push(format!("%{s}%").into());
@@ -5885,7 +6300,10 @@ pub(crate) async fn attribute_choices(
             v.name = r.try_get::<String>("", "name").ok();
             v.slug = r.try_get::<String>("", "slug").ok();
             v.value = r.try_get::<String>("", "value").ok();
-            v.input_type = r.try_get::<String>("", "input_type").ok();
+            v.boolean = r.try_get::<Option<bool>>("", "boolean").ok().flatten();
+            v.date_time = r.try_get::<Option<chrono::DateTime<chrono::Utc>>>("", "date_time").ok().flatten();
+            v.rich_text = r.try_get::<Option<serde_json::Value>>("", "rich_text").ok().flatten().and_then(|j| if j.is_null() { None } else { Some(gen::GenJSONString(j.to_string())) });
+            v.plain_text = r.try_get::<Option<String>>("", "plain_text").ok().flatten();
             Some(gen::AttributeValueCountableEdge {
                 node: Some(v),
                 cursor: None,
@@ -5947,4 +6365,23 @@ pub(crate) async fn attribute_assigned_types(
         }),
         edges,
     })
+}
+
+/// `Product.assignedAttribute(slug)`: resolve one assigned attribute value.
+/// Populated once attribute assignment is wired; returns None for unknown slugs.
+pub(crate) async fn product_assigned_attribute(
+    db: &sea_orm::DatabaseConnection,
+    pid: i32,
+    slug: &str,
+) -> Result<Option<gen::AssignedAttribute>, String> {
+    crate::product_crud::assigned_attribute(db, pid, slug).await
+}
+
+/// `Product.assignedAttributes(limit)`.
+pub(crate) async fn product_assigned_attributes(
+    db: &sea_orm::DatabaseConnection,
+    pid: i32,
+    limit: Option<i32>,
+) -> Result<Vec<gen::AssignedAttribute>, Error> {
+    crate::product_crud::assigned_attributes(db, pid, limit).await
 }

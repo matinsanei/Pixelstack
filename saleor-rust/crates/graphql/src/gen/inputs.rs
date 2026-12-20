@@ -2,6 +2,7 @@
 
 use async_graphql::*;
 use chrono::{DateTime, Utc};
+use serde_json;
 
 use super::enums::*;
 use super::scalars::*;
@@ -703,7 +704,7 @@ pub struct AttributeValueInput {
     pub external_reference: Option<String>,
 
     #[graphql(name = "values")]
-    pub values: Option<Vec<String>>,
+    pub values: Option<Vec<Json<serde_json::Value>>>,
 
     #[graphql(name = "dropdown")]
     pub dropdown: Option<AttributeValueSelectableTypeInput>,
@@ -1538,10 +1539,10 @@ pub struct CollectionInput {
     pub is_published: Option<bool>,
 
     #[graphql(name = "name")]
-    pub name: Option<String>,
+    pub name: async_graphql::MaybeUndefined<String>,
 
     #[graphql(name = "slug")]
-    pub slug: Option<String>,
+    pub slug: async_graphql::MaybeUndefined<String>,
 
     #[graphql(name = "description")]
     pub description: Option<GenJSONString>,
@@ -1550,7 +1551,7 @@ pub struct CollectionInput {
     pub full_description: Option<GenJSONString>,
 
     #[graphql(name = "backgroundImage")]
-    pub background_image: Option<async_graphql::Upload>,
+    pub background_image: async_graphql::MaybeUndefined<async_graphql::Upload>,
 
     #[graphql(name = "backgroundImageAlt")]
     pub background_image_alt: Option<String>,
@@ -1568,7 +1569,7 @@ pub struct CollectionInput {
     pub private_metadata: Option<Vec<crate::common::MetadataInput>>,
 
     #[graphql(name = "externalReference")]
-    pub external_reference: Option<String>,
+    pub external_reference: async_graphql::MaybeUndefined<String>,
 
 }
 
@@ -4822,11 +4823,17 @@ pub struct ProductCreateInput {
     #[graphql(name = "category")]
     pub category: Option<ID>,
 
+    #[graphql(name = "categoryExternalReference")]
+    pub category_external_reference: Option<String>,
+
     #[graphql(name = "chargeTaxes")]
     pub charge_taxes: Option<bool>,
 
     #[graphql(name = "collections")]
     pub collections: Option<Vec<ID>>,
+
+    #[graphql(name = "collectionExternalReferences")]
+    pub collection_external_references: Option<Vec<String>>,
 
     #[graphql(name = "description")]
     pub description: Option<GenJSONString>,
@@ -4950,20 +4957,26 @@ pub struct ProductInput {
     #[graphql(name = "category")]
     pub category: Option<ID>,
 
+    #[graphql(name = "categoryExternalReference")]
+    pub category_external_reference: Option<String>,
+
     #[graphql(name = "chargeTaxes")]
     pub charge_taxes: Option<bool>,
 
     #[graphql(name = "collections")]
     pub collections: Option<Vec<ID>>,
 
+    #[graphql(name = "collectionExternalReferences")]
+    pub collection_external_references: Option<Vec<String>>,
+
     #[graphql(name = "description")]
-    pub description: Option<GenJSONString>,
+    pub description: async_graphql::MaybeUndefined<GenJSONString>,
 
     #[graphql(name = "name")]
-    pub name: Option<String>,
+    pub name: async_graphql::MaybeUndefined<String>,
 
     #[graphql(name = "slug")]
-    pub slug: Option<String>,
+    pub slug: async_graphql::MaybeUndefined<String>,
 
     #[graphql(name = "taxClass")]
     pub tax_class: Option<ID>,
@@ -5096,10 +5109,10 @@ pub struct ProductTypeFilterInput {
 pub struct ProductTypeInput {
 
     #[graphql(name = "name")]
-    pub name: Option<String>,
+    pub name: async_graphql::MaybeUndefined<String>,
 
     #[graphql(name = "slug")]
-    pub slug: Option<String>,
+    pub slug: async_graphql::MaybeUndefined<String>,
 
     #[graphql(name = "kind")]
     pub kind: Option<ProductTypeKindEnum>,
@@ -7206,4 +7219,13 @@ pub struct WebhookUpdateInput {
     #[graphql(name = "payloadGeneration")]
     pub payload_generation: Option<WebhookPayloadGenerationEnum>,
 
+}
+
+#[derive(InputObject, Clone, Debug)]
+#[graphql(name = "ProductVariantChannelListingAvailabilityInput")]
+pub struct ProductVariantChannelListingAvailabilityInput {
+    #[graphql(name = "channelId")]
+    pub channel_id: ID,
+    #[graphql(name = "isAvailableForPurchase")]
+    pub is_available_for_purchase: bool,
 }

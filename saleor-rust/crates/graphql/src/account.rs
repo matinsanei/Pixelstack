@@ -200,9 +200,7 @@ pub async fn require_perm(ctx: &Context<'_>, codename: &str) -> Result<i32> {
 pub(crate) async fn require_user_perm(ctx: &Context<'_>, codename: &str) -> Result<i32> {
     let uid = require_perm(ctx, codename).await?;
     if uid == 0 {
-        return Err(Error::new(
-            "permission denied: app tokens cannot perform this mutation",
-        ));
+        return Err(crate::common::permission_denied(&[codename]));
     }
     Ok(uid)
 }
@@ -229,12 +227,11 @@ pub(crate) async fn require_any_perm(ctx: &Context<'_>, codenames: &[&str]) -> R
                 return Ok(uid);
             }
         }
-        return Err(Error::new(format!(
-            "permission denied: one of {} required",
-            codenames.join("/")
-        )));
+        return Err(crate::common::permission_denied(codenames));
     }
-    let token = bearer_token(ctx)?;
+    let Ok(token) = bearer_token(ctx) else {
+        return Err(crate::common::permission_denied(codenames));
+    };
     if let Some(app) = saleor_rustify_db::apps::verify_app_token(db, &token)
         .await
         .map_err(|e| Error::new(e.to_string()))?
@@ -245,12 +242,9 @@ pub(crate) async fn require_any_perm(ctx: &Context<'_>, codenames: &[&str]) -> R
         if codenames.iter().any(|c| grants.iter().any(|g| g == c)) {
             return Ok(0);
         }
-        return Err(Error::new(format!(
-            "permission denied: one of {} required",
-            codenames.join("/")
-        )));
+        return Err(crate::common::permission_denied(codenames));
     }
-    Err(Error::new("authentication required"))
+    Err(crate::common::permission_denied(codenames))
 }
 
 /// Permission gate allowing either a staff user (or superuser) with `codename`,
@@ -271,7 +265,7 @@ pub async fn require_user_or_app_perm(ctx: &Context<'_>, codename: &str) -> Resu
         {
             return Ok(());
         }
-        return Err(Error::new(format!("permission denied: {codename} required")));
+        return Err(crate::common::permission_denied(&[codename]));
     }
     let app_id = app_caller(ctx, db).await?;
     let perms = saleor_rustify_db::apps::app_permissions(db, app_id)
@@ -280,7 +274,7 @@ pub async fn require_user_or_app_perm(ctx: &Context<'_>, codename: &str) -> Resu
     if perms.iter().any(|p| p == codename) {
         return Ok(());
     }
-    Err(Error::new(format!("permission denied: {codename} required")))
+    Err(crate::common::permission_denied(&[codename]))
 }
 
 fn lite_channel(c: &saleor_rustify_db::commerce::ChannelView) -> gen::Channel {
@@ -735,7 +729,7 @@ impl AccountQuery {
         if address_owner(db, aid).await?.is_some_and(|o| o == uid) {
             return Ok(Some(to_gql_address(&a)));
         }
-        Err(Error::new("permission denied"))
+        Err(crate::common::permission_denied(&["manage_users", "manage_staff", "manage_orders"]))
     }
 
     // ------------------------------------------------------------------

@@ -53,6 +53,8 @@ async fn stock_node(db: &sea_orm::DatabaseConnection, sid: i32) -> Result<Option
         warehouse: warehouse_gen(db, s.warehouse_id).await?,
         quantity: Some(s.quantity),
         quantity_allocated: Some(s.quantity_allocated),
+        quantity_reserved: Some(0),
+        product_variant: None,
     }))
 }
 
@@ -77,6 +79,7 @@ async fn tax_config_node(db: &sea_orm::DatabaseConnection, tid: i32) -> Result<O
             tax_calculation_strategy: c.try_get::<Option<String>>("", "tax_calculation_strategy").ok().flatten(),
             display_gross_prices: c.try_get::<bool>("", "display_gross_prices").ok(),
             tax_app_id: c.try_get::<Option<String>>("", "tax_app_id").ok().flatten(),
+            use_weighted_tax_for_shipping: None,
         })
     }).collect();
     let meta = |c: &str| {
@@ -96,6 +99,7 @@ async fn tax_config_node(db: &sea_orm::DatabaseConnection, tid: i32) -> Result<O
         display_gross_prices: r.try_get::<bool>("", "display_gross_prices").ok(),
         prices_entered_with_tax: r.try_get::<bool>("", "prices_entered_with_tax").ok(),
         tax_app_id: r.try_get::<Option<String>>("", "tax_app_id").ok().flatten(),
+        use_weighted_tax_for_shipping: None,
         countries,
     }))
 }
@@ -224,7 +228,7 @@ pub struct GqlTaxExemptionManage {
 }
 
 fn werr(field: Option<String>, message: String) -> gen::WarehouseError {
-    gen::WarehouseError { field, message: Some(message), code: None }
+    gen::WarehouseError { field, message: Some(message), code: None, shipping_zones: vec![] }
 }
 
 fn gcerr(field: Option<String>, message: String) -> gen::GiftCardError {
@@ -690,15 +694,21 @@ async fn update_plugin_config(
 }
 
 fn ship_err(field: Option<String>, message: String) -> gen::ShippingError {
-    gen::ShippingError { field, message: Some(message), code: None, channels: vec![] }
+    gen::ShippingError { field, message: Some(message), code: None, channels: vec![], warehouses: vec![] }
 }
 
 fn wh_err(field: Option<String>, message: String) -> gen::WarehouseError {
-    gen::WarehouseError { field, message: Some(message), code: None }
+    gen::WarehouseError { field, message: Some(message), code: None, shipping_zones: vec![] }
 }
 
 fn ch_err(field: Option<String>, message: String) -> gen::ChannelError {
-    gen::ChannelError { field, message: Some(message), code: None }
+    gen::ChannelError {
+        field,
+        message: Some(message),
+        code: None,
+        shipping_zones: None,
+        warehouses: None,
+    }
 }
 
 /// WeightScalar ("3.5", "3.5kg", "3.5 kg") → kg float. Unit suffixes other
@@ -1107,7 +1117,16 @@ fn page_attrs(
         }
         out.push(saleor_rustify_db::content_writes::PageAttrInput {
             attribute_id: aid,
-            values: a.values.clone().unwrap_or_default(),
+            values: a.values.clone().unwrap_or_default().into_iter().map(|v| {
+                let j = &v.0;
+                match j {
+                    serde_json::Value::String(s) => s.clone(),
+                    serde_json::Value::Number(n) => n.to_string(),
+                    serde_json::Value::Bool(b) => b.to_string(),
+                    serde_json::Value::Null => String::new(),
+                    _ => j.to_string(),
+                }
+            }).collect(),
         });
     }
     Ok(out)
@@ -1585,9 +1604,8 @@ async fn to_gen_shop(ctx: &Context<'_>) -> Result<gen::Shop, async_graphql::Erro
             allowed_usage: GqlLimits { channels: Some(100), orders: Some(10000), product_variants: Some(10000), staff_users: Some(100), warehouses: Some(100) },
         }),
         announcements: vec![],
-        // API-compat version (matches the dashboard schema we implement) +
-        // engine tag. Displayed as `core v3.23.33-rustyfi` in Configuration.
-        version: Some("3.23.33-rustyfi".into()),
+        // API-compat version (pinned Saleor 3.23.56 target).
+        version: Some("3.23.56".into()),
         available_tax_apps: vec![],
         preserve_all_address_fields: Some(false),
         password_login_mode: Some("ENABLED".into()),
@@ -1960,6 +1978,7 @@ impl CommerceQuery {
                         tax_calculation_strategy: r.try_get::<Option<String>>("", "tax_calculation_strategy").ok().flatten(),
                         display_gross_prices: r.try_get::<bool>("", "display_gross_prices").ok(),
                         tax_app_id: r.try_get::<Option<String>>("", "tax_app_id").ok().flatten(),
+                        use_weighted_tax_for_shipping: None,
                     });
                 }
             }
@@ -1968,7 +1987,7 @@ impl CommerceQuery {
             r.try_get::<serde_json::Value>("", c).ok()
                 .map(|v| crate::common::json_to_metadata_items(&v)).unwrap_or_default()
         };
-        let edges = rows.into_iter().skip(off).take(lim).filter_map(|r| {
+        let edges: Vec<_> = rows.into_iter().skip(off).take(lim).filter_map(|r| {
             let (tid, ch) = (r.try_get::<i32>("", "id").ok()?, r.try_get::<i32>("", "channel_id").ok()?);
             let mut channel = crate::metadata::lit_channel(crate::common::gid("Channel", ch), vec![], vec![]);
             channel.name = r.try_get::<String>("", "channel_name").ok();
@@ -1983,9 +2002,11 @@ impl CommerceQuery {
                 prices_entered_with_tax: r.try_get::<bool>("", "prices_entered_with_tax").ok(),
                 countries: per_country.get(&tid).cloned().unwrap_or_default(),
                 tax_app_id: r.try_get::<Option<String>>("", "tax_app_id").ok().flatten(),
+                use_weighted_tax_for_shipping: None,
             })})
         }).collect();
-        Ok(Some(gen::TaxConfigurationCountableConnection { edges }))
+        let total = edges.len() as i32;
+        Ok(Some(gen::TaxConfigurationCountableConnection { edges, total_count: Some(total) }))
     }
 
     /// Shipping zones with channels + warehouses (channel setup banner
@@ -2258,6 +2279,8 @@ impl CommerceQuery {
             is_private: None,
             address: None,
             click_and_collect_option: None,
+            company_name: None,
+            external_reference: None,
         })}).collect();
         Ok(gen::WarehouseCountableConnection { total_count: Some(total), edges, page_info: Some(crate::common::PageInfo { has_next_page: false, has_previous_page: false, start_cursor: None, end_cursor: None }) })
     }
@@ -2295,6 +2318,7 @@ impl CommerceQuery {
         let off = after.and_then(|c| crate::common::decode_cursor(&c)).unwrap_or(0);
         let lim = first.unwrap_or(100).clamp(1, 100) as usize;
         let rows = saleor_rustify_db::commerce::list_tax_classes(db).await.map_err(|e| Error::new(e.to_string()))?;
+        let total = rows.len() as i32;
         let edges = rows.into_iter().skip(off).take(lim).map(|(id, name)| gen::TaxClassCountableEdge { node: Some(gen::TaxClass {
             id: Some(ID(crate::common::gid("TaxClass", id))),
             private_metadata: vec![],
@@ -2302,7 +2326,7 @@ impl CommerceQuery {
             name: Some(name),
             countries: vec![],
         })}).collect();
-        Ok(gen::TaxClassCountableConnection { edges, page_info: Some(crate::common::PageInfo { has_next_page: false, has_previous_page: false, start_cursor: None, end_cursor: None }) })
+        Ok(gen::TaxClassCountableConnection { edges, total_count: Some(total), page_info: Some(crate::common::PageInfo { has_next_page: false, has_previous_page: false, start_cursor: None, end_cursor: None }) })
     }
 
     /// Saleor `stock(id)` / `stocks` — warehouse stock rows with channel
@@ -2437,7 +2461,7 @@ impl CommerceQuery {
         let rows = db.query_all(Statement::from_sql_and_values(sea_orm::DatabaseBackend::Postgres, sql, params))
             .await.map_err(|e| Error::new(e.to_string()))?;
         let total = rows.len();
-        let edges = rows.into_iter().skip(off).take(lim).filter_map(|r| {
+        let edges: Vec<_> = rows.into_iter().skip(off).take(lim).filter_map(|r| {
             Some(gen::GiftCardTagCountableEdge { node: Some(gen::GiftCardTag {
                 id: Some(ID(crate::common::gid("GiftCardTag", r.try_get::<i32>("", "id").ok()?))),
                 name: Some(r.try_get::<String>("", "name").ok()?),
@@ -2451,6 +2475,7 @@ impl CommerceQuery {
     }
 
     async fn gift_card_settings(&self, ctx: &Context<'_>) -> Result<gen::GiftCardSettings> {
+        let _ = crate::account::require_any_perm(ctx, &["manage_gift_card", "manage_settings"]).await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         use sea_orm::{ConnectionTrait, Statement};
         let row = db.query_one(Statement::from_string(
@@ -2700,7 +2725,7 @@ impl CommerceMutation {
     ) -> Result<gen::ShippingZoneUpdate> {
         let _ = crate::account::require_perm(ctx, "manage_shipping").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let serr = |m: String| gen::ShippingError { field: None, message: Some(m), code: None, channels: vec![] };
+        let serr = |m: String| gen::ShippingError { field: None, message: Some(m), code: None, channels: vec![], warehouses: vec![] };
         let Some(zid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
             return Ok(gen::ShippingZoneUpdate { errors: vec![serr("bad zone id".into())], shipping_zone: None });
         };
@@ -2763,9 +2788,9 @@ impl CommerceMutation {
     ) -> Result<gen::TaxConfigurationUpdate> {
         let _ = crate::account::require_perm(ctx, "manage_taxes").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let terr = |m: String| gen::TaxConfigurationUpdateError { field: None, message: Some(m), code: None };
+        let terr = |m: String| gen::TaxConfigurationUpdateError { field: None, message: Some(m), code: None, country_codes: vec![] };
         let Some(tid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
-            return Ok(gen::TaxConfigurationUpdate { errors: vec![terr("bad tax configuration id".into())] });
+            return Ok(gen::TaxConfigurationUpdate { tax_configuration: None, errors: vec![terr("bad tax configuration id".into())] });
         };
         let strategy = input.tax_calculation_strategy.as_ref().map(|s| match format!("{s:?}").as_str() {
             "TAXAPP" => "TAX_APP".to_string(),
@@ -2796,8 +2821,8 @@ impl CommerceMutation {
             });
         }
         match saleor_rustify_db::taxes::update_tax_configuration(db, tid, &patch).await {
-            Ok(()) => Ok(gen::TaxConfigurationUpdate { errors: vec![] }),
-            Err(e) => Ok(gen::TaxConfigurationUpdate { errors: vec![terr(e.to_string())] }),
+            Ok(()) => Ok(gen::TaxConfigurationUpdate { tax_configuration: tax_config_node(db, tid).await.ok().flatten(), errors: vec![] }),
+            Err(e) => Ok(gen::TaxConfigurationUpdate { tax_configuration: None, errors: vec![terr(e.to_string())] }),
         }
     }
 
@@ -3180,7 +3205,7 @@ impl CommerceMutation {
 
     /// Expiry settings on the site row.
     async fn gift_card_settings_update(&self, ctx: &Context<'_>, input: gen::GiftCardSettingsUpdateInput) -> Result<gen::GiftCardSettingsUpdate> {
-        let _ = crate::account::require_perm(ctx, "manage_settings").await?;
+        let _ = crate::account::require_perm(ctx, "manage_gift_card").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::GiftCardSettingsUpdate {
             gift_card_settings: None,
@@ -3808,8 +3833,12 @@ impl CommerceMutation {
             }),
         };
         match saleor_rustify_db::ship_tax_writes::update_method(db, mid, &patch).await {
-            Ok(()) => Ok(gen::ShippingPriceUpdate { shipping_method: Some(assemble_method(db, mid).await?), errors: vec![] }),
-            Err(e) => Ok(gen::ShippingPriceUpdate { shipping_method: None, errors: vec![ship_err(None, e.to_string())] }),
+            Ok(()) => {
+                let zone_id = zone_of_method(db, mid).await.unwrap_or(-1);
+                let sz = if zone_id > 0 { assemble_zone(db, zone_id).await.ok().flatten() } else { None };
+                Ok(gen::ShippingPriceUpdate { shipping_zone: sz, shipping_method: Some(assemble_method(db, mid).await?), errors: vec![] })
+            }
+            Err(e) => Ok(gen::ShippingPriceUpdate { shipping_zone: None, shipping_method: None, errors: vec![ship_err(None, e.to_string())] }),
         }
     }
 
@@ -3819,12 +3848,14 @@ impl CommerceMutation {
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let mid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
         let zone = zone_of_method(db, mid).await.unwrap_or(-1);
+        let existing_m = assemble_method(db, mid).await.ok();
         match saleor_rustify_db::ship_tax_writes::delete_method(db, mid).await {
             Ok(()) => Ok(gen::ShippingPriceDelete {
                 shipping_zone: if zone > 0 { assemble_zone(db, zone).await? } else { None },
+                shipping_method: existing_m,
                 errors: vec![],
             }),
-            Err(e) => Ok(gen::ShippingPriceDelete { shipping_zone: None, errors: vec![ship_err(None, e.to_string())] }),
+            Err(e) => Ok(gen::ShippingPriceDelete { shipping_zone: None, shipping_method: None, errors: vec![ship_err(None, e.to_string())] }),
         }
     }
 
@@ -3835,8 +3866,8 @@ impl CommerceMutation {
         let mid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
         let pids: Vec<i32> = input.products.iter().filter_map(|p| saleor_rustify_db::catalog::parse_gid(&p.0)).collect();
         match saleor_rustify_db::ship_tax_writes::exclude_products(db, mid, &pids).await {
-            Ok(()) => Ok(gen::ShippingPriceExcludeProducts { errors: vec![] }),
-            Err(e) => Ok(gen::ShippingPriceExcludeProducts { errors: vec![ship_err(None, e.to_string())] }),
+            Ok(()) => Ok(gen::ShippingPriceExcludeProducts { shipping_method: assemble_method(db, mid).await.ok(), errors: vec![] }),
+            Err(e) => Ok(gen::ShippingPriceExcludeProducts { shipping_method: None, errors: vec![ship_err(None, e.to_string())] }),
         }
     }
 
@@ -3847,8 +3878,8 @@ impl CommerceMutation {
         let mid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
         let pids: Vec<i32> = products.iter().filter_map(|p| saleor_rustify_db::catalog::parse_gid(&p.0)).collect();
         match saleor_rustify_db::ship_tax_writes::include_products(db, mid, &pids).await {
-            Ok(()) => Ok(gen::ShippingPriceRemoveProductFromExclude { errors: vec![] }),
-            Err(e) => Ok(gen::ShippingPriceRemoveProductFromExclude { errors: vec![ship_err(None, e.to_string())] }),
+            Ok(()) => Ok(gen::ShippingPriceRemoveProductFromExclude { shipping_method: assemble_method(db, mid).await.ok(), errors: vec![] }),
+            Err(e) => Ok(gen::ShippingPriceRemoveProductFromExclude { shipping_method: None, errors: vec![ship_err(None, e.to_string())] }),
         }
     }
 
@@ -3883,7 +3914,7 @@ impl CommerceMutation {
         let _ = crate::account::require_perm(ctx, "manage_taxes").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::TaxClassCreate {
-            errors: vec![gen::TaxClassCreateError { field: None, message: Some(m), code: None }],
+            errors: vec![gen::TaxClassCreateError { field: None, message: Some(m), code: None, country_codes: vec![] }],
             tax_class: None,
         };
         let mut rates = vec![];
@@ -3915,7 +3946,7 @@ impl CommerceMutation {
         }).await {
             Ok(()) => Ok(gen::TaxClassUpdate { errors: vec![], tax_class: Some(assemble_tax_class(db, tid).await?) }),
             Err(e) => Ok(gen::TaxClassUpdate {
-                errors: vec![gen::TaxClassUpdateError { field: None, message: Some(e.to_string()), code: None }],
+                errors: vec![gen::TaxClassUpdateError { field: None, message: Some(e.to_string()), code: None, country_codes: vec![] }],
                 tax_class: None,
             }),
         }
@@ -3926,9 +3957,11 @@ impl CommerceMutation {
         let _ = crate::account::require_perm(ctx, "manage_taxes").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let tid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
+        let existing_tc = assemble_tax_class(db, tid).await.ok();
         match saleor_rustify_db::ship_tax_writes::delete_tax_class(db, tid).await {
-            Ok(()) => Ok(gen::TaxClassDelete { errors: vec![] }),
+            Ok(()) => Ok(gen::TaxClassDelete { tax_class: existing_tc, errors: vec![] }),
             Err(e) => Ok(gen::TaxClassDelete {
+                tax_class: None,
                 errors: vec![gen::TaxClassDeleteError { field: None, message: Some(e.to_string()), code: None }],
             }),
         }
@@ -3950,9 +3983,10 @@ impl CommerceMutation {
             rates.push((cid, rate));
         }
         match saleor_rustify_db::ship_tax_writes::update_country_rates(db, &cc, &rates).await {
-            Ok(()) => Ok(gen::TaxCountryConfigurationUpdate { errors: vec![] }),
+            Ok(()) => Ok(gen::TaxCountryConfigurationUpdate { tax_country_configuration: None, errors: vec![] }),
             Err(e) => Ok(gen::TaxCountryConfigurationUpdate {
-                errors: vec![gen::TaxCountryConfigurationUpdateError { field: None, message: Some(e.to_string()), code: None }],
+                tax_country_configuration: None,
+                errors: vec![gen::TaxCountryConfigurationUpdateError { field: None, message: Some(e.to_string()), code: None, tax_class_ids: vec![] }],
             }),
         }
     }
@@ -3965,8 +3999,9 @@ impl CommerceMutation {
         let _ = crate::account::require_perm(ctx, "manage_taxes").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         match saleor_rustify_db::ship_tax_writes::delete_country_rates(db, &format!("{country_code:?}")).await {
-            Ok(()) => Ok(gen::TaxCountryConfigurationDelete { errors: vec![] }),
+            Ok(()) => Ok(gen::TaxCountryConfigurationDelete { tax_country_configuration: None, errors: vec![] }),
             Err(e) => Ok(gen::TaxCountryConfigurationDelete {
+                tax_country_configuration: None,
                 errors: vec![gen::TaxCountryConfigurationDeleteError { field: None, message: Some(e.to_string()), code: None }],
             }),
         }
@@ -4162,10 +4197,11 @@ impl CommerceMutation {
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let _ = input;
         let cid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
+        let existing = assemble_channel(db, cid).await.ok().flatten();
         let slug = channel_slug_of(db, cid).await?;
         match saleor_rustify_db::channels::delete_channel(db, &slug).await {
-            Ok(()) => Ok(gen::ChannelDelete { errors: vec![] }),
-            Err(e) => Ok(gen::ChannelDelete { errors: vec![ch_err(None, e.to_string())] }),
+            Ok(()) => Ok(gen::ChannelDelete { channel: existing, errors: vec![] }),
+            Err(e) => Ok(gen::ChannelDelete { channel: None, errors: vec![ch_err(None, e.to_string())] }),
         }
     }
 
@@ -5040,6 +5076,7 @@ async fn assemble_channel(
             prices_entered_with_tax: t.try_get::<bool>("", "prices_entered_with_tax").ok(),
             countries: vec![],
             tax_app_id: None,
+            use_weighted_tax_for_shipping: None,
         }
     });
     Ok(Some(gen::Channel {
@@ -5063,17 +5100,22 @@ async fn assemble_channel(
             mark_as_paid_strategy: get("order_mark_as_paid_strategy"),
             delete_expired_orders_after: geti("del_exp_days"),
             allow_unpaid_orders: getb("allow_unpaid_orders"),
+            include_draft_order_in_voucher_usage: Some(false),
+            draft_order_line_price_freeze_period: None,
+            use_legacy_line_discount_propagation: Some(true),
         }),
         checkout_settings: Some(gen::CheckoutSettings {
             automatically_complete_fully_paid_checkouts: getb("automatically_complete_fully_paid_checkouts"),
             automatic_completion_delay: geti("automatic_completion_delay"),
             automatic_completion_cut_off_date: getdt("automatic_completion_cut_off_date"),
             allow_legacy_gift_card_use: getb("allow_legacy_gift_card_use"),
+            use_legacy_error_flow: Some(true),
         }),
         payment_settings: Some(gen::PaymentSettings {
             default_transaction_flow_strategy: get("default_transaction_flow_strategy"),
             release_funds_for_expired_checkouts: getb("release_funds_for_expired_checkouts"),
             checkout_ttl_before_releasing_funds: geti("ttl_hours"),
+            checkout_release_funds_cut_off_date: None,
         }),
         tax_configuration,
     }))

@@ -1054,6 +1054,12 @@ pub struct AssignedSwatchAttributeValue {
     #[graphql(name = "slug")]
     pub slug: Option<String>,
 
+    #[graphql(name = "hexColor")]
+    pub hex_color: Option<String>,
+
+    #[graphql(name = "file")]
+    pub file: Option<File>,
+
 }
 
 
@@ -2131,6 +2137,9 @@ pub struct ChannelDeactivate {
 #[graphql(name = "ChannelDelete")]
 pub struct ChannelDelete {
 
+    #[graphql(name = "channel")]
+    pub channel: Option<Channel>,
+
     #[graphql(name = "errors")]
     pub errors: Vec<ChannelError>,
 
@@ -2149,6 +2158,12 @@ pub struct ChannelError {
 
     #[graphql(name = "code")]
     pub code: Option<String>,
+
+    #[graphql(name = "shippingZones")]
+    pub shipping_zones: Option<Vec<ID>>,
+
+    #[graphql(name = "warehouses")]
+    pub warehouses: Option<Vec<ID>>,
 
 }
 
@@ -2233,6 +2248,9 @@ pub struct CheckoutSettings {
 
     #[graphql(name = "allowLegacyGiftCardUse")]
     pub allow_legacy_gift_card_use: Option<bool>,
+
+    #[graphql(name = "useLegacyErrorFlow")]
+    pub use_legacy_error_flow: Option<bool>,
 
 }
 
@@ -3180,6 +3198,21 @@ pub struct ExportFile {
     #[graphql(name = "url")]
     pub url: Option<String>,
 
+    #[graphql(name = "createdAt")]
+    pub created_at: Option<DateTime<Utc>>,
+
+    #[graphql(name = "updatedAt")]
+    pub updated_at: Option<DateTime<Utc>>,
+
+    #[graphql(name = "user")]
+    pub user: Option<User>,
+
+    #[graphql(name = "app")]
+    pub app: Option<App>,
+
+    #[graphql(name = "events")]
+    pub events: Vec<crate::common::MetadataItem>,
+
 }
 
 
@@ -4077,6 +4110,9 @@ pub struct Invoice {
 
     #[graphql(name = "url")]
     pub url: Option<String>,
+
+    #[graphql(name = "order")]
+    pub order: Option<Box<Order>>,
 
 }
 
@@ -5595,6 +5631,15 @@ pub struct OrderSettings {
     #[graphql(name = "allowUnpaidOrders")]
     pub allow_unpaid_orders: Option<bool>,
 
+    #[graphql(name = "includeDraftOrderInVoucherUsage")]
+    pub include_draft_order_in_voucher_usage: Option<bool>,
+
+    #[graphql(name = "draftOrderLinePriceFreezePeriod")]
+    pub draft_order_line_price_freeze_period: Option<i32>,
+
+    #[graphql(name = "useLegacyLineDiscountPropagation")]
+    pub use_legacy_line_discount_propagation: Option<bool>,
+
 }
 
 
@@ -6202,6 +6247,9 @@ pub struct PaymentSettings {
     #[graphql(name = "checkoutTtlBeforeReleasingFunds")]
     pub checkout_ttl_before_releasing_funds: Option<i32>,
 
+    #[graphql(name = "checkoutReleaseFundsCutOffDate")]
+    pub checkout_release_funds_cut_off_date: Option<DateTime<Utc>>,
+
 }
 
 
@@ -6431,6 +6479,86 @@ pub struct Product {
 
 #[ComplexObject]
 impl Product {
+
+    /// Django `Product.charge_taxes`: any non-zero tax rate for the tax class
+    /// (product tax class, else product type tax class).
+    #[graphql(name = "chargeTaxes")]
+    async fn charge_taxes(&self, ctx: &Context<'_>) -> Option<bool> {
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+        let pid: i32 = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        let db = ctx.data_opt::<crate::context::GqlContext>()?.db().ok()?;
+        let row = saleor_rustify_db::entities::product_product::Entity::find_by_id(pid)
+            .one(db).await.ok()??;
+        let mut tax_class_id = row.tax_class_id;
+        if tax_class_id.is_none() {
+            tax_class_id = saleor_rustify_db::entities::product_producttype::Entity::find_by_id(row.product_type_id)
+                .one(db).await.ok().flatten().and_then(|pt| pt.tax_class_id);
+        }
+        let Some(tc) = tax_class_id else { return Some(false) };
+        let rates: Vec<Option<rust_decimal::Decimal>> = saleor_rustify_db::entities::tax_taxclasscountryrate::Entity::find()
+            .select_only().column(saleor_rustify_db::entities::tax_taxclasscountryrate::Column::Rate)
+            .filter(saleor_rustify_db::entities::tax_taxclasscountryrate::Column::TaxClassId.eq(tc))
+            .into_tuple::<Option<rust_decimal::Decimal>>().all(db).await.unwrap_or_default();
+        Some(rates.into_iter().flatten().any(|r| r != rust_decimal::Decimal::ZERO))
+    }
+
+    /// Django `Product.tax_type`: tax code from the tax class metadata, or None
+    /// when no tax class is assigned.
+    #[graphql(name = "taxType")]
+    async fn tax_type(&self, ctx: &Context<'_>) -> Option<crate::commerce::GqlTaxType> {
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
+        let pid: i32 = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        let db = ctx.data_opt::<crate::context::GqlContext>()?.db().ok()?;
+        let row = saleor_rustify_db::entities::product_product::Entity::find_by_id(pid)
+            .one(db).await.ok()??;
+        let mut tax_class_id = row.tax_class_id;
+        if tax_class_id.is_none() {
+            tax_class_id = saleor_rustify_db::entities::product_producttype::Entity::find_by_id(row.product_type_id)
+                .one(db).await.ok().flatten().and_then(|pt| pt.tax_class_id);
+        }
+        let tc = tax_class_id?;
+        let class = saleor_rustify_db::entities::tax_taxclass::Entity::find()
+            .filter(saleor_rustify_db::entities::tax_taxclass::Column::Id.eq(tc))
+            .one(db).await.ok().flatten()?;
+        let meta = serde_json::to_value(&class.metadata).unwrap_or(serde_json::Value::Null);
+        let code = meta.get("tax_code").and_then(|v| v.as_str()).map(|s| s.to_string());
+        Some(crate::commerce::GqlTaxType {
+            description: Some(String::new()),
+            tax_code: code,
+        })
+    }
+
+    /// Django `Product.assignedAttributes(limit)`.
+    #[graphql(name = "assignedAttributes")]
+    async fn assigned_attributes(
+        &self,
+        ctx: &Context<'_>,
+        #[graphql(name = "limit")] limit: Option<i32>,
+    ) -> Vec<AssignedAttribute> {
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else {
+            return vec![];
+        };
+        let pid: i32 = self
+            .id
+            .as_ref()
+            .and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))
+            .unwrap_or(-1);
+        crate::catalog::product_assigned_attributes(db, pid, limit)
+            .await
+            .unwrap_or_default()
+    }
+
+    /// Django `Product.assigned_attribute(slug)`.
+    #[graphql(name = "assignedAttribute")]
+    async fn assigned_attribute(
+        &self,
+        ctx: &Context<'_>,
+        #[graphql(name = "slug")] slug: String,
+    ) -> Option<AssignedAttribute> {
+        let db = ctx.data_opt::<crate::context::GqlContext>()?.db().ok()?;
+        let pid: i32 = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        crate::catalog::product_assigned_attribute(db, pid, &slug).await.unwrap_or(None)
+    }
 
     #[graphql(name = "thumbnail")]
     async fn thumbnail(&self, ctx: &Context<'_>, #[graphql(name = "size")] _arg_size: Option<i32>, #[graphql(name = "format")] _arg_format: Option<ThumbnailFormatEnum>) -> Option<crate::account::GqlImage> {
@@ -6696,6 +6824,9 @@ pub struct ProductDelete {
     #[graphql(name = "errors")]
     pub errors: Vec<ProductError>,
 
+    #[graphql(name = "product")]
+    pub product: Option<Product>,
+
 }
 
 
@@ -6710,14 +6841,13 @@ pub struct ProductError {
     pub message: Option<String>,
 
     #[graphql(name = "code")]
-    pub code: Option<String>,
+    pub code: Option<ProductErrorCode>,
 
-    #[graphql(name = "attributes")]
-    pub attributes: Vec<ID>,
+        #[graphql(name = "attributes")]
+    pub attributes: Option<Vec<ID>>,
 
     #[graphql(name = "values")]
-    pub values: Vec<ID>,
-
+    pub values: Option<Vec<ID>>,
 }
 
 
@@ -7001,9 +7131,10 @@ impl ProductType {
 
     #[graphql(name = "variantAttributes")]
     async fn variant_attributes(&self, #[graphql(name = "variantSelection")] _arg_variant_selection: Option<VariantAttributeScope>) -> Vec<Attribute> {
-
-        vec![]
-
+        self.assigned_variant_attributes
+            .iter()
+            .filter_map(|ava| ava.attribute.clone())
+            .collect()
     }
 
     #[graphql(name = "availableAttributes")]
@@ -7120,14 +7251,35 @@ pub struct ProductTypeUpdate {
 
 
 #[derive(SimpleObject, Clone)]
-#[graphql(name = "ProductUpdate")]
+#[graphql(name = "ProductUpdate", complex)]
 pub struct ProductUpdate {
 
     #[graphql(name = "errors")]
     pub errors: Vec<ProductError>,
 
+    #[graphql(name = "product")]
+    pub product: Option<Product>,
+
 }
 
+#[ComplexObject]
+impl ProductUpdate {
+    /// Deprecated alias of `errors` (Django keeps both in sync).
+    #[graphql(name = "productErrors")]
+    async fn product_errors(&self) -> Vec<ProductError> {
+        self.errors.clone()
+    }
+}
+
+
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "PreorderData")]
+pub struct PreorderData {
+    #[graphql(name = "globalThreshold")]
+    pub global_threshold: Option<i32>,
+    #[graphql(name = "endDate")]
+    pub end_date: Option<DateTime<Utc>>,
+}
 
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "ProductVariant", complex)]
@@ -7209,6 +7361,25 @@ impl ProductVariant {
 
     }
 
+    #[graphql(name = "assignedAttributes")]
+    async fn assigned_attributes(&self, ctx: &Context<'_>, #[graphql(name = "variantSelection")] _arg_variant_selection: Option<VariantAttributeScope>) -> Vec<SelectedAttribute> {
+
+        {
+        let db = match ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) {
+            Some(d) => d.clone(),
+            None => return vec![],
+        };
+        let gid = self.id.as_ref().map(|i| i.0.clone()).unwrap_or_default();
+        crate::catalog::variant_attributes(&db, &gid).await
+    }
+
+    }
+
+    #[graphql(name = "preorder")]
+    async fn preorder(&self, _ctx: &Context<'_>) -> Option<PreorderData> {
+        None
+    }
+
     #[graphql(name = "translation")]
     async fn translation(&self, ctx: &Context<'_>, #[graphql(name = "languageCode")] _arg_language_code: LanguageCodeEnum) -> Option<ProductVariantTranslation> {
 
@@ -7284,6 +7455,9 @@ pub struct ProductVariantBulkError {
     #[graphql(name = "code")]
     pub code: Option<String>,
 
+    #[graphql(name = "path")]
+    pub path: Option<String>,
+
     #[graphql(name = "attributes")]
     pub attributes: Vec<ID>,
 
@@ -7346,6 +7520,9 @@ pub struct ProductVariantChannelListing {
 
     #[graphql(name = "isAvailableForPurchase")]
     pub is_available_for_purchase: Option<bool>,
+
+    #[graphql(name = "preorderThreshold")]
+    pub preorder_threshold: Option<i32>,
 
 }
 
@@ -8263,6 +8440,9 @@ pub struct ShippingError {
     #[graphql(name = "channels")]
     pub channels: Vec<ID>,
 
+    #[graphql(name = "warehouses")]
+    pub warehouses: Vec<ID>,
+
 }
 
 
@@ -8570,6 +8750,9 @@ pub struct ShippingPriceDelete {
     #[graphql(name = "shippingZone")]
     pub shipping_zone: Option<ShippingZone>,
 
+    #[graphql(name = "shippingMethod")]
+    pub shipping_method: Option<ShippingMethodType>,
+
     #[graphql(name = "errors")]
     pub errors: Vec<ShippingError>,
 
@@ -8580,6 +8763,9 @@ pub struct ShippingPriceDelete {
 #[graphql(name = "ShippingPriceExcludeProducts")]
 pub struct ShippingPriceExcludeProducts {
 
+    #[graphql(name = "shippingMethod")]
+    pub shipping_method: Option<ShippingMethodType>,
+
     #[graphql(name = "errors")]
     pub errors: Vec<ShippingError>,
 
@@ -8589,6 +8775,9 @@ pub struct ShippingPriceExcludeProducts {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "ShippingPriceRemoveProductFromExclude")]
 pub struct ShippingPriceRemoveProductFromExclude {
+
+    #[graphql(name = "shippingMethod")]
+    pub shipping_method: Option<ShippingMethodType>,
 
     #[graphql(name = "errors")]
     pub errors: Vec<ShippingError>,
@@ -8612,6 +8801,9 @@ pub struct ShippingPriceTranslate {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "ShippingPriceUpdate")]
 pub struct ShippingPriceUpdate {
+
+    #[graphql(name = "shippingZone")]
+    pub shipping_zone: Option<ShippingZone>,
 
     #[graphql(name = "shippingMethod")]
     pub shipping_method: Option<ShippingMethodType>,
@@ -9028,6 +9220,12 @@ pub struct Stock {
     #[graphql(name = "quantityAllocated")]
     pub quantity_allocated: Option<i32>,
 
+    #[graphql(name = "quantityReserved")]
+    pub quantity_reserved: Option<i32>,
+
+    #[graphql(name = "productVariant")]
+    pub product_variant: Option<Box<ProductVariant>>,
+
 }
 
 
@@ -9115,6 +9313,9 @@ pub struct TaxClassCountableConnection {
     #[graphql(name = "edges")]
     pub edges: Vec<TaxClassCountableEdge>,
 
+    #[graphql(name = "totalCount")]
+    pub total_count: Option<i32>,
+
 }
 
 
@@ -9170,12 +9371,18 @@ pub struct TaxClassCreateError {
     #[graphql(name = "code")]
     pub code: Option<String>,
 
+    #[graphql(name = "countryCodes")]
+    pub country_codes: Vec<String>,
+
 }
 
 
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "TaxClassDelete")]
 pub struct TaxClassDelete {
+
+    #[graphql(name = "taxClass")]
+    pub tax_class: Option<TaxClass>,
 
     #[graphql(name = "errors")]
     pub errors: Vec<TaxClassDeleteError>,
@@ -9225,6 +9432,9 @@ pub struct TaxClassUpdateError {
     #[graphql(name = "code")]
     pub code: Option<String>,
 
+    #[graphql(name = "countryCodes")]
+    pub country_codes: Vec<String>,
+
 }
 
 
@@ -9262,6 +9472,9 @@ pub struct TaxConfiguration {
     #[graphql(name = "taxAppId")]
     pub tax_app_id: Option<String>,
 
+    #[graphql(name = "useWeightedTaxForShipping")]
+    pub use_weighted_tax_for_shipping: Option<bool>,
+
 }
 
 
@@ -9296,6 +9509,9 @@ pub struct TaxConfigurationCountableConnection {
     #[graphql(name = "edges")]
     pub edges: Vec<TaxConfigurationCountableEdge>,
 
+    #[graphql(name = "totalCount")]
+    pub total_count: Option<i32>,
+
 }
 
 
@@ -9328,12 +9544,18 @@ pub struct TaxConfigurationPerCountry {
     #[graphql(name = "taxAppId")]
     pub tax_app_id: Option<String>,
 
+    #[graphql(name = "useWeightedTaxForShipping")]
+    pub use_weighted_tax_for_shipping: Option<bool>,
+
 }
 
 
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "TaxConfigurationUpdate")]
 pub struct TaxConfigurationUpdate {
+
+    #[graphql(name = "taxConfiguration")]
+    pub tax_configuration: Option<TaxConfiguration>,
 
     #[graphql(name = "errors")]
     pub errors: Vec<TaxConfigurationUpdateError>,
@@ -9354,6 +9576,9 @@ pub struct TaxConfigurationUpdateError {
     #[graphql(name = "code")]
     pub code: Option<String>,
 
+    #[graphql(name = "countryCodes")]
+    pub country_codes: Vec<String>,
+
 }
 
 
@@ -9373,6 +9598,9 @@ pub struct TaxCountryConfiguration {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "TaxCountryConfigurationDelete")]
 pub struct TaxCountryConfigurationDelete {
+
+    #[graphql(name = "taxCountryConfiguration")]
+    pub tax_country_configuration: Option<TaxCountryConfiguration>,
 
     #[graphql(name = "errors")]
     pub errors: Vec<TaxCountryConfigurationDeleteError>,
@@ -9400,6 +9628,9 @@ pub struct TaxCountryConfigurationDeleteError {
 #[graphql(name = "TaxCountryConfigurationUpdate")]
 pub struct TaxCountryConfigurationUpdate {
 
+    #[graphql(name = "taxCountryConfiguration")]
+    pub tax_country_configuration: Option<TaxCountryConfiguration>,
+
     #[graphql(name = "errors")]
     pub errors: Vec<TaxCountryConfigurationUpdateError>,
 
@@ -9418,6 +9649,9 @@ pub struct TaxCountryConfigurationUpdateError {
 
     #[graphql(name = "code")]
     pub code: Option<String>,
+
+    #[graphql(name = "taxClassIds")]
+    pub tax_class_ids: Vec<ID>,
 
 }
 
@@ -10472,6 +10706,12 @@ pub struct Warehouse {
     #[graphql(name = "clickAndCollectOption")]
     pub click_and_collect_option: Option<String>,
 
+    #[graphql(name = "companyName")]
+    pub company_name: Option<String>,
+
+    #[graphql(name = "externalReference")]
+    pub external_reference: Option<String>,
+
 }
 
 
@@ -10567,6 +10807,9 @@ pub struct WarehouseError {
 
     #[graphql(name = "code")]
     pub code: Option<String>,
+
+    #[graphql(name = "shippingZones")]
+    pub shipping_zones: Vec<ID>,
 
 }
 

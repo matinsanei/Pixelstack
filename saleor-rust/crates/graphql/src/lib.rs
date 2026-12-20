@@ -34,6 +34,7 @@ pub mod mail;
 pub mod marketplace;
 pub mod order;
 pub mod payment;
+pub mod product_crud;
 pub mod schema;
 pub mod storage;
 pub mod thumbnail;

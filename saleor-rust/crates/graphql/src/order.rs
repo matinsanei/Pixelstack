@@ -447,6 +447,9 @@ pub(crate) async fn to_gen_order(
                 mark_as_paid_strategy: Some("PAYMENT_FLOW".into()),
                 delete_expired_orders_after: None,
                 allow_unpaid_orders: None,
+                include_draft_order_in_voucher_usage: Some(false),
+                draft_order_line_price_freeze_period: None,
+                use_legacy_line_discount_propagation: Some(true),
             }),
             checkout_settings: None,
             payment_settings: None,
@@ -609,6 +612,7 @@ impl OrderQuery {
         ctx: &Context<'_>,
         channel: Option<String>,
     ) -> Result<Option<gen::OrderSettings>> {
+        let _ = crate::account::require_perm(ctx, "manage_orders").await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let slug = channel
@@ -660,6 +664,9 @@ impl OrderQuery {
             mark_as_paid_strategy: Some(strat),
             delete_expired_orders_after: Some(days),
             allow_unpaid_orders: Some(unpaid),
+            include_draft_order_in_voucher_usage: Some(false),
+            draft_order_line_price_freeze_period: None,
+            use_legacy_line_discount_propagation: Some(true),
         }))
     }
 
@@ -3090,6 +3097,7 @@ pub(crate) fn assemble_invoice(
         id: Some(ID(crate::common::gid("Invoice", row.id))),
         number: row.number.clone(),
         url: row.external_url.clone(),
+        order: None,
     }
 }
 

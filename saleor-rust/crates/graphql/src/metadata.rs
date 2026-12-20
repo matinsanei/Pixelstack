@@ -611,6 +611,8 @@ pub(crate) fn lit_warehouse(
         is_private: None,
         address: None,
         click_and_collect_option: None,
+        company_name: None,
+        external_reference: None,
     }
 }
 
@@ -731,6 +733,7 @@ pub(crate) fn lit_invoice(
         id: Some(ID(id)),
         number: None,
         url: None,
+        order: None,
     }
 }
 

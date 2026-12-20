@@ -1,0 +1,174 @@
+name: Saleor 3.23.56 Parity Sweep
+
+on:
+  workflow_dispatch:
+    inputs:
+      workers:
+        description: "Parallel parity workers per matrix job"
+        required: false
+        default: "4"
+  schedule:
+    # Run nightly at 01:00 UTC
+    - cron: "0 1 * * *"
+
+permissions:
+  contents: read
+
+env:
+  SALEOR_VERSION: "3.23.56"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-rust:
+    name: Build saleor-rustify (once)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "saleor-rust -> target"
+
+      - name: Build saleor-rustify binary
+        run: cargo build --manifest-path saleor-rust/Cargo.toml --bin saleor-rustify
+
+      - name: Upload compiled binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: saleor-rustify-bin
+          path: saleor-rust/target/debug/saleor-rustify
+          retention-days: 3
+
+  parity:
+    name: "Parity: ${{ matrix.module.name }}"
+    needs: build-rust
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        module:
+          - name: order
+            path: saleor/graphql/order/tests/
+          - name: checkout
+            path: saleor/graphql/checkout/tests/
+          - name: product-mutations
+            path: saleor/graphql/product/tests/mutations/
+          - name: product-queries
+            path: saleor/graphql/product/tests/queries/
+          - name: channel
+            path: saleor/graphql/channel/tests/
+          - name: warehouse
+            path: saleor/graphql/warehouse/tests/
+          - name: shipping
+            path: saleor/graphql/shipping/tests/
+          - name: discount
+            path: saleor/graphql/discount/tests/
+          - name: tax
+            path: saleor/graphql/tax/tests/
+          - name: shop
+            path: saleor/graphql/shop/tests/
+          - name: page
+            path: saleor/graphql/page/tests/
+          - name: giftcard
+            path: saleor/graphql/giftcard/tests/
+          - name: app
+            path: saleor/graphql/app/tests/
+          - name: invoice-csv
+            path: saleor/graphql/invoice/tests/ saleor/graphql/csv/tests/
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: parity_password
+          POSTGRES_DB: saleor_parity
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d saleor_parity"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+          --tmpfs /var/lib/postgresql/data:rw,noexec,nosuid
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download saleor-rustify binary
+        uses: actions/download-artifact@v4
+        with:
+          name: saleor-rustify-bin
+          path: saleor-rust/target/debug
+
+      - name: Make binary executable
+        run: chmod +x saleor-rust/target/debug/saleor-rustify
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install system deps for Saleor Python packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            libmagic1 libpq-dev libcairo2 libpango-1.0-0 libpangocairo-1.0-0 \
+            libgdk-pixbuf-2.0-0 libffi-dev shared-mime-info xmlsec1 libxmlsec1-openssl
+
+      - name: Clone pinned upstream Saleor ${{ env.SALEOR_VERSION }}
+        run: |
+          git clone --depth 1 --branch "${SALEOR_VERSION}" \
+            https://github.com/saleor/saleor.git /tmp/saleor-upstream
+
+      - name: Set up upstream Saleor venv
+        run: |
+          python3 -m venv /tmp/saleor-upstream/.venv
+          /tmp/saleor-upstream/.venv/bin/pip install --upgrade pip
+          /tmp/saleor-upstream/.venv/bin/pip install -r /tmp/saleor-upstream/requirements_dev.txt
+
+      - name: Generate ephemeral RS256 JWT keypair
+        run: |
+          openssl genrsa -out /tmp/test_jwt_key.pem 2048
+          openssl pkcs8 -topk8 -nocrypt -in /tmp/test_jwt_key.pem -out /tmp/test_jwt_key_pkcs8.pem
+          openssl rsa -in /tmp/test_jwt_key.pem -pubout -out /tmp/test_jwt_pub.pem
+
+      - name: Migrate template database
+        env:
+          DATABASE_URL: "postgres://postgres:parity_password@127.0.0.1:5432/saleor_parity"
+          CACHE_URL: "locmem://"
+          DJANGO_SETTINGS_MODULE: "saleor.tests.settings"
+        run: |
+          cd /tmp/saleor-upstream
+          .venv/bin/python manage.py migrate --noinput
+
+      - name: Run parallel parity sweep (${{ matrix.module.name }})
+        env:
+          PARITY_REPO_ROOT: "${{ github.workspace }}"
+          PARITY_UPSTREAM_DIR: "/tmp/saleor-upstream"
+          PARITY_BIN_PATH: "${{ github.workspace }}/saleor-rust/target/debug/saleor-rustify"
+          PARITY_OUT_DIR: "/tmp/parity_runs"
+          PARITY_PG_HOST: "127.0.0.1"
+          PARITY_PG_PORT: "5432"
+          PARITY_PG_USER: "postgres"
+          PARITY_PG_PASS: "parity_password"
+          PARITY_TEMPLATE_DB: "saleor_parity"
+          PARITY_RSA_PRIV: "/tmp/test_jwt_key_pkcs8.pem"
+          PARITY_RSA_PUB: "/tmp/test_jwt_pub.pem"
+          WORKERS: "${{ github.event.inputs.workers || '4' }}"
+        run: |
+          python3 saleor-rust/tests/parity_harness/run_parallel.py \
+            --workers "$WORKERS" \
+            ${{ matrix.module.path }}
+
+      - name: Upload parity summary & JUnit XMLs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: "parity-${{ matrix.module.name }}"
+          path: /tmp/parity_runs/
+          retention-days: 14

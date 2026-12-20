@@ -28,9 +28,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Check workspace
         run: cargo check --workspace --all-targets
+      - name: Schema snapshot + client-document contracts
+        run: |
+          # Fails if the committed schema.graphql drifts from generated SDL.
+          cargo test -p saleor-rustify-graphql --test schema_sdl
+          # Fails if a real dashboard/storefront document no longer validates.
+          cargo test -p saleor-rustify-graphql --test contract_query_documents
       - name: PG-free tests
         run: |
-          cargo test -p saleor-rustify-graphql --test schema_sdl
           cargo test -p saleor-rustify-psp
           cargo test -p saleor-rustify-core
 

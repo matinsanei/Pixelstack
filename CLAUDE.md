@@ -65,6 +65,10 @@ Full end-to-end commerce pipeline:
 | Saleor Integration | GraphQL via BFF. Ephemeral token handshake (`scripts/generate-saleor-token.mjs`), circuit breaker, 10s timeout, exponential backoff retries. |
 
 ### Saleor-Rust Commerce Notes
+- **Pinned Saleor Version & Dashboard Compatibility (MANDATORY)**: `saleor-rust` targets **Saleor `3.23.56`** with **Saleor Dashboard `fa-3.23.33`** (`ghcr.io/matinsanei/saleor-dashboard:fa-3.23.33`). All Dashboard operations used by operators MUST work cleanly against `saleor-rust` with zero schema/type drift. Never bump Dashboard or upstream parity tests independently.
+- **Parity Test Scope**:
+  - **Must-Pass (Zero Compromises)**: `graphql/order` and `graphql/checkout` (strict atomicity & concurrency at every step), `graphql/product`, `graphql/warehouse`, `graphql/discount`, `graphql/shipping`, `graphql/channel`, `graphql/tax`, `graphql/page`, `graphql/giftcard`, `graphql/app`, `graphql/invoice`, `graphql/csv`, `graphql/thumbnail`, `graphql/shop`, permissions checks, and HTTP black-box `tests/e2e/`.
+  - **Explicitly Out-of-Scope**: Saleor's built-in payment gateway tests (replaced by PixelStack's custom payment system & orchestrator) and Saleor's built-in user creation / auth flow tests (custom PixelStack auth lifecycle).
 - **Dynamic Token Handshake**: `scripts/generate-saleor-token.mjs` negotiates App tokens dynamically with `HANDLE_PAYMENTS` and `HANDLE_CHECKOUTS` permissions via database discovery, eliminating hardcoded static secrets.
 - **Product Webhook**: `POST /api/webhooks/saleor/product` triggers concurrent materialized view refresh and Varnish / Next.js ISR cache purges.
 - **Materialized Views**: `product_details_view` and `products_search_view` in `saleor-db` provide sub-millisecond catalog reads and autocomplete.

@@ -26,7 +26,13 @@ pub async fn create_product_type(
         attribute_attributeproduct, attribute_attributevariant, product_producttype,
     };
     let name = name.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).ok_or_else(|| DbError::Catalog("name is required".into()))?;
-    let slug = slug.map(|s| crate::attribute_writes::slugify(&s)).filter(|s| !s.is_empty()).unwrap_or_else(|| crate::attribute_writes::slugify(&name));
+    let slug = match slug {
+        Some(s) => {
+            let s = s.trim().to_string();
+            if s.is_empty() { crate::attribute_writes::slugify(&name) } else { s }
+        }
+        None => crate::attribute_writes::slugify(&name),
+    };
     if kind != "normal" && kind != "gift_card" {
         return Err(DbError::Catalog("kind must be normal or gift_card".into()));
     }
@@ -85,9 +91,12 @@ pub async fn update_product_type(
     id: i32,
     name: Option<String>,
     slug: Option<String>,
+    kind: Option<String>,
+    has_variants: Option<bool>,
     is_shipping_required: Option<bool>,
     is_digital: Option<bool>,
     weight_kg: Option<f64>,
+    tax_class_id: Option<i32>,
     product_attributes: Option<Vec<i32>>,
     variant_attributes: Option<Vec<i32>>,
 ) -> Result<()> {
@@ -107,14 +116,37 @@ pub async fn update_product_type(
         am.name = Set(n.trim().to_string());
     }
     if let Some(s) = slug {
-        let s = crate::attribute_writes::slugify(&s);
+        let s = s.trim().to_string();
         if s.is_empty() {
             return Err(DbError::Catalog("slug cannot be empty".into()));
         }
+        // uniqueness
+        if product_producttype::Entity::find()
+            .filter(product_producttype::Column::Slug.eq(&s))
+            .filter(product_producttype::Column::Id.ne(id))
+            .one(&txn)
+            .await?
+            .is_some()
+        {
+            return Err(DbError::Catalog("product type with this slug already exists".into()));
+        }
         am.slug = Set(s);
+    }
+    if let Some(k) = kind {
+        let k = k.trim().to_lowercase();
+        if k != "normal" && k != "gift_card" {
+            return Err(DbError::Catalog("kind must be normal or gift_card".into()));
+        }
+        am.kind = Set(k);
+    }
+    if let Some(x) = has_variants {
+        am.has_variants = Set(x);
     }
     if let Some(x) = is_shipping_required {
         am.is_shipping_required = Set(x);
+    }
+    if let Some(tc) = tax_class_id {
+        am.tax_class_id = Set(Some(tc));
     }
     if let Some(x) = is_digital {
         am.is_digital = Set(x);
@@ -160,8 +192,11 @@ pub async fn update_product_type(
     Ok(())
 }
 
-/// Delete a product type (Django `productTypeDelete`): products block.
+/// Delete a product type (Django `productTypeDelete`): cascades products,
+/// variants, file attribute values, and draft order lines; preserves non-draft
+/// order lines by unlinking `variant_id`.
 pub async fn delete_product_type(db: &DatabaseConnection, id: i32) -> Result<()> {
+    use sea_orm::{ConnectionTrait, DatabaseBackend, QuerySelect, Statement};
     use crate::entities::{
         attribute_attributeproduct, attribute_attributevariant, product_product,
         product_producttype,
@@ -170,12 +205,107 @@ pub async fn delete_product_type(db: &DatabaseConnection, id: i32) -> Result<()>
     if product_producttype::Entity::find_by_id(id).one(&txn).await?.is_none() {
         return Err(DbError::Catalog(format!("product type {id} not found")));
     }
-    let n = product_product::Entity::find()
+    let pids: Vec<i32> = product_product::Entity::find()
+        .select_only()
+        .column(product_product::Column::Id)
         .filter(product_product::Column::ProductTypeId.eq(id))
-        .count(&txn)
+        .into_tuple()
+        .all(&txn)
         .await?;
-    if n > 0 {
-        return Err(DbError::Catalog("product type with products cannot be deleted".into()));
+    if !pids.is_empty() {
+        let pid_list = pids
+            .iter()
+            .map(|p| p.to_string())
+            .collect::<Vec<_>>()
+            .join(",");
+        // 1. Collect file-type attribute value IDs attached to these products or their variants
+        //    so we can remove those orphan AttributeValue rows (Saleor signal parity).
+        let sql_collect_file_vals = format!(
+            "SELECT DISTINCT av.id FROM attribute_attributevalue av \
+             JOIN attribute_attribute a ON a.id = av.attribute_id \
+             WHERE a.input_type = 'file' AND ( \
+               av.id IN (SELECT value_id FROM attribute_assignedproductattributevalue WHERE product_id IN ({pid_list})) \
+               OR av.id IN ( \
+                 SELECT avv.value_id FROM attribute_assignedvariantattributevalue avv \
+                 JOIN attribute_assignedvariantattribute ava ON ava.id = avv.assignment_id \
+                 JOIN product_productvariant pv ON pv.id = ava.variant_id \
+                 WHERE pv.product_id IN ({pid_list}) \
+               ) \
+             )"
+        );
+        let file_val_ids: Vec<i32> = txn
+            .query_all(Statement::from_string(
+                DatabaseBackend::Postgres,
+                sql_collect_file_vals,
+            ))
+            .await?
+            .into_iter()
+            .filter_map(|r| r.try_get::<i32>("", "id").ok())
+            .collect();
+
+        // 2. Delete draft order lines referencing variants of these products;
+        //    unlink variant_id on non-draft order lines so order history survives.
+        txn.execute(Statement::from_string(
+            DatabaseBackend::Postgres,
+            format!(
+                "DELETE FROM order_orderline ol \
+                 USING product_productvariant pv, order_order o \
+                 WHERE ol.variant_id = pv.id AND ol.order_id = o.id \
+                 AND pv.product_id IN ({pid_list}) AND o.status = 'draft'"
+            ),
+        ))
+        .await?;
+        txn.execute(Statement::from_string(
+            DatabaseBackend::Postgres,
+            format!(
+                "UPDATE order_orderline SET variant_id = NULL \
+                 WHERE variant_id IN (SELECT id FROM product_productvariant WHERE product_id IN ({pid_list}))"
+            ),
+        ))
+        .await?;
+
+        // 3. Remove dependent product/variant rows cleanly inside the same transaction.
+        for stmt in [
+            format!("DELETE FROM warehouse_allocation WHERE order_line_id IN (SELECT ol.id FROM order_orderline ol WHERE ol.variant_id IN (SELECT id FROM product_productvariant WHERE product_id IN ({pid_list})))"),
+            format!("DELETE FROM checkout_checkoutline WHERE variant_id IN (SELECT id FROM product_productvariant WHERE product_id IN ({pid_list}))"),
+            format!("DELETE FROM warehouse_preorderallocation WHERE product_variant_channel_listing_id IN (SELECT l.id FROM product_productvariantchannellisting l JOIN product_productvariant v ON v.id = l.variant_id WHERE v.product_id IN ({pid_list}))"),
+            format!("DELETE FROM warehouse_preorderreservation WHERE product_variant_channel_listing_id IN (SELECT l.id FROM product_productvariantchannellisting l JOIN product_productvariant v ON v.id = l.variant_id WHERE v.product_id IN ({pid_list}))"),
+            format!("DELETE FROM warehouse_reservation WHERE stock_id IN (SELECT s.id FROM warehouse_stock s JOIN product_productvariant v ON v.id = s.product_variant_id WHERE v.product_id IN ({pid_list}))"),
+            format!("DELETE FROM warehouse_stock WHERE product_variant_id IN (SELECT id FROM product_productvariant WHERE product_id IN ({pid_list}))"),
+            format!("DELETE FROM attribute_assignedvariantattributevalue WHERE assignment_id IN (SELECT ava.id FROM attribute_assignedvariantattribute ava JOIN product_productvariant v ON v.id = ava.variant_id WHERE v.product_id IN ({pid_list}))"),
+            format!("DELETE FROM attribute_assignedvariantattribute WHERE variant_id IN (SELECT id FROM product_productvariant WHERE product_id IN ({pid_list}))"),
+            format!("DELETE FROM attribute_assignedproductattributevalue WHERE product_id IN ({pid_list})"),
+            format!("DELETE FROM product_variantmedia WHERE variant_id IN (SELECT id FROM product_productvariant WHERE product_id IN ({pid_list}))"),
+            format!("DELETE FROM product_productvariantchannellisting WHERE variant_id IN (SELECT id FROM product_productvariant WHERE product_id IN ({pid_list}))"),
+            format!("DELETE FROM product_productvarianttranslation WHERE product_variant_id IN (SELECT id FROM product_productvariant WHERE product_id IN ({pid_list}))"),
+            format!("DELETE FROM product_productvariant WHERE product_id IN ({pid_list})"),
+            format!("DELETE FROM product_productchannellisting WHERE product_id IN ({pid_list})"),
+            format!("DELETE FROM product_collectionproduct WHERE product_id IN ({pid_list})"),
+            format!("DELETE FROM product_productmedia WHERE product_id IN ({pid_list})"),
+            format!("DELETE FROM product_producttranslation WHERE product_id IN ({pid_list})"),
+            format!("DELETE FROM product_product WHERE id IN ({pid_list})"),
+        ] {
+            txn.execute(Statement::from_string(DatabaseBackend::Postgres, stmt))
+                .await?;
+        }
+
+        if !file_val_ids.is_empty() {
+            let fv_list = file_val_ids
+                .iter()
+                .map(|v| v.to_string())
+                .collect::<Vec<_>>()
+                .join(",");
+            txn.execute(Statement::from_string(
+                DatabaseBackend::Postgres,
+                format!("DELETE FROM attribute_attributevaluetranslation WHERE attribute_value_id IN ({fv_list})"),
+            ))
+            .await?;
+            txn.execute(Statement::from_string(
+                DatabaseBackend::Postgres,
+                format!("DELETE FROM attribute_attributevalue WHERE id IN ({fv_list})"),
+            ))
+            .await?;
+        }
     }
     attribute_attributeproduct::Entity::delete_many()
         .filter(attribute_attributeproduct::Column::ProductTypeId.eq(id))

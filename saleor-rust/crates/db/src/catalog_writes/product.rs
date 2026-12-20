@@ -18,13 +18,16 @@ use crate::{DbError, Result};
 pub struct ProductPatch {
     pub name: Option<String>,
     pub slug: Option<String>,
-    pub description: Option<String>,
+    pub description: Option<Option<String>>,
     pub category_id: Option<Option<i32>>,
     pub seo_title: Option<String>,
     pub seo_description: Option<String>,
     pub rating: Option<f64>,
     pub tax_class_id: Option<Option<i32>>,
     pub charge_taxes: Option<bool>,
+    /// Weight in grams (Django stores mass as grams).
+    pub weight: Option<f64>,
+    pub external_reference: Option<String>,
     pub collections: Option<Vec<i32>>,
     pub metadata: Option<serde_json::Value>,
     pub private_metadata: Option<serde_json::Value>,
@@ -39,45 +42,66 @@ pub async fn update_product(db: &DatabaseConnection, id: i32, p: &ProductPatch) 
     }
     let mut sets: Vec<String> = vec!["updated_at = now()".into(), "search_index_dirty = TRUE".into()];
     let mut params: Vec<sea_orm::Value> = vec![];
-    let mut push = |col: &str, v: sea_orm::Value| {
-        params.push(v);
-        sets.push(format!("{col} = ${}", params.len() + 1));
-    };
     if let Some(v) = p.name.as_deref() {
-        push("name", v.to_string().into());
+        params.push(v.to_string().into());
+        sets.push(format!("name = ${}", params.len() + 1));
     }
     if let Some(v) = p.slug.as_deref() {
-        push("slug", v.to_string().into());
+        params.push(v.to_string().into());
+        sets.push(format!("slug = ${}", params.len() + 1));
     }
-    if let Some(v) = p.description.as_deref() {
-        let json: serde_json::Value =
-            serde_json::from_str(v).unwrap_or_else(|_| serde_json::Value::String(v.to_string()));
-        push("description", json.to_string().into());
-        push("description_plaintext", plaintext_of(v).into());
+    match &p.description {
+        Some(Some(v)) => {
+            let json: serde_json::Value =
+                serde_json::from_str(v).unwrap_or_else(|_| serde_json::Value::String(v.to_string()));
+            params.push(json.to_string().into());
+            sets.push(format!("description = ${}::jsonb", params.len() + 1));
+            params.push(plaintext_of(v).into());
+            sets.push(format!("description_plaintext = ${}", params.len() + 1));
+        }
+        Some(None) => {
+            sets.push("description = NULL".to_string());
+            params.push("".to_string().into());
+            sets.push(format!("description_plaintext = ${}", params.len() + 1));
+        }
+        None => {}
     }
     if let Some(v) = p.category_id {
-        push("category_id", v.into());
+        params.push(v.into());
+        sets.push(format!("category_id = ${}", params.len() + 1));
     }
     if let Some(v) = p.seo_title.as_deref() {
-        push("seo_title", v.to_string().into());
+        params.push(v.to_string().into());
+        sets.push(format!("seo_title = ${}", params.len() + 1));
     }
     if let Some(v) = p.seo_description.as_deref() {
-        push("seo_description", v.to_string().into());
+        params.push(v.to_string().into());
+        sets.push(format!("seo_description = ${}", params.len() + 1));
     }
     if let Some(v) = p.rating {
-        push("rating", v.into());
+        params.push(v.into());
+        sets.push(format!("rating = ${}", params.len() + 1));
     }
     if let Some(v) = p.tax_class_id {
-        push("tax_class_id", v.into());
+        params.push(v.into());
+        sets.push(format!("tax_class_id = ${}", params.len() + 1));
     }
-    if let Some(v) = p.charge_taxes {
-        push("charge_taxes", v.into());
+    let _ = p.charge_taxes; // deprecated, no column in Saleor 3.23
+    if let Some(v) = p.weight {
+        params.push(v.into());
+        sets.push(format!("weight = ${}", params.len() + 1));
+    }
+    if let Some(v) = p.external_reference.as_deref() {
+        params.push(v.to_string().into());
+        sets.push(format!("external_reference = ${}", params.len() + 1));
     }
     if let Some(v) = p.metadata.as_ref() {
-        push("metadata", v.to_string().into());
+        params.push(v.to_string().into());
+        sets.push(format!("metadata = ${}", params.len() + 1));
     }
     if let Some(v) = p.private_metadata.as_ref() {
-        push("private_metadata", v.to_string().into());
+        params.push(v.to_string().into());
+        sets.push(format!("private_metadata = ${}", params.len() + 1));
     }
     // $1 is the id; value placeholders start at $2 (params pushed after id).
     let mut all: Vec<sea_orm::Value> = vec![id.into()];
@@ -184,21 +208,21 @@ pub async fn upsert_product_listing(
         Some(lid) => {
             let mut params: Vec<sea_orm::Value> = vec![lid.into()];
             let mut sets = vec![];
-            let mut push = |col: &str, v: sea_orm::Value| {
-                params.push(v);
-                sets.push(format!("{col} = ${}", params.len()));
-            };
             if let Some(v) = is_published {
-                push("is_published", v.into());
+                params.push(v.into());
+                sets.push(format!("is_published = ${}", params.len()));
             }
             if let Some(v) = published_at {
-                push("published_at", v.into());
+                params.push(v.into());
+                sets.push(format!("published_at = ${}", params.len()));
             }
             if let Some(v) = visible_in_listings {
-                push("visible_in_listings", v.into());
+                params.push(v.into());
+                sets.push(format!("visible_in_listings = ${}", params.len()));
             }
             if let Some(v) = available_for_purchase_at {
-                push("available_for_purchase_at", v.into());
+                params.push(v.into());
+                sets.push(format!("available_for_purchase_at = ${}", params.len()));
             }
             if !sets.is_empty() {
                 exec(&txn, &format!("UPDATE product_productchannellisting SET {} WHERE id = $1", sets.join(", ")), params).await?;

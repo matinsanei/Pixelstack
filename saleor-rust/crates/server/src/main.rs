@@ -241,7 +241,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .map(|s| s.to_string())
                 .or_else(|| headers.get(axum::http::header::AUTHORIZATION)
                     .and_then(|v| v.to_str().ok())
-                    .and_then(|s| s.strip_prefix("Bearer ").or_else(|| s.strip_prefix("bearer ")))
+                    .and_then(|s| {
+                        s.strip_prefix("Bearer ")
+                            .or_else(|| s.strip_prefix("bearer "))
+                            .or_else(|| s.strip_prefix("JWT "))
+                            .or_else(|| s.strip_prefix("jwt "))
+                    })
                     .map(|s| s.to_string()))
             {
                 req = req.data(saleor_rustify_graphql::context::Bearer(bearer));

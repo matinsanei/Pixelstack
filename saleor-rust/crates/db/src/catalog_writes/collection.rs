@@ -92,7 +92,7 @@ pub struct CollectionPatch {
     pub seo_title: Option<String>,
     pub seo_description: Option<String>,
     pub products: Option<Vec<i32>>,
-    pub external_reference: Option<String>,
+    pub external_reference: Option<Option<String>>,
     pub full_description: Option<String>,
 }
 
@@ -126,8 +126,10 @@ pub async fn update_collection(db: &DatabaseConnection, id: i32, p: &CollectionP
     if let Some(v) = p.seo_description.as_deref() {
         push("seo_description", v.to_string().into());
     }
-    if let Some(v) = p.external_reference.as_deref() {
-        push("external_reference", v.to_string().into());
+    match &p.external_reference {
+        Some(Some(v)) => push("external_reference", v.to_string().into()),
+        Some(None) => push("external_reference", sea_orm::Value::from(None::<String>)),
+        None => {}
     }
     if let Some(v) = p.full_description.as_deref() {
         let json: serde_json::Value =

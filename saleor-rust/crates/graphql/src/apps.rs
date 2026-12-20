@@ -354,6 +354,11 @@ impl AppsQuery {
                 id: Some(ID(crate::common::gid("ExportFile", r.id))),
                 status: Some(r.status.to_uppercase()),
                 url: r.content_file.map(|p| crate::common::media_url(&p)),
+                created_at: Some(r.created_at.into()),
+                updated_at: Some(r.updated_at.into()),
+                user: None,
+                app: None,
+                events: vec![],
             };
             edges.push(GqlExportFileEdge { node: Some(node) });
             let _ = i;
@@ -1388,6 +1393,11 @@ async fn export_file_view(db: &sea_orm::DatabaseConnection, job: i32) -> Result<
         id: Some(ID(crate::common::gid("ExportFile", r.id))),
         status: Some(r.status.to_uppercase()),
         url: r.content_file.map(|p| crate::common::media_url(&p)),
+        created_at: Some(r.created_at.into()),
+        updated_at: Some(r.updated_at.into()),
+        user: None,
+        app: None,
+        events: vec![],
     }))
 }
 
