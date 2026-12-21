@@ -122,17 +122,28 @@ export async function fetchPayloadPublishedLayout(collection, slug, _tenantId) {
     return enrichCmsBlocks(blocks);
 }
 
-export async function fetchPayloadDraftLayout(collection, slug, _tenantId) {
+export async function fetchPayloadDraftLayout(collection, slug, _tenantId, expectedDocumentId = null) {
     if (!ALLOWED_COLLECTIONS.has(collection)) {
         throw new Error(`Unsupported preview collection: ${collection}`);
     }
     const response = await cmsGet(`/api/${collection}`, {
         'filters[slug][$eq]': slug,
+        status: 'draft',
         publicationState: 'preview',
+        preview: 'true',
         populate: '*',
         'pagination[pageSize]': 1,
+        _ts: Date.now(),
     });
     const doc = extractDocs(response)[0];
+    if (!doc) {
+        logger.warn('No draft layout found in ar-cms', { collection, slug });
+        return [];
+    }
+    if (expectedDocumentId && String(doc.documentId || doc.id) !== String(expectedDocumentId)) {
+        logger.warn('Draft preview documentId mismatch', { collection, slug });
+        return null;
+    }
     const blocks = doc?.blocks || doc?.layout || [];
     if (!blocks.length) {
         logger.warn('No draft layout found in ar-cms', { collection, slug });

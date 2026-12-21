@@ -87,6 +87,24 @@ export const getDraftPayloadLayout = async (req, res, next) => {
   }
 };
 
+export const getArCmsDraftPageLayout = async (req, res, next) => {
+  try {
+    const { slug } = req.params;
+    const documentId = String(req.query?.documentId || '').trim();
+    if (!documentId || isAssetSlug(slug)) {
+      return res.status(404).json({ error: 'Not found' });
+    }
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.set('X-Robots-Tag', 'noindex, nofollow');
+    const layout = await fetchPayloadDraftLayout('pages', slug, null, documentId);
+    if (layout === null) return res.status(404).json({ error: 'Not found' });
+    res.status(200).json(layout);
+  } catch (error) {
+    logLayoutError("Error in getArCmsDraftPageLayout", req.params.slug, error);
+    next(error);
+  }
+};
+
 export const getPageMetadata = async (req, res, next) => {
   try {
     const { slug } = req.params;

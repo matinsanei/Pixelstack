@@ -1,5 +1,5 @@
 import express from 'express';
-import { getPageLayout, getProductLayout, getAnimatedBadge, getDraftPayloadLayout, getPageMetadata, getPageSlugs } from './layout.controller.js';
+import { getPageLayout, getProductLayout, getAnimatedBadge, getDraftPayloadLayout, getArCmsDraftPageLayout, getPageMetadata, getPageSlugs } from './layout.controller.js';
 import { cacheMiddleware } from '../middleware/cache.middleware.js';
 import { previewAuthMiddleware } from '../middleware/preview-auth.middleware.js';
 
@@ -15,6 +15,9 @@ router.get('/',
 // Covers pages, product-pages, category-pages and posts.
 router.get('/payload/preview/:collection/:slug', previewAuthMiddleware, getDraftPayloadLayout);
 
+// ── Uncached ar-cms draft preview (requires matching documentId)
+router.get('/draft/:slug', getArCmsDraftPageLayout);
+
 // ── Production routes (cached) — unchanged
 router.get('/product/:productSlug',
   cacheMiddleware({ ttl: 300, keyPrefix: 'layout:product', varyBy: ['productSlug'] }),
@@ -27,7 +30,7 @@ router.get('/animated-badge/:cardSlug',
 );
 
 router.get('/:slug',
-  cacheMiddleware({ ttl: 600, keyPrefix: 'layout:page', varyBy: ['slug'] }),
+  cacheMiddleware({ ttl: 30, keyPrefix: 'layout:page', varyBy: ['slug'] }),
   getPageLayout
 );
 

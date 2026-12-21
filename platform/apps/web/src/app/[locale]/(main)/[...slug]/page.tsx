@@ -24,14 +24,19 @@ const API_BASE_URL = IS_SERVER
 // ------------------------------------------------------------------
 // Normalized layout fetching with robust error handling
 // ------------------------------------------------------------------
-async function fetchLayout(slug: string): Promise<any[] | null> {
-  const url = `${API_BASE_URL}/api/layout/${slug}`;
+async function fetchLayout(slug: string, draft?: { documentId?: string; v?: string }): Promise<any[] | null> {
+  const isDraft = Boolean(draft?.documentId);
+  const url = isDraft
+    ? `${API_BASE_URL}/api/layout/draft/${slug}?documentId=${encodeURIComponent(draft!.documentId!)}&v=${encodeURIComponent(draft?.v || String(Date.now()))}`
+    : `${API_BASE_URL}/api/layout/${slug}`;
 
   try {
-    const response = await apiFetch(url, {
-      next: { revalidate: 120 },
-      headers: { Accept: "application/json" },
-    });
+    const response = await apiFetch(
+      url,
+      isDraft
+        ? { cache: "no-store", headers: { Accept: "application/json" } }
+        : { next: { revalidate: 120 }, headers: { Accept: "application/json" } },
+    );
 
     if (response.status === 404) return null;
     if (!response.ok) {
@@ -111,7 +116,7 @@ export async function generateMetadata({ params }: DynamicSlugPageProps): Promis
 // ------------------------------------------------------------------
 interface DynamicSlugPageProps {
   params: Promise<{ locale: string; slug: string[] }>;
-  searchParams: Promise<{ cms?: string; collection?: string; t?: string; exp?: string; sig?: string }>;
+  searchParams: Promise<{ cms?: string; collection?: string; t?: string; exp?: string; sig?: string; preview?: string; status?: string; documentId?: string; v?: string }>;
 }
 
 export default async function DynamicSlugPage({ params, searchParams }: DynamicSlugPageProps) {
@@ -125,12 +130,14 @@ export default async function DynamicSlugPage({ params, searchParams }: DynamicS
     redirect(locale === 'fa' ? `/${lowerSlug}` : `/${locale}/${lowerSlug}`);
   }
 
-  const { cms, collection, t, exp, sig } = await searchParams;
+  const { cms, collection, t, exp, sig, preview, status, documentId, v } = await searchParams;
+  const isDraftPreview = preview === 'true' && status === 'draft' && Boolean(documentId);
 
   // 1. Fetch raw layout from CMS (preview-aware; signed Payload drafts via
-  // ?cms=payload&collection=..&t=..&exp=..&sig=..)
+  // ?cms=payload&collection=..&t=..&exp=..&sig=.. or ar-cms drafts via
+  // ?preview=true&status=draft&documentId=..)
   const previewLayout = await fetchLayoutForPreview(slug, { cms, collection, t, exp, sig });
-  const rawLayout = previewLayout || await fetchLayout(slug);
+  const rawLayout = previewLayout || await fetchLayout(slug, isDraftPreview ? { documentId, v } : undefined);
   if (!rawLayout || rawLayout.length === 0) {
     notFound();
   }

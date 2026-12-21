@@ -1080,6 +1080,8 @@ async fn main() -> anyhow::Result<()> {
         .route("/content-manager/single-types/:model/actions/countDraftRelations", get(content_manager_count_draft_relations))
         .route("/content-manager/collection-types/:uid/:id/actions/publish", post(publish_entry))
         .route("/content-manager/collection-types/:uid/:id/actions/unpublish", post(unpublish_entry))
+        .route("/content-manager/collection-types/:uid/:id/actions/discard", post(discard_entry))
+        .route("/content-manager/single-types/:model/actions/discard", post(discard_single_type_entry))
         .route("/content-manager/collection-types/:uid/actions/bulkDelete", post(bulk_delete_entries))
         .route("/content-manager/collection-types/:uid/actions/bulkPublish", post(bulk_publish_entries))
         .route("/content-manager/collection-types/:uid/actions/bulkUnpublish", post(bulk_unpublish_entries))
@@ -4755,6 +4757,60 @@ async fn publish_entry(
     (StatusCode::NOT_FOUND, Json(json!({ "error": "Entry not found" })))
 }
 
+async fn discard_entry(
+    Path((uid, id)): Path<(String, String)>,
+    State(state): State<Arc<AppState>>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let default_loc = state.default_locale_code().await;
+    let now = chrono::Utc::now().to_rfc3339();
+    let mut entries_map = state.entries.write().await;
+    let entries = entries_map.entry(uid.clone()).or_default();
+
+    let req_locale = params.get("locale").or_else(|| params.get("plugins[i18n][locale]"));
+    let entry_pos = find_entry_pos(entries, &id, req_locale.map(|s| s.as_str()));
+
+    if let Some(pos) = entry_pos {
+        let entry = &mut entries[pos];
+        if let Some(pf) = entry.published_fields.clone() {
+            entry.fields = pf;
+        }
+        entry.status = if entry.published_at.is_some() {
+            Some("published".to_string())
+        } else {
+            Some("draft".to_string())
+        };
+        entry.updated_at = now;
+        let updated = entry.clone();
+        let _ = state.db.upsert_entry(&uid, &updated).await;
+        let siblings = entries.clone();
+        drop(entries_map);
+        let _ = state.save_entries(&uid).await;
+
+        return (StatusCode::OK, Json(format_entry_response(&updated, &siblings, &default_loc)));
+    }
+
+    (StatusCode::NOT_FOUND, Json(json!({ "error": "Entry not found" })))
+}
+
+async fn discard_single_type_entry(
+    Path(model): Path<String>,
+    State(state): State<Arc<AppState>>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let first_id = {
+        let entries_map = state.entries.read().await;
+        entries_map
+            .get(&model)
+            .and_then(|list| list.first())
+            .map(|e| e.document_id.clone())
+    };
+    if let Some(doc_id) = first_id {
+        return discard_entry(Path((model, doc_id)), State(state), Query(params)).await.into_response();
+    }
+    (StatusCode::NOT_FOUND, Json(json!({ "error": "Entry not found" }))).into_response()
+}
+
 async fn unpublish_entry(
     Path((uid, id)): Path<(String, String)>,
     State(state): State<Arc<AppState>>,
@@ -5000,7 +5056,8 @@ async fn public_get_collection(
 
     if let Some(uid) = target_uid {
         let want_draft = params.get("status").map(|s| s == "draft").unwrap_or(false)
-            || params.get("preview").map(|s| s == "true").unwrap_or(false);
+            || params.get("preview").map(|s| s == "true").unwrap_or(false)
+            || params.get("publicationState").map(|s| s == "preview").unwrap_or(false);
         let entries_map = state.entries.read().await;
         let visible_entries: Vec<ContentEntry> = entries_map
             .get(&uid)
@@ -5021,7 +5078,14 @@ async fn public_get_collection(
             })
             .collect();
 
-        let query_res = query::execute_query(&visible_entries, &params);
+        // When previewing drafts (status=draft / preview=true / publicationState=preview),
+        // include all entries using their latest draft `fields` so preview works even if the entry
+        // has no unpublished edits yet.
+        let mut query_params = params.clone();
+        if want_draft {
+            query_params.remove("status");
+        }
+        let query_res = query::execute_query(&visible_entries, &query_params);
         let formatted: Vec<Value> = query_res.results.iter().map(|e| format_entry_data(e, &visible_entries)).collect();
 
         return (
@@ -5062,7 +5126,8 @@ async fn public_get_entry(
 
     if let Some(uid) = target_uid {
         let want_draft = params.get("status").map(|s| s == "draft").unwrap_or(false)
-            || params.get("preview").map(|s| s == "true").unwrap_or(false);
+            || params.get("preview").map(|s| s == "true").unwrap_or(false)
+            || params.get("publicationState").map(|s| s == "preview").unwrap_or(false);
         let entries_map = state.entries.read().await;
         if let Some(entries) = entries_map.get(&uid) {
             let visible: Vec<ContentEntry> = entries
@@ -5376,4 +5441,399 @@ async fn admin_health(State(state): State<Arc<AppState>>) -> impl IntoResponse {
             "webhooks": true
         }
     }))
+}
+
+#[cfg(test)]
+mod draft_lifecycle_tests {
+    use super::*;
+    use axum::http::StatusCode;
+
+    async fn resp_json(resp: Response) -> (StatusCode, Value) {
+        let status = resp.status();
+        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+        let val = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        (status, val)
+    }
+
+    async fn make_state(name: &str) -> (Arc<AppState>, PathBuf) {
+        let base = std::env::temp_dir().join(format!("ar_cms_test_{}_{}", name, uuid::Uuid::new_v4()));
+        let schemas_dir = base.join("schemas");
+        let data_dir = base.join("data");
+        fs::create_dir_all(&schemas_dir).unwrap();
+        fs::create_dir_all(&data_dir).unwrap();
+
+        let database = Arc::new(db::Database::init(&data_dir).await.unwrap());
+        let state = Arc::new(AppState::new(schemas_dir, data_dir, database).await);
+
+        // Seed a minimal Page schema
+        let mut attrs = HashMap::new();
+        attrs.insert(
+            "title".to_string(),
+            AttributeDefinition {
+                field_type: "string".to_string(),
+                required: true,
+                unique: false,
+                default: None,
+                min_length: None,
+                max_length: None,
+                extra: HashMap::new(),
+            },
+        );
+        attrs.insert(
+            "slug".to_string(),
+            AttributeDefinition {
+                field_type: "string".to_string(),
+                required: true,
+                unique: true,
+                default: None,
+                min_length: None,
+                max_length: None,
+                extra: HashMap::new(),
+            },
+        );
+        attrs.insert(
+            "blocks".to_string(),
+            AttributeDefinition {
+                field_type: "dynamiczone".to_string(),
+                required: false,
+                unique: false,
+                default: None,
+                min_length: None,
+                max_length: None,
+                extra: HashMap::new(),
+            },
+        );
+
+        state.schemas.write().await.insert(
+            "api::page.page".to_string(),
+            ContentTypeSchema {
+                uid: "api::page.page".to_string(),
+                kind: "collectionType".to_string(),
+                info: ContentTypeInfo {
+                    singular_name: "page".to_string(),
+                    plural_name: "pages".to_string(),
+                    display_name: "Page".to_string(),
+                    description: None,
+                },
+                options: None,
+                attributes: attrs,
+            },
+        );
+
+        (state, base)
+    }
+
+    #[tokio::test]
+    async fn full_save_draft_discard_publish_unpublish_preview_lifecycle() {
+        let (state, base) = make_state("lifecycle").await;
+
+        // 1. Create a new draft
+        let mut payload = HashMap::new();
+        payload.insert("title".to_string(), json!("Initial Draft"));
+        payload.insert("slug".to_string(), json!("home"));
+        let (st, created) = resp_json(
+            create_entry(
+                Path("api::page.page".to_string()),
+                State(state.clone()),
+                Query(HashMap::new()),
+                Json(payload),
+            )
+            .await
+            .into_response(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::CREATED);
+        let doc_id = created["data"]["documentId"].as_str().unwrap().to_string();
+        assert_eq!(created["data"]["status"], "draft");
+        assert!(created["data"]["publishedAt"].is_null());
+
+        // Live API must NOT return unpublished draft
+        let (st, live_list) = resp_json(
+            public_get_collection(Path("pages".to_string()), State(state.clone()), Query(HashMap::new()))
+                .await
+                .into_response(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(live_list["data"].as_array().unwrap().len(), 0);
+
+        // Draft/preview API MUST return unpublished draft under all 3 query conventions
+        for (k, v) in [("status", "draft"), ("preview", "true"), ("publicationState", "preview")] {
+            let mut q = HashMap::new();
+            q.insert(k.to_string(), v.to_string());
+            let (_, preview_list) = resp_json(
+                public_get_collection(Path("pages".to_string()), State(state.clone()), Query(q))
+                    .await
+                    .into_response(),
+            )
+            .await;
+            assert_eq!(preview_list["data"].as_array().unwrap().len(), 1, "failed for {k}={v}");
+            assert_eq!(preview_list["data"][0]["title"], "Initial Draft");
+        }
+
+        // Discard on never-published draft must return 200 safely without losing data
+        let (st, disc_draft) = resp_json(
+            discard_entry(
+                Path(("api::page.page".to_string(), doc_id.clone())),
+                State(state.clone()),
+                Query(HashMap::new()),
+            )
+            .await
+            .into_response(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(disc_draft["data"]["title"], "Initial Draft");
+        assert_eq!(disc_draft["data"]["status"], "draft");
+
+        // 2. Publish initial draft
+        let (st, pub1) = resp_json(
+            publish_entry(
+                Path(("api::page.page".to_string(), doc_id.clone())),
+                State(state.clone()),
+                Query(HashMap::new()),
+                None,
+            )
+            .await
+            .into_response(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(pub1["data"]["status"], "published");
+        assert!(!pub1["data"]["publishedAt"].is_null());
+
+        // Live API now serves "Initial Draft"
+        let (_, live_list) = resp_json(
+            public_get_collection(Path("pages".to_string()), State(state.clone()), Query(HashMap::new()))
+                .await
+                .into_response(),
+        )
+        .await;
+        assert_eq!(live_list["data"][0]["title"], "Initial Draft");
+
+        // 3. Save edit #1 on published entry -> status MUST stay "modified" (Publish + Discard stay enabled!)
+        let mut edit1 = HashMap::new();
+        edit1.insert("title".to_string(), json!("Draft Edit 1"));
+        let (st, saved1) = resp_json(
+            update_entry(
+                Path(("api::page.page".to_string(), doc_id.clone())),
+                State(state.clone()),
+                Query(HashMap::new()),
+                Json(edit1),
+            )
+            .await
+            .into_response(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(saved1["data"]["title"], "Draft Edit 1");
+        assert_eq!(saved1["data"]["status"], "modified");
+        assert_eq!(saved1["meta"]["availableStatus"][0]["status"], "modified");
+
+        // Live API MUST still serve "Initial Draft", draft API MUST serve "Draft Edit 1"
+        let (_, live_after_save1) = resp_json(
+            public_get_collection(Path("pages".to_string()), State(state.clone()), Query(HashMap::new()))
+                .await
+                .into_response(),
+        )
+        .await;
+        assert_eq!(live_after_save1["data"][0]["title"], "Initial Draft");
+
+        let mut qd = HashMap::new();
+        qd.insert("status".to_string(), "draft".to_string());
+        let (_, draft_after_save1) = resp_json(
+            public_get_collection(Path("pages".to_string()), State(state.clone()), Query(qd.clone()))
+                .await
+                .into_response(),
+        )
+        .await;
+        assert_eq!(draft_after_save1["data"][0]["title"], "Draft Edit 1");
+
+        // 4. Save edit #2 -> published_fields MUST STILL be "Initial Draft" (not clobbered by edit #1!)
+        let mut edit2 = HashMap::new();
+        edit2.insert("title".to_string(), json!("Draft Edit 2"));
+        let (_, saved2) = resp_json(
+            update_entry(
+                Path(("api::page.page".to_string(), doc_id.clone())),
+                State(state.clone()),
+                Query(HashMap::new()),
+                Json(edit2),
+            )
+            .await
+            .into_response(),
+        )
+        .await;
+        assert_eq!(saved2["data"]["status"], "modified");
+        let (_, live_after_save2) = resp_json(
+            public_get_collection(Path("pages".to_string()), State(state.clone()), Query(HashMap::new()))
+                .await
+                .into_response(),
+        )
+        .await;
+        assert_eq!(live_after_save2["data"][0]["title"], "Initial Draft");
+
+        // 5. Discard changes -> restores "Initial Draft" and flips status back to "published"
+        let (st, discarded) = resp_json(
+            discard_entry(
+                Path(("api::page.page".to_string(), doc_id.clone())),
+                State(state.clone()),
+                Query(HashMap::new()),
+            )
+            .await
+            .into_response(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(discarded["data"]["title"], "Initial Draft");
+        assert_eq!(discarded["data"]["status"], "published");
+
+        let (_, draft_after_discard) = resp_json(
+            public_get_collection(Path("pages".to_string()), State(state.clone()), Query(qd.clone()))
+                .await
+                .into_response(),
+        )
+        .await;
+        assert_eq!(draft_after_discard["data"][0]["title"], "Initial Draft");
+
+        // 6. Save edit #3 then Publish -> live site immediately updates to "Draft Edit 3"
+        let mut edit3 = HashMap::new();
+        edit3.insert("title".to_string(), json!("Draft Edit 3"));
+        let _ = update_entry(
+            Path(("api::page.page".to_string(), doc_id.clone())),
+            State(state.clone()),
+            Query(HashMap::new()),
+            Json(edit3),
+        )
+        .await;
+        let (st, pub2) = resp_json(
+            publish_entry(
+                Path(("api::page.page".to_string(), doc_id.clone())),
+                State(state.clone()),
+                Query(HashMap::new()),
+                None,
+            )
+            .await
+            .into_response(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(pub2["data"]["status"], "published");
+        assert_eq!(pub2["data"]["title"], "Draft Edit 3");
+        let (_, live_after_pub2) = resp_json(
+            public_get_collection(Path("pages".to_string()), State(state.clone()), Query(HashMap::new()))
+                .await
+                .into_response(),
+        )
+        .await;
+        assert_eq!(live_after_pub2["data"][0]["title"], "Draft Edit 3");
+
+        // 7. Unpublish -> live API hides entry, draft API retains it
+        let (st, unpub) = resp_json(
+            unpublish_entry(
+                Path(("api::page.page".to_string(), doc_id.clone())),
+                State(state.clone()),
+                Query(HashMap::new()),
+            )
+            .await
+            .into_response(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(unpub["data"]["status"], "draft");
+        assert!(unpub["data"]["publishedAt"].is_null());
+        let (_, live_after_unpub) = resp_json(
+            public_get_collection(Path("pages".to_string()), State(state.clone()), Query(HashMap::new()))
+                .await
+                .into_response(),
+        )
+        .await;
+        assert_eq!(live_after_unpub["data"].as_array().unwrap().len(), 0);
+
+        // 8. Preview URL contains preview=true, status=draft, documentId, and v=
+        let mut pq = HashMap::new();
+        pq.insert("documentId".to_string(), doc_id.clone());
+        let (_, preview) = resp_json(
+            content_manager_preview_url(Path("api::page.page".to_string()), Query(pq), State(state.clone()))
+                .await
+                .into_response(),
+        )
+        .await;
+        let url = preview["data"]["url"].as_str().unwrap();
+        assert!(url.contains("preview=true"), "url missing preview=true: {url}");
+        assert!(url.contains("status=draft"), "url missing status=draft: {url}");
+        assert!(url.contains(&format!("documentId={doc_id}")), "url missing documentId: {url}");
+        assert!(url.contains("&v="), "url missing cache-buster v=: {url}");
+
+        // 9. Discard unknown entry -> 404
+        let (st, _) = resp_json(
+            discard_entry(
+                Path(("api::page.page".to_string(), "non-existent-id".to_string())),
+                State(state.clone()),
+                Query(HashMap::new()),
+            )
+            .await
+            .into_response(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::NOT_FOUND);
+
+        // 10. Reload from SQLite -> published_fields persistence verified
+        let reloaded = state.db.load_all_entries().await.unwrap();
+        assert_eq!(reloaded["api::page.page"].len(), 1);
+        assert_eq!(reloaded["api::page.page"][0].fields["title"], "Draft Edit 3");
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[tokio::test]
+    async fn api_tokens_content_api_and_content_types_array() {
+        let (state, base) = make_state("meta").await;
+
+        let (st, cts) = resp_json(get_all_content_types(State(state.clone())).await.into_response()).await;
+        assert_eq!(st, StatusCode::OK);
+        assert!(cts["data"].is_array(), "content-types data must be an array for t.data.reduce()");
+        assert_eq!(cts["data"][0]["uid"], "api::page.page");
+
+        let (st, routes) = resp_json(admin_content_api_routes(State(state.clone())).await.into_response()).await;
+        assert_eq!(st, StatusCode::OK);
+        assert!(routes["data"]["api::page.page"].is_array());
+
+        let (st, perms) = resp_json(admin_content_api_permissions(State(state.clone())).await.into_response()).await;
+        assert_eq!(st, StatusCode::OK);
+        assert!(perms["data"]["api::page.page"]["controllers"]["page"]["find"]["enabled"].as_bool().unwrap());
+
+        // Component mainField must NEVER select repeatable/object fields (prevents [object Object])
+        let mut comp_attrs = HashMap::new();
+        let mut rep_extra = HashMap::new();
+        rep_extra.insert("repeatable".to_string(), json!(true));
+        comp_attrs.insert(
+            "slides".to_string(),
+            AttributeDefinition {
+                field_type: "component".to_string(),
+                required: false,
+                unique: false,
+                default: None,
+                min_length: None,
+                max_length: None,
+                extra: rep_extra,
+            },
+        );
+        let comp = ComponentSchema {
+            uid: "blocks.hero-carousel".to_string(),
+            category: "blocks".to_string(),
+            model_type: "component".to_string(),
+            collection_name: None,
+            info: ComponentInfo {
+                display_name: "HeroCarousel".to_string(),
+                icon: None,
+                description: None,
+            },
+            options: None,
+            attributes: comp_attrs,
+        };
+        let cfg = build_component_config(&comp);
+        assert_eq!(cfg["settings"]["mainField"], "id");
+
+        let _ = fs::remove_dir_all(&base);
+    }
 }

@@ -24,16 +24,22 @@ function firstParam(v: string | string[] | undefined): string | undefined {
   return Array.isArray(v) ? v[0] : v;
 }
 
-async function getPageLayout(slug: string) {
+async function getPageLayout(slug: string, draft?: { documentId?: string; v?: string }) {
   if (process.env.NEXT_PUBLIC_MOCKED === '1') {
     return MOCK_HOME_LAYOUT;
   }
   logger.log("Fetching layout for slug:", slug);
   try {
-    const response = await apiFetch(`${API_BASE_URL}/api/layout/${slug}`, {
-      cache: "force-cache",
-      next: { revalidate: 60 },
-    });
+    const isDraft = Boolean(draft?.documentId);
+    const url = isDraft
+      ? `${API_BASE_URL}/api/layout/draft/${slug}?documentId=${encodeURIComponent(draft!.documentId!)}&v=${encodeURIComponent(draft?.v || String(Date.now()))}`
+      : `${API_BASE_URL}/api/layout/${slug}`;
+    const response = await apiFetch(
+      url,
+      isDraft
+        ? { cache: "no-store" }
+        : { cache: "force-cache", next: { revalidate: 60 } },
+    );
     if (!response.ok) {
       throw new Error(
         `Failed to fetch layout data for slug: ${slug}, status: ${response.status}`,
@@ -52,6 +58,9 @@ export default async function HomePage({
   searchParams?: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   const sp = (await searchParams) || {};
+  const isDraftPreview = firstParam(sp.preview) === 'true' && firstParam(sp.status) === 'draft';
+  const draftDocId = isDraftPreview ? firstParam(sp.documentId) : undefined;
+  const draftV = isDraftPreview ? firstParam(sp.v) : undefined;
   const previewLayout = await fetchLayoutForPreview('home', {
     cms: firstParam(sp.cms),
     collection: firstParam(sp.collection),
@@ -59,7 +68,7 @@ export default async function HomePage({
     exp: firstParam(sp.exp),
     sig: firstParam(sp.sig),
   });
-  const fetched = previewLayout || await getPageLayout("home");
+  const fetched = previewLayout || await getPageLayout("home", draftDocId ? { documentId: draftDocId, v: draftV } : undefined);
   const isMocked = process.env.NEXT_PUBLIC_MOCKED === '1' || process.env.NODE_ENV === 'development';
   const baseLayout = (fetched && fetched.length > 0)
     ? fetched

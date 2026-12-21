@@ -84,7 +84,8 @@ pub fn execute_query(
     // 3. Status / publicationState filter
     if let Some(status) = params.get("status") {
         if status == "draft" {
-            filtered.retain(|e| e.published_at.is_none());
+            // Keep both unpublished drafts and published entries with unsaved-to-live edits ("modified").
+            filtered.retain(|e| e.published_at.is_none() || e.status.as_deref() == Some("modified"));
         } else if status == "published" {
             filtered.retain(|e| e.published_at.is_some());
         }

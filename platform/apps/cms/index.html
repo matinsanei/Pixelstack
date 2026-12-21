@@ -209,7 +209,20 @@
         stroke: var(--cms-primary) !important;
       }
 
-      /* Clean Sage Spinner ONLY on actual loaders (NEVER on role="status" badges!) */
+      /* Clean Sage Spinner on Strapi's Loader (img inside role="alert" aria-live="assertive") AND .loader */
+      div[role="alert"][aria-live="assertive"]:has(> img[aria-hidden="true"]) > img[aria-hidden="true"] {
+        display: none !important;
+      }
+      div[role="alert"][aria-live="assertive"]:has(> img[aria-hidden="true"])::after {
+        content: "";
+        display: inline-block;
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        border: 2px solid #D9E5CC;
+        border-top-color: var(--cms-primary);
+        animation: arCmsSpin 0.7s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      }
       .loader,
       [data-testid="loader"] {
         position: relative;
@@ -232,7 +245,7 @@
         border-radius: 50%;
         border: 2px solid var(--cms-border);
         border-top-color: var(--cms-primary);
-        animation: arCmsSpin 0.72s linear infinite;
+        animation: arCmsSpin 0.7s cubic-bezier(0.4, 0, 0.2, 1) infinite;
       }
 
       /* Smooth Mobile Navbar & Sharp Hamburger Button */
