@@ -297,6 +297,13 @@
         display: none !important;
       }
 
+      /* Prevent Dynamic Zone initial expand->collapse flicker on entry open */
+      html[data-ar-dz-collapsing="true"] main [data-state="open"],
+      html[data-ar-dz-collapsing="true"] main [role="region"] {
+        visibility: hidden !important;
+        transition: none !important;
+      }
+
       /* High-contrast crisp logo on light sidebar & header */
       nav img,
       header img {

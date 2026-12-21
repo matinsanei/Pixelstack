@@ -269,13 +269,26 @@ if (typeof window !== 'undefined') {
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
   let lastCollapsedPath = '';
-  let collapseScheduled = false;
+  let releaseTimer: number | undefined;
+
+  const beginDzMask = () => {
+    document.documentElement.setAttribute('data-ar-dz-collapsing', 'true');
+    if (releaseTimer) window.clearTimeout(releaseTimer);
+    // Always release the mask promptly even if an entry has no expandable blocks.
+    releaseTimer = window.setTimeout(() => {
+      document.documentElement.removeAttribute('data-ar-dz-collapsing');
+    }, 350);
+  };
 
   const collapseDynamicZoneOnce = () => {
     const path = window.location.pathname;
-    if (!path.includes('/content-manager/')) {
+    if (!path.includes('/content-manager/collection-types/') && !path.includes('/content-manager/single-types/')) {
       lastCollapsedPath = '';
+      document.documentElement.removeAttribute('data-ar-dz-collapsing');
       return;
+    }
+    if (path !== lastCollapsedPath) {
+      beginDzMask();
     }
     if (path === lastCollapsedPath) return;
 
@@ -292,7 +305,44 @@ if (typeof window !== 'undefined') {
       expanded.forEach((btn) => {
         try { btn.click(); } catch {}
       });
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          document.documentElement.removeAttribute('data-ar-dz-collapsing');
+        });
+      });
     }
+  };
+
+  // Bust RTK Query & browser cache on EVERY click / window.open for Preview URLs
+  const stampPreviewUrl = (raw: string): string => {
+    try {
+      const u = new URL(raw, window.location.origin);
+      if (u.searchParams.get('preview') === 'true' && u.searchParams.get('status') === 'draft') {
+        u.searchParams.set('v', String(Date.now()));
+        return u.toString();
+      }
+    } catch {}
+    return raw;
+  };
+
+  document.addEventListener(
+    'click',
+    (e) => {
+      const target = e.target as HTMLElement | null;
+      const link = target?.closest?.('a[href]') as HTMLAnchorElement | null;
+      if (link && link.href.includes('preview=true') && link.href.includes('status=draft')) {
+        link.href = stampPreviewUrl(link.href);
+      }
+    },
+    true,
+  );
+
+  const origOpen = window.open.bind(window);
+  window.open = function (url?: string | URL, target?: string, features?: string) {
+    if (typeof url === 'string' && url.includes('preview=true') && url.includes('status=draft')) {
+      return origOpen(stampPreviewUrl(url), target, features);
+    }
+    return origOpen(url, target, features);
   };
 
   const renderDevModeLock = () => {
@@ -334,13 +384,7 @@ if (typeof window !== 'undefined') {
 
   const mo = new MutationObserver(() => {
     renderDevModeLock();
-    if (!collapseScheduled) {
-      collapseScheduled = true;
-      window.setTimeout(() => {
-        collapseScheduled = false;
-        collapseDynamicZoneOnce();
-      }, 260);
-    }
+    collapseDynamicZoneOnce();
   });
   mo.observe(document.body, { childList: true, subtree: true });
   window.addEventListener('popstate', () => {
