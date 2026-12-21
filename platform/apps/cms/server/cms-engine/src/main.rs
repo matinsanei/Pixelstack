@@ -2637,13 +2637,22 @@ async fn admin_content_api_routes(State(state): State<Arc<AppState>>) -> impl In
     for schema in schemas.values() {
         let plural = &schema.info.plural_name;
         let singular = &schema.info.singular_name;
+        let route_item = |method: &str, path: String, action: &str| {
+            let handler = format!("{}.{}.{}", schema.uid, singular, action);
+            json!({
+                "method": method,
+                "path": path,
+                "handler": handler,
+                "config": { "auth": { "scope": [handler] } }
+            })
+        };
         let routes = json!([
-            { "method": "GET", "path": format!("/api/{}", plural), "handler": format!("{}.find", schema.uid), "config": { "auth": {} } },
-            { "method": "GET", "path": format!("/api/{}/:id", plural), "handler": format!("{}.findOne", schema.uid), "config": { "auth": {} } },
-            { "method": "POST", "path": format!("/api/{}", plural), "handler": format!("{}.create", schema.uid), "config": { "auth": {} } },
-            { "method": "PUT", "path": format!("/api/{}/:id", plural), "handler": format!("{}.update", schema.uid), "config": { "auth": {} } },
-            { "method": "DELETE", "path": format!("/api/{}/:id", plural), "handler": format!("{}.delete", schema.uid), "config": { "auth": {} } },
-            { "method": "GET", "path": format!("/api/{}", singular), "handler": format!("{}.find", schema.uid), "config": { "auth": {} } }
+            route_item("GET", format!("/api/{}", plural), "find"),
+            route_item("GET", format!("/api/{}/:id", plural), "findOne"),
+            route_item("POST", format!("/api/{}", plural), "create"),
+            route_item("PUT", format!("/api/{}/:id", plural), "update"),
+            route_item("DELETE", format!("/api/{}/:id", plural), "delete"),
+            route_item("GET", format!("/api/{}", singular), "find")
         ]);
         data.insert(schema.uid.clone(), routes);
     }
@@ -2659,13 +2668,7 @@ async fn admin_content_api_permissions(State(state): State<Arc<AppState>>) -> im
             schema.uid.clone(),
             json!({
                 "controllers": {
-                    short: {
-                        "find": { "enabled": true, "policy": "" },
-                        "findOne": { "enabled": true, "policy": "" },
-                        "create": { "enabled": true, "policy": "" },
-                        "update": { "enabled": true, "policy": "" },
-                        "delete": { "enabled": true, "policy": "" }
-                    }
+                    short: ["find", "findOne", "create", "update", "delete"]
                 }
             }),
         );
@@ -5799,10 +5802,19 @@ mod draft_lifecycle_tests {
         let (st, routes) = resp_json(admin_content_api_routes(State(state.clone())).await.into_response()).await;
         assert_eq!(st, StatusCode::OK);
         assert!(routes["data"]["api::page.page"].is_array());
+        assert_eq!(routes["data"]["api::page.page"][0]["handler"], "api::page.page.page.find");
+        assert_eq!(
+            routes["data"]["api::page.page"][0]["config"]["auth"]["scope"][0],
+            "api::page.page.page.find"
+        );
 
         let (st, perms) = resp_json(admin_content_api_permissions(State(state.clone())).await.into_response()).await;
         assert_eq!(st, StatusCode::OK);
-        assert!(perms["data"]["api::page.page"]["controllers"]["page"]["find"]["enabled"].as_bool().unwrap());
+        let actions = perms["data"]["api::page.page"]["controllers"]["page"]
+            .as_array()
+            .expect("controllers[name] must be an array for Strapi EditViewPage .flatMap()");
+        let action_strs: Vec<&str> = actions.iter().filter_map(|v| v.as_str()).collect();
+        assert_eq!(action_strs, vec!["find", "findOne", "create", "update", "delete"]);
 
         // Component mainField must NEVER select repeatable/object fields (prevents [object Object])
         let mut comp_attrs = HashMap::new();
