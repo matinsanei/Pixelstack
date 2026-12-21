@@ -267,10 +267,10 @@ const UnifiedAuthPage: React.FC = () => {
                     onChange={(e) => setIdentifier(e.target.value)}
                     placeholder={t("emailPhonePlaceholder")}
                     className="w-full py-2.5 pl-10 pr-3.5 rtl:pl-3.5 rtl:pr-10 rounded-xl bg-gray-100 dark:bg-[#18181f]
-                             border border-gray-200 dark:border-white/10
-                             text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500
-                             focus:outline-none focus:ring-2 focus:ring-zinc-400 focus:border-transparent
-                             hover:border-gray-300 dark:hover:border-white/20
+                             border border-[#C4BBAA] dark:border-[#524940]
+                             text-gray-900 dark:text-gray-100 placeholder-gray-500 dark:placeholder-gray-400
+                             focus:outline-none focus:ring-2 focus:ring-[#5B7344]/25 focus:border-[#5B7344] dark:focus:border-[#8CA86E]
+                             hover:border-[#A89E8B] dark:hover:border-[#6B6156]
                               transition-all duration-200 text-sm"
                     required
                   />

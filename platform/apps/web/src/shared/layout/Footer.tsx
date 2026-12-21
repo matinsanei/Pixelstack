@@ -137,9 +137,9 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
       </div>
 
       <div className="relative z-10 max-w-7xl mx-auto px-5 sm:px-8 lg:px-12">
-        {/* Upper Editorial Band: Grand Sara Calligraphy + Studio Letter Card */}
-        <div className="py-12 sm:py-16 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center border-b border-[#363e33]">
-          <div className="lg:col-span-7 space-y-5 text-start">
+        {/* Upper Editorial Band: Sara Calligraphy + Compact Studio Updates */}
+        <div className="py-12 sm:py-14 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+          <div className="lg:col-span-7 space-y-4 text-start">
             <button
               type="button"
               onClick={() => router.push("/")}
@@ -150,51 +150,51 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
               <Image
                 src="/images/sara-logo-cream.png"
                 alt={companyName}
-                width={230}
-                height={80}
+                width={210}
+                height={72}
                 unoptimized
-                className="h-16 sm:h-20 w-auto object-contain"
+                className="h-14 sm:h-18 w-auto object-contain"
               />
             </button>
-            <p className="text-sm sm:text-base leading-[1.9] text-[#d7d7cb]/85 max-w-xl">
+            <p className="text-sm sm:text-[15px] leading-[1.85] text-[#d7d7cb]/80 max-w-lg">
               {descriptionText}
             </p>
           </div>
 
           <div className="lg:col-span-5">
-            <div className="rounded-xl bg-[#262f25] border border-[#454d42] p-6 sm:p-7 text-start">
-              <p className="text-xs font-medium text-[#d7d7cb]/70 mb-1.5">
-                {isFa ? "نامه‌های آتلیه" : "Studio Letters"}
+            <div className="rounded-xl bg-[#262f25]/80 p-5 sm:p-6 text-start">
+              <p className="text-sm font-medium text-[#f0ede3]">
+                {isFa ? "خبرهای تازه کارگاه" : "Updates from the atelier"}
               </p>
-              <h3 className="text-lg sm:text-xl font-semibold text-[#d7d7cb] rtl:tracking-normal">
+              <p className="text-xs leading-6 text-[#d7d7cb]/65 mt-1">
                 {isFa
-                  ? "اولین نفری باشید که از آثار جدید باخبر می‌شود"
-                  : "Be the first to discover new stitched pieces"}
-              </h3>
+                  ? "هر از گاهی از مجموعه‌های جدید و سفارش‌های فصلی باخبر شوید."
+                  : "Occasional notes on new pieces and seasonal commissions."}
+              </p>
 
               {subscribed ? (
-                <div className="mt-5 rounded-lg bg-[#1c261a] border border-[#454d42] px-4 py-3 text-sm text-[#d7d7cb]">
+                <div className="mt-4 rounded-lg bg-[#1c261a] px-4 py-2.5 text-sm text-[#d7d7cb]">
                   {isFa
-                    ? "ایمیل شما با موفقیت ثبت شد. سپاس از همراهی‌تان!"
+                    ? "ایمیل شما با موفقیت ثبت شد. سپاس از همراهی‌تان."
                     : "Thank you — your email has been noted."}
                 </div>
               ) : (
-                <form onSubmit={handleSubscribe} className="mt-5 flex flex-col sm:flex-row gap-2.5">
+                <form onSubmit={handleSubscribe} className="mt-4 flex flex-col sm:flex-row gap-2">
                   <input
                     type="email"
                     required
                     dir="ltr"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder={isFa ? "you@example.com" : "you@example.com"}
+                    placeholder="you@example.com"
                     aria-label={isFa ? "ایمیل شما" : "Your email"}
-                    className="flex-1 min-w-0 rounded-lg bg-[#1c261a] border border-[#454d42] px-4 py-3 text-sm text-[#d7d7cb] placeholder:text-[#5b6258] focus:outline-none focus:border-[#d7d7cb]/60 transition-colors"
+                    className="flex-1 min-w-0 rounded-lg bg-[#1c261a] border border-[#5b6258] px-3.5 py-2.5 text-sm text-[#f0ede3] placeholder:text-[#8b9287] focus:outline-none focus:border-[#d7d7cb] transition-colors"
                   />
                   <button
                     type="submit"
-                    className="shrink-0 rounded-lg bg-[#d7d7cb] text-[#1c261a] px-6 py-3 text-sm font-medium hover:bg-[#d7d7cb]/90 transition-[background-color,transform] duration-150 ease-out enabled:active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d7d7cb]"
+                    className="shrink-0 rounded-lg bg-[#d7d7cb] text-[#1c261a] px-5 py-2.5 text-sm font-medium hover:bg-[#ebe8dc] transition-[background-color,transform] duration-150 ease-out enabled:active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d7d7cb]"
                   >
-                    {isFa ? "عضویت" : "Join"}
+                    {isFa ? "ثبت ایمیل" : "Subscribe"}
                   </button>
                 </form>
               )}
@@ -202,20 +202,20 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
           </div>
         </div>
 
-        {/* Middle Band: 4 Link Columns + Studio Contact */}
-        <div className="py-12 sm:py-14 grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-8 lg:gap-10 text-start">
+        {/* Middle Band: 4 Link Columns + Studio Contact (no horizontal line clutter) */}
+        <div className="py-10 sm:py-12 grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-8 lg:gap-10 text-start">
           {footerSections.map((section, index) => (
-            <div key={index} className="space-y-4">
-              <h3 className="text-xs sm:text-sm font-semibold text-[#d7d7cb] pb-2.5 border-b border-[#363e33]">
+            <div key={index} className="space-y-3.5">
+              <h3 className="text-xs sm:text-sm font-semibold text-[#f0ede3]">
                 {section.title}
               </h3>
-              <ul className="space-y-3">
+              <ul className="space-y-2.5">
                 {section.links.map((link, linkIndex) => (
                   <li key={linkIndex}>
                     <button
                       type="button"
                       onClick={() => handleLinkClick(link.path)}
-                      className="text-sm text-[#d7d7cb]/75 hover:text-[#d7d7cb] transition-colors"
+                      className="text-sm text-[#d7d7cb]/70 hover:text-[#f0ede3] transition-colors"
                     >
                       {link.name}
                     </button>
@@ -225,8 +225,8 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
             </div>
           ))}
 
-          <div className="col-span-2 md:col-span-4 lg:col-span-1 space-y-4">
-            <h3 className="text-xs sm:text-sm font-semibold text-[#d7d7cb] pb-2.5 border-b border-[#363e33]">
+          <div className="col-span-2 md:col-span-4 lg:col-span-1 space-y-3.5">
+            <h3 className="text-xs sm:text-sm font-semibold text-[#f0ede3]">
               {isFa ? "ارتباط با کارگاه" : "Atelier Contact"}
             </h3>
             <div className="space-y-2.5 text-sm text-[#d7d7cb]/80">
@@ -301,7 +301,7 @@ const Footer: React.FC<{ className?: string }> = ({ className = "" }) => {
         </div>
 
         {/* Artisanal Promises Strip */}
-        <div className="py-8 border-t border-[#363e33] grid grid-cols-1 sm:grid-cols-3 gap-6 text-start">
+        <div className="py-8 grid grid-cols-1 sm:grid-cols-3 gap-6 text-start">
           {craftPromises.map((item, idx) => (
             <div key={idx} className="flex items-start gap-3">
               <span

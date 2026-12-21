@@ -38,11 +38,11 @@ export async function generateMetadata({
   const baseUrl = WEBSITE_URL;
   const shop = await getShopProfile().catch(() => null);
   const brand = shop?.brand || {};
-  const siteName = brand.seoTitle || brand.name || (isFa ? "فروشگاه اینترنتی" : "Online store");
+  const siteName = brand.seoTitle || brand.name || (isFa ? "سارا استادیو" : "Sara Studio");
   const siteDescription =
     brand.seoDescription ||
     (isFa
-      ? "فروشگاه اینترنتی برای خرید آنلاین ساده و امن"
+      ? "آتلیه گلدوزی دست‌دوز سارا استادیو"
       : "Online store for simple and secure online shopping");
 
   return {

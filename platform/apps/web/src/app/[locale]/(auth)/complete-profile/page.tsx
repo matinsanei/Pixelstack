@@ -287,10 +287,10 @@ const CompleteProfileFormContent: React.FC = () => {
                   autoComplete="off"
                   spellCheck={false}
                   className="w-full h-12 px-4 rounded-xl bg-gray-100 dark:bg-[#18181f]
-                           border border-gray-200 dark:border-white/10
-                           text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500
-                           focus:outline-none focus:ring-2 focus:ring-zinc-400 focus:border-transparent
-                           hover:border-gray-300 dark:hover:border-white/20 transition-all text-sm"
+                           border border-[#C4BBAA] dark:border-[#524940]
+                           text-gray-900 dark:text-gray-100 placeholder-gray-500 dark:placeholder-gray-400
+                           focus:outline-none focus:ring-2 focus:ring-[#5B7344]/25 focus:border-[#5B7344] dark:focus:border-[#8CA86E]
+                           hover:border-[#A89E8B] dark:hover:border-[#6B6156] transition-all text-sm"
                 />
                 <div className="mt-2 min-h-4 text-xs">
                   {statusLine ? (
@@ -313,10 +313,10 @@ const CompleteProfileFormContent: React.FC = () => {
                   maxLength={280}
                   rows={2}
                   className="w-full px-4 py-3 rounded-xl bg-gray-100 dark:bg-[#18181f]
-                           border border-gray-200 dark:border-white/10
-                           text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500
-                           focus:outline-none focus:ring-2 focus:ring-zinc-400 focus:border-transparent
-                           hover:border-gray-300 dark:hover:border-white/20 transition-all text-sm resize-none"
+                           border border-[#C4BBAA] dark:border-[#524940]
+                           text-gray-900 dark:text-gray-100 placeholder-gray-500 dark:placeholder-gray-400
+                           focus:outline-none focus:ring-2 focus:ring-[#5B7344]/25 focus:border-[#5B7344] dark:focus:border-[#8CA86E]
+                           hover:border-[#A89E8B] dark:hover:border-[#6B6156] transition-all text-sm resize-none"
                 />
                 <p className="mt-1 text-right text-[11px] text-gray-400">{bio.trim().length}/280 · {t('bioOptional')}</p>
               </div>

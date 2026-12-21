@@ -408,7 +408,7 @@ function RegisterPage() {
                     autoComplete="name"
                     required
                     aria-label={t('fullName')}
-                    className="w-full h-12 pl-10 pr-4 rtl:pl-4 rtl:pr-10 rounded-xl bg-gray-100 dark:bg-[#18181f] border border-gray-200 dark:border-white/10 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-zinc-400 focus:border-transparent hover:border-gray-300 dark:hover:border-white/20 transition-all duration-200 text-sm"
+                    className="w-full h-12 pl-10 pr-4 rtl:pl-4 rtl:pr-10 rounded-xl bg-white dark:bg-[#1E1A17] border border-[#C4BBAA] dark:border-[#524940] text-gray-900 dark:text-gray-100 placeholder-gray-500 dark:placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#5B7344]/25 focus:border-[#5B7344] dark:focus:border-[#8CA86E] hover:border-[#A89E8B] dark:hover:border-[#6B6156] transition-all duration-200 text-sm"
                   />
                 </div>
               </div>
@@ -428,7 +428,7 @@ function RegisterPage() {
                     autoComplete="email"
                     required
                     aria-label={t('email')}
-                    className="w-full h-12 pl-10 pr-4 rtl:pl-4 rtl:pr-10 rounded-xl bg-gray-100 dark:bg-[#18181f] border border-gray-200 dark:border-white/10 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-zinc-400 focus:border-transparent hover:border-gray-300 dark:hover:border-white/20 transition-all duration-200 text-sm"
+                    className="w-full h-12 pl-10 pr-4 rtl:pl-4 rtl:pr-10 rounded-xl bg-white dark:bg-[#1E1A17] border border-[#C4BBAA] dark:border-[#524940] text-gray-900 dark:text-gray-100 placeholder-gray-500 dark:placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#5B7344]/25 focus:border-[#5B7344] dark:focus:border-[#8CA86E] hover:border-[#A89E8B] dark:hover:border-[#6B6156] transition-all duration-200 text-sm"
                   />
                 </div>
               </div>
@@ -445,7 +445,7 @@ function RegisterPage() {
                     autoComplete="new-password"
                     required
                     aria-label={t('password')}
-                    className="w-full h-12 px-4 pr-12 rtl:pr-12 rtl:pl-4 rounded-xl bg-gray-100 dark:bg-[#18181f] border border-gray-200 dark:border-white/10 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-zinc-400 focus:border-transparent hover:border-gray-300 dark:hover:border-white/20 transition-all duration-200 text-sm"
+                    className="w-full h-12 px-4 pr-12 rtl:pr-12 rtl:pl-4 rounded-xl bg-white dark:bg-[#1E1A17] border border-[#C4BBAA] dark:border-[#524940] text-gray-900 dark:text-gray-100 placeholder-gray-500 dark:placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#5B7344]/25 focus:border-[#5B7344] dark:focus:border-[#8CA86E] hover:border-[#A89E8B] dark:hover:border-[#6B6156] transition-all duration-200 text-sm"
                   />
                   <button
                     type="button"

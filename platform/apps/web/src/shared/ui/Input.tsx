@@ -19,7 +19,7 @@ const Input = forwardRef<HTMLInputElement, InputProps>(({ className = "", type =
   }
 
   const baseClass =
-    "flex h-10 w-full rounded-md border border-border-subtle bg-canvas px-3 py-2 text-base text-text-primary ring-offset-canvas file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-text-primary placeholder:text-text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm";
+    "flex h-10 w-full rounded-md border border-[#C4BBAA] dark:border-[#524940] bg-white dark:bg-[#1E1A17] px-3 py-2 text-base text-text-primary ring-offset-canvas file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-text-primary placeholder:text-text-muted focus-visible:outline-none focus-visible:border-[#5B7344] dark:focus-visible:border-[#8CA86E] focus-visible:ring-2 focus-visible:ring-[#5B7344]/20 disabled:cursor-not-allowed disabled:opacity-50 transition-colors md:text-sm";
 
   return <input type={type} className={`${baseClass} ${className}`} ref={ref} {...props} />;
 });

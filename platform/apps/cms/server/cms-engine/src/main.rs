@@ -1049,6 +1049,8 @@ async fn main() -> anyhow::Result<()> {
         .route("/upload/configuration", get(upload_get_configuration))
         .route("/upload/folders", get(upload_get_folders))
         .route("/upload/folders/", get(upload_get_folders))
+        .route("/upload/folder-structure", get(upload_get_folders))
+        .route("/upload/folder-structure/", get(upload_get_folders))
         .route("/upload/files", get(upload_list_files).post(upload_single_file))
         .route("/upload/files/", get(upload_list_files).post(upload_single_file))
         .route("/upload/files/:id", get(upload_get_file).delete(upload_delete_file))

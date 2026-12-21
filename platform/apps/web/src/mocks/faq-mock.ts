@@ -1,59 +1,52 @@
 export const MOCK_FAQ_EN = {
   categories: [
     { id: 'all', name: 'All Topics', icon: 'grid' },
-    { id: 'api', name: 'Unified AI API', icon: 'headset' },
-    { id: 'mcp', name: 'MCP & Agents', icon: 'refresh' },
-    { id: 'billing', name: 'Billing & Tokens', icon: 'credit-card' },
-    { id: 'security', name: 'Keys & Security', icon: 'user' },
+    { id: 'orders', name: 'Orders', icon: 'shopping-cart' },
+    { id: 'custom', name: 'Custom Pieces', icon: 'headset' },
+    { id: 'shipping', name: 'Shipping & Gift Wrap', icon: 'truck' },
+    { id: 'care', name: 'Care & Washing', icon: 'refresh' },
+    { id: 'returns', name: 'Returns', icon: 'credit-card' },
   ],
   faqs: [
     {
-      id: 'ai-1',
-      category: 'api',
-      question: 'Is the Artemify AI API compatible with the official OpenAI SDK?',
+      id: 'orders-1',
+      category: 'orders',
+      question: 'How long does it take to prepare an order?',
       answer:
-        'Yes. Simply point your OpenAI Python, Node.js, or cURL client base_url to https://api.artemify.cloud/v1 and pass your Artemify API key. Streaming (SSE), JSON mode, and tool calling work out of the box.',
-      tags: ['openai', 'sdk', 'base_url', 'streaming'],
+        'Ready-to-ship pieces are packed and dispatched within 2 business days. Made-to-order and custom embroidered designs take 5 to 10 business days depending on stitch complexity.',
+      tags: ['order', 'prepare', 'time'],
     },
     {
-      id: 'ai-2',
-      category: 'api',
-      question: 'Which AI models are available under one API key?',
+      id: 'custom-1',
+      category: 'custom',
+      question: 'Can I request a custom name, date, or color palette?',
       answer:
-        'You get unified access to 18+ providers including OpenAI (GPT-4o, GPT-4o Mini), Anthropic (Claude 3.7 Sonnet), Google (Gemini 2.5 Pro), DeepSeek R1, Meta Llama 3.3 70B, and FLUX 1.1 Pro.',
-      tags: ['models', 'gpt-4o', 'claude', 'deepseek', 'gemini'],
+        'Yes. You can personalize hoops, initials, wedding dates, and thread colors. Share your idea through Support and we will confirm the layout before stitching.',
+      tags: ['custom', 'personalized', 'colors'],
     },
     {
-      id: 'ai-3',
-      category: 'mcp',
-      question: 'How do I connect Claude Code or OpenCode to Artemify?',
+      id: 'shipping-1',
+      category: 'shipping',
+      question: 'How are pieces wrapped for gifting and shipping?',
       answer:
-        'Set ANTHROPIC_BASE_URL to https://api.artemify.cloud and ANTHROPIC_AUTH_TOKEN to your scoped API key, or copy the ready-to-use opencode.json config from /ai/api-keys.',
-      tags: ['claude code', 'opencode', 'cli', 'config'],
+        'Every order ships in protective tissue paper, a gift box, and a handwritten care card cushioned inside a rigid outer mailer.',
+      tags: ['gift', 'packaging', 'shipping'],
     },
     {
-      id: 'ai-4',
-      category: 'mcp',
-      question: 'What can I do in the MCP Servers panel?',
+      id: 'care-1',
+      category: 'care',
+      question: 'How do I clean my embroidered piece?',
       answer:
-        'In /ai/mcp you can create and attach Streamable HTTP, SSE, or stdio MCP servers—such as PostgreSQL read replicas, ZarinPal billing tools, or web search—and export your mcp.json configuration.',
-      tags: ['mcp', 'tools', 'database', 'zarinpal'],
+        'Lightly dust wall hoops with a soft dry brush. Hand-wash fabric goods in cool water with mild soap, never wring, and dry flat away from direct sun.',
+      tags: ['care', 'wash', 'clean'],
     },
     {
-      id: 'ai-5',
-      category: 'billing',
-      question: 'How are tokens metered and billed?',
+      id: 'returns-1',
+      category: 'returns',
+      question: 'What if an item arrives damaged?',
       answer:
-        'Every streaming and non-streaming completion is metered atomically by exact prompt and completion tokens and deducted from your wallet balance. You can top up in IRT via ZarinPal or buy prepaid token bundles in /products.',
-      tags: ['billing', 'tokens', 'wallet', 'zarinpal'],
-    },
-    {
-      id: 'ai-6',
-      category: 'security',
-      question: 'Can I restrict an API key to specific models and rate limits?',
-      answer:
-        'Yes. When generating a key in /ai/api-keys, you can set a monthly spend cap, RPM rate limit (30/120/600), expiration window, allowed model scopes, and 2FA OTP reveal protection.',
-      tags: ['security', '2fa', 'otp', 'rate-limit', 'scopes'],
+        'Send a photo within 48 hours of delivery to Support and we will arrange a free replacement or repair.',
+      tags: ['damage', 'return'],
     },
   ],
 };
@@ -61,43 +54,92 @@ export const MOCK_FAQ_EN = {
 export const MOCK_FAQ_FA = {
   categories: [
     { id: 'all', name: 'همه موضوعات', icon: 'grid' },
-    { id: 'api', name: 'API یکپارچه AI', icon: 'headset' },
-    { id: 'mcp', name: 'MCP و ایجنت‌ها', icon: 'refresh' },
-    { id: 'billing', name: 'کیف پول و تعرفه', icon: 'credit-card' },
-    { id: 'security', name: 'امنیت و کلیدها', icon: 'user' },
+    { id: 'orders', name: 'ثبت و آماده‌سازی', icon: 'shopping-cart' },
+    { id: 'custom', name: 'سفارش اختصاصی', icon: 'headset' },
+    { id: 'shipping', name: 'ارسال و بسته‌بندی', icon: 'truck' },
+    { id: 'care', name: 'شست‌وشو و نگهداری', icon: 'refresh' },
+    { id: 'returns', name: 'مرجوعی و پشتیبانی', icon: 'credit-card' },
   ],
   faqs: [
     {
-      id: 'ai-1',
-      category: 'api',
-      question: 'آیا API آرتمیفای با SDK رسمی OpenAI سازگار است؟',
+      id: 'orders-1',
+      category: 'orders',
+      question: 'مدت زمان آماده‌سازی سفارش چقدر است؟',
       answer:
-        'بله، کافی است base_url را در کلاینت Python، Node.js یا cURL روی https://api.artemify.cloud/v1 قرار دهید. استریم SSE، حالت JSON و Tool Calling بدون تغییر کد کار می‌کنند.',
-      tags: ['openai', 'sdk', 'streaming'],
+        'آثار آماده ارسال حداکثر طی ۲ روز کاری بسته‌بندی و ارسال می‌شوند. سفارش‌های اختصاصی و دوخت‌های سفارشی بسته به ظرافت طرح بین ۵ تا ۱۰ روز کاری زمان می‌برند.',
+      tags: ['سفارش', 'آماده‌سازی', 'زمان'],
     },
     {
-      id: 'ai-2',
-      category: 'mcp',
-      question: 'چطور Claude Code یا OpenCode را به این سرویس متصل کنیم؟',
+      id: 'orders-2',
+      category: 'orders',
+      question: 'چطور می‌توانم سفارشم را پیگیری کنم؟',
       answer:
-        'در صفحه /ai/api-keys آموزش کامل تنظیم ANTHROPIC_BASE_URL برای Claude Code و فایل opencode.json به‌همراه پرامپت آماده قرار دارد.',
-      tags: ['claude code', 'opencode', 'mcp'],
+        'پس از تحویل بسته به پست یا پیک، کد رهگیری در بخش سفارش‌های حساب کاربری ثبت می‌شود و از طریق پیامک نیز برایتان ارسال می‌گردد.',
+      tags: ['پیگیری', 'کد رهگیری', 'داشبورد'],
     },
     {
-      id: 'ai-3',
-      category: 'billing',
-      question: 'نحوه محاسبه هزینه توکن‌ها و شارژ کیف پول چگونه است؟',
+      id: 'custom-1',
+      category: 'custom',
+      question: 'آیا سفارش با اسم، تاریخ یا ترکیب رنگ دلخواه می‌پذیرید؟',
       answer:
-        'مصرف هر درخواست بر اساس تعداد دقیق توکن ورودی و خروجی محاسبه و از کیف پول تومانی شما کسر می‌شود. همچنین می‌توانید بسته‌های آماده را از /products تهیه کنید.',
-      tags: ['کیف پول', 'زرین‌پال', 'توکن'],
+        'بله، امکان گلدوزی اسم، تاریخ‌های مهم، حروف اول نام و تغییر پالت رنگ نخ روی پارچه کتان وجود دارد. پیش از شروع دوخت، طرح نهایی با شما هماهنگ می‌شود.',
+      tags: ['سفارشی', 'اسم', 'هدیه'],
     },
     {
-      id: 'ai-4',
-      category: 'security',
-      question: 'آیا می‌توانم برای هر کلید API سقف مصرف و مدل مجاز تعیین کنم؟',
+      id: 'custom-2',
+      category: 'custom',
+      question: 'می‌توانم از روی عکس یا ایده شخصی سفارش بدهم؟',
       answer:
-        'بله، هنگام ساخت کلید در /ai/api-keys امکان تعیین سقف هزینه، ریت‌لیمیت (RPM)، تاریخ انقضا، مدل‌های مجاز و تایید دو مرحله‌ای (OTP) وجود دارد.',
-      tags: ['امنیت', 'otp', 'محدودیت'],
+        'بله، تصویر یا توضیح کوتاهتان را از طریق پشتیبانی ارسال کنید تا پس از بررسی اجرا و برآورد زمان، ثبت سفارش انجام شود.',
+      tags: ['ایده', 'طرح اختصاصی', 'پشتیبانی'],
+    },
+    {
+      id: 'shipping-1',
+      category: 'shipping',
+      question: 'بسته‌بندی آثار برای هدیه و ارسال چطور است؟',
+      answer:
+        'هر اثر داخل کاغذ محافظ، جعبه هدیه اختصاصی، روبان و کارت نگهداری دست‌نویس قرار می‌گیرد و با ضربه‌گیر داخل کارتن مقاوم ارسال می‌شود.',
+      tags: ['بسته‌بندی', 'هدیه', 'جعبه'],
+    },
+    {
+      id: 'shipping-2',
+      category: 'shipping',
+      question: 'ارسال به چه شهرهایی انجام می‌شود؟',
+      answer:
+        'ارسال به سراسر ایران انجام می‌شود و معمولاً بین ۲ تا ۵ روز کاری پس از ارسال به دست شما می‌رسد.',
+      tags: ['ارسال', 'پست', 'ایران'],
+    },
+    {
+      id: 'care-1',
+      category: 'care',
+      question: 'روش تمیز کردن و نگهداری تابلو و اکسسوری گلدوزی چیست؟',
+      answer:
+        'تابلوها را با برس نرم خشک یا رول پرزگیر تمیز کنید. قطعات پارچه‌ای قابل شست‌وشو را فقط با آب خنک و شوینده ملایم به‌صورت دستی بشویید و دور از آفتاب مستقیم خشک کنید.',
+      tags: ['نگهداری', 'شستشو', 'تمیز'],
+    },
+    {
+      id: 'care-2',
+      category: 'care',
+      question: 'آیا رنگ نخ‌ها به مرور زمان تغییر می‌کند؟',
+      answer:
+        'از نخ‌های کتان مرسریزه و ابریشمی رنگ‌ثابت روی کتان طبیعی استفاده می‌کنیم. پرهیز از نور مستقیم و طولانی آفتاب ماندگاری رنگ را سال‌ها حفظ می‌کند.',
+      tags: ['نخ', 'رنگ‌ثابت', 'دوام'],
+    },
+    {
+      id: 'returns-1',
+      category: 'returns',
+      question: 'اگر بسته در حین ارسال آسیب ببیند چه می‌شود؟',
+      answer:
+        'لطفاً تا ۴۸ ساعت پس از تحویل، عکس بسته و اثر را برای پشتیبانی بفرستید تا بدون هیچ هزینه‌ای ترمیم یا جایگزین شود.',
+      tags: ['آسیب', 'ضمانت', 'جایگزینی'],
+    },
+    {
+      id: 'returns-2',
+      category: 'returns',
+      question: 'شرایط مرجوعی سفارش‌های آماده و اختصاصی چیست؟',
+      answer:
+        'آثار آماده ارسال تا ۷ روز در صورت استفاده‌نشدن و حفظ بسته‌بندی اصلی قابل مرجوعی هستند. سفارش‌های شخصی‌سازی‌شده تنها در صورت ایراد یا آسیب در حمل تعویض یا مرجوع می‌شوند.',
+      tags: ['مرجوعی', 'تعویض', 'شرایط'],
     },
   ],
 };

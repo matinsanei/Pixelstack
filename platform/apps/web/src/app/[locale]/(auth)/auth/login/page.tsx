@@ -301,7 +301,7 @@ function LoginForm() {
                       dir="auto"
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder={t('emailPlaceholder')}
-                      className="w-full py-2.5 pl-20 pr-3.5 rtl:pl-3.5 rtl:pr-20 rounded-xl bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-transparent hover:border-[var(--border-strong)] transition-all duration-200 text-sm"
+                      className="w-full py-2.5 pl-20 pr-3.5 rtl:pl-3.5 rtl:pr-20 rounded-xl bg-white dark:bg-[#1E1A17] border border-[#C4BBAA] dark:border-[#524940] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[#5B7344]/25 focus:border-[#5B7344] dark:focus:border-[#8CA86E] hover:border-[#A89E8B] dark:hover:border-[#6B6156] transition-all duration-200 text-sm"
                     />
                   </div>
                 </div>
@@ -322,7 +322,7 @@ function LoginForm() {
                       required
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder={t('passwordPlaceholder')}
-                      className="w-full px-3.5 py-2.5 pr-11 rtl:pr-3.5 rtl:pl-11 rounded-xl bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)] focus:border-transparent hover:border-[var(--border-strong)] transition-all duration-200 text-sm"
+                      className="w-full px-3.5 py-2.5 pr-11 rtl:pr-3.5 rtl:pl-11 rounded-xl bg-white dark:bg-[#1E1A17] border border-[#C4BBAA] dark:border-[#524940] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[#5B7344]/25 focus:border-[#5B7344] dark:focus:border-[#8CA86E] hover:border-[#A89E8B] dark:hover:border-[#6B6156] transition-all duration-200 text-sm"
                     />
                     <button
                       type="button"

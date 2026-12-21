@@ -1,79 +1,82 @@
 {
   "categories": [
-    {
-      "id": "all",
-      "name": "All",
-      "icon": "grid"
-    },
-    {
-      "id": "orders",
-      "name": "Orders",
-      "icon": "shopping-cart"
-    },
-    {
-      "id": "shipping",
-      "name": "Shipping",
-      "icon": "truck"
-    },
-    {
-      "id": "returns",
-      "name": "Returns",
-      "icon": "refresh"
-    }
+    { "id": "all", "name": "All", "icon": "grid" },
+    { "id": "orders", "name": "Orders", "icon": "shopping-cart" },
+    { "id": "custom", "name": "Custom Pieces", "icon": "headset" },
+    { "id": "shipping", "name": "Shipping & Gift Wrap", "icon": "truck" },
+    { "id": "care", "name": "Care & Washing", "icon": "refresh" },
+    { "id": "returns", "name": "Returns", "icon": "credit-card" }
   ],
   "faqs": [
     {
-      "id": "wholesale-1",
-      "question": "Do you sell retail, or wholesale only?",
-      "answer": "Both.",
+      "id": "orders-1",
       "category": "orders",
-      "tags": [
-        "wholesale",
-        "retail"
-      ]
+      "question": "How long does it take to prepare an order?",
+      "answer": "Ready-to-ship pieces are packed and dispatched within 2 business days. Made-to-order and custom embroidered designs take 5 to 10 business days depending on stitch complexity.",
+      "tags": ["order", "time", "prepare"]
+    },
+    {
+      "id": "orders-2",
+      "category": "orders",
+      "question": "Can I track my order after checkout?",
+      "answer": "Yes. Once your parcel ships, your tracking code appears in your account dashboard under Orders and is sent via SMS.",
+      "tags": ["tracking", "dashboard", "sms"]
+    },
+    {
+      "id": "custom-1",
+      "category": "custom",
+      "question": "Do you accept custom names, dates, or photo-inspired embroidery?",
+      "answer": "Yes. You can order personalized hoops, initials, wedding dates, or custom color palettes. Share your idea through Support and we will confirm layout and thread colors before stitching begins.",
+      "tags": ["custom", "personalized", "gift"]
+    },
+    {
+      "id": "custom-2",
+      "category": "custom",
+      "question": "Can I change thread colors or fabric tone on an existing design?",
+      "answer": "Yes. Mention your preferred linen or thread shades in the order note or contact Support before your piece enters production.",
+      "tags": ["colors", "fabric", "thread"]
     },
     {
       "id": "shipping-1",
-      "question": "How is the freight cost to other cities calculated?",
-      "answer": "Pas-kera via freight carrier.",
       "category": "shipping",
-      "tags": [
-        "shipping",
-        "freight",
-        "cost"
-      ]
+      "question": "How are embroidered pieces packaged for shipping?",
+      "answer": "Every piece is wrapped in acid-free tissue paper, placed in a protective gift box with a handwritten care card, and cushioned inside a sturdy outer mailer so the hoop arrives spotless.",
+      "tags": ["gift", "packaging", "box"]
     },
     {
-      "id": "order-min-1",
-      "question": "What is the minimum invoice amount to place an order?",
-      "answer": "No minimum for retail.",
-      "category": "orders",
-      "tags": [
-        "minimum",
-        "invoice"
-      ]
+      "id": "shipping-2",
+      "category": "shipping",
+      "question": "Do you ship nationwide?",
+      "answer": "Yes. We ship across all cities in Iran via insured courier and postal service. Delivery typically takes 2 to 5 business days after dispatch.",
+      "tags": ["shipping", "iran", "courier"]
+    },
+    {
+      "id": "care-1",
+      "category": "care",
+      "question": "How should I clean or dust an embroidery hoop?",
+      "answer": "Gently dust wall hoops with a soft dry brush or lint roller. For wearable embroidery or linen pouches, hand-wash gently in cool water with mild soap, do not wring, and air dry flat away from direct sunlight.",
+      "tags": ["care", "wash", "clean"]
+    },
+    {
+      "id": "care-2",
+      "category": "care",
+      "question": "Will the thread colors fade over time?",
+      "answer": "We use colorfast mercerized cotton and silk floss on natural linen. Keeping pieces out of prolonged direct midday sun preserves color vibrancy for years.",
+      "tags": ["colorfast", "thread", "fade"]
     },
     {
       "id": "returns-1",
-      "question": "What should I do if the cargo is damaged in transit?",
-      "answer": "Note it on the delivery slip and report within 48 hours.",
       "category": "returns",
-      "tags": [
-        "damage",
-        "return",
-        "claim"
-      ]
+      "question": "What if my order arrives damaged?",
+      "answer": "Please take a photo of the box and item within 48 hours of delivery and send it to Support. We will repair or replace damaged pieces at no extra cost.",
+      "tags": ["damage", "return", "warranty"]
     },
     {
-      "id": "pickup-1",
-      "question": "Can I buy in person from the Isfahan warehouse?",
-      "answer": "Yes, visit our warehouse.",
-      "category": "orders",
-      "tags": [
-        "pickup",
-        "warehouse",
-        "isfahan"
-      ]
+      "id": "returns-2",
+      "category": "returns",
+      "question": "Can I return a custom embroidered item?",
+      "answer": "Ready-to-ship pieces can be returned unused in original packaging within 7 days. Personalized items cannot be returned unless there is a defect or shipping damage.",
+      "tags": ["custom", "refund", "policy"]
     }
   ]
 }

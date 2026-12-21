@@ -300,7 +300,7 @@ export default function InvoiceModal({ open, cart, user, onClose }: InvoiceModal
   const shop = useShop();
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const currency = cart.currency;
-  const sellerName = shop.brand.name || (locale === "fa" ? "فروشگاه اینترنتی" : "Online store");
+  const sellerName = shop.brand.name || (locale === "fa" ? "سارا استادیو" : "Sara Studio");
   const sellerAddress = shop.brand.address || SELLER_ADDRESS || "";
   const sellerPhone = shop.brand.supportPhone || "";
   const sellerEmail = process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "";

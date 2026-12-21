@@ -270,8 +270,8 @@ body {
     --bg-surface: #F5F2DF;
     --bg-surface-muted: #EFEAD9;
     --bg-accent-soft: #E6E9DF;
-    --border-subtle: #DCD5C6;
-    --border-strong: #CFC5B4;
+    --border-subtle: #C4BBAA;
+    --border-strong: #A89E8B;
     --text-primary: #172118;
     --text-secondary: #425531;
     --text-muted: #535C52;
@@ -339,8 +339,8 @@ body {
     --bg-surface: #221E1B;
     --bg-surface-muted: #2B2722;
     --bg-accent-soft: #232A20;
-    --border-subtle: #3A332C;
-    --border-strong: #4A433A;
+    --border-subtle: #524940;
+    --border-strong: #6B6156;
     --text-primary: #F5F2DF;
     --text-secondary: #CFC7B8;
     --text-muted: #A39B8F;
