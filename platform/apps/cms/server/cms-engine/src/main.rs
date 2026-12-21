@@ -3908,7 +3908,7 @@ fn build_component_config(comp: &ComponentSchema) -> Value {
             Some("richtext" | "json" | "component" | "dynamiczone") => 12,
             _ => 6,
         };
-        edit_views.push(json!({ "name": attr_name, "size": size }));
+        edit_views.push((attr_name.clone(), size));
     }
 
     // Pick only scalar text-like fields so Dynamic Zone headers never render "[object Object]".
@@ -3938,7 +3938,7 @@ fn build_component_config(comp: &ComponentSchema) -> Value {
         },
         "metadatas": metadatas,
         "layouts": {
-            "edit": if edit_views.is_empty() { vec![] } else { vec![edit_views] }
+            "edit": pack_edit_rows(edit_views)
         }
     })
 }
@@ -4161,6 +4161,39 @@ async fn get_all_content_types_settings(State(state): State<Arc<AppState>>) -> i
     Json(json!({ "data": list }))
 }
 
+fn edit_field_priority(name: &str, field_type: &str) -> u8 {
+    match name {
+        "title" | "name" | "label" => 0,
+        "slug" => 1,
+        _ => match field_type {
+            "text" | "richtext" | "blocks" | "media" => 3,
+            "json" => 4,
+            "component" | "dynamiczone" => 5,
+            _ => 2,
+        },
+    }
+}
+
+fn pack_edit_rows(items: Vec<(String, usize)>) -> Vec<Vec<Value>> {
+    let mut rows: Vec<Vec<Value>> = Vec::new();
+    let mut current: Vec<Value> = Vec::new();
+    let mut used: usize = 0;
+    for (name, size) in items {
+        let clamped = size.clamp(1, 12);
+        if !current.is_empty() && used + clamped > 12 {
+            rows.push(current);
+            current = Vec::new();
+            used = 0;
+        }
+        current.push(json!({ "name": name, "size": clamped }));
+        used += clamped;
+    }
+    if !current.is_empty() {
+        rows.push(current);
+    }
+    rows
+}
+
 async fn get_content_type_configuration(
     Path(uid): Path<String>,
     State(state): State<Arc<AppState>>,
@@ -4170,7 +4203,7 @@ async fn get_content_type_configuration(
         let main_field = get_schema_main_field(schema);
         let mut metadatas = HashMap::new();
         let mut list_views = Vec::new();
-        let mut edit_views = Vec::new();
+        let mut edit_items: Vec<(String, usize)> = Vec::new();
 
         metadatas.insert(
             "id".to_string(),
@@ -4182,7 +4215,11 @@ async fn get_content_type_configuration(
         list_views.push("id".to_string());
 
         let mut attr_keys: Vec<String> = schema.attributes.keys().cloned().collect();
-        attr_keys.sort();
+        attr_keys.sort_by(|a, b| {
+            let ta = schema.attributes.get(a).map(|x| x.field_type.as_str()).unwrap_or("");
+            let tb = schema.attributes.get(b).map(|x| x.field_type.as_str()).unwrap_or("");
+            (edit_field_priority(a, ta), a.as_str()).cmp(&(edit_field_priority(b, tb), b.as_str()))
+        });
 
         for attr_name in &attr_keys {
             let label = attr_name
@@ -4205,21 +4242,20 @@ async fn get_content_type_configuration(
                 }),
             );
 
-            let is_complex = matches!(
-                schema.attributes.get(attr_name).map(|a| a.field_type.as_str()),
-                Some("dynamiczone" | "component" | "json")
-            );
+            let ftype = schema.attributes.get(attr_name).map(|a| a.field_type.as_str()).unwrap_or("");
+            let is_complex = matches!(ftype, "dynamiczone" | "component" | "json" | "text" | "richtext" | "blocks");
             let is_list_hidden = matches!(
-                schema.attributes.get(attr_name).map(|a| a.field_type.as_str()),
-                Some("dynamiczone" | "component" | "json" | "media" | "relation" | "blocks" | "richtext")
+                ftype,
+                "dynamiczone" | "component" | "json" | "media" | "relation" | "blocks" | "richtext"
             ) || attr_name == "blocks" || attr_name == "seo";
             if !is_list_hidden && list_views.len() < 5 {
                 list_views.push(attr_name.clone());
             }
 
             let size = if is_complex { 12 } else { 6 };
-            edit_views.push(json!({ "name": attr_name, "size": size }));
+            edit_items.push((attr_name.clone(), size));
         }
+        let edit_rows = pack_edit_rows(edit_items);
 
         let components = state.components.read().await;
         let components_cfg: HashMap<String, Value> = components
@@ -4243,7 +4279,7 @@ async fn get_content_type_configuration(
                     "metadatas": metadatas,
                     "layouts": {
                         "list": list_views,
-                        "edit": [edit_views]
+                        "edit": edit_rows
                     }
                 },
                 "components": components_cfg
@@ -5847,6 +5883,19 @@ mod draft_lifecycle_tests {
         };
         let cfg = build_component_config(&comp);
         assert_eq!(cfg["settings"]["mainField"], "id");
+
+        // Verify pack_edit_rows never overflows Strapi's 12-column row grid
+        let packed = pack_edit_rows(vec![
+            ("title".to_string(), 6),
+            ("slug".to_string(), 6),
+            ("seo".to_string(), 12),
+            ("blocks".to_string(), 12),
+        ]);
+        assert_eq!(packed.len(), 3);
+        assert_eq!(packed[0][0]["name"], "title");
+        assert_eq!(packed[0][1]["name"], "slug");
+        assert_eq!(packed[1][0]["name"], "seo");
+        assert_eq!(packed[2][0]["name"], "blocks");
 
         let _ = fs::remove_dir_all(&base);
     }
