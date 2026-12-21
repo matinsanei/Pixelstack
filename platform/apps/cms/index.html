@@ -51,7 +51,7 @@
         }
         _origWarn.apply(console, args);
       };
-      // Always force Sara Studio Light Mode (no dark flash, consistent theme everywhere)
+      // Always force Light Mode (consistent theme everywhere)
       try {
         localStorage.setItem('STRAPI_THEME', 'light');
         document.documentElement.classList.remove('dark');
@@ -59,17 +59,18 @@
     </script>
     <style>
       :root {
-        --sara-rose: #CB7087;
-        --sara-rose-rgb: 203, 112, 135;
-        --sara-rose-soft: #EDBECA;
-        --sara-rose-soft-rgb: 237, 190, 202;
-        --sara-blush: #FFD6DC;
-        --sara-blush-rgb: 255, 214, 220;
-        --sara-cream: #FFF1E4;
-        --sara-cream-rgb: 255, 241, 228;
-        --sara-surface: #FFFFFF;
-        --sara-ink: #3B2830;
-        --sara-muted: #7B5E68;
+        --cms-primary: #7B9268;
+        --cms-primary-rgb: 123, 146, 104;
+        --cms-secondary: #9CB687;
+        --cms-secondary-rgb: 156, 182, 135;
+        --cms-highlight: #F2F098;
+        --cms-highlight-rgb: 242, 240, 152;
+        --cms-canvas: #FBF9CA;
+        --cms-canvas-rgb: 251, 249, 202;
+        --cms-surface: #FFFFFF;
+        --cms-border: #C9D8BA;
+        --cms-ink: #262D20;
+        --cms-muted: #5C6652;
       }
 
       @keyframes arCmsSpin {
@@ -77,119 +78,138 @@
       }
 
       @keyframes arCmsDrawerIn {
-        from { opacity: 0; transform: translateX(-10px); }
+        from { opacity: 0; transform: translateX(-8px); }
         to { opacity: 1; transform: translateX(0); }
       }
 
       html, body, #strapi {
         height: 100%;
         margin: 0;
-        background-color: var(--sara-cream) !important;
-        color: var(--sara-ink) !important;
+        background-color: var(--cms-canvas) !important;
+        color: var(--cms-ink) !important;
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
       }
 
-      /* Scrollbars - Sara Studio Light */
+      /* Scrollbars */
       ::-webkit-scrollbar {
         width: 8px;
         height: 8px;
       }
       ::-webkit-scrollbar-track {
-        background: var(--sara-cream);
+        background: var(--cms-canvas);
       }
       ::-webkit-scrollbar-thumb {
-        background: var(--sara-rose-soft);
-        border-radius: 6px;
-        border: 2px solid var(--sara-cream);
+        background: var(--cms-secondary);
+        border-radius: 2px;
+        border: 2px solid var(--cms-canvas);
       }
       ::-webkit-scrollbar-thumb:hover {
-        background: var(--sara-rose);
+        background: var(--cms-primary);
       }
 
-      /* Modals, Popovers & Dropdowns - Warm Light */
+      /* Sharp Native Strapi Modals, Popovers & Dropdowns */
       div[data-state="open"][role="dialog"],
       [role="menu"],
       [role="listbox"],
       [data-radix-menu-content] {
-        background-color: var(--sara-surface) !important;
-        border: 1px solid var(--sara-rose-soft) !important;
-        box-shadow: 0 12px 32px rgba(203, 112, 135, 0.16) !important;
-        border-radius: 12px !important;
+        background-color: var(--cms-surface) !important;
+        border: 1px solid var(--cms-border) !important;
+        box-shadow: 0 8px 24px rgba(38, 45, 32, 0.14) !important;
+        border-radius: 4px !important;
       }
 
       /* High-contrast Tooltips */
       [role="tooltip"],
       [data-radix-tooltip-content] {
-        background-color: #3B2830 !important;
-        color: #FFF1E4 !important;
-        border: 1px solid var(--sara-rose) !important;
-        border-radius: 8px !important;
+        background-color: var(--cms-ink) !important;
+        color: var(--cms-canvas) !important;
+        border: 1px solid var(--cms-primary) !important;
+        border-radius: 2px !important;
         padding: 5px 10px !important;
         font-size: 11px !important;
         font-weight: 600 !important;
-        letter-spacing: 0.01em !important;
         line-height: 1.3 !important;
-        box-shadow: 0 6px 16px rgba(59, 40, 48, 0.22) !important;
+        box-shadow: 0 4px 12px rgba(38, 45, 32, 0.22) !important;
         z-index: 999999 !important;
         pointer-events: none !important;
       }
       [role="tooltip"] *,
       [data-radix-tooltip-content] * {
-        color: #FFF1E4 !important;
-        fill: #FFF1E4 !important;
-        font-size: 11px !important;
-        font-weight: 600 !important;
+        color: var(--cms-canvas) !important;
+        fill: var(--cms-canvas) !important;
       }
 
-      /* Clean Inputs - Sara Studio Light */
+      /* Clean Sharp Inputs */
       input, textarea, select {
-        background-color: var(--sara-surface) !important;
-        border-color: var(--sara-rose-soft) !important;
-        color: var(--sara-ink) !important;
-        transition: border-color 0.16s ease, box-shadow 0.16s ease !important;
+        background-color: var(--cms-surface) !important;
+        border-color: var(--cms-border) !important;
+        color: var(--cms-ink) !important;
+        border-radius: 4px !important;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
       }
       input:focus, textarea:focus, select:focus {
-        border-color: var(--sara-rose) !important;
-        box-shadow: 0 0 0 3px rgba(203, 112, 135, 0.2) !important;
+        border-color: var(--cms-primary) !important;
+        box-shadow: 0 0 0 2px rgba(123, 146, 104, 0.22) !important;
         outline: none !important;
       }
 
-      /* Cohesive Navigation & Active Items */
+      /* Cohesive Sharp Navigation */
       nav {
-        background-color: var(--sara-surface) !important;
-        border-color: var(--sara-rose-soft) !important;
+        background-color: var(--cms-surface) !important;
+        border-color: var(--cms-border) !important;
       }
       nav a, nav a[aria-current="page"], nav a.active {
         border: none !important;
         box-shadow: none !important;
-        border-radius: 10px !important;
-        transition: background-color 0.16s ease, color 0.16s ease !important;
+        border-radius: 4px !important;
+        transition: background-color 0.15s ease, color 0.15s ease !important;
       }
       nav a:hover {
-        background-color: rgba(255, 214, 220, 0.45) !important;
+        background-color: rgba(242, 240, 152, 0.45) !important;
       }
       nav a[aria-current="page"], nav a.active {
-        background-color: var(--sara-blush) !important;
-        color: #8E3F55 !important;
+        background-color: var(--cms-highlight) !important;
+        color: var(--cms-ink) !important;
       }
       nav a[aria-current="page"] svg,
       nav a[aria-current="page"] svg path,
       nav a.active svg,
       nav a.active svg path {
-        fill: var(--sara-rose) !important;
-        color: var(--sara-rose) !important;
+        fill: var(--cms-primary) !important;
+        color: var(--cms-primary) !important;
       }
 
-      /* Clean, Smooth Rose Spinner Everywhere */
-      [role="status"] svg,
-      .loader svg,
-      [data-testid="loader"] svg {
-        opacity: 0 !important;
-        width: 28px !important;
-        height: 28px !important;
+      /* Replace Strapi blue/indigo plugin & widget accents with sage theme */
+      [style*="#4945ff" i],
+      [style*="#7b79ff" i],
+      [style*="#271fe0" i],
+      [style*="rgb(73, 69, 255)"],
+      [style*="rgb(123, 121, 255)"] {
+        background-color: var(--cms-primary) !important;
+        border-color: var(--cms-primary) !important;
+        color: #FFFFFF !important;
       }
-      [role="status"],
+      [style*="#d7d4f0" i],
+      [style*="#f0f0ff" i] {
+        background-color: var(--cms-highlight) !important;
+        color: var(--cms-primary) !important;
+      }
+      svg [fill="#4945ff" i],
+      svg [fill="#7b79ff" i],
+      svg [fill="#271fe0" i],
+      svg [fill="#4f46e5" i],
+      svg [fill="#6366f1" i],
+      svg [fill="#3b82f6" i] {
+        fill: var(--cms-primary) !important;
+      }
+      svg [stroke="#4945ff" i],
+      svg [stroke="#7b79ff" i],
+      svg [stroke="#271fe0" i] {
+        stroke: var(--cms-primary) !important;
+      }
+
+      /* Clean Sage Spinner ONLY on actual loaders (NEVER on role="status" badges!) */
       .loader,
       [data-testid="loader"] {
         position: relative;
@@ -197,48 +217,48 @@
         align-items: center;
         justify-content: center;
       }
-      [role="status"]::after,
+      .loader svg,
+      [data-testid="loader"] svg {
+        opacity: 0 !important;
+        width: 24px !important;
+        height: 24px !important;
+      }
       .loader::after,
       [data-testid="loader"]::after {
         content: "";
         position: absolute;
-        width: 26px;
-        height: 26px;
+        width: 22px;
+        height: 22px;
         border-radius: 50%;
-        border: 2.5px solid var(--sara-blush);
-        border-top-color: var(--sara-rose);
-        animation: arCmsSpin 0.72s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+        border: 2px solid var(--cms-border);
+        border-top-color: var(--cms-primary);
+        animation: arCmsSpin 0.72s linear infinite;
       }
 
-      /* Smooth Mobile Navbar & Hamburger Button */
+      /* Smooth Mobile Navbar & Sharp Hamburger Button */
       @media (max-width: 1024px) {
         header, nav[aria-label="Main navigation"] {
-          background-color: var(--sara-surface) !important;
-          border-color: var(--sara-rose-soft) !important;
+          background-color: var(--cms-surface) !important;
+          border-color: var(--cms-border) !important;
         }
         button[aria-label*="menu" i],
         button[aria-label*="navigation" i],
         header button:first-child {
-          border-radius: 10px !important;
-          border: 1px solid var(--sara-rose-soft) !important;
-          background-color: var(--sara-cream) !important;
-          color: var(--sara-rose) !important;
-          transition: background-color 0.18s ease, transform 0.15s ease, box-shadow 0.18s ease !important;
-          box-shadow: 0 1px 4px rgba(203, 112, 135, 0.12) !important;
+          border-radius: 4px !important;
+          border: 1px solid var(--cms-border) !important;
+          background-color: var(--cms-canvas) !important;
+          color: var(--cms-primary) !important;
+          transition: background-color 0.15s ease, transform 0.12s ease !important;
         }
         button[aria-label*="menu" i]:hover,
         button[aria-label*="navigation" i]:hover,
         header button:first-child:hover {
-          background-color: var(--sara-blush) !important;
-        }
-        button[aria-label*="menu" i]:active,
-        button[aria-label*="navigation" i]:active {
-          transform: scale(0.95);
+          background-color: var(--cms-highlight) !important;
         }
         nav[aria-label="Main navigation"],
         div[role="dialog"][data-state="open"] nav {
-          animation: arCmsDrawerIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
-          box-shadow: 0 16px 40px rgba(59, 40, 48, 0.14) !important;
+          animation: arCmsDrawerIn 0.18s ease-out both;
+          box-shadow: 0 12px 32px rgba(38, 45, 32, 0.14) !important;
         }
       }
 
@@ -259,15 +279,16 @@
         display: none !important;
       }
 
-      /* Hide Content-Type Builder link when Developer Mode is locked */
+      /* Hide Content-Type Builder link when Developer Mode is disabled */
       html:not([data-ar-dev-mode="true"]) a[href*="content-type-builder"] {
         display: none !important;
       }
 
-      /* Logo transparency and containment */
+      /* High-contrast crisp logo on light sidebar & header */
       nav img,
       header img {
         object-fit: contain;
+        filter: brightness(0.18) contrast(1.35);
       }
     </style>
   </head>

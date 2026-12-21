@@ -46,87 +46,102 @@ import { renderAdmin } from '@strapi/admin/strapi-admin';
 import contentManager from '@strapi/content-manager/strapi-admin';
 import contentTypeBuilder from '@strapi/content-type-builder/strapi-admin';
 import upload from '@strapi/upload/strapi-admin';
+import developerModePlugin, { DEV_MODE_KEY, isDevModeEnabled } from './plugins/developerMode';
 
-// Always force Sara Studio Light Mode
+// Always force Light Mode & clean stale cached table headers containing dynamiczone/json columns
 if (typeof window !== 'undefined') {
   localStorage.setItem('STRAPI_THEME', 'light');
   document.documentElement.classList.remove('dark');
-  const devMode = localStorage.getItem('AR_CMS_DEV_MODE') === 'true';
-  document.documentElement.setAttribute('data-ar-dev-mode', devMode ? 'true' : 'false');
+  document.documentElement.setAttribute('data-ar-dev-mode', isDevModeEnabled() ? 'true' : 'false');
+
+  // Remove stale cached `STRAPI_LIST_VIEW_DISPLAYED_HEADERS:*` that keep `blocks`/`seo` ([object Object]) visible
+  try {
+    const keysToFix: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('STRAPI_LIST_VIEW_DISPLAYED_HEADERS:')) {
+        const raw = localStorage.getItem(k) || '';
+        if (raw.includes('"blocks"') || raw.includes('"seo"')) {
+          keysToFix.push(k);
+        }
+      }
+    }
+    keysToFix.forEach((k) => localStorage.removeItem(k));
+  } catch {}
 }
 
-// Sara Studio Warm Light Theme (#CB7087, #EDBECA, #FFD6DC, #FFF1E4)
+// Sage & Cream Light Theme (#7B9268, #9CB687, #F2F098, #FBF9CA)
 const customLightTheme = {
   colors: {
     // Surface backgrounds - Warm Cream & Crisp White
     neutral0: '#FFFFFF',      // Primary card, panel, modal background
-    neutral100: '#FFF1E4',    // Global app page canvas (warm cream)
-    neutral150: '#FFE8DC',    // Elevated surfaces, input hover states
-    neutral200: '#EDBECA',    // Subtle rose borders & dividers
-    neutral300: '#E3A7B6',    // Secondary borders
-    neutral400: '#B08F99',    // Placeholder text, muted icons
-    neutral500: '#8C6B76',    // Muted labels, secondary descriptions
-    neutral600: '#654953',    // Body text
-    neutral700: '#4F3640',    // Emphasized body text
-    neutral800: '#3B2830',    // Headings
-    neutral900: '#2E1E25',    // Main headings
-    neutral1000: '#1C1116',   // Maximum contrast text
+    neutral100: '#FBF9CA',    // Global app page canvas
+    neutral150: '#F4F3BC',    // Elevated surfaces, input hover states
+    neutral200: '#C9D8BA',    // Subtle borders & dividers
+    neutral300: '#9CB687',    // Secondary borders
+    neutral400: '#7D8E6F',    // Placeholder text, muted icons
+    neutral500: '#5C6652',    // Muted labels, secondary descriptions
+    neutral600: '#46503C',    // Body text
+    neutral700: '#353D2D',    // Emphasized body text
+    neutral800: '#262D20',    // Headings
+    neutral900: '#1D2318',    // Main headings
+    neutral1000: '#11160E',   // Maximum contrast text
 
-    // Primary - Sara Studio Rose (#CB7087 / #EDBECA / #FFD6DC)
-    primary100: '#FFF1F3',    // Very soft blush badge background
-    primary200: '#FFD6DC',    // Blush highlight & selection tint
-    primary500: '#D88398',    // Interactive rose hover
-    primary600: '#CB7087',    // Primary rose action buttons
-    primary700: '#AD556C',    // Active / pressed rose
+    // Primary - Sage Green (#7B9268 / #9CB687 / #F2F098)
+    primary100: '#F6F7DF',    // Very soft cream-sage tint
+    primary200: '#F2F098',    // Highlight & selection tint
+    primary500: '#9CB687',    // Interactive sage hover
+    primary600: '#7B9268',    // Primary action buttons
+    primary700: '#637852',    // Active / pressed primary
 
     // Button colors
-    buttonPrimary500: '#D88398',
-    buttonPrimary600: '#CB7087',
+    buttonPrimary500: '#9CB687',
+    buttonPrimary600: '#7B9268',
     buttonNeutral0: '#FFFFFF',
 
-    // Success - Soft Botanical Sage
-    success100: '#ECFDF3',
-    success200: '#BCEAD0',
-    success500: '#2E9E63',
-    success600: '#23824F',
-    success700: '#1A623B',
+    // Success - Deep Botanical Sage
+    success100: '#EFF5EA',
+    success200: '#C9D8BA',
+    success500: '#7B9268',
+    success600: '#637852',
+    success700: '#3E5030',
 
-    // Danger - Warm Berry Red
-    danger100: '#FFF0F1',
-    danger200: '#FFD1D6',
-    danger500: '#D14358',
-    danger600: '#B52F43',
-    danger700: '#821D2D',
+    // Danger - Warm Terracotta
+    danger100: '#FBECE8',
+    danger200: '#ECC5BC',
+    danger500: '#B54E3E',
+    danger600: '#973E30',
+    danger700: '#6E291F',
 
-    // Warning - Warm Honey
-    warning100: '#FFF8EB',
-    warning200: '#F8DFAC',
-    warning500: '#C48A1A',
-    warning600: '#A36F0F',
-    warning700: '#785008',
+    // Warning - Warm Ochre
+    warning100: '#FDF9DF',
+    warning200: '#ECE2A4',
+    warning500: '#9A821E',
+    warning600: '#7E6914',
+    warning700: '#5C4C0B',
 
-    // Alternative - Blush Rose
-    alternative100: '#FFF1F3',
-    alternative200: '#FFD6DC',
-    alternative500: '#CB7087',
-    alternative600: '#B55B72',
-    alternative700: '#8E3F55',
+    // Alternative - Secondary Sage
+    alternative100: '#F4F7EF',
+    alternative200: '#D9E5CC',
+    alternative500: '#9CB687',
+    alternative600: '#7B9268',
+    alternative700: '#4F6340',
 
-    // Secondary - Soft Warm Rose Gray
-    secondary100: '#FFF5EC',
-    secondary200: '#EDBECA',
-    secondary500: '#8C6B76',
-    secondary600: '#654953',
-    secondary700: '#3B2830',
+    // Secondary - Neutral Olive Gray
+    secondary100: '#F4F6F0',
+    secondary200: '#C9D8BA',
+    secondary500: '#5C6652',
+    secondary600: '#46503C',
+    secondary700: '#262D20',
   },
   shadows: {
-    tableShadow: '0 2px 10px 0 rgba(203, 112, 135, 0.08), 0 1px 2px 0 rgba(59, 40, 48, 0.05)',
-    popupShadow: '0 10px 28px 0 rgba(203, 112, 135, 0.16), 0 2px 6px 0 rgba(59, 40, 48, 0.06)',
-    filterShadow: '0 1px 4px rgba(203, 112, 135, 0.10)',
+    tableShadow: '0 1px 4px 0 rgba(38, 45, 32, 0.08), 0 1px 2px 0 rgba(38, 45, 32, 0.04)',
+    popupShadow: '0 8px 24px 0 rgba(38, 45, 32, 0.14), 0 2px 6px 0 rgba(38, 45, 32, 0.06)',
+    filterShadow: '0 1px 3px rgba(38, 45, 32, 0.08)',
   },
 };
 
-// Always map dark theme slot to the same Sara Studio Light Theme so the app never turns dark
+// Always map dark theme slot to the same Light Theme
 const customDarkTheme = customLightTheme;
 
 const container = document.getElementById('strapi');
@@ -137,6 +152,7 @@ if (container) {
       'content-manager': contentManager,
       'content-type-builder': contentTypeBuilder,
       upload,
+      'developer-mode': developerModePlugin,
     },
     customisations: {
       auth: {
@@ -233,15 +249,13 @@ if (container) {
 }
 
 // ============================================================
-// Sara Studio CMS Enhancements:
+// CMS Enhancements (100% English, zero emojis, native sharp UI):
 // 1) Dynamic Zone blocks start collapsed once per entry load
-// 2) Simple Developer Mode lock toggle in Settings (no password)
+// 2) Clean lock gate for Content-Type Builder when Developer Mode is disabled
 // ============================================================
 if (typeof window !== 'undefined') {
-  const DEV_KEY = 'AR_CMS_DEV_MODE';
-  const isDevMode = () => localStorage.getItem(DEV_KEY) === 'true';
   const applyDevModeAttr = () => {
-    document.documentElement.setAttribute('data-ar-dev-mode', isDevMode() ? 'true' : 'false');
+    document.documentElement.setAttribute('data-ar-dev-mode', isDevModeEnabled() ? 'true' : 'false');
   };
   applyDevModeAttr();
 
@@ -268,7 +282,6 @@ if (typeof window !== 'undefined') {
     const expanded = Array.from(
       document.querySelectorAll<HTMLButtonElement>('button[aria-expanded="true"]')
     ).filter((btn) => {
-      // Only collapse Dynamic Zone / component accordion triggers inside main content
       const inMain = btn.closest('main, [role="main"]') !== null;
       const isMenu = btn.getAttribute('aria-haspopup') === 'menu' || btn.getAttribute('aria-haspopup') === 'listbox';
       return inMain && !isMenu;
@@ -282,92 +295,10 @@ if (typeof window !== 'undefined') {
     }
   };
 
-  const renderDevModeUi = () => {
-    const path = window.location.pathname;
-    const onSettings = path.startsWith('/settings');
-    const onCtb = path.includes('/content-type-builder');
-
-    // Developer Mode toggle card inside Settings
-    const existingCard = document.getElementById('ar-cms-dev-mode-card');
-    if (onSettings) {
-      const enabled = isDevMode();
-      if (!existingCard) {
-        const card = document.createElement('div');
-        card.id = 'ar-cms-dev-mode-card';
-        card.style.cssText = [
-          'position: fixed',
-          'bottom: 20px',
-          'right: 20px',
-          'z-index: 999',
-          'display: flex',
-          'align-items: center',
-          'gap: 12px',
-          'padding: 12px 16px',
-          'border-radius: 14px',
-          'background: #FFFFFF',
-          'border: 1px solid #EDBECA',
-          'box-shadow: 0 8px 24px rgba(203, 112, 135, 0.18)',
-          'color: #3B2830',
-          'font-family: system-ui, -apple-system, sans-serif',
-          'font-size: 13px',
-        ].join(';');
-
-        const info = document.createElement('div');
-        info.innerHTML =
-          '<div style="font-weight:600;line-height:1.2;">Developer Mode</div>' +
-          '<div style="font-size:11px;color:#8C6B76;">قفل / باز کردن Content-Type Builder</div>';
-
-        const toggle = document.createElement('button');
-        toggle.type = 'button';
-        toggle.setAttribute('aria-label', 'Toggle Developer Mode');
-        toggle.style.cssText = [
-          'width: 44px',
-          'height: 24px',
-          'border-radius: 999px',
-          'border: 1px solid #EDBECA',
-          'padding: 2px',
-          'cursor: pointer',
-          'display: flex',
-          'align-items: center',
-          'transition: background-color 0.2s ease',
-        ].join(';');
-
-        const knob = document.createElement('span');
-        knob.style.cssText = [
-          'width: 18px',
-          'height: 18px',
-          'border-radius: 999px',
-          'background: #FFFFFF',
-          'box-shadow: 0 1px 3px rgba(59,40,48,0.2)',
-          'transition: transform 0.2s cubic-bezier(0.22,1,0.36,1)',
-        ].join(';');
-        toggle.appendChild(knob);
-
-        const sync = (on: boolean) => {
-          toggle.style.backgroundColor = on ? '#CB7087' : '#FFD6DC';
-          knob.style.transform = on ? 'translateX(20px)' : 'translateX(0)';
-        };
-        sync(enabled);
-
-        toggle.onclick = () => {
-          const next = !isDevMode();
-          localStorage.setItem(DEV_KEY, next ? 'true' : 'false');
-          applyDevModeAttr();
-          sync(next);
-          renderDevModeUi();
-        };
-
-        card.appendChild(info);
-        card.appendChild(toggle);
-        document.body.appendChild(card);
-      }
-    } else if (existingCard) {
-      existingCard.remove();
-    }
-
-    // Friendly lock screen if someone visits Content-Type Builder while locked
+  const renderDevModeLock = () => {
+    const onCtb = window.location.pathname.includes('/content-type-builder');
     const existingLock = document.getElementById('ar-cms-ctb-lock');
-    if (onCtb && !isDevMode()) {
+    if (onCtb && !isDevModeEnabled()) {
       if (!existingLock) {
         const lock = document.createElement('div');
         lock.id = 'ar-cms-ctb-lock';
@@ -375,18 +306,24 @@ if (typeof window !== 'undefined') {
           'position: fixed',
           'inset: 0',
           'z-index: 998',
-          'background: rgba(255, 241, 228, 0.96)',
+          'background: #FBF9CA',
           'display: flex',
           'align-items: center',
           'justify-content: center',
           'padding: 24px',
+          "font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
         ].join(';');
         lock.innerHTML =
-          '<div style="max-width:420px;width:100%;background:#FFFFFF;border:1px solid #EDBECA;border-radius:16px;padding:28px;text-align:center;box-shadow:0 12px 32px rgba(203,112,135,0.16);color:#3B2830;">' +
-            '<div style="width:48px;height:48px;margin:0 auto 14px;border-radius:12px;background:#FFD6DC;color:#CB7087;display:flex;align-items:center;justify-content:center;font-size:22px;">🔒</div>' +
-            '<h2 style="margin:0 0 8px;font-size:18px;font-weight:700;">Content-Type Builder قفل است</h2>' +
-            '<p style="margin:0 0 20px;font-size:13px;color:#8C6B76;line-height:1.6;">برای جلوگیری از تغییر ناخواسته ساختار صفحات، این بخش در حالت عادی قفل است. از بخش <b>Settings</b> گزینه <b>Developer Mode</b> را روشن کنید.</p>' +
-            '<a href="/settings" style="display:inline-block;padding:10px 20px;border-radius:10px;background:#CB7087;color:#FFFFFF;text-decoration:none;font-size:13px;font-weight:600;">رفتن به تنظیمات</a>' +
+          '<div style="max-width:440px;width:100%;background:#FFFFFF;border:1px solid #C9D8BA;border-radius:4px;padding:32px;text-align:center;box-shadow:0 1px 4px rgba(38,45,32,0.08);color:#262D20;">' +
+            '<div style="width:40px;height:40px;margin:0 auto 16px;border-radius:4px;border:1px solid #C9D8BA;background:#F2F098;color:#7B9268;display:flex;align-items:center;justify-content:center;">' +
+              '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">' +
+                '<rect x="4" y="11" width="16" height="10" />' +
+                '<path d="M8 11V7a4 4 0 0 1 8 0v4" />' +
+              '</svg>' +
+            '</div>' +
+            '<h2 style="margin:0 0 8px;font-size:18px;font-weight:700;color:#262D20;">Content-Type Builder is locked</h2>' +
+            '<p style="margin:0 0 20px;font-size:13px;color:#5C6652;line-height:1.5;">Enable Developer Mode in Settings to modify content types and component schemas.</p>' +
+            '<a href="/settings/developer-mode" style="display:inline-block;padding:8px 16px;border-radius:4px;background:#7B9268;border:1px solid #637852;color:#FFFFFF;text-decoration:none;font-size:13px;font-weight:600;">Open Developer Mode settings</a>' +
           '</div>';
         document.body.appendChild(lock);
       }
@@ -396,7 +333,7 @@ if (typeof window !== 'undefined') {
   };
 
   const mo = new MutationObserver(() => {
-    renderDevModeUi();
+    renderDevModeLock();
     if (!collapseScheduled) {
       collapseScheduled = true;
       window.setTimeout(() => {
@@ -408,7 +345,14 @@ if (typeof window !== 'undefined') {
   mo.observe(document.body, { childList: true, subtree: true });
   window.addEventListener('popstate', () => {
     lastCollapsedPath = '';
-    renderDevModeUi();
+    renderDevModeLock();
   });
-  window.setTimeout(renderDevModeUi, 300);
+  window.addEventListener('ar-cms-dev-mode-change', renderDevModeLock);
+  window.addEventListener('storage', (e) => {
+    if (e.key === DEV_MODE_KEY) {
+      applyDevModeAttr();
+      renderDevModeLock();
+    }
+  });
+  window.setTimeout(renderDevModeLock, 250);
 }

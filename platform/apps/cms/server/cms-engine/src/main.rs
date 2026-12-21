@@ -4253,8 +4253,16 @@ async fn update_content_type_configuration(
     Json(json!({ "data": { "uid": uid, "configuration": payload } }))
 }
 
+fn entry_status(entry: &ContentEntry) -> &'static str {
+    match entry.status.as_deref() {
+        Some("modified") => "modified",
+        _ if entry.published_at.is_some() => "published",
+        _ => "draft",
+    }
+}
+
 fn format_entry_data(entry: &ContentEntry, siblings: &[ContentEntry]) -> Value {
-    let status = if entry.published_at.is_some() { "published" } else { "draft" };
+    let status = entry_status(entry);
     let mut map = serde_json::Map::new();
     for (k, v) in &entry.fields {
         if k != "id" && k != "documentId" && k != "createdAt" && k != "updatedAt" && k != "publishedAt" && k != "status" && k != "locale" && k != "localizations" {
@@ -4273,7 +4281,7 @@ fn format_entry_data(entry: &ContentEntry, siblings: &[ContentEntry]) -> Value {
         .iter()
         .filter(|s| s.id != entry.id && s.document_id == entry.document_id)
         .map(|s| {
-            let s_status = if s.published_at.is_some() { "published" } else { "draft" };
+            let s_status = entry_status(s);
             let mut s_map = serde_json::Map::new();
             for (k, v) in &s.fields {
                 if k != "id" && k != "documentId" && k != "createdAt" && k != "updatedAt" && k != "publishedAt" && k != "status" && k != "locale" && k != "localizations" {
@@ -4301,7 +4309,7 @@ fn format_entry_response(entry: &ContentEntry, siblings: &[ContentEntry], defaul
     let mut available_locales = Vec::new();
 
     for s in siblings.iter().filter(|s| s.document_id == entry.document_id) {
-        let s_status = if s.published_at.is_some() { "published" } else { "draft" };
+        let s_status = entry_status(s);
         let s_locale = s.locale.as_deref().unwrap_or("en");
         if !available_locales.contains(&s_locale.to_string()) {
             available_locales.push(s_locale.to_string());
@@ -4318,7 +4326,7 @@ fn format_entry_response(entry: &ContentEntry, siblings: &[ContentEntry], defaul
     }
 
     if available_status.is_empty() {
-        let status = if entry.published_at.is_some() { "published" } else { "draft" };
+        let status = entry_status(entry);
         let loc = entry.locale.as_deref().unwrap_or("en");
         available_locales.push(loc.to_string());
         available_status.push(json!({
