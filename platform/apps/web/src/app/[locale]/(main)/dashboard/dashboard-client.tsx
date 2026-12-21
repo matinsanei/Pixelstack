@@ -11,7 +11,7 @@ import type { Profile, DashboardData } from "@/shared/types";
 import UserOverview from "./components/UserOverview";
 import AccountSecurity from "./components/AccountSecurity";
 import Icon from "@/shared/ui/AppIcon";
-import SmileLoader from "@/shared/system/SmileLoader";
+import { EmbroideryHoopIcon } from "@/shared/ui/EmbroideryIcons";
 import SecurityActivity from "./components/SecurityActivity";
 import DataManagement from "./components/DataManagement";
 import UserAddresses from "./components/UserAddresses";
@@ -168,9 +168,11 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
   if (!dashboardData.profile) {
     if (isRefetching || !accessToken) {
       return (
-        <div className="flex min-h-screen flex-col items-center justify-center gap-4">
-          <SmileLoader className="w-20" />
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">{t("loadingDashboard")}</p>
+        <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[var(--bg-canvas)]">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full border border-dashed border-[#5B7344]/40 dark:border-[#8CA86E]/40 text-[#5B7344] dark:text-[#8CA86E]">
+            <Icon name="LoaderCircle" className="h-6 w-6 animate-spin" />
+          </span>
+          <p className="text-sm text-[var(--text-muted)]">{t("loadingDashboard")}</p>
         </div>
       );
     }
@@ -202,17 +204,17 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
     <>
       <Toaster position="top-right" />
 
-      {/* ─── Mobile Header — glass capsule strip, h-14 like the rest ───── */}
-      <header className="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-zinc-200/70 bg-white/85 px-3 backdrop-blur-xl dark:border-white/10 dark:bg-[#131316]/85 lg:hidden">
+      {/* ─── Mobile Header — linen/espresso strip ───── */}
+      <header className="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-[var(--border-subtle)] bg-[#FAF7F2]/90 px-3 backdrop-blur-md dark:bg-[#221E1B]/90 lg:hidden">
         <button
           onClick={() => setIsMobileMenuOpen(true)}
           aria-label="Open dashboard menu"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-zinc-600 transition-colors hover:bg-zinc-100 active:scale-[0.96] dark:text-zinc-300 dark:hover:bg-white/5"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface)] enabled:active:scale-[0.96]"
         >
-          <Icon name="Menu" className="h-[22px] w-[22px]" />
+          <Icon name="Menu" className="h-[21px] w-[21px]" />
         </button>
-        <h1 className="min-w-0 flex-1 truncate text-[15px] font-bold text-zinc-900 dark:text-white">{t("myDashboard")}</h1>
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-zinc-200 bg-zinc-100 dark:border-white/10 dark:bg-white/5">
+        <h1 className="min-w-0 flex-1 truncate text-[15px] font-bold text-[var(--text-primary)]">{t("myDashboard")}</h1>
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
           {dashboardData.profile?.avatarUrl && dashboardData.profile.avatarUrl.trim() !== '' ? (
             <img
               src={dashboardData.profile.avatarUrl}
@@ -241,27 +243,26 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
           {/* ─── Sidebar — mobile slide-over (right anchored, RTL-native) +
                desktop sticky card in ONE element (no JS breakpoints) ──── */}
           <aside
-            className={`fixed inset-y-0 right-0 z-[111] flex w-[290px] max-w-[86vw] flex-col overflow-y-auto overscroll-contain rounded-l-2xl border-l border-zinc-200 bg-white p-5 shadow-[0_0_80px_rgba(0,0,0,0.28)] transition-transform duration-300 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none dark:border-white/10 dark:bg-[#17171b] lg:static lg:inset-auto lg:top-24 lg:h-fit lg:w-72 lg:shrink-0 lg:rounded-2xl lg:border lg:border-l lg:shadow-sm lg:transition-none lg:translate-x-0 ${
-              // Desktop: always visible; Mobile: slide by transform.
+            className={`fixed inset-y-0 right-0 z-[111] flex w-[290px] max-w-[86vw] flex-col overflow-y-auto overscroll-contain border-s border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-[0_0_60px_rgba(23,33,24,0.22)] transition-transform duration-300 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none lg:static lg:inset-auto lg:top-24 lg:h-fit lg:w-72 lg:shrink-0 lg:rounded-xl lg:border lg:shadow-none lg:transition-none lg:translate-x-0 ${
               isMobileMenuOpen ? "max-lg:translate-x-0" : "max-lg:translate-x-full"
             }`}
             style={{ scrollbarWidth: "thin" }}
           >
             {/* Mobile drawer header */}
             <div className="mb-2 flex items-center justify-between lg:hidden">
-              <span className="text-[15px] font-bold text-zinc-900 dark:text-white">{t("myDashboard")}</span>
+              <span className="text-[15px] font-bold text-[var(--text-primary)]">{t("myDashboard")}</span>
               <button
                 onClick={() => setIsMobileMenuOpen(false)}
                 aria-label="Close menu"
-                className="flex h-9 w-9 items-center justify-center rounded-xl text-zinc-500 transition-colors hover:bg-zinc-100 active:scale-[0.96] dark:text-zinc-400 dark:hover:bg-white/5"
+                className="flex h-9 w-9 items-center justify-center rounded-xl text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-muted)] enabled:active:scale-[0.96]"
               >
                 <Icon name="X" className="h-5 w-5" />
               </button>
             </div>
 
             {/* ─── User Profile Circle ─────────────────────────────────── */}
-            <div className="mb-6 flex flex-col items-center lg:mt-2">
-              <div className="mb-3 flex h-20 w-20 items-center justify-center overflow-hidden rounded-full border border-zinc-200 bg-zinc-100 dark:border-white/10 dark:bg-white/5">
+            <div className="mb-5 flex flex-col items-center lg:mt-1 pb-5 border-b border-[var(--border-subtle)]/70">
+              <div className="mb-3 flex h-20 w-20 items-center justify-center overflow-hidden rounded-full border border-dashed border-[#5B7344]/40 bg-[var(--bg-accent-soft)] text-[#5B7344] dark:border-[#8CA86E]/40 dark:text-[#8CA86E]">
                 {dashboardData.profile?.avatarUrl && dashboardData.profile.avatarUrl.trim() !== '' ? (
                   <img
                     src={dashboardData.profile.avatarUrl}
@@ -269,19 +270,19 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
                     className="h-full w-full object-cover"
                   />
                 ) : (
-                  <Icon name="User" className="h-8 w-8 text-zinc-400" />
+                  <EmbroideryHoopIcon size={30} />
                 )}
               </div>
 
-              <h2 className="mb-1 text-center text-lg font-semibold text-zinc-900 dark:text-white">
+              <h2 className="mb-1 text-center text-lg font-bold text-[var(--text-primary)]">
                 {dashboardData.profile?.firstName ? dashboardData.profile.firstName : t("user")}
               </h2>
               <button
                 onClick={() => handleTabChange("overview")}
-                className={`mt-2 rounded-full border px-6 py-2 text-sm font-medium transition-colors hover:bg-zinc-100 active:scale-[0.96] dark:hover:bg-white/10 ${
+                className={`mt-2 rounded-full border px-5 py-1.5 text-xs font-semibold transition-colors enabled:active:scale-[0.96] ${
                   activeTab === "overview"
-                    ? "border-zinc-300 bg-zinc-900/[0.06] text-zinc-900 dark:border-white/15 dark:bg-white/10 dark:text-white"
-                    : "border-transparent bg-zinc-100 text-zinc-600 dark:bg-white/5 dark:text-zinc-300 dark:hover:text-white"
+                    ? "border-[#5B7344] bg-[#5B7344] text-[#FAF7F2] dark:border-[#8CA86E] dark:bg-[#8CA86E] dark:text-[#172118]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[#5B7344]"
                 }`}
               >
                 {t("tabs.profile")}
@@ -289,28 +290,28 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
             </div>
 
             {/* ─── Navigation Tabs ─────────────────────────────────────── */}
-            <ul className="mt-4 space-y-0.5 lg:mt-6">
+            <ul className="mt-3 space-y-0.5">
               {tabs.map((tab) => {
                 if (tab.id === "overview") return null;
                 const isActive = activeTab === tab.id;
                 return (
                   <li key={tab.id}>
                     <button
-                      className={`group flex w-full items-center gap-3 rounded-xl py-2.5 px-3.5 font-medium transition-colors active:scale-[0.99] ${
+                      className={`group flex w-full items-center gap-3 rounded-xl py-2.5 px-3 font-medium transition-colors enabled:active:scale-[0.98] ${
                         isActive
-                          ? "bg-zinc-900/[0.06] text-zinc-900 dark:bg-white/10 dark:text-white"
-                          : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/5 dark:hover:text-zinc-200"
+                          ? "bg-[var(--bg-accent-soft)] text-[#425531] dark:text-[#A3BC88] font-semibold"
+                          : "text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)]"
                       }`}
                       onClick={() => handleTabChange(tab.id)}
                     >
                       <span
-                        className={`h-1.5 w-1.5 flex-shrink-0 rounded-full transition-opacity ${isActive ? "bg-[var(--color-active)] opacity-100" : "opacity-0"}`}
+                        className={`h-1.5 w-1.5 shrink-0 rounded-full transition-opacity ${isActive ? "bg-[#5B7344] dark:bg-[#8CA86E] opacity-100" : "opacity-0"}`}
                         aria-hidden="true"
                       />
                       <Icon
                         name={tab.icon as any}
-                        className={`h-5 w-5 flex-shrink-0 transition-colors ${
-                          isActive ? "text-zinc-900 dark:text-white" : "text-zinc-400 group-hover:text-zinc-700 dark:group-hover:text-zinc-300"
+                        className={`h-4 w-4 shrink-0 transition-colors ${
+                          isActive ? "text-[#5B7344] dark:text-[#8CA86E]" : "text-[var(--text-muted)] group-hover:text-[var(--text-primary)]"
                         }`}
                       />
                       <span className="text-sm">{t(tab.labelKey)}</span>
@@ -321,10 +322,10 @@ export const DashboardClient: React.FC<DashboardClientProps> = ({ initialData })
             </ul>
 
             {/* ─── Logout Button ───────────────────────────────────────── */}
-            <div className="mt-auto pt-6 lg:pt-4">
+            <div className="mt-auto pt-5 border-t border-[var(--border-subtle)]/70">
               <button
                 onClick={handleLogout}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-100 py-3 px-4 text-sm font-medium text-zinc-600 transition-colors hover:bg-zinc-200 hover:text-zinc-900 active:scale-[0.98] dark:bg-white/5 dark:text-zinc-300 dark:hover:bg-white/10 dark:hover:text-white"
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] py-2.5 px-4 text-sm font-medium text-[var(--text-secondary)] transition-colors hover:border-[#B84A39]/40 hover:text-[#B84A39] enabled:active:scale-[0.96]"
               >
                 <Icon name="LogOut" className="h-4 w-4" />
                 {t("common.logout")}

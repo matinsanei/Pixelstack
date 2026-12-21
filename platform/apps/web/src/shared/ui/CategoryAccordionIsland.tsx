@@ -1,7 +1,7 @@
 // src/shared/ui/CategoryAccordionIsland.tsx
 //
-// Shared L1 accordion island (island architecture — no dividers).
-// Pills either link out (commerce) or drill in-page via onSelectSlug.
+// Connected L1 accordion row for Sara Studio's unified category list.
+// Uses hairline dividers, warm linen/espresso tokens, and sage active highlights (zero purple).
 
 import NextLink from "next/link";
 import { Link } from "@/i18n/navigation";
@@ -34,48 +34,49 @@ export default function CategoryAccordionIsland({
   locale: string;
   open: boolean;
   onToggle: () => void;
-  /** When set, L2 pills drill in-page instead of navigating out. */
   onSelectSlug?: (slug: string) => void;
 }) {
   return (
     <section
-      className={`rounded-2xl border shadow-sm overflow-hidden transition-colors ${
+      className={`overflow-hidden transition-colors duration-150 ${
         open
-          ? "bg-white dark:bg-[#1e202d] border-[#7c3aed]/40 shadow-md shadow-sm"
-          : "bg-white dark:bg-[#14161f] border-gray-100 dark:border-white/5"
+          ? "bg-[var(--bg-accent-soft)]/55"
+          : "bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-muted)]/60"
       }`}
     >
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={open}
-        className="w-full flex items-center gap-2 p-4 text-start"
+        className="w-full flex items-center gap-2 px-3.5 py-3 text-start transition-colors duration-150 enabled:active:opacity-80"
       >
         <span className="flex-1 min-w-0 flex items-center gap-2">
-          <span className="font-bold text-sm text-gray-900 dark:text-gray-100 truncate">
+          <span className="font-semibold text-[13px] sm:text-sm text-[var(--text-primary)] truncate">
             {l1.title}
           </span>
           {l1.children.length > 0 && (
-            <span className="flex-shrink-0 text-[11px] font-semibold text-gray-400 dark:text-gray-500 bg-gray-100 dark:bg-white/5 rounded-full px-2 py-0.5">
-              {faNum(l1.children.length, locale)}
+            <span className="shrink-0 text-[11px] font-medium text-[var(--text-muted)] tabular-nums">
+              ({faNum(l1.children.length, locale)})
             </span>
           )}
         </span>
         <Icon
           name="ChevronDown"
-          size={18}
-          className={`flex-shrink-0 transition-transform duration-200 ${
-            open ? "rotate-180 text-[#7c3aed]" : "text-gray-300 dark:text-gray-600"
+          size={16}
+          className={`shrink-0 transition-transform duration-200 ${
+            open
+              ? "rotate-180 text-[#5B7344] dark:text-[#8CA86E]"
+              : "text-[var(--text-muted)]"
           }`}
         />
       </button>
       {open && l1.children.length > 0 && (
-        <div className="px-3.5 pb-3.5 flex flex-wrap gap-2">
+        <div className="px-3.5 pb-3 pt-0.5 flex flex-wrap gap-1.5">
           {l1.children.map((l2) => {
             const href = commerceHref(l2 as any, locale);
             const external = isExternalUrl(href);
             const pillClass =
-              "rounded-xl bg-gray-100 dark:bg-white/5 border border-gray-200/50 dark:border-white/5 px-3 py-2 text-[13px] font-semibold text-gray-700 dark:text-gray-200 active:bg-[#7c3aed] active:text-white active:border-[#7c3aed] transition-colors";
+              "rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] px-2.5 py-1.5 text-[12px] font-medium text-[var(--text-primary)] hover:border-[#5B7344] dark:hover:border-[#8CA86E] hover:text-[#425531] dark:hover:text-[#A3BC88] enabled:active:scale-[0.96] transition-colors duration-150";
             if (onSelectSlug) {
               return (
                 <button

@@ -78,7 +78,7 @@ export default function StickyProductBar({
             <span className="text-sm font-bold text-gray-800 dark:text-[#E6E6E6] truncate max-w-[270px] xl:max-w-[460px]">
               {product.name}
             </span>
-            <span className="text-lg font-extrabold text-zinc-900 dark:text-[#A855F7]">
+            <span className="text-lg font-extrabold text-[#425531] dark:text-[#A3BC88] tabular-nums">
               {formatMoney(product.price, product.currency, intlLocale(locale), shop.settings.currency)}
             </span>
           </div>
@@ -95,7 +95,7 @@ export default function StickyProductBar({
           <button
             onClick={() => handleAddToCart(quantity)}
             disabled={isAddingToCart || !inStock}
-            className="flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-zinc-900 hover:bg-zinc-900 dark:bg-[#A855F7] dark:hover:bg-[#9333EA] text-white font-bold text-sm transition-all hover:scale-[1.03] hover:shadow-lg hover:shadow-sm dark:hover:shadow-sm disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
+            className="flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#5B7344] hover:bg-[#425531] dark:bg-[#8CA86E] dark:hover:bg-[#9EB881] text-[#FAF7F2] dark:text-[#172118] font-bold text-sm transition-colors duration-150 enabled:active:scale-[0.96] disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {isAddingToCart ? (
               <>

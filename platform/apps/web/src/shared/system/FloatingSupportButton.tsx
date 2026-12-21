@@ -57,7 +57,7 @@ export default function FloatingSupportButton() {
   const chip = (
     <span className="relative flex h-9 w-9 shrink-0 items-center justify-center text-white">
       <span className="absolute -inset-1 rounded-full bg-zinc-900/50 animate-ping [animation-duration:2.6s]" />
-      <span className="relative flex h-9 w-9 items-center justify-center rounded-full from-indigo-500 to-violet-600 shadow-[inset_0_-6px_12px_rgba(0,0,0,0.25),0_4px_12px_rgba(0,0,0,0.3)]">
+      <span className="relative flex h-9 w-9 items-center justify-center rounded-full bg-[#5B7344] dark:bg-[#8CA86E] text-[#FAF7F2] dark:text-[#172118]">
         <Icon name="Headphones" size={18} strokeWidth={3} />
       </span>
     </span>

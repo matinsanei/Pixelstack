@@ -143,30 +143,30 @@ const UserWallet: React.FC = () => {
   }
 
   return (
-    <div className="bg-white dark:bg-[#1c1c22] border border-gray-200 dark:border-white/5 shadow-sm shadow-gray-200/50 dark:shadow-xl dark:shadow-black/10 rounded-2xl p-6 md:p-8 mb-6 opacity-0 animate-fade-in transition-colors duration-300">
+    <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-6 md:p-8 mb-6">
       {error && (
-        <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/30 rounded-xl p-4 mb-4">
-          <p className="text-red-600 dark:text-red-400 text-sm">{error}</p>
+        <div className="bg-[#B84A39]/10 border border-[#B84A39]/30 rounded-xl p-4 mb-4">
+          <p className="text-[#B84A39] dark:text-[#E59384] text-sm">{error}</p>
         </div>
       )}
 
       {/* Wallet Balance Card */}
-      <div className=" from-purple-600 to-purple-500 rounded-2xl p-6 mb-6 text-white shadow-lg shadow-sm">
+      <div className="bg-[#425531] dark:bg-[#2F3E23] border border-[#5B7344]/40 rounded-xl p-6 mb-6 text-[#FAF7F2]">
         <div className="flex justify-between items-start mb-4">
           <div>
-            <p className="text-sm opacity-90 mb-1">{t('balance')}</p>
-            <h2 className="text-3xl font-bold">{balance}</h2>
+            <p className="text-sm text-[#FAF7F2]/80 mb-1">{t('balance')}</p>
+            <h2 className="text-3xl font-bold tabular-nums">{balance}</h2>
           </div>
-          <div className="p-3 bg-white dark:bg-zinc-800 rounded-xl">
-            <Icon name="Wallet" className="w-6 h-6 text-zinc-900 dark:text-zinc-200" />
+          <div className="p-3 bg-[#FAF7F2]/12 rounded-xl border border-[#FAF7F2]/15">
+            <Icon name="Wallet" className="w-6 h-6 text-[#FAF7F2]" />
           </div>
         </div>
         <div className="flex gap-3">
-          <button className="flex-1 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-700 border border-transparent dark:border-zinc-700 rounded-xl py-2.5 px-4 text-sm font-semibold shadow-sm transition-all flex items-center justify-center gap-2">
+          <button className="flex-1 bg-[#FAF7F2] text-[#172118] hover:bg-[#EFEAD9] rounded-xl py-2.5 px-4 text-sm font-semibold transition-colors duration-150 enabled:active:scale-[0.96] flex items-center justify-center gap-2">
             <Icon name="Plus" weight="bold" className="w-4 h-4" />
             {t('addFunds')}
           </button>
-          <button className="flex-1 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-700 border border-transparent dark:border-zinc-700 rounded-xl py-2.5 px-4 text-sm font-semibold shadow-sm transition-all flex items-center justify-center gap-2">
+          <button className="flex-1 bg-transparent text-[#FAF7F2] hover:bg-[#FAF7F2]/10 border border-[#FAF7F2]/35 rounded-xl py-2.5 px-4 text-sm font-semibold transition-colors duration-150 enabled:active:scale-[0.96] flex items-center justify-center gap-2">
             <Icon name="ArrowUpFromLine" weight="bold" className="w-4 h-4" />
             {t('withdraw')}
           </button>

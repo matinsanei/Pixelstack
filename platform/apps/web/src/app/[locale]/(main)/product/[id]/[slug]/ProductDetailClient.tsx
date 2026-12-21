@@ -48,7 +48,7 @@ const AdditionalBlocksRenderer = React.lazy(
 const LightboxFallback: React.FC = () => (
   <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/80 backdrop-blur-sm">
     <div className="flex items-center justify-center p-4 rounded-2xl bg-white/10">
-      <div className="w-9 h-9 border-2 border-white/20 border-t-purple-500 rounded-full animate-spin" />
+      <div className="w-9 h-9 border-2 border-[#FAF7F2]/25 border-t-[#8CA86E] rounded-full animate-spin" />
     </div>
   </div>
 );

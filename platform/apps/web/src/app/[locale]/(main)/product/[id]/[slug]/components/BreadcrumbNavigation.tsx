@@ -95,7 +95,7 @@ const BreadcrumbNavigation: React.FC<BreadcrumbNavigationProps> = ({
               className={
                 idx === 0
                   ? // on mobile the home crumb is a prominent pill with an icon - the way out is always visible
-                    "inline-flex items-center gap-1.5 rounded-full border border-zinc-200 dark:border-white/15 bg-zinc-50 dark:bg-white/10 px-2.5 py-1 text-zinc-900 dark:text-[#C084FC] font-bold whitespace-nowrap transition-colors active:scale-95 sm:border-0 sm:bg-transparent sm:dark:bg-transparent sm:p-0 sm:font-medium sm:text-gray-400 sm:dark:text-[#9CA3AF]"
+                    "inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[#425531] dark:text-[#A3BC88] font-semibold whitespace-nowrap transition-colors enabled:active:scale-[0.96] sm:border-0 sm:bg-transparent sm:p-0 sm:font-medium sm:text-[var(--text-muted)]"
                   : "text-gray-400 dark:text-[#9CA3AF] hover:text-gray-600 dark:hover:text-[#E6E6E6] transition-colors whitespace-nowrap"
               }
             >

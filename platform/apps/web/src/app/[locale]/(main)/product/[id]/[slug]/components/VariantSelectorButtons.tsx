@@ -200,8 +200,8 @@ const VariantSelectorButtons: React.FC<VariantSelectorButtonsProps> = ({
                     !isAvailable
                       ? "bg-zinc-100 dark:bg-white/[0.04] text-zinc-400 dark:text-zinc-500 border-zinc-200 dark:border-white/10 cursor-not-allowed line-through opacity-60"
                       : isSelected
-                        ? "bg-zinc-900 dark:bg-indigo-600 text-white border-zinc-900 dark:border-indigo-500 shadow-md"
-                        : "bg-white dark:bg-[#18181D] text-zinc-700 dark:text-zinc-200 border-zinc-200 dark:border-white/15 hover:border-zinc-400 dark:hover:border-white/30 hover:bg-zinc-50 dark:hover:bg-white/[0.06]"
+                        ? "bg-[#5B7344] dark:bg-[#8CA86E] text-[#FAF7F2] dark:text-[#172118] border-[#5B7344] dark:border-[#8CA86E]"
+                        : "bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-subtle)] hover:border-[#5B7344] dark:hover:border-[#8CA86E]"
                   }
                 `}
               >
@@ -367,8 +367,8 @@ const VariantSelectorButtons: React.FC<VariantSelectorButtonsProps> = ({
                         !isAvailable
                           ? "bg-zinc-100 dark:bg-white/[0.04] text-zinc-400 dark:text-zinc-500 border-zinc-200 dark:border-white/10 cursor-not-allowed line-through opacity-60"
                           : isSelected
-                            ? "bg-zinc-900 dark:bg-indigo-600 text-white border-zinc-900 dark:border-indigo-500 shadow-md"
-                            : "bg-white dark:bg-[#18181D] text-zinc-700 dark:text-zinc-200 border-zinc-200 dark:border-white/15 hover:border-zinc-400 dark:hover:border-white/30 hover:bg-zinc-50 dark:hover:bg-white/[0.06]"
+                            ? "bg-[#5B7344] dark:bg-[#8CA86E] text-[#FAF7F2] dark:text-[#172118] border-[#5B7344] dark:border-[#8CA86E]"
+                            : "bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-subtle)] hover:border-[#5B7344] dark:hover:border-[#8CA86E]"
                       }
                     `}
                   >

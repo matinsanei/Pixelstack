@@ -158,7 +158,7 @@ function ValuePill({
             download
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-xs font-medium text-zinc-900 dark:text-[#C084FC] hover:underline"
+            className="inline-flex items-center gap-1 text-xs font-medium text-[#425531] dark:text-[#A3BC88] hover:underline"
           >
             <DownloadSimple size={14} />
             {value.name}

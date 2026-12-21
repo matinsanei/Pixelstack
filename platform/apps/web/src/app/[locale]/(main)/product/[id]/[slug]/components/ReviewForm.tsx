@@ -164,7 +164,7 @@ const ReviewForm: React.FC<ReviewFormProps> = ({ productSlug, onReviewSubmitted 
         <button
           type="submit"
           disabled={isLoading}
-          className="inline-flex items-center justify-center gap-2 px-6 py-2.5 text-sm font-bold text-white bg-zinc-900 hover:bg-zinc-900 dark:bg-[#A855F7] dark:hover:bg-[#9333EA] rounded-xl transition-all duration-200 shadow-md shadow-sm dark:shadow-sm focus:outline-none focus:ring-2 focus:ring-zinc-400/50 disabled:opacity-50 disabled:cursor-not-allowed"
+          className="inline-flex items-center justify-center gap-2 px-6 py-2.5 text-sm font-bold text-[#FAF7F2] dark:text-[#172118] bg-[#5B7344] hover:bg-[#425531] dark:bg-[#8CA86E] dark:hover:bg-[#9EB881] rounded-xl transition-colors duration-150 enabled:active:scale-[0.96] focus:outline-none focus:ring-2 focus:ring-[#5B7344]/50 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {isLoading ? (
             <>

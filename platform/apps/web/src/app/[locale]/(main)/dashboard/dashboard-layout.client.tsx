@@ -2,14 +2,17 @@
 
 export function DashboardLayoutClient({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen bg-white dark:bg-[#101015] transition-colors duration-500 relative overflow-x-hidden">
-      {/* Light mode background elements */}
-      <div className="absolute inset-0 bg-grid-pattern opacity-[0.01] dark:opacity-[0.02] pointer-events-none" />
-
-      {/* Main content */}
-      <div className="relative z-10">
-        {children}
-      </div>
+    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] relative overflow-x-clip">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 opacity-[0.18] dark:opacity-[0.04]"
+        style={{
+          backgroundImage:
+            'linear-gradient(to right, rgba(91,115,68,0.12) 1px, transparent 1px), linear-gradient(to bottom, rgba(91,115,68,0.12) 1px, transparent 1px)',
+          backgroundSize: '36px 36px',
+        }}
+      />
+      <div className="relative z-10">{children}</div>
     </div>
   );
 }

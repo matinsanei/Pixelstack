@@ -176,7 +176,7 @@ const Lightbox: React.FC<LightboxProps> = ({ images, initialIndex, onClose }) =>
 
         {isImageTransitioning && (
           <div className="absolute inset-0 flex items-center justify-center bg-black/20 backdrop-blur-sm z-20 rounded-2xl">
-            <div className="w-8 h-8 border-2 border-white/30 border-t-purple-500 rounded-full animate-spin" />
+            <div className="w-8 h-8 border-2 border-[#FAF7F2]/25 border-t-[#8CA86E] rounded-full animate-spin" />
           </div>
         )}
       </div>

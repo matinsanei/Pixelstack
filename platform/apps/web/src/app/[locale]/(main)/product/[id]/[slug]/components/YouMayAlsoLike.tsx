@@ -87,32 +87,32 @@ const YouMayAlsoLike: React.FC<YouMayAlsoLikeProps> = ({ productId }) => {
   if (!products || products.length === 0) return null;
 
   return (
-    <section className="py-8 md:py-12 w-full overflow-hidden bg-white dark:bg-[#000000] transition-colors duration-300">
+    <section className="py-8 md:py-12 w-full overflow-hidden bg-[var(--bg-canvas)] border-t border-[var(--border-subtle)] transition-colors duration-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Section Header */}
         <div className="flex items-center justify-between gap-3 mb-6 md:mb-8">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <div className="w-1 h-6 sm:h-7 md:h-8 from-purple-500 to-purple-600 dark:from-[#A855F7] dark:to-[#C084FC] rounded-full flex-shrink-0" />
-            <h2 className="text-lg sm:text-xl md:text-2xl font-black tracking-tight text-gray-900 dark:text-[#E6E6E6] truncate">
+            <div className="w-1 h-6 sm:h-7 md:h-8 bg-[#5B7344] dark:bg-[#8CA86E] rounded-full shrink-0" />
+            <h2 className="font-heading text-lg sm:text-xl md:text-2xl font-bold tracking-tight text-[var(--text-primary)] truncate">
               {t('youMayAlsoLike')}
             </h2>
-            <span className="hidden sm:inline text-[11px] md:text-xs font-semibold text-zinc-900 dark:text-[#C084FC] bg-zinc-50 dark:bg-white/10 border border-zinc-200 dark:border-white/15 px-2.5 py-0.5 md:py-1 rounded-full whitespace-nowrap flex-shrink-0">
+            <span className="hidden sm:inline text-[11px] md:text-xs font-semibold text-[#425531] dark:text-[#A3BC88] bg-[var(--bg-accent-soft)] border border-[#5B7344]/20 dark:border-[#8CA86E]/25 px-2.5 py-0.5 md:py-1 rounded-full whitespace-nowrap shrink-0">
               {t('aiPick')}
             </span>
           </div>
 
           {/* Carousel Controls – hidden on mobile */}
-          <div className="hidden sm:flex items-center gap-3 flex-shrink-0">
+          <div className="hidden sm:flex items-center gap-2 shrink-0">
             <button
               onClick={scrollPrev}
-              className="group w-9 h-9 md:w-10 md:h-10 rounded-xl border border-gray-200 dark:border-white/10 bg-white dark:bg-[#0a0a0a] flex items-center justify-center text-gray-500 dark:text-[#BDBDBD] hover:border-zinc-300 dark:hover:border-white/15 hover:bg-zinc-50 dark:hover:bg-white/10 hover:text-zinc-900 dark:hover:text-[#C084FC] transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-zinc-400/50 active:scale-95 shadow-sm"
+              className="group w-9 h-9 md:w-10 md:h-10 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-center text-[var(--text-muted)] hover:border-[#5B7344] dark:hover:border-[#8CA86E] hover:text-[#425531] dark:hover:text-[#A3BC88] transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-[#5B7344]/40 enabled:active:scale-[0.96]"
               aria-label={t('previousRecommendations')}
             >
               <AppIcon icon={direction === 'rtl' ? 'ChevronRight' : 'ChevronLeft'} size={18} />
             </button>
             <button
               onClick={scrollNext}
-              className="group w-9 h-9 md:w-10 md:h-10 rounded-xl border border-gray-200 dark:border-white/10 bg-white dark:bg-[#0a0a0a] flex items-center justify-center text-gray-500 dark:text-[#BDBDBD] hover:border-zinc-300 dark:hover:border-white/15 hover:bg-zinc-50 dark:hover:bg-white/10 hover:text-zinc-900 dark:hover:text-[#C084FC] transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-zinc-400/50 active:scale-95 shadow-sm"
+              className="group w-9 h-9 md:w-10 md:h-10 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-center text-[var(--text-muted)] hover:border-[#5B7344] dark:hover:border-[#8CA86E] hover:text-[#425531] dark:hover:text-[#A3BC88] transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-[#5B7344]/40 enabled:active:scale-[0.96]"
               aria-label={t('nextRecommendations')}
             >
               <AppIcon icon={direction === 'rtl' ? 'ChevronLeft' : 'ChevronRight'} size={18} />

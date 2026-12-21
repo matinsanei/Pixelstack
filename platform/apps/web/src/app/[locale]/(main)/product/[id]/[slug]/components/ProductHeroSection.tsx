@@ -388,7 +388,7 @@ const ProductHeroSection: React.FC<ProductHeroSectionProps> = ({
                 productInfoForDisplay.stock <= 0 ||
                 !productInfoForDisplay.isAvailableForPurchase
               }
-              className="relative w-full flex items-center justify-center gap-2 bg-zinc-900 hover:bg-zinc-900 dark:bg-[#A855F7] dark:hover:bg-[#9333EA] text-white font-bold py-3.5 px-4 rounded-xl shadow-md shadow-sm dark:shadow-sm transition-all duration-200 ease-out hover:scale-[1.01] hover:shadow-lg hover:shadow-sm dark:hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-zinc-400 focus:ring-offset-2 focus:ring-offset-white dark:focus:ring-offset-[#000000] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-md overflow-visible"
+              className="relative w-full flex items-center justify-center gap-2 bg-[#5B7344] hover:bg-[#425531] dark:bg-[#8CA86E] dark:hover:bg-[#9EB881] text-[#FAF7F2] dark:text-[#172118] font-bold py-3.5 px-4 rounded-xl transition-colors duration-150 enabled:active:scale-[0.96] focus:outline-none focus:ring-2 focus:ring-[#5B7344]/50 focus:ring-offset-2 focus:ring-offset-[var(--bg-canvas)] disabled:opacity-50 disabled:cursor-not-allowed overflow-visible"
               style={{
                 boxShadow: "0 0 0 0 rgba(168,85,247,0)",
                 transition: "all 0.2s cubic-bezier(0.2, 0.9, 0.4, 1.1)",
@@ -487,7 +487,7 @@ const ProductHeroSection: React.FC<ProductHeroSectionProps> = ({
                 <button
                   onClick={handleNotify}
                   aria-label={t("notificationUpdates")}
-                  className="w-9 h-9 flex items-center justify-center rounded-lg text-gray-400 dark:text-[#6B7280] bg-white dark:bg-[#0a0a0a] border border-gray-200 dark:border-white/10 hover:text-zinc-900 dark:hover:text-[#C084FC] hover:border-zinc-300 dark:hover:border-white/15 hover:bg-zinc-50 dark:hover:bg-white/10 transition-all focus:outline-none focus:ring-2 focus:ring-zinc-400/50 active:scale-95"
+                  className="w-9 h-9 flex items-center justify-center rounded-lg text-[var(--text-muted)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:text-[#425531] dark:hover:text-[#A3BC88] hover:border-[#5B7344] dark:hover:border-[#8CA86E] transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-[#5B7344]/40 enabled:active:scale-[0.96]"
                 >
                   <Icon name="Bell" size={16} />
                 </button>
@@ -500,7 +500,7 @@ const ProductHeroSection: React.FC<ProductHeroSectionProps> = ({
                 <button
                   onClick={handleViewAllFeatures}
                   aria-label={t("viewAllFeatures")}
-                  className="w-9 h-9 flex items-center justify-center rounded-lg text-gray-400 dark:text-[#6B7280] bg-white dark:bg-[#0a0a0a] border border-gray-200 dark:border-white/10 hover:text-zinc-900 dark:hover:text-[#C084FC] hover:border-zinc-300 dark:hover:border-white/15 hover:bg-zinc-50 dark:hover:bg-white/10 transition-all focus:outline-none focus:ring-2 focus:ring-zinc-400/50 active:scale-95"
+                  className="w-9 h-9 flex items-center justify-center rounded-lg text-[var(--text-muted)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:text-[#425531] dark:hover:text-[#A3BC88] hover:border-[#5B7344] dark:hover:border-[#8CA86E] transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-[#5B7344]/40 enabled:active:scale-[0.96]"
                 >
                   <Icon name="List" size={16} />
                 </button>

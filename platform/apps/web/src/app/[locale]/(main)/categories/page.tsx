@@ -58,8 +58,8 @@ export default async function CategoriesPage({
   );
 
   return (
-    <div className="min-h-screen bg-canvas dark:bg-canvas">
-      <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-6 pt-16 pb-10 flex flex-col gap-5 sm:gap-7">
+    <div className="min-h-screen bg-[var(--bg-canvas)]">
+      <div className="max-w-7xl mx-auto pt-14 lg:pt-16 pb-8">
         <CategoriesHeroIsland
           title={overview?.heroTitle || t("browseCategories")}
           subtitle={overview?.heroSubtitle || t("exploreDesc")}

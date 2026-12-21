@@ -71,16 +71,16 @@ const RelatedProducts: React.FC<RelatedProductsProps> = ({ productId }) => {
         }
       `}</style>
 
-      <section className="py-10 w-full overflow-hidden bg-white dark:bg-[#000000] transition-colors duration-300">
+      <section className="py-10 w-full overflow-hidden bg-[var(--bg-canvas)] border-t border-[var(--border-subtle)] transition-colors duration-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {/* Section Header with Purple Enterprise Accent */}
+          {/* Section Header */}
           <div className="flex items-center justify-between mb-6 md:mb-8">
             <div className="flex items-center gap-3">
-              <div className="w-1 h-7 from-purple-500 to-purple-600 dark:from-[#A855F7] dark:to-[#C084FC] rounded-full" />
-              <h2 className="text-xl md:text-2xl font-black tracking-tight text-gray-900 dark:text-[#E6E6E6]">
+              <div className="w-1 h-7 bg-[#5B7344] dark:bg-[#8CA86E] rounded-full" />
+              <h2 className="font-heading text-xl md:text-2xl font-bold tracking-tight text-[var(--text-primary)]">
                 {t('youMayAlsoLike')}
               </h2>
-              <span className="text-[11px] font-semibold text-zinc-900 dark:text-[#C084FC] bg-zinc-50 dark:bg-white/10 border border-zinc-200 dark:border-white/15 px-2.5 py-0.5 rounded-full">
+              <span className="text-[11px] font-semibold text-[#425531] dark:text-[#A3BC88] bg-[var(--bg-accent-soft)] border border-[#5B7344]/20 dark:border-[#8CA86E]/25 px-2.5 py-0.5 rounded-full">
                 {t('related')}
               </span>
             </div>
@@ -89,14 +89,14 @@ const RelatedProducts: React.FC<RelatedProductsProps> = ({ productId }) => {
             <div className="flex items-center gap-2">
               <button
                 onClick={scrollPrev}
-                className="group w-9 h-9 md:w-10 md:h-10 rounded-xl border border-gray-200 dark:border-white/10 bg-white dark:bg-[#0a0a0a] flex items-center justify-center text-gray-500 dark:text-[#BDBDBD] hover:border-zinc-300 dark:hover:border-white/15 hover:bg-zinc-50 dark:hover:bg-white/10 hover:text-zinc-900 dark:hover:text-[#C084FC] transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-zinc-400/50 active:scale-95 shadow-sm"
+                className="group w-9 h-9 md:w-10 md:h-10 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-center text-[var(--text-muted)] hover:border-[#5B7344] dark:hover:border-[#8CA86E] hover:text-[#425531] dark:hover:text-[#A3BC88] transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-[#5B7344]/40 enabled:active:scale-[0.96]"
                 aria-label={t('previousRelated')}
               >
                 <AppIcon icon={direction === 'rtl' ? 'ChevronRight' : 'ChevronLeft'} size={18} />
               </button>
               <button
                 onClick={scrollNext}
-                className="group w-9 h-9 md:w-10 md:h-10 rounded-xl border border-gray-200 dark:border-white/10 bg-white dark:bg-[#0a0a0a] flex items-center justify-center text-gray-500 dark:text-[#BDBDBD] hover:border-zinc-300 dark:hover:border-white/15 hover:bg-zinc-50 dark:hover:bg-white/10 hover:text-zinc-900 dark:hover:text-[#C084FC] transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-zinc-400/50 active:scale-95 shadow-sm"
+                className="group w-9 h-9 md:w-10 md:h-10 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-center text-[var(--text-muted)] hover:border-[#5B7344] dark:hover:border-[#8CA86E] hover:text-[#425531] dark:hover:text-[#A3BC88] transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-[#5B7344]/40 enabled:active:scale-[0.96]"
                 aria-label={t('nextRelated')}
               >
                 <AppIcon icon={direction === 'rtl' ? 'ChevronLeft' : 'ChevronRight'} size={18} />

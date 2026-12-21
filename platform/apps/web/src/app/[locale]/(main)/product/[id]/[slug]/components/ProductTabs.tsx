@@ -279,7 +279,7 @@ export const normalizeToMarkdown = (raw: unknown): string => {
 // ─── Styled Markdown building blocks (purple theme + dark mode + RTL-safe) ──
 const MdH1 = memo(({ children }: { children?: React.ReactNode }) => (
   <h1 className="flex items-center gap-2.5 text-2xl sm:text-3xl font-extrabold text-gray-900 dark:text-[#E6E6E6] mt-2 mb-5">
-    <span className="inline-block w-1.5 h-[1.2em] rounded-full bg-zinc-900 dark:bg-[#A855F7] shrink-0" />
+    <span className="inline-block w-1.5 h-[1.2em] rounded-full bg-[#5B7344] dark:bg-[#8CA86E] shrink-0" />
     {children}
   </h1>
 ));
@@ -287,7 +287,7 @@ MdH1.displayName = "MdH1";
 
 const MdH2 = memo(({ children }: { children?: React.ReactNode }) => (
   <h2 className="flex items-center gap-2.5 text-xl sm:text-2xl font-bold text-gray-900 dark:text-[#E6E6E6] mt-8 mb-4">
-    <span className="inline-block w-1 h-[1.1em] rounded-full bg-zinc-900 dark:bg-[#A855F7] shrink-0" />
+    <span className="inline-block w-1 h-[1.1em] rounded-full bg-[#5B7344] dark:bg-[#8CA86E] shrink-0" />
     {children}
   </h2>
 ));
@@ -313,7 +313,7 @@ const MdCode = memo(
     const isInline = !className && !text.includes("\n");
     if (isInline) {
       return (
-        <code className="px-1.5 py-0.5 rounded-md text-[0.85em] font-mono text-zinc-900 dark:text-[#C084FC] bg-zinc-50 dark:bg-white/10 border border-zinc-200/70 dark:border-white/15">
+        <code className="px-1.5 py-0.5 rounded-md text-[0.85em] font-mono text-[#425531] dark:text-[#A3BC88] bg-[var(--bg-accent-soft)] border border-[var(--border-subtle)]">
           {text}
         </code>
       );
@@ -323,7 +323,7 @@ const MdCode = memo(
       <div className="my-6 rounded-2xl overflow-hidden border border-gray-200 dark:border-white/10 shadow-sm">
         {(language) && (
           <div className="flex items-center justify-between px-4 py-2 bg-gray-50 dark:bg-white/5 border-b border-gray-200 dark:border-white/10">
-            <span className="text-[11px] font-mono font-semibold text-zinc-900 dark:text-[#C084FC] uppercase tracking-widest">
+            <span className="text-[11px] font-mono font-semibold text-[#425531] dark:text-[#A3BC88] uppercase tracking-widest">
               {language}
             </span>
             <div className="flex gap-1.5">
@@ -362,7 +362,7 @@ export const markdownComponents: Components = {
         href={safe}
         target={isExternal ? "_blank" : undefined}
         rel={isExternal ? "noopener noreferrer" : undefined}
-        className="text-zinc-900 dark:text-[#C084FC] font-medium underline underline-offset-4 decoration-zinc-300 dark:decoration-zinc-500/40 hover:decoration-zinc-600 dark:hover:decoration-[#C084FC] transition-colors"
+        className="text-[#425531] dark:text-[#A3BC88] font-medium underline underline-offset-4 decoration-[#5B7344]/40 hover:decoration-[#5B7344] transition-colors"
       >
         {children}
       </a>
@@ -391,12 +391,12 @@ export const markdownComponents: Components = {
     <em className="italic text-gray-700 dark:text-[#BDBDBD]">{children}</em>
   ),
   ul: ({ children }) => (
-    <ul className="my-4 space-y-2 ps-5 list-disc marker:text-zinc-900 dark:marker:text-[#A855F7] text-gray-700 dark:text-[#BDBDBD]">
+    <ul className="my-4 space-y-2 ps-5 list-disc marker:text-[#5B7344] dark:marker:text-[#8CA86E] text-[var(--text-primary)]/90">
       {children}
     </ul>
   ),
   ol: ({ children }) => (
-    <ol className="my-4 space-y-2 ps-5 list-decimal marker:text-zinc-900 dark:marker:text-[#A855F7] marker:font-semibold text-gray-700 dark:text-[#BDBDBD]">
+    <ol className="my-4 space-y-2 ps-5 list-decimal marker:text-[#5B7344] dark:marker:text-[#8CA86E] marker:font-semibold text-[var(--text-primary)]/90">
       {children}
     </ol>
   ),
@@ -404,7 +404,7 @@ export const markdownComponents: Components = {
     <li className="leading-8 ps-1 text-start">{children}</li>
   ),
   blockquote: ({ children }) => (
-    <blockquote className="my-6 rounded-e-2xl border-s-4 border-zinc-600 dark:border-[#A855F7] bg-zinc-50/70 dark:bg-white/10 px-4 sm:px-5 py-4 text-gray-700 dark:text-[#BDBDBD] [&>p]:my-2">
+    <blockquote className="my-6 rounded-e-xl border-s-4 border-[#5B7344] dark:border-[#8CA86E] bg-[var(--bg-accent-soft)]/60 px-4 sm:px-5 py-4 text-[var(--text-primary)]/90 [&>p]:my-2">
       {children}
     </blockquote>
   ),
@@ -451,7 +451,7 @@ export const markdownComponents: Components = {
   hr: () => (
     <div className="my-8 flex items-center gap-3" aria-hidden="true">
       <div className="flex-1 h-px bg-gray-200 dark:bg-white/10" />
-      <span className="w-1.5 h-1.5 rounded-full bg-zinc-900 dark:bg-[#A855F7]" />
+      <span className="w-1.5 h-1.5 rounded-full bg-[#5B7344] dark:bg-[#8CA86E]" />
       <div className="flex-1 h-px bg-gray-200 dark:bg-white/10" />
     </div>
   ),
@@ -574,11 +574,11 @@ const ProductTabs: React.FC<ProductTabsProps> = ({ product }) => {
 
   const renderHeader = (s: (typeof SECTIONS)[number], index: number) => (
     <div className="flex items-center gap-3">
-      <span className="flex items-center justify-center w-11 h-11 rounded-xl bg-zinc-50 dark:bg-white/10 text-zinc-900 dark:text-[#C084FC] border border-zinc-100 dark:border-white/15 flex-shrink-0">
+      <span className="flex items-center justify-center w-11 h-11 rounded-xl bg-[var(--bg-accent-soft)] text-[#425531] dark:text-[#A3BC88] border border-[var(--border-subtle)] shrink-0">
         <Icon name={s.icon} size={20} />
       </span>
       <div className="flex items-baseline gap-2">
-        <span className="text-sm font-mono font-semibold text-zinc-700 dark:text-[#A855F7]">
+        <span className="text-sm font-mono font-semibold text-[#425531] dark:text-[#A3BC88]">
           0{index + 1}
         </span>
         <h2 className="text-lg sm:text-xl font-bold text-gray-900 dark:text-[#E6E6E6]">
@@ -602,7 +602,7 @@ const ProductTabs: React.FC<ProductTabsProps> = ({ product }) => {
             onClick={() => scrollToSection(s.id)}
             className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all ${
               activeId === s.id
-                ? "bg-zinc-900 dark:bg-[#A855F7] text-white shadow-md shadow-sm"
+                ? "bg-[#5B7344] dark:bg-[#8CA86E] text-[#FAF7F2] dark:text-[#172118]"
                 : "text-gray-600 dark:text-[#BDBDBD] hover:bg-gray-50 dark:hover:bg-white/5"
             }`}
           >
@@ -698,7 +698,7 @@ const ProductTabs: React.FC<ProductTabsProps> = ({ product }) => {
                         className="p-4 rounded-xl border border-gray-200 dark:border-white/10 bg-white dark:bg-[#0a0a0a] hover:border-zinc-300 dark:hover:border-white/15 transition-all duration-200"
                       >
                         <div className="flex items-center gap-2 mb-2">
-                          <Icon name={m.icon} size={16} className="text-zinc-900 dark:text-[#C084FC]" />
+                          <Icon name={m.icon} size={16} className="text-[#5B7344] dark:text-[#8CA86E]" />
                           <span className="text-sm font-semibold text-gray-800 dark:text-[#E6E6E6]">
                             {m.title}
                           </span>

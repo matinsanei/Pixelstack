@@ -727,7 +727,7 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
             <div className="absolute inset-0 bg-black/40 dark:bg-black/60 light:bg-white/80 backdrop-blur-md flex flex-col items-center justify-center z-20 rounded-2xl animate-in fade-in duration-300">
               <div className="relative">
                 <div className="absolute inset-0 bg-gray-500/20 blur-3xl rounded-full" />
-                <Icon name="LoaderCircle" className="relative animate-spin text-gray-300 mb-6" size={48} />
+                <Icon name="LoaderCircle" className="relative animate-spin text-[#5B7344] dark:text-[#8CA86E] mb-6" size={48} />
               </div>
               <p className="text-gray-100 dark:text-gray-100 light:text-gray-800 text-lg font-semibold text-center px-4 mb-1">{currentFact}</p>
               <p className="text-xs text-gray-400 dark:text-gray-400 light:text-gray-500 font-medium tracking-wide uppercase">{t('applyingFilters')}</p>
@@ -802,7 +802,7 @@ const ProductListingClient: React.FC<ProductListingClientProps> = ({
           {isLoadingMore && (
             <div className="flex justify-center py-8">
               <div className="flex flex-col items-center gap-3 bg-gray-50 dark:bg-white/5 backdrop-blur-sm px-6 py-4 rounded-xl border border-gray-100 dark:border-white/[0.04]">
-                <Icon name="LoaderCircle" className="animate-spin text-gray-400 dark:text-gray-500" size={28} />
+                <Icon name="LoaderCircle" className="animate-spin text-[#5B7344] dark:text-[#8CA86E]" size={28} />
                 <p className="text-xs font-medium text-gray-400 dark:text-gray-500 tracking-wide uppercase">{t('loadMore')}</p>
               </div>
             </div>

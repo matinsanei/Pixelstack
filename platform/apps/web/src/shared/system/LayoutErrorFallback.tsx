@@ -8,11 +8,17 @@ const LayoutErrorFallback = memo(function LayoutErrorFallback() {
   const t = useTranslations("layoutError");
 
   return (
-    <div className="relative min-h-screen flex items-center justify-center overflow-hidden bg-white text-gray-900 dark:bg-[#000000] dark:text-white">
-      {/* Decorative background */}
-      <div className="absolute inset-0 from-indigo-50 via-white to-neutral-100 dark:from-neutral-950 dark:via-black dark:to-neutral-950" />
-      <div className="absolute inset-0" />
-      <div className="absolute inset-0" />
+    <div className="relative min-h-screen flex items-center justify-center overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      {/* Subtle linen weave */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 opacity-[0.22] dark:opacity-[0.05]"
+        style={{
+          backgroundImage:
+            "linear-gradient(to right, rgba(91,115,68,0.14) 1px, transparent 1px), linear-gradient(to bottom, rgba(91,115,68,0.14) 1px, transparent 1px)",
+          backgroundSize: "32px 32px",
+        }}
+      />
 
       <div className="relative z-10 text-center px-6 sm:px-8 py-16 sm:py-24 w-full flex flex-col items-center">
         {/* Icon */}

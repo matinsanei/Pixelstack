@@ -1,12 +1,17 @@
 // (main)/categories/components/CategoriesHeroIsland.tsx
 //
-// Flat enterprise hero for the categories overview — NO gradients.
-// Without image: solid surface + purple accents.
-// With CMS image: full-bleed cover + flat dark scrim.
+// Cohesive editorial header band for the categories overview.
+// Zero purple badges, zero floating island cards — uses Sara Studio linen/sage tokens
+// and custom embroidery icons.
 
-import Icon from "@/shared/ui/AppIcon";
 import Image from "next/image";
 import { strapiMediaUrl } from "@/shared/utils/category-tree";
+import {
+  EmbroideryHoopIcon,
+  LinenSwatchIcon,
+  StitchBlossomIcon,
+  ThreadSpoolIcon,
+} from "@/shared/ui/EmbroideryIcons";
 
 export default function CategoriesHeroIsland({
   title,
@@ -32,10 +37,10 @@ export default function CategoriesHeroIsland({
   subgroupsLabel: string;
 }) {
   const resolved = strapiMediaUrl(imageUrl);
-  // With a CMS image: full-bleed cover background + flat scrim (no gradients).
+
   if (resolved) {
     return (
-      <section className="relative overflow-hidden rounded-3xl border border-gray-100 dark:border-white/5 shadow-sm">
+      <section className="relative overflow-hidden border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
         <Image
           src={resolved}
           alt={imageAlt || ""}
@@ -44,25 +49,25 @@ export default function CategoriesHeroIsland({
           sizes="(max-width: 1280px) 100vw, 1280px"
           priority
         />
-        <div className="absolute inset-0 bg-black/60" />
-        <div className="relative p-5 sm:p-6 flex flex-col gap-3">
-          <h1 className="text-lg sm:text-2xl font-extrabold text-white leading-snug">
+        <div className="absolute inset-0 bg-[#172118]/65" />
+        <div className="relative px-4 py-6 sm:px-6 sm:py-8 flex flex-col gap-3">
+          <h1 className="font-heading text-xl sm:text-2xl font-bold text-[#FAF7F2] leading-snug">
             {title}
           </h1>
-          <p className="text-[13px] sm:text-sm text-white/85 leading-relaxed line-clamp-2">
+          <p className="text-[13px] sm:text-sm text-[#F5F2DF]/85 leading-relaxed max-w-2xl">
             {subtitle}
           </p>
-          <div className="flex flex-wrap gap-1.5 sm:gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white text-gray-900 text-[11px] sm:text-xs font-extrabold px-3 py-1 shadow-md">
-              <Icon name="Shapes" size={13} />
+          <div className="flex flex-wrap gap-x-4 gap-y-2 pt-1 text-xs font-medium text-[#F5F2DF]">
+            <span className="inline-flex items-center gap-1.5 tabular-nums">
+              <EmbroideryHoopIcon size={14} className="text-[#D4E2C4]" />
               {l0} {categoriesLabel}
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-black/55 text-white border border-white/25 text-[11px] sm:text-xs font-bold px-3 py-1 backdrop-blur-sm">
-              <Icon name="Folder" size={13} />
+            <span className="inline-flex items-center gap-1.5 tabular-nums">
+              <ThreadSpoolIcon size={14} className="text-[#D4E2C4]" />
               {l1} {groupsLabel}
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-black/55 text-white border border-white/25 text-[11px] sm:text-xs font-bold px-3 py-1 backdrop-blur-sm">
-              <Icon name="Tags" size={13} />
+            <span className="inline-flex items-center gap-1.5 tabular-nums">
+              <LinenSwatchIcon size={14} className="text-[#D4E2C4]" />
               {l2} {subgroupsLabel}
             </span>
           </div>
@@ -70,30 +75,31 @@ export default function CategoriesHeroIsland({
       </section>
     );
   }
+
   return (
-    <section className="rounded-3xl bg-white dark:bg-[#14161f] border border-gray-100 dark:border-white/5 shadow-sm p-5 sm:p-6 flex items-center gap-4 sm:gap-5">
-      <span className="hidden sm:flex w-12 h-12 flex-shrink-0 rounded-2xl bg-[#7c3aed]/10 dark:bg-[#7c3aed]/20 text-[#7c3aed] dark:text-zinc-300 items-center justify-center">
-        <Icon name="LayoutGrid" size={22} />
+    <section className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-5 sm:px-6 sm:py-6 flex items-start sm:items-center gap-4">
+      <span className="hidden sm:flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#5B7344]/25 bg-[var(--bg-accent-soft)] text-[#5B7344] dark:border-[#8CA86E]/30 dark:text-[#8CA86E]">
+        <StitchBlossomIcon size={22} />
       </span>
 
       <div className="flex-1 min-w-0">
-        <h1 className="text-lg sm:text-2xl font-extrabold text-gray-900 dark:text-white leading-snug">
+        <h1 className="font-heading text-lg sm:text-2xl font-bold text-[var(--text-primary)] leading-snug">
           {title}
         </h1>
-        <p className="mt-1 text-[13px] sm:text-sm text-gray-500 dark:text-gray-400 leading-relaxed line-clamp-2">
+        <p className="mt-1 text-[13px] sm:text-sm text-[var(--text-muted)] leading-relaxed max-w-2xl">
           {subtitle}
         </p>
-        <div className="flex flex-wrap gap-1.5 sm:gap-2 mt-3">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#7c3aed] text-white text-[11px] sm:text-xs font-extrabold px-3 py-1 shadow-md shadow-sm">
-            <Icon name="Shapes" size={13} />
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] sm:text-xs font-medium">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#5B7344] dark:bg-[#8CA86E] px-2.5 py-1 text-[#FAF7F2] dark:text-[#172118] tabular-nums">
+            <EmbroideryHoopIcon size={13} />
             {l0} {categoriesLabel}
           </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#7c3aed]/10 dark:bg-[#7c3aed]/20 text-[#7c3aed] dark:text-zinc-300 text-[11px] sm:text-xs font-bold px-3 py-1">
-            <Icon name="Folder" size={13} />
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1 text-[var(--text-secondary)] tabular-nums">
+            <ThreadSpoolIcon size={13} className="text-[#5B7344] dark:text-[#8CA86E]" />
             {l1} {groupsLabel}
           </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#7c3aed]/10 dark:bg-[#7c3aed]/20 text-[#7c3aed] dark:text-zinc-300 text-[11px] sm:text-xs font-bold px-3 py-1">
-            <Icon name="Tags" size={13} />
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1 text-[var(--text-secondary)] tabular-nums">
+            <LinenSwatchIcon size={13} className="text-[#5B7344] dark:text-[#8CA86E]" />
             {l2} {subgroupsLabel}
           </span>
         </div>

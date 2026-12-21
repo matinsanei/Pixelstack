@@ -186,77 +186,83 @@ export default function CategoriesExplorer({
   if (tree.length === 0) return null;
 
   return (
-    <div className="grid grid-cols-[76px_1fr] lg:grid-cols-[104px_1fr] gap-3 lg:gap-6">
-      {/* ── Rail: native nested scroll (rail first, page chains at edges) ── */}
-      <aside aria-label="categories">
+    <div className="grid grid-cols-[80px_minmax(0,1fr)] lg:grid-cols-[112px_minmax(0,1fr)] border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
+      {/* ── Connected side rail (no floating island gaps) ── */}
+      <aside
+        aria-label="categories"
+        className="border-e border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+      >
         <div
           data-rail
-          className="sticky top-16 lg:top-24 max-h-[calc(100vh-6rem)] lg:max-h-[calc(100vh-8rem)] overflow-y-auto no-scrollbar pb-[30vh] lg:pb-6"
+          className="sticky top-14 lg:top-16 max-h-[calc(100dvh-3.5rem)] lg:max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain no-scrollbar divide-y divide-[var(--border-subtle)]/50 pb-20 lg:pb-6"
         >
-          <div className="flex flex-col gap-1.5">
-            {tree.map((l0) => {
-              const active = l0.slug === activeSlug;
-              const iconUrl = pickMedia(l0.icon, 156);
-              return (
-                <a
-                  key={l0.id}
-                  href={`#l0-${l0.slug}`}
-                  ref={(el) => {
-                    if (el) pillRefs.current.set(l0.slug, el);
-                    else pillRefs.current.delete(l0.slug);
-                  }}
-                  onClick={(e) => {
-                    // Own the scroll (native anchor jump would race it).
-                    e.preventDefault();
-                    history.replaceState(null, "", `#l0-${l0.slug}`);
-                    toggleExpand(l0.slug);
-                  }}
-                  aria-current={active ? "true" : undefined}
-                  className={`group relative flex flex-col items-center gap-1.5 rounded-2xl px-1 lg:px-2 py-2 lg:py-3 transition-colors duration-200 m-1 ${
+          {tree.map((l0) => {
+            const active = l0.slug === activeSlug;
+            const iconUrl = pickMedia(l0.icon, 156);
+            return (
+              <a
+                key={l0.id}
+                href={`#l0-${l0.slug}`}
+                ref={(el) => {
+                  if (el) pillRefs.current.set(l0.slug, el);
+                  else pillRefs.current.delete(l0.slug);
+                }}
+                onClick={(e) => {
+                  e.preventDefault();
+                  history.replaceState(null, "", `#l0-${l0.slug}`);
+                  toggleExpand(l0.slug);
+                }}
+                aria-current={active ? "true" : undefined}
+                className={`group relative flex flex-col items-center gap-1.5 px-1.5 lg:px-2.5 py-2.5 lg:py-3 transition-colors duration-150 ${
+                  active
+                    ? "bg-[var(--bg-canvas)]"
+                    : "hover:bg-[var(--bg-surface-muted)]/70"
+                }`}
+              >
+                <span
+                  className={`absolute top-0 bottom-0 start-0 w-[3px] bg-[#5B7344] dark:bg-[#8CA86E] transition-opacity duration-150 ${
+                    active ? "opacity-100" : "opacity-0"
+                  }`}
+                />
+                {iconUrl ? (
+                  <span className="relative w-11 h-11 lg:w-12 lg:h-12 rounded-lg overflow-hidden bg-[var(--bg-canvas)] border border-[var(--border-subtle)]/70">
+                    <Image
+                      src={iconUrl}
+                      alt=""
+                      fill
+                      className="object-cover"
+                      sizes="48px"
+                      unoptimized
+                    />
+                  </span>
+                ) : (
+                  <span
+                    className={`w-11 h-11 lg:w-12 lg:h-12 rounded-lg grid place-items-center text-sm font-bold border transition-colors ${
                       active
-                        ? "bg-zinc-50 dark:bg-white/10 ring-1 ring-zinc-400/60 dark:ring-white/30"
-                        : "hover:bg-gray-100/60 dark:hover:bg-white/5"
+                        ? "bg-[var(--bg-accent-soft)] border-[#5B7344]/40 text-[#425531] dark:border-[#8CA86E]/40 dark:text-[#A3BC88]"
+                        : "bg-[var(--bg-canvas)] border-[var(--border-subtle)]/60 text-[var(--text-muted)]"
                     }`}
                   >
-                    <span
-                      className={`absolute top-1/2 -translate-y-1/2 right-0 h-8 w-1 rounded-l-full bg-zinc-900 transition-opacity duration-300 ${
-                        active ? "opacity-100" : "opacity-0"
-                      }`}
-                    />
-                    {iconUrl ? (
-                      <span className="relative w-[52px] h-[52px] rounded-2xl overflow-hidden bg-white dark:bg-[#1e202d] ring-1 ring-gray-200/70 dark:ring-white/10">
-                        <Image
-                          src={iconUrl}
-                          alt=""
-                          fill
-                          className="object-cover"
-                          sizes="52px"
-                          unoptimized
-                        />
-                      </span>
-                    ) : (
-                      <span className="w-[52px] h-[52px] rounded-2xl grid place-items-center text-base font-extrabold bg-white dark:bg-[#1e202d] ring-1 ring-gray-200/70 dark:ring-white/10 text-gray-400">
-                        {l0.title.slice(0, 1)}
-                      </span>
-                    )}
-                    <span
-                      className={`text-[10.5px] lg:text-[11px] font-semibold text-center leading-tight line-clamp-2 transition-colors ${
-                        active
-                          ? "text-zinc-900 dark:text-zinc-300"
-                          : "text-gray-500 dark:text-gray-500 group-hover:text-gray-800 dark:group-hover:text-gray-200"
-                      }`}
-                    >
-                      {l0.title}
-                    </span>
-                  </a>
-              );
-            })}
-          </div>
+                    {l0.title.slice(0, 1)}
+                  </span>
+                )}
+                <span
+                  className={`text-[10.5px] lg:text-[11px] font-medium text-center leading-tight line-clamp-2 transition-colors ${
+                    active
+                      ? "text-[#425531] dark:text-[#A3BC88] font-semibold"
+                      : "text-[var(--text-muted)] group-hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  {l0.title}
+                </span>
+              </a>
+            );
+          })}
         </div>
       </aside>
 
-      {/* ── Sections ── */}
-      <div className="flex flex-col gap-2 min-w-0 pb-8">
+      {/* ── Unified sections list (separated by hairlines, not floating boxes) ── */}
+      <div className="divide-y divide-[var(--border-subtle)] min-w-0">
         {sections.map(({ l0, subgroupCount }) => {
           const liveChildren = l0.children.filter(isLiveL1);
           const expanded = expandedSlug === l0.slug;
@@ -268,44 +274,41 @@ export default function CategoriesExplorer({
               key={l0.id}
               id={`l0-${l0.slug}`}
               data-l0-section={l0.slug}
-              className={`flex flex-col gap-3 scroll-mt-32 lg:scroll-mt-24 rounded-3xl transition-colors duration-200 ${
-                expanded
-                  ? "bg-white dark:bg-[#14161f] border border-zinc-200 dark:border-white/15 shadow-md p-3 sm:p-4"
-                  : "bg-transparent border border-transparent p-0"
+              className={`scroll-mt-24 transition-colors duration-150 ${
+                expanded ? "bg-[var(--bg-canvas)]" : "bg-[var(--bg-canvas)]"
               }`}
             >
-              {/* L0 header — tap toggles the section in place */}
+              {/* L0 header row */}
               <button
                 type="button"
                 onClick={() => toggleExpand(l0.slug)}
                 aria-expanded={expanded}
-                className="group relative flex items-center justify-between gap-3 rounded-2xl px-4 sm:px-5 py-3.5 sm:py-4 bg-white dark:bg-[#14161f] ring-1 ring-gray-100 dark:ring-white/5 hover:ring-zinc-400 dark:hover:ring-white/40 transition-all duration-300 hover:shadow-md text-start w-full"
+                className={`group flex items-center justify-between gap-3 px-3.5 sm:px-5 py-3.5 sm:py-4 text-start w-full transition-colors duration-150 ${
+                  expanded
+                    ? "bg-[var(--bg-accent-soft)]/45 border-b border-[var(--border-subtle)]/70"
+                    : "hover:bg-[var(--bg-surface)]/70"
+                }`}
               >
-                <span className="relative flex items-center gap-3 min-w-0">
-                  <span className="flex flex-col min-w-0">
-                    <span className="truncate text-sm sm:text-base font-bold text-gray-900 dark:text-white">
-                      {l0.title}
-                    </span>
-                    <span className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
-                      {faNum(subgroupCount, locale)} {t("groupUnit")}
-                    </span>
+                <span className="flex flex-col min-w-0">
+                  <span className="truncate text-sm sm:text-base font-bold text-[var(--text-primary)]">
+                    {l0.title}
+                  </span>
+                  <span className="text-[11px] text-[var(--text-muted)] mt-0.5 tabular-nums">
+                    {faNum(subgroupCount, locale)} {t("groupUnit")}
                   </span>
                 </span>
                 <span
-                  className={`relative grid h-8 w-8 shrink-0 place-items-center rounded-full transition-all duration-300 ${
+                  className={`grid h-7 w-7 shrink-0 place-items-center rounded-full border transition-transform duration-200 ${
                     expanded
-                      ? "bg-zinc-900 text-white rotate-180"
-                      : "bg-gray-100 dark:bg-[#1e202d] text-gray-400"
+                      ? "bg-[#5B7344] border-[#5B7344] text-[#FAF7F2] dark:bg-[#8CA86E] dark:border-[#8CA86E] dark:text-[#172118] rotate-180"
+                      : "bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-muted)]"
                   }`}
                 >
-                  <Icon name="ChevronDown" size={16} />
+                  <Icon name="ChevronDown" size={15} />
                 </span>
               </button>
 
-              {/* Extended content: telescopic open/close.
-                  grid-rows animation = cheap (no JS measuring, no reflow
-                  storms on weak devices). Stays mounted once fetched so
-                  reopening is instant. */}
+              {/* Telescopic content */}
               <div
                 className={`grid transition-[grid-template-rows] duration-300 ease-out ${
                   expanded ? "[grid-template-rows:1fr]" : "[grid-template-rows:0fr]"
@@ -313,8 +316,9 @@ export default function CategoriesExplorer({
               >
                 <div className="overflow-hidden">
                   {(expanded || node !== undefined) && (
-                    <div className="flex flex-col gap-3">
-                  {loading && <StripSkeleton />}                  {!loading && featured.length > 0 && (
+                    <div className="flex flex-col gap-3 px-3.5 sm:px-5 py-3.5">
+                  {loading && <StripSkeleton />}
+                  {!loading && featured.length > 0 && (
                     <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-1 snap-x">
                       {featured.map((p) => (
                         <SectionProductCard
@@ -339,16 +343,16 @@ export default function CategoriesExplorer({
                     <div className="flex justify-start">
                       <Link
                         href={commerceHref(node as any, locale)}
-                        className="rounded-full border border-zinc-300 dark:border-white/15 text-zinc-900 dark:text-zinc-300 text-xs sm:text-[13px] font-bold px-5 py-2 hover:bg-zinc-900 hover:text-white hover:border-zinc-500 transition-colors"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#5B7344]/40 dark:border-[#8CA86E]/40 text-[#425531] dark:text-[#A3BC88] text-xs font-semibold px-3.5 py-1.5 hover:bg-[#5B7344] hover:text-[#FAF7F2] dark:hover:bg-[#8CA86E] dark:hover:text-[#172118] transition-colors duration-150 enabled:active:scale-[0.96]"
                       >
                         {t("viewAll")} {t("products")}
                       </Link>
                     </div>
                   )}
 
-                  {/* ── L1 rows ── */}
+                  {/* Connected L1 rows inside a single bordered frame */}
                   {liveChildren.length > 0 && (
-                    <div className="flex flex-col gap-2.5">
+                    <div className="rounded-xl border border-[var(--border-subtle)] divide-y divide-[var(--border-subtle)] overflow-hidden bg-[var(--bg-surface)]">
                       {liveChildren.map((l1) => {
                         const key = `${l0.slug}:${l1.slug}`;
                         if (l1.children.length === 0) {
@@ -365,28 +369,29 @@ export default function CategoriesExplorer({
                             : null;
                           const leafInner = (
                             <>
-                              <span className="flex-1 min-w-0 font-bold text-sm text-gray-900 dark:text-gray-100 truncate">
+                              <span className="flex-1 min-w-0 font-semibold text-[13px] sm:text-sm text-[var(--text-primary)] truncate">
                                 {l1.title}
                               </span>
                               {(l1.productCount ?? 0) > 0 && (
-                                <span className="flex-shrink-0 text-[11px] font-semibold text-gray-400 dark:text-gray-500 bg-gray-100 dark:bg-white/5 rounded-full px-2 py-0.5">
-                                  {faNum(l1.productCount, locale)}
+                                <span className="shrink-0 text-[11px] font-medium text-[var(--text-muted)] tabular-nums">
+                                  ({faNum(l1.productCount, locale)})
                                 </span>
                               )}
+                              <Icon name="ChevronLeft" size={14} className="shrink-0 text-[var(--text-muted)] ltr:rotate-180" />
                             </>
                           );
                           return leafHref ? (
                             <Link
                               key={l1.id}
                               href={leafHref}
-                              className="w-full flex items-center gap-2.5 rounded-2xl border border-gray-100 dark:border-white/5 bg-white dark:bg-[#1e202d] shadow-sm px-4 py-3.5 hover:border-[#7c3aed]/40 transition-colors"
+                              className="w-full flex items-center gap-2 px-3.5 py-3 hover:bg-[var(--bg-surface-muted)]/70 transition-colors duration-150"
                             >
                               {leafInner}
                             </Link>
                           ) : (
                             <div
                               key={l1.id}
-                              className="w-full flex items-center gap-2.5 rounded-2xl border border-gray-100 dark:border-white/5 bg-white dark:bg-[#1e202d] px-4 py-3.5"
+                              className="w-full flex items-center gap-2 px-3.5 py-3"
                             >
                               {leafInner}
                             </div>
@@ -418,7 +423,7 @@ export default function CategoriesExplorer({
   );
 }
 
-/** Mini product card for strips (snap row, explicit heights — never aspect-ratio). */
+/** Mini product card for strips (snap row, warm linen/espresso border). */
 function SectionProductCard({
   product,
   locale,
@@ -443,9 +448,9 @@ function SectionProductCard({
   return (
     <Link
       href={productHref(product as any, locale) || `/${locale}/product/${product.slug}`}
-      className="w-28 sm:w-32 flex-shrink-0 snap-start rounded-2xl bg-white dark:bg-[#1e202d] border border-gray-100 dark:border-white/5 shadow-sm overflow-hidden"
+      className="w-28 sm:w-32 shrink-0 snap-start rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] overflow-hidden hover:border-[#5B7344] dark:hover:border-[#8CA86E] transition-colors duration-150"
     >
-      <span className="relative block w-full h-28 sm:h-32 bg-gray-50 dark:bg-white/5">
+      <span className="relative block w-full h-28 sm:h-32 bg-[var(--bg-surface-muted)]">
         {src ? (
           <Image
             src={src}
@@ -456,16 +461,16 @@ function SectionProductCard({
             unoptimized
           />
         ) : (
-          <span className="absolute inset-0 grid place-items-center text-xl font-extrabold text-gray-200 dark:text-white/10">
+          <span className="absolute inset-0 grid place-items-center text-lg font-bold text-[var(--text-muted)]/40">
             {product.name.slice(0, 1)}
           </span>
         )}
       </span>
       <span className="block p-2">
-        <span className="block text-[11px] font-semibold text-gray-700 dark:text-gray-200 truncate">
+        <span className="block text-[11px] font-medium text-[var(--text-primary)] truncate">
           {product.name}
         </span>
-        <span className="block text-[11px] font-extrabold text-[#7c3aed] dark:text-zinc-300 mt-0.5">
+        <span className="block text-[11px] font-bold text-[#425531] dark:text-[#A3BC88] mt-0.5 tabular-nums">
           {formatMoney(product.price, product.currency, locale)}
         </span>
       </span>
@@ -479,12 +484,12 @@ function StripSkeleton() {
       {[0, 1, 2].map((i) => (
         <div
           key={i}
-          className="w-28 sm:w-32 flex-shrink-0 rounded-2xl bg-white dark:bg-[#1e202d] border border-gray-100 dark:border-white/5 overflow-hidden animate-pulse"
+          className="w-28 sm:w-32 shrink-0 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] overflow-hidden animate-pulse"
         >
-          <div className="w-full h-28 sm:h-32 bg-gray-100 dark:bg-white/5" />
+          <div className="w-full h-28 sm:h-32 bg-[var(--bg-surface-muted)]" />
           <div className="p-2 flex flex-col gap-1.5">
-            <div className="h-2.5 rounded bg-gray-100 dark:bg-white/5 w-4/5" />
-            <div className="h-2.5 rounded bg-gray-100 dark:bg-white/5 w-3/5" />
+            <div className="h-2.5 rounded bg-[var(--bg-surface-muted)] w-4/5" />
+            <div className="h-2.5 rounded bg-[var(--bg-surface-muted)] w-3/5" />
           </div>
         </div>
       ))}
