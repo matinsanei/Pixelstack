@@ -92,6 +92,8 @@ pub struct ContentEntry {
     pub locale: Option<String>,
     #[serde(default)]
     pub status: Option<String>,
+    #[serde(default, skip_serializing)]
+    pub published_fields: Option<HashMap<String, Value>>,
     #[serde(flatten)]
     pub fields: HashMap<String, Value>,
 }

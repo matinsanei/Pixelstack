@@ -3025,8 +3025,22 @@ pub struct Domain {
 
 
 #[derive(SimpleObject, Clone)]
+#[graphql(name = "PromoCodeRejectionDetails")]
+pub struct PromoCodeRejectionDetails {
+    #[graphql(name = "reason")]
+    pub reason: Option<String>,
+    #[graphql(name = "minSpent")]
+    pub min_spent: Option<crate::common::Money>,
+    #[graphql(name = "minCheckoutItemsQuantity")]
+    pub min_checkout_items_quantity: Option<i32>,
+}
+
+#[derive(SimpleObject, Clone)]
 #[graphql(name = "DraftOrderBulkDelete")]
 pub struct DraftOrderBulkDelete {
+
+    #[graphql(name = "count")]
+    pub count: Option<i32>,
 
     #[graphql(name = "errors")]
     pub errors: Vec<OrderError>,
@@ -3063,6 +3077,9 @@ pub struct DraftOrderCreate {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "DraftOrderDelete")]
 pub struct DraftOrderDelete {
+
+    #[graphql(name = "order")]
+    pub order: Option<Order>,
 
     #[graphql(name = "errors")]
     pub errors: Vec<OrderError>,
@@ -3431,6 +3448,9 @@ pub struct FulfillmentApprove {
 #[graphql(name = "FulfillmentCancel")]
 pub struct FulfillmentCancel {
 
+    #[graphql(name = "fulfillment")]
+    pub fulfillment: Option<Fulfillment>,
+
     #[graphql(name = "order")]
     pub order: Option<Order>,
 
@@ -3481,6 +3501,12 @@ pub struct FulfillmentRefundProducts {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "FulfillmentReturnProducts")]
 pub struct FulfillmentReturnProducts {
+
+    #[graphql(name = "returnFulfillment")]
+    pub return_fulfillment: Option<Fulfillment>,
+
+    #[graphql(name = "replaceFulfillment")]
+    pub replace_fulfillment: Option<Fulfillment>,
 
     #[graphql(name = "order")]
     pub order: Option<Order>,
@@ -4698,6 +4724,42 @@ pub struct Order {
     #[graphql(name = "events")]
     pub events: Vec<OrderEvent>,
 
+    #[graphql(name = "externalReference")]
+    pub external_reference: Option<String>,
+
+    #[graphql(name = "origin")]
+    pub origin: Option<String>,
+
+    #[graphql(name = "redirectUrl")]
+    pub redirect_url: Option<String>,
+
+    #[graphql(name = "shippingTaxClass")]
+    pub shipping_tax_class: Option<TaxClass>,
+
+    #[graphql(name = "shippingTaxClassName")]
+    pub shipping_tax_class_name: Option<String>,
+
+    #[graphql(name = "shippingTaxClassMetadata")]
+    pub shipping_tax_class_metadata: Vec<crate::common::MetadataItem>,
+
+    #[graphql(name = "shippingTaxClassPrivateMetadata")]
+    pub shipping_tax_class_private_metadata: Vec<crate::common::MetadataItem>,
+
+    #[graphql(name = "totalCaptured")]
+    pub total_captured: Option<crate::common::Money>,
+
+    #[graphql(name = "weight")]
+    pub weight: Option<Weight>,
+
+    #[graphql(name = "trackingClientId")]
+    pub tracking_client_id: Option<String>,
+
+    #[graphql(name = "languageCode")]
+    pub language_code: Option<String>,
+
+    #[graphql(name = "taxExemption")]
+    pub tax_exemption: Option<bool>,
+
     #[graphql(name = "totalBalance")]
     pub total_balance: Option<crate::common::Money>,
 
@@ -4739,6 +4801,24 @@ pub struct Order {
 
     #[graphql(name = "totalRemainingGrant")]
     pub total_remaining_grant: Option<crate::common::Money>,
+
+    #[graphql(name = "availableShippingMethods")]
+    pub available_shipping_methods: Vec<ShippingMethod>,
+
+    #[graphql(name = "canFinalize")]
+    pub can_finalize: Option<bool>,
+
+    #[graphql(name = "original")]
+    pub original: Option<Box<Order>>,
+
+    #[graphql(name = "errors")]
+    pub errors: Vec<OrderError>,
+
+    #[graphql(name = "statusDisplay")]
+    pub status_display: Option<String>,
+
+    #[graphql(name = "paymentStatusDisplay")]
+    pub payment_status_display: Option<String>,
 
 }
 
@@ -4923,6 +5003,12 @@ pub struct OrderError {
     #[graphql(name = "addressType")]
     pub address_type: Option<String>,
 
+    #[graphql(name = "promoCodeDetails")]
+    pub promo_code_details: Option<PromoCodeRejectionDetails>,
+
+    #[graphql(name = "variants")]
+    pub variants: Vec<ID>,
+
 }
 
 
@@ -4989,6 +5075,18 @@ pub struct OrderEvent {
 
     #[graphql(name = "discount")]
     pub discount: Option<OrderEventDiscountObject>,
+
+    #[graphql(name = "paymentId")]
+    pub payment_id: Option<String>,
+
+    #[graphql(name = "paymentGateway")]
+    pub payment_gateway: Option<String>,
+
+    #[graphql(name = "oversoldItems")]
+    pub oversold_items: Vec<String>,
+
+    #[graphql(name = "fulfilledItems")]
+    pub fulfilled_items: Vec<FulfillmentLine>,
 
 }
 
@@ -5075,6 +5173,9 @@ pub struct OrderEventOrderLineObject {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "OrderFulfill")]
 pub struct OrderFulfill {
+
+    #[graphql(name = "fulfillments")]
+    pub fulfillments: Vec<Fulfillment>,
 
     #[graphql(name = "order")]
     pub order: Option<Order>,
@@ -5202,6 +5303,9 @@ pub struct OrderGrantedRefund {
 
     #[graphql(name = "createdAt")]
     pub created_at: Option<DateTime<Utc>>,
+
+    #[graphql(name = "updatedAt")]
+    pub updated_at: Option<DateTime<Utc>>,
 
     #[graphql(name = "amount")]
     pub amount: Option<crate::common::Money>,
@@ -5342,6 +5446,24 @@ pub struct OrderLine {
 
     #[graphql(name = "discounts")]
     pub discounts: Vec<OrderLineDiscount>,
+
+    #[graphql(name = "productVariantId")]
+    pub product_variant_id: Option<String>,
+
+    #[graphql(name = "taxClassName")]
+    pub tax_class_name: Option<String>,
+
+    #[graphql(name = "taxClassMetadata")]
+    pub tax_class_metadata: Vec<crate::common::MetadataItem>,
+
+    #[graphql(name = "taxClassPrivateMetadata")]
+    pub tax_class_private_metadata: Vec<crate::common::MetadataItem>,
+
+    #[graphql(name = "translatedVariantName")]
+    pub translated_variant_name: Option<String>,
+
+    #[graphql(name = "translatedProductName")]
+    pub translated_product_name: Option<String>,
 
 }
 
@@ -5486,6 +5608,9 @@ pub struct OrderLineDiscountRemove {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "OrderLineDiscountUpdate")]
 pub struct OrderLineDiscountUpdate {
+
+    #[graphql(name = "orderLine")]
+    pub order_line: Option<OrderLine>,
 
     #[graphql(name = "order")]
     pub order: Option<Order>,
@@ -8471,6 +8596,12 @@ pub struct ShippingMethod {
     #[graphql(name = "message")]
     pub message: Option<String>,
 
+    #[graphql(name = "minimumOrderPrice")]
+    pub minimum_order_price: Option<crate::common::Money>,
+
+    #[graphql(name = "minimumDeliveryDays")]
+    pub minimum_delivery_days: Option<i32>,
+
 }
 
 
@@ -9821,6 +9952,9 @@ pub struct TransactionItem {
 
     #[graphql(name = "chargePendingAmount")]
     pub charge_pending_amount: Option<crate::common::Money>,
+
+    #[graphql(name = "message")]
+    pub message: Option<String>,
 
     #[graphql(name = "name")]
     pub name: Option<String>,

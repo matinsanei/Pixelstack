@@ -327,6 +327,7 @@ mod tests {
             published_at: Some("2026-01-01T00:00:00Z".to_string()),
             locale: Some("en".to_string()),
             status: Some("published".to_string()),
+            published_fields: None,
             fields,
         }
     }

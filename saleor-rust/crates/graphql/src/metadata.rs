@@ -629,6 +629,8 @@ pub(crate) fn lit_shipping_method(
         price: None,
         active: None,
         message: None,
+        minimum_order_price: None,
+        minimum_delivery_days: None,
     }
 }
 
@@ -847,6 +849,24 @@ pub(crate) fn lit_order(
         total_charge_pending: None,
         total_cancel_pending: None,
         total_remaining_grant: None,
+        external_reference: None,
+        origin: None,
+        redirect_url: None,
+        shipping_tax_class: None,
+        shipping_tax_class_name: None,
+        shipping_tax_class_metadata: vec![],
+        shipping_tax_class_private_metadata: vec![],
+        total_captured: None,
+        weight: None,
+        tracking_client_id: None,
+        language_code: None,
+        tax_exemption: None,
+        available_shipping_methods: vec![],
+        can_finalize: None,
+        original: None,
+        errors: vec![],
+        status_display: None,
+        payment_status_display: None,
     }
 }
 
@@ -902,6 +922,12 @@ pub(crate) fn lit_order_line(
         voucher_code: None,
         is_gift: None,
         discounts: vec![],
+        product_variant_id: None,
+        tax_class_name: None,
+        tax_class_metadata: vec![],
+        tax_class_private_metadata: vec![],
+        translated_variant_name: None,
+        translated_product_name: None,
     }
 }
 

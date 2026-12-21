@@ -313,6 +313,8 @@ pub fn to_gql_address(m: &saleor_rustify_db::entities::account_address::Model) -
         street_address_2: m.street_address_2.clone(),
         metadata: crate::common::json_to_metadata_items(&serde_json::to_value(&m.metadata).unwrap_or(serde_json::Value::Null)),
         private_metadata: crate::common::json_to_metadata_items(&serde_json::to_value(&m.private_metadata).unwrap_or(serde_json::Value::Null)),
+        is_default_shipping_address: Some(false),
+        is_default_billing_address: Some(false),
     }
 }
 

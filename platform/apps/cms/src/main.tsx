@@ -47,152 +47,87 @@ import contentManager from '@strapi/content-manager/strapi-admin';
 import contentTypeBuilder from '@strapi/content-type-builder/strapi-admin';
 import upload from '@strapi/upload/strapi-admin';
 
-// Force dark mode as the default experience if not previously chosen
-if (typeof window !== 'undefined' && !localStorage.getItem('STRAPI_THEME')) {
-  localStorage.setItem('STRAPI_THEME', 'dark');
+// Always force Sara Studio Light Mode
+if (typeof window !== 'undefined') {
+  localStorage.setItem('STRAPI_THEME', 'light');
+  document.documentElement.classList.remove('dark');
+  const devMode = localStorage.getItem('AR_CMS_DEV_MODE') === 'true';
+  document.documentElement.setAttribute('data-ar-dev-mode', devMode ? 'true' : 'false');
 }
 
-// Sleek Modern Light Theme with Royal Purple / Violet Accents
+// Sara Studio Warm Light Theme (#CB7087, #EDBECA, #FFD6DC, #FFF1E4)
 const customLightTheme = {
   colors: {
-    // Surface backgrounds - Clean White & GitHub Light Grays
-    neutral0: '#ffffff',      // Primary card, panel, modal background
-    neutral100: '#f6f8fa',    // Global app page background (GitHub light canvas)
-    neutral150: '#eaeef2',    // Elevated surfaces, input hover states
-    neutral200: '#d0d7de',    // Subtle borders & dividers
-    neutral300: '#afb8c1',    // Secondary borders
-    neutral400: '#8c959f',    // Placeholder text, icons
-    neutral500: '#6e7781',    // Muted labels, secondary descriptions
-    neutral600: '#424a53',    // Body text
-    neutral700: '#24292f',    // Emphasized body text
-    neutral800: '#1f2328',    // Headings
-    neutral900: '#1f2328',    // Main headings
-    neutral1000: '#000000',   // Maximum contrast text
+    // Surface backgrounds - Warm Cream & Crisp White
+    neutral0: '#FFFFFF',      // Primary card, panel, modal background
+    neutral100: '#FFF1E4',    // Global app page canvas (warm cream)
+    neutral150: '#FFE8DC',    // Elevated surfaces, input hover states
+    neutral200: '#EDBECA',    // Subtle rose borders & dividers
+    neutral300: '#E3A7B6',    // Secondary borders
+    neutral400: '#B08F99',    // Placeholder text, muted icons
+    neutral500: '#8C6B76',    // Muted labels, secondary descriptions
+    neutral600: '#654953',    // Body text
+    neutral700: '#4F3640',    // Emphasized body text
+    neutral800: '#3B2830',    // Headings
+    neutral900: '#2E1E25',    // Main headings
+    neutral1000: '#1C1116',   // Maximum contrast text
 
-    // Primary - Royal Violet / Purple
-    primary100: '#f5f3ff',    // Very soft purple badge background
-    primary200: '#ede9fe',    // Soft purple outline
-    primary500: '#8b5cf6',    // Purple interactive hover
-    primary600: '#7c3aed',    // Royal Violet primary action buttons
-    primary700: '#6d28d9',    // Active / pressed primary
+    // Primary - Sara Studio Rose (#CB7087 / #EDBECA / #FFD6DC)
+    primary100: '#FFF1F3',    // Very soft blush badge background
+    primary200: '#FFD6DC',    // Blush highlight & selection tint
+    primary500: '#D88398',    // Interactive rose hover
+    primary600: '#CB7087',    // Primary rose action buttons
+    primary700: '#AD556C',    // Active / pressed rose
 
     // Button colors
-    buttonPrimary500: '#8b5cf6',
-    buttonPrimary600: '#7c3aed',
-    buttonNeutral0: '#ffffff',
+    buttonPrimary500: '#D88398',
+    buttonPrimary600: '#CB7087',
+    buttonNeutral0: '#FFFFFF',
 
-    // Success - Emerald
-    success100: '#dafbe1',
-    success200: '#aceebb',
-    success500: '#2ea043',
-    success600: '#238636',
-    success700: '#1a7f37',
+    // Success - Soft Botanical Sage
+    success100: '#ECFDF3',
+    success200: '#BCEAD0',
+    success500: '#2E9E63',
+    success600: '#23824F',
+    success700: '#1A623B',
 
-    // Danger - Vibrant Red
-    danger100: '#ffebe9',
-    danger200: '#ffcecb',
-    danger500: '#cf222e',
-    danger600: '#a40e26',
-    danger700: '#67060c',
+    // Danger - Warm Berry Red
+    danger100: '#FFF0F1',
+    danger200: '#FFD1D6',
+    danger500: '#D14358',
+    danger600: '#B52F43',
+    danger700: '#821D2D',
 
-    // Warning - Warm Gold
-    warning100: '#fff8c5',
-    warning200: '#fae17d',
-    warning500: '#bf8700',
-    warning600: '#9a6700',
-    warning700: '#7d4e00',
+    // Warning - Warm Honey
+    warning100: '#FFF8EB',
+    warning200: '#F8DFAC',
+    warning500: '#C48A1A',
+    warning600: '#A36F0F',
+    warning700: '#785008',
 
-    // Alternative - Soft Purple
-    alternative100: '#f5f3ff',
-    alternative200: '#ede9fe',
-    alternative500: '#8b5cf6',
-    alternative600: '#7c3aed',
-    alternative700: '#6d28d9',
+    // Alternative - Blush Rose
+    alternative100: '#FFF1F3',
+    alternative200: '#FFD6DC',
+    alternative500: '#CB7087',
+    alternative600: '#B55B72',
+    alternative700: '#8E3F55',
 
-    // Secondary - Slate Gray
-    secondary100: '#f6f8fa',
-    secondary200: '#eaeef2',
-    secondary500: '#6e7781',
-    secondary600: '#424a53',
-    secondary700: '#24292f',
+    // Secondary - Soft Warm Rose Gray
+    secondary100: '#FFF5EC',
+    secondary200: '#EDBECA',
+    secondary500: '#8C6B76',
+    secondary600: '#654953',
+    secondary700: '#3B2830',
   },
   shadows: {
-    tableShadow: '0 1px 3px 0 rgba(31, 35, 40, 0.12), 0 1px 2px -1px rgba(31, 35, 40, 0.12)',
-    popupShadow: '0 8px 24px 0 rgba(31, 35, 40, 0.16), 0 2px 6px 0 rgba(31, 35, 40, 0.08)',
-    filterShadow: '0 1px 3px rgba(31, 35, 40, 0.08)',
+    tableShadow: '0 2px 10px 0 rgba(203, 112, 135, 0.08), 0 1px 2px 0 rgba(59, 40, 48, 0.05)',
+    popupShadow: '0 10px 28px 0 rgba(203, 112, 135, 0.16), 0 2px 6px 0 rgba(59, 40, 48, 0.06)',
+    filterShadow: '0 1px 4px rgba(203, 112, 135, 0.10)',
   },
 };
 
-// GitHub & Discord Sleek Charcoal / Matte Gray Dark Theme with Royal Purple Accents
-const customDarkTheme = {
-  colors: {
-    // Surface backgrounds - GitHub Dark Canvas & Discord Matte Charcoal
-    neutral0: '#161b22',      // Primary card, panel, modal background (GitHub Dark surface / Discord #2b2d31)
-    neutral100: '#0d1117',    // Global app page background (GitHub Dark canvas / Discord #1e1f22)
-    neutral150: '#21262d',    // Elevated surfaces, input background, hover states (GitHub Dark elevated / Discord #313338)
-    neutral200: '#30363d',    // Sharp subtle borders & dividers (GitHub Dark border / Discord #383a40)
-    neutral300: '#3c444d',    // Secondary borders / inactive tabs (Discord #4e5058)
-    neutral400: '#6e7681',    // Placeholder text, muted icons (Discord #80848e)
-    neutral500: '#8b949e',    // Muted labels, secondary descriptions (Discord #949ba4)
-    neutral600: '#c9d1d9',    // Regular body text (Discord #dbdee1)
-    neutral700: '#e6edf3',    // High contrast body text (GitHub text-primary)
-    neutral800: '#f0f6fc',    // Subheadings and emphasized text
-    neutral900: '#ffffff',    // Main headings (pure white)
-    neutral1000: '#ffffff',   // Maximum contrast text
-
-    // Primary - Vibrant Discord / Royal Violet Purple
-    primary100: '#241e3d',    // Subtle purple/charcoal tint for active badges
-    primary200: '#3c2e64',    // Outline / selection border
-    primary500: '#8b5cf6',    // Purple hover state
-    primary600: '#7c3aed',    // Royal Violet primary action button
-    primary700: '#6d28d9',    // Active / pressed primary action
-
-    // Button colors
-    buttonPrimary500: '#8b5cf6',
-    buttonPrimary600: '#7c3aed',
-    buttonNeutral0: '#ffffff',
-
-    // Success - GitHub Green
-    success100: '#13231b',
-    success200: '#1c3d2a',
-    success500: '#2ea043',
-    success600: '#238636',
-    success700: '#7ee787',
-
-    // Danger - GitHub Dark Crimson / Coral
-    danger100: '#2c1517',
-    danger200: '#491b1d',
-    danger500: '#f85149',
-    danger600: '#da3633',
-    danger700: '#ffa198',
-
-    // Warning - GitHub Dark Amber / Gold
-    warning100: '#2e1f0c',
-    warning200: '#4d3211',
-    warning500: '#d29922',
-    warning600: '#bb8009',
-    warning700: '#f8e3a1',
-
-    // Alternative - Discord Soft Purple
-    alternative100: '#26203a',
-    alternative200: '#382e59',
-    alternative500: '#a78bfa',
-    alternative600: '#8b5cf6',
-    alternative700: '#ddd6fe',
-
-    // Secondary - Discord / GitHub Neutral Gray
-    secondary100: '#161b22',
-    secondary200: '#21262d',
-    secondary500: '#6e7681',
-    secondary600: '#484f58',
-    secondary700: '#8b949e',
-  },
-  shadows: {
-    tableShadow: '0 4px 16px 0 rgba(1, 4, 9, 0.6), 0 1px 3px 0 rgba(1, 4, 9, 0.4)',
-    popupShadow: '0 12px 28px 0 rgba(1, 4, 9, 0.8), 0 2px 4px 0 rgba(1, 4, 9, 0.5)',
-    filterShadow: '0 1px 3px rgba(1, 4, 9, 0.4)',
-  },
-};
+// Always map dark theme slot to the same Sara Studio Light Theme so the app never turns dark
+const customDarkTheme = customLightTheme;
 
 const container = document.getElementById('strapi');
 
@@ -295,4 +230,185 @@ if (container) {
       },
     },
   });
+}
+
+// ============================================================
+// Sara Studio CMS Enhancements:
+// 1) Dynamic Zone blocks start collapsed once per entry load
+// 2) Simple Developer Mode lock toggle in Settings (no password)
+// ============================================================
+if (typeof window !== 'undefined') {
+  const DEV_KEY = 'AR_CMS_DEV_MODE';
+  const isDevMode = () => localStorage.getItem(DEV_KEY) === 'true';
+  const applyDevModeAttr = () => {
+    document.documentElement.setAttribute('data-ar-dev-mode', isDevMode() ? 'true' : 'false');
+  };
+  applyDevModeAttr();
+
+  // Keep light theme permanently active even if Strapi re-adds `.dark`
+  const themeObserver = new MutationObserver(() => {
+    if (document.documentElement.classList.contains('dark')) {
+      document.documentElement.classList.remove('dark');
+      localStorage.setItem('STRAPI_THEME', 'light');
+    }
+  });
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+
+  let lastCollapsedPath = '';
+  let collapseScheduled = false;
+
+  const collapseDynamicZoneOnce = () => {
+    const path = window.location.pathname;
+    if (!path.includes('/content-manager/')) {
+      lastCollapsedPath = '';
+      return;
+    }
+    if (path === lastCollapsedPath) return;
+
+    const expanded = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('button[aria-expanded="true"]')
+    ).filter((btn) => {
+      // Only collapse Dynamic Zone / component accordion triggers inside main content
+      const inMain = btn.closest('main, [role="main"]') !== null;
+      const isMenu = btn.getAttribute('aria-haspopup') === 'menu' || btn.getAttribute('aria-haspopup') === 'listbox';
+      return inMain && !isMenu;
+    });
+
+    if (expanded.length > 0) {
+      lastCollapsedPath = path;
+      expanded.forEach((btn) => {
+        try { btn.click(); } catch {}
+      });
+    }
+  };
+
+  const renderDevModeUi = () => {
+    const path = window.location.pathname;
+    const onSettings = path.startsWith('/settings');
+    const onCtb = path.includes('/content-type-builder');
+
+    // Developer Mode toggle card inside Settings
+    const existingCard = document.getElementById('ar-cms-dev-mode-card');
+    if (onSettings) {
+      const enabled = isDevMode();
+      if (!existingCard) {
+        const card = document.createElement('div');
+        card.id = 'ar-cms-dev-mode-card';
+        card.style.cssText = [
+          'position: fixed',
+          'bottom: 20px',
+          'right: 20px',
+          'z-index: 999',
+          'display: flex',
+          'align-items: center',
+          'gap: 12px',
+          'padding: 12px 16px',
+          'border-radius: 14px',
+          'background: #FFFFFF',
+          'border: 1px solid #EDBECA',
+          'box-shadow: 0 8px 24px rgba(203, 112, 135, 0.18)',
+          'color: #3B2830',
+          'font-family: system-ui, -apple-system, sans-serif',
+          'font-size: 13px',
+        ].join(';');
+
+        const info = document.createElement('div');
+        info.innerHTML =
+          '<div style="font-weight:600;line-height:1.2;">Developer Mode</div>' +
+          '<div style="font-size:11px;color:#8C6B76;">قفل / باز کردن Content-Type Builder</div>';
+
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.setAttribute('aria-label', 'Toggle Developer Mode');
+        toggle.style.cssText = [
+          'width: 44px',
+          'height: 24px',
+          'border-radius: 999px',
+          'border: 1px solid #EDBECA',
+          'padding: 2px',
+          'cursor: pointer',
+          'display: flex',
+          'align-items: center',
+          'transition: background-color 0.2s ease',
+        ].join(';');
+
+        const knob = document.createElement('span');
+        knob.style.cssText = [
+          'width: 18px',
+          'height: 18px',
+          'border-radius: 999px',
+          'background: #FFFFFF',
+          'box-shadow: 0 1px 3px rgba(59,40,48,0.2)',
+          'transition: transform 0.2s cubic-bezier(0.22,1,0.36,1)',
+        ].join(';');
+        toggle.appendChild(knob);
+
+        const sync = (on: boolean) => {
+          toggle.style.backgroundColor = on ? '#CB7087' : '#FFD6DC';
+          knob.style.transform = on ? 'translateX(20px)' : 'translateX(0)';
+        };
+        sync(enabled);
+
+        toggle.onclick = () => {
+          const next = !isDevMode();
+          localStorage.setItem(DEV_KEY, next ? 'true' : 'false');
+          applyDevModeAttr();
+          sync(next);
+          renderDevModeUi();
+        };
+
+        card.appendChild(info);
+        card.appendChild(toggle);
+        document.body.appendChild(card);
+      }
+    } else if (existingCard) {
+      existingCard.remove();
+    }
+
+    // Friendly lock screen if someone visits Content-Type Builder while locked
+    const existingLock = document.getElementById('ar-cms-ctb-lock');
+    if (onCtb && !isDevMode()) {
+      if (!existingLock) {
+        const lock = document.createElement('div');
+        lock.id = 'ar-cms-ctb-lock';
+        lock.style.cssText = [
+          'position: fixed',
+          'inset: 0',
+          'z-index: 998',
+          'background: rgba(255, 241, 228, 0.96)',
+          'display: flex',
+          'align-items: center',
+          'justify-content: center',
+          'padding: 24px',
+        ].join(';');
+        lock.innerHTML =
+          '<div style="max-width:420px;width:100%;background:#FFFFFF;border:1px solid #EDBECA;border-radius:16px;padding:28px;text-align:center;box-shadow:0 12px 32px rgba(203,112,135,0.16);color:#3B2830;">' +
+            '<div style="width:48px;height:48px;margin:0 auto 14px;border-radius:12px;background:#FFD6DC;color:#CB7087;display:flex;align-items:center;justify-content:center;font-size:22px;">🔒</div>' +
+            '<h2 style="margin:0 0 8px;font-size:18px;font-weight:700;">Content-Type Builder قفل است</h2>' +
+            '<p style="margin:0 0 20px;font-size:13px;color:#8C6B76;line-height:1.6;">برای جلوگیری از تغییر ناخواسته ساختار صفحات، این بخش در حالت عادی قفل است. از بخش <b>Settings</b> گزینه <b>Developer Mode</b> را روشن کنید.</p>' +
+            '<a href="/settings" style="display:inline-block;padding:10px 20px;border-radius:10px;background:#CB7087;color:#FFFFFF;text-decoration:none;font-size:13px;font-weight:600;">رفتن به تنظیمات</a>' +
+          '</div>';
+        document.body.appendChild(lock);
+      }
+    } else if (existingLock) {
+      existingLock.remove();
+    }
+  };
+
+  const mo = new MutationObserver(() => {
+    renderDevModeUi();
+    if (!collapseScheduled) {
+      collapseScheduled = true;
+      window.setTimeout(() => {
+        collapseScheduled = false;
+        collapseDynamicZoneOnce();
+      }, 260);
+    }
+  });
+  mo.observe(document.body, { childList: true, subtree: true });
+  window.addEventListener('popstate', () => {
+    lastCollapsedPath = '';
+    renderDevModeUi();
+  });
+  window.setTimeout(renderDevModeUi, 300);
 }

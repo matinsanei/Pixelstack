@@ -49,6 +49,10 @@ pub struct GqlAddress {
     pub metadata: Vec<crate::common::MetadataItem>,
     #[graphql(name = "privateMetadata")]
     pub private_metadata: Vec<crate::common::MetadataItem>,
+    #[graphql(name = "isDefaultShippingAddress")]
+    pub is_default_shipping_address: Option<bool>,
+    #[graphql(name = "isDefaultBillingAddress")]
+    pub is_default_billing_address: Option<bool>,
 }
 
 #[ComplexObject]
@@ -219,9 +223,9 @@ pub(crate) async fn to_gen_order_line(
             id: Some(ID(crate::common::gid("ProductVariant", vid))),
             private_metadata: vec![],
             metadata: vec![],
-            name: variant_name,
+            name: variant_name.clone(),
             sku: variant_sku,
-            product: product_stub,
+            product: product_stub.clone(),
             track_inventory: None,
             quantity_limit_per_customer: None,
             weight: None,
@@ -237,6 +241,12 @@ pub(crate) async fn to_gen_order_line(
         voucher_code: None,
         is_gift: Some(l.is_gift),
         discounts: vec![],
+        product_variant_id: l.variant_id.map(|vid| crate::common::gid("ProductVariant", vid)),
+        tax_class_name: None,
+        tax_class_metadata: vec![],
+        tax_class_private_metadata: vec![],
+        translated_variant_name: variant_name.clone(),
+        translated_product_name: product_stub.as_ref().and_then(|p| p.name.clone()),
     }
 }
 
@@ -338,6 +348,55 @@ pub(crate) async fn to_gen_order(
             fulfillments.push(to_gen_fulfillment(db, f, &h.currency).await);
         }
     }
+    // Extra Order columns not carried on the slim `OrderHeader` struct.
+    let extra_cols: Option<(
+        Option<String>,
+        String,
+        Option<String>,
+        Option<String>,
+        rust_decimal::Decimal,
+        String,
+        String,
+        bool,
+    )> = {
+        use saleor_rustify_db::entities::order_order::{Column as OCol, Entity as OEnt};
+        use sea_orm::{EntityTrait, QuerySelect};
+        OEnt::find_by_id(h.id)
+            .select_only()
+            .column(OCol::ExternalReference)
+            .column(OCol::Origin)
+            .column(OCol::RedirectUrl)
+            .column(OCol::ShippingTaxClassName)
+            .column(OCol::TotalChargedAmount)
+            .column(OCol::TrackingClientId)
+            .column(OCol::LanguageCode)
+            .column(OCol::TaxExemption)
+            .into_tuple()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+    };
+    let (
+        external_reference,
+        origin,
+        redirect_url,
+        shipping_tax_class_name,
+        total_charged_amount,
+        tracking_client_id,
+        language_code,
+        tax_exemption,
+    ) = extra_cols.unwrap_or((
+        None,
+        "CHECKOUT".to_string(),
+        None,
+        None,
+        rust_decimal::Decimal::ZERO,
+        String::new(),
+        "EN".to_string(),
+        false,
+    ));
+
     // Transactions (details page timeline; the list view doesn't select
     // this, so the per-order cost lands only where it's rendered).
     let mut transactions = vec![];
@@ -484,6 +543,18 @@ pub(crate) async fn to_gen_order(
         total_charged: None,
         total_canceled: None,
         events: vec![],
+        external_reference,
+        origin: Some(origin.to_uppercase()),
+        redirect_url,
+        shipping_tax_class: None,
+        shipping_tax_class_name,
+        shipping_tax_class_metadata: vec![],
+        shipping_tax_class_private_metadata: vec![],
+        total_captured: Some(to_gql_money(total_charged_amount, h.currency.clone())),
+        weight: None,
+        tracking_client_id: Some(tracking_client_id),
+        language_code: Some(language_code.to_uppercase()),
+        tax_exemption: Some(tax_exemption),
         total_balance: None,
         user_email: Some(h.user_email.clone()),
         is_shipping_required: None,
@@ -498,6 +569,12 @@ pub(crate) async fn to_gen_order(
         total_charge_pending: None,
         total_cancel_pending: None,
         total_remaining_grant: None,
+        available_shipping_methods: vec![],
+        can_finalize: Some(true),
+        original: None,
+        errors: vec![],
+        status_display: Some(h.status.replace('_', " ")),
+        payment_status_display: Some("Not charged".into()),
     }
 }
 
@@ -1088,6 +1165,8 @@ fn oerr(message: String) -> gen::OrderError {
         warehouse: None,
         order_lines: vec![],
         address_type: None,
+        promo_code_details: None,
+        variants: vec![],
     }
 }
 
@@ -1185,6 +1264,7 @@ impl OrderMutation {
             None => None,
         };
         Ok(Some(gen::OrderFulfill {
+            fulfillments: vec![],
             order: order_view,
             errors: vec![],
         }))
@@ -1880,10 +1960,12 @@ impl OrderMutation {
         .await
         {
             Ok(oid) => Ok(gen::OrderLineDiscountUpdate {
+                order_line: None,
                 order: order_view(db, oid).await?,
                 errors: vec![],
             }),
             Err(e) => Ok(gen::OrderLineDiscountUpdate {
+                order_line: None,
                 order: None,
                 errors: vec![oerr(e.to_string())],
             }),
@@ -1960,10 +2042,12 @@ impl OrderMutation {
             .and_then(|w| crate::common::parse_uuid_gid(&w.0));
         match saleor_rustify_db::fulfillment::cancel_fulfillment_to(db, fid, wid).await {
             Ok(v) => Ok(gen::FulfillmentCancel {
+                fulfillment: None,
                 order: order_view(db, v.order_id).await?,
                 errors: vec![],
             }),
             Err(e) => Ok(gen::FulfillmentCancel {
+                fulfillment: None,
                 order: None,
                 errors: vec![oerr(e.to_string())],
             }),
@@ -2098,6 +2182,8 @@ impl OrderMutation {
                 .any(|l| l.replace.unwrap_or(false));
         if wants_replace {
             return Ok(gen::FulfillmentReturnProducts {
+                return_fulfillment: None,
+                replace_fulfillment: None,
                 order: None,
                 replace_order: None,
                 errors: vec![oerr("replacement orders are not supported".into())],
@@ -2108,6 +2194,8 @@ impl OrderMutation {
                 Ok(i) => i,
                 Err(e) => {
                     return Ok(gen::FulfillmentReturnProducts {
+                        return_fulfillment: None,
+                        replace_fulfillment: None,
                         order: None,
                         replace_order: None,
                         errors: vec![oerr(e)],
@@ -2116,6 +2204,8 @@ impl OrderMutation {
             };
         if items.is_empty() {
             return Ok(gen::FulfillmentReturnProducts {
+                return_fulfillment: None,
+                replace_fulfillment: None,
                 order: None,
                 replace_order: None,
                 errors: vec![oerr("provide orderLines or fulfillmentLines".into())],
@@ -2124,6 +2214,8 @@ impl OrderMutation {
         let reason = input.reason.clone().unwrap_or_default();
         if reason.trim().is_empty() {
             return Ok(gen::FulfillmentReturnProducts {
+                return_fulfillment: None,
+                replace_fulfillment: None,
                 order: None,
                 replace_order: None,
                 errors: vec![oerr("reason is required".into())],
@@ -2145,6 +2237,8 @@ impl OrderMutation {
                 },
                 Err(e) => {
                     return Ok(gen::FulfillmentReturnProducts {
+                        return_fulfillment: None,
+                        replace_fulfillment: None,
                         order: None,
                         replace_order: None,
                         errors: vec![oerr(e.to_string())],
@@ -2167,6 +2261,8 @@ impl OrderMutation {
                 Ok(o) => o,
                 Err(e) => {
                     return Ok(gen::FulfillmentReturnProducts {
+                        return_fulfillment: None,
+                        replace_fulfillment: None,
                         order: None,
                         replace_order: None,
                         errors: vec![oerr(e.to_string())],
@@ -2176,6 +2272,8 @@ impl OrderMutation {
         };
         let _ = out;
         Ok(gen::FulfillmentReturnProducts {
+            return_fulfillment: None,
+            replace_fulfillment: None,
             order: order_view(db, oid).await?,
             replace_order: None,
             errors: vec![],
@@ -2792,13 +2890,15 @@ impl OrderMutation {
             Ok(o) => o,
             Err(e) => {
                 return Ok(gen::DraftOrderDelete {
+                    order: None,
                     errors: vec![oerr(e)],
                 })
             }
         };
         match saleor_rustify_db::drafts::delete_draft(db, oid).await {
-            Ok(()) => Ok(gen::DraftOrderDelete { errors: vec![] }),
+            Ok(()) => Ok(gen::DraftOrderDelete { order: None, errors: vec![] }),
             Err(e) => Ok(gen::DraftOrderDelete {
+                order: None,
                 errors: vec![oerr(e.to_string())],
             }),
         }
@@ -2839,11 +2939,13 @@ impl OrderMutation {
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         authorize(ctx, crate::context::MANAGE_ORDERS).await?;
-        // 3.23 payload carries errors only; per-row failures are skipped.
+        let mut count = 0i32;
         for i in &ids {
-            let _ = saleor_rustify_db::drafts::delete_draft(db, parse_id(&i.0)).await;
+            if saleor_rustify_db::drafts::delete_draft(db, parse_id(&i.0)).await.is_ok() {
+                count += 1;
+            }
         }
-        Ok(gen::DraftOrderBulkDelete { errors: vec![] })
+        Ok(gen::DraftOrderBulkDelete { count: Some(count), errors: vec![] })
     }
 }
 
@@ -3250,6 +3352,7 @@ async fn granted_refund_view(
     Ok(gen::OrderGrantedRefund {
         id: Some(ID(crate::common::gid("OrderGrantedRefund", v.id))),
         created_at: None,
+        updated_at: None,
         amount: Some(to_gql_money(v.amount, currency.to_string())),
         reason: Some(v.reason.clone()),
         reason_reference: None,

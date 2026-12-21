@@ -200,7 +200,8 @@ def main() -> int:
     signal.signal(signal.SIGTERM, lambda *a: (cleanup(), sys.exit(143)))
 
     try:
-        for wid in range(1, n_workers + 1):
+        offset = int(os.environ.get("PARITY_WORKER_OFFSET", "0"))
+        for wid in range(1 + offset, n_workers + 1 + offset):
             db_name = f"{TEMPLATE_DB}_w{wid}" if args.reuse_dbs else clone_worker_db(wid)
             proc, port, log_path = start_worker_server(wid, db_name, rsa_priv, rsa_pub)
             workers.append((wid, db_name, port, proc))

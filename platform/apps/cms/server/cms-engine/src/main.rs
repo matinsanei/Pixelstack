@@ -1022,6 +1022,10 @@ async fn main() -> anyhow::Result<()> {
         .route("/admin/api-tokens/", get(admin_list_api_tokens).post(admin_create_api_token))
         .route("/admin/api-tokens/:id", get(admin_get_api_token).put(admin_update_api_token).delete(admin_delete_api_token))
         .route("/admin/api-tokens/:id/regenerate", post(admin_regenerate_api_token))
+        .route("/admin/content-api/routes", get(admin_content_api_routes))
+        .route("/admin/content-api/routes/", get(admin_content_api_routes))
+        .route("/admin/content-api/permissions", get(admin_content_api_permissions))
+        .route("/admin/content-api/permissions/", get(admin_content_api_permissions))
         .route("/admin/admin-tokens", get(admin_list_admin_tokens).post(admin_create_admin_token))
         .route("/admin/admin-tokens/", get(admin_list_admin_tokens).post(admin_create_admin_token))
         .route("/admin/admin-tokens/:id", get(admin_get_admin_token).put(admin_update_admin_token).delete(admin_delete_admin_token))
@@ -2623,6 +2627,48 @@ async fn admin_list_api_tokens(State(state): State<Arc<AppState>>) -> impl IntoR
     Json(json!({ "data": list }))
 }
 
+async fn admin_content_api_routes(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    let schemas = state.schemas.read().await;
+    let mut data = serde_json::Map::new();
+    for schema in schemas.values() {
+        let plural = &schema.info.plural_name;
+        let singular = &schema.info.singular_name;
+        let routes = json!([
+            { "method": "GET", "path": format!("/api/{}", plural), "handler": format!("{}.find", schema.uid), "config": { "auth": {} } },
+            { "method": "GET", "path": format!("/api/{}/:id", plural), "handler": format!("{}.findOne", schema.uid), "config": { "auth": {} } },
+            { "method": "POST", "path": format!("/api/{}", plural), "handler": format!("{}.create", schema.uid), "config": { "auth": {} } },
+            { "method": "PUT", "path": format!("/api/{}/:id", plural), "handler": format!("{}.update", schema.uid), "config": { "auth": {} } },
+            { "method": "DELETE", "path": format!("/api/{}/:id", plural), "handler": format!("{}.delete", schema.uid), "config": { "auth": {} } },
+            { "method": "GET", "path": format!("/api/{}", singular), "handler": format!("{}.find", schema.uid), "config": { "auth": {} } }
+        ]);
+        data.insert(schema.uid.clone(), routes);
+    }
+    Json(json!({ "data": data }))
+}
+
+async fn admin_content_api_permissions(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    let schemas = state.schemas.read().await;
+    let mut data = serde_json::Map::new();
+    for schema in schemas.values() {
+        let short = schema.info.singular_name.clone();
+        data.insert(
+            schema.uid.clone(),
+            json!({
+                "controllers": {
+                    short: {
+                        "find": { "enabled": true, "policy": "" },
+                        "findOne": { "enabled": true, "policy": "" },
+                        "create": { "enabled": true, "policy": "" },
+                        "update": { "enabled": true, "policy": "" },
+                        "delete": { "enabled": true, "policy": "" }
+                    }
+                }
+            }),
+        );
+    }
+    Json(json!({ "data": data }))
+}
+
 async fn admin_create_api_token(
     State(state): State<Arc<AppState>>,
     Json(payload): Json<HashMap<String, Value>>,
@@ -3858,11 +3904,22 @@ fn build_component_config(comp: &ComponentSchema) -> Value {
         edit_views.push(json!({ "name": attr_name, "size": size }));
     }
 
+    // Pick only scalar text-like fields so Dynamic Zone headers never render "[object Object]".
+    let is_scalar_label = |k: &str| -> bool {
+        matches!(
+            comp.attributes.get(k).map(|a| {
+                let rep = a.extra.get("repeatable").and_then(|v| v.as_bool()).unwrap_or(false);
+                (a.field_type.as_str(), rep)
+            }),
+            Some(("string" | "text" | "uid" | "email" | "enumeration", false))
+        )
+    };
     let main_field = attr_keys
         .iter()
-        .find(|k| matches!(k.as_str(), "title" | "name" | "label" | "heading" | "slug"))
+        .find(|k| matches!(k.as_str(), "title" | "name" | "label" | "heading" | "subtitle" | "text" | "slug") && is_scalar_label(k))
+        .or_else(|| attr_keys.iter().find(|k| is_scalar_label(k)))
         .cloned()
-        .unwrap_or_else(|| attr_keys.first().cloned().unwrap_or_else(|| "id".to_string()));
+        .unwrap_or_else(|| "id".to_string());
 
     json!({
         "uid": comp.uid,
@@ -3987,17 +4044,8 @@ async fn content_manager_update_component_configuration(Path(uid): Path<String>)
 
 async fn get_all_content_types(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let schemas = state.schemas.read().await;
-    let mut collection_types = Vec::new();
-    let mut single_types = Vec::new();
-    for schema in schemas.values() {
-        let formatted = format_schema_for_ctb(schema);
-        if schema.kind == "singleType" {
-            single_types.push(formatted);
-        } else {
-            collection_types.push(formatted);
-        }
-    }
-    Json(json!({ "data": { "collectionType": collection_types, "singleType": single_types } }))
+    let all: Vec<Value> = schemas.values().map(format_schema_for_content_manager).collect();
+    Json(json!({ "data": all }))
 }
 
 fn get_schema_main_field(schema: &ContentTypeSchema) -> String {
@@ -4071,9 +4119,16 @@ async fn content_manager_preview_url(
         _ => "/".to_string(),
     };
 
+    let doc_id_param = doc_id.cloned().unwrap_or_default();
+    let ts = chrono::Utc::now().timestamp();
+    let sep = if preview_path.contains('?') { "&" } else { "?" };
+    let preview_url = format!(
+        "{}{}{sep}preview=true&status=draft&documentId={}&v={}",
+        base, preview_path, doc_id_param, ts
+    );
     Json(json!({
         "data": {
-            "url": format!("{}{}", base, preview_path)
+            "url": preview_url
         }
     }))
 }
@@ -4368,6 +4423,7 @@ async fn create_entry(
         published_at: None,
         locale: Some(locale),
         status: Some("draft".to_string()),
+        published_fields: None,
         fields: payload,
     };
 
@@ -4528,11 +4584,21 @@ async fn update_entry(
             }
         }
 
+        // Snapshot the currently-published fields before modifying draft fields
+        // so Save never alters what the live storefront serves until Publish is clicked.
+        if entry.published_at.is_some() && entry.published_fields.is_none() {
+            entry.published_fields = Some(entry.fields.clone());
+        }
         for (k, v) in payload {
             entry.fields.insert(k, v);
         }
         if let Some(loc) = target_locale {
             entry.locale = Some(loc);
+        }
+        if entry.published_at.is_some() {
+            entry.status = Some("modified".to_string());
+        } else {
+            entry.status = Some("draft".to_string());
         }
         entry.updated_at = now.clone();
         let updated = entry.clone();
@@ -4648,6 +4714,7 @@ async fn publish_entry(
             entry.locale = Some(loc);
         }
 
+        entry.published_fields = Some(entry.fields.clone());
         entry.published_at = Some(now.clone());
         entry.updated_at = now.clone();
         entry.status = Some("published".to_string());
@@ -4696,6 +4763,7 @@ async fn unpublish_entry(
     if let Some(pos) = entry_pos {
         let entry = &mut entries[pos];
         entry.published_at = None;
+        entry.published_fields = None;
         entry.updated_at = now;
         entry.status = Some("draft".to_string());
         let updated = entry.clone();
@@ -4923,17 +4991,30 @@ async fn public_get_collection(
     let target_uid = schemas.values().find(|s| s.info.plural_name == plural).map(|s| s.uid.clone());
 
     if let Some(uid) = target_uid {
+        let want_draft = params.get("status").map(|s| s == "draft").unwrap_or(false)
+            || params.get("preview").map(|s| s == "true").unwrap_or(false);
         let entries_map = state.entries.read().await;
-        let published_entries: Vec<ContentEntry> = entries_map
+        let visible_entries: Vec<ContentEntry> = entries_map
             .get(&uid)
             .cloned()
             .unwrap_or_default()
             .into_iter()
-            .filter(|e| e.published_at.is_some())
+            .filter_map(|mut e| {
+                if want_draft {
+                    Some(e)
+                } else if e.published_at.is_some() {
+                    if let Some(pf) = e.published_fields.take() {
+                        e.fields = pf;
+                    }
+                    Some(e)
+                } else {
+                    None
+                }
+            })
             .collect();
 
-        let query_res = query::execute_query(&published_entries, &params);
-        let formatted: Vec<Value> = query_res.results.iter().map(|e| format_entry_data(e, &published_entries)).collect();
+        let query_res = query::execute_query(&visible_entries, &params);
+        let formatted: Vec<Value> = query_res.results.iter().map(|e| format_entry_data(e, &visible_entries)).collect();
 
         return (
             StatusCode::OK,
@@ -4972,19 +5053,36 @@ async fn public_get_entry(
     let target_uid = schemas.values().find(|s| s.info.plural_name == plural).map(|s| s.uid.clone());
 
     if let Some(uid) = target_uid {
+        let want_draft = params.get("status").map(|s| s == "draft").unwrap_or(false)
+            || params.get("preview").map(|s| s == "true").unwrap_or(false);
         let entries_map = state.entries.read().await;
         if let Some(entries) = entries_map.get(&uid) {
-            let published: Vec<ContentEntry> = entries.iter().filter(|e| e.published_at.is_some()).cloned().collect();
+            let visible: Vec<ContentEntry> = entries
+                .iter()
+                .filter_map(|e| {
+                    if want_draft {
+                        Some(e.clone())
+                    } else if e.published_at.is_some() {
+                        let mut c = e.clone();
+                        if let Some(pf) = c.published_fields.take() {
+                            c.fields = pf;
+                        }
+                        Some(c)
+                    } else {
+                        None
+                    }
+                })
+                .collect();
             let req_locale = params.get("locale").or_else(|| params.get("plugins[i18n][locale]"));
 
             let found = if let Some(loc) = req_locale {
-                published.iter().find(|e| (e.document_id == id || e.id.to_string() == id) && e.locale.as_deref() == Some(loc))
+                visible.iter().find(|e| (e.document_id == id || e.id.to_string() == id) && e.locale.as_deref() == Some(loc))
             } else {
-                published.iter().find(|e| e.document_id == id || e.id.to_string() == id)
+                visible.iter().find(|e| e.document_id == id || e.id.to_string() == id)
             };
 
             if let Some(entry) = found {
-                return (StatusCode::OK, Json(json!({ "data": format_entry_data(entry, &published) }))).into_response();
+                return (StatusCode::OK, Json(json!({ "data": format_entry_data(entry, &visible) }))).into_response();
             }
         }
     }

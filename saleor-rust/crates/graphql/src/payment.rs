@@ -249,6 +249,7 @@ pub(crate) async fn assemble_item(
         cancel_pending_amount: Some(money_of(m.cancel_pending_value, &cur)),
         charged_amount: Some(money_of(m.charged_value, &cur)),
         charge_pending_amount: Some(money_of(m.charge_pending_value, &cur)),
+        message: m.message.clone(),
         name: m.name.clone(),
         psp_reference: m.psp_reference.clone(),
         events: evs

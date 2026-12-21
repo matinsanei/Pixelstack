@@ -999,6 +999,7 @@ macro_rules! checkout_setter {
             };
             let mut am: checkout_checkout::ActiveModel = co.into();
             am.$col = Set(value);
+            am.search_index_dirty = Set(true);
             am.update(db).await?;
             Ok(())
         }

@@ -183,6 +183,11 @@ impl Database {
         .execute(pool)
         .await?;
 
+        // Safe additive migration for draft vs published separation.
+        let _ = sqlx::query("ALTER TABLE cms_entries ADD COLUMN published_fields_json TEXT")
+            .execute(pool)
+            .await;
+
         info!("Database tables verified and initialized successfully.");
         Ok(())
     }
@@ -680,7 +685,7 @@ impl Database {
     // ========================
 
     pub async fn load_all_entries(&self) -> Result<HashMap<String, Vec<ContentEntry>>> {
-        let rows = sqlx::query("SELECT id, document_id, uid, locale, status, published_at, fields_json, created_at, updated_at FROM cms_entries ORDER BY id ASC")
+        let rows = sqlx::query("SELECT id, document_id, uid, locale, status, published_at, fields_json, published_fields_json, created_at, updated_at FROM cms_entries ORDER BY id ASC")
             .fetch_all(&self.pool)
             .await?;
 
@@ -689,6 +694,10 @@ impl Database {
             let uid: String = r.get("uid");
             let fields_str: String = r.get("fields_json");
             let fields: HashMap<String, serde_json::Value> = serde_json::from_str(&fields_str).unwrap_or_default();
+            let pub_fields_str: Option<String> = r.try_get("published_fields_json").ok().flatten();
+            let published_fields: Option<HashMap<String, serde_json::Value>> = pub_fields_str
+                .as_deref()
+                .and_then(|s| serde_json::from_str(s).ok());
             let entry = ContentEntry {
                 id: r.get::<i64, _>("id") as u64,
                 document_id: r.get("document_id"),
@@ -697,6 +706,7 @@ impl Database {
                 published_at: r.get("published_at"),
                 locale: r.get("locale"),
                 status: r.get("status"),
+                published_fields,
                 fields,
             };
             map.entry(uid).or_default().push(entry);
@@ -706,17 +716,22 @@ impl Database {
 
     pub async fn upsert_entry(&self, uid: &str, entry: &ContentEntry) -> Result<()> {
         let fields_json = serde_json::to_string(&entry.fields)?;
+        let published_fields_json = entry
+            .published_fields
+            .as_ref()
+            .and_then(|pf| serde_json::to_string(pf).ok());
 
         sqlx::query(
             r#"
-            INSERT INTO cms_entries (id, document_id, uid, locale, status, published_at, fields_json, created_at, updated_at)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+            INSERT INTO cms_entries (id, document_id, uid, locale, status, published_at, fields_json, published_fields_json, created_at, updated_at)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
             ON CONFLICT(id) DO UPDATE SET
                 document_id = excluded.document_id,
                 locale = excluded.locale,
                 status = excluded.status,
                 published_at = excluded.published_at,
                 fields_json = excluded.fields_json,
+                published_fields_json = excluded.published_fields_json,
                 updated_at = excluded.updated_at
             "#
         )
@@ -727,6 +742,7 @@ impl Database {
         .bind(&entry.status)
         .bind(&entry.published_at)
         .bind(fields_json)
+        .bind(published_fields_json)
         .bind(&entry.created_at)
         .bind(&entry.updated_at)
         .execute(&self.pool)

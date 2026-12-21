@@ -41,9 +41,20 @@ pub struct GqlCheckoutLine {
     pub id: ID,
     pub variant_id: ID,
     pub quantity: i32,
-    pub unit_price: Money,
+    #[graphql(name = "unitPrice")]
+    pub unit_price: crate::order::GqlTaxedMoney,
     #[graphql(name = "totalPrice")]
     pub total_price: crate::order::GqlTaxedMoney,
+    #[graphql(name = "undiscountedUnitPrice")]
+    pub undiscounted_unit_price: Money,
+    #[graphql(name = "undiscountedTotalPrice")]
+    pub undiscounted_total_price: Money,
+    #[graphql(name = "priorTotalPrice")]
+    pub prior_total_price: Option<crate::order::GqlTaxedMoney>,
+    #[graphql(name = "priorUnitPrice")]
+    pub prior_unit_price: Option<Money>,
+    #[graphql(name = "priceOverrideReason")]
+    pub price_override_reason: Option<String>,
     pub is_gift: bool,
     pub variant: Option<GqlCheckoutVariant>,
 }
@@ -68,7 +79,7 @@ pub struct GqlCheckoutVoucher {
 #[derive(Union, Clone)]
 pub enum GqlCheckoutDelivery {
     ShippingMethod(Box<gen::ShippingMethod>),
-    CollectionPoint(GqlCollectionPoint),
+    Warehouse(Box<gen::Warehouse>),
 }
 
 #[derive(SimpleObject, Clone)]
@@ -91,14 +102,33 @@ pub struct GqlCheckout {
     pub shipping_address: Option<crate::order::GqlAddress>,
     #[graphql(name = "availableShippingMethods")]
     pub available_shipping_methods: Vec<gen::ShippingMethod>,
+    #[graphql(name = "shippingMethods")]
+    pub shipping_methods: Vec<gen::ShippingMethod>,
     #[graphql(name = "deliveryMethod")]
     pub delivery_method: Option<GqlCheckoutDelivery>,
+    #[graphql(name = "delivery")]
+    pub delivery: Option<GqlCheckoutDelivery>,
+    #[graphql(name = "problems")]
+    pub problems: Vec<serde_json::Value>,
     #[graphql(name = "subtotalPrice")]
     pub subtotal_price: crate::order::GqlTaxedMoney,
     #[graphql(name = "shippingPrice")]
     pub shipping_price: crate::order::GqlTaxedMoney,
     #[graphql(name = "totalPrice")]
     pub total_price: crate::order::GqlTaxedMoney,
+    pub quantity: i32,
+    #[graphql(name = "languageCode")]
+    pub language_code: String,
+    #[graphql(name = "note")]
+    pub note: String,
+    #[graphql(name = "customerNote")]
+    pub customer_note: String,
+    #[graphql(name = "shippingMethod")]
+    pub shipping_method: Option<gen::ShippingMethod>,
+    #[graphql(name = "giftCards")]
+    pub gift_cards: Vec<gen::GiftCard>,
+    #[graphql(name = "taxExemption")]
+    pub tax_exemption: bool,
 }
 
 /// Saleor `checkoutComplete` payload shape (custom-API reconciliation reads
@@ -109,7 +139,21 @@ pub struct GqlCheckoutCompleteOrder {
     pub id: ID,
     pub number: String,
     pub status: String,
+    pub token: String,
+    pub origin: String,
+    pub original: Option<ID>,
+    #[graphql(name = "authorizeStatus")]
+    pub authorize_status: String,
+    #[graphql(name = "chargeStatus")]
+    pub charge_status: String,
     pub total: crate::order::GqlTaxedMoney,
+    #[graphql(name = "undiscountedTotal")]
+    pub undiscounted_total: crate::order::GqlTaxedMoney,
+    pub subtotal: crate::order::GqlTaxedMoney,
+    #[graphql(name = "deliveryMethod")]
+    pub delivery_method: Option<GqlCheckoutDelivery>,
+    #[graphql(name = "shippingMethod")]
+    pub shipping_method: Option<gen::ShippingMethod>,
 }
 
 #[derive(SimpleObject, Clone)]
@@ -118,6 +162,8 @@ pub struct GqlCheckoutCompletePayload {
     pub order: Option<GqlCheckoutCompleteOrder>,
     #[graphql(name = "confirmationNeeded")]
     pub confirmation_needed: bool,
+    #[graphql(name = "confirmationData")]
+    pub confirmation_data: Option<serde_json::Value>,
     pub errors: Vec<GqlCheckoutError>,
 }
 
@@ -134,6 +180,9 @@ fn ckperr(message: String) -> GqlCheckoutError {
         message: Some(message),
         code: None,
         variants: vec![],
+        lines: vec![],
+        address_type: None,
+        promo_code_details: None,
     }
 }
 
@@ -146,6 +195,9 @@ fn ckerr_code(message: String, code: &str) -> GqlCheckoutError {
         message: Some(message),
         code: Some(code.to_string()),
         variants: vec![],
+        lines: vec![],
+        address_type: None,
+        promo_code_details: None,
     }
 }
 
@@ -155,6 +207,9 @@ fn ckerr_code_variants(message: String, code: &str, variants: Vec<ID>) -> GqlChe
         message: Some(message),
         code: Some(code.to_string()),
         variants,
+        lines: vec![],
+        address_type: None,
+        promo_code_details: None,
     }
 }
 
@@ -270,6 +325,7 @@ pub(crate) fn to_gql_checkout(
         currency: co.currency.clone(),
         fraction_digits: None,
     };
+    let total_qty: i32 = d.lines.iter().map(|l| l.quantity).sum();
     GqlCheckout {
         id: ID(crate::common::gid("Checkout", &d.id)),
         channel: d.channel,
@@ -286,6 +342,8 @@ pub(crate) fn to_gql_checkout(
                     l.unit_price.amount * rust_decimal::Decimal::from(l.quantity)
                 };
                 let currency = l.unit_price.currency.clone();
+                let u_taxed = taxed(l.unit_price.amount, &currency);
+                let t_taxed = taxed(tot, &currency);
                 GqlCheckoutLine {
                     id: ID(crate::common::gid(
                         "CheckoutLine",
@@ -293,8 +351,17 @@ pub(crate) fn to_gql_checkout(
                     )),
                     variant_id: ID(crate::common::gid("ProductVariant", &l.variant_id)),
                     quantity: l.quantity,
-                    unit_price: l.unit_price.into(),
-                    total_price: taxed(tot, &currency),
+                    unit_price: u_taxed,
+                    total_price: t_taxed,
+                    undiscounted_unit_price: l.unit_price.into(),
+                    undiscounted_total_price: Money {
+                        amount: tot.to_string(),
+                        currency: currency.clone(),
+                        fraction_digits: None,
+                    },
+                    prior_total_price: None,
+                    prior_unit_price: None,
+                    price_override_reason: None,
                     is_gift: l.is_gift,
                     variant: None,
                 }
@@ -311,10 +378,20 @@ pub(crate) fn to_gql_checkout(
         billing_address: None,
         shipping_address: None,
         available_shipping_methods: vec![],
+        shipping_methods: vec![],
         delivery_method: None,
+        delivery: None,
+        problems: vec![],
         subtotal_price: taxed(co.subtotal_gross_amount, &co.currency),
         shipping_price: taxed(co.shipping_price_gross_amount, &co.currency),
         total_price: taxed(co.total_gross_amount, &co.currency),
+        quantity: total_qty,
+        language_code: co.language_code.to_uppercase(),
+        note: co.note.clone(),
+        customer_note: co.note.clone(),
+        shipping_method: None,
+        gift_cards: vec![],
+        tax_exemption: co.tax_exemption,
     }
 }
 
@@ -354,6 +431,11 @@ pub struct GqlCheckoutError {
     pub message: Option<String>,
     pub code: Option<String>,
     pub variants: Vec<ID>,
+    pub lines: Vec<ID>,
+    #[graphql(name = "addressType")]
+    pub address_type: Option<String>,
+    #[graphql(name = "promoCodeDetails")]
+    pub promo_code_details: Option<gen::PromoCodeRejectionDetails>,
 }
 
 macro_rules! new_api_payload {
@@ -403,6 +485,9 @@ fn ckerr(message: String) -> Vec<GqlCheckoutError> {
         message: Some(message),
         code: None,
         variants: vec![],
+        lines: vec![],
+        address_type: None,
+        promo_code_details: None,
     }]
 }
 
@@ -565,6 +650,8 @@ async fn assemble_full_checkout(
             }),
             active: Some(true),
             message: None,
+            minimum_order_price: None,
+            minimum_delivery_days: None,
         })
         .collect();
     // Delivery method.
@@ -579,16 +666,29 @@ async fn assemble_full_checkout(
                 price: None,
                 active: Some(true),
                 message: None,
+                minimum_order_price: None,
+                minimum_delivery_days: None,
             },
         )));
     } else if let Some(wid) = co.collection_point_id {
-        // Warehouse PKs are ints; the stored UUID is click&collect parity —
-        // callers only fragment on ShippingMethod here, name is best-effort.
-        out.delivery_method = Some(GqlCheckoutDelivery::CollectionPoint(GqlCollectionPoint {
-            id: ID(crate::common::gid("Warehouse", wid)),
-            name: None,
-        }));
+        out.delivery_method = Some(GqlCheckoutDelivery::Warehouse(Box::new(
+            gen::Warehouse {
+                id: Some(ID(crate::common::gid("Warehouse", wid))),
+                private_metadata: vec![],
+                metadata: vec![],
+                name: None,
+                slug: None,
+                email: None,
+                is_private: None,
+                address: None,
+                click_and_collect_option: None,
+                company_name: None,
+                external_reference: None,
+            },
+        )));
     }
+    out.shipping_methods = out.available_shipping_methods.clone();
+    out.delivery = out.delivery_method.clone();
     // Line variant data (batched).
     if !lines.is_empty() {
         let vids: Vec<i32> = lines.iter().map(|l| l.variant_id).collect();
@@ -988,12 +1088,21 @@ impl CheckoutQuery {
                         id: ID(crate::common::gid("CheckoutLine", format!("{vid}:{qty}"))),
                         variant_id: ID(crate::common::gid("ProductVariant", vid)),
                         quantity: qty,
-                        unit_price: crate::common::Money {
+                        unit_price: taxed(unit, &cur),
+                        total_price: taxed(tot, &cur),
+                        undiscounted_unit_price: crate::common::Money {
                             amount: unit.to_string(),
                             currency: cur.clone(),
                             fraction_digits: None,
                         },
-                        total_price: taxed(tot, &cur),
+                        undiscounted_total_price: crate::common::Money {
+                            amount: tot.to_string(),
+                            currency: cur.clone(),
+                            fraction_digits: None,
+                        },
+                        prior_total_price: None,
+                        prior_unit_price: None,
+                        price_override_reason: None,
                         is_gift: gift,
                         variant: None,
                     }),
@@ -1409,13 +1518,15 @@ impl CheckoutMutation {
         token: Option<String>,
         #[graphql(name = "paymentData")] payment_data: Option<gen::GenJSONString>,
         #[graphql(name = "redirectUrl")] redirect_url: Option<String>,
+        metadata: Option<Vec<crate::common::MetadataInput>>,
     ) -> Result<GqlCheckoutCompletePayload> {
-        let _ = (payment_data, redirect_url);
+        let _ = (payment_data, redirect_url, metadata);
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let fail = |code: &str, msg: String| GqlCheckoutCompletePayload {
             order: None,
             confirmation_needed: false,
+            confirmation_data: None,
             errors: vec![ckerr_code(msg, code)],
         };
         let t = match resolve_token(id, checkout_id, token) {
@@ -1426,21 +1537,30 @@ impl CheckoutMutation {
             .await
             .map_err(|e| Error::new(e.to_string()))?
         else {
-            // The checkout row is gone — but a completed order outlives it.
-            // Django answers replays with the minted order, never 404.
             if let Some((oid, number, status, total, currency)) =
                 saleor_rustify_db::complete::find_completed_order(db, t)
                     .await
                     .map_err(|e| Error::new(e.to_string()))?
             {
+                let tot = taxed(total, &currency);
                 return Ok(GqlCheckoutCompletePayload {
                     order: Some(GqlCheckoutCompleteOrder {
                         id: ID(crate::common::gid("Order", oid)),
                         number: number.to_string(),
                         status,
-                        total: taxed(total, &currency),
+                        token: oid.to_string(),
+                        origin: "CHECKOUT".to_string(),
+                        original: None,
+                        authorize_status: "NONE".to_string(),
+                        charge_status: "NONE".to_string(),
+                        total: tot.clone(),
+                        undiscounted_total: tot.clone(),
+                        subtotal: tot,
+                        delivery_method: None,
+                        shipping_method: None,
                     }),
                     confirmation_needed: false,
+                    confirmation_data: None,
                     errors: vec![],
                 });
             }
@@ -1487,14 +1607,25 @@ impl CheckoutMutation {
                         .await
                         .map_err(|e| Error::new(e.to_string()))?
                 {
+                    let tot = taxed(total, &currency);
                     return Ok(GqlCheckoutCompletePayload {
                         order: Some(GqlCheckoutCompleteOrder {
                             id: ID(crate::common::gid("Order", oid)),
                             number: number.to_string(),
                             status,
-                            total: taxed(total, &currency),
+                            token: oid.to_string(),
+                            origin: "CHECKOUT".to_string(),
+                            original: None,
+                            authorize_status: "NONE".to_string(),
+                            charge_status: "NONE".to_string(),
+                            total: tot.clone(),
+                            undiscounted_total: tot.clone(),
+                            subtotal: tot,
+                            delivery_method: None,
+                            shipping_method: None,
                         }),
                         confirmation_needed: false,
+                        confirmation_data: None,
                         errors: vec![],
                     });
                 }
@@ -1634,14 +1765,25 @@ impl CheckoutMutation {
         // Order confirmation mail (Django `send_order_confirmation` on the
         // completed-checkout path): best-effort, never fails completion.
         crate::mail::notify_order(db, out.order_id, crate::mail::OrderNotice::Confirmation).await;
+        let tot = taxed(total_gross, &currency);
         Ok(GqlCheckoutCompletePayload {
             order: Some(GqlCheckoutCompleteOrder {
                 id: ID(crate::common::gid("Order", out.order_id)),
                 number: out.number.to_string(),
                 status,
-                total: taxed(total_gross, &currency),
+                token: out.order_id.to_string(),
+                origin: "CHECKOUT".to_string(),
+                original: None,
+                authorize_status: "NONE".to_string(),
+                charge_status: "NONE".to_string(),
+                total: tot.clone(),
+                undiscounted_total: tot.clone(),
+                subtotal: tot,
+                delivery_method: None,
+                shipping_method: None,
             }),
             confirmation_needed: false,
+            confirmation_data: None,
             errors: vec![],
         })
     }
@@ -2058,6 +2200,34 @@ impl CheckoutMutation {
                 errors: ckerr("lineId is required".into()),
             });
         };
+        // Saleor 3.23 parity: gift lines cannot be deleted directly.
+        {
+            use saleor_rustify_db::entities::checkout_checkoutline::{
+                Column as CLCol, Entity as CLEnt,
+            };
+            use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
+            if let Ok(Some(line)) = CLEnt::find()
+                .filter(CLCol::Id.eq(lid))
+                .filter(CLCol::CheckoutId.eq(t))
+                .one(db)
+                .await
+            {
+                if line.is_gift {
+                    return Ok(CheckoutLineDelete {
+                        checkout: None,
+                        errors: vec![GqlCheckoutError {
+                            field: Some("lineId".into()),
+                            message: Some("Cannot delete a gift line.".into()),
+                            code: Some("NON_REMOVABLE_GIFT_LINE".into()),
+                            variants: vec![],
+                            lines: vec![ID(crate::common::gid("CheckoutLine", lid))],
+                            address_type: None,
+                            promo_code_details: None,
+                        }],
+                    });
+                }
+            }
+        }
         if let Err(e) = saleor_rustify_db::checkout_store::delete_line(db, t, lid).await {
             return Ok(CheckoutLineDelete {
                 checkout: None,
@@ -2124,11 +2294,33 @@ impl CheckoutMutation {
                 })
             }
         };
-        // Django validates the email format (checkout_email_update.py:59).
+        // Django validates blank vs invalid email separately (checkout_email_update.py).
+        if email.trim().is_empty() {
+            return Ok(CheckoutEmailUpdate {
+                checkout: None,
+                errors: vec![GqlCheckoutError {
+                    field: Some("email".into()),
+                    message: Some("This field cannot be blank.".into()),
+                    code: Some("REQUIRED".into()),
+                    variants: vec![],
+                    lines: vec![],
+                    address_type: None,
+                    promo_code_details: None,
+                }],
+            });
+        }
         if !email.contains('@') {
             return Ok(CheckoutEmailUpdate {
                 checkout: None,
-                errors: ckerrs("enter a valid email address".into(), "REQUIRED"),
+                errors: vec![GqlCheckoutError {
+                    field: Some("email".into()),
+                    message: Some("Enter a valid email address.".into()),
+                    code: Some("INVALID".into()),
+                    variants: vec![],
+                    lines: vec![],
+                    address_type: None,
+                    promo_code_details: None,
+                }],
             });
         }
         let (co, _) = saleor_rustify_db::checkout_store::load_checkout(db, t)
@@ -2291,6 +2483,8 @@ impl CheckoutMutation {
         #[graphql(name = "checkoutId")] checkout_id: Option<ID>,
         id: Option<ID>,
         #[graphql(name = "shippingAddress")] shipping_address: gen::AddressInput,
+        #[graphql(name = "validationRules")] _validation_rules: Option<gen::CheckoutAddressValidationRules>,
+        #[graphql(name = "saveAddress")] _save_address: Option<bool>,
         token: Option<String>,
     ) -> Result<CheckoutShippingAddressUpdate> {
         let g = ctx.data::<GqlContext>()?;
@@ -2334,6 +2528,8 @@ impl CheckoutMutation {
         #[graphql(name = "billingAddress")] billing_address: gen::AddressInput,
         #[graphql(name = "checkoutId")] checkout_id: Option<ID>,
         id: Option<ID>,
+        #[graphql(name = "validationRules")] _validation_rules: Option<gen::CheckoutAddressValidationRules>,
+        #[graphql(name = "saveAddress")] _save_address: Option<bool>,
         token: Option<String>,
     ) -> Result<CheckoutBillingAddressUpdate> {
         let g = ctx.data::<GqlContext>()?;
