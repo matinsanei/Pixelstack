@@ -77,6 +77,16 @@ const grpcOptions = {
   'grpc.max_send_message_length': 32 * 1024 * 1024,
 };
 
+const GRPC_INTERNAL_TOKEN = process.env.RUSTIFY_GRPC_TOKEN || '';
+
+function buildGrpcMetadata(): grpc.Metadata {
+  const md = new grpc.Metadata();
+  if (GRPC_INTERNAL_TOKEN) {
+    md.set('x-internal-token', GRPC_INTERNAL_TOKEN);
+  }
+  return md;
+}
+
 let checkoutClientInstance: any = null;
 let authClientInstance: any = null;
 
@@ -207,9 +217,10 @@ export class SaleorGrpcService {
       isGift: false,
     }));
 
-    return new Promise((resolve, reject) => {
+    const created: GrpcCheckout = await new Promise((resolve, reject) => {
       client.CreateCheckout(
-        { channel, email, lines: sanitizedLines },
+        { channel, email },
+        buildGrpcMetadata(),
         (err: grpc.ServiceError | null, response: any) => {
           if (err) {
             logger.error(`[SaleorGrpc] CreateCheckout RPC failed: ${err.message}`);
@@ -226,6 +237,13 @@ export class SaleorGrpcService {
         }
       );
     });
+
+    // CreateCheckoutRequest proto only carries { channel, email }; persist lines via AddLines
+    // so callers (e.g. createSaleorCheckout, applyVoucher) never end up with an empty checkout.
+    if (sanitizedLines.length > 0) {
+      return await this.addLines(created.id, lines);
+    }
+    return created;
   }
 
   /**
@@ -236,7 +254,7 @@ export class SaleorGrpcService {
     const client = getCheckoutClient();
 
     return new Promise((resolve, reject) => {
-      client.GetCheckout({ id: checkoutId }, (err: grpc.ServiceError | null, response: any) => {
+      client.GetCheckout({ id: checkoutId }, buildGrpcMetadata(), (err: grpc.ServiceError | null, response: any) => {
         if (err) {
           logger.error(`[SaleorGrpc] GetCheckout RPC failed: ${err.message}`);
           return reject(new InternalServerError(`gRPC GetCheckout failed: ${err.message}`));
@@ -273,6 +291,7 @@ export class SaleorGrpcService {
     return new Promise((resolve, reject) => {
       client.AddLines(
         { checkoutId, lines: sanitizedLines },
+        buildGrpcMetadata(),
         (err: grpc.ServiceError | null, response: any) => {
           if (err) {
             logger.error(`[SaleorGrpc] AddLines RPC failed: ${err.message}`);
@@ -311,6 +330,7 @@ export class SaleorGrpcService {
     return new Promise((resolve, reject) => {
       client.UpdateLine(
         { checkoutId, variantId: normalizedVariant, quantity: validQty },
+        buildGrpcMetadata(),
         (err: grpc.ServiceError | null, response: any) => {
           if (err) {
             logger.error(`[SaleorGrpc] UpdateLine RPC failed: ${err.message}`);
@@ -345,6 +365,7 @@ export class SaleorGrpcService {
     return new Promise((resolve, reject) => {
       client.DeleteLine(
         { checkoutId, variantId: normalizedVariant },
+        buildGrpcMetadata(),
         (err: grpc.ServiceError | null, response: any) => {
           if (err) {
             logger.error(`[SaleorGrpc] DeleteLine RPC failed: ${err.message}`);
@@ -379,6 +400,7 @@ export class SaleorGrpcService {
     return new Promise((resolve, reject) => {
       client.ApplyVoucher(
         { checkoutId, code: code.trim().toUpperCase() },
+        buildGrpcMetadata(),
         (err: grpc.ServiceError | null, response: any) => {
           if (err) {
             logger.error(`[SaleorGrpc] ApplyVoucher RPC failed: ${err.message}`);
@@ -413,6 +435,7 @@ export class SaleorGrpcService {
     return new Promise((resolve, reject) => {
       client.RefreshOrderPromotion(
         { checkoutId },
+        buildGrpcMetadata(),
         (err: grpc.ServiceError | null, response: any) => {
           if (err) {
             logger.error(`[SaleorGrpc] RefreshOrderPromotion RPC failed: ${err.message}`);
@@ -438,6 +461,7 @@ export class SaleorGrpcService {
     return new Promise((resolve, reject) => {
       client.CompleteCheckout(
         { checkoutId },
+        buildGrpcMetadata(),
         (err: grpc.ServiceError | null, response: any) => {
           if (err) {
             logger.error(`[SaleorGrpc] CompleteCheckout RPC failed: ${err.message}`);

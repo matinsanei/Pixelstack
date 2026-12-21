@@ -134,12 +134,6 @@ export async function reconcileOrder(order: StuckOrder): Promise<boolean> {
 
     const cartService = await import('../cart.service.js');
     const { ensureSaleorCustomer, attachCustomerToCheckout } = await import('../saleor-user.service.js');
-
-    // Use the channel from request context when available; falls back to env CHANNEL
-    // for background reconciliation runs where no HTTP context exists.
-    const { channelSlug: reconcileChannel } = RequestContextStore.get();
-    const saleorResult = await cartService.createCheckoutWithLines(lines, reconcileChannel, userId);
-
     const { saleorGraphQLForShop } = await import('./saleor-client.js');
     const paymentExecuteGraphQL = async (query: string, variables: any): Promise<any> => {
       return saleorGraphQLForShop(query, variables);
@@ -148,6 +142,34 @@ export async function reconcileOrder(order: StuckOrder): Promise<boolean> {
     const orderDataParsed = (() => {
       try { return JSON.parse(orderData.notes || '{}'); } catch { return {}; }
     })();
+
+    // Prefer the persisted channel on order metadata/notes before falling back to request context.
+    const { channelSlug: ctxChannel } = RequestContextStore.get();
+    const reconcileChannel = orderDataParsed.channel || orderDataParsed.channelSlug || ctxChannel;
+
+    // Reuse the existing checkout stored on the order when it still exists in Saleor,
+    // instead of blindly recreating a brand-new checkout (which breaks expired/limited vouchers
+    // and price locks). Fall back to recreation only if the checkout is gone.
+    let existingCheckoutId: string | null = null;
+    if (orderData.saleor_checkout_id && String(orderData.saleor_checkout_id).trim()) {
+      const candidate = String(orderData.saleor_checkout_id).trim();
+      try {
+        const probe: any = await paymentExecuteGraphQL(
+          `query ProbeCheckout($id: ID!) { checkout(id: $id) { id } }`,
+          { id: candidate },
+        );
+        if (probe?.data?.checkout?.id) {
+          existingCheckoutId = probe.data.checkout.id;
+          logger.info(`[Reconciliation] Reusing existing checkout ${existingCheckoutId} for order ${order.orderNumber}`);
+        }
+      } catch (probeErr: any) {
+        logger.warn(`[Reconciliation] Existing checkout probe failed for ${order.orderNumber}: ${probeErr.message}`);
+      }
+    }
+
+    const saleorResult = existingCheckoutId
+      ? { checkoutId: existingCheckoutId }
+      : await cartService.createCheckoutWithLines(lines, reconcileChannel, userId);
 
     // ── Email (required by Saleor for checkoutComplete, esp. guest) ─────────
     let saleorEmail = orderDataParsed.email || `guest@${DOMAIN}`;

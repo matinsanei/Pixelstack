@@ -537,6 +537,7 @@ pub async fn refresh_totals(
     am.base_subtotal_amount = Set(subtotal);
     am.shipping_price_net_amount = Set(shipping_net);
     am.shipping_price_gross_amount = Set(shipping_net);
+    am.discount_amount = Set(order_promo + order_vouchers);
     am.last_change = Set(now().into());
     am.update(db).await?;
     Ok(())
@@ -654,6 +655,10 @@ pub async fn delete_checkout_row(db: &impl sea_orm::ConnectionTrait, token: Uuid
     }
     discount_checkoutdiscount::Entity::delete_many()
         .filter(discount_checkoutdiscount::Column::CheckoutId.eq(token))
+        .exec(db)
+        .await?;
+    crate::entities::checkout_checkoutmetadata::Entity::delete_many()
+        .filter(crate::entities::checkout_checkoutmetadata::Column::CheckoutId.eq(token))
         .exec(db)
         .await?;
     checkout_checkoutline::Entity::delete_many()

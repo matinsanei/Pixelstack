@@ -41,8 +41,14 @@ export async function ensureSaleorCustomer(userId: string, forceSync: boolean = 
 
     const email = resolveUserEmail(user);
 
-    // Fast path: already connected AND valid saleor_id saved, unless forceSync requested
-    if (!forceSync && user.saleor_connected && user.saleor_id) {
+    // Fast path: already connected AND valid non-poisoned saleor_id saved, unless forceSync requested
+    if (
+      !forceSync &&
+      user.saleor_connected &&
+      user.saleor_id &&
+      !String(user.saleor_id).startsWith('guest_') &&
+      !String(user.saleor_id).startsWith('user_')
+    ) {
       return { saleorUserId: String(user.saleor_id), email };
     }
 
@@ -71,13 +77,21 @@ export async function ensureSaleorCustomer(userId: string, forceSync: boolean = 
         last_name = EXCLUDED.last_name,
         is_active = EXCLUDED.is_active,
         updated_at = NOW(),
-        uuid = EXCLUDED.uuid,
-        external_reference = EXCLUDED.external_reference,
+        uuid = COALESCE(account_user.uuid, EXCLUDED.uuid),
+        external_reference = COALESCE(account_user.external_reference, EXCLUDED.external_reference),
         metadata = account_user.metadata || EXCLUDED.metadata
+      WHERE account_user.external_reference IS NULL
+         OR account_user.external_reference = ''
+         OR account_user.external_reference = EXCLUDED.external_reference
+         OR account_user.uuid = EXCLUDED.uuid
       RETURNING id, uuid, email
     `);
 
     const row = insertResult.rows[0] as any;
+    if (!row) {
+      logger.error(`[SaleorUser] Email conflict for ${email} owned by another account (user ${userId})`);
+      return null;
+    }
     const numericId = row?.id ? String(row.id) : null;
     const globalId = numericId ? toGlobalId('User', numericId) : null;
 
@@ -93,11 +107,11 @@ export async function ensureSaleorCustomer(userId: string, forceSync: boolean = 
       return { saleorUserId: globalId, email };
     }
 
-    return { saleorUserId: `user_${userId}`, email };
+    return null;
   } catch (error: any) {
     logger.error(`[SaleorUser] Error ensuring Saleor customer for ${userId}: ${error.message}`);
-    const fallbackEmail = `${userId.replace(/-/g, '').slice(0, 12)}@phone.pixelstack.internal`;
-    return { saleorUserId: `guest_${userId.replace(/-/g, '')}`, email: fallbackEmail };
+    // Never return/persist a fake `guest_...` id that poisons users.saleor_id.
+    return null;
   }
 }
 
@@ -160,11 +174,30 @@ export async function attachCustomerToCheckout(checkoutId: string, email: string
   try {
     const saleorDb = saleorDbForContext();
 
-    // Parse UUID token from checkoutId
-    let checkoutToken: string = checkoutId;
-    if (checkoutId.includes(':') || checkoutId.length > 36) {
-      const decoded = fromGlobalId(checkoutId);
-      if (decoded) checkoutToken = String(decoded);
+    // Parse UUID token from raw UUID, "Checkout:<uuid>", or base64 global ID
+    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    let checkoutToken: string | null = null;
+    if (UUID_RE.test(checkoutId)) {
+      checkoutToken = checkoutId;
+    } else if (checkoutId.includes(':')) {
+      const part = checkoutId.split(':').pop() || '';
+      if (UUID_RE.test(part)) checkoutToken = part;
+    } else {
+      try {
+        const decodedStr = Buffer.from(checkoutId, 'base64').toString('utf8');
+        const part = decodedStr.includes(':') ? decodedStr.split(':').pop() || '' : decodedStr;
+        if (UUID_RE.test(part)) checkoutToken = part;
+      } catch {
+        // ignore invalid base64
+      }
+      if (!checkoutToken) {
+        const decoded = fromGlobalId(checkoutId);
+        if (decoded && UUID_RE.test(String(decoded))) checkoutToken = String(decoded);
+      }
+    }
+    if (!checkoutToken) {
+      logger.warn(`[SaleorUser] Invalid checkoutId format in attachCustomerToCheckout: ${checkoutId}`);
+      return false;
     }
 
     await saleorDb.execute(sql`

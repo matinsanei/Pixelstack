@@ -45,8 +45,82 @@ impl CheckoutServiceImpl {
     }
 }
 
+fn decode_base64_utf8(input: &str) -> Option<String> {
+    let clean: Vec<u8> = input
+        .bytes()
+        .filter(|b| !b.is_ascii_whitespace())
+        .collect();
+    if clean.is_empty() || clean.len() % 4 != 0 {
+        return None;
+    }
+    let val = |b: u8| -> Option<u8> {
+        match b {
+            b'A'..=b'Z' => Some(b - b'A'),
+            b'a'..=b'z' => Some(b - b'a' + 26),
+            b'0'..=b'9' => Some(b - b'0' + 52),
+            b'+' => Some(62),
+            b'/' => Some(63),
+            _ => None,
+        }
+    };
+    let mut out = Vec::with_capacity(clean.len() * 3 / 4);
+    for chunk in clean.chunks(4) {
+        let a = val(chunk[0])?;
+        let b = val(chunk[1])?;
+        out.push((a << 2) | (b >> 4));
+        if chunk[2] != b'=' {
+            let c = val(chunk[2])?;
+            out.push(((b & 0x0f) << 4) | (c >> 2));
+            if chunk[3] != b'=' {
+                let d = val(chunk[3])?;
+                out.push(((c & 0x03) << 6) | d);
+            }
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+fn check_grpc_auth<T>(request: &Request<T>) -> Result<(), Status> {
+    let expected = match std::env::var("RUSTIFY_GRPC_TOKEN") {
+        Ok(v) if !v.trim().is_empty() => v,
+        _ => return Ok(()),
+    };
+    let provided = request
+        .metadata()
+        .get("x-internal-token")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    let a = expected.as_bytes();
+    let b = provided.as_bytes();
+    if a.len() != b.len() {
+        return Err(Status::unauthenticated("invalid internal gRPC token"));
+    }
+    let mut diff = 0u8;
+    for (x, y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    if diff != 0 {
+        return Err(Status::unauthenticated("invalid internal gRPC token"));
+    }
+    Ok(())
+}
+
 fn parse_token(id: &str) -> Option<Uuid> {
-    id.parse::<Uuid>().ok()
+    if let Ok(u) = id.parse::<Uuid>() {
+        return Some(u);
+    }
+    if let Some(rest) = id.split(':').next_back() {
+        if let Ok(u) = rest.parse::<Uuid>() {
+            return Some(u);
+        }
+    }
+    if let Some(s) = decode_base64_utf8(id.trim()) {
+        let raw = s.split(':').next_back().unwrap_or(&s);
+        if let Ok(u) = raw.parse::<Uuid>() {
+            return Some(u);
+        }
+    }
+    None
 }
 
 fn not_found_checkout() -> AddLinesResponse {
@@ -84,6 +158,7 @@ impl CheckoutService for CheckoutServiceImpl {
         &self,
         request: Request<CreateCheckoutRequest>,
     ) -> Result<Response<CreateCheckoutResponse>, Status> {
+        check_grpc_auth(&request)?;
         let req = request.into_inner();
         let channel = if req.channel.trim().is_empty() {
             saleor_rustify_db::catalog::fallback_channel_slug()
@@ -125,6 +200,7 @@ impl CheckoutService for CheckoutServiceImpl {
         &self,
         request: Request<GetCheckoutRequest>,
     ) -> Result<Response<GetCheckoutResponse>, Status> {
+        check_grpc_auth(&request)?;
         let id = request.into_inner().id;
         if self.db.is_some() {
             let db = self.db()?;
@@ -177,6 +253,7 @@ impl CheckoutService for CheckoutServiceImpl {
         &self,
         request: Request<AddLinesRequest>,
     ) -> Result<Response<AddLinesResponse>, Status> {
+        check_grpc_auth(&request)?;
         let req = request.into_inner();
         if self.db.is_some() {
             let db = self.db()?;
@@ -312,6 +389,7 @@ impl CheckoutService for CheckoutServiceImpl {
         &self,
         request: Request<UpdateLineRequest>,
     ) -> Result<Response<UpdateLineResponse>, Status> {
+        check_grpc_auth(&request)?;
         let req = request.into_inner();
         let Some(vid) = req.variant_id.parse::<i32>().ok() else {
             return Ok(Response::new(UpdateLineResponse {
@@ -391,6 +469,7 @@ impl CheckoutService for CheckoutServiceImpl {
         &self,
         request: Request<DeleteLineRequest>,
     ) -> Result<Response<DeleteLineResponse>, Status> {
+        check_grpc_auth(&request)?;
         let req = request.into_inner();
         let Some(vid) = req.variant_id.parse::<i32>().ok() else {
             return Ok(Response::new(DeleteLineResponse {
@@ -469,6 +548,7 @@ impl CheckoutService for CheckoutServiceImpl {
         &self,
         request: Request<ApplyVoucherRequest>,
     ) -> Result<Response<ApplyVoucherResponse>, Status> {
+        check_grpc_auth(&request)?;
         let req = request.into_inner();
         let db = self.db()?;
         let Some(token) = parse_token(&req.checkout_id) else {
@@ -543,6 +623,7 @@ impl CheckoutService for CheckoutServiceImpl {
         &self,
         request: Request<CompleteCheckoutRequest>,
     ) -> Result<Response<CompleteCheckoutResponse>, Status> {
+        check_grpc_auth(&request)?;
         let req = request.into_inner();
         if self.db.is_some() {
             let db = self.db()?;
@@ -650,6 +731,7 @@ impl CheckoutService for CheckoutServiceImpl {
         &self,
         request: Request<RefreshOrderPromotionRequest>,
     ) -> Result<Response<RefreshOrderPromotionResponse>, Status> {
+        check_grpc_auth(&request)?;
         let fail = |code: &str, message: String| {
             Response::new(RefreshOrderPromotionResponse {
                 applied: String::new(),

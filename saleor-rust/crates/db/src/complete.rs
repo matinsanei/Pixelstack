@@ -336,9 +336,23 @@ pub async fn complete_checkout(
     }
 
     // 3. Voucher usage (locked increment, R4).
+    // Guard against double-increment: order_store::mint_from_checkout_with_total
+    // already increments usage and flips `is_voucher_usage_increased = true`.
     if let Some(code) = co.voucher_code.clone() {
-        let email = co.email.clone().filter(|e| !e.is_empty());
-        promotions::increase_usage(&txn, &code, email.as_deref()).await?;
+        let already_increased = checkout_checkout::Entity::find_by_id(token)
+            .one(&txn)
+            .await?
+            .map(|r| r.is_voucher_usage_increased)
+            .unwrap_or(co.is_voucher_usage_increased);
+        if !already_increased {
+            let email = co.email.clone().filter(|e| !e.is_empty());
+            promotions::increase_usage(&txn, &code, email.as_deref()).await?;
+            if let Some(co_row) = checkout_checkout::Entity::find_by_id(token).one(&txn).await? {
+                let mut co_am: checkout_checkout::ActiveModel = co_row.into();
+                co_am.is_voucher_usage_increased = Set(true);
+                co_am.update(&txn).await?;
+            }
+        }
     }
 
     // 4. Gift cards, greedy over active attached balances (R5).

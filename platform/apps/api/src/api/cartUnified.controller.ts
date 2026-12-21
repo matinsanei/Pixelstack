@@ -1086,12 +1086,34 @@ export async function removeVoucher(
 
     if (checkoutId) {
       try {
-        const { saleorDbForContext } = await import('../config/saleor-db.js');
-        const sDb = saleorDbForContext();
-        await sDb.execute(sql`
-          DELETE FROM discount_checkoutdiscount WHERE checkout_id = ${checkoutId}::uuid AND type = 'voucher';
-          UPDATE checkout_checkout SET voucher_code = NULL, last_change = now() WHERE token = ${checkoutId}::uuid;
-        `);
+        const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        let checkoutToken: string | null = UUID_RE.test(checkoutId) ? checkoutId : null;
+        if (!checkoutToken && checkoutId.includes(':')) {
+          const part = checkoutId.split(':').pop() || '';
+          if (UUID_RE.test(part)) checkoutToken = part;
+        }
+        if (!checkoutToken) {
+          const decoded = Buffer.from(checkoutId, 'base64').toString('utf8');
+          const part = decoded.includes(':') ? decoded.split(':').pop() || '' : decoded;
+          if (UUID_RE.test(part)) checkoutToken = part;
+        }
+        if (checkoutToken) {
+          const { saleorDbForContext } = await import('../config/saleor-db.js');
+          const sDb = saleorDbForContext();
+          await sDb.execute(sql`
+            DELETE FROM discount_checkoutlinediscount
+            WHERE line_id IN (SELECT id FROM checkout_checkoutline WHERE checkout_id = ${checkoutToken}::uuid)
+              AND type = 'voucher';
+            DELETE FROM discount_checkoutdiscount
+            WHERE checkout_id = ${checkoutToken}::uuid AND type = 'voucher';
+            UPDATE checkout_checkout
+            SET voucher_code = NULL, last_change = now()
+            WHERE token = ${checkoutToken}::uuid;
+          `);
+          // Trigger saleor-rust to recompute totals cleanly after voucher removal.
+          const { SaleorGrpcService } = await import('../services/saleor-grpc.service.js');
+          await SaleorGrpcService.getCheckout(checkoutToken).catch(() => {});
+        }
       } catch (e: any) {
         logger.warn(`[CartVoucher] Remove voucher DB non-critical: ${e.message}`);
       }
