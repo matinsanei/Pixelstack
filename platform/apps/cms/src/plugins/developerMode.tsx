@@ -138,25 +138,16 @@ const DeveloperModePage: React.FC = () => {
 
 const developerModePlugin = {
   register(app: any) {
-    app.addSettingsLink(
-      {
-        id: 'global',
-        intlLabel: {
-          id: 'Settings.global',
-          defaultMessage: 'Global Settings',
-        },
+    app.addSettingsLink('global', {
+      id: 'developer-mode',
+      to: '/settings/developer-mode',
+      intlLabel: {
+        id: 'ar-cms.developer-mode.title',
+        defaultMessage: 'Developer Mode',
       },
-      {
-        id: 'developer-mode',
-        to: '/settings/developer-mode',
-        intlLabel: {
-          id: 'ar-cms.developer-mode.title',
-          defaultMessage: 'Developer Mode',
-        },
-        permissions: [],
-        Component: async () => ({ default: DeveloperModePage }),
-      }
-    );
+      permissions: [],
+      Component: async () => ({ default: DeveloperModePage }),
+    });
   },
   bootstrap() {},
 };
