@@ -1,9 +1,8 @@
 'use client';
 
-import React, { useRef, useState, useCallback, useEffect } from 'react';
+import React, { useRef, useState, useCallback } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { usePlainCarousel as useEmblaCarousel } from '@/shared/hooks/useBlockCarousel';
 import { useTranslations, useLocale } from 'next-intl';
 import { CaretLeft as ChevronLeft, CaretRight as ChevronRight } from '@/generated-icons';
 import { EmbroideryHoopIcon } from '@/shared/ui/EmbroideryIcons';
@@ -117,52 +116,17 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
   const locale = useLocale();
   const rtl = locale === 'fa' || locale === 'ar';
 
-  const [emblaRef, emblaApi] = useEmblaCarousel({
-    loop,
-    align: 'start',
-    dragFree: true,
-    direction: rtl ? 'rtl' : 'ltr',
-    containScroll: 'trimSnaps',
-    skipSnaps: false,
-    duration: 24,
-  });
+  const scrollRef = useRef<HTMLDivElement>(null);
 
-  const [selectedIndex, setSelectedIndex] = useState(0);
-  const [scrollSnaps, setScrollSnaps] = useState<number[]>([]);
-  const [reducedMotion, setReducedMotion] = useState(false);
+  const scrollByDir = useCallback((dir: -1 | 1) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const step = Math.max(220, Math.round(el.clientWidth * 0.72));
+    el.scrollBy({ left: (rtl ? -dir : dir) * step, behavior: 'smooth' });
+  }, [rtl]);
 
-  const onSelect = useCallback(() => {
-    if (!emblaApi) return;
-    setSelectedIndex(emblaApi.selectedScrollSnap());
-  }, [emblaApi]);
-
-  const scrollPrev = useCallback(() => emblaApi?.scrollPrev(), [emblaApi]);
-  const scrollNext = useCallback(() => emblaApi?.scrollNext(), [emblaApi]);
-  const scrollTo = useCallback((index: number) => emblaApi?.scrollTo(index), [emblaApi]);
-
-  useEffect(() => {
-    if (!emblaApi) return;
-    onSelect();
-    setScrollSnaps(emblaApi.scrollSnapList());
-    emblaApi.on('select', onSelect);
-    return () => {
-      emblaApi.off('select', onSelect);
-    };
-  }, [emblaApi, onSelect]);
-
-  useEffect(() => {
-    const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-    setReducedMotion(mediaQuery.matches);
-    const handler = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
-    mediaQuery.addEventListener('change', handler);
-    return () => mediaQuery.removeEventListener('change', handler);
-  }, []);
-
-  useEffect(() => {
-    if (emblaApi && reducedMotion) {
-      emblaApi.reInit({ duration: 0 });
-    }
-  }, [emblaApi, reducedMotion]);
+  const scrollPrev = useCallback(() => scrollByDir(-1), [scrollByDir]);
+  const scrollNext = useCallback(() => scrollByDir(1), [scrollByDir]);
 
   if (!categories?.length) return null;
 
@@ -180,17 +144,15 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
             <div className="hidden md:flex gap-2 shrink-0">
               <button
                 onClick={scrollPrev}
-                className="p-2 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[#5B7344] dark:hover:border-[#8CA86E] transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed enabled:active:scale-[0.96]"
+                className="p-2 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[#5B7344] dark:hover:border-[#8CA86E] transition-colors duration-150 enabled:active:scale-[0.96]"
                 aria-label={t('common.previous')}
-                disabled={!emblaApi?.canScrollPrev()}
               >
                 <ChevronRight className="w-4 h-4 ltr:-scale-x-100" />
               </button>
               <button
                 onClick={scrollNext}
-                className="p-2 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[#5B7344] dark:hover:border-[#8CA86E] transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed enabled:active:scale-[0.96]"
+                className="p-2 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[#5B7344] dark:hover:border-[#8CA86E] transition-colors duration-150 enabled:active:scale-[0.96]"
                 aria-label={t('common.next')}
-                disabled={!emblaApi?.canScrollNext()}
               >
                 <ChevronLeft className="w-4 h-4 ltr:-scale-x-100" />
               </button>
@@ -198,54 +160,40 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
           </header>
         )}
 
-        {/* Embla Viewport */}
-        <div className="overflow-hidden touch-pan-y select-none" ref={emblaRef} data-horizontal-scroll>
-          <div className="flex py-1">
-            {isLoading
-              ? Array.from({ length: Math.min(categories.length, 8) }).map((_, i) => (
-                  <SkeletonLoader key={i} />
-                ))
-              : categories.map((category) => {
-                  let imageObj: StrapiImage | null = null;
-                  if (Array.isArray(category.image) && category.image.length > 0) {
-                    imageObj = category.image[0];
-                  } else if (category.image && !Array.isArray(category.image)) {
-                    imageObj = category.image as StrapiImage;
-                  }
+        {/* Native compositor-thread horizontal scroll */}
+        <div
+          ref={scrollRef}
+          data-horizontal-scroll
+          className="flex py-1 overflow-x-auto no-scrollbar overscroll-x-contain snap-x snap-proximity"
+          style={{ WebkitOverflowScrolling: 'touch' }}
+        >
+          {isLoading
+            ? Array.from({ length: Math.min(categories.length, 8) }).map((_, i) => (
+                <SkeletonLoader key={i} />
+              ))
+            : categories.map((category) => {
+                let imageObj: StrapiImage | null = null;
+                if (Array.isArray(category.image) && category.image.length > 0) {
+                  imageObj = category.image[0];
+                } else if (category.image && !Array.isArray(category.image)) {
+                  imageObj = category.image as StrapiImage;
+                }
 
-                  const imageUrl = imageObj?.url || fallbackImage;
-                  if (!imageUrl) return null;
+                const imageUrl = imageObj?.url || fallbackImage;
+                if (!imageUrl) return null;
 
-                  const altText = imageObj?.alternativeText || category.title;
+                const altText = imageObj?.alternativeText || category.title;
 
-                  return (
-                    <CategoryShowcaseItem
-                      key={category.id}
-                      category={category}
-                      imageUrl={imageUrl}
-                      altText={altText}
-                    />
-                  );
-                })}
-          </div>
+                return (
+                  <CategoryShowcaseItem
+                    key={category.id}
+                    category={category}
+                    imageUrl={imageUrl}
+                    altText={altText}
+                  />
+                );
+              })}
         </div>
-
-        {scrollSnaps.length > 1 && (
-          <div className="flex justify-center gap-1.5 mt-4">
-            {scrollSnaps.map((_, index) => (
-              <button
-                key={index}
-                onClick={() => scrollTo(index)}
-                className={`h-1.5 rounded-full transition-colors duration-150 ${
-                  index === selectedIndex
-                    ? 'bg-[#5B7344] dark:bg-[#8CA86E] w-6'
-                    : 'bg-[var(--border-strong)]/60 w-2 hover:bg-[#5B7344]/60'
-                }`}
-                aria-label={`${t('product.goToSlide')} ${index + 1}`}
-              />
-            ))}
-          </div>
-        )}
       </div>
     </section>
   );

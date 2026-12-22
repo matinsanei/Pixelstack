@@ -10,7 +10,6 @@ import { useTranslations, useLocale } from "next-intl";
 import { useProgressiveImage } from "@/shared/ui/ProgressiveImg";
 import type { StrapiMedia } from "@/lib/progressive-image";
 import { formatMoney } from "@/lib/format-money";
-import { useMomentumCarousel } from "@/shared/hooks/useBlockCarousel";
 import { EmbroideryHoopIcon } from "@/shared/ui/EmbroideryIcons";
 
 /**
@@ -182,28 +181,25 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
   const rtl = locale === 'fa' || locale === 'ar';
   const direction = rtl ? 'rtl' : 'ltr';
 
-  // Embla momentum carousel: free-mode momentum (touch + mouse drag),
-  // RTL-aware, start-aligned, trimmed boundary gaps.
-  const [emblaRef, emblaApi] = useMomentumCarousel({
-    direction,
-  });
+  const scrollRef = useRef<HTMLDivElement>(null);
 
   const handleProductClick = useCallback(
     (product: Product) => {
-      // Click-vs-drag is filtered inside ProductCard (press/release coords).
       const href = productHref(product, locale);
       router.push(href || `/${locale}/product/${product.slug}`);
     },
     [router, locale]
   );
 
-  const scrollPrev = useCallback(() => {
-    if (emblaApi) emblaApi.scrollPrev();
-  }, [emblaApi]);
+  const scrollByDir = useCallback((dir: -1 | 1) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const step = Math.max(240, Math.round(el.clientWidth * 0.72));
+    el.scrollBy({ left: (rtl ? -dir : dir) * step, behavior: 'smooth' });
+  }, [rtl]);
 
-  const scrollNext = useCallback(() => {
-    if (emblaApi) emblaApi.scrollNext();
-  }, [emblaApi]);
+  const scrollPrev = useCallback(() => scrollByDir(-1), [scrollByDir]);
+  const scrollNext = useCallback(() => scrollByDir(1), [scrollByDir]);
 
   return (
     <section className="py-10 sm:py-12 bg-[var(--bg-canvas)] overflow-hidden">
@@ -236,21 +232,25 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
           </div>
         </div>
 
-        {/* Embla momentum carousel viewport */}
-        <div className="overflow-hidden py-2 touch-pan-y select-none" ref={emblaRef} dir={direction} data-horizontal-scroll>
-          <div className="flex gap-3 sm:gap-4">
-            {products.map((product) => (
-              <div
-                key={product.id}
-                className="flex-[0_0_168px] sm:flex-[0_0_220px] lg:flex-[0_0_250px] xl:flex-[0_0_270px] min-w-0 shrink-0"
-              >
-                <ProductCard
-                  product={product}
-                  onProductClick={handleProductClick}
-                />
-              </div>
-            ))}
-          </div>
+        {/* Native compositor-thread horizontal scroll (Digikala-style 120Hz momentum) */}
+        <div
+          ref={scrollRef}
+          dir={direction}
+          data-horizontal-scroll
+          className="flex gap-3 sm:gap-4 overflow-x-auto no-scrollbar overscroll-x-contain snap-x snap-proximity py-2"
+          style={{ WebkitOverflowScrolling: 'touch' }}
+        >
+          {products.map((product) => (
+            <div
+              key={product.id}
+              className="flex-[0_0_168px] sm:flex-[0_0_220px] lg:flex-[0_0_250px] xl:flex-[0_0_270px] min-w-0 shrink-0 snap-start"
+            >
+              <ProductCard
+                product={product}
+                onProductClick={handleProductClick}
+              />
+            </div>
+          ))}
         </div>
       </div>
     </section>

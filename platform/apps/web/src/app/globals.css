@@ -378,9 +378,19 @@ body {
     -webkit-tap-highlight-color: transparent;
   }
 
-  /* Standard border-radius is used across all engines (Chromium's global
-   * corner-shape: squircle superellipse clip caused severe drag lag on
-   * scrolling image carousels while Firefox ignored it). */
+  /* Apple-style continuous squircle corner smoothing (zero JS overhead).
+   * Supported natively in Chromium 139+; gracefully falls back to standard
+   * border-radius arcs in Safari/Firefox. */
+  @supports (corner-shape: squircle) {
+    .rounded-md,
+    .rounded-lg,
+    .rounded-xl,
+    .rounded-2xl,
+    .rounded-3xl,
+    [class*="rounded-["] {
+      corner-shape: squircle;
+    }
+  }
 
   /* Opt-in smooth scrolling for containers that explicitly want it
    * (anchor jumps, carousels). Apply the class to the scroll container. */

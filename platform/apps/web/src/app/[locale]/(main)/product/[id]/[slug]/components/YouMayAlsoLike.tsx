@@ -1,8 +1,7 @@
 'use client';
 
-import React, { useCallback } from 'react';
+import React, { useRef, useCallback } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
-import useEmblaCarousel from 'embla-carousel-react';
 import { useProductRecommendations } from '@/shared/hooks/useProductRecommendations';
 import { convertToProductCardProduct } from '@/shared/utils/product-adapters';
 import ProductCard from '@/features/products/components/ProductCard';
@@ -41,24 +40,17 @@ const YouMayAlsoLike: React.FC<YouMayAlsoLikeProps> = ({ productId }) => {
     }
   }, [products]);
 
-  /**
-   * Embla carousel configuration — matches FrequentlyBoughtTogether for smooth momentum
-   */
-  const [emblaRef, emblaApi] = useEmblaCarousel({
-    align: 'start',
-    direction,
-    slidesToScroll: 1,
-    dragFree: true,
-    containScroll: 'trimSnaps',
-  });
+  const scrollRef = useRef<HTMLDivElement>(null);
 
-  const scrollPrev = useCallback(() => {
-    if (emblaApi) emblaApi.scrollPrev();
-  }, [emblaApi]);
+  const scrollByDir = useCallback((dir: -1 | 1) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const step = Math.max(240, Math.round(el.clientWidth * 0.72));
+    el.scrollBy({ left: (direction === 'rtl' ? -dir : dir) * step, behavior: 'smooth' });
+  }, [direction]);
 
-  const scrollNext = useCallback(() => {
-    if (emblaApi) emblaApi.scrollNext();
-  }, [emblaApi]);
+  const scrollPrev = useCallback(() => scrollByDir(-1), [scrollByDir]);
+  const scrollNext = useCallback(() => scrollByDir(1), [scrollByDir]);
 
   /**
    * Loading skeleton state – themed for both light and dark
@@ -86,14 +78,6 @@ const YouMayAlsoLike: React.FC<YouMayAlsoLikeProps> = ({ productId }) => {
   if (!products || products.length === 0) return null;
 
   return (
-    <>
-      <style jsx>{`
-        .embla__container {
-          transition-timing-function: cubic-bezier(0.2, 0.9, 0.4, 1.1);
-          transition-duration: 300ms;
-        }
-      `}</style>
-
       <section className="py-8 md:py-12 w-full overflow-hidden bg-[var(--bg-canvas)] border-t border-[var(--border-subtle)] transition-colors duration-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Section Header */}
@@ -127,24 +111,27 @@ const YouMayAlsoLike: React.FC<YouMayAlsoLikeProps> = ({ productId }) => {
             </div>
           </div>
 
-          {/* Product Carousel */}
-          <div className="embla overflow-visible -mx-2 sm:-mx-3 touch-pan-y select-none" ref={emblaRef} data-horizontal-scroll>
-            <div className="embla__container flex gap-4 px-2 sm:px-3">
-              {products.map((product: Product) => (
-                <div
-                  key={product.id}
-                  className="embla__slide flex-[0_0_50%] min-w-0 sm:flex-[0_0_33.333%] lg:flex-[0_0_25%] xl:flex-[0_0_20%]"
-                >
-                  <div className="h-full rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] overflow-hidden transition-colors duration-150 hover:border-[#5B7344] dark:hover:border-[#8CA86E]">
-                    <ProductCard product={convertToProductCardProduct(product)} />
-                  </div>
+          {/* Native compositor-thread horizontal scroll */}
+          <div
+            ref={scrollRef}
+            dir={direction}
+            data-horizontal-scroll
+            className="flex gap-3 sm:gap-4 overflow-x-auto no-scrollbar overscroll-x-contain snap-x snap-proximity -mx-2 sm:-mx-3 px-2 sm:px-3"
+            style={{ WebkitOverflowScrolling: 'touch' }}
+          >
+            {products.map((product: Product) => (
+              <div
+                key={product.id}
+                className="flex-[0_0_50%] min-w-0 sm:flex-[0_0_33.333%] lg:flex-[0_0_25%] xl:flex-[0_0_20%] snap-start shrink-0"
+              >
+                <div className="h-full rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] overflow-hidden transition-colors duration-150 hover:border-[#5B7344] dark:hover:border-[#8CA86E]">
+                  <ProductCard product={convertToProductCardProduct(product)} />
                 </div>
-              ))}
-            </div>
+              </div>
+            ))}
           </div>
         </div>
       </section>
-    </>
   );
 };
 
