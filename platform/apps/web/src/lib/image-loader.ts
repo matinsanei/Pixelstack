@@ -23,14 +23,34 @@ import type { ImageLoaderProps } from 'next/image';
  *
  * Local/static/data URLs keep the default loader path (already optimized).
  */
+const CMS_ORIGIN = (
+  process.env.NEXT_PUBLIC_STRAPI_API_URL ||
+  (process.env.NEXT_PUBLIC_DOMAIN_NAME ? `https://cms.${process.env.NEXT_PUBLIC_DOMAIN_NAME.replace(/^www\./, '')}` : '') ||
+  'https://cms.artemify.cloud'
+).replace(/\/+$/, '');
+
 export default function imageLoader({ src, width, quality }: ImageLoaderProps): string {
-  if (src.startsWith('/') || src.startsWith('data:') || src.startsWith('blob:')) {
+  if (src.startsWith('data:') || src.startsWith('blob:')) {
+    return src;
+  }
+  // Route relative CMS uploads (/uploads/...) through /_next/image so 1440x1800
+  // originals are resized to ~6-15KB WebP instead of shipping megabytes to mobile.
+  if (src.startsWith('/uploads/')) {
+    const abs = `${CMS_ORIGIN}${src}`;
+    const params = new URLSearchParams({
+      url: abs,
+      w: String(width),
+      q: String(quality ?? 75),
+    });
+    return `/_next/image?${params.toString()}`;
+  }
+  if (src.startsWith('/')) {
     return src;
   }
   const params = new URLSearchParams({
     url: src,
     w: String(width),
-    q: String(quality ?? 85),
+    q: String(quality ?? 75),
   });
   return `/_next/image?${params.toString()}`;
 }

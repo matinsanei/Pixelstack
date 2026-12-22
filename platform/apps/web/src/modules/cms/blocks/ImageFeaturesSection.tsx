@@ -1,10 +1,12 @@
 "use client";
 
-import React, { FC, useEffect } from "react";
+import React, { FC, useEffect, useState } from "react";
+import Image from "next/image";
 import { useTranslations, useLocale } from "next-intl";
 import { useInView } from "react-intersection-observer";
 import { useProgressiveImage } from "@/shared/ui/ProgressiveImg";
 import type { StrapiMedia } from "@/lib/progressive-image";
+import { EmbroideryHoopIcon } from "@/shared/ui/EmbroideryIcons";
 
 const ProgressiveImage: FC<{
   media?: { url: string; formats?: StrapiMedia["formats"] };
@@ -12,7 +14,8 @@ const ProgressiveImage: FC<{
   className?: string;
   priority?: boolean;
   activate?: boolean;
-}> = ({ media, alt, className, priority = false, activate = false }) => {
+  sizes?: string;
+}> = ({ media, alt, className, priority = false, activate = false, sizes = "(max-width: 1024px) 100vw, 50vw" }) => {
   const strapiMedia: StrapiMedia | null = media?.url
     ? (media as StrapiMedia)
     : null;
@@ -21,6 +24,7 @@ const ProgressiveImage: FC<{
     priority,
     rootMargin: "300px",
   });
+  const [imgFailed, setImgFailed] = useState(false);
 
   useEffect(() => {
     if (activate) forceUpgrade();
@@ -28,17 +32,27 @@ const ProgressiveImage: FC<{
 
   if (!activate) return null;
 
+  const showImage = Boolean(media?.url && src && !src.includes('/error.svg') && !imgFailed);
+
   return (
-    <div ref={setRef as React.RefCallback<HTMLDivElement>} className={`relative w-full h-full ${className ?? ''}`}>
-      <img
-        src={src}
-        alt={alt}
-        loading="lazy"
-        decoding="async"
-        fetchPriority="low"
-        className="w-full h-full object-cover"
-        style={imgStyle}
-      />
+    <div ref={setRef as React.RefCallback<HTMLDivElement>} className={`relative w-full h-full flex items-center justify-center ${className ?? ''}`}>
+      {showImage ? (
+        <Image
+          src={src}
+          alt={alt}
+          fill
+          sizes={sizes}
+          quality={75}
+          loading={priority ? undefined : "lazy"}
+          decoding="async"
+          fetchPriority={priority ? "high" : "low"}
+          className="object-cover"
+          style={imgStyle}
+          onError={() => setImgFailed(true)}
+        />
+      ) : (
+        <EmbroideryHoopIcon size={24} className="text-[var(--text-muted)]/45" />
+      )}
     </div>
   );
 };

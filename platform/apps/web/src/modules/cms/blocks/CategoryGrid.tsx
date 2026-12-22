@@ -1,7 +1,9 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
+import { EmbroideryHoopIcon } from "@/shared/ui/EmbroideryIcons";
 import { useTranslations, useLocale } from "next-intl";
 import { FiArrowRight, FiArrowLeft } from "react-icons/fi";
 import clsx from "clsx";
@@ -76,27 +78,31 @@ const CategoryCard = React.memo(({ item, layout }: { item: CategoryItem; layout:
       rootMargin: "300px",
       maxQuality: 'medium',
     });
+    const [imgFailed, setImgFailed] = useState(false);
+    const showImage = Boolean(media?.url && src && !src.includes('/error.svg') && !imgFailed);
 
     return (
       <div role="listitem" className={clsx("group flex-shrink-0", layout === "carousel" ? "w-[180px] sm:w-[200px] md:w-[240px]" : "w-full")}>
         <Link href={item.link || "#"} className="block focus:outline-none">
-          <div ref={setRef as React.RefCallback<HTMLDivElement>} className="relative aspect-[4/5] overflow-hidden rounded-xl outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 bg-[#F4F2EC]">
-            <img
-              src={src}
-              alt={item.label}
-              loading="lazy"
-              decoding="async"
-              fetchPriority="low"
-              draggable={false}
-              style={imgStyle}
-              onError={(e) => {
-                const el = e.currentTarget;
-                if (!el.src.includes('/error.svg')) {
-                  el.src = '/error.svg';
-                }
-              }}
-              className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
-            />
+          <div ref={setRef as React.RefCallback<HTMLDivElement>} className="relative aspect-[4/5] overflow-hidden rounded-xl outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 bg-[var(--bg-surface-muted)] flex items-center justify-center">
+            {showImage ? (
+              <Image
+                src={src}
+                alt={item.label}
+                fill
+                sizes={layout === "carousel" ? "(max-width: 640px) 180px, (max-width: 768px) 200px, 240px" : "(max-width: 640px) 50vw, 25vw"}
+                quality={75}
+                loading="lazy"
+                decoding="async"
+                fetchPriority="low"
+                draggable={false}
+                style={imgStyle}
+                onError={() => setImgFailed(true)}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <EmbroideryHoopIcon size={28} className="text-[var(--text-muted)]/45" />
+            )}
           </div>
 
           <div className="mt-2.5 sm:mt-3 px-1 space-y-1.5">

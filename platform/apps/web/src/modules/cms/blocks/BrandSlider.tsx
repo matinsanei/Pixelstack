@@ -46,15 +46,11 @@ const BrandItem = React.memo<{ brand: BrandLogo }>(({ brand }) => {
             alt={brand.name || 'Brand logo'}
             className="object-contain"
             fill
-            sizes="(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 20vw"
+            sizes="(max-width: 768px) 160px, 200px"
+            quality={70}
+            decoding="async"
             fetchPriority="low"
             style={imgStyle}
-            onError={(e) => {
-              const el = e.currentTarget;
-              if (!el.src.includes('/error.svg')) {
-                el.src = '/error.svg';
-              }
-            }}
           />
         </div>
       </Link>
