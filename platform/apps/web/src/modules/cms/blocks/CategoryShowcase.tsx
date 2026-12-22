@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useRef, useState, useCallback } from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useTranslations, useLocale } from 'next-intl';
 import { CaretLeft as ChevronLeft, CaretRight as ChevronRight } from '@/generated-icons';
 import { EmbroideryHoopIcon } from '@/shared/ui/EmbroideryIcons';
+import { useAdaptiveCarousel } from '@/shared/hooks/useBlockCarousel';
 
 // ============================================================================
 // Types
@@ -116,17 +117,10 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
   const locale = useLocale();
   const rtl = locale === 'fa' || locale === 'ar';
 
-  const scrollRef = useRef<HTMLDivElement>(null);
-
-  const scrollByDir = useCallback((dir: -1 | 1) => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const step = Math.max(220, Math.round(el.clientWidth * 0.72));
-    el.scrollBy({ left: (rtl ? -dir : dir) * step, behavior: 'smooth' });
-  }, [rtl]);
-
-  const scrollPrev = useCallback(() => scrollByDir(-1), [scrollByDir]);
-  const scrollNext = useCallback(() => scrollByDir(1), [scrollByDir]);
+  const { emblaRef, scrollPrev, scrollNext, viewportClassName } = useAdaptiveCarousel({
+    loop,
+    direction: rtl ? 'rtl' : 'ltr',
+  });
 
   if (!categories?.length) return null;
 
@@ -160,39 +154,41 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
           </header>
         )}
 
-        {/* Native compositor-thread horizontal scroll */}
+        {/* Adaptive slider: native 120Hz scroll on mobile, Embla drag on desktop */}
         <div
-          ref={scrollRef}
+          ref={emblaRef}
           data-horizontal-scroll
-          className="flex py-1 overflow-x-auto no-scrollbar overscroll-x-contain snap-x snap-proximity"
+          className={`${viewportClassName} py-1`}
           style={{ WebkitOverflowScrolling: 'touch' }}
         >
-          {isLoading
-            ? Array.from({ length: Math.min(categories.length, 8) }).map((_, i) => (
-                <SkeletonLoader key={i} />
-              ))
-            : categories.map((category) => {
-                let imageObj: StrapiImage | null = null;
-                if (Array.isArray(category.image) && category.image.length > 0) {
-                  imageObj = category.image[0];
-                } else if (category.image && !Array.isArray(category.image)) {
-                  imageObj = category.image as StrapiImage;
-                }
+          <div className="flex">
+            {isLoading
+              ? Array.from({ length: Math.min(categories.length, 8) }).map((_, i) => (
+                  <SkeletonLoader key={i} />
+                ))
+              : categories.map((category) => {
+                  let imageObj: StrapiImage | null = null;
+                  if (Array.isArray(category.image) && category.image.length > 0) {
+                    imageObj = category.image[0];
+                  } else if (category.image && !Array.isArray(category.image)) {
+                    imageObj = category.image as StrapiImage;
+                  }
 
-                const imageUrl = imageObj?.url || fallbackImage;
-                if (!imageUrl) return null;
+                  const imageUrl = imageObj?.url || fallbackImage;
+                  if (!imageUrl) return null;
 
-                const altText = imageObj?.alternativeText || category.title;
+                  const altText = imageObj?.alternativeText || category.title;
 
-                return (
-                  <CategoryShowcaseItem
-                    key={category.id}
-                    category={category}
-                    imageUrl={imageUrl}
-                    altText={altText}
-                  />
-                );
-              })}
+                  return (
+                    <CategoryShowcaseItem
+                      key={category.id}
+                      category={category}
+                      imageUrl={imageUrl}
+                      altText={altText}
+                    />
+                  );
+                })}
+          </div>
         </div>
       </div>
     </section>

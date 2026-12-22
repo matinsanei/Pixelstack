@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useRef, useCallback } from 'react';
+import React from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { useProductRecommendations } from '@/shared/hooks/useProductRecommendations';
+import { useAdaptiveCarousel } from '@/shared/hooks/useBlockCarousel';
 import { convertToProductCardProduct } from '@/shared/utils/product-adapters';
 import ProductCard from '@/features/products/components/ProductCard';
 import { AppIcon } from '@/shared/ui/common/AppIcon';
@@ -40,17 +41,9 @@ const YouMayAlsoLike: React.FC<YouMayAlsoLikeProps> = ({ productId }) => {
     }
   }, [products]);
 
-  const scrollRef = useRef<HTMLDivElement>(null);
-
-  const scrollByDir = useCallback((dir: -1 | 1) => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const step = Math.max(240, Math.round(el.clientWidth * 0.72));
-    el.scrollBy({ left: (direction === 'rtl' ? -dir : dir) * step, behavior: 'smooth' });
-  }, [direction]);
-
-  const scrollPrev = useCallback(() => scrollByDir(-1), [scrollByDir]);
-  const scrollNext = useCallback(() => scrollByDir(1), [scrollByDir]);
+  const { emblaRef, scrollPrev, scrollNext, viewportClassName } = useAdaptiveCarousel({
+    direction,
+  });
 
   /**
    * Loading skeleton state – themed for both light and dark
@@ -111,24 +104,26 @@ const YouMayAlsoLike: React.FC<YouMayAlsoLikeProps> = ({ productId }) => {
             </div>
           </div>
 
-          {/* Native compositor-thread horizontal scroll */}
+          {/* Adaptive slider: native 120Hz scroll on mobile, Embla drag on desktop */}
           <div
-            ref={scrollRef}
+            ref={emblaRef}
             dir={direction}
             data-horizontal-scroll
-            className="flex gap-3 sm:gap-4 overflow-x-auto no-scrollbar overscroll-x-contain snap-x snap-proximity -mx-2 sm:-mx-3 px-2 sm:px-3"
+            className={`${viewportClassName} -mx-2 sm:-mx-3 px-2 sm:px-3`}
             style={{ WebkitOverflowScrolling: 'touch' }}
           >
-            {products.map((product: Product) => (
-              <div
-                key={product.id}
-                className="flex-[0_0_50%] min-w-0 sm:flex-[0_0_33.333%] lg:flex-[0_0_25%] xl:flex-[0_0_20%] snap-start shrink-0"
-              >
-                <div className="h-full rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] overflow-hidden transition-colors duration-150 hover:border-[#5B7344] dark:hover:border-[#8CA86E]">
-                  <ProductCard product={convertToProductCardProduct(product)} />
+            <div className="flex gap-3 sm:gap-4">
+              {products.map((product: Product) => (
+                <div
+                  key={product.id}
+                  className="flex-[0_0_50%] min-w-0 sm:flex-[0_0_33.333%] lg:flex-[0_0_25%] xl:flex-[0_0_20%] snap-start shrink-0"
+                >
+                  <div className="h-full rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] overflow-hidden transition-colors duration-150 hover:border-[#5B7344] dark:hover:border-[#8CA86E]">
+                    <ProductCard product={convertToProductCardProduct(product)} />
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         </div>
       </section>

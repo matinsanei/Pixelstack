@@ -7,7 +7,7 @@ import { EmbroideryHoopIcon } from "@/shared/ui/EmbroideryIcons";
 import { useTranslations, useLocale } from "next-intl";
 import { FiArrowRight, FiArrowLeft } from "react-icons/fi";
 import clsx from "clsx";
-import { useAutoCarousel } from "@/shared/hooks/useBlockCarousel";
+import { useAdaptiveCarousel } from "@/shared/hooks/useBlockCarousel";
 import { useProgressiveImage } from "@/shared/ui/ProgressiveImg";
 import type { StrapiMedia as StrapiMediaType } from "@/lib/progressive-image";
 
@@ -145,17 +145,9 @@ const CategoryGrid: React.FC<CategoryGridProps> = ({
   const items = categories ?? IconItem ?? [];
   const hasContent = items.length > 0;
 
-  const [emblaRef] = useAutoCarousel({
+  const { emblaRef, viewportClassName } = useAdaptiveCarousel({
     loop: false,
-    align: "start",
-    dragFree: true,
-    containScroll: "trimSnaps",
     direction: rtl ? "rtl" : "ltr",
-    skipSnaps: false,
-    enabled: autoplaySpeed > 0,
-    delay: autoplaySpeed > 0 ? autoplaySpeed : 3000,
-    stopOnInteraction: false,
-    stopOnMouseEnter: true,
   });
 
   if (!hasContent && !isLoading) return null;
@@ -194,15 +186,20 @@ const CategoryGrid: React.FC<CategoryGridProps> = ({
 
         {/* Content */}
         {layout === "carousel" ? (
-          <div className="overflow-hidden touch-pan-y select-none" ref={emblaRef} data-horizontal-scroll>
-            <div className="flex gap-4 sm:gap-5 p-2" style={{ willChange: 'transform' }}>
+          <div
+            ref={emblaRef}
+            data-horizontal-scroll
+            className={`${viewportClassName} py-2`}
+            style={{ WebkitOverflowScrolling: 'touch' }}
+          >
+            <div className="flex gap-3 sm:gap-5 px-1">
               {isLoading
                 ? Array.from({ length: 8 }).map((_, i) => (
                     <SkeletonCard key={i} layout="carousel" />
                   ))
-                : items.map((item) => (
+                : items.map((item, idx) => (
                     <CategoryCard
-                      key={item.id}
+                      key={item.id ?? `${item.label}-${idx}`}
                       item={item}
                       layout="carousel"
                     />

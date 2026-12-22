@@ -11,6 +11,7 @@ import { useProgressiveImage } from "@/shared/ui/ProgressiveImg";
 import type { StrapiMedia } from "@/lib/progressive-image";
 import { formatMoney } from "@/lib/format-money";
 import { EmbroideryHoopIcon } from "@/shared/ui/EmbroideryIcons";
+import { useAdaptiveCarousel } from "@/shared/hooks/useBlockCarousel";
 
 /**
  * =========================================================
@@ -181,7 +182,9 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
   const rtl = locale === 'fa' || locale === 'ar';
   const direction = rtl ? 'rtl' : 'ltr';
 
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const { emblaRef, scrollPrev, scrollNext, viewportClassName } = useAdaptiveCarousel({
+    direction,
+  });
 
   const handleProductClick = useCallback(
     (product: Product) => {
@@ -190,16 +193,6 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
     },
     [router, locale]
   );
-
-  const scrollByDir = useCallback((dir: -1 | 1) => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const step = Math.max(240, Math.round(el.clientWidth * 0.72));
-    el.scrollBy({ left: (rtl ? -dir : dir) * step, behavior: 'smooth' });
-  }, [rtl]);
-
-  const scrollPrev = useCallback(() => scrollByDir(-1), [scrollByDir]);
-  const scrollNext = useCallback(() => scrollByDir(1), [scrollByDir]);
 
   return (
     <section className="py-10 sm:py-12 bg-[var(--bg-canvas)] overflow-hidden">
@@ -232,25 +225,27 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
           </div>
         </div>
 
-        {/* Native compositor-thread horizontal scroll (Digikala-style 120Hz momentum) */}
+        {/* Adaptive slider: native 120Hz scroll on mobile, Embla drag on desktop */}
         <div
-          ref={scrollRef}
+          ref={emblaRef}
           dir={direction}
           data-horizontal-scroll
-          className="flex gap-3 sm:gap-4 overflow-x-auto no-scrollbar overscroll-x-contain snap-x snap-proximity py-2"
+          className={`${viewportClassName} py-2`}
           style={{ WebkitOverflowScrolling: 'touch' }}
         >
-          {products.map((product) => (
-            <div
-              key={product.id}
-              className="flex-[0_0_168px] sm:flex-[0_0_220px] lg:flex-[0_0_250px] xl:flex-[0_0_270px] min-w-0 shrink-0 snap-start"
-            >
-              <ProductCard
-                product={product}
-                onProductClick={handleProductClick}
-              />
-            </div>
-          ))}
+          <div className="flex gap-3 sm:gap-4">
+            {products.map((product) => (
+              <div
+                key={product.id}
+                className="flex-[0_0_168px] sm:flex-[0_0_220px] lg:flex-[0_0_250px] xl:flex-[0_0_270px] min-w-0 shrink-0 snap-start"
+              >
+                <ProductCard
+                  product={product}
+                  onProductClick={handleProductClick}
+                />
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </section>

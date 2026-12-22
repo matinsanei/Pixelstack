@@ -4,7 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useLocale } from 'next-intl';
-import { useAutoCarousel } from '@/shared/hooks/useBlockCarousel';
+import { useAdaptiveCarousel } from '@/shared/hooks/useBlockCarousel';
 import { useProgressiveImage } from '@/shared/ui/ProgressiveImg';
 import type { StrapiMedia } from '@/lib/progressive-image';
 
@@ -61,14 +61,9 @@ const BrandItem = React.memo<{ brand: BrandLogo }>(({ brand }) => {
 const BrandSlider: React.FC<BrandSliderProps> = ({ title, BrandLogo: brands = [] }) => {
   const locale = useLocale();
   const isRtl = locale === 'fa' || locale === 'ar';
-  const [emblaRef] = useAutoCarousel({
-    align: 'start',
-    loop: true,
+  const { emblaRef, viewportClassName } = useAdaptiveCarousel({
+    loop: false,
     direction: isRtl ? 'rtl' : 'ltr',
-    slidesToScroll: 1,
-    skipSnaps: false,
-    delay: 2500,
-    stopOnInteraction: false,
   });
 
   if (!brands || brands.length === 0) return null;
@@ -77,8 +72,13 @@ const BrandSlider: React.FC<BrandSliderProps> = ({ title, BrandLogo: brands = []
     <section className="w-full py-6 sm:py-8">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <h2 className="text-2xl sm:text-3xl font-bold text-gray-800 dark:text-gray-100 text-center mb-8">{title}</h2>
-        <div className="embla overflow-hidden touch-pan-y select-none" ref={emblaRef} data-horizontal-scroll>
-          <div className="embla__container flex gap-2 sm:gap-3">
+        <div
+          ref={emblaRef}
+          data-horizontal-scroll
+          className={`${viewportClassName}`}
+          style={{ WebkitOverflowScrolling: 'touch' }}
+        >
+          <div className="flex gap-2 sm:gap-3">
             {brands.map((brand, idx) => (
               <BrandItem key={brand.id ?? `${brand.name ?? 'brand'}-${idx}`} brand={brand} />
             ))}

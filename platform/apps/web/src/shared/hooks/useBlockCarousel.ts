@@ -23,7 +23,7 @@
  *   import { useAutoCarousel, usePlainCarousel, useMomentumCarousel, useSlidesInView } from '@/shared/hooks/useBlockCarousel';
  */
 
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import useEmblaCarousel from 'embla-carousel-react';
 import Autoplay from 'embla-carousel-autoplay';
 
@@ -127,6 +127,76 @@ export function useMomentumCarousel(options: EmblaOptions = {}) {
     duration: 24,
     ...options,
   });
+}
+
+// ─── useAdaptiveCarousel ─────────────────────────────────────────────────────
+/**
+ * Best of both worlds across all storefront sliders:
+ * - Touch / mobile (`pointer: coarse`): pure native compositor-thread horizontal
+ *   scroll (Digikala-style 120Hz OS momentum, zero JS touchmove interception).
+ * - Desktop (`hover: hover` + `pointer: fine`): full Embla mouse-drag momentum.
+ */
+export function useAdaptiveCarousel(options: EmblaOptions = {}) {
+  const [isDesktop, setIsDesktop] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(hover: hover) and (pointer: fine)');
+    const update = () => setIsDesktop(mq.matches);
+    update();
+    mq.addEventListener?.('change', update);
+    return () => mq.removeEventListener?.('change', update);
+  }, []);
+
+  const [emblaRef, emblaApi] = useEmblaCarousel({
+    loop: false,
+    dragFree: true,
+    containScroll: 'trimSnaps',
+    align: 'start',
+    duration: 24,
+    ...options,
+    active: isDesktop,
+  });
+
+  const scrollByNative = useCallback(
+    (dir: -1 | 1) => {
+      const el = emblaApi?.rootNode();
+      if (!el) return;
+      const isRtl = options.direction === 'rtl';
+      const step = Math.max(240, Math.round(el.clientWidth * 0.72));
+      el.scrollBy({ left: (isRtl ? -dir : dir) * step, behavior: 'smooth' });
+    },
+    [emblaApi, options.direction],
+  );
+
+  const scrollPrev = useCallback(() => {
+    if (isDesktop && emblaApi) {
+      emblaApi.scrollPrev();
+      return;
+    }
+    scrollByNative(-1);
+  }, [isDesktop, emblaApi, scrollByNative]);
+
+  const scrollNext = useCallback(() => {
+    if (isDesktop && emblaApi) {
+      emblaApi.scrollNext();
+      return;
+    }
+    scrollByNative(1);
+  }, [isDesktop, emblaApi, scrollByNative]);
+
+  const viewportClassName = isDesktop
+    ? 'overflow-hidden select-none cursor-grab active:cursor-grabbing'
+    : 'overflow-x-auto no-scrollbar overscroll-x-contain snap-x snap-proximity';
+
+  return {
+    emblaRef,
+    emblaApi,
+    isDesktop,
+    scrollPrev,
+    scrollNext,
+    viewportClassName,
+  };
 }
 
 // ─── useSlidesInView ─────────────────────────────────────────────────────────
