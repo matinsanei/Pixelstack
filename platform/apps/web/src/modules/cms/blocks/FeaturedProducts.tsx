@@ -124,11 +124,11 @@ const ProductCard = React.memo<{
           src={src}
           alt={thumbnail?.alt || name}
           fill
-          sizes="(max-width: 640px) 160px, (max-width: 768px) 180px, 240px"
+          sizes="(max-width: 640px) 168px, (max-width: 1024px) 220px, 270px"
           quality={75}
           decoding="async"
           draggable={false}
-          className="w-full h-full object-cover md:group-hover:scale-[1.03] transition-transform duration-500 ease-out"
+          className="w-full h-full object-cover"
           fetchPriority="low"
           style={imgStyle}
           onError={(e) => {
@@ -140,23 +140,23 @@ const ProductCard = React.memo<{
         />
       </div>
 
-      <div className="py-3.5 px-1 flex flex-col flex-grow">
-        <h3 className="text-sm sm:text-base font-medium text-forest-ink mb-2 rtl:tracking-normal group-hover:text-moss-ink flex-grow transition-colors">
+      <div className="py-2.5 sm:py-3 px-1 flex flex-col flex-grow">
+        <h3 className="text-[13px] sm:text-sm font-medium text-[var(--text-primary)] mb-2 leading-snug line-clamp-2 rtl:tracking-normal group-hover:text-[#425531] dark:group-hover:text-[#A3BC88] flex-grow transition-colors duration-150">
           {name}
         </h3>
 
-        <div className="flex items-center justify-between pt-1">
+        <div className="flex items-center justify-between gap-2 pt-1">
           {price ? (
-            <span className="text-sm sm:text-base font-semibold text-forest-ink">
+            <span className="text-[13px] sm:text-sm font-bold text-[#425531] dark:text-[#A3BC88] tabular-nums">
               {formatPrice(price.amount, price.currency, locale)}
             </span>
           ) : (
-            <span className="text-sm text-muted-olive">
+            <span className="text-xs text-[var(--text-muted)]">
               {t("noProducts")}
             </span>
           )}
-          <span className="inline-flex items-center gap-1 text-xs font-medium text-moss-ink">
-            <span>{t("viewProduct")}</span>
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-muted)] shrink-0">
+            <span className="hidden sm:inline">{t("viewProduct")}</span>
             <FiEye className="w-3.5 h-3.5" aria-hidden="true" />
           </span>
         </div>
@@ -204,21 +204,21 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
   }, [emblaApi]);
 
   return (
-    <section className="py-12 bg-gray-50/50 dark:bg-transparent overflow-hidden">
+    <section className="py-10 sm:py-12 bg-[var(--bg-canvas)] overflow-hidden">
       <div className="w-full max-w-[2000px] mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between mb-8">
-          <div>
-            <h2 className="text-3xl font-bold text-gray-800 dark:text-[#E6E6E6]">{title}</h2>
+        <div className="flex items-center justify-between gap-3 mb-5 sm:mb-7">
+          <div className="min-w-0">
+            <h2 className="font-heading text-xl sm:text-2xl lg:text-3xl font-bold text-[var(--text-primary)]">{title}</h2>
 
             {subtitle && (
-              <p className="text-base text-gray-600 dark:text-gray-400 mt-2">{subtitle}</p>
+              <p className="text-xs sm:text-sm text-[var(--text-muted)] mt-1.5">{subtitle}</p>
             )}
           </div>
 
-          <div className="hidden lg:flex items-center gap-2">
+          <div className="hidden lg:flex items-center gap-2 shrink-0">
             <button
               onClick={scrollPrev}
-              className="w-10 h-10 bg-white dark:bg-[#0a0a0a] hover:bg-gray-100 dark:hover:bg-white/10 rounded-full flex items-center justify-center border border-gray-200 dark:border-white/10 text-gray-600 dark:text-gray-300"
+              className="w-10 h-10 bg-[var(--bg-surface)] hover:border-[#5B7344] dark:hover:border-[#8CA86E] rounded-full flex items-center justify-center border border-[var(--border-subtle)] text-[var(--text-secondary)] transition-colors duration-150 enabled:active:scale-[0.96]"
               aria-label={ft("prevSlide")}
             >
               {rtl ? <FiChevronRight size={20} /> : <FiChevronLeft size={20} />}
@@ -226,7 +226,7 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
 
             <button
               onClick={scrollNext}
-              className="w-10 h-10 bg-white dark:bg-[#0a0a0a] hover:bg-gray-100 dark:hover:bg-white/10 rounded-full flex items-center justify-center border border-gray-200 dark:border-white/10 text-gray-600 dark:text-gray-300"
+              className="w-10 h-10 bg-[var(--bg-surface)] hover:border-[#5B7344] dark:hover:border-[#8CA86E] rounded-full flex items-center justify-center border border-[var(--border-subtle)] text-[var(--text-secondary)] transition-colors duration-150 enabled:active:scale-[0.96]"
               aria-label={ft("nextSlide")}
             >
               {rtl ? <FiChevronLeft size={20} /> : <FiChevronRight size={20} />}
@@ -235,12 +235,12 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({
         </div>
 
         {/* Embla momentum carousel viewport */}
-        <div className="overflow-hidden !py-4 touch-pan-y select-none" ref={emblaRef} dir={direction} data-horizontal-scroll>
-          <div className="flex gap-4 sm:gap-6" style={{ willChange: 'transform' }}>
+        <div className="overflow-hidden py-2 touch-pan-y select-none" ref={emblaRef} dir={direction} data-horizontal-scroll>
+          <div className="flex gap-3 sm:gap-4">
             {products.map((product) => (
               <div
                 key={product.id}
-                className="flex-[0_0_240px] sm:flex-[0_0_260px] lg:flex-[0_0_280px] xl:flex-[0_0_300px] min-w-0 flex-shrink-0"
+                className="flex-[0_0_168px] sm:flex-[0_0_220px] lg:flex-[0_0_250px] xl:flex-[0_0_270px] min-w-0 shrink-0"
               >
                 <ProductCard
                   product={product}

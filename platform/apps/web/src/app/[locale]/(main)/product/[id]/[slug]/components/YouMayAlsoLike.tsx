@@ -42,15 +42,14 @@ const YouMayAlsoLike: React.FC<YouMayAlsoLikeProps> = ({ productId }) => {
   }, [products]);
 
   /**
-   * Embla carousel configuration
+   * Embla carousel configuration — matches FrequentlyBoughtTogether for smooth momentum
    */
   const [emblaRef, emblaApi] = useEmblaCarousel({
     align: 'start',
     direction,
     slidesToScroll: 1,
-    breakpoints: {
-      '(min-width: 768px)': { slidesToScroll: 2 },
-    },
+    dragFree: true,
+    containScroll: 'trimSnaps',
   });
 
   const scrollPrev = useCallback(() => {
@@ -87,57 +86,65 @@ const YouMayAlsoLike: React.FC<YouMayAlsoLikeProps> = ({ productId }) => {
   if (!products || products.length === 0) return null;
 
   return (
-    <section className="py-8 md:py-12 w-full overflow-hidden bg-[var(--bg-canvas)] border-t border-[var(--border-subtle)] transition-colors duration-200">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Section Header */}
-        <div className="flex items-center justify-between gap-3 mb-6 md:mb-8">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <div className="w-1 h-6 sm:h-7 md:h-8 bg-[#5B7344] dark:bg-[#8CA86E] rounded-full shrink-0" />
-            <h2 className="font-heading text-lg sm:text-xl md:text-2xl font-bold tracking-tight text-[var(--text-primary)] truncate">
-              {t('youMayAlsoLike')}
-            </h2>
-            <span className="hidden sm:inline text-[11px] md:text-xs font-semibold text-[#425531] dark:text-[#A3BC88] bg-[var(--bg-accent-soft)] border border-[#5B7344]/20 dark:border-[#8CA86E]/25 px-2.5 py-0.5 md:py-1 rounded-full whitespace-nowrap shrink-0">
-              {t('aiPick')}
-            </span>
-          </div>
+    <>
+      <style jsx>{`
+        .embla__container {
+          transition-timing-function: cubic-bezier(0.2, 0.9, 0.4, 1.1);
+          transition-duration: 300ms;
+        }
+      `}</style>
 
-          {/* Carousel Controls – hidden on mobile */}
-          <div className="hidden sm:flex items-center gap-2 shrink-0">
-            <button
-              onClick={scrollPrev}
-              className="group w-9 h-9 md:w-10 md:h-10 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-center text-[var(--text-muted)] hover:border-[#5B7344] dark:hover:border-[#8CA86E] hover:text-[#425531] dark:hover:text-[#A3BC88] transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-[#5B7344]/40 enabled:active:scale-[0.96]"
-              aria-label={t('previousRecommendations')}
-            >
-              <AppIcon icon={direction === 'rtl' ? 'ChevronRight' : 'ChevronLeft'} size={18} />
-            </button>
-            <button
-              onClick={scrollNext}
-              className="group w-9 h-9 md:w-10 md:h-10 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-center text-[var(--text-muted)] hover:border-[#5B7344] dark:hover:border-[#8CA86E] hover:text-[#425531] dark:hover:text-[#A3BC88] transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-[#5B7344]/40 enabled:active:scale-[0.96]"
-              aria-label={t('nextRecommendations')}
-            >
-              <AppIcon icon={direction === 'rtl' ? 'ChevronLeft' : 'ChevronRight'} size={18} />
-            </button>
-          </div>
-        </div>
+      <section className="py-8 md:py-12 w-full overflow-hidden bg-[var(--bg-canvas)] border-t border-[var(--border-subtle)] transition-colors duration-200">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          {/* Section Header */}
+          <div className="flex items-center justify-between gap-3 mb-6 md:mb-8">
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+              <div className="w-1 h-6 sm:h-7 md:h-8 bg-[#5B7344] dark:bg-[#8CA86E] rounded-full shrink-0" />
+              <h2 className="font-heading text-lg sm:text-xl md:text-2xl font-bold tracking-tight text-[var(--text-primary)] truncate">
+                {t('youMayAlsoLike')}
+              </h2>
+              <span className="hidden sm:inline text-[11px] md:text-xs font-semibold text-[#425531] dark:text-[#A3BC88] bg-[var(--bg-accent-soft)] border border-[#5B7344]/20 dark:border-[#8CA86E]/25 px-2.5 py-0.5 md:py-1 rounded-full whitespace-nowrap shrink-0">
+                {t('aiPick')}
+              </span>
+            </div>
 
-        {/* Product Carousel */}
-        <div className="embla overflow-visible -mx-2 sm:-mx-3 touch-pan-y select-none" ref={emblaRef} data-horizontal-scroll>
-          <div className="embla__container flex gap-3 md:gap-5 px-2 sm:px-3" style={{ transform: 'translateZ(0)' }}>
-            {products.map((product: Product) => (
-              <div
-                key={product.id}
-                className="embla__slide flex-[0_0_50%] min-w-0 sm:flex-[0_0_33.333%] lg:flex-[0_0_25%] xl:flex-[0_0_20%] transition-transform duration-200 hover:scale-[1.02]"
+            {/* Carousel Controls – hidden on mobile */}
+            <div className="hidden sm:flex items-center gap-2 shrink-0">
+              <button
+                onClick={scrollPrev}
+                className="group w-9 h-9 md:w-10 md:h-10 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-center text-[var(--text-muted)] hover:border-[#5B7344] dark:hover:border-[#8CA86E] hover:text-[#425531] dark:hover:text-[#A3BC88] transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-[#5B7344]/40 enabled:active:scale-[0.96]"
+                aria-label={t('previousRecommendations')}
               >
-                {/* ProductCard should inherit theme; we add consistent border-radius and background fallback */}
-                <div className="h-full rounded-2xl bg-white dark:bg-[#0a0a0a] border border-gray-100 dark:border-white/5 overflow-hidden shadow-sm hover:shadow-md transition-all duration-300">
-                  <ProductCard product={convertToProductCardProduct(product)} />
+                <AppIcon icon={direction === 'rtl' ? 'ChevronRight' : 'ChevronLeft'} size={18} />
+              </button>
+              <button
+                onClick={scrollNext}
+                className="group w-9 h-9 md:w-10 md:h-10 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-center text-[var(--text-muted)] hover:border-[#5B7344] dark:hover:border-[#8CA86E] hover:text-[#425531] dark:hover:text-[#A3BC88] transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-[#5B7344]/40 enabled:active:scale-[0.96]"
+                aria-label={t('nextRecommendations')}
+              >
+                <AppIcon icon={direction === 'rtl' ? 'ChevronLeft' : 'ChevronRight'} size={18} />
+              </button>
+            </div>
+          </div>
+
+          {/* Product Carousel */}
+          <div className="embla overflow-visible -mx-2 sm:-mx-3 touch-pan-y select-none" ref={emblaRef} data-horizontal-scroll>
+            <div className="embla__container flex gap-4 px-2 sm:px-3">
+              {products.map((product: Product) => (
+                <div
+                  key={product.id}
+                  className="embla__slide flex-[0_0_50%] min-w-0 sm:flex-[0_0_33.333%] lg:flex-[0_0_25%] xl:flex-[0_0_20%]"
+                >
+                  <div className="h-full rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] overflow-hidden transition-colors duration-150 hover:border-[#5B7344] dark:hover:border-[#8CA86E]">
+                    <ProductCard product={convertToProductCardProduct(product)} />
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
+    </>
   );
 };
 

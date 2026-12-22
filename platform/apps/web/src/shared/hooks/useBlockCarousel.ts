@@ -124,7 +124,7 @@ export function useMomentumCarousel(options: EmblaOptions = {}) {
     dragFree: true,
     containScroll: 'trimSnaps',
     align: 'start',
-    duration: 35,
+    duration: 24,
     ...options,
   });
 }
