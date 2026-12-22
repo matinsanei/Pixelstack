@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { usePlainCarousel as useEmblaCarousel } from '@/shared/hooks/useBlockCarousel';
 import { useTranslations, useLocale } from 'next-intl';
 import { CaretLeft as ChevronLeft, CaretRight as ChevronRight } from '@/generated-icons';
+import { EmbroideryHoopIcon } from '@/shared/ui/EmbroideryIcons';
 
 // ============================================================================
 // Types
@@ -61,6 +62,8 @@ const CategoryShowcaseItem = React.memo(({
   altText: string;
 }) => {
   const t = useTranslations();
+  const [imgFailed, setImgFailed] = useState(false);
+  const showImage = Boolean(imageUrl && !imageUrl.includes('/error.svg') && !imgFailed);
 
   return (
     <Link
@@ -68,24 +71,23 @@ const CategoryShowcaseItem = React.memo(({
       aria-label={`${t('product.filterByCategory')} ${category.title}`}
       className="group shrink-0 w-32 me-4 sm:me-5 last:me-0 focus:outline-none focus:ring-2 focus:ring-[#5B7344]/40 rounded-xl"
     >
-      <div className="relative w-32 h-32 rounded-xl overflow-hidden bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)] group-hover:border-[#5B7344] dark:group-hover:border-[#8CA86E] transition-colors duration-150">
-        <Image
-          src={imageUrl}
-          alt={altText}
-          fill
-          sizes="128px"
-          quality={75}
-          decoding="async"
-          loading="lazy"
-          draggable={false}
-          className="object-cover outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
-          onError={(e) => {
-            const el = e.currentTarget as HTMLImageElement;
-            if (!el.src.includes('/error.svg')) {
-              el.src = '/error.svg';
-            }
-          }}
-        />
+      <div className="relative w-32 h-32 rounded-xl overflow-hidden bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)] group-hover:border-[#5B7344] dark:group-hover:border-[#8CA86E] transition-colors duration-150 flex items-center justify-center">
+        {showImage ? (
+          <Image
+            src={imageUrl}
+            alt={altText}
+            fill
+            sizes="128px"
+            quality={75}
+            decoding="async"
+            loading="lazy"
+            draggable={false}
+            className="object-cover outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
+            onError={() => setImgFailed(true)}
+          />
+        ) : (
+          <EmbroideryHoopIcon size={28} className="text-[var(--text-muted)]/45" />
+        )}
       </div>
       {category.title && (
         <div className="mt-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1.5 text-center">

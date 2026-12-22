@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { productHref } from '@/shared/utils/product-url';
@@ -9,6 +9,7 @@ import { useTranslations, useLocale } from 'next-intl';
 import { formatMoney } from '@/lib/format-money';
 import { useProgressiveImage } from '@/shared/ui/ProgressiveImg';
 import type { StrapiMedia } from '@/lib/progressive-image';
+import { EmbroideryHoopIcon } from '@/shared/ui/EmbroideryIcons';
 
 // ============================================================================
 // Types
@@ -75,25 +76,32 @@ const ProductCard: React.FC<{
     priority: false,
     rootMargin: '300px',
   });
+  const [imgFailed, setImgFailed] = useState(false);
+  const showImage = Boolean(thumbnail?.url && src && !src.includes('/error.svg') && !imgFailed);
 
   return (
     <Link href={productHref(product, locale) || '#'} prefetch={false} className="h-full block group">
       <article className="h-full rounded-xl p-1.5 bg-alabaster border border-hairline overflow-hidden relative">
         <div
           ref={setRef as React.RefCallback<HTMLDivElement>}
-          className="relative w-full aspect-[4/5] rounded-lg outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 bg-[#F4F2EC] overflow-hidden"
+          className="relative w-full aspect-[4/5] rounded-lg outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 bg-[var(--bg-surface-muted)] overflow-hidden flex items-center justify-center"
         >
-          <Image
-            src={src}
-            alt={thumbnail?.alt || name}
-            className="object-cover object-center transition-transform duration-500 ease-out group-hover:scale-[1.03]"
-            fill
-            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, (max-width: 1280px) 25vw, (max-width: 1536px) 20vw, 17vw"
-            quality={75}
-            decoding="async"
-            fetchPriority="low"
-            style={imgStyle}
-          />
+          {showImage ? (
+            <Image
+              src={src}
+              alt={thumbnail?.alt || name}
+              className="object-cover object-center"
+              fill
+              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, (max-width: 1280px) 25vw, (max-width: 1536px) 20vw, 17vw"
+              quality={75}
+              decoding="async"
+              fetchPriority="low"
+              style={imgStyle}
+              onError={() => setImgFailed(true)}
+            />
+          ) : (
+            <EmbroideryHoopIcon size={32} className="text-[var(--text-muted)]/45" />
+          )}
 
           {/* Quiet editorial badge */}
           <div className="absolute top-2.5 start-2.5 rounded-md bg-alabaster/85 text-moss-ink text-[11px] font-medium px-2 py-0.5 border border-hairline/80 z-10">

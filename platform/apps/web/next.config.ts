@@ -64,7 +64,7 @@ const ContentSecurityPolicy = `
   default-src 'self';
   script-src 'self' 'unsafe-eval' 'unsafe-inline';
   style-src 'self' 'unsafe-inline';
-  img-src 'self' data: blob: https://images.unsplash.com https://media.${BASE_DOMAIN} https://api-saleor.${BASE_DOMAIN} https://*.googleusercontent.com;
+  img-src 'self' data: blob: https://images.unsplash.com https://media.${BASE_DOMAIN} https://cms.${BASE_DOMAIN} https://api-saleor.${BASE_DOMAIN} https://*.googleusercontent.com;
   media-src 'self' blob: https://media.${BASE_DOMAIN};
   font-src 'self' data:;
   connect-src 'self' blob: https://api.${BASE_DOMAIN} https://media.${BASE_DOMAIN} https://api-saleor.${BASE_DOMAIN} wss://rt.${BASE_DOMAIN} https://rt.${BASE_DOMAIN};
@@ -491,9 +491,19 @@ const nextConfig: NextConfig = {
         hostname: `api-saleor.${BASE_DOMAIN}`,
         pathname: '/**'
       },
+      {
+        protocol: 'https',
+        hostname: `api-saleor.${BASE_DOMAIN}`,
+        pathname: '/**'
+      },
       // CMS
       {
         protocol: 'http',
+        hostname: `cms.${BASE_DOMAIN}`,
+        pathname: '/uploads/**'
+      },
+      {
+        protocol: 'https',
         hostname: `cms.${BASE_DOMAIN}`,
         pathname: '/uploads/**'
       },
@@ -532,8 +542,8 @@ const nextConfig: NextConfig = {
     // SmartImage default 92, Lightbox 90, shared/ui/ProductCard 95, others 75/85.
     // q outside this set → optimizer rejects with 400 (breaks all <img>).
     qualities: [60, 75, 85, 90, 92, 95],
-    // Optimized formats (WebP and AVIF)
-    formats: ['image/webp', 'image/avif'],
+    // WebP only: ~4-6x faster mobile decode than AVIF during carousel drag
+    formats: ['image/webp'],
 
     // 30 days — kept in sync with CDN Cache-Control: public, max-age=2592000.
     // Longer TTL = the image optimizer does not reprocess and the browser never

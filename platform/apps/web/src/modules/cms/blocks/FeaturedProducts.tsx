@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useRef } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
@@ -11,6 +11,7 @@ import { useProgressiveImage } from "@/shared/ui/ProgressiveImg";
 import type { StrapiMedia } from "@/lib/progressive-image";
 import { formatMoney } from "@/lib/format-money";
 import { useMomentumCarousel } from "@/shared/hooks/useBlockCarousel";
+import { EmbroideryHoopIcon } from "@/shared/ui/EmbroideryIcons";
 
 /**
  * =========================================================
@@ -93,6 +94,8 @@ const ProductCard = React.memo<{
     priority: false,
     rootMargin: '300px',
   });
+  const [imgFailed, setImgFailed] = useState(false);
+  const showImage = Boolean(thumbnail?.url && src && !src.includes('/error.svg') && !imgFailed);
 
   // Suppress the click when the pointer actually dragged (Embla moves the
   // track under the cursor, so compare press vs release coordinates locally)
@@ -118,26 +121,25 @@ const ProductCard = React.memo<{
     >
       <div
         ref={setRef as React.RefCallback<HTMLDivElement>}
-        className="relative aspect-[4/5] rounded-lg outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 overflow-hidden bg-[#F4F2EC]"
+        className="relative aspect-[4/5] rounded-lg outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 overflow-hidden bg-[var(--bg-surface-muted)] flex items-center justify-center"
       >
-        <Image
-          src={src}
-          alt={thumbnail?.alt || name}
-          fill
-          sizes="(max-width: 640px) 168px, (max-width: 1024px) 220px, 270px"
-          quality={75}
-          decoding="async"
-          draggable={false}
-          className="w-full h-full object-cover"
-          fetchPriority="low"
-          style={imgStyle}
-          onError={(e) => {
-            const el = e.currentTarget;
-            if (!el.src.includes('/error.svg')) {
-              el.src = '/error.svg';
-            }
-          }}
-        />
+        {showImage ? (
+          <Image
+            src={src}
+            alt={thumbnail?.alt || name}
+            fill
+            sizes="(max-width: 640px) 168px, (max-width: 1024px) 220px, 270px"
+            quality={75}
+            decoding="async"
+            draggable={false}
+            className="w-full h-full object-cover"
+            fetchPriority="low"
+            style={imgStyle}
+            onError={() => setImgFailed(true)}
+          />
+        ) : (
+          <EmbroideryHoopIcon size={32} className="text-[var(--text-muted)]/45" />
+        )}
       </div>
 
       <div className="py-2.5 sm:py-3 px-1 flex flex-col flex-grow">
