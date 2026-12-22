@@ -2,6 +2,7 @@
 
 import React, { useRef, useState, useCallback, useEffect } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { usePlainCarousel as useEmblaCarousel } from '@/shared/hooks/useBlockCarousel';
 import { useTranslations, useLocale } from 'next-intl';
 import { CaretLeft as ChevronLeft, CaretRight as ChevronRight } from '@/generated-icons';
@@ -29,7 +30,7 @@ interface CategoryShowcaseProps {
   categories: CategoryItem[];
   fallbackImage?: string;
   isLoading?: boolean;
-  loop?: boolean; // support for infinite looping
+  loop?: boolean;
 }
 
 // ============================================================================
@@ -37,73 +38,17 @@ interface CategoryShowcaseProps {
 // ============================================================================
 
 const SkeletonLoader = () => (
-  <div className="flex-shrink-0 w-32 me-6 last:me-0">
+  <div className="shrink-0 w-32 me-4 sm:me-5 last:me-0">
     <div className="animate-pulse">
-      <div className="w-32 h-32 rounded-lg bg-gray-200 dark:bg-gray-800" />
-      <div className="mt-2 h-4 w-24 mx-auto rounded bg-gray-200 dark:bg-gray-800" />
+      <div className="w-32 h-32 rounded-xl bg-[var(--bg-surface-muted)]" />
+      <div className="mt-2 h-4 w-24 mx-auto rounded bg-[var(--bg-surface-muted)]" />
     </div>
   </div>
 );
 
 // ============================================================================
-// MarqueeText - same logic as before, optimized
-// ============================================================================
-
-const MarqueeText = ({ text }: { text: string }) => {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [isOverflowing, setIsOverflowing] = useState(false);
-
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const checkOverflow = () => {
-      setIsOverflowing(el.scrollWidth > el.clientWidth);
-    };
-    checkOverflow();
-    const ro = new ResizeObserver(checkOverflow);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [text]);
-
-  return (
-    <div className="relative group/tooltip w-full">
-      {/* Tooltip */}
-      <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1 hidden group-hover/tooltip:block z-10">
-        <div className="bg-gray-900 text-white text-xs rounded-md px-3 py-1.5 shadow-lg max-w-[12rem] break-words whitespace-normal">
-          {text}
-          <div className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-gray-900" />
-        </div>
-      </div>
-
-      <div
-        ref={containerRef}
-        className="relative overflow-hidden whitespace-nowrap rounded-md border border-black/10 dark:border-white/10 bg-white/90 dark:bg-neutral-800 shadow-sm"
-      >
-        <div
-          className={
-            isOverflowing
-              ? 'inline-block animate-marquee group-hover/tooltip:[animation-play-state:paused]'
-              : 'inline-block w-full text-center'
-          }
-        >
-          <span className="inline-block px-2 py-2 text-sm font-medium text-gray-900 dark:text-gray-100">
-            {text}
-          </span>
-          {isOverflowing && (
-            <span className="inline-block px-2 py-2 text-sm font-medium text-forest-ink me-4">
-              {text}
-            </span>
-          )}
-        </div>
-        <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-zinc-900 dark:bg-white scale-x-0 origin-right group-hover:scale-x-100 group-hover:origin-left transition-transform duration-300" />
-      </div>
-    </div>
-  );
-};
-
-// ============================================================================
-// CategoryShowcaseItem - uses next/image without the extra useProgressiveImage hook
-// (next/image handles lazy loading and optimization natively)
+// CategoryShowcaseItem — uses Next.js <Image> with exact `sizes="128px"`
+// so 1800px uploads are resized to ~6KB WebP instead of decoding raw JPEGs mid-swipe.
 // ============================================================================
 
 const CategoryShowcaseItem = React.memo(({
@@ -116,62 +61,47 @@ const CategoryShowcaseItem = React.memo(({
   altText: string;
 }) => {
   const t = useTranslations();
-  const [isVisible, setIsVisible] = useState(false);
-  const itemRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const el = itemRef.current;
-    if (!el) return;
-
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setIsVisible(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: '200px', threshold: 0 }
-    );
-
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
 
   return (
     <Link
       href={category.link || '/'}
       aria-label={`${t('product.filterByCategory')} ${category.title}`}
-      className="group flex-shrink-0 w-32 me-6 last:me-0 focus:outline-none focus:ring-2 focus:ring-zinc-400 rounded-lg"
+      className="group shrink-0 w-32 me-4 sm:me-5 last:me-0 focus:outline-none focus:ring-2 focus:ring-[#5B7344]/40 rounded-xl"
     >
-      <div ref={itemRef} className="relative w-32 h-32 rounded-lg overflow-hidden bg-gray-100 dark:bg-[#101015] border border-gray-300 dark:border-white/15 md:group-hover:border-zinc-500 transition-colors duration-200 md:group-hover:shadow-lg">
-        {isVisible && (
-          <img
-            src={imageUrl}
-            alt={altText}
-            loading="lazy"
-            decoding="async"
-            fetchPriority="low"
-            className="absolute inset-0 w-full h-full object-cover md:group-hover:scale-105 transition-transform duration-300"
-            onError={(e) => {
-              const el = e.currentTarget;
-              if (!el.src.includes('/error.svg')) {
-                el.src = '/error.svg';
-              }
-            }}
-          />
-        )}
+      <div className="relative w-32 h-32 rounded-xl overflow-hidden bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)] group-hover:border-[#5B7344] dark:group-hover:border-[#8CA86E] transition-colors duration-150">
+        <Image
+          src={imageUrl}
+          alt={altText}
+          fill
+          sizes="128px"
+          quality={75}
+          decoding="async"
+          loading="lazy"
+          draggable={false}
+          className="object-cover outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
+          onError={(e) => {
+            const el = e.currentTarget as HTMLImageElement;
+            if (!el.src.includes('/error.svg')) {
+              el.src = '/error.svg';
+            }
+          }}
+        />
       </div>
       {category.title && (
-        <div className="mt-2">
-          <MarqueeText text={category.title} />
+        <div className="mt-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1.5 text-center">
+          <span className="block truncate text-xs font-medium text-[var(--text-primary)] group-hover:text-[#425531] dark:group-hover:text-[#A3BC88] transition-colors duration-150">
+            {category.title}
+          </span>
         </div>
       )}
     </Link>
   );
 });
 
+CategoryShowcaseItem.displayName = 'CategoryShowcaseItem';
+
 // ============================================================================
-// Main component - Embla carousel with navigation controls
+// Main component - Embla momentum carousel with crisp optimized images
 // ============================================================================
 
 const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
@@ -184,11 +114,7 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
   const t = useTranslations();
   const locale = useLocale();
   const rtl = locale === 'fa' || locale === 'ar';
-  if (!categories?.length) return null;
 
-  // ============================================================
-  // Embla carousel options
-  // ============================================================
   const [emblaRef, emblaApi] = useEmblaCarousel({
     loop,
     align: 'start',
@@ -196,11 +122,12 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
     direction: rtl ? 'rtl' : 'ltr',
     containScroll: 'trimSnaps',
     skipSnaps: false,
-    duration: 30, // scroll speed
+    duration: 24,
   });
 
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [scrollSnaps, setScrollSnaps] = useState<number[]>([]);
+  const [reducedMotion, setReducedMotion] = useState(false);
 
   const onSelect = useCallback(() => {
     if (!emblaApi) return;
@@ -221,10 +148,6 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
     };
   }, [emblaApi, onSelect]);
 
-  // ============================================================
-  // Support prefers-reduced-motion
-  // ============================================================
-  const [reducedMotion, setReducedMotion] = useState(false);
   useEffect(() => {
     const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
     setReducedMotion(mediaQuery.matches);
@@ -233,43 +156,41 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
     return () => mediaQuery.removeEventListener('change', handler);
   }, []);
 
-  // When reduced motion is requested, zero the duration so it scrolls without animation
   useEffect(() => {
     if (emblaApi && reducedMotion) {
       emblaApi.reInit({ duration: 0 });
     }
   }, [emblaApi, reducedMotion]);
 
-  // ============================================================
-  // Render
-  // ============================================================
+  if (!categories?.length) return null;
+
   return (
-    <section dir={rtl ? 'rtl' : 'ltr'} className="py-4" aria-labelledby={title ? 'category-title' : undefined}>
+    <section dir={rtl ? 'rtl' : 'ltr'} className="py-5 bg-[var(--bg-canvas)]" aria-labelledby={title ? 'category-title' : undefined}>
       <div className="mx-auto max-w-[1700px] px-4 sm:px-6 lg:px-8">
         {title && (
-          <header className="mb-6 flex items-center justify-between">
+          <header className="mb-4 sm:mb-5 flex items-center justify-between gap-3">
             <h2
               id="category-title"
-              className="text-xl font-semibold text-gray-900 dark:text-gray-100"
+              className="font-heading text-lg sm:text-xl font-bold text-[var(--text-primary)]"
             >
               {title}
             </h2>
-            <div className="hidden md:flex gap-2">
+            <div className="hidden md:flex gap-2 shrink-0">
               <button
                 onClick={scrollPrev}
-                className="p-2 rounded-full bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                className="p-2 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[#5B7344] dark:hover:border-[#8CA86E] transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed enabled:active:scale-[0.96]"
                 aria-label={t('common.previous')}
                 disabled={!emblaApi?.canScrollPrev()}
               >
-                <ChevronRight className="w-5 h-5 ltr:-scale-x-100" />
+                <ChevronRight className="w-4 h-4 ltr:-scale-x-100" />
               </button>
               <button
                 onClick={scrollNext}
-                className="p-2 rounded-full bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                className="p-2 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[#5B7344] dark:hover:border-[#8CA86E] transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed enabled:active:scale-[0.96]"
                 aria-label={t('common.next')}
                 disabled={!emblaApi?.canScrollNext()}
               >
-                <ChevronLeft className="w-5 h-5 ltr:-scale-x-100" />
+                <ChevronLeft className="w-4 h-4 ltr:-scale-x-100" />
               </button>
             </div>
           </header>
@@ -277,7 +198,7 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
 
         {/* Embla Viewport */}
         <div className="overflow-hidden touch-pan-y select-none" ref={emblaRef} data-horizontal-scroll>
-          <div className="flex py-2" style={{ willChange: 'transform' }}>
+          <div className="flex py-1">
             {isLoading
               ? Array.from({ length: Math.min(categories.length, 8) }).map((_, i) => (
                   <SkeletonLoader key={i} />
@@ -308,15 +229,15 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
         </div>
 
         {scrollSnaps.length > 1 && (
-          <div className="flex justify-center gap-2 mt-4">
+          <div className="flex justify-center gap-1.5 mt-4">
             {scrollSnaps.map((_, index) => (
               <button
                 key={index}
                 onClick={() => scrollTo(index)}
-                className={`w-2 h-2 rounded-full transition-all ${
+                className={`h-1.5 rounded-full transition-colors duration-150 ${
                   index === selectedIndex
-                    ? 'bg-zinc-900 dark:bg-zinc-700 w-6'
-                    : 'bg-gray-300 dark:bg-gray-600 hover:bg-gray-400 dark:hover:bg-gray-500'
+                    ? 'bg-[#5B7344] dark:bg-[#8CA86E] w-6'
+                    : 'bg-[var(--border-strong)]/60 w-2 hover:bg-[#5B7344]/60'
                 }`}
                 aria-label={`${t('product.goToSlide')} ${index + 1}`}
               />
@@ -324,17 +245,6 @@ const CategoryShowcase: React.FC<CategoryShowcaseProps> = ({
           </div>
         )}
       </div>
-
-      <style jsx>{`
-        @keyframes marquee {
-          0% { transform: translateX(0); }
-          100% { transform: translateX(-50%); }
-        }
-        .animate-marquee {
-          animation: marquee 8s linear infinite;
-          transform: translateZ(0);
-        }
-      `}</style>
     </section>
   );
 };
