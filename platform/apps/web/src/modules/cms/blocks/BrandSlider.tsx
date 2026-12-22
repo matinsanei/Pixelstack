@@ -47,7 +47,7 @@ const BrandItem = React.memo<{ brand: BrandLogo }>(({ brand }) => {
             className="object-contain"
             fill
             sizes="(max-width: 768px) 160px, 200px"
-            quality={70}
+            quality={75}
             decoding="async"
             fetchPriority="low"
             style={imgStyle}
@@ -78,9 +78,9 @@ const BrandSlider: React.FC<BrandSliderProps> = ({ title, BrandLogo: brands = []
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <h2 className="text-2xl sm:text-3xl font-bold text-gray-800 dark:text-gray-100 text-center mb-8">{title}</h2>
         <div className="embla overflow-hidden touch-pan-y select-none" ref={emblaRef} data-horizontal-scroll>
-          <div className="embla__container flex gap-2 sm:gap-3" style={{ willChange: 'transform' }}>
-            {brands.map((brand) => (
-              <BrandItem key={brand.id} brand={brand} />
+          <div className="embla__container flex gap-2 sm:gap-3">
+            {brands.map((brand, idx) => (
+              <BrandItem key={brand.id ?? `${brand.name ?? 'brand'}-${idx}`} brand={brand} />
             ))}
           </div>
         </div>
