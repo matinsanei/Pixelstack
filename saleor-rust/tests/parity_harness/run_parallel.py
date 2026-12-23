@@ -99,6 +99,9 @@ def start_worker_server(worker_id: int, db_name: str, rsa_priv: str, rsa_pub: st
             "RSA_PRIVATE_KEY": rsa_priv,
             "RSA_PUBLIC_KEY": rsa_pub,
             "RUST_LOG": "warn",
+            # Debug builds of the large checkout resolvers need more than the
+            # default 2 MiB thread stack when polling nested async futures.
+            "RUST_MIN_STACK": env.get("RUST_MIN_STACK", str(32 * 1024 * 1024)),
         }
     )
     log_f = open(log_path, "w")

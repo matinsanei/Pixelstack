@@ -490,7 +490,7 @@ async fn assemble_voucher(db: &sea_orm::DatabaseConnection, vid: i32) -> Result<
             channel: None,
             discount_value: Some(l.discount_value.to_string().parse::<f64>().unwrap_or(0.0)),
             currency: Some(l.currency.clone()),
-            min_spent: l.min_spent_amount.map(|a| crate::common::Money { amount: a.to_string(), currency: l.currency.clone(), fraction_digits: None }),
+            min_spent: l.min_spent_amount.map(|a| crate::common::Money { amount: a.to_string().parse::<f64>().unwrap_or(0.0), currency: l.currency.clone(), fraction_digits: None }),
         });
     }
     let countries: Vec<crate::common::GqlCountryDisplay> = v
@@ -771,14 +771,14 @@ pub(crate) async fn assemble_method(db: &sea_orm::DatabaseConnection, mid: i32) 
     let mut channel_listings = vec![];
     for l in listings {
         let money = |a: Option<rust_decimal::Decimal>| {
-            a.map(|x| crate::common::Money { amount: x.to_string(), currency: l.currency.clone(), fraction_digits: None })
+            a.map(|x| crate::common::Money { amount: x.to_string().parse::<f64>().unwrap_or(0.0), currency: l.currency.clone(), fraction_digits: None })
         };
         channel_listings.push(gen::ShippingMethodChannelListing {
             id: Some(ID(crate::common::gid("ShippingMethodChannelListing", l.id))),
             channel: None,
             maximum_order_price: money(l.maximum_order_price_amount),
             minimum_order_price: money(l.minimum_order_price_amount),
-            price: Some(crate::common::Money { amount: l.price_amount.to_string(), currency: l.currency.clone(), fraction_digits: None }),
+            price: Some(crate::common::Money { amount: l.price_amount.to_string().parse::<f64>().unwrap_or(0.0), currency: l.currency.clone(), fraction_digits: None }),
         });
     }
     let rules = saleor_rustify_db::entities::shipping_shippingmethodpostalcoderule::Entity::find()
@@ -2192,7 +2192,7 @@ impl CommerceQuery {
             gc.expiry_date = exp;
             gc.product = product;
             gc.tags = tags.get(&id).cloned().unwrap_or_default();
-            gc.current_balance = Some(crate::common::Money { amount: bal.to_string(), currency: cur, fraction_digits: None });
+            gc.current_balance = Some(crate::common::Money { amount: bal.to_string().parse::<f64>().unwrap_or(0.0), currency: cur, fraction_digits: None });
             gen::GiftCardCountableEdge { node: Some(gc) }
         }).collect();
         Ok(Some(gen::GiftCardCountableConnection {
@@ -5177,7 +5177,7 @@ async fn assemble_zone(
             mids.iter().map(|i| (*i).into()).collect()).await.map_err(|e| e.to_string())? {
             if let (Ok(_), Ok(mid), Ok(ch)) = (r.try_get::<i32>("", "id"), r.try_get::<i32>("", "shipping_method_id"), r.try_get::<i32>("", "channel_id")) {
                 let cur = r.try_get::<String>("", "currency").unwrap_or_else(|_| "USD".into());
-                let m = |a: Option<rust_decimal::Decimal>| a.map(|v| crate::common::Money { amount: v.to_string(), currency: cur.clone(), fraction_digits: None });
+                let m = |a: Option<rust_decimal::Decimal>| a.map(|v| crate::common::Money { amount: v.to_string().parse::<f64>().unwrap_or(0.0), currency: cur.clone(), fraction_digits: None });
                 let mut c = crate::metadata::lit_channel(crate::common::gid("Channel", ch), vec![], vec![]);
                 c.slug = r.try_get::<String>("", "slug").ok();
                 c.name = r.try_get::<String>("", "cname").ok();
@@ -5207,7 +5207,7 @@ async fn assemble_zone(
         }
         sm.channel_listings = listings.get(&mid).cloned().unwrap_or_default();
         for l in &sm.channel_listings {
-            if let Some(p) = l.price.as_ref().and_then(|x| x.amount.parse::<rust_decimal::Decimal>().ok()) {
+            if let Some(p) = l.price.as_ref().and_then(|x| x.amount.to_string().parse::<rust_decimal::Decimal>().ok()) {
                 mutplo.push((p, l.price.as_ref().map(|x| x.currency.clone()).unwrap_or_else(|| "USD".into())));
             }
         }
@@ -5218,8 +5218,8 @@ async fn assemble_zone(
         let (lo, lc) = mutplo.first().cloned().unwrap();
         let (hi, _) = mutplo.last().cloned().unwrap();
         Some(gen::MoneyRange {
-            start: Some(crate::common::Money { amount: lo.to_string(), currency: lc.clone(), fraction_digits: None }),
-            stop: Some(crate::common::Money { amount: hi.to_string(), currency: lc, fraction_digits: None }),
+            start: Some(crate::common::Money { amount: lo.to_string().parse::<f64>().unwrap_or(0.0), currency: lc.clone(), fraction_digits: None }),
+            stop: Some(crate::common::Money { amount: hi.to_string().parse::<f64>().unwrap_or(0.0), currency: lc, fraction_digits: None }),
         })
     };
     Ok(Some(gen::ShippingZone {
@@ -5285,7 +5285,7 @@ pub(crate) async fn assemble_gift_card(
         r.try_get::<serde_json::Value>("", c).ok()
             .map(|v| crate::common::json_to_metadata_items(&v)).unwrap_or_default()
     };
-    let money = |a: rust_decimal::Decimal, cur: String| crate::common::Money { amount: a.to_string(), currency: cur, fraction_digits: None };
+    let money = |a: rust_decimal::Decimal, cur: String| crate::common::Money { amount: a.to_string().parse::<f64>().unwrap_or(0.0), currency: cur, fraction_digits: None };
     let cur = r.try_get::<String>("", "currency").unwrap_or_else(|_| "USD".into());
     let code: String = r.try_get::<String>("", "code").unwrap_or_default();
     let last4: String = code.chars().rev().take(4).collect::<String>().chars().rev().collect();

@@ -963,6 +963,10 @@ async fn address_validation_rules(
     Ok(gen::AddressValidationData { allowed_fields: allowed, country_area_choices: choices })
 }
 
+pub(crate) fn us_state_names() -> &'static [(&'static str, &'static str)] {
+    US_STATES
+}
+
 const US_STATES: &[(&str, &str)] = &[
     ("AL", "Alabama"), ("AK", "Alaska"), ("AZ", "Arizona"), ("AR", "Arkansas"),
     ("CA", "California"), ("CO", "Colorado"), ("CT", "Connecticut"), ("DE", "Delaware"),

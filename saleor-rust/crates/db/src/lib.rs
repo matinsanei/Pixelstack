@@ -50,8 +50,37 @@ pub mod crm;
 
 use sea_orm::{ConnectOptions, Database, DatabaseConnection};
 
+/// Structured promo-code rejection (Saleor `PromoCodeRejectionReason`).
+#[derive(Debug, Clone)]
+pub struct PromoRejection {
+    pub reason: &'static str,
+    pub min_spent_amount: Option<rust_decimal::Decimal>,
+    pub min_spent_currency: Option<String>,
+    pub min_checkout_items_quantity: Option<i32>,
+}
+
+/// Error carrying the GraphQL error code + rejection details for a promo code.
+#[derive(Debug, Clone)]
+pub struct PromoRejected {
+    pub code: &'static str,
+    pub message: String,
+    pub rejection: PromoRejection,
+}
+
+impl std::fmt::Display for PromoRejected {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{}: {} ({})",
+            self.code, self.message, self.rejection.reason
+        )
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {
+    #[error("promo rejected: {0}")]
+    PromoRejected(PromoRejected),
     #[error("database error: {0}")]
     SeaOrm(#[from] sea_orm::DbErr),
     #[error("checkout {0} not found")]

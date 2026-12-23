@@ -26,6 +26,14 @@ pub fn verify_password(raw: &str, encoded: &str) -> PasswordCheck {
         ["pbkdf2_sha1", iters, salt, hash] => {
             verify_pbkdf2_sha1(raw, iters, salt, hash)
         }
+        // Saleor's test settings use a fast dummy hasher (`dummy$<raw>`).
+        ["dummy", expected] => {
+            if constant_time_eq(raw.as_bytes(), expected.as_bytes()) {
+                PasswordCheck::Ok
+            } else {
+                PasswordCheck::Wrong
+            }
+        }
         ["bcrypt", rest] => verify_bcrypt(raw, rest),
         ["bcrypt_sha256", rest] => verify_bcrypt(raw, rest),
         [algo, ..] => PasswordCheck::UnsupportedHasher(algo.to_string()),

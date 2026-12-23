@@ -29,7 +29,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::{
-    entities::{checkout_checkout, checkout_checkoutline},
+    entities::{checkout_checkout, checkout_checkoutdelivery, checkout_checkoutline},
     DbError, Result,
 };
 
@@ -504,11 +504,21 @@ pub async fn refresh_totals(
         .await?;
     let lines_sum: Decimal = lines.iter().map(|l| l.total_price_gross_amount).sum();
     let promo = crate::promotions::checkout_promotion_total(db, checkout_token).await?;
-    let shipping = match co.shipping_method_id {
-        Some(mid) => shipping_method_price(db, mid, co.channel_id)
+    let shipping = if let Some(did) = co.assigned_delivery_id {
+        match checkout_checkoutdelivery::Entity::find_by_id(did)
+            .one(db)
             .await?
-            .unwrap_or(Decimal::ZERO),
-        None => Decimal::ZERO,
+        {
+            Some(d) => d.price_amount,
+            None => Decimal::ZERO,
+        }
+    } else {
+        match co.shipping_method_id {
+            Some(mid) => shipping_method_price(db, mid, co.channel_id)
+                .await?
+                .unwrap_or(Decimal::ZERO),
+            None => Decimal::ZERO,
+        }
     };
 
     // Dynamically re-evaluate active voucher against new subtotal and shipping price
@@ -537,6 +547,7 @@ pub async fn refresh_totals(
     am.base_subtotal_amount = Set(subtotal);
     am.shipping_price_net_amount = Set(shipping_net);
     am.shipping_price_gross_amount = Set(shipping_net);
+    am.undiscounted_base_shipping_price_amount = Set(shipping);
     am.discount_amount = Set(order_promo + order_vouchers);
     am.last_change = Set(now().into());
     am.update(db).await?;
@@ -567,19 +578,24 @@ pub async fn refresh_checkout_discounts_and_totals(
     let live_pricing = crate::catalog::checkout_pricing(db, &ch_slug, &vids).await?;
 
     for line in &lines {
-        if line.price_override.is_none() && !line.is_gift {
-            if let Some((live_unit, _)) = live_pricing.get(&line.variant_id) {
-                // Atomic re-sync: price and total are written together and
-                // the total uses the row's current quantity, so an
-                // overlapping quantity update cannot leave a stale total.
+        if !line.is_gift {
+            // Re-sync unit + line totals: catalog price for normal lines, or
+            // the explicit price_override (checkout fixtures/mutations may
+            // change price_override without re-writing denormalized totals).
+            let unit = if let Some(ov) = line.price_override {
+                Some(Money::new(ov, line.currency.clone()))
+            } else {
+                live_pricing.get(&line.variant_id).map(|(m, _)| m.clone())
+            };
+            if let Some(u) = unit {
                 db.execute(sea_orm::Statement::from_sql_and_values(
                     sea_orm::DatabaseBackend::Postgres,
                     "UPDATE checkout_checkoutline SET \
                        undiscounted_unit_price_amount = $1, \
                        total_price_net_amount = $1 * quantity, \
                        total_price_gross_amount = $1 * quantity \
-                     WHERE id = $2 AND price_override IS NULL AND NOT is_gift",
-                    [live_unit.amount.into(), line.id.into()],
+                     WHERE id = $2 AND NOT is_gift",
+                    [u.amount.into(), line.id.into()],
                 ))
                 .await?;
             }
@@ -659,6 +675,16 @@ pub async fn delete_checkout_row(db: &impl sea_orm::ConnectionTrait, token: Uuid
         .await?;
     crate::entities::checkout_checkoutmetadata::Entity::delete_many()
         .filter(crate::entities::checkout_checkoutmetadata::Column::CheckoutId.eq(token))
+        .exec(db)
+        .await?;
+    // CheckoutDelivery rows and the gift-card join table reference the
+    // checkout without ON DELETE CASCADE (Django collector deletes them).
+    checkout_checkoutdelivery::Entity::delete_many()
+        .filter(checkout_checkoutdelivery::Column::CheckoutId.eq(token))
+        .exec(db)
+        .await?;
+    crate::entities::checkout_checkout_gift_cards::Entity::delete_many()
+        .filter(crate::entities::checkout_checkout_gift_cards::Column::CheckoutId.eq(token))
         .exec(db)
         .await?;
     checkout_checkoutline::Entity::delete_many()
@@ -1017,10 +1043,117 @@ checkout_setter!(set_language_code, language_code, String);
 checkout_setter!(set_customer_opt, user_id, Option<i32>);
 checkout_setter!(set_shipping_method_opt, shipping_method_id, Option<i32>);
 checkout_setter!(set_collection_point_opt, collection_point_id, Option<Uuid>);
+checkout_setter!(set_assigned_delivery_opt, assigned_delivery_id, Option<Uuid>);
+
+/// Create a `CheckoutDelivery` snapshot row for a shipping method on this
+/// checkout and assign it (`checkout.assigned_delivery`), mirroring Django's
+/// `convert_shipping_method_data_to_checkout_delivery` + save.
+pub async fn set_assigned_delivery_shipping_method(
+    db: &impl ConnectionTrait,
+    checkout_token: Uuid,
+    method_id: i32,
+) -> Result<Uuid> {
+    use crate::entities::{
+        shipping_shippingmethod, shipping_shippingmethodchannellisting, tax_taxclass,
+    };
+    let co = checkout_checkout::Entity::find_by_id(checkout_token)
+        .one(db)
+        .await?
+        .ok_or_else(|| DbError::CheckoutNotFound(checkout_token.to_string()))?;
+    let method = shipping_shippingmethod::Entity::find_by_id(method_id)
+        .one(db)
+        .await?
+        .ok_or_else(|| {
+            DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(format!(
+                "shipping method {method_id}"
+            )))
+        })?;
+    let listing = shipping_shippingmethodchannellisting::Entity::find()
+        .filter(shipping_shippingmethodchannellisting::Column::ShippingMethodId.eq(method_id))
+        .filter(shipping_shippingmethodchannellisting::Column::ChannelId.eq(co.channel_id))
+        .one(db)
+        .await?
+        .ok_or_else(|| {
+            DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(format!(
+                "shipping method listing {method_id}"
+            )))
+        })?;
+    let (tax_class_name, tax_class_metadata, tax_class_private_metadata) =
+        if let Some(tcid) = method.tax_class_id {
+            if let Some(tc) = tax_taxclass::Entity::find_by_id(tcid).one(db).await? {
+                (
+                    Some(tc.name),
+                    tc.metadata,
+                    tc.private_metadata,
+                )
+            } else {
+                (None, json!({}), json!({}))
+            }
+        } else {
+            (None, json!({}), json!({}))
+        };
+    let description = method.description.as_ref().and_then(|v| {
+        v.as_str()
+            .map(|s| s.to_string())
+            .or_else(|| if v.is_null() { None } else { Some(v.to_string()) })
+    });
+    let now_tz = Utc::now().into();
+    let delivery_id = Uuid::new_v4();
+    checkout_checkoutdelivery::ActiveModel {
+        id: Set(delivery_id),
+        external_shipping_method_id: Set(None),
+        built_in_shipping_method_id: Set(Some(method_id)),
+        name: Set(method.name.clone()),
+        description: Set(description),
+        price_amount: Set(listing.price_amount),
+        currency: Set(listing.currency.clone()),
+        maximum_delivery_days: Set(method.maximum_delivery_days),
+        minimum_delivery_days: Set(method.minimum_delivery_days),
+        metadata: Set(method.metadata.clone()),
+        private_metadata: Set(method.private_metadata.clone()),
+        active: Set(true),
+        message: Set(None),
+        is_external: Set(false),
+        is_valid: Set(true),
+        created_at: Set(now_tz),
+        updated_at: Set(now_tz),
+        tax_class_id: Set(method.tax_class_id),
+        tax_class_name: Set(tax_class_name),
+        tax_class_private_metadata: Set(tax_class_private_metadata),
+        tax_class_metadata: Set(tax_class_metadata),
+        checkout_id: Set(checkout_token),
+    }
+    .insert(db)
+    .await?;
+    let mut am: checkout_checkout::ActiveModel = co.into();
+    am.assigned_delivery_id = Set(Some(delivery_id));
+    am.shipping_method_id = Set(Some(method_id));
+    am.collection_point_id = Set(None);
+    am.search_index_dirty = Set(true);
+    am.update(db).await?;
+    Ok(delivery_id)
+}
 checkout_setter!(set_metadata_opt, metadata, Option<serde_json::Value>);
 
 /// Standalone address row for a checkout side (Django checkout addresses
 /// are owned rows, not address-book links).
+#[derive(Default, Clone)]
+pub struct CheckoutAddressData {
+    pub first_name: String,
+    pub last_name: String,
+    pub company_name: String,
+    pub street_address_1: String,
+    pub street_address_2: String,
+    pub city: String,
+    pub city_area: String,
+    pub postal_code: String,
+    pub country: String,
+    pub country_area: String,
+    pub phone: String,
+    pub metadata: serde_json::Value,
+    pub validation_skipped: bool,
+}
+
 pub async fn set_checkout_address(
     db: &impl sea_orm::ConnectionTrait,
     checkout_token: Uuid,
@@ -1032,22 +1165,42 @@ pub async fn set_checkout_address(
     postal_code: &str,
     country: &str,
 ) -> Result<i32> {
+    let data = CheckoutAddressData {
+        first_name: first_name.to_string(),
+        last_name: last_name.to_string(),
+        street_address_1: street_1.to_string(),
+        city: city.to_string(),
+        postal_code: postal_code.to_string(),
+        country: country.to_string(),
+        metadata: serde_json::json!({}),
+        ..Default::default()
+    };
+    set_checkout_address_full(db, checkout_token, billing, &data, true).await
+}
+
+pub async fn set_checkout_address_full(
+    db: &impl sea_orm::ConnectionTrait,
+    checkout_token: Uuid,
+    billing: bool,
+    data: &CheckoutAddressData,
+    save_address: bool,
+) -> Result<i32> {
     use sea_orm::EntityTrait;
     let aid = crate::entities::account_address::ActiveModel {
-        first_name: Set(first_name.to_string()),
-        last_name: Set(last_name.to_string()),
-        company_name: Set(String::new()),
-        street_address_1: Set(street_1.to_string()),
-        street_address_2: Set(String::new()),
-        city: Set(city.to_string()),
-        postal_code: Set(postal_code.to_string()),
-        country: Set(country.to_string()),
-        country_area: Set(String::new()),
-        city_area: Set(String::new()),
-        phone: Set(String::new()),
-        metadata: Set(serde_json::json!({})),
+        first_name: Set(data.first_name.clone()),
+        last_name: Set(data.last_name.clone()),
+        company_name: Set(data.company_name.clone()),
+        street_address_1: Set(data.street_address_1.clone()),
+        street_address_2: Set(data.street_address_2.clone()),
+        city: Set(data.city.clone()),
+        postal_code: Set(data.postal_code.clone()),
+        country: Set(data.country.clone()),
+        country_area: Set(data.country_area.clone()),
+        city_area: Set(data.city_area.clone()),
+        phone: Set(data.phone.clone()),
+        metadata: Set(data.metadata.clone()),
         private_metadata: Set(serde_json::json!({})),
-        validation_skipped: Set(false),
+        validation_skipped: Set(data.validation_skipped),
         ..Default::default()
     }
     .insert(db)
@@ -1062,11 +1215,67 @@ pub async fn set_checkout_address(
     let mut am: checkout_checkout::ActiveModel = co.into();
     if billing {
         am.billing_address_id = Set(Some(aid));
+        am.save_billing_address = Set(save_address);
     } else {
         am.shipping_address_id = Set(Some(aid));
+        am.save_shipping_address = Set(save_address);
+        am.country = Set(data.country.clone());
     }
+    am.search_index_dirty = Set(true);
+    am.last_change = Set(now().into());
     am.update(db).await?;
     Ok(aid)
+}
+
+/// Drop the checkout voucher when its shipping-country restriction no longer
+/// matches the checkout's shipping address (Django `change_shipping_address_in_checkout`).
+pub async fn clear_inapplicable_voucher(
+    db: &impl sea_orm::ConnectionTrait,
+    checkout_token: Uuid,
+    country: &str,
+) -> Result<bool> {
+    use sea_orm::EntityTrait;
+    let Some(co) = checkout_checkout::Entity::find_by_id(checkout_token)
+        .one(db)
+        .await?
+    else {
+        return Ok(false);
+    };
+    let Some(code) = co.voucher_code.clone() else {
+        return Ok(false);
+    };
+    let Some(vid) = crate::entities::discount_vouchercode::Entity::find()
+        .filter(crate::entities::discount_vouchercode::Column::Code.eq(code.clone()))
+        .select_only()
+        .column(crate::entities::discount_vouchercode::Column::VoucherId)
+        .into_tuple::<i32>()
+        .one(db)
+        .await?
+    else {
+        return Ok(false);
+    };
+    let Some(v) = crate::entities::discount_voucher::Entity::find_by_id(vid)
+        .one(db)
+        .await?
+    else {
+        return Ok(false);
+    };
+    let raw = v
+        .countries
+        .trim()
+        .trim_start_matches('{')
+        .trim_end_matches('}')
+        .replace('"', "");
+    let allowed: Vec<String> = raw
+        .split(',')
+        .map(|s| s.trim().trim_matches('\'').trim_matches('"').to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if allowed.is_empty() || allowed.iter().any(|c| c.eq_ignore_ascii_case(country)) {
+        return Ok(false);
+    }
+    remove_voucher_code(db, checkout_token, Some(&code)).await?;
+    Ok(true)
 }
 
 /// Clear the voucher code (Django `removePromoCode` for vouchers; usage is

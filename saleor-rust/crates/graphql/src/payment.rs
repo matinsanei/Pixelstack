@@ -205,7 +205,7 @@ fn tererr(message: String) -> GqlTransactionEventReportError {
 
 fn money_of(amount: rust_decimal::Decimal, currency: &str) -> crate::common::Money {
     crate::common::Money {
-        amount: amount.to_string(),
+        amount: amount.to_string().parse::<f64>().unwrap_or(0.0),
         currency: currency.to_string(),
         fraction_digits: None,
     }
@@ -478,7 +478,7 @@ pub struct GqlPaymentConnection {
 
 fn money(amount: rust_decimal::Decimal, currency: &str) -> crate::common::Money {
     crate::common::Money {
-        amount: amount.to_string(),
+        amount: amount.to_string().parse::<f64>().unwrap_or(0.0),
         currency: currency.to_string(),
         fraction_digits: None,
     }

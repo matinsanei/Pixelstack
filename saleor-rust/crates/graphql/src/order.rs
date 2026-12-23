@@ -100,7 +100,7 @@ pub struct ReturnLineInput {
 
 fn to_gql_money(amount: rust_decimal::Decimal, currency: String) -> Money {
     Money {
-        amount: amount.to_string(),
+        amount: amount.to_string().parse::<f64>().unwrap_or(0.0),
         currency,
         fraction_digits: None,
     }

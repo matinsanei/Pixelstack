@@ -100,7 +100,7 @@ pub struct GqlStockSettings {
 
 #[derive(SimpleObject, Clone)]
 pub struct Money {
-    pub amount: String,
+    pub amount: f64,
     pub currency: String,
     #[graphql(name = "fractionDigits")]
     pub fraction_digits: Option<i32>,
@@ -108,7 +108,7 @@ pub struct Money {
 
 impl From<saleor_rustify_core::money::Money> for Money {
     fn from(m: saleor_rustify_core::money::Money) -> Self {
-        Self { amount: m.amount.to_string(), currency: m.currency, fraction_digits: None }
+        Self { amount: m.amount.to_string().parse::<f64>().unwrap_or(0.0), currency: m.currency, fraction_digits: None }
     }
 }
 

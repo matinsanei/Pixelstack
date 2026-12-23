@@ -25,7 +25,7 @@ use crate::{
         discount_promotionrule_variants, discount_voucher, discount_voucherchannellisting,
         discount_vouchercode, product_collectionproduct, product_product,
     },
-    DbError, Result,
+    DbError, PromoRejected, PromoRejection, Result,
 };
 
 #[derive(Clone)]
@@ -340,34 +340,94 @@ pub async fn apply_voucher(
                 .ok_or_else(|| DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(clean_code.into())))?
         }
     };
-    if !code_row.is_active {
-        return Err(DbError::SeaOrm(sea_orm::DbErr::Custom(
-            "voucher code inactive".into(),
-        )));
-    }
+    let rejected = |code: &'static str,
+                    reason: &'static str,
+                    message: &str,
+                    min_spent: Option<Decimal>,
+                    min_currency: Option<String>,
+                    min_qty: Option<i32>| {
+        DbError::PromoRejected(PromoRejected {
+            code,
+            message: message.to_string(),
+            rejection: PromoRejection {
+                reason,
+                min_spent_amount: min_spent,
+                min_spent_currency: min_currency,
+                min_checkout_items_quantity: min_qty,
+            },
+        })
+    };
+    let invalid_not_found = || rejected("INVALID", "NOT_FOUND", "Promo code is invalid", None, None, None);
+    let not_applicable = |reason: &'static str| {
+        rejected(
+            "VOUCHER_NOT_APPLICABLE",
+            reason,
+            "This offer cannot be applied.",
+            None,
+            None,
+            None,
+        )
+    };
+
     let v = discount_voucher::Entity::find_by_id(code_row.voucher_id)
         .one(db)
         .await?
-        .ok_or_else(|| DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(clean_code.into())))?;
+        .ok_or_else(invalid_not_found)?;
     let now: sea_orm::prelude::DateTimeWithTimeZone = Utc::now().into();
+    // Channel listing and launch window come before disclosure of other
+    // states: a hidden/unlaunched campaign reports NOT_FOUND (Django
+    // `diagnose_inactive_voucher`).
+    let listing_opt = discount_voucherchannellisting::Entity::find()
+        .filter(discount_voucherchannellisting::Column::VoucherId.eq(v.id))
+        .filter(discount_voucherchannellisting::Column::ChannelId.eq(ch_id))
+        .one(db)
+        .await?;
+    if listing_opt.is_none() {
+        return Err(invalid_not_found());
+    }
+    let listing = listing_opt.unwrap();
     if v.start_date > now {
-        return Err(DbError::SeaOrm(sea_orm::DbErr::Custom(
-            "voucher not started".into(),
-        )));
+        return Err(invalid_not_found());
     }
     if let Some(end) = v.end_date {
         if end < now {
-            return Err(DbError::SeaOrm(sea_orm::DbErr::Custom(
-                "voucher expired".into(),
-            )));
+            return Err(rejected(
+                "INVALID",
+                "EXPIRED",
+                "Promo code has expired",
+                None,
+                None,
+                None,
+            ));
         }
     }
     if let Some(limit) = v.usage_limit {
-        if code_row.used >= limit {
-            return Err(DbError::SeaOrm(sea_orm::DbErr::Custom(
-                "voucher usage limit reached".into(),
-            )));
+        let codes = discount_vouchercode::Entity::find()
+            .filter(discount_vouchercode::Column::VoucherId.eq(v.id))
+            .all(db)
+            .await?;
+        let used: i32 = codes.iter().map(|c| c.used).sum();
+        if used >= limit {
+            return Err(rejected(
+                "INVALID",
+                "USAGE_LIMIT_REACHED",
+                "Promo code usage limit reached",
+                None,
+                None,
+                None,
+            ));
         }
+    }
+    if !code_row.is_active {
+        // A deactivated code was redeemed (single-use reached).
+        return Err(rejected(
+            "INVALID",
+            "USAGE_LIMIT_REACHED",
+            "Promo code usage limit reached",
+            None,
+            None,
+            None,
+        ));
     }
 
     // Checkout row must exist.
@@ -375,65 +435,188 @@ pub async fn apply_voucher(
         .one(db)
         .await?
         .ok_or_else(|| DbError::CheckoutNotFound(checkout_token.to_string()))?;
+    let lines = crate::entities::checkout_checkoutline::Entity::find()
+        .filter(crate::entities::checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
+        .all(db)
+        .await?;
+    let subtotal: Decimal = lines.iter().map(|l| l.total_price_gross_amount).sum();
+    let quantity: i32 = lines
+        .iter()
+        .filter(|l| !l.is_gift)
+        .map(|l| l.quantity)
+        .sum();
 
-    // Check single-use per customer
+    // Minimum spent (first, like Django `validate_voucher`).
+    if let Some(min_spent) = listing.min_spent_amount {
+        if min_spent > Decimal::ZERO && subtotal < min_spent {
+            return Err(rejected(
+                "VOUCHER_NOT_APPLICABLE",
+                "MIN_SPENT_NOT_REACHED",
+                "This offer is only valid for orders over the minimum value.",
+                Some(min_spent),
+                Some(listing.currency.clone()),
+                None,
+            ));
+        }
+    }
+    // Minimum quantity.
+    if let Some(min_qty) = v.min_checkout_items_quantity {
+        if min_qty > 0 && quantity < min_qty {
+            return Err(rejected(
+                "VOUCHER_NOT_APPLICABLE",
+                "MIN_QUANTITY_NOT_REACHED",
+                "This offer is only valid for orders with a minimum quantity.",
+                None,
+                None,
+                Some(min_qty),
+            ));
+        }
+    }
+
+    // Customer email resolution: linked user's email first, checkout email next.
+    let customer_email: Option<String> = if let Some(uid) = co.user_id {
+        crate::entities::account_user::Entity::find_by_id(uid)
+            .one(db)
+            .await?
+            .and_then(|u| Some(u.email))
+            .or_else(|| co.email.clone())
+    } else {
+        co.email.clone()
+    };
+    let customer_email = customer_email
+        .as_deref()
+        .map(str::trim)
+        .filter(|e| !e.is_empty())
+        .map(|e| e.to_string());
+
+    // Single-use per customer (any code of this voucher).
     if v.apply_once_per_customer {
-        if let Some(ref email) = co.email {
-            let clean_email = email.trim();
-            if !clean_email.is_empty() {
-                use crate::entities::discount_vouchercustomer;
+        if let Some(ref clean_email) = customer_email {
+            use crate::entities::discount_vouchercustomer;
+            let codes = discount_vouchercode::Entity::find()
+                .select_only()
+                .column(discount_vouchercode::Column::Id)
+                .filter(discount_vouchercode::Column::VoucherId.eq(v.id))
+                .into_tuple::<Uuid>()
+                .all(db)
+                .await?;
+            if !codes.is_empty() {
                 let used_before = discount_vouchercustomer::Entity::find()
-                    .filter(discount_vouchercustomer::Column::VoucherCodeId.eq(code_row.id))
+                    .filter(discount_vouchercustomer::Column::VoucherCodeId.is_in(codes))
                     .filter(discount_vouchercustomer::Column::CustomerEmail.eq(clean_email))
                     .one(db)
                     .await?
                     .is_some();
                 if used_before {
-                    return Err(DbError::SeaOrm(sea_orm::DbErr::Custom(
-                        "VOUCHER_ALREADY_USED: You have already used this voucher".into(),
-                    )));
+                    return Err(not_applicable("NOT_APPLICABLE"));
                 }
             }
         }
     }
-
-    let listing = discount_voucherchannellisting::Entity::find()
-        .filter(discount_voucherchannellisting::Column::VoucherId.eq(v.id))
-        .filter(discount_voucherchannellisting::Column::ChannelId.eq(ch_id))
-        .one(db)
-        .await?
-        .ok_or_else(|| {
-            DbError::SeaOrm(sea_orm::DbErr::Custom(
-                "voucher not available on channel".into(),
-            ))
-        })?;
-
-    // Check minimum spent requirement
-    if let Some(min_spent) = listing.min_spent_amount {
-        if min_spent > Decimal::ZERO {
-            let lines = crate::entities::checkout_checkoutline::Entity::find()
-                .filter(crate::entities::checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
-                .all(db)
-                .await?;
-            let subtotal: Decimal = lines.iter().map(|l| l.total_price_gross_amount).sum();
-            if subtotal < min_spent {
-                return Err(DbError::SeaOrm(sea_orm::DbErr::Custom(
-                    format!("VOUCHER_NOT_APPLICABLE: Minimum spend of {} {} required", min_spent, listing.currency),
-                )));
-            }
+    // Staff-only voucher (staff means linked user.is_staff).
+    if v.only_for_staff {
+        let is_staff = if let Some(uid) = co.user_id {
+            crate::entities::account_user::Entity::find_by_id(uid)
+                .select_only()
+                .column(crate::entities::account_user::Column::IsStaff)
+                .into_tuple::<bool>()
+                .one(db)
+                .await?
+                .unwrap_or(false)
+        } else {
+            false
+        };
+        if !is_staff {
+            return Err(not_applicable("NOT_APPLICABLE"));
         }
     }
 
     match v.r#type.as_str() {
         "shipping" => {
-            // If shipping method is already selected, calculate discount against it.
-            // If not yet selected (cart page), allow applying code with 0 discount now;
-            // refresh_totals will automatically recalculate once shipping is chosen.
-            let ship: Decimal = match co.shipping_method_id {
-                Some(mid) => crate::checkout_store::shipping_method_price(db, mid, ch_id)
+            // Shipping voucher requires shipping lines and a selected delivery
+            // method, then rejects non-eligible countries.
+            let vids: Vec<i32> = lines.iter().map(|l| l.variant_id).collect();
+            let pids: Vec<i32> = if vids.is_empty() {
+                vec![]
+            } else {
+                crate::entities::product_productvariant::Entity::find()
+                    .select_only()
+                    .column(crate::entities::product_productvariant::Column::ProductId)
+                    .filter(crate::entities::product_productvariant::Column::Id.is_in(vids))
+                    .into_tuple::<i32>()
+                    .all(db)
                     .await?
-                    .unwrap_or(Decimal::ZERO),
-                None => Decimal::ZERO,
+            };
+            let type_ids: Vec<i32> = if pids.is_empty() {
+                vec![]
+            } else {
+                crate::entities::product_product::Entity::find()
+                    .select_only()
+                    .column(crate::entities::product_product::Column::ProductTypeId)
+                    .filter(crate::entities::product_product::Column::Id.is_in(pids))
+                    .into_tuple::<i32>()
+                    .all(db)
+                    .await?
+            };
+            let needs_shipping = if type_ids.is_empty() {
+                false
+            } else {
+                crate::entities::product_producttype::Entity::find()
+                    .filter(crate::entities::product_producttype::Column::Id.is_in(type_ids))
+                    .filter(crate::entities::product_producttype::Column::IsShippingRequired.eq(true))
+                    .one(db)
+                    .await?
+                    .is_some()
+            };
+            if !needs_shipping {
+                return Err(not_applicable("SHIPPING_NOT_REQUIRED"));
+            }
+            if v.countries.trim().is_empty() == false {
+                let raw = v.countries.trim().trim_matches(|c| c == '{' || c == '}');
+                let countries: Vec<String> = raw
+                    .split(',')
+                    .map(|s| {
+                        s.trim()
+                            .trim_matches('"')
+                            .trim_matches('\'')
+                            .to_string()
+                    })
+                    .filter(|s| !s.is_empty())
+                    .collect();
+                if !countries.is_empty() {
+                    let addr_id = co.shipping_address_id.or(co.billing_address_id);
+                    if let Some(aid) = addr_id {
+                        let country = crate::entities::account_address::Entity::find_by_id(aid)
+                            .one(db)
+                            .await?
+                            .map(|a| a.country);
+                        if let Some(c) = country {
+                            if !countries.iter().any(|x| x == &c) {
+                                return Err(not_applicable("NOT_APPLICABLE"));
+                            }
+                        }
+                    }
+                }
+            }
+            let has_delivery = co.assigned_delivery_id.is_some()
+                || co.shipping_method_id.is_some()
+                || co.collection_point_id.is_some();
+            if !has_delivery {
+                return Err(not_applicable("DELIVERY_METHOD_NOT_SET"));
+            }
+            let ship: Decimal = if let Some(did) = co.assigned_delivery_id {
+                crate::entities::checkout_checkoutdelivery::Entity::find_by_id(did)
+                    .one(db)
+                    .await?
+                    .map(|d| d.price_amount)
+                    .unwrap_or(Decimal::ZERO)
+            } else {
+                match co.shipping_method_id {
+                    Some(mid) => crate::checkout_store::shipping_method_price(db, mid, ch_id)
+                        .await?
+                        .unwrap_or(Decimal::ZERO),
+                    None => Decimal::ZERO,
+                }
             };
             let discount = match v.discount_value_type.as_str() {
                 "fixed" => listing.discount_value.min(ship),
@@ -564,7 +747,6 @@ pub async fn apply_voucher(
                 .into_tuple::<i32>()
                 .all(db)
                 .await?;
-            clear_line_voucher_discounts(db, checkout_token).await?;
             let mut eligible: Vec<(&checkout_checkoutline::Model, Decimal, Decimal)> = Vec::new();
             for line in &lines {
                 if line.is_gift || line.quantity <= 0 {
@@ -619,6 +801,10 @@ pub async fn apply_voucher(
                     eligible.push(chosen);
                 }
             }
+            if eligible.is_empty() {
+                return Err(not_applicable("NO_ELIGIBLE_PRODUCTS"));
+            }
+            clear_line_voucher_discounts(db, checkout_token).await?;
             let mut total = Decimal::ZERO;
             let mut matched = 0;
             for (line, _, unit_disc) in eligible {
@@ -650,9 +836,7 @@ pub async fn apply_voucher(
                 }
             }
             if matched == 0 {
-                return Err(DbError::SeaOrm(sea_orm::DbErr::Custom(
-                    "voucher not applicable to any line".into(),
-                )));
+                return Err(not_applicable("NO_ELIGIBLE_PRODUCTS"));
             }
             let mut co_am: checkout_checkout::ActiveModel =
                 checkout_checkout::Entity::find_by_id(checkout_token)
@@ -1142,6 +1326,11 @@ pub async fn revalidate_and_refresh_voucher(
                 }
                 _ => Decimal::ZERO,
             };
+            let discount_value = if v.discount_value_type == "fixed" {
+                amount
+            } else {
+                listing.discount_value
+            };
 
             if let Some(disc) = discount_checkoutdiscount::Entity::find()
                 .filter(discount_checkoutdiscount::Column::CheckoutId.eq(checkout_token))
@@ -1152,8 +1341,28 @@ pub async fn revalidate_and_refresh_voucher(
             {
                 let mut am: discount_checkoutdiscount::ActiveModel = disc.into();
                 am.voucher_id = Set(Some(v.id));
+                am.value = Set(discount_value);
                 am.amount_value = Set(amount);
                 am.update(db).await?;
+            } else if amount > Decimal::ZERO {
+                discount_checkoutdiscount::ActiveModel {
+                    id: Set(Uuid::new_v4()),
+                    created_at: Set(Utc::now().into()),
+                    r#type: Set("voucher".to_string()),
+                    value_type: Set(v.discount_value_type.clone()),
+                    value: Set(discount_value),
+                    amount_value: Set(amount),
+                    currency: Set(listing.currency.clone()),
+                    name: Set(v.name.clone()),
+                    translated_name: Set(None),
+                    reason: Set(None),
+                    voucher_code: Set(Some(code_row.code.clone())),
+                    checkout_id: Set(Some(checkout_token)),
+                    promotion_rule_id: Set(None),
+                    voucher_id: Set(Some(v.id)),
+                }
+                .insert(db)
+                .await?;
             }
         }
         "shipping" => {
@@ -1180,8 +1389,28 @@ pub async fn revalidate_and_refresh_voucher(
             {
                 let mut am: discount_checkoutdiscount::ActiveModel = disc.into();
                 am.voucher_id = Set(Some(v.id));
+                am.value = Set(discount);
                 am.amount_value = Set(discount);
                 am.update(db).await?;
+            } else if discount > Decimal::ZERO {
+                discount_checkoutdiscount::ActiveModel {
+                    id: Set(Uuid::new_v4()),
+                    created_at: Set(Utc::now().into()),
+                    r#type: Set("voucher".to_string()),
+                    value_type: Set(v.discount_value_type.clone()),
+                    value: Set(discount),
+                    amount_value: Set(discount),
+                    currency: Set(listing.currency.clone()),
+                    name: Set(v.name.clone()),
+                    translated_name: Set(None),
+                    reason: Set(None),
+                    voucher_code: Set(Some(code_row.code.clone())),
+                    checkout_id: Set(Some(checkout_token)),
+                    promotion_rule_id: Set(None),
+                    voucher_id: Set(Some(v.id)),
+                }
+                .insert(db)
+                .await?;
             }
         }
         "specific_product" => {

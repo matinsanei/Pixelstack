@@ -74,6 +74,8 @@ type Address implements Node & ObjectWithMetadata {
 	streetAddress2: String!
 	metadata: [MetadataItem!]!
 	privateMetadata: [MetadataItem!]!
+	isDefaultShippingAddress: Boolean
+	isDefaultBillingAddress: Boolean
 	genIfaceId: ID
 	genIfaceMetadata: [MetadataItem!]!
 	genIfacePrivateMetadata: [MetadataItem!]!
@@ -942,7 +944,7 @@ input AttributeValueFilterInput {
 input AttributeValueInput {
 	id: ID
 	externalReference: String
-	values: [String!]
+	values: [JSON!]
 	dropdown: AttributeValueSelectableTypeInput
 	swatch: AttributeValueSelectableTypeInput
 	multiselect: [AttributeValueSelectableTypeInput!]
@@ -1295,6 +1297,7 @@ type ChannelDeactivate {
 }
 
 type ChannelDelete {
+	channel: Channel
 	errors: [ChannelError!]!
 }
 
@@ -1306,6 +1309,8 @@ type ChannelError {
 	field: String
 	message: String
 	code: String
+	shippingZones: [ID!]
+	warehouses: [ID!]
 }
 
 input ChannelListingUpdateInput {
@@ -1354,6 +1359,12 @@ type CheckoutAddPromoCode {
 	errors: [GqlCheckoutError!]!
 }
 
+input CheckoutAddressValidationRules {
+	checkRequiredFields: Boolean
+	checkFieldsFormat: Boolean
+	enableFieldsNormalization: Boolean
+}
+
 enum CheckoutAuthorizeStatusEnum {
 	NONE
 	PARTIAL
@@ -1381,6 +1392,7 @@ enum CheckoutChargeStatusEnum {
 type CheckoutComplete {
 	order: GqlCheckoutCompleteOrder
 	confirmationNeeded: Boolean!
+	confirmationData: JSON
 	errors: [GqlCheckoutError!]!
 }
 
@@ -1529,6 +1541,7 @@ type CheckoutSettings {
 	automaticCompletionDelay: Int
 	automaticCompletionCutOffDate: DateTime
 	allowLegacyGiftCardUse: Boolean
+	useLegacyErrorFlow: Boolean
 }
 
 input CheckoutSettingsInput {
@@ -2409,6 +2422,7 @@ type Domain {
 }
 
 type DraftOrderBulkDelete {
+	count: Int
 	errors: [OrderError!]!
 }
 
@@ -2444,6 +2458,7 @@ input DraftOrderCreateInput {
 }
 
 type DraftOrderDelete {
+	order: Order
 	errors: [OrderError!]!
 }
 
@@ -2551,6 +2566,11 @@ type ExportFile implements Node {
 	id: ID
 	status: String
 	url: String
+	createdAt: DateTime
+	updatedAt: DateTime
+	user: User
+	app: App
+	events: [MetadataItem!]!
 	genIfaceId: ID
 }
 
@@ -2706,6 +2726,7 @@ type FulfillmentApprove {
 }
 
 type FulfillmentCancel {
+	fulfillment: Fulfillment
 	order: Order
 	errors: [OrderError!]!
 }
@@ -2735,6 +2756,8 @@ type FulfillmentRefundProducts {
 }
 
 type FulfillmentReturnProducts {
+	returnFulfillment: Fulfillment
+	replaceFulfillment: Fulfillment
 	order: Order
 	replaceOrder: Order
 	errors: [OrderError!]!
@@ -3112,10 +3135,20 @@ type GqlCheckout {
 	billingAddress: Address
 	shippingAddress: Address
 	availableShippingMethods: [ShippingMethod!]!
+	shippingMethods: [ShippingMethod!]!
 	deliveryMethod: GqlCheckoutDelivery
+	delivery: GqlCheckoutDelivery
+	problems: [JSON!]!
 	subtotalPrice: TaxedMoney!
 	shippingPrice: TaxedMoney!
 	totalPrice: TaxedMoney!
+	quantity: Int!
+	languageCode: String!
+	note: String!
+	customerNote: String!
+	shippingMethod: ShippingMethod
+	giftCards: [GiftCard!]!
+	taxExemption: Boolean!
 }
 
 """
@@ -3127,7 +3160,16 @@ type GqlCheckoutCompleteOrder {
 	id: ID!
 	number: String!
 	status: String!
+	token: String!
+	origin: String!
+	original: ID
+	authorizeStatus: String!
+	chargeStatus: String!
 	total: TaxedMoney!
+	undiscountedTotal: TaxedMoney!
+	subtotal: TaxedMoney!
+	deliveryMethod: GqlCheckoutDelivery
+	shippingMethod: ShippingMethod
 }
 
 """
@@ -3136,7 +3178,7 @@ Checkout-scoped delivery union. Member names mirror Saleor's
 (`... on ShippingMethod`) validate; the collection-point arm reuses the
 existing hand type (callers never select it here).
 """
-union GqlCheckoutDelivery = ShippingMethod | CollectionPoint
+union GqlCheckoutDelivery = ShippingMethod | Warehouse
 
 """
 Saleor new-checkout-API error shape (field/message/code-as-string).
@@ -3148,14 +3190,22 @@ type GqlCheckoutError {
 	message: String
 	code: String
 	variants: [ID!]!
+	lines: [ID!]!
+	addressType: String
+	promoCodeDetails: PromoCodeRejectionDetails
 }
 
 type GqlCheckoutLine {
 	id: ID!
 	variantId: ID!
 	quantity: Int!
-	unitPrice: Money!
+	unitPrice: TaxedMoney!
 	totalPrice: TaxedMoney!
+	undiscountedUnitPrice: Money!
+	undiscountedTotalPrice: Money!
+	priorTotalPrice: TaxedMoney
+	priorUnitPrice: Money
+	priceOverrideReason: String
 	isGift: Boolean!
 	variant: GqlCheckoutVariant
 }
@@ -3595,6 +3645,7 @@ type Invoice implements Node & ObjectWithMetadata {
 	id: ID
 	number: String
 	url: String
+	order: Order
 	genIfaceId: ID
 	genIfaceMetadata: [MetadataItem!]!
 	genIfacePrivateMetadata: [MetadataItem!]!
@@ -4769,7 +4820,7 @@ input MetadataValueFilterInput {
 }
 
 type Money {
-	amount: String!
+	amount: Float!
 	currency: String!
 	fractionDigits: Int
 }
@@ -4829,6 +4880,7 @@ type Mutation {
 	Dashboard `ProductVariantPreorderDeactivate`: ends preordering.
 	"""
 	productVariantPreorderDeactivate(id: ID!): ProductVariantPreorderDeactivate!
+	productVariantChannelListingAvailabilityUpdate(id: ID, sku: String, input: [ProductVariantChannelListingAvailabilityInput!]!): ProductVariantChannelListingAvailabilityUpdate!
 	"""
 	Dashboard `ProductVariantStocksDelete` (by variant + warehouses, or sku).
 	"""
@@ -4910,7 +4962,7 @@ type Mutation {
 	categoryUpdate(id: ID!, input: CategoryInput!): CategoryUpdate!
 	categoryDelete(id: ID!): CategoryDelete!
 	collectionCreate(input: CollectionCreateInput!): CollectionCreate!
-	collectionUpdate(id: ID!, input: CollectionInput!): CollectionUpdate!
+	collectionUpdate(id: ID, externalReference: String, input: CollectionInput!): CollectionUpdate!
 	collectionDelete(id: ID!): CollectionDelete!
 	collectionAddProducts(collectionId: ID!, products: [ID!]!): CollectionAddProducts!
 	collectionRemoveProducts(collectionId: ID!, products: [ID!]!): CollectionRemoveProducts!
@@ -4973,7 +5025,7 @@ type Mutation {
 	the shared atomic `complete_checkout`. Returns `{order errors}` —
 	never a bare id — plus `confirmationNeeded: false` (no 3DS step).
 	"""
-	checkoutComplete(id: ID, checkoutId: ID, token: String, paymentData: JSONString, redirectUrl: String): CheckoutComplete!
+	checkoutComplete(id: ID, checkoutId: ID, token: String, paymentData: JSONString, redirectUrl: String, metadata: [MetadataInput!]): CheckoutComplete!
 	checkoutApplyVoucher(checkoutId: ID!, code: String!): GqlCheckout!
 	refreshOrderPromotion(checkoutId: ID!): String!
 	"""
@@ -4992,8 +5044,8 @@ type Mutation {
 	checkoutCustomerAttach(checkoutId: ID, customerId: ID, id: ID, token: String): CheckoutCustomerAttach!
 	checkoutCustomerDetach(checkoutId: ID, id: ID, token: String): CheckoutCustomerDetach!
 	checkoutCustomerNoteUpdate(customerNote: String!, id: ID!): CheckoutCustomerNoteUpdate!
-	checkoutShippingAddressUpdate(checkoutId: ID, id: ID, shippingAddress: AddressInput!, token: String): CheckoutShippingAddressUpdate!
-	checkoutBillingAddressUpdate(billingAddress: AddressInput!, checkoutId: ID, id: ID, token: String): CheckoutBillingAddressUpdate!
+	checkoutShippingAddressUpdate(checkoutId: ID, id: ID, shippingAddress: AddressInput!, validationRules: CheckoutAddressValidationRules, saveAddress: Boolean, token: String): CheckoutShippingAddressUpdate!
+	checkoutBillingAddressUpdate(billingAddress: AddressInput!, checkoutId: ID, id: ID, validationRules: CheckoutAddressValidationRules, saveAddress: Boolean, token: String): CheckoutBillingAddressUpdate!
 	checkoutShippingMethodUpdate(checkoutId: ID, id: ID, shippingMethodId: ID, token: String): CheckoutShippingMethodUpdate!
 	checkoutDeliveryMethodUpdate(deliveryMethodId: ID, id: ID, token: String, checkoutId: ID): CheckoutDeliveryMethodUpdate!
 	checkoutLanguageCodeUpdate(checkoutId: ID, id: ID, languageCode: LanguageCodeEnum!, token: String): CheckoutLanguageCodeUpdate!
@@ -5994,6 +6046,18 @@ type Order implements Node & ObjectWithMetadata {
 	totalCharged: Money
 	totalCanceled: Money
 	events: [OrderEvent!]!
+	externalReference: String
+	origin: String
+	redirectUrl: String
+	shippingTaxClass: TaxClass
+	shippingTaxClassName: String
+	shippingTaxClassMetadata: [MetadataItem!]!
+	shippingTaxClassPrivateMetadata: [MetadataItem!]!
+	totalCaptured: Money
+	weight: Weight
+	trackingClientId: String
+	languageCode: String
+	taxExemption: Boolean
 	totalBalance: Money
 	userEmail: String
 	isShippingRequired: Boolean
@@ -6008,6 +6072,12 @@ type Order implements Node & ObjectWithMetadata {
 	totalChargePending: Money
 	totalCancelPending: Money
 	totalRemainingGrant: Money
+	availableShippingMethods: [ShippingMethod!]!
+	canFinalize: Boolean
+	original: Order
+	errors: [OrderError!]!
+	statusDisplay: String
+	paymentStatusDisplay: String
 	genIfaceId: ID
 	genIfaceMetadata: [MetadataItem!]!
 	genIfacePrivateMetadata: [MetadataItem!]!
@@ -6236,6 +6306,8 @@ type OrderError {
 	warehouse: ID
 	orderLines: [ID!]!
 	addressType: String
+	promoCodeDetails: PromoCodeRejectionDetails
+	variants: [ID!]!
 }
 
 type OrderEvent implements Node {
@@ -6259,6 +6331,10 @@ type OrderEvent implements Node {
 	relatedOrder: Order
 	related: OrderEvent
 	discount: OrderEventDiscountObject
+	paymentId: String
+	paymentGateway: String
+	oversoldItems: [String!]!
+	fulfilledItems: [FulfillmentLine!]!
 	genIfaceId: ID
 }
 
@@ -6372,6 +6448,7 @@ input OrderFilterInput {
 }
 
 type OrderFulfill {
+	fulfillments: [Fulfillment!]!
 	order: Order
 	errors: [OrderError!]!
 }
@@ -6469,6 +6546,7 @@ type OrderGrantRefundUpdateLineError {
 type OrderGrantedRefund {
 	id: ID
 	createdAt: DateTime
+	updatedAt: DateTime
 	amount: Money
 	reason: String
 	reasonReference: Page
@@ -6517,6 +6595,12 @@ type OrderLine implements Node & ObjectWithMetadata {
 	voucherCode: String
 	isGift: Boolean
 	discounts: [OrderLineDiscount!]!
+	productVariantId: String
+	taxClassName: String
+	taxClassMetadata: [MetadataItem!]!
+	taxClassPrivateMetadata: [MetadataItem!]!
+	translatedVariantName: String
+	translatedProductName: String
 	thumbnail(size: Int, format: ThumbnailFormatEnum): Image
 	genIfaceId: ID
 	genIfaceMetadata: [MetadataItem!]!
@@ -6553,6 +6637,7 @@ type OrderLineDiscountRemove {
 }
 
 type OrderLineDiscountUpdate {
+	orderLine: OrderLine
 	order: Order
 	errors: [OrderError!]!
 }
@@ -6664,6 +6749,9 @@ type OrderSettings {
 	markAsPaidStrategy: String
 	deleteExpiredOrdersAfter: Int
 	allowUnpaidOrders: Boolean
+	includeDraftOrderInVoucherUsage: Boolean
+	draftOrderLinePriceFreezePeriod: Int
+	useLegacyLineDiscountPropagation: Boolean
 }
 
 type OrderSettingsError {
@@ -7245,6 +7333,7 @@ type PaymentSettings {
 	defaultTransactionFlowStrategy: String
 	releaseFundsForExpiredCheckouts: Boolean
 	checkoutTtlBeforeReleasingFunds: Int
+	checkoutReleaseFundsCutOffDate: DateTime
 }
 
 input PaymentSettingsInput {
@@ -7410,6 +7499,11 @@ scalar PositiveDecimal
 enum PostalCodeRuleInclusionTypeEnum {
 	INCLUDE
 	EXCLUDE
+}
+
+type PreorderData {
+	globalThreshold: Int
+	endDate: DateTime
 }
 
 input PreorderSettingsInput {
@@ -8032,6 +8126,10 @@ type ProductTypeUpdate {
 type ProductUpdate {
 	errors: [ProductError!]!
 	product: Product
+	"""
+	Deprecated alias of `errors` (Django keeps both in sync).
+	"""
+	productErrors: [ProductError!]!
 }
 
 type ProductVariant implements Node & ObjectWithMetadata {
@@ -8051,6 +8149,8 @@ type ProductVariant implements Node & ObjectWithMetadata {
 	updatedAt: DateTime
 	pricing(address: AddressInput): VariantPricingInfo
 	attributes(variantSelection: VariantAttributeScope): [SelectedAttribute!]!
+	assignedAttributes(variantSelection: VariantAttributeScope): [SelectedAttribute!]!
+	preorder: PreorderData
 	translation(languageCode: LanguageCodeEnum!): ProductVariantTranslation
 	genIfaceId: ID
 	genIfaceMetadata: [MetadataItem!]!
@@ -8086,6 +8186,7 @@ type ProductVariantBulkError {
 	field: String
 	message: String
 	code: String
+	path: String
 	attributes: [ID!]!
 	values: [ID!]!
 	warehouses: [ID!]!
@@ -8143,6 +8244,7 @@ type ProductVariantChannelListing implements Node {
 	costPrice: Money
 	priorPrice: Money
 	isAvailableForPurchase: Boolean
+	preorderThreshold: Int
 	genIfaceId: ID
 }
 
@@ -8153,6 +8255,16 @@ input ProductVariantChannelListingAddInput {
 	priorPrice: PositiveDecimal
 	preorderThreshold: Int
 	isAvailableForPurchase: Boolean
+}
+
+input ProductVariantChannelListingAvailabilityInput {
+	channelId: ID!
+	isAvailableForPurchase: Boolean!
+}
+
+type ProductVariantChannelListingAvailabilityUpdate {
+	variant: ProductVariant
+	errors: [ProductError!]!
 }
 
 type ProductVariantChannelListingUpdate {
@@ -8330,6 +8442,12 @@ input ProductWhereInput {
 	updatedAt: DateTimeFilterInput
 	AND: [ProductWhereInput!]
 	OR: [ProductWhereInput!]
+}
+
+type PromoCodeRejectionDetails {
+	reason: String
+	minSpent: Money
+	minCheckoutItemsQuantity: Int
 }
 
 type Promotion implements Node & ObjectWithMetadata {
@@ -9183,6 +9301,7 @@ type ShippingError {
 	message: String
 	code: String
 	channels: [ID!]!
+	warehouses: [ID!]!
 }
 
 type ShippingMethod implements Node & ObjectWithMetadata {
@@ -9193,6 +9312,8 @@ type ShippingMethod implements Node & ObjectWithMetadata {
 	price: Money
 	active: Boolean
 	message: String
+	minimumOrderPrice: Money
+	minimumDeliveryDays: Int
 	translation(languageCode: LanguageCodeEnum!): ShippingMethodTranslation
 	genIfaceId: ID
 	genIfaceMetadata: [MetadataItem!]!
@@ -9292,10 +9413,12 @@ type ShippingPriceCreate {
 
 type ShippingPriceDelete {
 	shippingZone: ShippingZone
+	shippingMethod: ShippingMethodType
 	errors: [ShippingError!]!
 }
 
 type ShippingPriceExcludeProducts {
+	shippingMethod: ShippingMethodType
 	errors: [ShippingError!]!
 }
 
@@ -9319,6 +9442,7 @@ input ShippingPriceInput {
 }
 
 type ShippingPriceRemoveProductFromExclude {
+	shippingMethod: ShippingMethodType
 	errors: [ShippingError!]!
 }
 
@@ -9333,6 +9457,7 @@ input ShippingPriceTranslationInput {
 }
 
 type ShippingPriceUpdate {
+	shippingZone: ShippingZone
 	shippingMethod: ShippingMethodType
 	errors: [ShippingError!]!
 }
@@ -9603,6 +9728,8 @@ type Stock implements Node {
 	warehouse: Warehouse
 	quantity: Int
 	quantityAllocated: Int
+	quantityReserved: Int
+	productVariant: ProductVariant
 	genIfaceId: ID
 }
 
@@ -9717,6 +9844,7 @@ type TaxClass implements Node & ObjectWithMetadata {
 type TaxClassCountableConnection {
 	pageInfo: PageInfo
 	edges: [TaxClassCountableEdge!]!
+	totalCount: Int
 }
 
 type TaxClassCountableEdge {
@@ -9738,6 +9866,7 @@ type TaxClassCreateError {
 	field: String
 	message: String
 	code: String
+	countryCodes: [String!]!
 }
 
 input TaxClassCreateInput {
@@ -9746,6 +9875,7 @@ input TaxClassCreateInput {
 }
 
 type TaxClassDelete {
+	taxClass: TaxClass
 	errors: [TaxClassDeleteError!]!
 }
 
@@ -9784,6 +9914,7 @@ type TaxClassUpdateError {
 	field: String
 	message: String
 	code: String
+	countryCodes: [String!]!
 }
 
 input TaxClassUpdateInput {
@@ -9803,6 +9934,7 @@ type TaxConfiguration implements Node & ObjectWithMetadata {
 	pricesEnteredWithTax: Boolean
 	countries: [TaxConfigurationPerCountry!]!
 	taxAppId: String
+	useWeightedTaxForShipping: Boolean
 	genIfaceId: ID
 	genIfaceMetadata: [MetadataItem!]!
 	genIfacePrivateMetadata: [MetadataItem!]!
@@ -9810,6 +9942,7 @@ type TaxConfiguration implements Node & ObjectWithMetadata {
 
 type TaxConfigurationCountableConnection {
 	edges: [TaxConfigurationCountableEdge!]!
+	totalCount: Int
 }
 
 type TaxConfigurationCountableEdge {
@@ -9827,6 +9960,7 @@ type TaxConfigurationPerCountry {
 	taxCalculationStrategy: String
 	displayGrossPrices: Boolean
 	taxAppId: String
+	useWeightedTaxForShipping: Boolean
 }
 
 input TaxConfigurationPerCountryInput {
@@ -9839,6 +9973,7 @@ input TaxConfigurationPerCountryInput {
 }
 
 type TaxConfigurationUpdate {
+	taxConfiguration: TaxConfiguration
 	errors: [TaxConfigurationUpdateError!]!
 }
 
@@ -9846,6 +9981,7 @@ type TaxConfigurationUpdateError {
 	field: String
 	message: String
 	code: String
+	countryCodes: [String!]!
 }
 
 input TaxConfigurationUpdateInput {
@@ -9865,6 +10001,7 @@ type TaxCountryConfiguration {
 }
 
 type TaxCountryConfigurationDelete {
+	taxCountryConfiguration: TaxCountryConfiguration
 	errors: [TaxCountryConfigurationDeleteError!]!
 }
 
@@ -9875,6 +10012,7 @@ type TaxCountryConfigurationDeleteError {
 }
 
 type TaxCountryConfigurationUpdate {
+	taxCountryConfiguration: TaxCountryConfiguration
 	errors: [TaxCountryConfigurationUpdateError!]!
 }
 
@@ -9882,6 +10020,7 @@ type TaxCountryConfigurationUpdateError {
 	field: String
 	message: String
 	code: String
+	taxClassIds: [ID!]!
 }
 
 type TaxedMoney {
@@ -10079,6 +10218,7 @@ type TransactionItem implements Node & ObjectWithMetadata {
 	cancelPendingAmount: Money
 	chargedAmount: Money
 	chargePendingAmount: Money
+	message: String
 	name: String
 	pspReference: String
 	events: [TransactionEvent!]!
@@ -10612,6 +10752,8 @@ type Warehouse implements Node & ObjectWithMetadata {
 	isPrivate: Boolean
 	address: Address
 	clickAndCollectOption: String
+	companyName: String
+	externalReference: String
 	shippingZones(before: String, after: String, first: Int, last: Int): ShippingZoneCountableConnection
 	genIfaceId: ID
 	genIfaceMetadata: [MetadataItem!]!
@@ -10656,6 +10798,7 @@ type WarehouseError {
 	field: String
 	message: String
 	code: String
+	shippingZones: [ID!]!
 }
 
 input WarehouseFilterInput {

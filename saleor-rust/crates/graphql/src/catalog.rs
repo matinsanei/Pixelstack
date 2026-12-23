@@ -1286,7 +1286,7 @@ pub(crate) struct VariantBatches {
 
 fn money(amount: rust_decimal::Decimal, currency: String) -> crate::common::Money {
     crate::common::Money {
-        amount: amount.to_string(),
+        amount: amount.to_string().parse::<f64>().unwrap_or(0.0),
         currency,
         fraction_digits: None,
     }
@@ -2129,7 +2129,7 @@ fn taxed_here(
     currency: String,
 ) -> crate::order::GqlTaxedMoney {
     let m = crate::common::Money {
-        amount: amount.to_string(),
+        amount: amount.to_string().parse::<f64>().unwrap_or(0.0),
         currency: currency.clone(),
         fraction_digits: None,
     };

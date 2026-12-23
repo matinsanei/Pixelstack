@@ -285,12 +285,12 @@ fn assemble_legacy_payment(
         payment_method_type: Some(row.payment_method_type.clone()),
         actions: vec![],
         total: Some(Money {
-            amount: row.total.to_string(),
+            amount: row.total.to_string().parse::<f64>().unwrap_or(0.0),
             currency: cur.clone(),
             fraction_digits: None,
         }),
         captured_amount: Some(Money {
-            amount: row.captured_amount.to_string(),
+            amount: row.captured_amount.to_string().parse::<f64>().unwrap_or(0.0),
             currency: cur,
             fraction_digits: None,
         }),
@@ -302,7 +302,7 @@ fn assemble_legacy_payment(
 
 fn taxed(amount: rust_decimal::Decimal, currency: &str) -> crate::order::GqlTaxedMoney {
     let m = Money {
-        amount: amount.to_string(),
+        amount: amount.to_string().parse::<f64>().unwrap_or(0.0),
         currency: currency.to_string(),
         fraction_digits: None,
     };
@@ -314,6 +314,101 @@ fn taxed(amount: rust_decimal::Decimal, currency: &str) -> crate::order::GqlTaxe
     }
 }
 
+/// Replay response for a checkout token whose order was already minted.
+/// Checks the channel is still active (Django raises CHANNEL_INACTIVE before
+/// returning the existing order) and returns the order's real totals.
+async fn replay_completed_order(
+    db: &sea_orm::DatabaseConnection,
+    token: Uuid,
+) -> Result<Option<std::result::Result<GqlCheckoutCompleteOrder, Vec<GqlCheckoutError>>>> {
+    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+    let row = saleor_rustify_db::entities::order_order::Entity::find()
+        .select_only()
+        .column(saleor_rustify_db::entities::order_order::Column::Id)
+        .column(saleor_rustify_db::entities::order_order::Column::Number)
+        .column(saleor_rustify_db::entities::order_order::Column::Status)
+        .column(saleor_rustify_db::entities::order_order::Column::SubtotalNetAmount)
+        .column(saleor_rustify_db::entities::order_order::Column::SubtotalGrossAmount)
+        .column(saleor_rustify_db::entities::order_order::Column::TotalNetAmount)
+        .column(saleor_rustify_db::entities::order_order::Column::TotalGrossAmount)
+        .column(saleor_rustify_db::entities::order_order::Column::UndiscountedTotalNetAmount)
+        .column(saleor_rustify_db::entities::order_order::Column::UndiscountedTotalGrossAmount)
+        .column(saleor_rustify_db::entities::order_order::Column::Currency)
+        .column(saleor_rustify_db::entities::order_order::Column::ChannelId)
+        .filter(
+            saleor_rustify_db::entities::order_order::Column::CheckoutToken
+                .eq(token.to_string()),
+        )
+        .into_tuple::<(Uuid, i32, String, rust_decimal::Decimal, rust_decimal::Decimal, rust_decimal::Decimal, rust_decimal::Decimal, rust_decimal::Decimal, rust_decimal::Decimal, String, i32)>()
+        .one(db)
+        .await
+        .map_err(|e| Error::new(e.to_string()))?;
+    let Some((
+        oid,
+        number,
+        status,
+        sub_net,
+        sub_gross,
+        total_net,
+        total_gross,
+        und_net,
+        und_gross,
+        currency,
+        channel_id,
+    )) = row
+    else {
+        return Ok(None);
+    };
+    let taxed_pair = |gross: rust_decimal::Decimal, net: rust_decimal::Decimal| {
+        let g = Money {
+            amount: gross.to_string().parse::<f64>().unwrap_or(0.0),
+            currency: currency.clone(),
+            fraction_digits: None,
+        };
+        let n = Money {
+            amount: net.to_string().parse::<f64>().unwrap_or(0.0),
+            currency: currency.clone(),
+            fraction_digits: None,
+        };
+        crate::order::GqlTaxedMoney {
+            gross: g,
+            net: n,
+            tax: None,
+            currency: Some(currency.clone()),
+        }
+    };
+    let active: bool = saleor_rustify_db::entities::channel_channel::Entity::find_by_id(channel_id)
+        .select_only()
+        .column(saleor_rustify_db::entities::channel_channel::Column::IsActive)
+        .into_tuple::<bool>()
+        .one(db)
+        .await
+        .map_err(|e| Error::new(e.to_string()))?
+        .unwrap_or(false);
+    if !active {
+        return Ok(Some(Err(ckerr_at(
+            "channel",
+            "Cannot complete checkout with inactive channel.".into(),
+            "CHANNEL_INACTIVE",
+        ))));
+    }
+    Ok(Some(Ok(GqlCheckoutCompleteOrder {
+        id: ID(crate::common::gid("Order", oid)),
+        number: number.to_string(),
+        status,
+        token: oid.to_string(),
+        origin: "CHECKOUT".to_string(),
+        original: None,
+        authorize_status: "NONE".to_string(),
+        charge_status: "NONE".to_string(),
+        total: taxed_pair(total_gross, total_net),
+        undiscounted_total: taxed_pair(und_gross, und_net),
+        subtotal: taxed_pair(sub_gross, sub_net),
+        delivery_method: None,
+        shipping_method: None,
+    })))
+}
+
 pub(crate) fn to_gql_checkout(
     co: &saleor_rustify_db::entities::checkout_checkout::Model,
     lines: &[saleor_rustify_db::entities::checkout_checkoutline::Model],
@@ -321,7 +416,7 @@ pub(crate) fn to_gql_checkout(
 ) -> GqlCheckout {
     let d = saleor_rustify_db::checkout_store::to_domain(co, lines, channel);
     let total = Money {
-        amount: co.total_gross_amount.to_string(),
+        amount: co.total_gross_amount.to_string().parse::<f64>().unwrap_or(0.0),
         currency: co.currency.clone(),
         fraction_digits: None,
     };
@@ -355,7 +450,7 @@ pub(crate) fn to_gql_checkout(
                     total_price: t_taxed,
                     undiscounted_unit_price: l.unit_price.into(),
                     undiscounted_total_price: Money {
-                        amount: tot.to_string(),
+                        amount: tot.to_string().parse::<f64>().unwrap_or(0.0),
                         currency: currency.clone(),
                         fraction_digits: None,
                     },
@@ -371,7 +466,7 @@ pub(crate) fn to_gql_checkout(
         voucher_code: co.voucher_code.clone(),
         voucher: None,
         discount: Some(Money {
-            amount: co.discount_amount.to_string(),
+            amount: co.discount_amount.to_string().parse::<f64>().unwrap_or(0.0),
             currency: co.currency.clone(),
             fraction_digits: None,
         }),
@@ -493,6 +588,58 @@ fn ckerr(message: String) -> Vec<GqlCheckoutError> {
 
 fn ckerrs(message: String, code: &str) -> Vec<GqlCheckoutError> {
     vec![ckerr_code(message, code)]
+}
+
+fn ckerr_promo(
+    field: &str,
+    message: String,
+    code: &str,
+    rejection: &saleor_rustify_db::PromoRejection,
+) -> Vec<GqlCheckoutError> {
+    let min_spent = rejection.min_spent_amount.map(|a| Money {
+        amount: a.to_string().parse::<f64>().unwrap_or(0.0),
+        currency: rejection.min_spent_currency.clone().unwrap_or_default(),
+        fraction_digits: None,
+    });
+    vec![GqlCheckoutError {
+        field: Some(field.to_string()),
+        message: Some(message),
+        code: Some(code.to_string()),
+        variants: vec![],
+        lines: vec![],
+        address_type: None,
+        promo_code_details: Some(gen::PromoCodeRejectionDetails {
+            reason: Some(rejection.reason.to_string()),
+            min_spent,
+            min_checkout_items_quantity: rejection.min_checkout_items_quantity,
+        }),
+    }]
+}
+
+fn ckerr_invalid_promo_not_found() -> Vec<GqlCheckoutError> {
+    ckerr_promo(
+        "promoCode",
+        "Promo code is invalid".to_string(),
+        "INVALID",
+        &saleor_rustify_db::PromoRejection {
+            reason: "NOT_FOUND",
+            min_spent_amount: None,
+            min_spent_currency: None,
+            min_checkout_items_quantity: None,
+        },
+    )
+}
+
+fn ckerr_at(field: &str, message: String, code: &str) -> Vec<GqlCheckoutError> {
+    vec![GqlCheckoutError {
+        field: Some(field.to_string()),
+        message: Some(message),
+        code: Some(code.to_string()),
+        variants: vec![],
+        lines: vec![],
+        address_type: None,
+        promo_code_details: None,
+    }]
 }
 
 /// Resolve the checkout token from the new-API id soup (`id` preferred,
@@ -644,7 +791,7 @@ async fn assemble_full_checkout(
             metadata: vec![],
             name: mname.get(&l.shipping_method_id).cloned(),
             price: Some(crate::common::Money {
-                amount: l.price_amount.to_string(),
+                amount: l.price_amount.to_string().parse::<f64>().unwrap_or(0.0),
                 currency: l.currency.clone(),
                 fraction_digits: None,
             }),
@@ -787,30 +934,155 @@ async fn assemble_full_checkout(
 
 /// Persist a storefront address input onto a checkout side (Django creates
 /// an owned address row; validation/skipping rules honored minimally).
-async fn save_checkout_address(
-    db: &sea_orm::DatabaseConnection,
-    token: Uuid,
-    billing: bool,
+fn postal_code_valid(country: &str, postal: &str) -> bool {
+    match country {
+        "PL" => postal.len() == 6
+            && postal.as_bytes()[2] == b'-'
+            && postal[0..2].bytes().all(|b| b.is_ascii_digit())
+            && postal[3..6].bytes().all(|b| b.is_ascii_digit()),
+        "US" => {
+            (postal.len() == 5 && postal.bytes().all(|b| b.is_ascii_digit()))
+                || (postal.len() == 10
+                    && postal.as_bytes()[5] == b'-'
+                    && postal[0..5].bytes().all(|b| b.is_ascii_digit())
+                    && postal[6..10].bytes().all(|b| b.is_ascii_digit()))
+        }
+        "CH" => postal.len() == 4 && postal.bytes().all(|b| b.is_ascii_digit()),
+        "DE" | "FR" | "ES" | "IT" | "FI" | "AT" => {
+            postal.len() == 5 && postal.bytes().all(|b| b.is_ascii_digit())
+        }
+        "CA" => {
+            let b = postal.as_bytes();
+            b.len() == 6
+                && b[0].is_ascii_alphabetic()
+                && b[1].is_ascii_digit()
+                && b[2].is_ascii_alphabetic()
+                && b[3].is_ascii_digit()
+                && b[4].is_ascii_alphabetic()
+                && b[5].is_ascii_digit()
+        }
+        _ => true,
+    }
+}
+
+fn us_state_valid(value: &str) -> bool {
+    crate::account::us_state_names()
+        .iter()
+        .any(|(raw, verbose)| value.eq_ignore_ascii_case(raw) || value.eq_ignore_ascii_case(verbose))
+}
+
+fn validate_checkout_address(
     a: &gen::AddressInput,
-) -> Result<(), String> {
-    let (Some(first), Some(last), Some(street), Some(city), Some(postal), Some(country)) = (
-        a.first_name.clone(),
-        a.last_name.clone(),
-        a.street_address1.clone(),
-        a.city.clone(),
-        a.postal_code.clone(),
-        a.country.as_ref().map(|c| format!("{c:?}")),
-    ) else {
-        return Err(
-            "first name, last name, street, city, postal code and country are required".into(),
-        );
-    };
-    saleor_rustify_db::checkout_store::set_checkout_address(
-        db, token, billing, &first, &last, &street, &city, &postal, &country,
-    )
-    .await
-    .map(|_| ())
-    .map_err(|e| e.to_string())
+    rules: Option<&gen::CheckoutAddressValidationRules>,
+) -> Result<saleor_rustify_db::checkout_store::CheckoutAddressData, Vec<GqlCheckoutError>> {
+    let check_required = rules.and_then(|r| r.check_required_fields).unwrap_or(true);
+    let check_format = rules.and_then(|r| r.check_fields_format).unwrap_or(true);
+    let normalize = rules.and_then(|r| r.enable_fields_normalization).unwrap_or(true);
+    let skip = a.skip_validation.unwrap_or(false);
+    let format_check = check_format && !skip;
+    let country = a.country.as_ref().map(|c| format!("{c:?}")).unwrap_or_default();
+    if country.is_empty() {
+        return Err(ckerr_at("country", "This field is required.".into(), "REQUIRED"));
+    }
+    let first = a.first_name.clone().unwrap_or_default();
+    let last = a.last_name.clone().unwrap_or_default();
+    let company = a.company_name.clone().unwrap_or_default();
+    let street1 = a.street_address1.clone().unwrap_or_default();
+    let street2 = a.street_address2.clone().unwrap_or_default();
+    let city = a.city.clone().unwrap_or_default();
+    let city_area = a.city_area.clone().unwrap_or_default();
+    let postal = a.postal_code.clone().unwrap_or_default();
+    let country_area = a.country_area.clone().unwrap_or_default();
+    let phone = a.phone.clone().unwrap_or_default();
+    let mut required: Vec<&str> = vec!["streetAddress1", "city", "postalCode"];
+    if country == "US" || country == "CA" {
+        required.push("countryArea");
+    }
+    let mut errors: Vec<GqlCheckoutError> = vec![];
+    let mut missing_required = false;
+    for field in required {
+        let val = match field {
+            "streetAddress1" => &street1,
+            "city" => &city,
+            "postalCode" => &postal,
+            _ => &country_area,
+        };
+        if val.trim().is_empty() {
+            if check_required {
+                errors.push(ckerr_at(field, "This field is required.".into(), "REQUIRED").remove(0));
+            } else {
+                missing_required = true;
+            }
+        }
+    }
+    let mut invalid_format = false;
+    let mut invalid_phone = false;
+    if !phone.trim().is_empty() && format_check {
+        let digits: String = phone.chars().filter(|c| c.is_ascii_digit()).collect();
+        if !(9..=15).contains(&digits.len()) {
+            invalid_phone = true;
+            errors.push(
+                ckerr_at(
+                    "phone",
+                    format!("'{phone}' is not a valid phone number."),
+                    "INVALID",
+                )
+                .remove(0),
+            );
+        }
+    }
+    if !postal.trim().is_empty() && !postal_code_valid(&country, &postal) {
+        invalid_format = true;
+        if format_check {
+            errors.push(ckerr_at("postalCode", "Enter a valid postal code.".into(), "INVALID").remove(0));
+        }
+    }
+    if country == "US" && !country_area.trim().is_empty() && !us_state_valid(&country_area) {
+        invalid_format = true;
+        if format_check {
+            errors.push(ckerr_at("countryArea", "This value is not valid for the address.".into(), "INVALID").remove(0));
+        }
+    }
+    if !errors.is_empty() {
+        errors.sort_by(|a, b| a.field.cmp(&b.field));
+        return Err(errors);
+    }
+    let mut city = city;
+    let mut country_area = country_area;
+    if normalize && !invalid_format {
+        if country == "PL" || country == "XK" {
+            city = city.to_uppercase();
+        }
+        if country == "CH" {
+            // Not an allowed field for CH; Saleor clears it unless
+            // preserve_all_address_fields is enabled.
+            country_area.clear();
+        }
+    }
+    let mut meta = serde_json::Map::new();
+    if let Some(items) = a.metadata.as_ref() {
+        for m in items {
+            meta.insert(m.key.clone(), serde_json::Value::String(m.value.clone()));
+        }
+    }
+    Ok(saleor_rustify_db::checkout_store::CheckoutAddressData {
+        first_name: first,
+        last_name: last,
+        company_name: company,
+        street_address_1: street1,
+        street_address_2: street2,
+        city,
+        city_area,
+        postal_code: postal,
+        country,
+        country_area,
+        phone,
+        metadata: serde_json::Value::Object(meta),
+        validation_skipped: skip
+            || invalid_phone && !check_format
+            || (!check_format && invalid_format)
+            || (!check_required && missing_required),
+    })
 }
 
 /// Price lines through channel listings; app price overrides honored only
@@ -1091,12 +1363,12 @@ impl CheckoutQuery {
                         unit_price: taxed(unit, &cur),
                         total_price: taxed(tot, &cur),
                         undiscounted_unit_price: crate::common::Money {
-                            amount: unit.to_string(),
+                            amount: unit.to_string().parse::<f64>().unwrap_or(0.0),
                             currency: cur.clone(),
                             fraction_digits: None,
                         },
                         undiscounted_total_price: crate::common::Money {
-                            amount: tot.to_string(),
+                            amount: tot.to_string().parse::<f64>().unwrap_or(0.0),
                             currency: cur.clone(),
                             fraction_digits: None,
                         },
@@ -1537,32 +1809,21 @@ impl CheckoutMutation {
             .await
             .map_err(|e| Error::new(e.to_string()))?
         else {
-            if let Some((oid, number, status, total, currency)) =
-                saleor_rustify_db::complete::find_completed_order(db, t)
-                    .await
-                    .map_err(|e| Error::new(e.to_string()))?
-            {
-                let tot = taxed(total, &currency);
-                return Ok(GqlCheckoutCompletePayload {
-                    order: Some(GqlCheckoutCompleteOrder {
-                        id: ID(crate::common::gid("Order", oid)),
-                        number: number.to_string(),
-                        status,
-                        token: oid.to_string(),
-                        origin: "CHECKOUT".to_string(),
-                        original: None,
-                        authorize_status: "NONE".to_string(),
-                        charge_status: "NONE".to_string(),
-                        total: tot.clone(),
-                        undiscounted_total: tot.clone(),
-                        subtotal: tot,
-                        delivery_method: None,
-                        shipping_method: None,
+            if let Some(replayed) = replay_completed_order(db, t).await? {
+                return match replayed {
+                    Ok(order) => Ok(GqlCheckoutCompletePayload {
+                        order: Some(order),
+                        confirmation_needed: false,
+                        confirmation_data: None,
+                        errors: vec![],
                     }),
-                    confirmation_needed: false,
-                    confirmation_data: None,
-                    errors: vec![],
-                });
+                    Err(errors) => Ok(GqlCheckoutCompletePayload {
+                        order: None,
+                        confirmation_needed: false,
+                        confirmation_data: None,
+                        errors,
+                    }),
+                };
             }
             return Ok(fail("NOT_FOUND", "checkout not found".into()));
         };
@@ -1602,36 +1863,88 @@ impl CheckoutMutation {
                 // A concurrent completion can delete the checkout between
                 // the refresh and this reload. Answer the retry with the
                 // minted order instead of a spurious 404.
-                if let Some((oid, number, status, total, currency)) =
-                    saleor_rustify_db::complete::find_completed_order(db, t)
-                        .await
-                        .map_err(|e| Error::new(e.to_string()))?
-                {
-                    let tot = taxed(total, &currency);
-                    return Ok(GqlCheckoutCompletePayload {
-                        order: Some(GqlCheckoutCompleteOrder {
-                            id: ID(crate::common::gid("Order", oid)),
-                            number: number.to_string(),
-                            status,
-                            token: oid.to_string(),
-                            origin: "CHECKOUT".to_string(),
-                            original: None,
-                            authorize_status: "NONE".to_string(),
-                            charge_status: "NONE".to_string(),
-                            total: tot.clone(),
-                            undiscounted_total: tot.clone(),
-                            subtotal: tot,
-                            delivery_method: None,
-                            shipping_method: None,
+                if let Some(replayed) = replay_completed_order(db, t).await? {
+                    return match replayed {
+                        Ok(order) => Ok(GqlCheckoutCompletePayload {
+                            order: Some(order),
+                            confirmation_needed: false,
+                            confirmation_data: None,
+                            errors: vec![],
                         }),
-                        confirmation_needed: false,
-                        confirmation_data: None,
-                        errors: vec![],
-                    });
+                        Err(errors) => Ok(GqlCheckoutCompletePayload {
+                            order: None,
+                            confirmation_needed: false,
+                            confirmation_data: None,
+                            errors,
+                        }),
+                    };
                 }
                 return Ok(fail("NOT_FOUND", "checkout not found".into()));
             }
         };
+        // Re-check attached gift cards at completion time (Django
+        // `_validate_gift_cards`): expired cards report EXPIRED; cards
+        // restricted to another customer report NOT_APPLICABLE. Both use
+        // field `giftCards` with code INVALID.
+        {
+            let cards = saleor_rustify_db::giftcards::checkout_cards(db, t)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?;
+            let today = chrono::Utc::now().date_naive();
+            let expired = cards.iter().any(|c| {
+                !saleor_rustify_core::giftcard::is_active_card(
+                    c.is_active,
+                    c.expiry_date,
+                    today,
+                )
+            });
+            if expired {
+                return Ok(GqlCheckoutCompletePayload {
+                    order: None,
+                    confirmation_needed: false,
+                    confirmation_data: None,
+                    errors: ckerr_promo(
+                        "giftCards",
+                        "Gift card has expired. Order placement cancelled.".into(),
+                        "INVALID",
+                        &saleor_rustify_db::PromoRejection {
+                            reason: "EXPIRED",
+                            min_spent_amount: None,
+                            min_spent_currency: None,
+                            min_checkout_items_quantity: None,
+                        },
+                    ),
+                });
+            }
+            let restricted = cards.iter().any(|c| {
+                c.assigned_to_email
+                    .as_deref()
+                    .map(|e| !e.trim().is_empty())
+                    .unwrap_or(false)
+                    && match co.user_id {
+                        Some(uid) => c.assigned_to_id != Some(uid),
+                        None => true,
+                    }
+            });
+            if restricted {
+                return Ok(GqlCheckoutCompletePayload {
+                    order: None,
+                    confirmation_needed: false,
+                    confirmation_data: None,
+                    errors: ckerr_promo(
+                        "giftCards",
+                        "Gift card cannot be used. Order placement cancelled.".into(),
+                        "INVALID",
+                        &saleor_rustify_db::PromoRejection {
+                            reason: "NOT_APPLICABLE",
+                            min_spent_amount: None,
+                            min_spent_currency: None,
+                            min_checkout_items_quantity: None,
+                        },
+                    ),
+                });
+            }
+        }
         // Full-coverage gate (Django CHECKOUT_NOT_FULLY_PAID): sum of charged
         // across this checkout's items must cover the total, unless the
         // channel allows unpaid orders or the total is zero.
@@ -1718,16 +2031,64 @@ impl CheckoutMutation {
             }
             if needs_shipping {
                 if co.shipping_address_id.is_none() {
-                    return Ok(fail(
-                        "SHIPPING_ADDRESS_NOT_SET",
-                        "shipping address is required to complete checkout".into(),
-                    ));
+                    return Ok(GqlCheckoutCompletePayload {
+                        order: None,
+                        confirmation_needed: false,
+                        confirmation_data: None,
+                        errors: ckerr_at(
+                            "shipping_address",
+                            "shipping address is required to complete checkout".into(),
+                            "SHIPPING_ADDRESS_NOT_SET",
+                        ),
+                    });
                 }
-                if co.shipping_method_id.is_none() && co.collection_point_id.is_none() {
-                    return Ok(fail(
-                        "SHIPPING_METHOD_NOT_SET",
-                        "delivery method is required to complete checkout".into(),
-                    ));
+                // Delivery method comes from the assigned CheckoutDelivery
+                // (Saleor 3.23 delivery model), a collection point, or the
+                // deprecated shipping_method_id.
+                let delivery: Option<bool> = if let Some(did) = co.assigned_delivery_id {
+                    use sea_orm::{EntityTrait, QuerySelect};
+                    saleor_rustify_db::entities::checkout_checkoutdelivery::Entity::find_by_id(did)
+                        .select_only()
+                        .column(saleor_rustify_db::entities::checkout_checkoutdelivery::Column::Active)
+                        .column(saleor_rustify_db::entities::checkout_checkoutdelivery::Column::IsValid)
+                        .into_tuple::<(bool, bool)>()
+                        .one(db)
+                        .await
+                        .map_err(|e| Error::new(e.to_string()))?
+                        .map(|(active, valid)| active && valid)
+                } else if co.collection_point_id.is_some() {
+                    Some(true)
+                } else if co.shipping_method_id.is_some() {
+                    Some(true)
+                } else {
+                    None
+                };
+                match delivery {
+                    None => {
+                        return Ok(GqlCheckoutCompletePayload {
+                            order: None,
+                            confirmation_needed: false,
+                            confirmation_data: None,
+                            errors: ckerr_at(
+                                "shipping_method",
+                                "delivery method is required to complete checkout".into(),
+                                "SHIPPING_METHOD_NOT_SET",
+                            ),
+                        });
+                    }
+                    Some(false) => {
+                        return Ok(GqlCheckoutCompletePayload {
+                            order: None,
+                            confirmation_needed: false,
+                            confirmation_data: None,
+                            errors: ckerr_at(
+                                "shipping_method",
+                                "Delivery method is not valid for your shipping address".into(),
+                                "INVALID_SHIPPING_METHOD",
+                            ),
+                        });
+                    }
+                    Some(true) => {}
                 }
             }
         }
@@ -1926,18 +2287,30 @@ impl CheckoutMutation {
             let _ = lid;
         }
         if let Some(a) = input.shipping_address.as_ref() {
-            if let Err(e) = save_checkout_address(db, token, false, a).await {
+            let data = match validate_checkout_address(a, None) {
+                Ok(d) => d,
+                Err(errs) => return Ok(CheckoutCreate { checkout: None, errors: errs }),
+            };
+            if let Err(e) = saleor_rustify_db::checkout_store::set_checkout_address_full(
+                db, token, false, &data, true,
+            ).await {
                 return Ok(CheckoutCreate {
                     checkout: None,
-                    errors: ckerr(e),
+                    errors: ckerr(e.to_string()),
                 });
             }
         }
         if let Some(a) = input.billing_address.as_ref() {
-            if let Err(e) = save_checkout_address(db, token, true, a).await {
+            let data = match validate_checkout_address(a, None) {
+                Ok(d) => d,
+                Err(errs) => return Ok(CheckoutCreate { checkout: None, errors: errs }),
+            };
+            if let Err(e) = saleor_rustify_db::checkout_store::set_checkout_address_full(
+                db, token, true, &data, true,
+            ).await {
                 return Ok(CheckoutCreate {
                     checkout: None,
-                    errors: ckerr(e),
+                    errors: ckerr(e.to_string()),
                 });
             }
         }
@@ -2483,8 +2856,8 @@ impl CheckoutMutation {
         #[graphql(name = "checkoutId")] checkout_id: Option<ID>,
         id: Option<ID>,
         #[graphql(name = "shippingAddress")] shipping_address: gen::AddressInput,
-        #[graphql(name = "validationRules")] _validation_rules: Option<gen::CheckoutAddressValidationRules>,
-        #[graphql(name = "saveAddress")] _save_address: Option<bool>,
+        #[graphql(name = "validationRules")] validation_rules: Option<gen::CheckoutAddressValidationRules>,
+        #[graphql(name = "saveAddress")] save_address: Option<bool>,
         token: Option<String>,
     ) -> Result<CheckoutShippingAddressUpdate> {
         let g = ctx.data::<GqlContext>()?;
@@ -2510,12 +2883,73 @@ impl CheckoutMutation {
         let ch = saleor_rustify_db::catalog::channel_slug_for_id(db, co.channel_id)
             .await
             .map_err(|e| Error::new(e.to_string()))?;
-        if let Err(e) = save_checkout_address(db, t, false, &shipping_address).await {
+        if co.collection_point_id.is_some() {
             return Ok(CheckoutShippingAddressUpdate {
                 checkout: None,
-                errors: ckerr(e),
+                errors: ckerr_at(
+                    "shippingAddress",
+                    "Shipping address cannot be changed for click and collect.".into(),
+                    "SHIPPING_CHANGE_FORBIDDEN",
+                ),
             });
         }
+        // Legacy stock calculation excludes stock when the channel has no
+        // shipping zones; Saleor reports insufficient stock for the lines.
+        {
+            use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
+            let legacy = saleor_rustify_db::entities::site_sitesettings::Entity::find()
+                .one(db)
+                .await
+                .ok()
+                .flatten()
+                .map(|s| s.use_legacy_shipping_zone_stock_availability)
+                .unwrap_or(false);
+            if legacy {
+                let zones = saleor_rustify_db::entities::shipping_shippingzone_channels::Entity::find()
+                    .filter(
+                        saleor_rustify_db::entities::shipping_shippingzone_channels::Column::ChannelId
+                            .eq(co.channel_id),
+                    )
+                    .all(db)
+                    .await
+                    .map(|v| v.len())
+                    .unwrap_or(1);
+                if zones == 0 {
+                    return Ok(CheckoutShippingAddressUpdate {
+                        checkout: None,
+                        errors: ckerr_at(
+                            "quantity",
+                            "Insufficient stock.".into(),
+                            "INSUFFICIENT_STOCK",
+                        ),
+                    });
+                }
+            }
+        }
+        if shipping_address.skip_validation.unwrap_or(false) {
+            crate::account::require_any_perm(ctx, &["handle_checkouts"]).await?;
+        }
+        let data = match validate_checkout_address(&shipping_address, validation_rules.as_ref()) {
+            Ok(d) => d,
+            Err(errs) => {
+                return Ok(CheckoutShippingAddressUpdate {
+                    checkout: None,
+                    errors: errs,
+                })
+            }
+        };
+        if let Err(e) = saleor_rustify_db::checkout_store::set_checkout_address_full(
+            db, t, false, &data, save_address.unwrap_or(true),
+        ).await {
+            return Ok(CheckoutShippingAddressUpdate {
+                checkout: None,
+                errors: ckerr(e.to_string()),
+            });
+        }
+        let _ = saleor_rustify_db::checkout_store::clear_inapplicable_voucher(
+            db, t, &data.country,
+        )
+        .await;
         Ok(CheckoutShippingAddressUpdate {
             checkout: Some(load_gql(db, t, &ch).await?),
             errors: vec![],
@@ -2528,8 +2962,8 @@ impl CheckoutMutation {
         #[graphql(name = "billingAddress")] billing_address: gen::AddressInput,
         #[graphql(name = "checkoutId")] checkout_id: Option<ID>,
         id: Option<ID>,
-        #[graphql(name = "validationRules")] _validation_rules: Option<gen::CheckoutAddressValidationRules>,
-        #[graphql(name = "saveAddress")] _save_address: Option<bool>,
+        #[graphql(name = "validationRules")] validation_rules: Option<gen::CheckoutAddressValidationRules>,
+        #[graphql(name = "saveAddress")] save_address: Option<bool>,
         token: Option<String>,
     ) -> Result<CheckoutBillingAddressUpdate> {
         let g = ctx.data::<GqlContext>()?;
@@ -2555,10 +2989,24 @@ impl CheckoutMutation {
         let ch = saleor_rustify_db::catalog::channel_slug_for_id(db, co.channel_id)
             .await
             .map_err(|e| Error::new(e.to_string()))?;
-        if let Err(e) = save_checkout_address(db, t, true, &billing_address).await {
+        if billing_address.skip_validation.unwrap_or(false) {
+            crate::account::require_any_perm(ctx, &["handle_checkouts"]).await?;
+        }
+        let data = match validate_checkout_address(&billing_address, validation_rules.as_ref()) {
+            Ok(d) => d,
+            Err(errs) => {
+                return Ok(CheckoutBillingAddressUpdate {
+                    checkout: None,
+                    errors: errs,
+                })
+            }
+        };
+        if let Err(e) = saleor_rustify_db::checkout_store::set_checkout_address_full(
+            db, t, true, &data, save_address.unwrap_or(true),
+        ).await {
             return Ok(CheckoutBillingAddressUpdate {
                 checkout: None,
-                errors: ckerr(e),
+                errors: ckerr(e.to_string()),
             });
         }
         Ok(CheckoutBillingAddressUpdate {
@@ -2601,8 +3049,16 @@ impl CheckoutMutation {
         let mid = shipping_method_id
             .as_ref()
             .and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0));
-        if let Err(e) = saleor_rustify_db::checkout_store::set_shipping_method_opt(db, t, mid).await
-        {
+        let set_res = match mid {
+            Some(m) => saleor_rustify_db::checkout_store::set_assigned_delivery_shipping_method(db, t, m)
+                .await
+                .map(|_| ()),
+            None => {
+                let _ = saleor_rustify_db::checkout_store::set_shipping_method_opt(db, t, None).await;
+                saleor_rustify_db::checkout_store::set_assigned_delivery_opt(db, t, None).await
+            }
+        };
+        if let Err(e) = set_res {
             return Ok(CheckoutShippingMethodUpdate {
                 checkout: None,
                 errors: ckerr(e.to_string()),
@@ -2659,17 +3115,18 @@ impl CheckoutMutation {
         if let Some(dm) = delivery_method_id.as_ref() {
             // Shipping method (int gid) or collection point (warehouse UUID).
             if let Some(mid) = saleor_rustify_db::catalog::parse_gid(&dm.0) {
-                if let Err(e) =
-                    saleor_rustify_db::checkout_store::set_shipping_method_opt(db, t, Some(mid))
-                        .await
+                if let Err(e) = saleor_rustify_db::checkout_store::set_assigned_delivery_shipping_method(
+                    db,
+                    t,
+                    mid,
+                )
+                .await
                 {
                     return Ok(CheckoutDeliveryMethodUpdate {
                         checkout: None,
                         errors: ckerr(e.to_string()),
                     });
                 }
-                let _ =
-                    saleor_rustify_db::checkout_store::set_collection_point_opt(db, t, None).await;
             } else if let Some(wid) = crate::common::parse_uuid_gid(&dm.0) {
                 if let Err(e) =
                     saleor_rustify_db::checkout_store::set_collection_point_opt(db, t, Some(wid))
@@ -2682,6 +3139,8 @@ impl CheckoutMutation {
                 }
                 let _ =
                     saleor_rustify_db::checkout_store::set_shipping_method_opt(db, t, None).await;
+                let _ = saleor_rustify_db::checkout_store::set_assigned_delivery_opt(db, t, None)
+                    .await;
             } else {
                 return Ok(CheckoutDeliveryMethodUpdate {
                     checkout: None,
@@ -2691,6 +3150,7 @@ impl CheckoutMutation {
         } else {
             let _ = saleor_rustify_db::checkout_store::set_shipping_method_opt(db, t, None).await;
             let _ = saleor_rustify_db::checkout_store::set_collection_point_opt(db, t, None).await;
+            let _ = saleor_rustify_db::checkout_store::set_assigned_delivery_opt(db, t, None).await;
         }
         // Totals failures fail the mutation loudly (store contract):
         // serving a stale total would charge the wrong amount downstream.
@@ -2789,25 +3249,49 @@ impl CheckoutMutation {
         let ch = saleor_rustify_db::catalog::channel_slug_for_id(db, co.channel_id)
             .await
             .map_err(|e| Error::new(e.to_string()))?;
-        // Voucher first, gift card second (Django tries both code spaces).
-        let voucher_ok = saleor_rustify_db::promotions::apply_voucher(db, t, &promo_code, &ch)
-            .await
-            .is_ok();
-        if !voucher_ok {
-            if let Err(e) = saleor_rustify_db::giftcards::attach_to_checkout(
-                db,
-                t,
-                &promo_code,
-                &co.currency,
-                co.user_id,
-            )
-            .await
-            {
-                return Ok(CheckoutAddPromoCode {
-                    checkout: None,
-                    errors: ckerr(format!("invalid promo code: {e}")),
-                });
+        // Django dispatches on code existence: an existing voucher code always
+        // takes the voucher path (even when rejected); otherwise a gift card
+        // is tried. An unknown/unusable code reports INVALID/NOT_FOUND.
+        let clean_code = promo_code.trim();
+        let voucher_exists = {
+            use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
+            saleor_rustify_db::entities::discount_vouchercode::Entity::find()
+                .filter(saleor_rustify_db::entities::discount_vouchercode::Column::Code.eq(clean_code))
+                .one(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+                .is_some()
+        };
+        if voucher_exists {
+            match saleor_rustify_db::promotions::apply_voucher(db, t, clean_code, &ch).await {
+                Ok(_) => {}
+                Err(saleor_rustify_db::DbError::PromoRejected(r)) => {
+                    return Ok(CheckoutAddPromoCode {
+                        checkout: None,
+                        errors: ckerr_promo("promoCode", r.message.clone(), r.code, &r.rejection),
+                    });
+                }
+                Err(e) => {
+                    return Ok(CheckoutAddPromoCode {
+                        checkout: None,
+                        errors: ckerrs(e.to_string(), "INVALID"),
+                    });
+                }
             }
+        } else if saleor_rustify_db::giftcards::attach_to_checkout(
+            db,
+            t,
+            clean_code,
+            &co.currency,
+            co.user_id,
+        )
+        .await
+        .is_err()
+        {
+            return Ok(CheckoutAddPromoCode {
+                checkout: None,
+                errors: ckerr_invalid_promo_not_found(),
+            });
         }
         // Totals failures fail the mutation loudly (store contract):
         // serving a stale total would charge the wrong amount downstream.
