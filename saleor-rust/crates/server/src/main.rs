@@ -160,6 +160,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// top-level `channel` plus `input.channel` (create inputs). Returns it
     /// only when exactly one distinct non-empty value is present — batched
     /// multi-channel requests stay unscopable (None) rather than guessing.
+    fn coerce_graphene_strings(v: &mut async_graphql::Value) {
+        match v {
+            async_graphql::Value::Object(map) => {
+                for (k, val) in map.iter_mut() {
+                    if k.as_str() == "postalCode" {
+                        if let async_graphql::Value::Number(n) = val {
+                            *val = async_graphql::Value::String(n.to_string());
+                        }
+                    }
+                    coerce_graphene_strings(val);
+                }
+            }
+            async_graphql::Value::List(items) => {
+                for item in items.iter_mut() {
+                    coerce_graphene_strings(item);
+                }
+            }
+            _ => {}
+        }
+    }
     fn infer_request_channel(req: &async_graphql::Request) -> Option<String> {
         fn as_slug(v: Option<&async_graphql::Value>) -> Option<String> {
             match v {
@@ -225,6 +245,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     ]))
                 }
             };
+            for value in req.variables.values_mut() {
+                coerce_graphene_strings(value);
+            }
             let op_name = req
                 .operation_name
                 .clone()

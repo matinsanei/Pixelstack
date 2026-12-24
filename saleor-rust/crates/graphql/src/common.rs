@@ -308,6 +308,28 @@ pub fn permission_denied(codenames: &[&str]) -> Error {
     })
 }
 
+/// Django `PermissionDenied` with a custom message and the
+/// `extensions.exception.code = "PermissionDenied"` shape.
+pub fn permission_denied_msg(message: &str) -> Error {
+    use async_graphql::{ErrorExtensions, Name, Value};
+    Error::new(message).extend_with(|_, ext| {
+        let mut exc = async_graphql::indexmap::IndexMap::<Name, Value>::new();
+        exc.insert(Name::new("code"), Value::String("PermissionDenied".to_string()));
+        ext.set("exception", Value::Object(exc));
+    })
+}
+
+/// Django `GraphQLError` GraphQL error shape:
+/// message and `extensions.exception.code = "GraphQLError"`.
+pub fn graphql_error(message: &str) -> Error {
+    use async_graphql::{ErrorExtensions, Name, Value};
+    message.extend_with(|_, ext| {
+        let mut exc = async_graphql::indexmap::IndexMap::<Name, Value>::new();
+        exc.insert(Name::new("code"), Value::String("GraphQLError".to_string()));
+        ext.set("exception", Value::Object(exc));
+    })
+}
+
 /// Parse a UUID-typed ID: plain UUID or global (`T3JkZXI6...`).
 pub fn parse_uuid_gid(s: &str) -> Option<uuid::Uuid> {
     let s = s.trim();

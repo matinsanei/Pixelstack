@@ -1431,7 +1431,11 @@ input CheckoutCreateInput {
 	shippingAddress: AddressInput
 	billingAddress: AddressInput
 	languageCode: LanguageCodeEnum
+	saveShippingAddress: Boolean
+	saveBillingAddress: Boolean
+	validationRules: CheckoutValidationRules
 	metadata: [MetadataInput!]
+	privateMetadata: [MetadataInput!]
 }
 
 type CheckoutCustomerAttach {
@@ -1571,6 +1575,11 @@ enum CheckoutSortField {
 input CheckoutSortingInput {
 	direction: OrderDirection!
 	field: CheckoutSortField!
+}
+
+input CheckoutValidationRules {
+	shippingAddress: CheckoutAddressValidationRules
+	billingAddress: CheckoutAddressValidationRules
 }
 
 type ChoiceValue {
@@ -3189,7 +3198,7 @@ type GqlCheckoutError {
 	field: String
 	message: String
 	code: String
-	variants: [ID!]!
+	variants: [ID!]
 	lines: [ID!]!
 	addressType: String
 	promoCodeDetails: PromoCodeRejectionDetails
@@ -3203,7 +3212,7 @@ type GqlCheckoutLine {
 	totalPrice: TaxedMoney!
 	undiscountedUnitPrice: Money!
 	undiscountedTotalPrice: Money!
-	priorTotalPrice: TaxedMoney
+	priorTotalPrice: Money
 	priorUnitPrice: Money
 	priceOverrideReason: String
 	isGift: Boolean!

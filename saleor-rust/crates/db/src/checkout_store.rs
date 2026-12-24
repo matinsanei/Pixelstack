@@ -41,12 +41,37 @@ fn empty_meta() -> serde_json::Value {
     json!({})
 }
 
+/// Merge metadata update values into a base JSON object (Django update semantics).
+pub fn merge_metadata_values(base: &serde_json::Value, upd: &serde_json::Value) -> serde_json::Value {
+    let mut map = base.as_object().cloned().unwrap_or_default();
+    if let Some(obj) = upd.as_object() {
+        for (k, v) in obj {
+            map.insert(k.clone(), v.clone());
+        }
+    }
+    serde_json::Value::Object(map)
+}
+
 /// One line to add: resolved unit price, validated quantity.
 pub struct NewLine {
     pub variant_id: i32,
     pub quantity: i32,
     pub unit_price: Decimal,
     pub price_override: Option<Decimal>,
+}
+
+/// Rich line-add payload used by the new checkout GraphQL mutations.
+#[derive(Clone, Default)]
+pub struct LineAdd {
+    pub variant_id: i32,
+    pub quantity: i32,
+    pub unit_price: Decimal,
+    pub price_override: Option<Decimal>,
+    pub price_override_reason: Option<String>,
+    pub force_new_line: bool,
+    pub metadata: Option<serde_json::Value>,
+    pub private_metadata: Option<serde_json::Value>,
+    pub prior_unit_price: Option<Decimal>,
 }
 
 /// Structured line-validation failure (Saleor `CheckoutErrorCode` names +
@@ -78,9 +103,21 @@ pub async fn validate_lines(
     channel_id: i32,
     items: &[(i32, i32)],
 ) -> std::result::Result<(), LinesInvalid> {
+    validate_lines_ext(db, channel_id, items, true, None).await
+}
+
+pub async fn validate_lines_ext(
+    db: &impl sea_orm::ConnectionTrait,
+    channel_id: i32,
+    items: &[(i32, i32)],
+    allow_cc: bool,
+    country: Option<&str>,
+) -> std::result::Result<(), LinesInvalid> {
     use crate::entities::{
         product_productchannellisting, product_productvariant,
-        product_productvariantchannellisting, site_sitesettings, warehouse_stock,
+        product_productvariantchannellisting, shipping_shippingzone_channels,
+        site_sitesettings, warehouse_reservation, warehouse_stock,
+        warehouse_warehouse_shipping_zones,
     };
     use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
     let fail = |code: &'static str, msg: String, vids: Vec<i32>| LinesInvalid {
@@ -91,15 +128,27 @@ pub async fn validate_lines(
     if items.is_empty() {
         return Ok(());
     }
+    let mut agg_map: std::collections::HashMap<i32, i32> = std::collections::HashMap::new();
+    for (v, q) in items {
+        *agg_map.entry(*v).or_insert(0) += *q;
+    }
+    let items_vec: Vec<(i32, i32)> = agg_map.into_iter().collect();
+    let items = items_vec.as_slice();
     let vids: Vec<i32> = items.iter().map(|(v, _)| *v).collect();
-    let found: Vec<i32> = product_productvariant::Entity::find()
-        .select_only()
-        .column(product_productvariant::Column::Id)
-        .filter(product_productvariant::Column::Id.is_in(vids.clone()))
-        .into_tuple()
-        .all(db)
-        .await
-        .map_err(|e| fail("NOT_FOUND", e.to_string(), vec![]))?;
+    let variants: Vec<(i32, Option<String>, bool, Option<i32>, i32)> =
+        product_productvariant::Entity::find()
+            .select_only()
+            .column(product_productvariant::Column::Id)
+            .column(product_productvariant::Column::Sku)
+            .column(product_productvariant::Column::TrackInventory)
+            .column(product_productvariant::Column::QuantityLimitPerCustomer)
+            .column(product_productvariant::Column::ProductId)
+            .filter(product_productvariant::Column::Id.is_in(vids.clone()))
+            .into_tuple()
+            .all(db)
+            .await
+            .map_err(|e| fail("NOT_FOUND", e.to_string(), vec![]))?;
+    let found: Vec<i32> = variants.iter().map(|(id, _, _, _, _)| *id).collect();
     let missing: Vec<i32> = vids.iter().filter(|v| !found.contains(v)).cloned().collect();
     if !missing.is_empty() {
         return Err(fail("NOT_FOUND", "variant not found".into(), missing));
@@ -109,6 +158,7 @@ pub async fn validate_lines(
         .column(product_productvariantchannellisting::Column::VariantId)
         .filter(product_productvariantchannellisting::Column::VariantId.is_in(vids.clone()))
         .filter(product_productvariantchannellisting::Column::ChannelId.eq(channel_id))
+        .filter(product_productvariantchannellisting::Column::PriceAmount.is_not_null())
         .into_tuple()
         .all(db)
         .await
@@ -121,49 +171,51 @@ pub async fn validate_lines(
             unlisted,
         ));
     }
-    let prod_ids: Vec<i32> = product_productvariant::Entity::find()
-        .select_only()
-        .column(product_productvariant::Column::ProductId)
-        .filter(product_productvariant::Column::Id.is_in(vids.clone()))
-        .into_tuple()
-        .all(db)
-        .await
-        .map_err(|e| fail("NOT_FOUND", e.to_string(), vec![]))?;
+    let prod_ids: Vec<i32> = variants
+        .iter()
+        .map(|(_, _, _, _, p)| *p)
+        .collect::<std::collections::HashSet<_>>()
+        .into_iter()
+        .collect();
     let pubs: Vec<(i32, bool, Option<chrono::DateTime<chrono::FixedOffset>>, Option<chrono::DateTime<chrono::FixedOffset>>)> =
         product_productchannellisting::Entity::find()
-        .select_only()
-        .column(product_productchannellisting::Column::ProductId)
-        .column(product_productchannellisting::Column::IsPublished)
-        .column(product_productchannellisting::Column::PublishedAt)
-        .column(product_productchannellisting::Column::AvailableForPurchaseAt)
-        .filter(product_productchannellisting::Column::ProductId.is_in(prod_ids))
-        .filter(product_productchannellisting::Column::ChannelId.eq(channel_id))
-        .into_tuple()
-        .all(db)
-        .await
-        .map_err(|e| fail("NOT_FOUND", e.to_string(), vec![]))?;
+            .select_only()
+            .column(product_productchannellisting::Column::ProductId)
+            .column(product_productchannellisting::Column::IsPublished)
+            .column(product_productchannellisting::Column::PublishedAt)
+            .column(product_productchannellisting::Column::AvailableForPurchaseAt)
+            .filter(product_productchannellisting::Column::ProductId.is_in(prod_ids.clone()))
+            .filter(product_productchannellisting::Column::ChannelId.eq(channel_id))
+            .into_tuple()
+            .all(db)
+            .await
+            .map_err(|e| fail("NOT_FOUND", e.to_string(), vec![]))?;
     let now = chrono::Utc::now().fixed_offset();
-    let pub_ok: std::collections::HashSet<i32> = pubs
-        .into_iter()
-        .filter(|(_, pub_, at, avail)| {
-            *pub_ && at.map(|t| t <= now).unwrap_or(true) && avail.map(|t| t <= now).unwrap_or(true)
-        })
-        .map(|(p, _, _, _)| p)
-        .collect();
-    let var_prod: Vec<(i32, i32)> = product_productvariant::Entity::find()
-        .select_only()
-        .column(product_productvariant::Column::Id)
-        .column(product_productvariant::Column::ProductId)
-        .filter(product_productvariant::Column::Id.is_in(vids.clone()))
-        .into_tuple()
-        .all(db)
-        .await
-        .map_err(|e| fail("NOT_FOUND", e.to_string(), vec![]))?;
-    let unpublished: Vec<i32> = var_prod
-        .into_iter()
-        .filter(|(_, p)| !pub_ok.contains(p))
-        .map(|(v, _)| v)
-        .collect();
+    let pub_map: std::collections::HashMap<i32, (bool, Option<chrono::DateTime<chrono::FixedOffset>>, Option<chrono::DateTime<chrono::FixedOffset>>)> =
+        pubs.into_iter().map(|(p, is_pub, published_at, avail)| (p, (is_pub, published_at, avail))).collect();
+    let mut missing_listing = Vec::new();
+    let mut unpublished = Vec::new();
+    let mut unavailable_for_purchase = Vec::new();
+    let mut var_prod: std::collections::HashMap<i32, i32> = std::collections::HashMap::new();
+    for (vid, _, _, _, pid) in &variants {
+        var_prod.insert(*vid, *pid);
+        let Some((is_pub, published_at, avail_at)) = pub_map.get(pid) else {
+            missing_listing.push(*vid);
+            continue;
+        };
+        if !*is_pub || published_at.map(|t| t > now).unwrap_or(false) {
+            unpublished.push(*vid);
+        } else if avail_at.map(|t| t > now).unwrap_or(true) {
+            unavailable_for_purchase.push(*vid);
+        }
+    }
+    if !missing_listing.is_empty() {
+        return Err(fail(
+            "PRODUCT_UNAVAILABLE_FOR_PURCHASE",
+            "product is not available for purchase".into(),
+            missing_listing,
+        ));
+    }
     if !unpublished.is_empty() {
         return Err(fail(
             "PRODUCT_NOT_PUBLISHED",
@@ -171,45 +223,65 @@ pub async fn validate_lines(
             unpublished,
         ));
     }
+    if !unavailable_for_purchase.is_empty() {
+        return Err(fail(
+            "PRODUCT_UNAVAILABLE_FOR_PURCHASE",
+            "product is not available for purchase".into(),
+            unavailable_for_purchase,
+        ));
+    }
     let zero: Vec<i32> = items.iter().filter(|(_, q)| *q < 1).map(|(v, _)| *v).collect();
     if !zero.is_empty() {
-        return Err(fail("ZERO_QUANTITY", "quantity must be at least 1".into(), zero));
+        return Err(fail(
+            "ZERO_QUANTITY",
+            "The quantity should be higher than zero.".into(),
+            zero,
+        ));
     }
-    let limits: Vec<(i32, Option<i32>)> = product_productvariant::Entity::find()
-        .select_only()
-        .column(product_productvariant::Column::Id)
-        .column(product_productvariant::Column::QuantityLimitPerCustomer)
-        .filter(product_productvariant::Column::Id.is_in(vids.clone()))
-        .into_tuple()
-        .all(db)
-        .await
-        .map_err(|e| fail("NOT_FOUND", e.to_string(), vec![]))?;
-    let site_limit: Option<i32> = site_sitesettings::Entity::find()
-        .select_only()
-        .column(site_sitesettings::Column::LimitQuantityPerCheckout)
-        .into_tuple::<Option<i32>>()
-        .one(db)
-        .await
-        .map_err(|e| fail("NOT_FOUND", e.to_string(), vec![]))?
-        .flatten();
-    let over: Vec<i32> = items
-        .iter()
-        .filter(|(v, q)| {
-            let per = limits.iter().find(|(id, _)| id == v).and_then(|(_, l)| *l).or(site_limit);
-            per.map(|lim| *q > lim).unwrap_or(false)
-        })
-        .map(|(v, _)| *v)
-        .collect();
+    let site: Option<(Option<i32>, bool, bool)> = {
+        let rows: Option<(Option<i32>, bool, bool)> = site_sitesettings::Entity::find()
+            .select_only()
+            .column(site_sitesettings::Column::LimitQuantityPerCheckout)
+            .column(site_sitesettings::Column::UseLegacyShippingZoneStockAvailability)
+            .column(site_sitesettings::Column::PreserveAllAddressFields)
+            .into_tuple()
+            .one(db)
+            .await
+            .map_err(|e| fail("NOT_FOUND", e.to_string(), vec![]))?;
+        rows
+    };
+    let site_limit = site.and_then(|(l, _, _)| l);
+    let legacy_stock = site.map(|(_, l, _)| l).unwrap_or(true);
+    let var_map: std::collections::HashMap<i32, (Option<String>, bool, Option<i32>, i32)> =
+        variants.into_iter().map(|(id, sku, track, lim, pid)| (id, (sku, track, lim, pid))).collect();
+    let mut over = Vec::new();
+    let mut limit_msg: Option<String> = None;
+    for (v, q) in items {
+        if let Some((sku, _, per, _)) = var_map.get(v) {
+            let lim = per.or(site_limit);
+            if let Some(l) = lim {
+                if *q > l {
+                    over.push(*v);
+                    if limit_msg.is_none() {
+                        limit_msg = Some(format!(
+                            "Cannot add more than {} times this item: {}.",
+                            l,
+                            sku.clone().unwrap_or_default()
+                        ));
+                    }
+                }
+            }
+        }
+    }
     if !over.is_empty() {
         return Err(fail(
             "QUANTITY_GREATER_THAN_LIMIT",
-            "quantity is greater than the limit".into(),
+            limit_msg.unwrap_or_else(|| "quantity is greater than the limit".into()),
             over,
         ));
     }
-    // Stock coverage, scoped to the channel's warehouses (Django checks
-    // channel stock, not global: another shop's warehouse must never
-    // satisfy this shop's checkout).
+    // Stock coverage, scoped to the channel's warehouses (legacy mode additionally
+    // restricts to warehouses assigned to the channel's shipping zones).
     let stocks = warehouse_stock::Entity::find()
         .filter(warehouse_stock::Column::ProductVariantId.is_in(vids.clone()))
         .all(db)
@@ -228,21 +300,124 @@ pub async fn validate_lines(
             .into_iter()
             .collect()
     };
+    let allowed_warehouses: std::collections::HashSet<uuid::Uuid> = if legacy_stock {
+        use crate::entities::warehouse_warehouse;
+        let mut zone_ids: Vec<i32> = shipping_shippingzone_channels::Entity::find()
+            .select_only()
+            .column(shipping_shippingzone_channels::Column::ShippingzoneId)
+            .filter(shipping_shippingzone_channels::Column::ChannelId.eq(channel_id))
+            .into_tuple()
+            .all(db)
+            .await
+            .map_err(|e| fail("NOT_FOUND", e.to_string(), vec![]))?;
+        if let Some(ctry) = country {
+            use crate::entities::shipping_shippingzone;
+            let rows: Vec<(i32, String)> = shipping_shippingzone::Entity::find()
+                .select_only()
+                .column(shipping_shippingzone::Column::Id)
+                .column(shipping_shippingzone::Column::Countries)
+                .filter(shipping_shippingzone::Column::Id.is_in(zone_ids.clone()))
+                .into_tuple()
+                .all(db)
+                .await
+                .map_err(|e| fail("NOT_FOUND", e.to_string(), vec![]))?;
+            let upper = ctry.to_uppercase();
+            zone_ids = rows
+                .into_iter()
+                .filter(|(_, countries)| {
+                    countries
+                        .trim_matches(|c| c == '{' || c == '}' || c == '"')
+                        .split(',')
+                        .any(|c| c.trim().trim_matches('"').eq_ignore_ascii_case(&upper))
+                })
+                .map(|(id, _)| id)
+                .collect();
+        }
+        let mut allowed: std::collections::HashSet<Uuid> = if zone_ids.is_empty() {
+            std::collections::HashSet::new()
+        } else {
+            warehouse_warehouse_shipping_zones::Entity::find()
+                .select_only()
+                .column(warehouse_warehouse_shipping_zones::Column::WarehouseId)
+                .filter(warehouse_warehouse_shipping_zones::Column::ShippingzoneId.is_in(zone_ids))
+                .into_tuple::<uuid::Uuid>()
+                .all(db)
+                .await
+                .map_err(|e| fail("NOT_FOUND", e.to_string(), vec![]))?
+                .into_iter()
+                .filter(|w| ch_warehouses.contains(w))
+                .collect()
+        };
+        if allow_cc && !ch_warehouses.is_empty() {
+            let cc_rows: Vec<(Uuid, String)> = warehouse_warehouse::Entity::find()
+                .select_only()
+                .column(warehouse_warehouse::Column::Id)
+                .column(warehouse_warehouse::Column::ClickAndCollectOption)
+                .filter(warehouse_warehouse::Column::Id.is_in(ch_warehouses.iter().copied().collect::<Vec<_>>()))
+                .into_tuple()
+                .all(db)
+                .await
+                .map_err(|e| fail("NOT_FOUND", e.to_string(), vec![]))?;
+            for (wid, opt) in cc_rows {
+                if opt != "disabled" {
+                    allowed.insert(wid);
+                }
+            }
+        }
+        allowed
+    } else {
+        ch_warehouses
+    };
+    let now_ts: chrono::DateTime<chrono::FixedOffset> = chrono::Utc::now().fixed_offset();
+    let stock_ids: Vec<i32> = stocks.iter().map(|s| s.id).collect();
+    let reservations = if stock_ids.is_empty() {
+        vec![]
+    } else {
+        warehouse_reservation::Entity::find()
+            .select_only()
+            .column(warehouse_reservation::Column::StockId)
+            .column(warehouse_reservation::Column::QuantityReserved)
+            .filter(warehouse_reservation::Column::StockId.is_in(stock_ids))
+            .filter(warehouse_reservation::Column::ReservedUntil.gt(now_ts))
+            .into_tuple::<(i32, i32)>()
+            .all(db)
+            .await
+            .map_err(|e| fail("NOT_FOUND", e.to_string(), vec![]))?
+    };
+    let mut reserved_by_stock: std::collections::HashMap<i32, i32> = std::collections::HashMap::new();
+    for (sid, q) in reservations {
+        *reserved_by_stock.entry(sid).or_insert(0) += q;
+    }
     let mut avail: std::collections::HashMap<i32, i32> = std::collections::HashMap::new();
     for s in stocks {
-        if ch_warehouses.contains(&s.warehouse_id) {
-            *avail.entry(s.product_variant_id).or_insert(0) += s.quantity - s.quantity_allocated;
+        if allowed_warehouses.contains(&s.warehouse_id) {
+            let r = reserved_by_stock.get(&s.id).copied().unwrap_or(0);
+            *avail.entry(s.product_variant_id).or_insert(0) +=
+                s.quantity - s.quantity_allocated - r;
         }
     }
     let short: Vec<i32> = items
         .iter()
-        .filter(|(v, q)| avail.get(v).copied().unwrap_or(0) < *q)
+        .filter(|(v, q)| {
+            let track = var_map.get(v).map(|(_, t, _, _)| *t).unwrap_or(false);
+            if !track {
+                return false;
+            }
+            let a = avail.get(v).copied().unwrap_or(0);
+            a < *q
+        })
         .map(|(v, _)| *v)
         .collect();
     if !short.is_empty() {
+        let first = short[0];
+        let sku = var_map
+            .get(&first)
+            .and_then(|(s, _, _, _)| s.clone())
+            .unwrap_or_default();
+        let a = avail.get(&first).copied().unwrap_or(0).max(0);
         return Err(fail(
             "INSUFFICIENT_STOCK",
-            "insufficient stock for the requested quantity".into(),
+            format!("Could not add items {sku}. Only {a} remaining in stock."),
             short,
         ));
     }
@@ -356,59 +531,260 @@ pub async fn add_lines_tx(
     currency: &str,
     items: &[NewLine],
 ) -> Result<()> {
+    let rich: Vec<LineAdd> = items
+        .iter()
+        .map(|i| LineAdd {
+            variant_id: i.variant_id,
+            quantity: i.quantity,
+            unit_price: i.unit_price,
+            price_override: i.price_override,
+            ..Default::default()
+        })
+        .collect();
+    add_lines_rich(db, checkout_token, channel_id, currency, &rich).await
+}
+
+/// Rich add-lines transaction: merge/create lines, honor custom price,
+/// forceNewLine, metadata and prior price, evaluate promotions, refresh totals.
+pub async fn add_lines_rich(
+    db: &DatabaseConnection,
+    checkout_token: Uuid,
+    channel_id: i32,
+    currency: &str,
+    items: &[LineAdd],
+) -> Result<()> {
     use sea_orm::TransactionTrait;
     for item in items {
         validate_quantity(item.quantity)?;
     }
-    // Shared write-path validation (stock/publish/limits/channel): every
-    // writer funnels through here, GraphQL and gRPC alike.
-    if let Err(inv) = validate_lines(db, channel_id, &items.iter().map(|i| (i.variant_id, i.quantity)).collect::<Vec<_>>()).await {
+    // Combined validation: existing checkout lines for the same variant count
+    // toward stock/limit checks (Django validates the resulting quantities).
+    let existing_lines = checkout_checkoutline::Entity::find()
+        .filter(checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
+        .all(db)
+        .await?;
+    let mut totals: std::collections::HashMap<i32, i32> = std::collections::HashMap::new();
+    for item in items {
+        let existing_qty: i32 = existing_lines
+            .iter()
+            .filter(|l| !l.is_gift && l.variant_id == item.variant_id)
+            .map(|l| l.quantity)
+            .sum();
+        *totals.entry(item.variant_id).or_insert(0) += existing_qty + item.quantity;
+    }
+    let checks: Vec<(i32, i32)> = totals.into_iter().collect();
+    if let Err(inv) = validate_lines(db, channel_id, &checks).await {
         return Err(DbError::SeaOrm(sea_orm::DbErr::Custom(inv.to_string())));
     }
     let txn = db.begin().await?;
     for item in items {
-        // Merge target: same non-gift variant, no override (overridden lines
-        // stay separate, mirroring Django where differing `data`/override
-        // means a new line; gift lines are promotion-managed and never
-        // absorb manual adds — Django keeps `is_gift` lines separate too).
-        let existing = checkout_checkoutline::Entity::find()
+        let existing: Vec<checkout_checkoutline::Model> = checkout_checkoutline::Entity::find()
             .filter(checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
             .filter(checkout_checkoutline::Column::VariantId.eq(item.variant_id))
             .filter(checkout_checkoutline::Column::IsGift.eq(false))
-            .filter(checkout_checkoutline::Column::PriceOverride.is_null())
             .order_by_asc(checkout_checkoutline::Column::CreatedAt)
-            .one(&txn)
+            .all(&txn)
             .await?;
-        let line_id = match (existing, item.price_override) {
-            (Some(line), None) => {
+        let merge = if !item.force_new_line && existing.len() == 1 {
+            existing.into_iter().next()
+        } else {
+            None
+        };
+        let line_id = match merge {
+            Some(line) => {
                 let qty = line.quantity + item.quantity;
-                let total = line.undiscounted_unit_price_amount * Decimal::from(qty);
+                let override_price = item.price_override.or(line.price_override);
+                let effective = override_price.unwrap_or(line.undiscounted_unit_price_amount);
+                let total = effective * Decimal::from(qty);
                 let lid = line.id;
+                let mut meta = line.metadata.clone();
+                if let Some(m) = item.metadata.as_ref() {
+                    meta = merge_metadata_values(&meta, m);
+                }
                 let mut am: checkout_checkoutline::ActiveModel = line.into();
                 am.quantity = Set(qty);
+                am.price_override = Set(override_price);
+                if item.price_override_reason.is_some() {
+                    am.price_override_reason = Set(item.price_override_reason.clone());
+                }
                 am.total_price_net_amount = Set(total);
                 am.total_price_gross_amount = Set(total);
+                am.metadata = Set(meta);
+                if item.prior_unit_price.is_some() {
+                    am.prior_unit_price_amount = Set(item.prior_unit_price);
+                }
                 am.update(&txn).await?;
                 lid
             }
-            _ => {
-                add_line_row(
-                    &txn,
-                    checkout_token,
-                    item.variant_id,
-                    item.quantity,
-                    item.unit_price,
-                    currency,
-                    item.price_override,
-                )
-                .await?
+            None => {
+                let effective = item.price_override.unwrap_or(item.unit_price);
+                let line_total = effective * Decimal::from(item.quantity);
+                let id = Uuid::new_v4();
+                let meta = item.metadata.clone().unwrap_or_else(empty_meta);
+                let private = item.private_metadata.clone().unwrap_or_else(empty_meta);
+                checkout_checkoutline::ActiveModel {
+                    id: Set(id),
+                    checkout_id: Set(checkout_token),
+                    variant_id: Set(item.variant_id),
+                    quantity: Set(item.quantity),
+                    currency: Set(currency.to_string()),
+                    price_override: Set(item.price_override),
+                    price_override_reason: Set(item.price_override_reason.clone()),
+                    prior_unit_price_amount: Set(item.prior_unit_price),
+                    undiscounted_unit_price_amount: Set(item.unit_price),
+                    total_price_net_amount: Set(line_total),
+                    total_price_gross_amount: Set(line_total),
+                    tax_rate: Set(Decimal::ZERO),
+                    is_gift: Set(false),
+                    metadata: Set(meta),
+                    private_metadata: Set(private),
+                    created_at: Set(now().into()),
+                    ..Default::default()
+                }
+                .insert(&txn)
+                .await?;
+                id
             }
         };
-        // Catalogue promotion evaluation per line (best rule wins).
         evaluate_line_promotion(&txn, channel_id, line_id, currency).await?;
     }
     refresh_totals(&txn, checkout_token).await?;
     txn.commit().await?;
+    Ok(())
+}
+
+/// Sync warehouse reservations for all lines of a checkout when the site has
+/// reservation durations configured (Django `reserve_stock_for_checkout`).
+pub async fn sync_checkout_reservations(
+    db: &impl sea_orm::ConnectionTrait,
+    checkout_token: Uuid,
+    channel_id: i32,
+) -> Result<()> {
+    use crate::entities::{
+        site_sitesettings, warehouse_channelwarehouse, warehouse_reservation, warehouse_stock,
+    };
+    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
+    let settings: Option<(Option<i32>, Option<i32>)> = site_sitesettings::Entity::find()
+        .select_only()
+        .column(site_sitesettings::Column::ReserveStockDurationAnonymousUser)
+        .column(site_sitesettings::Column::ReserveStockDurationAuthenticatedUser)
+        .into_tuple()
+        .one(db)
+        .await?;
+    let Some((anon, auth)) = settings else {
+        return Ok(());
+    };
+    let Some(co) = checkout_checkout::Entity::find_by_id(checkout_token)
+        .one(db)
+        .await?
+    else {
+        return Ok(());
+    };
+    let duration = if co.user_id.is_some() { auth } else { anon };
+    let Some(secs) = duration else {
+        return Ok(());
+    };
+    let lines = checkout_checkoutline::Entity::find()
+        .filter(checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
+        .all(db)
+        .await?;
+    let line_ids: Vec<Uuid> = lines.iter().map(|l| l.id).collect();
+    if line_ids.is_empty() {
+        return Ok(());
+    }
+    let existing_reservations = warehouse_reservation::Entity::find()
+        .filter(warehouse_reservation::Column::CheckoutLineId.is_in(line_ids.clone()))
+        .order_by_asc(warehouse_reservation::Column::Id)
+        .all(db)
+        .await?;
+    let mut by_line: std::collections::HashMap<Uuid, Vec<warehouse_reservation::Model>> =
+        std::collections::HashMap::new();
+    for r in existing_reservations {
+        by_line.entry(r.checkout_line_id).or_default().push(r);
+    }
+    let ch_warehouses: std::collections::HashSet<Uuid> = warehouse_channelwarehouse::Entity::find()
+        .select_only()
+        .column(warehouse_channelwarehouse::Column::WarehouseId)
+        .filter(warehouse_channelwarehouse::Column::ChannelId.eq(channel_id))
+        .into_tuple()
+        .all(db)
+        .await?
+        .into_iter()
+        .collect();
+    let now_ts = Utc::now();
+    let expires: sea_orm::prelude::DateTimeWithTimeZone =
+        (now_ts + chrono::Duration::seconds(secs as i64)).into();
+    for line in &lines {
+        if line.is_gift || line.quantity <= 0 {
+            continue;
+        }
+        let stocks = warehouse_stock::Entity::find()
+            .filter(warehouse_stock::Column::ProductVariantId.eq(line.variant_id))
+            .order_by_asc(warehouse_stock::Column::Id)
+            .all(db)
+            .await?;
+        let mut remaining = line.quantity;
+        let mut allocs: Vec<(i32, i32)> = Vec::new();
+        for st in stocks {
+            if remaining <= 0 {
+                break;
+            }
+            if !ch_warehouses.contains(&st.warehouse_id) {
+                continue;
+            }
+            let active: i64 = warehouse_reservation::Entity::find()
+                .select_only()
+                .expr(sea_orm::sea_query::Expr::cust(
+                    "COALESCE(SUM(quantity_reserved), 0)::bigint",
+                ))
+                .filter(warehouse_reservation::Column::StockId.eq(st.id))
+                .filter(warehouse_reservation::Column::ReservedUntil.gt(now_ts))
+                .filter(warehouse_reservation::Column::CheckoutLineId.ne(line.id))
+                .into_tuple::<i64>()
+                .one(db)
+                .await?
+                .unwrap_or(0);
+            let free = i64::from(st.quantity) - i64::from(st.quantity_allocated) - active;
+            if free <= 0 {
+                continue;
+            }
+            let take = std::cmp::min(free, i64::from(remaining)) as i32;
+            allocs.push((st.id, take));
+            remaining -= take;
+        }
+        let mut existing = by_line.remove(&line.id).unwrap_or_default();
+        for (idx, (stock_id, take)) in allocs.iter().enumerate() {
+            if idx < existing.len() {
+                let mut am: warehouse_reservation::ActiveModel =
+                    existing[idx].clone().into();
+                am.stock_id = Set(*stock_id);
+                am.quantity_reserved = Set(*take);
+                am.reserved_until = Set(expires);
+                am.update(db).await?;
+            } else {
+                warehouse_reservation::ActiveModel {
+                    quantity_reserved: Set(*take),
+                    reserved_until: Set(expires),
+                    stock_id: Set(*stock_id),
+                    checkout_line_id: Set(line.id),
+                    ..Default::default()
+                }
+                .insert(db)
+                .await?;
+            }
+        }
+        if existing.len() > allocs.len() {
+            let extra_ids: Vec<i32> = existing
+                .iter()
+                .skip(allocs.len())
+                .map(|r| r.id)
+                .collect();
+            warehouse_reservation::Entity::delete_many()
+                .filter(warehouse_reservation::Column::Id.is_in(extra_ids))
+                .exec(db)
+                .await?;
+        }
+    }
     Ok(())
 }
 
@@ -451,7 +827,25 @@ async fn evaluate_line_promotion(
         Some(eval) => {
             crate::promotions::write_line_promotion_discount(db, line_id, currency, &eval).await?
         }
-        None => crate::promotions::clear_line_promotion_discounts(db, line_id).await?,
+        None => {
+            use crate::entities::discount_checkoutlinediscount;
+            let existing = discount_checkoutlinediscount::Entity::find()
+                .filter(discount_checkoutlinediscount::Column::LineId.eq(line_id))
+                .filter(discount_checkoutlinediscount::Column::Type.eq("promotion"))
+                .all(db)
+                .await?;
+            if existing.is_empty() {
+                crate::promotions::clear_line_promotion_discounts(db, line_id).await?;
+            } else {
+                for row in existing {
+                    if row.amount_value != Decimal::ZERO {
+                        let mut am: discount_checkoutlinediscount::ActiveModel = row.into();
+                        am.amount_value = Set(Decimal::ZERO);
+                        am.update(db).await?;
+                    }
+                }
+            }
+        }
     }
     Ok(())
 }
@@ -523,7 +917,7 @@ pub async fn refresh_totals(
 
     // Dynamically re-evaluate active voucher against new subtotal and shipping price
     let subtotal_before_voucher = (lines_sum - promo).max(Decimal::ZERO);
-    crate::promotions::revalidate_and_refresh_voucher(
+    let (order_vouchers, ship_voucher) = crate::promotions::revalidate_and_refresh_voucher(
         db,
         checkout_token,
         subtotal_before_voucher,
@@ -534,10 +928,59 @@ pub async fn refresh_totals(
     let subtotal = (lines_sum - promo - line_vouchers).max(Decimal::ZERO);
 
     let order_promo = crate::order_promotions::order_promotion_total(db, checkout_token).await?;
-    let order_vouchers = crate::promotions::checkout_voucher_total(db, checkout_token).await?;
-    let ship_voucher = crate::promotions::shipping_voucher_total(db, checkout_token).await?;
     let shipping_net = (shipping - ship_voucher).max(Decimal::ZERO);
-    let total = (subtotal - order_promo - order_vouchers + shipping_net).max(Decimal::ZERO);
+    let lines_discount = (order_promo + order_vouchers).max(Decimal::ZERO);
+    let subtotal_after = (subtotal - lines_discount).max(Decimal::ZERO);
+    // Allocate order-level discount to line totals (Saleor stores line totals
+    // after all discounts; checkout.subtotal = sum of those line totals).
+    if lines_discount > Decimal::ZERO && subtotal > Decimal::ZERO {
+        use crate::entities::discount_checkoutlinediscount;
+        let line_ids: Vec<Uuid> = lines.iter().map(|l| l.id).collect();
+        let disc_rows = discount_checkoutlinediscount::Entity::find()
+            .filter(discount_checkoutlinediscount::Column::LineId.is_in(line_ids))
+            .all(db)
+            .await?;
+        let mut line_disc: std::collections::HashMap<Uuid, Decimal> =
+            std::collections::HashMap::new();
+        for r in disc_rows {
+            if let Some(lid) = r.line_id {
+                *line_disc.entry(lid).or_insert(Decimal::ZERO) += r.amount_value;
+            }
+        }
+        let mut shares: Vec<(Uuid, Decimal)> = Vec::new();
+        let mut payable_sum = Decimal::ZERO;
+        for l in &lines {
+            if l.is_gift || l.quantity <= 0 {
+                continue;
+            }
+            let base = l
+                .price_override
+                .unwrap_or(l.undiscounted_unit_price_amount)
+                * Decimal::from(l.quantity);
+            let d = line_disc.get(&l.id).copied().unwrap_or(Decimal::ZERO);
+            let payable = (base - d).max(Decimal::ZERO);
+            if payable > Decimal::ZERO {
+                payable_sum += payable;
+                shares.push((l.id, payable));
+            }
+        }
+        for (lid, payable) in shares {
+            let share = if payable_sum > Decimal::ZERO {
+                lines_discount * payable / payable_sum
+            } else {
+                Decimal::ZERO
+            };
+            let final_total = (payable - share).max(Decimal::ZERO);
+            db.execute(sea_orm::Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "UPDATE checkout_checkoutline SET total_price_net_amount = $1, total_price_gross_amount = $1 WHERE id = $2",
+                [final_total.into(), lid.into()],
+            ))
+            .await?;
+        }
+    }
+    let subtotal = subtotal_after;
+    let total = (subtotal + shipping_net).max(Decimal::ZERO);
     let mut am: checkout_checkout::ActiveModel = co.into();
     am.total_net_amount = Set(total);
     am.total_gross_amount = Set(total);
@@ -930,6 +1373,10 @@ pub async fn delete_line(
     line_id: Uuid,
 ) -> Result<()> {
     use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
+    crate::entities::warehouse_reservation::Entity::delete_many()
+        .filter(crate::entities::warehouse_reservation::Column::CheckoutLineId.eq(line_id))
+        .exec(db)
+        .await?;
     checkout_checkoutline::Entity::delete_many()
         .filter(checkout_checkoutline::Column::Id.eq(line_id))
         .filter(checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
@@ -1134,6 +1581,66 @@ pub async fn set_assigned_delivery_shipping_method(
     Ok(delivery_id)
 }
 checkout_setter!(set_metadata_opt, metadata, Option<serde_json::Value>);
+checkout_setter!(set_private_metadata_opt, private_metadata, Option<serde_json::Value>);
+
+pub async fn set_line_metadata(
+    db: &impl sea_orm::ConnectionTrait,
+    checkout_token: Uuid,
+    line_id: Uuid,
+    metadata: serde_json::Value,
+) -> Result<()> {
+    use sea_orm::EntityTrait;
+    let Some(row) = checkout_checkoutline::Entity::find()
+        .filter(checkout_checkoutline::Column::Id.eq(line_id))
+        .filter(checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
+        .one(db)
+        .await?
+    else {
+        return Err(DbError::CheckoutNotFound(line_id.to_string()));
+    };
+    let mut am: checkout_checkoutline::ActiveModel = row.into();
+    am.metadata = Set(metadata);
+    am.update(db).await?;
+    Ok(())
+}
+
+pub async fn set_line_price_override(
+    db: &impl sea_orm::ConnectionTrait,
+    checkout_token: Uuid,
+    line_id: Uuid,
+    price: Option<Decimal>,
+    reason: Option<String>,
+) -> Result<()> {
+    use sea_orm::EntityTrait;
+    let Some(row) = checkout_checkoutline::Entity::find()
+        .filter(checkout_checkoutline::Column::Id.eq(line_id))
+        .filter(checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
+        .one(db)
+        .await?
+    else {
+        return Err(DbError::CheckoutNotFound(line_id.to_string()));
+    };
+    let effective = price.unwrap_or(row.undiscounted_unit_price_amount);
+    let total = if row.is_gift {
+        Decimal::ZERO
+    } else {
+        effective * Decimal::from(row.quantity)
+    };
+    let mut am: checkout_checkoutline::ActiveModel = row.into();
+    if let Some(p) = price {
+        am.price_override = Set(Some(p));
+        if let Some(r) = reason {
+            am.price_override_reason = Set(Some(r));
+        }
+    } else {
+        am.price_override = Set(None);
+        am.price_override_reason = Set(None);
+    }
+    am.total_price_net_amount = Set(total);
+    am.total_price_gross_amount = Set(total);
+    am.update(db).await?;
+    Ok(())
+}
 
 /// Standalone address row for a checkout side (Django checkout addresses
 /// are owned rows, not address-book links).

@@ -32,7 +32,7 @@ use uuid::Uuid;
 
 use crate::{
     entities::{
-        checkout_checkout, checkout_checkoutline, discount_checkoutdiscount, discount_orderdiscount,
+        checkout_checkout, checkout_checkoutline, discount_checkoutdiscount, discount_checkoutlinediscount, discount_orderdiscount,
         discount_promotion, discount_promotionrule, discount_promotionrule_channels,
         discount_promotionrule_gifts, order_orderline,
         product_productvariantchannellisting, warehouse_stock,
@@ -66,7 +66,6 @@ pub async fn active_order_rules(
 ) -> Result<Vec<OrderRule>> {
     let now: sea_orm::prelude::DateTimeWithTimeZone = Utc::now().into();
     let promos = discount_promotion::Entity::find()
-        .filter(discount_promotion::Column::Type.eq("order"))
         .filter(discount_promotion::Column::StartDate.lte(now))
         .filter(
             discount_promotion::Column::EndDate
@@ -275,7 +274,7 @@ pub async fn refresh_order_promotion_in(
     };
     if let Some(offer) = w.gift {
         clear_discount_row(txn, checkout_token).await?;
-        let line_id = ensure_gift_line(txn, checkout_token, &co.currency, offer.variant_id, offer.price).await?;
+        let line_id = ensure_gift_line(txn, checkout_token, &co.currency, w.rule.rule_id, offer.variant_id, offer.price).await?;
         Ok(RefreshOutcome::Gift { rule_id: w.rule.rule_id, variant_id: offer.variant_id, line_id })
     } else {
         clear_gift_lines(txn, checkout_token).await?;
@@ -320,6 +319,20 @@ async fn clear_gift_lines(
     db: &impl sea_orm::ConnectionTrait,
     checkout_token: Uuid,
 ) -> Result<()> {
+    let ids: Vec<Uuid> = checkout_checkoutline::Entity::find()
+        .select_only()
+        .column(checkout_checkoutline::Column::Id)
+        .filter(checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
+        .filter(checkout_checkoutline::Column::IsGift.eq(true))
+        .into_tuple()
+        .all(db)
+        .await?;
+    if !ids.is_empty() {
+        discount_checkoutlinediscount::Entity::delete_many()
+            .filter(discount_checkoutlinediscount::Column::LineId.is_in(ids))
+            .exec(db)
+            .await?;
+    }
     checkout_checkoutline::Entity::delete_many()
         .filter(checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
         .filter(checkout_checkoutline::Column::IsGift.eq(true))
@@ -389,6 +402,7 @@ async fn ensure_gift_line(
     db: &impl sea_orm::ConnectionTrait,
     checkout_token: Uuid,
     currency: &str,
+    rule_id: Uuid,
     variant_id: i32,
     price: Decimal,
 ) -> Result<Uuid> {
@@ -401,6 +415,10 @@ async fn ensure_gift_line(
     // recreates; update-in-place when identical).
     for row in &existing {
         if row.variant_id != variant_id {
+            discount_checkoutlinediscount::Entity::delete_many()
+                .filter(discount_checkoutlinediscount::Column::LineId.eq(row.id))
+                .exec(db)
+                .await?;
             checkout_checkoutline::Entity::delete_by_id(row.id).exec(db).await?;
         }
     }
@@ -419,6 +437,7 @@ async fn ensure_gift_line(
             .one(db)
             .await?
             .ok_or_else(|| fail("gift line vanished"))?;
+        ensure_gift_discount(db, row.id, currency, rule_id, price).await?;
         return Ok(row.id);
     }
     let id = Uuid::new_v4();
@@ -441,7 +460,59 @@ async fn ensure_gift_line(
     }
     .insert(db)
     .await?;
+    ensure_gift_discount(db, id, currency, rule_id, price).await?;
     Ok(id)
+}
+
+async fn ensure_gift_discount(
+    db: &impl sea_orm::ConnectionTrait,
+    line_id: Uuid,
+    currency: &str,
+    rule_id: Uuid,
+    price: Decimal,
+) -> Result<()> {
+    use crate::entities::{discount_checkoutlinediscount, discount_promotionrule};
+    let rule = discount_promotionrule::Entity::find_by_id(rule_id).one(db).await?;
+    let value_type = rule
+        .as_ref()
+        .and_then(|r| r.reward_value_type.clone())
+        .unwrap_or_else(|| "fixed".to_string());
+    let value = rule
+        .as_ref()
+        .and_then(|r| r.reward_value)
+        .unwrap_or(price);
+    let existing = discount_checkoutlinediscount::Entity::find()
+        .filter(discount_checkoutlinediscount::Column::LineId.eq(line_id))
+        .filter(discount_checkoutlinediscount::Column::Type.eq("order_promotion"))
+        .one(db)
+        .await?;
+    if let Some(row) = existing {
+        let mut am: discount_checkoutlinediscount::ActiveModel = row.into();
+        am.value_type = Set(value_type);
+        am.value = Set(value);
+        am.amount_value = Set(price);
+        am.currency = Set(currency.to_string());
+        am.promotion_rule_id = Set(Some(rule_id));
+        am.unique_type = Set(Some("order_promotion".to_string()));
+        am.update(db).await?;
+    } else {
+        discount_checkoutlinediscount::ActiveModel {
+            id: Set(Uuid::new_v4()),
+            created_at: Set(Utc::now().into()),
+            r#type: Set("order_promotion".to_string()),
+            value_type: Set(value_type),
+            value: Set(value),
+            amount_value: Set(price),
+            currency: Set(currency.to_string()),
+            line_id: Set(Some(line_id)),
+            promotion_rule_id: Set(Some(rule_id)),
+            unique_type: Set(Some("order_promotion".to_string())),
+            ..Default::default()
+        }
+        .insert(db)
+        .await?;
+    }
+    Ok(())
 }
 
 /// Carry order promotions into the minted order: the ORDER_PROMOTION

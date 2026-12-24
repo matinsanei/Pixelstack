@@ -235,11 +235,6 @@ pub async fn write_line_promotion_discount(
     currency: &str,
     eval: &LineEvaluation,
 ) -> Result<()> {
-    discount_checkoutlinediscount::Entity::delete_many()
-        .filter(discount_checkoutlinediscount::Column::LineId.eq(line_id))
-        .filter(discount_checkoutlinediscount::Column::UniqueType.eq("promotion"))
-        .exec(db)
-        .await?;
     let name = if !eval.promotion_name.is_empty() && !eval.rule_name.is_empty() {
         format!("{}: {}", eval.promotion_name, eval.rule_name)
     } else if !eval.rule_name.is_empty() {
@@ -247,22 +242,46 @@ pub async fn write_line_promotion_discount(
     } else {
         eval.promotion_name.clone()
     };
-    discount_checkoutlinediscount::ActiveModel {
-        id: Set(Uuid::new_v4()),
-        created_at: Set(Utc::now().into()),
-        r#type: Set("promotion".to_string()),
-        value_type: Set(eval.reward_value_type.clone()),
-        value: Set(eval.reward_value),
-        amount_value: Set(eval.amount),
-        currency: Set(currency.to_string()),
-        name: Set(Some(name)),
-        line_id: Set(Some(line_id)),
-        promotion_rule_id: Set(Some(eval.rule_id)),
-        unique_type: Set(Some("promotion".to_string())),
-        ..Default::default()
+    let existing = discount_checkoutlinediscount::Entity::find()
+        .filter(discount_checkoutlinediscount::Column::LineId.eq(line_id))
+        .filter(discount_checkoutlinediscount::Column::Type.eq("promotion"))
+        .all(db)
+        .await?;
+    if let Some(first) = existing.first() {
+        let extra_ids: Vec<Uuid> = existing.iter().skip(1).map(|r| r.id).collect();
+        if !extra_ids.is_empty() {
+            discount_checkoutlinediscount::Entity::delete_many()
+                .filter(discount_checkoutlinediscount::Column::Id.is_in(extra_ids))
+                .exec(db)
+                .await?;
+        }
+        let mut am: discount_checkoutlinediscount::ActiveModel = first.clone().into();
+        am.value_type = Set(eval.reward_value_type.clone());
+        am.value = Set(eval.reward_value);
+        am.amount_value = Set(eval.amount);
+        am.currency = Set(currency.to_string());
+        am.name = Set(Some(name));
+        am.promotion_rule_id = Set(Some(eval.rule_id));
+        am.unique_type = Set(Some("promotion".to_string()));
+        am.update(db).await?;
+    } else {
+        discount_checkoutlinediscount::ActiveModel {
+            id: Set(Uuid::new_v4()),
+            created_at: Set(Utc::now().into()),
+            r#type: Set("promotion".to_string()),
+            value_type: Set(eval.reward_value_type.clone()),
+            value: Set(eval.reward_value),
+            amount_value: Set(eval.amount),
+            currency: Set(currency.to_string()),
+            name: Set(Some(name)),
+            line_id: Set(Some(line_id)),
+            promotion_rule_id: Set(Some(eval.rule_id)),
+            unique_type: Set(Some("promotion".to_string())),
+            ..Default::default()
+        }
+        .insert(db)
+        .await?;
     }
-    .insert(db)
-    .await?;
     Ok(())
 }
 
@@ -274,7 +293,7 @@ pub async fn clear_line_promotion_discounts(
 ) -> Result<()> {
     discount_checkoutlinediscount::Entity::delete_many()
         .filter(discount_checkoutlinediscount::Column::LineId.eq(line_id))
-        .filter(discount_checkoutlinediscount::Column::UniqueType.eq("promotion"))
+        .filter(discount_checkoutlinediscount::Column::Type.eq("promotion"))
         .exec(db)
         .await?;
     Ok(())
@@ -867,15 +886,16 @@ pub async fn checkout_voucher_total(
     db: &impl sea_orm::ConnectionTrait,
     checkout_token: Uuid,
 ) -> Result<Decimal> {
-    // Scoped to non-shipping voucher rows: ORDER_PROMOTION discounts live
-    // in the same table (T3) and have their own totals term, and
-    // shipping-type vouchers reduce the shipping leg (see
-    // `shipping_voucher_total`) — unfiltered sums would double-count.
-    Ok(voucher_rows_by_kind(db, checkout_token, false)
-        .await?
-        .iter()
-        .map(|r| r.amount_value)
-        .sum())
+    // Voucher discounts are not stored as CheckoutDiscount rows; the
+    // checkout.discount_amount holds order promotion + order voucher value.
+    let Some(co) = checkout_checkout::Entity::find_by_id(checkout_token).one(db).await? else {
+        return Ok(Decimal::ZERO);
+    };
+    if co.voucher_code.as_deref().map(str::trim).unwrap_or("").is_empty() {
+        return Ok(Decimal::ZERO);
+    }
+    let order_promo = crate::order_promotions::order_promotion_total(db, checkout_token).await?;
+    Ok((co.discount_amount - order_promo).max(Decimal::ZERO))
 }
 
 /// Shipping-leg voucher total: only rows whose voucher is
@@ -884,11 +904,47 @@ pub async fn shipping_voucher_total(
     db: &impl sea_orm::ConnectionTrait,
     checkout_token: Uuid,
 ) -> Result<Decimal> {
-    Ok(voucher_rows_by_kind(db, checkout_token, true)
+    let Some(co) = checkout_checkout::Entity::find_by_id(checkout_token).one(db).await? else {
+        return Ok(Decimal::ZERO);
+    };
+    let Some(code) = co.voucher_code.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(Decimal::ZERO);
+    };
+    let Some(code_row) = discount_vouchercode::Entity::find()
+        .filter(discount_vouchercode::Column::Code.eq(code))
+        .one(db)
         .await?
-        .iter()
-        .map(|r| r.amount_value)
-        .sum())
+    else {
+        return Ok(Decimal::ZERO);
+    };
+    let Some(v) = discount_voucher::Entity::find_by_id(code_row.voucher_id).one(db).await? else {
+        return Ok(Decimal::ZERO);
+    };
+    if v.r#type != "shipping" {
+        return Ok(Decimal::ZERO);
+    }
+    let Some(listing) = discount_voucherchannellisting::Entity::find()
+        .filter(discount_voucherchannellisting::Column::VoucherId.eq(v.id))
+        .filter(discount_voucherchannellisting::Column::ChannelId.eq(co.channel_id))
+        .one(db)
+        .await?
+    else {
+        return Ok(Decimal::ZERO);
+    };
+    let shipping = co.undiscounted_base_shipping_price_amount;
+    let discount = match v.discount_value_type.as_str() {
+        "fixed" => listing.discount_value.min(shipping),
+        "percentage" => {
+            let after = saleor_rustify_core::discount::apply_percentage(
+                shipping,
+                listing.discount_value,
+                &listing.currency,
+            );
+            (shipping - after).max(Decimal::ZERO)
+        }
+        _ => Decimal::ZERO,
+    };
+    Ok(discount)
 }
 
 pub(crate) async fn voucher_rows_by_kind(
@@ -1242,7 +1298,8 @@ pub async fn sync_checkout_voucher_discounts(
             .unwrap_or(Decimal::ZERO),
         None => Decimal::ZERO,
     };
-    revalidate_and_refresh_voucher(db, checkout_token, subtotal, shipping).await
+    revalidate_and_refresh_voucher(db, checkout_token, subtotal, shipping).await?;
+    Ok(())
 }
 
 /// Dynamically re-validates and re-calculates active voucher discount when cart lines change.
@@ -1253,13 +1310,20 @@ pub async fn revalidate_and_refresh_voucher(
     checkout_token: Uuid,
     subtotal: Decimal,
     shipping_price: Decimal,
-) -> Result<()> {
+) -> Result<(Decimal, Decimal)> {
+    // Saleor stores voucher discounts on checkout totals / line discounts,
+    // never as CheckoutDiscount rows (those are order promotions only).
+    discount_checkoutdiscount::Entity::delete_many()
+        .filter(discount_checkoutdiscount::Column::CheckoutId.eq(checkout_token))
+        .filter(discount_checkoutdiscount::Column::Type.eq("voucher"))
+        .exec(db)
+        .await?;
     let Some(co) = checkout_checkout::Entity::find_by_id(checkout_token).one(db).await? else {
-        return Ok(());
+        return Ok((Decimal::ZERO, Decimal::ZERO));
     };
     let Some(ref code) = co.voucher_code.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string) else {
         clear_voucher_discounts(db, checkout_token).await?;
-        return Ok(());
+        return Ok((Decimal::ZERO, Decimal::ZERO));
     };
 
     let code_row = match discount_vouchercode::Entity::find()
@@ -1270,24 +1334,24 @@ pub async fn revalidate_and_refresh_voucher(
         Some(r) => r,
         None => {
             clear_voucher_from_checkout(db, checkout_token).await?;
-            return Ok(());
+            return Ok((Decimal::ZERO, Decimal::ZERO));
         }
     };
 
     if !code_row.is_active {
         clear_voucher_from_checkout(db, checkout_token).await?;
-        return Ok(());
+        return Ok((Decimal::ZERO, Decimal::ZERO));
     }
 
     let Some(v) = discount_voucher::Entity::find_by_id(code_row.voucher_id).one(db).await? else {
         clear_voucher_from_checkout(db, checkout_token).await?;
-        return Ok(());
+        return Ok((Decimal::ZERO, Decimal::ZERO));
     };
 
     let now: sea_orm::prelude::DateTimeWithTimeZone = Utc::now().into();
     if v.start_date > now || v.end_date.map(|e| e < now).unwrap_or(false) {
         clear_voucher_from_checkout(db, checkout_token).await?;
-        return Ok(());
+        return Ok((Decimal::ZERO, Decimal::ZERO));
     }
 
     let Some(listing) = discount_voucherchannellisting::Entity::find()
@@ -1297,14 +1361,14 @@ pub async fn revalidate_and_refresh_voucher(
         .await?
     else {
         clear_voucher_from_checkout(db, checkout_token).await?;
-        return Ok(());
+        return Ok((Decimal::ZERO, Decimal::ZERO));
     };
 
     // Re-check minimum spent requirement against the new subtotal
     if let Some(min_spent) = listing.min_spent_amount {
         if subtotal < min_spent {
             clear_voucher_from_checkout(db, checkout_token).await?;
-            return Ok(());
+            return Ok((Decimal::ZERO, Decimal::ZERO));
         }
     }
 
@@ -1332,38 +1396,8 @@ pub async fn revalidate_and_refresh_voucher(
                 listing.discount_value
             };
 
-            if let Some(disc) = discount_checkoutdiscount::Entity::find()
-                .filter(discount_checkoutdiscount::Column::CheckoutId.eq(checkout_token))
-                .filter(discount_checkoutdiscount::Column::Type.eq("voucher"))
-                .filter(discount_checkoutdiscount::Column::VoucherCode.eq(code_row.code.clone()))
-                .one(db)
-                .await?
-            {
-                let mut am: discount_checkoutdiscount::ActiveModel = disc.into();
-                am.voucher_id = Set(Some(v.id));
-                am.value = Set(discount_value);
-                am.amount_value = Set(amount);
-                am.update(db).await?;
-            } else if amount > Decimal::ZERO {
-                discount_checkoutdiscount::ActiveModel {
-                    id: Set(Uuid::new_v4()),
-                    created_at: Set(Utc::now().into()),
-                    r#type: Set("voucher".to_string()),
-                    value_type: Set(v.discount_value_type.clone()),
-                    value: Set(discount_value),
-                    amount_value: Set(amount),
-                    currency: Set(listing.currency.clone()),
-                    name: Set(v.name.clone()),
-                    translated_name: Set(None),
-                    reason: Set(None),
-                    voucher_code: Set(Some(code_row.code.clone())),
-                    checkout_id: Set(Some(checkout_token)),
-                    promotion_rule_id: Set(None),
-                    voucher_id: Set(Some(v.id)),
-                }
-                .insert(db)
-                .await?;
-            }
+            let _ = discount_value;
+            return Ok((amount, Decimal::ZERO));
         }
         "shipping" => {
             clear_line_voucher_discounts(db, checkout_token).await?;
@@ -1380,38 +1414,7 @@ pub async fn revalidate_and_refresh_voucher(
                 _ => Decimal::ZERO,
             };
 
-            if let Some(disc) = discount_checkoutdiscount::Entity::find()
-                .filter(discount_checkoutdiscount::Column::CheckoutId.eq(checkout_token))
-                .filter(discount_checkoutdiscount::Column::Type.eq("voucher"))
-                .filter(discount_checkoutdiscount::Column::VoucherCode.eq(code_row.code.clone()))
-                .one(db)
-                .await?
-            {
-                let mut am: discount_checkoutdiscount::ActiveModel = disc.into();
-                am.voucher_id = Set(Some(v.id));
-                am.value = Set(discount);
-                am.amount_value = Set(discount);
-                am.update(db).await?;
-            } else if discount > Decimal::ZERO {
-                discount_checkoutdiscount::ActiveModel {
-                    id: Set(Uuid::new_v4()),
-                    created_at: Set(Utc::now().into()),
-                    r#type: Set("voucher".to_string()),
-                    value_type: Set(v.discount_value_type.clone()),
-                    value: Set(discount),
-                    amount_value: Set(discount),
-                    currency: Set(listing.currency.clone()),
-                    name: Set(v.name.clone()),
-                    translated_name: Set(None),
-                    reason: Set(None),
-                    voucher_code: Set(Some(code_row.code.clone())),
-                    checkout_id: Set(Some(checkout_token)),
-                    promotion_rule_id: Set(None),
-                    voucher_id: Set(Some(v.id)),
-                }
-                .insert(db)
-                .await?;
-            }
+            return Ok((Decimal::ZERO, discount));
         }
         "specific_product" => {
             discount_checkoutdiscount::Entity::delete_many()
@@ -1432,7 +1435,7 @@ pub async fn revalidate_and_refresh_voucher(
         _ => {}
     }
 
-    Ok(())
+    Ok((Decimal::ZERO, Decimal::ZERO))
 }
 
 async fn clear_line_voucher_discounts(

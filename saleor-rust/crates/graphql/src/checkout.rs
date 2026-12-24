@@ -2,6 +2,7 @@
 //! Every resolver is a thin call into `db::checkout_store` / `db::promotions`
 //! / `db::order_promotions` — the same functions gRPC uses.
 
+use std::collections::HashMap;
 use async_graphql::*;
 use uuid::Uuid;
 
@@ -50,7 +51,7 @@ pub struct GqlCheckoutLine {
     #[graphql(name = "undiscountedTotalPrice")]
     pub undiscounted_total_price: Money,
     #[graphql(name = "priorTotalPrice")]
-    pub prior_total_price: Option<crate::order::GqlTaxedMoney>,
+    pub prior_total_price: Option<Money>,
     #[graphql(name = "priorUnitPrice")]
     pub prior_unit_price: Option<Money>,
     #[graphql(name = "priceOverrideReason")]
@@ -179,7 +180,7 @@ fn ckperr(message: String) -> GqlCheckoutError {
         field: None,
         message: Some(message),
         code: None,
-        variants: vec![],
+        variants: None,
         lines: vec![],
         address_type: None,
         promo_code_details: None,
@@ -194,7 +195,7 @@ fn ckerr_code(message: String, code: &str) -> GqlCheckoutError {
         field: None,
         message: Some(message),
         code: Some(code.to_string()),
-        variants: vec![],
+        variants: None,
         lines: vec![],
         address_type: None,
         promo_code_details: None,
@@ -206,7 +207,7 @@ fn ckerr_code_variants(message: String, code: &str, variants: Vec<ID>) -> GqlChe
         field: None,
         message: Some(message),
         code: Some(code.to_string()),
-        variants,
+        variants: if variants.is_empty() { None } else { Some(variants) },
         lines: vec![],
         address_type: None,
         promo_code_details: None,
@@ -427,36 +428,55 @@ pub(crate) fn to_gql_checkout(
         email: d.email,
         currency: d.currency.clone(),
         total: total.clone(),
-        lines: d
-            .lines
-            .into_iter()
+        lines: lines
+            .iter()
             .map(|l| {
+                let eff_unit = l.price_override.unwrap_or(l.undiscounted_unit_price_amount);
                 let tot = if l.is_gift {
                     rust_decimal::Decimal::ZERO
                 } else {
-                    l.unit_price.amount * rust_decimal::Decimal::from(l.quantity)
+                    eff_unit * rust_decimal::Decimal::from(l.quantity)
                 };
-                let currency = l.unit_price.currency.clone();
-                let u_taxed = taxed(l.unit_price.amount, &currency);
+                let currency = l.currency.clone();
+                let unit_display = if l.is_gift { rust_decimal::Decimal::ZERO } else { eff_unit };
+                let u_taxed = taxed(unit_display, &currency);
+                let _ = eff_unit;
                 let t_taxed = taxed(tot, &currency);
+                let prior_unit = l.prior_unit_price_amount.map(|p| Money {
+                    amount: p.to_string().parse::<f64>().unwrap_or(0.0),
+                    currency: currency.clone(),
+                    fraction_digits: None,
+                });
+                let prior_total = l.prior_unit_price_amount.map(|p| Money {
+                    amount: (p * rust_decimal::Decimal::from(l.quantity))
+                        .to_string()
+                        .parse::<f64>()
+                        .unwrap_or(0.0),
+                    currency: currency.clone(),
+                    fraction_digits: None,
+                });
                 GqlCheckoutLine {
-                    id: ID(crate::common::gid(
-                        "CheckoutLine",
-                        format!("{}:{}", d.id, l.variant_id),
-                    )),
-                    variant_id: ID(crate::common::gid("ProductVariant", &l.variant_id)),
+                    id: ID(crate::common::gid("CheckoutLine", l.id)),
+                    variant_id: ID(crate::common::gid("ProductVariant", l.variant_id)),
                     quantity: l.quantity,
                     unit_price: u_taxed,
                     total_price: t_taxed,
-                    undiscounted_unit_price: l.unit_price.into(),
-                    undiscounted_total_price: Money {
-                        amount: tot.to_string().parse::<f64>().unwrap_or(0.0),
+                    undiscounted_unit_price: Money {
+                        amount: eff_unit.to_string().parse::<f64>().unwrap_or(0.0),
                         currency: currency.clone(),
                         fraction_digits: None,
                     },
-                    prior_total_price: None,
-                    prior_unit_price: None,
-                    price_override_reason: None,
+                    undiscounted_total_price: Money {
+                        amount: (eff_unit * rust_decimal::Decimal::from(l.quantity))
+                            .to_string()
+                            .parse::<f64>()
+                            .unwrap_or(0.0),
+                        currency: currency.clone(),
+                        fraction_digits: None,
+                    },
+                    prior_total_price: prior_total,
+                    prior_unit_price: prior_unit,
+                    price_override_reason: l.price_override_reason.clone(),
                     is_gift: l.is_gift,
                     variant: None,
                 }
@@ -525,7 +545,7 @@ pub struct GqlCheckoutError {
     pub field: Option<String>,
     pub message: Option<String>,
     pub code: Option<String>,
-    pub variants: Vec<ID>,
+    pub variants: Option<Vec<ID>>,
     pub lines: Vec<ID>,
     #[graphql(name = "addressType")]
     pub address_type: Option<String>,
@@ -571,7 +591,15 @@ pub struct CheckoutCreateInput {
     pub billing_address: Option<gen::AddressInput>,
     #[graphql(name = "languageCode")]
     pub language_code: Option<gen::LanguageCodeEnum>,
+    #[graphql(name = "saveShippingAddress")]
+    pub save_shipping_address: Option<bool>,
+    #[graphql(name = "saveBillingAddress")]
+    pub save_billing_address: Option<bool>,
+    #[graphql(name = "validationRules")]
+    pub validation_rules: Option<gen::CheckoutValidationRules>,
     pub metadata: Option<Vec<crate::common::MetadataInput>>,
+    #[graphql(name = "privateMetadata")]
+    pub private_metadata: Option<Vec<crate::common::MetadataInput>>,
 }
 
 fn ckerr(message: String) -> Vec<GqlCheckoutError> {
@@ -579,7 +607,7 @@ fn ckerr(message: String) -> Vec<GqlCheckoutError> {
         field: None,
         message: Some(message),
         code: None,
-        variants: vec![],
+        variants: None,
         lines: vec![],
         address_type: None,
         promo_code_details: None,
@@ -605,7 +633,7 @@ fn ckerr_promo(
         field: Some(field.to_string()),
         message: Some(message),
         code: Some(code.to_string()),
-        variants: vec![],
+        variants: None,
         lines: vec![],
         address_type: None,
         promo_code_details: Some(gen::PromoCodeRejectionDetails {
@@ -635,7 +663,7 @@ fn ckerr_at(field: &str, message: String, code: &str) -> Vec<GqlCheckoutError> {
         field: Some(field.to_string()),
         message: Some(message),
         code: Some(code.to_string()),
-        variants: vec![],
+        variants: None,
         lines: vec![],
         address_type: None,
         promo_code_details: None,
@@ -666,6 +694,109 @@ fn parse_price(p: &Option<gen::GenPositiveDecimal>) -> Option<rust_decimal::Deci
     p.as_ref().and_then(|g| g.0.parse().ok())
 }
 
+/// Checkout line price override is restricted to apps with HANDLE_CHECKOUTS.
+async fn price_override_allowed(
+    ctx: &Context<'_>,
+    db: &sea_orm::DatabaseConnection,
+) -> Result<bool> {
+    let token = match crate::account::bearer_token(ctx) {
+        Ok(t) => t,
+        Err(_) => return Ok(false),
+    };
+    let app = saleor_rustify_db::apps::verify_app_token(db, &token)
+        .await
+        .map_err(|e| Error::new(e.to_string()))?;
+    match app {
+        Some(a) => {
+            let grants = saleor_rustify_db::apps::app_permissions(db, a.app_id)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?;
+            if grants.iter().any(|g| g == "handle_checkouts") {
+                Ok(true)
+            } else {
+                Err(crate::common::permission_denied_msg(
+                    "Setting the custom price is allowed only for apps with `MANAGE_CHECKOUTS` permission.",
+                ))
+            }
+        }
+        None => Err(crate::common::permission_denied_msg(
+            "Setting the custom price is allowed only for apps with `MANAGE_CHECKOUTS` permission.",
+        )),
+    }
+}
+
+async fn is_app_handle_checkouts(
+    ctx: &Context<'_>,
+    db: &sea_orm::DatabaseConnection,
+) -> bool {
+    let Ok(token) = crate::account::bearer_token(ctx) else {
+        return false;
+    };
+    let Ok(Some(a)) = saleor_rustify_db::apps::verify_app_token(db, &token).await else {
+        return false;
+    };
+    saleor_rustify_db::apps::app_permissions(db, a.app_id)
+        .await
+        .map(|g| g.iter().any(|x| x == "handle_checkouts"))
+        .unwrap_or(false)
+}
+
+async fn prior_prices_for(
+    db: &sea_orm::DatabaseConnection,
+    channel_id: i32,
+    vids: &[i32],
+) -> HashMap<i32, rust_decimal::Decimal> {
+    use saleor_rustify_db::entities::product_productvariantchannellisting;
+    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+    let mut out = HashMap::new();
+    if vids.is_empty() {
+        return out;
+    }
+    if let Ok(rows) = product_productvariantchannellisting::Entity::find()
+        .select_only()
+        .column(product_productvariantchannellisting::Column::VariantId)
+        .column(product_productvariantchannellisting::Column::PriorPriceAmount)
+        .filter(product_productvariantchannellisting::Column::VariantId.is_in(vids.to_vec()))
+        .filter(product_productvariantchannellisting::Column::ChannelId.eq(channel_id))
+        .into_tuple::<(i32, Option<rust_decimal::Decimal>)>()
+        .all(db)
+        .await
+    {
+        for (vid, prior) in rows {
+            if let Some(p) = prior {
+                out.insert(vid, p);
+            }
+        }
+    }
+    out
+}
+
+fn metadata_items_to_value(items: &[crate::common::MetadataInput]) -> serde_json::Value {
+    let mut map = serde_json::Map::new();
+    for m in items {
+        map.insert(m.key.clone(), serde_json::Value::String(m.value.clone()));
+    }
+    serde_json::Value::Object(map)
+}
+
+fn invalid_gid_error(field: &str, invalid: &[String], code: &str) -> GqlCheckoutError {
+    let list = invalid
+        .iter()
+        .map(|s| format!("'{s}'"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let _ = list;
+    ckerr_at(
+        field,
+        format!(
+            "Could not resolve to a node with the global id list of '['{}']'.",
+            invalid.join("', '")
+        ),
+        code,
+    )
+    .remove(0)
+}
+
 async fn load_gql(db: &sea_orm::DatabaseConnection, token: Uuid, ch: &str) -> Result<GqlCheckout> {
     assemble_full_checkout(db, token, ch).await
 }
@@ -679,16 +810,45 @@ async fn validate_checkout_lines(
     ch_id: i32,
     items: &[(i32, i32)],
 ) -> std::result::Result<(), GqlCheckoutError> {
-    match saleor_rustify_db::checkout_store::validate_lines(db, ch_id, items).await {
+    validate_checkout_lines_ext(db, ch_id, items, true, None).await
+}
+
+async fn validate_checkout_lines_ext(
+    db: &sea_orm::DatabaseConnection,
+    ch_id: i32,
+    items: &[(i32, i32)],
+    allow_cc: bool,
+    country: Option<&str>,
+) -> std::result::Result<(), GqlCheckoutError> {
+    match saleor_rustify_db::checkout_store::validate_lines_ext(db, ch_id, items, allow_cc, country).await {
         Ok(()) => Ok(()),
-        Err(inv) => Err(ckerr_code_variants(
-            inv.message,
-            inv.code,
-            inv.variants
-                .into_iter()
-                .map(|v| ID(crate::common::gid("ProductVariant", v)))
-                .collect(),
-        )),
+        Err(inv) => {
+            let quantity_field = matches!(
+                inv.code,
+                "INSUFFICIENT_STOCK" | "ZERO_QUANTITY" | "QUANTITY_GREATER_THAN_LIMIT"
+            );
+            let mut e = ckerr_code_variants(
+                inv.message,
+                inv.code,
+                if quantity_field {
+                    vec![]
+                } else {
+                    inv.variants
+                        .into_iter()
+                        .map(|v| ID(crate::common::gid("ProductVariant", v)))
+                        .collect()
+                },
+            );
+            if quantity_field {
+                e.field = Some("quantity".into());
+                e.variants = None;
+            } else if matches!(inv.code, "UNAVAILABLE_VARIANT_IN_CHANNEL" | "PRODUCT_NOT_PUBLISHED" | "PRODUCT_UNAVAILABLE_FOR_PURCHASE") {
+                e.field = Some("lines".into());
+            } else {
+                e.field = Some("lines".into());
+            }
+            Err(e)
+        }
     }
 }
 
@@ -747,6 +907,55 @@ async fn assemble_full_checkout(
         .map_err(|e| Error::new(e.to_string()))?
         .ok_or_else(|| Error::new("checkout not found"))?;
     let mut out = to_gql_checkout(&co, &lines, ch);
+    // Line-level discounts (catalogue promotions / product vouchers) reduce
+    // the line's payable unit/total price while keeping undiscounted fields.
+    if !lines.is_empty() {
+        use saleor_rustify_db::entities::discount_checkoutlinediscount as ld;
+        let ids: Vec<Uuid> = lines.iter().map(|l| l.id).collect();
+        let rows = ld::Entity::find()
+            .filter(ld::Column::LineId.is_in(ids.clone()))
+            .all(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        let mut disc: HashMap<Uuid, rust_decimal::Decimal> = HashMap::new();
+        for r in rows {
+            if let Some(lid) = r.line_id {
+                *disc.entry(lid).or_insert(rust_decimal::Decimal::ZERO) += r.amount_value;
+            }
+        }
+        // Payable after line discounts, then distribute order-level discount.
+        let mut payable: HashMap<Uuid, rust_decimal::Decimal> = HashMap::new();
+        let mut payable_sum = rust_decimal::Decimal::ZERO;
+        for line in lines.iter() {
+            if line.is_gift || line.quantity <= 0 {
+                continue;
+            }
+            let eff_unit = line.price_override.unwrap_or(line.undiscounted_unit_price_amount);
+            let d = disc.get(&line.id).copied().unwrap_or(rust_decimal::Decimal::ZERO);
+            let p = (eff_unit * rust_decimal::Decimal::from(line.quantity) - d).max(rust_decimal::Decimal::ZERO);
+            payable.insert(line.id, p);
+            payable_sum += p;
+        }
+        let order_discount = co.discount_amount.max(rust_decimal::Decimal::ZERO);
+        for (line, gline) in lines.iter().zip(out.lines.iter_mut()) {
+            if line.is_gift || line.quantity <= 0 {
+                continue;
+            }
+            let mut gross = payable.get(&line.id).copied().unwrap_or(rust_decimal::Decimal::ZERO);
+            if order_discount > rust_decimal::Decimal::ZERO && payable_sum > rust_decimal::Decimal::ZERO {
+                let share = order_discount * gross / payable_sum;
+                gross = (gross - share).max(rust_decimal::Decimal::ZERO);
+            }
+            let eff_unit = line.price_override.unwrap_or(line.undiscounted_unit_price_amount);
+            let d = disc.get(&line.id).copied().unwrap_or(rust_decimal::Decimal::ZERO);
+            if d > rust_decimal::Decimal::ZERO || order_discount > rust_decimal::Decimal::ZERO {
+                let unit = gross / rust_decimal::Decimal::from(line.quantity);
+                gline.unit_price = taxed(unit, &line.currency);
+                gline.total_price = taxed(gross, &line.currency);
+            }
+            let _ = eff_unit;
+        }
+    }
     // Voucher.
     if let Some(code) = co.voucher_code.clone().filter(|c| !c.is_empty()) {
         out.voucher = voucher_summary(db, &code, co.channel_id).await;
@@ -1671,10 +1880,20 @@ impl CheckoutMutation {
         let Some(ctoken) = ctoken else {
             return Ok(err("checkout id is required".into()));
         };
-        let (co, _) = saleor_rustify_db::checkout_store::load_checkout(db, ctoken)
-            .await
-            .map_err(|e| Error::new(e.to_string()))?
-            .ok_or_else(|| Error::new("checkout not found"))?;
+        let Some((co, existing_lines)) =
+            saleor_rustify_db::checkout_store::load_checkout(db, ctoken)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+        else {
+            return Ok(GqlCheckoutLinesDelete {
+                checkout: None,
+                errors: ckerr_at(
+                    "id",
+                    "Couldn't resolve to a node: checkout".into(),
+                    "NOT_FOUND",
+                ),
+            });
+        };
         // Never hardcode channel slugs (multi-channel correctness):
         // resolve the checkout's real channel from the database.
         // The checkout's own channel — resolved, never defaulted: a
@@ -1683,14 +1902,54 @@ impl CheckoutMutation {
         let ch = saleor_rustify_db::catalog::channel_slug_for_id(db, co.channel_id)
             .await
             .map_err(|e| Error::new(e.to_string()))?;
+        // Validate every line before deleting anything (atomic mutation).
+        let mut to_delete: Vec<Uuid> = Vec::new();
         for lid in &lines_ids {
-            let line_id =
-                crate::common::parse_uuid_gid(&lid.0).ok_or_else(|| Error::new("bad line id"))?;
+            let Some(line_id) = crate::common::parse_uuid_gid(&lid.0) else {
+                return Err(crate::common::graphql_error(&format!(
+                    "Invalid ID: {}",
+                    lid.0
+                )));
+            };
+            let Some(row) = existing_lines.iter().find(|r| r.id == line_id) else {
+                return Ok(GqlCheckoutLinesDelete {
+                    checkout: None,
+                    errors: vec![GqlCheckoutError {
+                        field: Some("lineId".into()),
+                        message: Some(format!("Couldn't resolve to a node: {}", lid.0)),
+                        code: Some("INVALID".into()),
+                        variants: None,
+                        lines: vec![ID(lid.0.clone())],
+                        address_type: None,
+                        promo_code_details: None,
+                    }],
+                });
+            };
+            if row.is_gift {
+                return Ok(GqlCheckoutLinesDelete {
+                    checkout: None,
+                    errors: vec![GqlCheckoutError {
+                        field: Some("lineIds".into()),
+                        message: Some("Cannot delete a gift line.".into()),
+                        code: Some("NON_REMOVABLE_GIFT_LINE".into()),
+                        variants: None,
+                        lines: vec![ID(lid.0.clone())],
+                        address_type: None,
+                        promo_code_details: None,
+                    }],
+                });
+            }
+            to_delete.push(line_id);
+        }
+        for line_id in to_delete {
             if let Err(e) =
                 saleor_rustify_db::checkout_store::delete_line(db, ctoken, line_id).await
             {
                 return Ok(err(e.to_string()));
             }
+        }
+        if let Err(e) = saleor_rustify_db::checkout_store::refresh_totals(db, ctoken).await {
+            return Ok(err(format!("failed to refresh checkout totals: {e}")));
         }
         let checkout = load_gql(db, ctoken, &ch).await?;
         Ok(GqlCheckoutLinesDelete {
@@ -2218,96 +2477,307 @@ impl CheckoutMutation {
         ctx: &Context<'_>,
         input: CheckoutCreateInput,
     ) -> Result<CheckoutCreate> {
+        use saleor_rustify_db::entities::channel_channel;
+        use sea_orm::{ActiveModelTrait, ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
-        let ch = input
-            .channel
-            .clone()
-            .unwrap_or_else(saleor_rustify_db::catalog::fallback_channel_slug);
-        let (ch_id, currency) = saleor_rustify_db::catalog::channel_info(db, &ch)
-            .await
-            .map_err(|e| Error::new(e.to_string()))?;
-        if input.lines.is_empty() {
-            return Ok(CheckoutCreate {
-                checkout: None,
-                errors: ckerr("at least one line is required".into()),
-            });
-        }
-        // Saleor write-path validation (stock/publish/limits/channel) with
-        // coded errors — unparseable ids are NOT_FOUND, not silent skips.
-        let raw: Vec<Option<(i32, i32)>> = input
+        let all_channels: Vec<(i32, String, bool, String, String)> =
+            channel_channel::Entity::find()
+                .select_only()
+                .column(channel_channel::Column::Id)
+                .column(channel_channel::Column::Slug)
+                .column(channel_channel::Column::IsActive)
+                .column(channel_channel::Column::CurrencyCode)
+                .column(channel_channel::Column::DefaultCountry)
+                .order_by_asc(channel_channel::Column::Id)
+                .into_tuple()
+                .all(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?;
+        let channel_row = if let Some(slug) = input.channel.as_ref() {
+            match all_channels.iter().find(|(_, s, _, _, _)| s == slug) {
+                Some(c) if c.2 => c.clone(),
+                Some(_) => {
+                    return Ok(CheckoutCreate {
+                        checkout: None,
+                        errors: ckerr_at("channel", "Channel is inactive.".into(), "CHANNEL_INACTIVE"),
+                    })
+                }
+                None => {
+                    return Ok(CheckoutCreate {
+                        checkout: None,
+                        errors: ckerr_at(
+                            "channel",
+                            format!("Channel {slug} not found."),
+                            "NOT_FOUND",
+                        ),
+                    })
+                }
+            }
+        } else {
+            let active: Vec<_> = all_channels.iter().filter(|c| c.2).collect();
+            if active.len() == 1 {
+                active[0].clone()
+            } else if active.is_empty() && all_channels.len() == 1 {
+                all_channels[0].clone()
+            } else {
+                return Ok(CheckoutCreate {
+                    checkout: None,
+                    errors: ckerr_at(
+                        "channel",
+                        "Channel slug is required when multiple channels exist.".into(),
+                        "MISSING_CHANNEL_SLUG",
+                    ),
+                });
+            }
+        };
+        let ch_id = channel_row.0;
+        let ch = channel_row.1.clone();
+        let currency = channel_row.3.clone();
+
+        // Custom price overrides: app with HANDLE_CHECKOUTS only.
+        let wants_price = input
             .lines
             .iter()
-            .map(|l| {
-                saleor_rustify_db::catalog::parse_gid(&l.variant_id.0).map(|v| (v, l.quantity))
-            })
-            .collect();
-        if raw.iter().any(|r| r.is_none()) {
+            .any(|l| l.price.is_some() || l.price_override_reason.is_some());
+        let can_override_price = if wants_price {
+            price_override_allowed(ctx, db).await?
+        } else {
+            false
+        };
+        // Private metadata requires MANAGE_CHECKOUTS.
+        let has_private_meta = input
+            .private_metadata
+            .as_ref()
+            .map(|m| !m.is_empty())
+            .unwrap_or(false);
+        if has_private_meta {
+            crate::account::require_any_perm(ctx, &["manage_checkouts"]).await?;
+        }
+        // Lines validation (only when lines are provided).
+        let mut raw: Vec<(i32, i32)> = Vec::with_capacity(input.lines.len());
+        let mut invalid: Vec<String> = Vec::new();
+        for l in &input.lines {
+            match saleor_rustify_db::catalog::parse_gid(&l.variant_id.0) {
+                Some(v) => {
+                    if l.quantity < 1 {
+                        return Ok(CheckoutCreate {
+                            checkout: None,
+                            errors: ckerr_at(
+                                "quantity",
+                                "The quantity should be higher than zero.".into(),
+                                "ZERO_QUANTITY",
+                            ),
+                        });
+                    }
+                    raw.push((v, l.quantity));
+                }
+                None => invalid.push(l.variant_id.0.clone()),
+            }
+        }
+        if !invalid.is_empty() {
             return Ok(CheckoutCreate {
                 checkout: None,
-                errors: ckerrs("unknown variants".into(), "NOT_FOUND"),
+                errors: vec![invalid_gid_error("variantId", &invalid, "GRAPHQL_ERROR")],
             });
         }
-        let raw: Vec<(i32, i32)> = raw.into_iter().flatten().collect();
-        if let Err(e) = validate_checkout_lines(db, ch_id, &raw).await {
+        if !raw.is_empty() {
+            let mut agg: HashMap<i32, i32> = HashMap::new();
+            for (v, q) in &raw {
+                *agg.entry(*v).or_insert(0) += *q;
+            }
+            let checks: Vec<(i32, i32)> = agg.into_iter().collect();
+            let ship_country = input
+                .shipping_address
+                .as_ref()
+                .and_then(|a| a.country.as_ref())
+                .or_else(|| input.billing_address.as_ref().and_then(|a| a.country.as_ref()))
+                .map(|c| format!("{:?}", c));
+            if let Err(e) = validate_checkout_lines_ext(db, ch_id, &checks, true, ship_country.as_deref()).await {
+                return Ok(CheckoutCreate {
+                    checkout: None,
+                    errors: vec![e],
+                });
+            }
+        }
+        // Validate addresses before creating the checkout row (no orphan rows).
+        if input.save_shipping_address.is_some() && input.shipping_address.is_none() {
             return Ok(CheckoutCreate {
                 checkout: None,
-                errors: vec![e],
+                errors: ckerr_at(
+                    "saveShippingAddress",
+                    "Shipping address is required when saveShippingAddress is provided.".into(),
+                    "MISSING_ADDRESS_DATA",
+                ),
             });
+        }
+        if input.save_billing_address.is_some() && input.billing_address.is_none() {
+            return Ok(CheckoutCreate {
+                checkout: None,
+                errors: ckerr_at(
+                    "saveBillingAddress",
+                    "Billing address is required when saveBillingAddress is provided.".into(),
+                    "MISSING_ADDRESS_DATA",
+                ),
+            });
+        }
+        let shipping_rules = input
+            .validation_rules
+            .as_ref()
+            .and_then(|r| r.shipping_address.as_ref());
+        let billing_rules = input
+            .validation_rules
+            .as_ref()
+            .and_then(|r| r.billing_address.as_ref());
+        let mut shipping_data = None;
+        if let Some(a) = input.shipping_address.as_ref() {
+            if a.skip_validation.unwrap_or(false) {
+                crate::account::require_any_perm(ctx, &["handle_checkouts"]).await?;
+            }
+            match validate_checkout_address(a, shipping_rules) {
+                Ok(d) => shipping_data = Some(d),
+                Err(mut errs) => {
+                    for e in errs.iter_mut() {
+                        e.address_type = Some("SHIPPING".into());
+                    }
+                    return Ok(CheckoutCreate { checkout: None, errors: errs });
+                }
+            }
+        }
+        let mut billing_data = None;
+        if let Some(a) = input.billing_address.as_ref() {
+            if a.skip_validation.unwrap_or(false) {
+                crate::account::require_any_perm(ctx, &["handle_checkouts"]).await?;
+            }
+            match validate_checkout_address(a, billing_rules) {
+                Ok(d) => billing_data = Some(d),
+                Err(mut errs) => {
+                    for e in errs.iter_mut() {
+                        e.address_type = Some("BILLING".into());
+                    }
+                    return Ok(CheckoutCreate { checkout: None, errors: errs });
+                }
+            }
+        }
+        // Logged-in customer association + default email.
+        let mut user_id: Option<i32> = None;
+        let mut email = input.email.clone();
+        if let Ok((uid, _)) = crate::account::requester(ctx, db).await {
+            user_id = Some(uid);
+            if email.as_deref().unwrap_or("").is_empty() {
+                if let Ok(Some(u)) = saleor_rustify_db::entities::account_user::Entity::find_by_id(uid)
+                    .one(db)
+                    .await
+                {
+                    email = Some(u.email);
+                }
+            }
         }
         let token = saleor_rustify_db::checkout_store::create_checkout_row(
             db,
             ch_id,
             &currency,
-            input.email.as_deref().unwrap_or(""),
+            email.as_deref().unwrap_or(""),
         )
         .await
         .map_err(|e| Error::new(e.to_string()))?;
-        // `raw` is parse-validated above, so indices align 1:1 here.
-        let items: Vec<(i32, Option<rust_decimal::Decimal>)> = input
-            .lines
-            .iter()
-            .zip(raw.iter())
-            .map(|(l, (v, _))| (*v, parse_price(&l.price)))
-            .collect();
-        let units = unit_prices(ctx, db, &ch, &items).await?;
-        for ((vid, qty), (_, _)) in raw.iter().zip(items.iter()) {
-            let unit = units
-                .get(vid)
-                .copied()
-                .unwrap_or(rust_decimal::Decimal::ZERO);
-            // force_new_line / metadata ride on the line row when present.
-            // price_override stays None here (Django only honors it with the
-            // handle_checkouts app permission; unit_prices gates the value).
-            let lid = saleor_rustify_db::checkout_store::add_line_row(
-                db, token, *vid, *qty, unit, &currency, None,
+        // Apply channel default country and customer link.
+        {
+            use saleor_rustify_db::entities::checkout_checkout;
+            if let Some(co) = checkout_checkout::Entity::find_by_id(token).one(db).await.map_err(|e| Error::new(e.to_string()))? {
+                let mut am: checkout_checkout::ActiveModel = co.into();
+                am.country = sea_orm::Set(channel_row.4.clone());
+                am.user_id = sea_orm::Set(user_id);
+                if let Some(em) = email.as_ref() {
+                    am.email = sea_orm::Set(Some(em.clone()));
+                }
+                am.update(db).await.map_err(|e| Error::new(e.to_string()))?;
+            }
+        }
+        // Lines through the rich add path (merge/create, override, metadata, prior).
+        if !raw.is_empty() {
+            let items: Vec<(i32, i32, Option<rust_decimal::Decimal>)> = input
+                .lines
+                .iter()
+                .zip(raw.iter())
+                .map(|(l, (v, q))| {
+                    (
+                        *v,
+                        *q,
+                        if can_override_price { parse_price(&l.price) } else { None },
+                    )
+                })
+                .collect();
+            let units = unit_prices(
+                ctx,
+                db,
+                &ch,
+                &items.iter().map(|(v, _, p)| (*v, *p)).collect::<Vec<_>>(),
+            )
+            .await?;
+            let vids: Vec<i32> = raw.iter().map(|(v, _)| *v).collect();
+            let priors = prior_prices_for(db, ch_id, &vids).await;
+            let rich: Vec<saleor_rustify_db::checkout_store::LineAdd> = input
+                .lines
+                .iter()
+                .zip(items.iter())
+                .map(|(l, (vid, qty, price))| saleor_rustify_db::checkout_store::LineAdd {
+                    variant_id: *vid,
+                    quantity: *qty,
+                    unit_price: units
+                        .get(vid)
+                        .copied()
+                        .unwrap_or(rust_decimal::Decimal::ZERO),
+                    price_override: *price,
+                    price_override_reason: l.price_override_reason.clone(),
+                    force_new_line: l.force_new_line.unwrap_or(false),
+                    metadata: l
+                        .metadata
+                        .as_ref()
+                        .filter(|m| !m.is_empty())
+                        .map(|m| metadata_items_to_value(m)),
+                    private_metadata: None,
+                    prior_unit_price: priors.get(vid).copied(),
+                })
+                .collect();
+            if let Err(e) = saleor_rustify_db::checkout_store::add_lines_rich(
+                db, token, ch_id, &currency, &rich,
             )
             .await
-            .map_err(|e| Error::new(e.to_string()))?;
-            let _ = lid;
-        }
-        if let Some(a) = input.shipping_address.as_ref() {
-            let data = match validate_checkout_address(a, None) {
-                Ok(d) => d,
-                Err(errs) => return Ok(CheckoutCreate { checkout: None, errors: errs }),
-            };
-            if let Err(e) = saleor_rustify_db::checkout_store::set_checkout_address_full(
-                db, token, false, &data, true,
-            ).await {
+            {
+                let _ = saleor_rustify_db::checkout_store::delete_checkout_row(db, token).await;
                 return Ok(CheckoutCreate {
                     checkout: None,
                     errors: ckerr(e.to_string()),
                 });
             }
         }
-        if let Some(a) = input.billing_address.as_ref() {
-            let data = match validate_checkout_address(a, None) {
-                Ok(d) => d,
-                Err(errs) => return Ok(CheckoutCreate { checkout: None, errors: errs }),
-            };
+        if let Some(data) = shipping_data {
             if let Err(e) = saleor_rustify_db::checkout_store::set_checkout_address_full(
-                db, token, true, &data, true,
-            ).await {
+                db,
+                token,
+                false,
+                &data,
+                input.save_shipping_address.unwrap_or(true),
+            )
+            .await
+            {
+                return Ok(CheckoutCreate {
+                    checkout: None,
+                    errors: ckerr(e.to_string()),
+                });
+            }
+        }
+        if let Some(data) = billing_data {
+            if let Err(e) = saleor_rustify_db::checkout_store::set_checkout_address_full(
+                db,
+                token,
+                true,
+                &data,
+                input.save_billing_address.unwrap_or(true),
+            )
+            .await
+            {
                 return Ok(CheckoutCreate {
                     checkout: None,
                     errors: ckerr(e.to_string()),
@@ -2322,13 +2792,49 @@ impl CheckoutMutation {
             )
             .await;
         }
-        if let Some(m) = input.metadata.as_ref() {
-            let merged = crate::common::merge_metadata(&serde_json::Value::Null, m);
-            let _ =
-                saleor_rustify_db::checkout_store::set_metadata_opt(db, token, Some(merged)).await;
+        let meta_value = input
+            .metadata
+            .as_ref()
+            .filter(|m| !m.is_empty())
+            .map(|m| metadata_items_to_value(m))
+            .unwrap_or_else(|| serde_json::json!({}));
+        let private_value = input
+            .private_metadata
+            .as_ref()
+            .filter(|m| !m.is_empty())
+            .map(|m| metadata_items_to_value(m))
+            .unwrap_or_else(|| serde_json::json!({}));
+        if input.metadata.as_ref().map(|m| !m.is_empty()).unwrap_or(false) {
+            let _ = saleor_rustify_db::checkout_store::set_metadata_opt(
+                db,
+                token,
+                Some(meta_value.clone()),
+            )
+            .await;
         }
-        // Totals failures fail the mutation loudly (store contract):
-        // serving a stale total would charge the wrong amount downstream.
+        if has_private_meta {
+            let _ = saleor_rustify_db::checkout_store::set_private_metadata_opt(
+                db,
+                token,
+                Some(private_value.clone()),
+            )
+            .await;
+        }
+        // Django metadata_storage row.
+        {
+            use saleor_rustify_db::entities::checkout_checkoutmetadata;
+            let _ = checkout_checkoutmetadata::ActiveModel {
+                metadata: sea_orm::Set(meta_value),
+                private_metadata: sea_orm::Set(private_value),
+                checkout_id: sea_orm::Set(token),
+                ..Default::default()
+            }
+            .insert(db)
+            .await;
+        }
+        if let Err(e) = saleor_rustify_db::checkout_store::sync_checkout_reservations(db, token, ch_id).await {
+            eprintln!("sync reservations failed: {e}");
+        }
         if let Err(e) = saleor_rustify_db::checkout_store::refresh_totals(db, token).await {
             return Ok(CheckoutCreate {
                 checkout: None,
@@ -2359,11 +2865,11 @@ impl CheckoutMutation {
             Err(e) => {
                 return Ok(CheckoutLinesAdd {
                     checkout: None,
-                    errors: ckerr(e),
+                    errors: ckerr_at("id", e, "INVALID"),
                 })
             }
         };
-        let (co, _) = saleor_rustify_db::checkout_store::load_checkout(db, t)
+        let (co, existing) = saleor_rustify_db::checkout_store::load_checkout(db, t)
             .await
             .map_err(|e| Error::new(e.to_string()))?
             .ok_or_else(|| Error::new("checkout not found"))?;
@@ -2373,20 +2879,59 @@ impl CheckoutMutation {
         let (ch_id, currency) = saleor_rustify_db::catalog::channel_info(db, &ch)
             .await
             .map_err(|e| Error::new(e.to_string()))?;
-        let raw: Vec<Option<(i32, i32)>> = lines
+        let wants_price = lines
             .iter()
-            .map(|l| {
-                saleor_rustify_db::catalog::parse_gid(&l.variant_id.0).map(|v| (v, l.quantity))
-            })
-            .collect();
-        if raw.iter().any(|r| r.is_none()) {
+            .any(|l| l.price.is_some() || l.price_override_reason.is_some());
+        let can_override_price = if wants_price {
+            price_override_allowed(ctx, db).await?
+        } else {
+            false
+        };
+        for l in &lines {
+            if let Some(items) = l.metadata.as_ref() {
+                if items.iter().any(|m| m.key.trim().is_empty()) {
+                    return Ok(CheckoutLinesAdd {
+                        checkout: None,
+                        errors: ckerr_at(
+                            "metadata",
+                            "Metadata key cannot be empty.".into(),
+                            "REQUIRED",
+                        ),
+                    });
+                }
+            }
+        }
+        let mut invalid = Vec::new();
+        let mut raw: Vec<Option<(i32, i32)>> = Vec::new();
+        for l in &lines {
+            match saleor_rustify_db::catalog::parse_gid(&l.variant_id.0) {
+                Some(v) => raw.push(Some((v, l.quantity))),
+                None => {
+                    invalid.push(l.variant_id.0.clone());
+                    raw.push(None);
+                }
+            }
+        }
+        if !invalid.is_empty() {
             return Ok(CheckoutLinesAdd {
                 checkout: None,
-                errors: ckerrs("unknown variants".into(), "NOT_FOUND"),
+                errors: vec![invalid_gid_error("variantId", &invalid, "GRAPHQL_ERROR")],
             });
         }
         let raw: Vec<(i32, i32)> = raw.into_iter().flatten().collect();
-        if let Err(e) = validate_checkout_lines(db, ch_id, &raw).await {
+        // Validate added variants only, counting existing lines of the same variant.
+        let mut totals: HashMap<i32, i32> = HashMap::new();
+        for (v, q) in &raw {
+            let existing_qty: i32 = existing
+                .iter()
+                .filter(|l| !l.is_gift && l.variant_id == *v)
+                .map(|l| l.quantity)
+                .sum();
+            *totals.entry(*v).or_insert(0) += existing_qty + *q;
+        }
+        let checks: Vec<(i32, i32)> = totals.into_iter().collect();
+        let allow_cc = co.assigned_delivery_id.is_none() && co.shipping_method_id.is_none();
+        if let Err(e) = validate_checkout_lines_ext(db, ch_id, &checks, allow_cc, None).await {
             return Ok(CheckoutLinesAdd {
                 checkout: None,
                 errors: vec![e],
@@ -2395,7 +2940,7 @@ impl CheckoutMutation {
         let items: Vec<(i32, i32, Option<rust_decimal::Decimal>)> = lines
             .iter()
             .zip(raw.iter())
-            .map(|(l, (v, q))| (*v, *q, parse_price(&l.price)))
+            .map(|(l, (v, q))| (*v, *q, if can_override_price { parse_price(&l.price) } else { None }))
             .collect();
         let units = unit_prices(
             ctx,
@@ -2404,28 +2949,43 @@ impl CheckoutMutation {
             &items.iter().map(|(v, _, p)| (*v, *p)).collect::<Vec<_>>(),
         )
         .await?;
-        let nl: Vec<saleor_rustify_db::checkout_store::NewLine> = items
-            .into_iter()
-            .map(|(vid, qty, _)| saleor_rustify_db::checkout_store::NewLine {
-                variant_id: vid,
-                quantity: qty,
+        let vids: Vec<i32> = raw.iter().map(|(v, _)| *v).collect();
+        let priors = prior_prices_for(db, ch_id, &vids).await;
+        let rich: Vec<saleor_rustify_db::checkout_store::LineAdd> = lines
+            .iter()
+            .zip(items.iter())
+            .map(|(l, (vid, qty, price))| saleor_rustify_db::checkout_store::LineAdd {
+                variant_id: *vid,
+                quantity: *qty,
                 unit_price: units
-                    .get(&vid)
+                    .get(vid)
                     .copied()
                     .unwrap_or(rust_decimal::Decimal::ZERO),
-                price_override: None,
+                price_override: *price,
+                price_override_reason: l.price_override_reason.clone(),
+                force_new_line: l.force_new_line.unwrap_or(false),
+                metadata: l
+                    .metadata
+                    .as_ref()
+                    .filter(|m| !m.is_empty())
+                    .map(|m| metadata_items_to_value(m)),
+                private_metadata: None,
+                prior_unit_price: priors.get(vid).copied(),
             })
             .collect();
-        if let Err(e) =
-            saleor_rustify_db::checkout_store::add_lines_tx(db, t, ch_id, &currency, &nl).await
+        if let Err(e) = saleor_rustify_db::checkout_store::add_lines_rich(
+            db, t, ch_id, &currency, &rich,
+        )
+        .await
         {
             return Ok(CheckoutLinesAdd {
                 checkout: None,
                 errors: ckerr(e.to_string()),
             });
         }
-        // Totals failures fail the mutation loudly (store contract):
-        // serving a stale total would charge the wrong amount downstream.
+        if let Err(e) = saleor_rustify_db::checkout_store::sync_checkout_reservations(db, t, ch_id).await {
+            eprintln!("sync reservations failed: {e}");
+        }
         if let Err(e) = saleor_rustify_db::checkout_store::refresh_totals(db, t).await {
             return Ok(CheckoutLinesAdd {
                 checkout: None,
@@ -2456,7 +3016,7 @@ impl CheckoutMutation {
             Err(e) => {
                 return Ok(CheckoutLinesUpdate {
                     checkout: None,
-                    errors: ckerr(e.to_string()),
+                    errors: ckerr_at("id", e.to_string(), "INVALID"),
                 })
             }
         };
@@ -2470,39 +3030,169 @@ impl CheckoutMutation {
         let (ch_id, _) = saleor_rustify_db::catalog::channel_info(db, &ch)
             .await
             .map_err(|e| Error::new(e.to_string()))?;
+        // Custom price overrides are app-only (`HANDLE_CHECKOUTS`).
+        let targets_overridden_line = lines.iter().any(|l| {
+            if l.price.is_some() || l.price_override_reason.is_some() {
+                return false;
+            }
+            let target_vid = l
+                .variant_id
+                .as_ref()
+                .and_then(|v| saleor_rustify_db::catalog::parse_gid(&v.0));
+            let target_lid = l.line_id.as_ref().and_then(|i| crate::common::parse_uuid_gid(&i.0));
+            existing.iter().any(|r| {
+                r.price_override.is_some()
+                    && (target_lid == Some(r.id)
+                        || target_vid.map(|v| v == r.variant_id).unwrap_or(false))
+            })
+        });
+        let wants_price = lines
+            .iter()
+            .any(|l| l.price.is_some() || l.price_override_reason.is_some())
+            || targets_overridden_line;
+        let can_override_price = if wants_price {
+            price_override_allowed(ctx, db).await?
+        } else {
+            is_app_handle_checkouts(ctx, db).await
+        };
         // Resolve line ids to variants up front so quantity increases get
         // the same stock/limit validation as adds (Django revalidates).
         let mut to_check: Vec<(i32, i32)> = vec![];
-        let mut resolved: Vec<(Uuid, i32)> = vec![];
+        let mut resolved: Vec<(Uuid, i32, Option<rust_decimal::Decimal>, Option<String>, Option<Vec<crate::common::MetadataInput>>)> = vec![];
         for l in &lines {
-            // lineId preferred, legacy variantId honored.
-            let lid = l
-                .line_id
-                .as_ref()
-                .and_then(|i| crate::common::parse_uuid_gid(&i.0));
-            let Some(lid) = lid else {
+            if l.line_id.is_some() && l.variant_id.is_some() {
+                return Ok(CheckoutLinesUpdate {
+                    checkout: None,
+                    errors: ckerr_at(
+                        "",
+                        "Argument 'line_id' cannot be combined with 'variant_id'".into(),
+                        "GRAPHQL_ERROR",
+                    ),
+                });
+            }
+            let lid = if let Some(li) = l.line_id.as_ref() {
+                match crate::common::parse_uuid_gid(&li.0) {
+                    Some(v) => v,
+                    None => {
+                        return Ok(CheckoutLinesUpdate {
+                            checkout: None,
+                            errors: ckerr_at("lineId", format!("Invalid ID: {}", li.0), "INVALID"),
+                        })
+                    }
+                }
+            } else if let Some(vi) = l.variant_id.as_ref() {
+                let Some(vid) = saleor_rustify_db::catalog::parse_gid(&vi.0) else {
+                    return Ok(CheckoutLinesUpdate {
+                        checkout: None,
+                        errors: ckerr_at("variantId", format!("Invalid ID: {}", vi.0), "INVALID"),
+                    });
+                };
+                let matches: Vec<_> = existing.iter().filter(|r| r.variant_id == vid).collect();
+                if matches.len() > 1 {
+                    return Ok(CheckoutLinesUpdate {
+                        checkout: None,
+                        errors: ckerr_at(
+                            "variantId",
+                            "Variant is present in more than one line.".into(),
+                            "INVALID",
+                        ),
+                    });
+                }
+                match matches.first() {
+                    Some(row) => row.id,
+                    None => {
+                        return Ok(CheckoutLinesUpdate {
+                            checkout: None,
+                            errors: ckerr_at(
+                                "variantId",
+                                "Variant not found in checkout.".into(),
+                                "NOT_FOUND",
+                            ),
+                        })
+                    }
+                }
+            } else {
                 return Ok(CheckoutLinesUpdate {
                     checkout: None,
                     errors: ckerrs("lineId is required".into(), "NOT_FOUND"),
                 });
             };
-            let qty = l.quantity.unwrap_or(1).max(0);
-            resolved.push((lid, qty));
+            let row = existing.iter().find(|r| r.id == lid);
+            let qty = match l.quantity {
+                Some(q) => q.max(0),
+                None => {
+                    if l.price.is_none() && l.price_override_reason.is_none() {
+                        return Ok(CheckoutLinesUpdate {
+                            checkout: None,
+                            errors: ckerr_at(
+                                "quantity",
+                                "This field is required.".into(),
+                                "REQUIRED",
+                            ),
+                        });
+                    }
+                    row.map(|r| r.quantity).unwrap_or(1)
+                }
+            };
+            if let Some(row) = row {
+                if row.is_gift {
+                    return Ok(CheckoutLinesUpdate {
+                        checkout: None,
+                        errors: vec![GqlCheckoutError {
+                            field: Some("lineId".into()),
+                            message: Some("Cannot edit a gift line.".into()),
+                            code: Some("NON_EDITABLE_GIFT_LINE".into()),
+                            variants: None,
+                            lines: vec![ID(crate::common::gid("CheckoutLine", lid))],
+                            address_type: None,
+                            promo_code_details: None,
+                        }],
+                    });
+                }
+            }
+            if let Some(items) = l.metadata.as_ref() {
+                if items.iter().any(|m| m.key.trim().is_empty()) {
+                    return Ok(CheckoutLinesUpdate {
+                        checkout: None,
+                        errors: ckerr_at(
+                            "metadata",
+                            "Metadata key cannot be empty.".into(),
+                            "REQUIRED",
+                        ),
+                    });
+                }
+            }
             if qty > 0 {
-                if let Some(row) = existing.iter().find(|r| r.id == lid) {
+                if let Some(row) = row {
                     to_check.push((row.variant_id, qty));
                 }
             }
+            resolved.push((
+                lid,
+                qty,
+                parse_price(&l.price),
+                l.price_override_reason.clone(),
+                l.metadata.clone(),
+            ));
         }
         if !to_check.is_empty() {
-            if let Err(e) = validate_checkout_lines(db, ch_id, &to_check).await {
+            let allow_cc = co.assigned_delivery_id.is_none() && co.shipping_method_id.is_none();
+            if let Err(e) = validate_checkout_lines_ext(db, ch_id, &to_check, allow_cc, None).await {
                 return Ok(CheckoutLinesUpdate {
                     checkout: None,
                     errors: vec![e],
                 });
             }
         }
-        for (lid, qty) in resolved {
+        let deleted_ids: std::collections::HashSet<Uuid> = resolved
+            .iter()
+            .filter(|(_, qty, _, _, _)| *qty <= 0)
+            .map(|(lid, _, _, _, _)| *lid)
+            .collect();
+        for (lid, qty, price, reason, metadata) in resolved {
+            if qty > 0 && deleted_ids.contains(&lid) {
+                continue;
+            }
             if let Err(e) =
                 saleor_rustify_db::checkout_store::update_line_quantity(db, t, lid, qty).await
             {
@@ -2511,6 +3201,51 @@ impl CheckoutMutation {
                     errors: ckerr(e.to_string()),
                 });
             }
+            if qty > 0 {
+                let row = existing.iter().find(|r| r.id == lid);
+                let should_apply_price = price.is_some()
+                    || reason.is_some()
+                    || (can_override_price && row.and_then(|r| r.price_override).is_some() && price.is_none());
+                if should_apply_price {
+                    if let Err(e) = saleor_rustify_db::checkout_store::set_line_price_override(
+                        db,
+                        t,
+                        lid,
+                        price,
+                        reason,
+                    )
+                    .await
+                    {
+                        return Ok(CheckoutLinesUpdate {
+                            checkout: None,
+                            errors: ckerr(e.to_string()),
+                        });
+                    }
+                }
+                if let Some(items) = metadata.as_ref() {
+                    if !items.is_empty() {
+                        let base = row
+                            .map(|r| r.metadata.clone())
+                            .unwrap_or(serde_json::json!({}));
+                        let merged = crate::common::merge_metadata(&base, items);
+                        if let Err(e) = saleor_rustify_db::checkout_store::set_line_metadata(
+                            db, t, lid, merged,
+                        )
+                        .await
+                        {
+                            return Ok(CheckoutLinesUpdate {
+                                checkout: None,
+                                errors: ckerr(e.to_string()),
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        if let Err(e) =
+            saleor_rustify_db::checkout_store::sync_checkout_reservations(db, t, ch_id).await
+        {
+            eprintln!("sync reservations failed: {e}");
         }
         // Totals failures fail the mutation loudly (store contract):
         // serving a stale total would charge the wrong amount downstream.
@@ -2592,7 +3327,7 @@ impl CheckoutMutation {
                             field: Some("lineId".into()),
                             message: Some("Cannot delete a gift line.".into()),
                             code: Some("NON_REMOVABLE_GIFT_LINE".into()),
-                            variants: vec![],
+                            variants: None,
                             lines: vec![ID(crate::common::gid("CheckoutLine", lid))],
                             address_type: None,
                             promo_code_details: None,
@@ -2625,17 +3360,67 @@ impl CheckoutMutation {
     }
 
     async fn checkout_delete(&self, ctx: &Context<'_>, id: ID) -> Result<CheckoutDelete> {
+        crate::account::require_any_perm(ctx, &["manage_checkouts"]).await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
-        let t = match resolve_token(Some(id), None, None) {
-            Ok(t) => t,
-            Err(e) => {
+        let raw_gid = id.0.as_str();
+        // GID type validation (Django `get_node_or_error`):
+        if let Some((ty, _)) = crate::common::split_gid(raw_gid) {
+            if ty != "Checkout" {
                 return Ok(CheckoutDelete {
                     checkout: None,
-                    errors: ckerr(e.to_string()),
-                })
+                    errors: ckerr_at(
+                        "id",
+                        format!(
+                            "Invalid ID: {raw_gid}. Expected: Checkout, received: {ty}."
+                        ),
+                        "GRAPHQL_ERROR",
+                    ),
+                });
             }
+        }
+        let Some(t) = crate::common::parse_uuid_gid(raw_gid) else {
+            return Ok(CheckoutDelete {
+                checkout: None,
+                errors: ckerr_at("id", format!("Invalid ID: {raw_gid}"), "GRAPHQL_ERROR"),
+            });
         };
+        let exists = saleor_rustify_db::checkout_store::load_checkout(db, t)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+            .is_some();
+        if !exists {
+            return Ok(CheckoutDelete {
+                checkout: None,
+                errors: ckerr_at(
+                    "id",
+                    format!("Couldn't resolve to a node: {raw_gid}"),
+                    "NOT_FOUND",
+                ),
+            });
+        }
+        {
+            use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
+            let has_tx = saleor_rustify_db::entities::payment_transactionitem::Entity::find()
+                .filter(
+                    saleor_rustify_db::entities::payment_transactionitem::Column::CheckoutId
+                        .eq(t),
+                )
+                .one(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+                .is_some();
+            if has_tx {
+                return Ok(CheckoutDelete {
+                    checkout: None,
+                    errors: ckerr_at(
+                        "id",
+                        "Cannot delete checkout with attached transactions.".into(),
+                        "INVALID",
+                    ),
+                });
+            }
+        }
         if let Err(e) = saleor_rustify_db::checkout_store::delete_checkout_row(db, t).await {
             return Ok(CheckoutDelete {
                 checkout: None,
@@ -2675,7 +3460,7 @@ impl CheckoutMutation {
                     field: Some("email".into()),
                     message: Some("This field cannot be blank.".into()),
                     code: Some("REQUIRED".into()),
-                    variants: vec![],
+                    variants: None,
                     lines: vec![],
                     address_type: None,
                     promo_code_details: None,
@@ -2689,7 +3474,7 @@ impl CheckoutMutation {
                     field: Some("email".into()),
                     message: Some("Enter a valid email address.".into()),
                     code: Some("INVALID".into()),
-                    variants: vec![],
+                    variants: None,
                     lines: vec![],
                     address_type: None,
                     promo_code_details: None,
