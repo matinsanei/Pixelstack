@@ -84,6 +84,14 @@ pub enum GqlCheckoutDelivery {
 }
 
 #[derive(SimpleObject, Clone)]
+#[graphql(name = "Delivery")]
+pub struct GqlDelivery {
+    pub id: ID,
+    #[graphql(name = "shippingMethod")]
+    pub shipping_method: Option<gen::ShippingMethod>,
+}
+
+#[derive(SimpleObject, Clone)]
 pub struct GqlCheckout {
     pub id: ID,
     pub channel: String,
@@ -108,7 +116,7 @@ pub struct GqlCheckout {
     #[graphql(name = "deliveryMethod")]
     pub delivery_method: Option<GqlCheckoutDelivery>,
     #[graphql(name = "delivery")]
-    pub delivery: Option<GqlCheckoutDelivery>,
+    pub delivery: Option<GqlDelivery>,
     #[graphql(name = "problems")]
     pub problems: Vec<serde_json::Value>,
     #[graphql(name = "subtotalPrice")]
@@ -255,13 +263,6 @@ pub struct GqlCheckoutCreateFromOrder {
 pub struct GqlCollectionPoint {
     pub id: ID,
     pub name: Option<String>,
-}
-
-#[derive(Union, Clone)]
-#[graphql(name = "Delivery")]
-pub enum GqlDelivery {
-    ShippingMethod(Box<gen::ShippingMethodType>),
-    CollectionPoint(GqlCollectionPoint),
 }
 
 #[derive(SimpleObject, Clone)]
@@ -1044,7 +1045,20 @@ async fn assemble_full_checkout(
         )));
     }
     out.shipping_methods = out.available_shipping_methods.clone();
-    out.delivery = out.delivery_method.clone();
+    out.delivery = co.assigned_delivery_id.map(|did| GqlDelivery {
+        id: ID(crate::common::gid("CheckoutDelivery", did)),
+        shipping_method: co.shipping_method_id.map(|mid| gen::ShippingMethod {
+            id: Some(ID(crate::common::gid("ShippingMethod", mid))),
+            private_metadata: vec![],
+            metadata: vec![],
+            name: co.shipping_method_name.clone(),
+            price: None,
+            active: Some(true),
+            message: None,
+            minimum_order_price: None,
+            minimum_delivery_days: None,
+        }),
+    });
     // Line variant data (batched).
     if !lines.is_empty() {
         let vids: Vec<i32> = lines.iter().map(|l| l.variant_id).collect();
@@ -1603,6 +1617,61 @@ impl CheckoutQuery {
     }
 }
 
+async fn user_has_perm_code(
+    db: &sea_orm::DatabaseConnection,
+    user_id: i32,
+    code: &str,
+) -> bool {
+    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+    let active = saleor_rustify_db::entities::account_user::Entity::find_by_id(user_id)
+        .one(db)
+        .await
+        .ok()
+        .flatten()
+        .map(|u| u.is_active)
+        .unwrap_or(false);
+    if !active {
+        return false;
+    }
+    let perm = saleor_rustify_db::entities::permission_permission::Entity::find()
+        .filter(saleor_rustify_db::entities::permission_permission::Column::Codename.eq(code))
+        .one(db)
+        .await
+        .ok()
+        .flatten();
+    let Some(perm) = perm else { return false; };
+    let direct = saleor_rustify_db::entities::account_user_user_permissions::Entity::find()
+        .filter(saleor_rustify_db::entities::account_user_user_permissions::Column::UserId.eq(user_id))
+        .filter(saleor_rustify_db::entities::account_user_user_permissions::Column::PermissionId.eq(perm.id))
+        .one(db)
+        .await
+        .ok()
+        .flatten()
+        .is_some();
+    if direct {
+        return true;
+    }
+    let group_ids: Vec<i32> = saleor_rustify_db::entities::account_user_groups::Entity::find()
+        .select_only()
+        .column(saleor_rustify_db::entities::account_user_groups::Column::GroupId)
+        .filter(saleor_rustify_db::entities::account_user_groups::Column::UserId.eq(user_id))
+        .into_tuple()
+        .all(db)
+        .await
+        .unwrap_or_default();
+    if group_ids.is_empty() {
+        return false;
+    }
+    saleor_rustify_db::entities::account_group_permissions::Entity::find()
+        .filter(saleor_rustify_db::entities::account_group_permissions::Column::GroupId.is_in(group_ids))
+        .filter(saleor_rustify_db::entities::account_group_permissions::Column::PermissionId.eq(perm.id))
+        .one(db)
+        .await
+        .ok()
+        .flatten()
+        .is_some()
+}
+
 #[derive(Default)]
 pub struct CheckoutMutation;
 
@@ -1819,7 +1888,22 @@ impl CheckoutMutation {
                 .is_some();
             if listed {
                 match crate::commerce::assemble_method(db, m.id).await {
-                    Ok(sm) => deliveries.push(GqlDelivery::ShippingMethod(Box::new(sm))),
+                    Ok(_) => {
+                        deliveries.push(GqlDelivery {
+                            id: ID(crate::common::gid("ShippingMethod", m.id)),
+                            shipping_method: Some(gen::ShippingMethod {
+                                id: Some(ID(crate::common::gid("ShippingMethod", m.id))),
+                                private_metadata: vec![],
+                                metadata: vec![],
+                                name: Some(m.name.clone()),
+                                price: None,
+                                active: Some(true),
+                                message: None,
+                                minimum_order_price: None,
+                                minimum_delivery_days: m.minimum_delivery_days,
+                            }),
+                        })
+                    }
                     Err(_) => {}
                 }
             }
@@ -1847,10 +1931,10 @@ impl CheckoutMutation {
                 .map_err(|e| Error::new(e.to_string()))?
                 .is_some();
             if linked {
-                deliveries.push(GqlDelivery::CollectionPoint(GqlCollectionPoint {
+                deliveries.push(GqlDelivery {
                     id: ID(crate::common::gid("Warehouse", w.id)),
-                    name: Some(w.name.clone()),
-                }));
+                    shipping_method: None,
+                });
             }
         }
         Ok(GqlDeliveryOptionsCalculate {
@@ -3528,18 +3612,71 @@ impl CheckoutMutation {
             .await
             .map_err(|e| Error::new(e.to_string()))?
             .ok_or_else(|| Error::new("checkout not found"))?;
-        // Never hardcode channel slugs (multi-channel correctness):
-        // resolve the checkout's real channel from the database.
-        // The checkout's own channel — resolved, never defaulted: a
-        // missing channel row is data corruption and must error loudly,
-        // not silently serve another shop's catalog.
+        if co.user_id.is_some() {
+            return Err(crate::common::permission_denied_msg(
+                "You cannot reassign a checkout that is already attached to a user.",
+            ));
+        }
         let ch = saleor_rustify_db::catalog::channel_slug_for_id(db, co.channel_id)
             .await
             .map_err(|e| Error::new(e.to_string()))?;
-        let uid = customer_id
-            .as_ref()
-            .and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0));
-        if let Err(e) = saleor_rustify_db::checkout_store::set_customer_opt(db, t, uid).await {
+        let req = crate::account::requester(ctx, db).await.ok();
+        let customer_uid: i32 = if let Some(cid) = customer_id.as_ref() {
+            let parsed = saleor_rustify_db::catalog::parse_gid(&cid.0)
+                .ok_or_else(|| Error::new("invalid customer id"))?;
+            let req_gid = req.as_ref().map(|(_, g)| g.clone());
+            if req_gid.as_deref() != Some(cid.0.as_str()) {
+                if let Some((uid, _)) = req {
+                    let user = saleor_rustify_db::entities::account_user::Entity::find_by_id(uid)
+                        .one(db)
+                        .await
+                        .map_err(|e| Error::new(e.to_string()))?
+                        .ok_or_else(|| Error::new("user not found"))?;
+                    if !user.is_superuser
+                        && !user_has_perm_code(db, uid, "impersonate_user").await
+                    {
+                        return Err(crate::common::permission_denied(&["impersonate_user"]));
+                    }
+                } else if crate::account::app_caller(ctx, db).await.is_ok() {
+                    let app_id = crate::account::app_caller(ctx, db).await.unwrap();
+                    let perms = saleor_rustify_db::apps::app_permissions(db, app_id)
+                        .await
+                        .map_err(|e| Error::new(e.to_string()))?;
+                    if !perms.iter().any(|p| p == "impersonate_user") {
+                        return Err(crate::common::permission_denied(&["impersonate_user"]));
+                    }
+                } else {
+                    return Err(crate::common::permission_denied(&["impersonate_user"]));
+                }
+            }
+            parsed
+        } else if let Some((uid, _)) = req {
+            uid
+        } else if crate::account::app_caller(ctx, db).await.is_ok() {
+            return Ok(CheckoutCustomerAttach {
+                checkout: None,
+                errors: ckerr_at(
+                    "customerId",
+                    "The customerId value must be provided when running mutation as app.".into(),
+                    "REQUIRED",
+                ),
+            });
+        } else {
+            return Err(crate::common::permission_denied(&[]));
+        };
+        use sea_orm::EntityTrait;
+        let customer = saleor_rustify_db::entities::account_user::Entity::find_by_id(customer_uid)
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+            .ok_or_else(|| Error::new("user not found"))?;
+        if let Err(e) = saleor_rustify_db::checkout_store::set_customer_opt(db, t, Some(customer_uid)).await {
+            return Ok(CheckoutCustomerAttach {
+                checkout: None,
+                errors: ckerr(e.to_string()),
+            });
+        }
+        if let Err(e) = saleor_rustify_db::checkout_store::set_email_opt(db, t, Some(customer.email.clone())).await {
             return Ok(CheckoutCustomerAttach {
                 checkout: None,
                 errors: ckerr(e.to_string()),
@@ -3573,11 +3710,17 @@ impl CheckoutMutation {
             .await
             .map_err(|e| Error::new(e.to_string()))?
             .ok_or_else(|| Error::new("checkout not found"))?;
-        // Never hardcode channel slugs (multi-channel correctness):
-        // resolve the checkout's real channel from the database.
-        // The checkout's own channel — resolved, never defaulted: a
-        // missing channel row is data corruption and must error loudly,
-        // not silently serve another shop's catalog.
+        if let Some(owner) = co.user_id {
+            let req_uid = crate::account::requester(ctx, db).await.ok().map(|(u, _)| u);
+            let app_ok = crate::account::app_caller(ctx, db).await.is_ok();
+            if let Some(uid) = req_uid {
+                if uid != owner {
+                    return Err(crate::common::permission_denied(&[]));
+                }
+            } else if !app_ok {
+                return Err(crate::common::permission_denied(&[]));
+            }
+        }
         let ch = saleor_rustify_db::catalog::channel_slug_for_id(db, co.channel_id)
             .await
             .map_err(|e| Error::new(e.to_string()))?;
@@ -3834,12 +3977,104 @@ impl CheckoutMutation {
         let mid = shipping_method_id
             .as_ref()
             .and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0));
+        // Unavailable variant check.
+        let line_items: Vec<(i32, i32)> = {
+            use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+            saleor_rustify_db::entities::checkout_checkoutline::Entity::find()
+                .select_only()
+                .column(saleor_rustify_db::entities::checkout_checkoutline::Column::VariantId)
+                .column(saleor_rustify_db::entities::checkout_checkoutline::Column::Quantity)
+                .filter(saleor_rustify_db::entities::checkout_checkoutline::Column::CheckoutId.eq(t))
+                .into_tuple()
+                .all(db)
+                .await
+                .unwrap_or_default()
+        };
+        if !line_items.is_empty() {
+            if let Err(e) = saleor_rustify_db::checkout_store::validate_lines_ext(
+                db,
+                co.channel_id,
+                &line_items,
+                true,
+                None,
+            )
+            .await
+            {
+                if e.code == "UNAVAILABLE_VARIANT_IN_CHANNEL" {
+                    return Ok(CheckoutShippingMethodUpdate {
+                        checkout: None,
+                        errors: ckerr_at("lines", e.message, e.code),
+                    });
+                }
+            }
+        }
+        if mid.is_some()
+            && !saleor_rustify_db::checkout_store::checkout_requires_shipping(db, t)
+                .await
+                .unwrap_or(true)
+        {
+            return Ok(CheckoutShippingMethodUpdate {
+                checkout: None,
+                errors: ckerr_at(
+                    "shippingMethod",
+                    "This checkout doesn't need shipping".into(),
+                    "SHIPPING_NOT_REQUIRED",
+                ),
+            });
+        }
+        // Zone applicability check.
+        if let Some(m) = mid {
+            use sea_orm::EntityTrait;
+            let method = saleor_rustify_db::entities::shipping_shippingmethod::Entity::find_by_id(m)
+                .one(db)
+                .await
+                .ok()
+                .flatten();
+            if let Some(method) = method {
+                let zone = saleor_rustify_db::entities::shipping_shippingzone::Entity::find_by_id(
+                    method.shipping_zone_id,
+                )
+                .one(db)
+                .await
+                .ok()
+                .flatten();
+                let addr_country = if let Some(aid) = co.shipping_address_id {
+                    saleor_rustify_db::entities::account_address::Entity::find_by_id(aid)
+                        .one(db)
+                        .await
+                        .ok()
+                        .flatten()
+                        .map(|a| a.country.clone())
+                } else {
+                    None
+                };
+                if let (Some(zone), Some(country)) = (zone, addr_country) {
+                    let countries = zone.countries.clone();
+                    let contains = countries
+                        .trim_matches(|c| c == '{' || c == '}')
+                        .split(',')
+                        .map(|s| s.trim().trim_matches('"'))
+                        .any(|c| c.eq_ignore_ascii_case(&country));
+                    if !contains {
+                        return Ok(CheckoutShippingMethodUpdate {
+                            checkout: None,
+                            errors: ckerr_at(
+                                "shippingMethod",
+                                "This shipping method is not applicable.".into(),
+                                "SHIPPING_METHOD_NOT_APPLICABLE",
+                            ),
+                        });
+                    }
+                }
+            }
+        }
         let set_res = match mid {
             Some(m) => saleor_rustify_db::checkout_store::set_assigned_delivery_shipping_method(db, t, m)
                 .await
                 .map(|_| ()),
             None => {
                 let _ = saleor_rustify_db::checkout_store::set_shipping_method_opt(db, t, None).await;
+                let _ = saleor_rustify_db::checkout_store::set_shipping_method_name_opt(db, t, None).await;
                 saleor_rustify_db::checkout_store::set_assigned_delivery_opt(db, t, None).await
             }
         };

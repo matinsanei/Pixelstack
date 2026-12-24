@@ -1703,11 +1703,6 @@ input CollectionInput {
 	externalReference: String
 }
 
-type CollectionPoint {
-	id: ID!
-	name: String
-}
-
 enum CollectionPublished {
 	PUBLISHED
 	HIDDEN
@@ -2384,7 +2379,10 @@ type DeletePrivateMetadata {
 	item: ObjectWithMetadata
 }
 
-union Delivery = ShippingMethodType | CollectionPoint
+type Delivery {
+	id: ID!
+	shippingMethod: ShippingMethod
+}
 
 union DeliveryMethod = ShippingMethod | Warehouse
 
@@ -3146,7 +3144,7 @@ type GqlCheckout {
 	availableShippingMethods: [ShippingMethod!]!
 	shippingMethods: [ShippingMethod!]!
 	deliveryMethod: GqlCheckoutDelivery
-	delivery: GqlCheckoutDelivery
+	delivery: Delivery
 	problems: [JSON!]!
 	subtotalPrice: TaxedMoney!
 	shippingPrice: TaxedMoney!

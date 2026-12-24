@@ -1051,6 +1051,57 @@ pub async fn refresh_checkout_discounts_and_totals(
 
 /// Load a checkout + its lines in Django ordering (`created_at`, `id`).
 /// Missing token -> `Ok(None)` (mirrors `Checkout.DoesNotExist` handling).
+pub async fn checkout_requires_shipping(
+    db: &impl sea_orm::ConnectionTrait,
+    checkout_token: Uuid,
+) -> Result<bool> {
+    use crate::entities::{product_product, product_producttype, product_productvariant};
+    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+    let lines: Vec<i32> = checkout_checkoutline::Entity::find()
+        .select_only()
+        .column(checkout_checkoutline::Column::VariantId)
+        .filter(checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
+        .into_tuple()
+        .all(db)
+        .await
+        .map_err(|e| DbError::SeaOrm(e))?;
+    if lines.is_empty() {
+        return Ok(false);
+    }
+    let variants: Vec<(i32, i32)> = product_productvariant::Entity::find()
+        .select_only()
+        .column(product_productvariant::Column::Id)
+        .column(product_productvariant::Column::ProductId)
+        .filter(product_productvariant::Column::Id.is_in(lines.clone()))
+        .into_tuple()
+        .all(db)
+        .await
+        .map_err(|e| DbError::SeaOrm(e))?;
+    let prod_ids: Vec<i32> = variants.iter().map(|(_, p)| *p).collect();
+    let types: Vec<(i32, i32)> = product_product::Entity::find()
+        .select_only()
+        .column(product_product::Column::Id)
+        .column(product_product::Column::ProductTypeId)
+        .filter(product_product::Column::Id.is_in(prod_ids))
+        .into_tuple()
+        .all(db)
+        .await
+        .map_err(|e| DbError::SeaOrm(e))?;
+    let type_ids: Vec<i32> = types.iter().map(|(_, t)| *t).collect();
+    let flags: Vec<bool> = product_producttype::Entity::find()
+        .select_only()
+        .column(product_producttype::Column::IsShippingRequired)
+        .filter(product_producttype::Column::Id.is_in(type_ids))
+        .into_tuple::<(bool,)>()
+        .all(db)
+        .await
+        .map_err(|e| DbError::SeaOrm(e))?
+        .into_iter()
+        .map(|(b,)| b)
+        .collect();
+    Ok(flags.into_iter().any(|b| b))
+}
+
 pub async fn load_checkout(
     db: &impl sea_orm::ConnectionTrait,
     token: Uuid,
@@ -1478,6 +1529,7 @@ macro_rules! checkout_setter {
             let mut am: checkout_checkout::ActiveModel = co.into();
             am.$col = Set(value);
             am.search_index_dirty = Set(true);
+            am.last_change = Set(now().into());
             am.update(db).await?;
             Ok(())
         }
@@ -1489,6 +1541,7 @@ checkout_setter!(set_note_text, note, String);
 checkout_setter!(set_language_code, language_code, String);
 checkout_setter!(set_customer_opt, user_id, Option<i32>);
 checkout_setter!(set_shipping_method_opt, shipping_method_id, Option<i32>);
+checkout_setter!(set_shipping_method_name_opt, shipping_method_name, Option<String>);
 checkout_setter!(set_collection_point_opt, collection_point_id, Option<Uuid>);
 checkout_setter!(set_assigned_delivery_opt, assigned_delivery_id, Option<Uuid>);
 
@@ -1575,8 +1628,10 @@ pub async fn set_assigned_delivery_shipping_method(
     let mut am: checkout_checkout::ActiveModel = co.into();
     am.assigned_delivery_id = Set(Some(delivery_id));
     am.shipping_method_id = Set(Some(method_id));
+    am.shipping_method_name = Set(Some(method.name.clone()));
     am.collection_point_id = Set(None);
     am.search_index_dirty = Set(true);
+    am.last_change = Set(now().into());
     am.update(db).await?;
     Ok(delivery_id)
 }
