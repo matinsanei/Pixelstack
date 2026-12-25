@@ -149,6 +149,60 @@ pub struct GqlAppConnection {
     pub page_info: PageInfo,
 }
 
+/// Saleor `AppManifestRequiredSaleorVersion` (Dashboard 3.23.47).
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "AppManifestRequiredSaleorVersion")]
+pub struct GqlAppManifestRequiredSaleorVersion {
+    pub constraint: String,
+    pub satisfied: bool,
+}
+
+/// Saleor `CircuitBreakerStateEnum` (Dashboard 3.23.47).
+#[derive(async_graphql::Enum, Copy, Clone, Eq, PartialEq)]
+#[graphql(name = "CircuitBreakerStateEnum")]
+pub enum GqlCircuitBreakerStateEnum {
+    #[graphql(name = "CLOSED")]
+    Closed,
+    #[graphql(name = "HALF_OPEN")]
+    HalfOpen,
+    #[graphql(name = "OPEN")]
+    Open,
+}
+
+/// Saleor `AppSelfUpdateErrorCode` (Saleor 3.23).
+#[derive(async_graphql::Enum, Copy, Clone, Eq, PartialEq)]
+#[graphql(name = "AppSelfUpdateErrorCode")]
+pub enum GqlAppSelfUpdateErrorCode {
+    #[graphql(name = "GRAPHQL_ERROR")]
+    GraphqlError,
+    #[graphql(name = "INVALID")]
+    Invalid,
+    #[graphql(name = "REQUIRED")]
+    Required,
+}
+
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "AppSelfUpdateError")]
+pub struct GqlAppSelfUpdateError {
+    pub field: Option<String>,
+    pub message: Option<String>,
+    pub code: GqlAppSelfUpdateErrorCode,
+}
+
+#[derive(async_graphql::InputObject, Clone)]
+#[graphql(name = "AppSelfUpdateInput")]
+pub struct GqlAppSelfUpdateInput {
+    #[graphql(name = "deprecationReason")]
+    pub deprecation_reason: Option<String>,
+}
+
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "AppSelfUpdate")]
+pub struct GqlAppSelfUpdate {
+    pub app: Option<gen::App>,
+    pub errors: Vec<GqlAppSelfUpdateError>,
+}
+
 /// Saleor `AppExtension` — Dashboard `ExtensionList` fragment shape.
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "AppExtension")]
@@ -453,6 +507,24 @@ async fn load_apps(
         .all(db)
         .await?;
     Ok(rows.iter().map(|m| to_gql(&to_row(m))).collect())
+}
+
+/// Extensions for a single app (used by `App.extensions`).
+pub(crate) async fn load_extensions_for_app(
+    db: &sea_orm::DatabaseConnection,
+    app_id: i32,
+) -> Result<Vec<GqlAppExtension>, sea_orm::DbErr> {
+    let rows = load_extensions(db).await?;
+    Ok(rows
+        .into_iter()
+        .filter(|e| {
+            e.app
+                .id
+                .as_ref()
+                .and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))
+                == Some(app_id)
+        })
+        .collect())
 }
 
 /// Slim select over `app_appextension` + parent app + extension permissions.
@@ -1345,6 +1417,56 @@ impl AppsMutation {
             Err(e) => Ok(GqlAppReenableSyncWebhooks { errors: vec![apperr(None, e.to_string())], app: None }),
         }
     }
+
+    /// Update fields on the calling app (Saleor 3.23 `appSelfUpdate`).
+    async fn app_self_update(
+        &self,
+        ctx: &Context<'_>,
+        input: GqlAppSelfUpdateInput,
+    ) -> Result<GqlAppSelfUpdate> {
+        let g = ctx.data::<GqlContext>()?;
+        let db = g.db()?;
+        let aid = crate::account::app_caller(ctx, db).await?;
+        use sea_orm::{ActiveModelTrait, EntityTrait, Set};
+        let row = saleor_rustify_db::entities::app_app::Entity::find_by_id(aid)
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        let Some(row) = row else {
+            return Ok(GqlAppSelfUpdate {
+                app: None,
+                errors: vec![GqlAppSelfUpdateError {
+                    field: None,
+                    message: Some("App not found.".into()),
+                    code: GqlAppSelfUpdateErrorCode::Invalid,
+                }],
+            });
+        };
+        if let Some(reason) = input.deprecation_reason {
+            let trimmed = reason.trim();
+            let new_val = if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed.chars().take(2048).collect::<String>())
+            };
+            let mut am: saleor_rustify_db::entities::app_app::ActiveModel = row.into();
+            am.deprecation_reason = Set(new_val);
+            if let Err(e) = am.update(db).await {
+                return Ok(GqlAppSelfUpdate {
+                    app: None,
+                    errors: vec![GqlAppSelfUpdateError {
+                        field: Some("deprecationReason".into()),
+                        message: Some(e.to_string()),
+                        code: GqlAppSelfUpdateErrorCode::GraphqlError,
+                    }],
+                });
+            }
+        }
+        Ok(GqlAppSelfUpdate {
+            app: mini_app(db, aid).await?,
+            errors: vec![],
+        })
+    }
 }
 
 /// One installation row → payload.
@@ -1553,5 +1675,12 @@ fn manifest_view(v: &serde_json::Value) -> gen::Manifest {
         support_url: s("supportUrl"),
         extensions: exts,
         brand: None,
+        required_saleor_version: v
+            .get("requiredSaleorVersion")
+            .and_then(|x| x.as_str())
+            .map(|c| GqlAppManifestRequiredSaleorVersion {
+                constraint: c.to_string(),
+                satisfied: true,
+            }),
     }
 }

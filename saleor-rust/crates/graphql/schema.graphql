@@ -188,6 +188,8 @@ type App implements Node & ObjectWithMetadata {
 	brand: AppBrand
 	deprecationReason: String
 	problems(limit: Int): [AppProblem!]!
+	requiredSaleorVersion: AppManifestRequiredSaleorVersion
+	extensions: [AppExtension!]!
 	genIfaceId: ID
 	genIfaceMetadata: [MetadataItem!]!
 	genIfacePrivateMetadata: [MetadataItem!]!
@@ -324,6 +326,14 @@ type AppManifestExtension {
 	targetName: String
 }
 
+"""
+Saleor `AppManifestRequiredSaleorVersion` (Dashboard 3.23.47).
+"""
+type AppManifestRequiredSaleorVersion {
+	constraint: String!
+	satisfied: Boolean!
+}
+
 type AppProblem {
 	id: ID
 	createdAt: DateTime
@@ -388,6 +398,30 @@ type AppReenableSyncWebhooks {
 type AppRetryInstall {
 	errors: [AppError!]!
 	appInstallation: AppInstallation
+}
+
+type AppSelfUpdate {
+	app: App
+	errors: [AppSelfUpdateError!]!
+}
+
+type AppSelfUpdateError {
+	field: String
+	message: String
+	code: AppSelfUpdateErrorCode!
+}
+
+"""
+Saleor `AppSelfUpdateErrorCode` (Saleor 3.23).
+"""
+enum AppSelfUpdateErrorCode {
+	GRAPHQL_ERROR
+	INVALID
+	REQUIRED
+}
+
+input AppSelfUpdateInput {
+	deprecationReason: String
 }
 
 enum AppSortField {
@@ -1585,6 +1619,15 @@ input CheckoutValidationRules {
 type ChoiceValue {
 	raw: String
 	verbose: String
+}
+
+"""
+Saleor `CircuitBreakerStateEnum` (Dashboard 3.23.47).
+"""
+enum CircuitBreakerStateEnum {
+	CLOSED
+	HALF_OPEN
+	OPEN
 }
 
 type Collection implements Node & ObjectWithMetadata {
@@ -4548,6 +4591,7 @@ type Manifest {
 	supportUrl: String
 	extensions: [AppManifestExtension!]!
 	brand: AppManifestBrand
+	requiredSaleorVersion: AppManifestRequiredSaleorVersion
 }
 
 enum MarkAsPaidStrategyEnum {
@@ -5757,6 +5801,10 @@ type Mutation {
 	deleteMetadata(id: ID!, keys: [String!]!): DeleteMetadata!
 	updatePrivateMetadata(id: ID!, input: [MetadataInput!]!): UpdatePrivateMetadata!
 	deletePrivateMetadata(id: ID!, keys: [String!]!): DeletePrivateMetadata!
+	"""
+	Translate product media alt text (Saleor 3.23.47 `productMediaTranslate`).
+	"""
+	productMediaTranslate(id: ID!, input: ProductMediaTranslationInput!, languageCode: LanguageCodeEnum!): ProductMediaTranslate!
 	productTranslate(id: ID!, input: TranslationInput!, languageCode: LanguageCodeEnum!): ProductTranslate!
 	productVariantTranslate(id: ID!, input: NameTranslationInput!, languageCode: LanguageCodeEnum!): ProductVariantTranslate!
 	categoryTranslate(id: ID!, input: TranslationInput!, languageCode: LanguageCodeEnum!): CategoryTranslate!
@@ -5920,6 +5968,10 @@ type Mutation {
 	Re-enable an app's sync webhooks (Django `appReenableSyncWebhooks`).
 	"""
 	appReenableSyncWebhooks(appId: ID!): AppReenableSyncWebhooks!
+	"""
+	Update fields on the calling app (Saleor 3.23 `appSelfUpdate`).
+	"""
+	appSelfUpdate(input: AppSelfUpdateInput!): AppSelfUpdate!
 	"""
 	Upload a file (Django `fileUpload`): validate + store under
 	`file_upload/`, return URL + content type.
@@ -7920,6 +7972,27 @@ type ProductMediaReorder {
 	errors: [ProductError!]!
 }
 
+type ProductMediaTranslate {
+	errors: [ProductMediaTranslateError!]!
+	productMedia: ProductMedia
+}
+
+type ProductMediaTranslateError {
+	field: String
+	message: String
+	code: ProductMediaTranslateErrorCode!
+}
+
+enum ProductMediaTranslateErrorCode {
+	GRAPHQL_ERROR
+	INVALID
+	NOT_FOUND
+}
+
+input ProductMediaTranslationInput {
+	alt: String
+}
+
 type ProductMediaUpdate {
 	product: Product
 	errors: [ProductError!]!
@@ -8158,6 +8231,7 @@ type ProductVariant implements Node & ObjectWithMetadata {
 	attributes(variantSelection: VariantAttributeScope): [SelectedAttribute!]!
 	assignedAttributes(variantSelection: VariantAttributeScope): [SelectedAttribute!]!
 	preorder: PreorderData
+	isAvailableForPurchase: Boolean
 	translation(languageCode: LanguageCodeEnum!): ProductVariantTranslation
 	genIfaceId: ID
 	genIfaceMetadata: [MetadataItem!]!
@@ -10855,6 +10929,8 @@ type Webhook implements Node {
 	customHeaders: JSONString
 	payloadGeneration: WebhookPayloadGenerationEnum
 	eventDeliveries(sortBy: EventDeliverySortingInput, filter: EventDeliveryFilterInput, before: String, after: String, first: Int, last: Int): EventDeliveryCountableConnection
+	breakerState: CircuitBreakerStateEnum!
+	breakerLastStateChange: DateTime
 	genIfaceId: ID
 }
 

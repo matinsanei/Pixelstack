@@ -188,6 +188,25 @@ impl App {
 
     }
 
+    #[graphql(name = "requiredSaleorVersion")]
+    async fn required_saleor_version(
+        &self,
+        _ctx: &Context<'_>,
+    ) -> Option<crate::apps::GqlAppManifestRequiredSaleorVersion> {
+        None
+    }
+
+    #[graphql(name = "extensions")]
+    async fn extensions(&self, ctx: &Context<'_>) -> Vec<crate::apps::GqlAppExtension> {
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else {
+            return vec![];
+        };
+        let Some(aid) = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)) else {
+            return vec![];
+        };
+        crate::apps::load_extensions_for_app(db, aid).await.unwrap_or_default()
+    }
+
     pub async fn gen_iface_id(&self) -> Option<ID> {
 
         self.id.clone()
@@ -4255,6 +4274,9 @@ pub struct Manifest {
     #[graphql(name = "brand")]
     pub brand: Option<AppManifestBrand>,
 
+    #[graphql(name = "requiredSaleorVersion")]
+    pub required_saleor_version: Option<crate::apps::GqlAppManifestRequiredSaleorVersion>,
+
 }
 
 
@@ -7503,6 +7525,40 @@ impl ProductVariant {
     #[graphql(name = "preorder")]
     async fn preorder(&self, _ctx: &Context<'_>) -> Option<PreorderData> {
         None
+    }
+
+    #[graphql(name = "isAvailableForPurchase")]
+    async fn is_available_for_purchase(&self, ctx: &Context<'_>) -> Option<bool> {
+        let ch = crate::catalog::request_channel(ctx);
+        if let Some(ref slug) = ch {
+            if let Some(l) = self.channel_listings.iter().find(|l| {
+                l.channel.as_ref().and_then(|c| c.slug.as_deref()) == Some(slug.as_str())
+            }) {
+                return Some(l.is_available_for_purchase.unwrap_or(true));
+            }
+            if let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) {
+                if let Some(vid) = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)) {
+                    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
+                    if let Ok(Some(ch_row)) = saleor_rustify_db::entities::channel_channel::Entity::find()
+                        .filter(saleor_rustify_db::entities::channel_channel::Column::Slug.eq(slug.as_str()))
+                        .one(db)
+                        .await
+                    {
+                        if let Ok(Some(l)) = saleor_rustify_db::entities::product_productvariantchannellisting::Entity::find()
+                            .filter(saleor_rustify_db::entities::product_productvariantchannellisting::Column::VariantId.eq(vid))
+                            .filter(saleor_rustify_db::entities::product_productvariantchannellisting::Column::ChannelId.eq(ch_row.id))
+                            .one(db)
+                            .await
+                        {
+                            return Some(l.is_available_for_purchase);
+                        }
+                        return Some(false);
+                    }
+                }
+            }
+            return Some(false);
+        }
+        Some(true)
     }
 
     #[graphql(name = "translation")]
@@ -11009,6 +11065,16 @@ impl Webhook {
 
         None
 
+    }
+
+    #[graphql(name = "breakerState")]
+    async fn breaker_state(&self) -> crate::apps::GqlCircuitBreakerStateEnum {
+        crate::apps::GqlCircuitBreakerStateEnum::Closed
+    }
+
+    #[graphql(name = "breakerLastStateChange")]
+    async fn breaker_last_state_change(&self) -> Option<DateTime<Utc>> {
+        None
     }
 
     pub async fn gen_iface_id(&self) -> Option<ID> {

@@ -1193,8 +1193,120 @@ async fn reorder_assigned_values(
     Ok(())
 }
 
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "ProductMediaTranslation")]
+pub struct GqlProductMediaTranslation {
+    pub id: ID,
+    pub language: crate::commerce::GqlLanguageDisplay,
+    pub alt: String,
+}
+
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "ProductMediaTranslatableContent", complex)]
+pub struct GqlProductMediaTranslatableContent {
+    pub id: ID,
+    #[graphql(name = "productMediaId")]
+    pub product_media_id: ID,
+    pub alt: String,
+    #[graphql(name = "productMedia")]
+    pub product_media: Option<gen::ProductMedia>,
+}
+
+#[async_graphql::ComplexObject]
+impl GqlProductMediaTranslatableContent {
+    async fn translation(
+        &self,
+        _ctx: &Context<'_>,
+        #[graphql(name = "languageCode")] _language_code: gen::LanguageCodeEnum,
+    ) -> Option<GqlProductMediaTranslation> {
+        None
+    }
+}
+
+#[derive(async_graphql::InputObject, Clone)]
+#[graphql(name = "ProductMediaTranslationInput")]
+pub struct GqlProductMediaTranslationInput {
+    pub alt: Option<String>,
+}
+
+#[derive(async_graphql::Enum, Copy, Clone, Eq, PartialEq)]
+#[graphql(name = "ProductMediaTranslateErrorCode")]
+pub enum GqlProductMediaTranslateErrorCode {
+    #[graphql(name = "GRAPHQL_ERROR")]
+    GraphqlError,
+    #[graphql(name = "INVALID")]
+    Invalid,
+    #[graphql(name = "NOT_FOUND")]
+    NotFound,
+}
+
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "ProductMediaTranslateError")]
+pub struct GqlProductMediaTranslateError {
+    pub field: Option<String>,
+    pub message: Option<String>,
+    pub code: GqlProductMediaTranslateErrorCode,
+}
+
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "ProductMediaTranslate")]
+pub struct GqlProductMediaTranslate {
+    pub errors: Vec<GqlProductMediaTranslateError>,
+    #[graphql(name = "productMedia")]
+    pub product_media: Option<gen::ProductMedia>,
+}
+
 #[Object]
 impl TranslationMutation {
+    /// Translate product media alt text (Saleor 3.23.47 `productMediaTranslate`).
+    async fn product_media_translate(
+        &self,
+        ctx: &Context<'_>,
+        id: ID,
+        input: GqlProductMediaTranslationInput,
+        #[graphql(name = "languageCode")] language_code: gen::LanguageCodeEnum,
+    ) -> Result<GqlProductMediaTranslate> {
+        let _ = crate::account::require_perm(ctx, "manage_translations").await?;
+        let g = ctx.data::<GqlContext>()?;
+        let db = g.db()?;
+        let lang = gen::language_code_value(&language_code);
+        let Some(eid) = gid_of(&id) else {
+            return Ok(GqlProductMediaTranslate {
+                errors: vec![GqlProductMediaTranslateError {
+                    field: Some("id".into()),
+                    message: Some("Invalid product media ID.".into()),
+                    code: GqlProductMediaTranslateErrorCode::Invalid,
+                }],
+                product_media: None,
+            });
+        };
+        let r = upsert_tr(
+            db,
+            "product_productmedia",
+            "product_productmediatranslation",
+            "product_media_id",
+            eid,
+            lang,
+            &[("alt", input.alt.clone())],
+            &[],
+        )
+        .await;
+        match r {
+            Ok(()) => Ok(GqlProductMediaTranslate {
+                errors: vec![],
+                product_media: None,
+            }),
+            Err(e) => Ok(GqlProductMediaTranslate {
+                errors: vec![GqlProductMediaTranslateError {
+                    field: None,
+                    message: Some(e),
+                    code: GqlProductMediaTranslateErrorCode::GraphqlError,
+                }],
+                product_media: None,
+            }),
+        }
+    }
+
     async fn product_translate(
         &self,
         ctx: &Context<'_>,
