@@ -182,7 +182,7 @@ pub async fn create_sale_as_promotion(
             catalogue_predicate: pred,
             order_predicate: json!({}),
             reward_value_type: Some(vt.to_string()),
-            reward_value: Some(value),
+            reward_value: if value > Decimal::ZERO { Some(value) } else { None },
             reward_type: Some("subtotal_discount".to_string()),
             channel_ids,
             gift_variant_ids: vec![],

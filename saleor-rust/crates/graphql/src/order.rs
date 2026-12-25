@@ -474,7 +474,7 @@ pub(crate) async fn to_gen_order(
         metadata: vec![],
         created: Some(h.created_at.into()),
         updated_at: None,
-        status: Some(h.status.clone()),
+        status: Some(h.status.to_uppercase()),
         user: None,
         billing_address,
         shipping_address,
@@ -3055,7 +3055,7 @@ async fn draft_create_from(
             .filter(|s| !s.is_empty())
         {
             Some(e) => (None, e),
-            None => return Err("user or userEmail is required".to_string()),
+            None => (None, String::new()),
         },
     };
     let mut lines = vec![];

@@ -4688,11 +4688,27 @@ impl CatalogWriteMutation {
                 category: None,
             });
         }
-        let slug = input
-            .slug
-            .clone()
-            .filter(|x| !x.trim().is_empty())
-            .unwrap_or_else(|| crate::common::slugify(&name));
+        let slug = match input.slug.clone().filter(|x| !x.trim().is_empty()) {
+            Some(s) => s,
+            None => {
+                let base = crate::common::slugify(&name);
+                let mut candidate = base.clone();
+                let mut n = 2i32;
+                while saleor_rustify_db::catalog_writes::common::slug_taken(
+                    db,
+                    "product_category",
+                    &candidate,
+                    None,
+                )
+                .await
+                .unwrap_or(false)
+                {
+                    candidate = format!("{base}-{n}");
+                    n += 1;
+                }
+                candidate
+            }
+        };
         let pid = parent
             .map(|p| saleor_rustify_db::catalog::parse_gid(&p.0))
             .unwrap_or(None);
@@ -4815,11 +4831,27 @@ impl CatalogWriteMutation {
                 collection: None,
             });
         }
-        let slug = input
-            .slug
-            .clone()
-            .filter(|x| !x.trim().is_empty())
-            .unwrap_or_else(|| crate::common::slugify(&name));
+        let slug = match input.slug.clone().filter(|x| !x.trim().is_empty()) {
+            Some(s) => s,
+            None => {
+                let base = crate::common::slugify(&name);
+                let mut candidate = base.clone();
+                let mut n = 2i32;
+                while saleor_rustify_db::catalog_writes::common::slug_taken(
+                    db,
+                    "product_collection",
+                    &candidate,
+                    None,
+                )
+                .await
+                .unwrap_or(false)
+                {
+                    candidate = format!("{base}-{n}");
+                    n += 1;
+                }
+                candidate
+            }
+        };
         // Duplicate external reference check (Saleor parity).
         if let Some(er) = input.external_reference.as_deref() {
             let st = sea_orm::Statement::from_sql_and_values(

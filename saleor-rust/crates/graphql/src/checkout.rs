@@ -1142,13 +1142,33 @@ async fn assemble_full_checkout(
         }
     }
     if let Some(mid) = resolved_shipping_mid {
-        let name = mname.get(&mid).cloned().or(resolved_shipping_name);
+        let mid_gid = crate::common::gid("ShippingMethod", mid);
+        let matched = out
+            .shipping_methods
+            .iter()
+            .find(|s| s.id.as_ref().map(|i| i.0.as_str()) == Some(mid_gid.as_str()));
+        let name = mname
+            .get(&mid)
+            .cloned()
+            .or_else(|| matched.and_then(|s| s.name.clone()))
+            .or(resolved_shipping_name);
+        let price = matched.and_then(|s| s.price.clone()).or_else(|| {
+            Some(Money {
+                amount: co
+                    .shipping_price_gross_amount
+                    .to_string()
+                    .parse::<f64>()
+                    .unwrap_or(0.0),
+                currency: co.currency.clone(),
+                fraction_digits: None,
+            })
+        });
         let sm = gen::ShippingMethod {
-            id: Some(ID(crate::common::gid("ShippingMethod", mid))),
+            id: Some(ID(mid_gid)),
             private_metadata: vec![],
             metadata: vec![],
             name,
-            price: None,
+            price,
             active: Some(true),
             message: None,
             minimum_order_price: None,
