@@ -557,17 +557,22 @@ pub struct OrderAddressInput {
 pub async fn insert_address(
     txn: &impl ConnectionTrait,
     a: &OrderAddressInput,
-) -> Result<i32> {    let row = account_address::ActiveModel {
+) -> Result<i32> {
+    let row = account_address::ActiveModel {
         first_name: Set(a.first_name.clone()),
         last_name: Set(a.last_name.clone()),
         company_name: Set(a.company_name.clone()),
         street_address_1: Set(a.street1.clone()),
         street_address_2: Set(a.street2.clone()),
         city: Set(a.city.clone()),
+        city_area: Set(String::new()),
         postal_code: Set(a.postal_code.clone()),
         country: Set(a.country.clone()),
         country_area: Set(a.country_area.clone()),
         phone: Set(a.phone.clone()),
+        metadata: Set(serde_json::json!({})),
+        private_metadata: Set(serde_json::json!({})),
+        validation_skipped: Set(false),
         ..Default::default()
     }
     .insert(txn)

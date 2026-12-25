@@ -3075,9 +3075,6 @@ async fn draft_create_from(
             force_new_line: l.force_new_line.unwrap_or(false),
         });
     }
-    if lines.is_empty() {
-        return Err("draft order needs at least one line".to_string());
-    }
     let opts = saleor_rustify_db::drafts::DraftCreateOptions {
         user_id: uid,
         billing: input.billing_address.as_ref().map(addr_input),

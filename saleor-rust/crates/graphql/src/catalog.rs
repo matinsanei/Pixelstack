@@ -1282,6 +1282,7 @@ pub(crate) struct VariantBatches {
     stocks: std::collections::HashMap<i32, Vec<gen::Stock>>,
     variant_media: std::collections::HashMap<i32, Vec<gen::ProductMedia>>,
     vattrs: std::collections::HashMap<i32, Vec<gen::SelectedAttribute>>,
+    product_ids: std::collections::HashMap<i32, i32>,
 }
 
 fn money(amount: rust_decimal::Decimal, currency: String) -> crate::common::Money {
@@ -1305,6 +1306,7 @@ pub(crate) async fn load_variant_batches(
         stocks: HashMap::new(),
         variant_media: HashMap::new(),
         vattrs: HashMap::new(),
+        product_ids: HashMap::new(),
     };
     if vids.is_empty() {
         return Ok(b);
@@ -1322,9 +1324,12 @@ pub(crate) async fn load_variant_batches(
         ))
         .await
     };
-    for r in q(format!("SELECT id, sku, name, track_inventory, quantity_limit_per_customer, updated_at FROM product_productvariant WHERE id IN ({in_list})"), params.clone())
+    for r in q(format!("SELECT id, product_id, sku, name, track_inventory, quantity_limit_per_customer, updated_at FROM product_productvariant WHERE id IN ({in_list})"), params.clone())
         .await.map_err(|e| Error::new(e.to_string()))? {
         if let Ok(vid) = r.try_get::<i32>("", "id") {
+            if let Ok(pid) = r.try_get::<i32>("", "product_id") {
+                b.product_ids.insert(vid, pid);
+            }
             b.vbase.insert(vid, (
                 r.try_get::<Option<String>>("", "sku").ok().flatten(),
                 r.try_get::<String>("", "name").unwrap_or_default(),
@@ -1543,7 +1548,13 @@ pub(crate) fn build_variant(
         media: m.variant_media.get(&vid).cloned().unwrap_or_default(),
         stocks,
         updated_at: updated,
-        product: None,
+        product: m.product_ids.get(&vid).map(|pid| {
+            Box::new(crate::metadata::lit_product(
+                crate::common::gid("Product", *pid),
+                vec![],
+                vec![],
+            ))
+        }),
     }
 }
 
@@ -4432,12 +4443,13 @@ impl CatalogWriteMutation {
                 }
             }
         }
+        let product_variant = assemble_variants(db, vec![vid])
+            .await?
+            .into_iter()
+            .next()
+            .map(|(_, v)| v);
         Ok(gen::ProductVariantCreate {
-            product_variant: Some(crate::metadata::lit_product_variant(
-                crate::common::gid("ProductVariant", vid),
-                vec![],
-                vec![],
-            )),
+            product_variant,
             errors: vec![],
         })
     }
@@ -4470,14 +4482,17 @@ impl CatalogWriteMutation {
             private_metadata: merged(cur_pmd, input.private_metadata.clone()),
         };
         match saleor_rustify_db::catalog_writes::update_variant(db, vid, &patch).await {
-            Ok(()) => Ok(gen::ProductVariantUpdate {
-                product_variant: Some(crate::metadata::lit_product_variant(
-                    crate::common::gid("ProductVariant", vid),
-                    vec![],
-                    vec![],
-                )),
-                errors: vec![],
-            }),
+            Ok(()) => {
+                let product_variant = assemble_variants(db, vec![vid])
+                    .await?
+                    .into_iter()
+                    .next()
+                    .map(|(_, v)| v);
+                Ok(gen::ProductVariantUpdate {
+                    product_variant,
+                    errors: vec![],
+                })
+            }
             Err(e) => Ok(gen::ProductVariantUpdate {
                 product_variant: None,
                 errors: vec![perr(None, e.to_string())],
@@ -4599,8 +4614,13 @@ impl CatalogWriteMutation {
                 });
             }
         }
+        let product_variant = assemble_variants(db, vec![vid])
+            .await?
+            .into_iter()
+            .next()
+            .map(|(_, v)| v);
         Ok(gen::ProductVariantStocksCreate {
-            product_variant: None,
+            product_variant,
             errors: vec![],
         })
     }
@@ -4640,8 +4660,13 @@ impl CatalogWriteMutation {
                 });
             }
         }
+        let product_variant = assemble_variants(db, vec![vid])
+            .await?
+            .into_iter()
+            .next()
+            .map(|(_, v)| v);
         Ok(gen::ProductVariantStocksUpdate {
-            product_variant: None,
+            product_variant,
             errors: vec![],
         })
     }

@@ -3178,7 +3178,6 @@ type GqlCartItem {
 
 type GqlCheckout {
 	id: ID!
-	channel: String!
 	email: String!
 	currency: String!
 	total: Money!
@@ -3204,6 +3203,7 @@ type GqlCheckout {
 	shippingMethod: ShippingMethod
 	giftCards: [GiftCard!]!
 	taxExemption: Boolean!
+	channel: Channel
 	discountName: String
 	created: DateTime
 	isShippingRequired: Boolean!

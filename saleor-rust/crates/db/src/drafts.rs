@@ -645,12 +645,15 @@ pub async fn create_draft_full(
     actor_id: Option<i32>,
 ) -> Result<DraftOrderView> {
     use sea_orm::TransactionTrait;
-    if lines.is_empty() {
-        return Err(fail("draft order needs at least one line"));
-    }
     let vids: Vec<i32> = lines.iter().map(|l| l.variant_id).collect();
-    let pricing = checkout_pricing(db, channel_slug, &vids).await?;
-    let details = variant_details(db, &vids).await?;
+    let (pricing, details) = if vids.is_empty() {
+        (Default::default(), Default::default())
+    } else {
+        (
+            checkout_pricing(db, channel_slug, &vids).await?,
+            variant_details(db, &vids).await?,
+        )
+    };
     let currency = channel_currency(db, channel_id).await?;
 
     let txn = db.begin().await?;

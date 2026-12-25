@@ -95,6 +95,7 @@ pub struct GqlDelivery {
 #[graphql(complex)]
 pub struct GqlCheckout {
     pub id: ID,
+    #[graphql(skip)]
     pub channel: String,
     pub email: String,
     pub currency: String,
@@ -143,6 +144,47 @@ pub struct GqlCheckout {
 
 #[async_graphql::ComplexObject]
 impl GqlCheckout {
+    #[graphql(name = "channel")]
+    async fn channel(&self, ctx: &Context<'_>) -> Option<gen::Channel> {
+        let db = ctx.data_opt::<GqlContext>().and_then(|g| g.db().ok())?;
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+        let (id, slug, name, is_active, currency_code, default_country): (
+            i32,
+            String,
+            String,
+            bool,
+            String,
+            String,
+        ) = saleor_rustify_db::entities::channel_channel::Entity::find()
+            .select_only()
+            .column(saleor_rustify_db::entities::channel_channel::Column::Id)
+            .column(saleor_rustify_db::entities::channel_channel::Column::Slug)
+            .column(saleor_rustify_db::entities::channel_channel::Column::Name)
+            .column(saleor_rustify_db::entities::channel_channel::Column::IsActive)
+            .column(saleor_rustify_db::entities::channel_channel::Column::CurrencyCode)
+            .column(saleor_rustify_db::entities::channel_channel::Column::DefaultCountry)
+            .filter(saleor_rustify_db::entities::channel_channel::Column::Slug.eq(&self.channel))
+            .into_tuple()
+            .one(db)
+            .await
+            .ok()
+            .flatten()?;
+        let mut c = crate::metadata::lit_channel(
+            crate::common::gid("Channel", id),
+            vec![],
+            vec![],
+        );
+        c.slug = Some(slug);
+        c.name = Some(name);
+        c.is_active = Some(is_active);
+        c.currency_code = Some(currency_code);
+        c.default_country = Some(crate::common::GqlCountryDisplay {
+            code: default_country.clone(),
+            country: default_country,
+        });
+        Some(c)
+    }
+
     #[graphql(name = "discountName")]
     async fn discount_name(&self) -> Option<String> {
         self.voucher_code.clone()
