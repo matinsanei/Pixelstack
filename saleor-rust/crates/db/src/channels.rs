@@ -446,7 +446,11 @@ pub async fn update_channel_settings(
     let mut vals: Vec<sea_orm::Value> = vec![];
     let mut push = |col: &str, v: sea_orm::Value| {
         vals.push(v);
-        sets.push(format!("{col} = ${}", vals.len()));
+        if col == "delete_expired_orders_after" {
+            sets.push(format!("{col} = ${}::interval", vals.len()));
+        } else {
+            sets.push(format!("{col} = ${}", vals.len()));
+        }
     };
     if let Some(x) = patch.auto_confirm {
         push("automatically_confirm_all_new_orders", x.into());
@@ -464,7 +468,12 @@ pub async fn update_channel_settings(
         push("expire_orders_after", x.into());
     }
     if let Some(s) = patch.delete_expired_after {
-        push("delete_expired_orders_after", s.into());
+        let interval_str = if let Ok(days) = s.trim().parse::<i32>() {
+            format!("{days} days")
+        } else {
+            s
+        };
+        push("delete_expired_orders_after", interval_str.into());
     }
     if let Some(s) = patch.allocation_strategy {
         push("allocation_strategy", s.into());

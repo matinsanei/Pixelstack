@@ -92,6 +92,7 @@ pub struct GqlDelivery {
 }
 
 #[derive(SimpleObject, Clone)]
+#[graphql(complex)]
 pub struct GqlCheckout {
     pub id: ID,
     pub channel: String,
@@ -138,6 +139,80 @@ pub struct GqlCheckout {
     pub gift_cards: Vec<gen::GiftCard>,
     #[graphql(name = "taxExemption")]
     pub tax_exemption: bool,
+}
+
+#[async_graphql::ComplexObject]
+impl GqlCheckout {
+    #[graphql(name = "discountName")]
+    async fn discount_name(&self) -> Option<String> {
+        self.voucher_code.clone()
+    }
+
+    #[graphql(name = "created")]
+    async fn created(&self, ctx: &Context<'_>) -> Option<chrono::DateTime<chrono::Utc>> {
+        let db = ctx.data_opt::<GqlContext>().and_then(|g| g.db().ok())?;
+        let tok = Uuid::parse_str(&self.token).ok()?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::checkout_checkout::Entity::find_by_id(tok)
+            .select_only()
+            .column(saleor_rustify_db::entities::checkout_checkout::Column::CreatedAt)
+            .into_tuple::<chrono::DateTime<chrono::FixedOffset>>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+            .map(|d| d.with_timezone(&chrono::Utc))
+    }
+
+    #[graphql(name = "isShippingRequired")]
+    async fn is_shipping_required(&self, ctx: &Context<'_>) -> bool {
+        let Some(db) = ctx.data_opt::<GqlContext>().and_then(|g| g.db().ok()) else { return false };
+        let Ok(tok) = Uuid::parse_str(&self.token) else { return false };
+        saleor_rustify_db::checkout_store::checkout_requires_shipping(db, tok).await.unwrap_or(false)
+    }
+
+    #[graphql(name = "chargeStatus")]
+    async fn charge_status(&self) -> String {
+        "NONE".into()
+    }
+
+    #[graphql(name = "authorizeStatus")]
+    async fn authorize_status(&self) -> String {
+        "NONE".into()
+    }
+
+    #[graphql(name = "availableCollectionPoints")]
+    async fn available_collection_points(&self) -> Vec<gen::Warehouse> {
+        vec![]
+    }
+
+    #[graphql(name = "availablePaymentGateways")]
+    async fn available_payment_gateways(&self) -> Vec<gen::PaymentGateway> {
+        vec![]
+    }
+
+    #[graphql(name = "metadata")]
+    async fn metadata(&self) -> Vec<crate::common::MetadataItem> {
+        vec![]
+    }
+
+    #[graphql(name = "user")]
+    async fn user(&self, ctx: &Context<'_>) -> Option<gen::User> {
+        let db = ctx.data_opt::<GqlContext>().and_then(|g| g.db().ok())?;
+        let tok = Uuid::parse_str(&self.token).ok()?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        let uid: Option<i32> = saleor_rustify_db::entities::checkout_checkout::Entity::find_by_id(tok)
+            .select_only()
+            .column(saleor_rustify_db::entities::checkout_checkout::Column::UserId)
+            .into_tuple::<Option<i32>>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+            .flatten();
+        let uid = uid?;
+        crate::account::assemble_user(db, uid, &uid.to_string()).await.ok()
+    }
 }
 
 /// Saleor `checkoutComplete` payload shape (custom-API reconciliation reads

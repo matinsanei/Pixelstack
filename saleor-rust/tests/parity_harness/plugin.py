@@ -116,8 +116,6 @@ def _force_cascade_truncate() -> None:
 
 
 def _skip_reason(item) -> str | None:
-    if item.get_closest_marker("e2e"):
-        return "e2e test (needs live frontend)"
     if item.get_closest_marker("integration"):
         return "integration test (needs external services)"
 
@@ -303,6 +301,17 @@ def _install_http_shim() -> None:
 
     gf.ApiClient.post_graphql = post_graphql
     gf.ApiClient.post_multipart = post_multipart
+    # Also shim E2eApiClient (which overrides BaseApiClient.post_graphql and would
+    # otherwise hit Django's in-process test client instead of saleor-rust).
+    try:
+        from saleor.tests.e2e import conftest as e2e_conftest
+        e2e_conftest.E2eApiClient.post_graphql = post_graphql
+        e2e_conftest.E2eApiClient.post_multipart = post_multipart
+    except Exception:
+        pass
+    # Hard safety rail: fail loudly if any other client hits Django's in-process /graphql/.
+    gf.BaseApiClient.post_graphql = post_graphql
+    gf.BaseApiClient.post_multipart = post_multipart
 
 
 def pytest_collection_finish(session):

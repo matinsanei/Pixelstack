@@ -658,6 +658,7 @@ type Attribute implements Node & ObjectWithMetadata {
 	availableInGrid: Boolean
 	storefrontSearchPosition: Int
 	withChoices: Boolean
+	externalReference: String
 	choices(sortBy: AttributeChoicesSortingInput, filter: AttributeValueFilterInput, where: AttributeValueWhereInput, search: String, before: String, after: String, first: Int, last: Int): AttributeValueCountableConnection
 	translation(languageCode: LanguageCodeEnum!): AttributeTranslation
 	productTypes(before: String, after: String, first: Int, last: Int): ProductTypeCountableConnection
@@ -3203,6 +3204,15 @@ type GqlCheckout {
 	shippingMethod: ShippingMethod
 	giftCards: [GiftCard!]!
 	taxExemption: Boolean!
+	discountName: String
+	created: DateTime
+	isShippingRequired: Boolean!
+	chargeStatus: String!
+	authorizeStatus: String!
+	availableCollectionPoints: [Warehouse!]!
+	availablePaymentGateways: [PaymentGateway!]!
+	metadata: [MetadataItem!]!
+	user: User
 }
 
 """
@@ -6141,6 +6151,7 @@ type Order implements Node & ObjectWithMetadata {
 	errors: [OrderError!]!
 	statusDisplay: String
 	paymentStatusDisplay: String
+	undiscountedShippingPrice: TaxedMoney
 	genIfaceId: ID
 	genIfaceMetadata: [MetadataItem!]!
 	genIfacePrivateMetadata: [MetadataItem!]!
@@ -7229,6 +7240,8 @@ type Payment implements Node & ObjectWithMetadata {
 	transactions: [Transaction!]!
 	availableCaptureAmount: Money
 	availableRefundAmount: Money
+	chargeStatus: String
+	token: String
 	genIfaceId: ID
 	genIfaceMetadata: [MetadataItem!]!
 	genIfacePrivateMetadata: [MetadataItem!]!
@@ -7752,6 +7765,7 @@ type ProductChannelListing implements Node {
 	availableForPurchaseAt: DateTime
 	isAvailableForPurchase: Boolean
 	pricing: ProductPricingInfo
+	publicationDate: String
 	genIfaceId: ID
 }
 
@@ -8037,6 +8051,7 @@ type ProductPayload {
 
 type ProductPricingInfo {
 	priceRange: TaxedMoneyRange
+	onSale: Boolean
 }
 
 type ProductReorderAttributeValues {
@@ -8117,6 +8132,7 @@ type ProductType implements Node & ObjectWithMetadata {
 	taxClass: TaxClass
 	assignedVariantAttributes: [AssignedVariantAttribute!]!
 	productAttributes: [Attribute!]!
+	isDigital: Boolean!
 	variantAttributes(variantSelection: VariantAttributeScope): [Attribute!]!
 	availableAttributes(filter: AttributeFilterInput, where: AttributeWhereInput, search: String, before: String, after: String, first: Int, last: Int): AttributeCountableConnection
 	genIfaceId: ID
@@ -8546,6 +8562,8 @@ type Promotion implements Node & ObjectWithMetadata {
 	startDate: DateTime
 	endDate: DateTime
 	rules: [PromotionRule!]!
+	createdAt: DateTime
+	events: [JSON!]!
 	genIfaceId: ID
 	genIfaceMetadata: [MetadataItem!]!
 	genIfacePrivateMetadata: [MetadataItem!]!
@@ -8559,6 +8577,7 @@ type PromotionBulkDelete {
 type PromotionCountableConnection {
 	pageInfo: PageInfo
 	edges: [PromotionCountableEdge!]!
+	totalCount: Int
 }
 
 type PromotionCountableEdge {
@@ -8608,6 +8627,7 @@ type PromotionRule implements Node {
 	orderPredicate: JSON
 	rewardType: String
 	giftIds: [ID!]!
+	predicateType: String
 	genIfaceId: ID
 }
 
@@ -9407,6 +9427,7 @@ type ShippingMethod implements Node & ObjectWithMetadata {
 	message: String
 	minimumOrderPrice: Money
 	minimumDeliveryDays: Int
+	maximumDeliveryDays: Int
 	translation(languageCode: LanguageCodeEnum!): ShippingMethodTranslation
 	genIfaceId: ID
 	genIfaceMetadata: [MetadataItem!]!
@@ -10335,6 +10356,7 @@ type TransactionItem implements Node & ObjectWithMetadata {
 	createdBy: UserOrApp
 	externalUrl: String
 	paymentMethodDetails: PaymentMethodDetails
+	order: Order
 	genIfaceId: ID
 	genIfaceMetadata: [MetadataItem!]!
 	genIfacePrivateMetadata: [MetadataItem!]!
@@ -10618,6 +10640,7 @@ type VariantPricingInfo {
 	onSale: Boolean
 	price: TaxedMoney
 	priceUndiscounted: TaxedMoney
+	discount: TaxedMoney
 }
 
 type VendorPayload {
@@ -10653,6 +10676,7 @@ type Voucher implements Node & ObjectWithMetadata {
 	discountValueType: String
 	type: String
 	channelListings: [VoucherChannelListing!]!
+	discountValue: Float
 	codes(before: String, after: String, first: Int, last: Int): VoucherCodeCountableConnection
 	categories(before: String, after: String, first: Int, last: Int): CategoryCountableConnection
 	collections(before: String, after: String, first: Int, last: Int): CollectionCountableConnection

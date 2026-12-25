@@ -1178,6 +1178,16 @@ pub struct Attribute {
 #[ComplexObject]
 impl Attribute {
 
+    #[graphql(name = "externalReference")]
+    async fn external_reference(&self, ctx: &Context<'_>) -> Option<String> {
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else { return None };
+        let Some(aid) = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)) else { return None };
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::attribute_attribute::Entity::find_by_id(aid)
+            .select_only().column(saleor_rustify_db::entities::attribute_attribute::Column::ExternalReference)
+            .into_tuple::<Option<String>>().one(db).await.ok().flatten().flatten()
+    }
+
     #[graphql(name = "choices")]
     async fn choices(&self, ctx: &Context<'_>, #[graphql(name = "sortBy")] _arg_sort_by: Option<AttributeChoicesSortingInput>, #[graphql(name = "filter")] _arg_filter: Option<AttributeValueFilterInput>, #[graphql(name = "where")] _arg_where: Option<AttributeValueWhereInput>, #[graphql(name = "search")] _arg_search: Option<String>, #[graphql(name = "before")] _arg_before: Option<String>, #[graphql(name = "after")] _arg_after: Option<String>, #[graphql(name = "first")] _arg_first: Option<i32>, #[graphql(name = "last")] _arg_last: Option<i32>) -> Option<AttributeValueCountableConnection> {
 
@@ -4905,6 +4915,26 @@ pub struct Order {
 #[ComplexObject]
 impl Order {
 
+    #[graphql(name = "undiscountedShippingPrice")]
+    async fn undiscounted_shipping_price(&self, ctx: &Context<'_>) -> Option<crate::order::GqlTaxedMoney> {
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else { return None };
+        let Some(oid) = self.id.as_ref().and_then(|i| crate::common::parse_uuid_gid(&i.0)) else { return None };
+        use sea_orm::{EntityTrait, QuerySelect};
+        let (net, gross, cur): (rust_decimal::Decimal, rust_decimal::Decimal, String) =
+            saleor_rustify_db::entities::order_order::Entity::find_by_id(oid)
+                .select_only()
+                .column(saleor_rustify_db::entities::order_order::Column::UndiscountedBaseShippingPriceAmount)
+                .column(saleor_rustify_db::entities::order_order::Column::UndiscountedBaseShippingPriceAmount)
+                .column(saleor_rustify_db::entities::order_order::Column::Currency)
+                .into_tuple().one(db).await.ok().flatten()?;
+        Some(crate::order::GqlTaxedMoney {
+            gross: crate::common::Money { amount: gross.to_string().parse().unwrap_or(0.0), currency: cur.clone(), fraction_digits: None },
+            net: crate::common::Money { amount: net.to_string().parse().unwrap_or(0.0), currency: cur.clone(), fraction_digits: None },
+            tax: None,
+            currency: Some(cur),
+        })
+    }
+
     pub async fn gen_iface_id(&self) -> Option<ID> {
 
         self.id.clone()
@@ -6404,6 +6434,26 @@ pub struct Payment {
 #[ComplexObject]
 impl Payment {
 
+    #[graphql(name = "chargeStatus")]
+    async fn charge_status(&self, ctx: &Context<'_>) -> Option<String> {
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else { return None };
+        let Some(pid) = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)) else { return None };
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::payment_payment::Entity::find_by_id(pid)
+            .select_only().column(saleor_rustify_db::entities::payment_payment::Column::ChargeStatus)
+            .into_tuple::<String>().one(db).await.ok().flatten().map(|s| s.to_uppercase().replace('-', "_"))
+    }
+
+    #[graphql(name = "token")]
+    async fn token(&self, ctx: &Context<'_>) -> Option<String> {
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else { return None };
+        let Some(pid) = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)) else { return None };
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::payment_payment::Entity::find_by_id(pid)
+            .select_only().column(saleor_rustify_db::entities::payment_payment::Column::Token)
+            .into_tuple::<String>().one(db).await.ok().flatten()
+    }
+
     pub async fn gen_iface_id(&self) -> Option<ID> {
 
         self.id.clone()
@@ -6957,6 +7007,11 @@ pub struct ProductChannelListing {
 #[ComplexObject]
 impl ProductChannelListing {
 
+    #[graphql(name = "publicationDate")]
+    async fn publication_date(&self) -> Option<String> {
+        self.published_at.as_ref().map(|d| d.date_naive().to_string())
+    }
+
     pub async fn gen_iface_id(&self) -> Option<ID> {
 
         self.id.clone()
@@ -7194,12 +7249,20 @@ pub struct ProductMediaUpdate {
 
 
 #[derive(SimpleObject, Clone)]
-#[graphql(name = "ProductPricingInfo")]
+#[graphql(name = "ProductPricingInfo", complex)]
 pub struct ProductPricingInfo {
 
     #[graphql(name = "priceRange")]
     pub price_range: Option<TaxedMoneyRange>,
 
+}
+
+#[ComplexObject]
+impl ProductPricingInfo {
+    #[graphql(name = "onSale")]
+    async fn on_sale(&self) -> Option<bool> {
+        Some(false)
+    }
 }
 
 
@@ -7332,6 +7395,16 @@ pub struct ProductType {
 
 #[ComplexObject]
 impl ProductType {
+
+    #[graphql(name = "isDigital")]
+    async fn is_digital(&self, ctx: &Context<'_>) -> bool {
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else { return false };
+        let Some(ptid) = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)) else { return false };
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::product_producttype::Entity::find_by_id(ptid)
+            .select_only().column(saleor_rustify_db::entities::product_producttype::Column::IsDigital)
+            .into_tuple::<bool>().one(db).await.ok().flatten().unwrap_or(false)
+    }
 
     #[graphql(name = "variantAttributes")]
     async fn variant_attributes(&self, #[graphql(name = "variantSelection")] _arg_variant_selection: Option<VariantAttributeScope>) -> Vec<Attribute> {
@@ -8029,6 +8102,22 @@ pub struct Promotion {
 #[ComplexObject]
 impl Promotion {
 
+    #[graphql(name = "createdAt")]
+    async fn created_at(&self, ctx: &Context<'_>) -> Option<DateTime<Utc>> {
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else { return None };
+        let Some(pid) = self.id.as_ref().and_then(|i| crate::common::parse_uuid_gid(&i.0)) else { return None };
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::discount_promotion::Entity::find_by_id(pid)
+            .select_only().column(saleor_rustify_db::entities::discount_promotion::Column::CreatedAt)
+            .into_tuple::<chrono::DateTime<chrono::FixedOffset>>().one(db).await.ok().flatten()
+            .map(|d| d.with_timezone(&Utc))
+    }
+
+    #[graphql(name = "events")]
+    async fn events(&self) -> Vec<serde_json::Value> {
+        vec![]
+    }
+
     pub async fn gen_iface_id(&self) -> Option<ID> {
 
         self.id.clone()
@@ -8051,7 +8140,7 @@ impl Promotion {
 
 
 #[derive(SimpleObject, Clone)]
-#[graphql(name = "PromotionCountableConnection")]
+#[graphql(name = "PromotionCountableConnection", complex)]
 pub struct PromotionCountableConnection {
 
     #[graphql(name = "pageInfo")]
@@ -8060,6 +8149,14 @@ pub struct PromotionCountableConnection {
     #[graphql(name = "edges")]
     pub edges: Vec<PromotionCountableEdge>,
 
+}
+
+#[ComplexObject]
+impl PromotionCountableConnection {
+    #[graphql(name = "totalCount")]
+    async fn total_count(&self) -> Option<i32> {
+        Some(self.edges.len() as i32)
+    }
 }
 
 
@@ -8170,6 +8267,15 @@ pub struct PromotionRule {
 
 #[ComplexObject]
 impl PromotionRule {
+
+    #[graphql(name = "predicateType")]
+    async fn predicate_type(&self) -> Option<String> {
+        if self.order_predicate.is_some() {
+            Some("ORDER".into())
+        } else {
+            Some("CATALOGUE".into())
+        }
+    }
 
     pub async fn gen_iface_id(&self) -> Option<ID> {
 
@@ -8744,6 +8850,16 @@ pub struct ShippingMethod {
 
 #[ComplexObject]
 impl ShippingMethod {
+
+    #[graphql(name = "maximumDeliveryDays")]
+    async fn maximum_delivery_days(&self, ctx: &Context<'_>) -> Option<i32> {
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else { return None };
+        let Some(mid) = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)) else { return None };
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::shipping_shippingmethod::Entity::find_by_id(mid)
+            .select_only().column(saleor_rustify_db::entities::shipping_shippingmethod::Column::MaximumDeliveryDays)
+            .into_tuple::<Option<i32>>().one(db).await.ok().flatten().flatten()
+    }
 
     #[graphql(name = "translation")]
     async fn translation(&self, ctx: &Context<'_>, #[graphql(name = "languageCode")] _arg_language_code: LanguageCodeEnum) -> Option<ShippingMethodTranslation> {
@@ -10191,6 +10307,11 @@ pub struct TransactionItem {
 #[ComplexObject]
 impl TransactionItem {
 
+    #[graphql(name = "order")]
+    async fn order(&self) -> Option<Order> {
+        None
+    }
+
     pub async fn gen_iface_id(&self) -> Option<ID> {
 
         self.id.clone()
@@ -10591,7 +10712,7 @@ pub struct VariantMediaUnassign {
 
 
 #[derive(SimpleObject, Clone)]
-#[graphql(name = "VariantPricingInfo")]
+#[graphql(name = "VariantPricingInfo", complex)]
 pub struct VariantPricingInfo {
 
     #[graphql(name = "onSale")]
@@ -10603,6 +10724,14 @@ pub struct VariantPricingInfo {
     #[graphql(name = "priceUndiscounted")]
     pub price_undiscounted: Option<crate::order::GqlTaxedMoney>,
 
+}
+
+#[ComplexObject]
+impl VariantPricingInfo {
+    #[graphql(name = "discount")]
+    async fn discount(&self) -> Option<crate::order::GqlTaxedMoney> {
+        None
+    }
 }
 
 
@@ -10672,6 +10801,11 @@ pub struct Voucher {
 
 #[ComplexObject]
 impl Voucher {
+
+    #[graphql(name = "discountValue")]
+    async fn discount_value(&self) -> Option<f64> {
+        self.channel_listings.first().and_then(|l| l.discount_value)
+    }
 
     #[graphql(name = "codes")]
     async fn codes(&self, #[graphql(name = "before")] _arg_before: Option<String>, #[graphql(name = "after")] _arg_after: Option<String>, #[graphql(name = "first")] _arg_first: Option<i32>, #[graphql(name = "last")] _arg_last: Option<i32>) -> Option<VoucherCodeCountableConnection> {
