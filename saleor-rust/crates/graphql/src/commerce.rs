@@ -3001,7 +3001,11 @@ impl CommerceMutation {
                 return Ok(err("channel slug must be specified when user_email is provided".into()));
             }
         }
-        let expiry = input.expiry_date.as_ref().map(|d| d.date_naive());
+        let expiry = input.expiry_date.as_deref().and_then(|s| {
+            chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d")
+                .ok()
+                .or_else(|| chrono::DateTime::parse_from_rfc3339(s).ok().map(|d| d.date_naive()))
+        });
         let card = match saleor_rustify_db::giftcards::issue(db, saleor_rustify_db::giftcards::IssueInput {
             initial_balance: amount,
             currency: input.balance.currency.clone(),
@@ -3093,7 +3097,11 @@ impl CommerceMutation {
             },
             None => None,
         };
-        let expiry = input.expiry_date.as_ref().map(|d| Some(d.date_naive()));
+        let expiry = input.expiry_date.as_deref().map(|s| {
+            chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d")
+                .ok()
+                .or_else(|| chrono::DateTime::parse_from_rfc3339(s).ok().map(|d| d.date_naive()))
+        });
         match saleor_rustify_db::giftcards::update_card(db, cid, &saleor_rustify_db::giftcards::UpdateCard {
             add_tags: input.add_tags.clone().unwrap_or_default(),
             remove_tags: input.remove_tags.clone().unwrap_or_default(),
@@ -3259,7 +3267,11 @@ impl CommerceMutation {
         if amount <= rust_decimal::Decimal::ZERO {
             return Ok(gen::GiftCardBulkCreate { gift_cards: vec![], errors: vec![gcerr(None, "balance must be positive".into())] });
         }
-        let expiry = input.expiry_date.as_ref().map(|d| d.date_naive());
+        let expiry = input.expiry_date.as_deref().and_then(|s| {
+            chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d")
+                .ok()
+                .or_else(|| chrono::DateTime::parse_from_rfc3339(s).ok().map(|d| d.date_naive()))
+        });
         match saleor_rustify_db::giftcards::bulk_issue(
             db, input.count, amount, &input.balance.currency,
             &input.tags.clone().unwrap_or_default(), expiry, input.is_active, Some(staff),

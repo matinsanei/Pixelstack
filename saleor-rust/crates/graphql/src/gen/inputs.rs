@@ -2536,7 +2536,7 @@ pub struct GiftCardBulkCreateInput {
     pub tags: Option<Vec<String>>,
 
     #[graphql(name = "expiryDate")]
-    pub expiry_date: Option<DateTime<Utc>>,
+    pub expiry_date: Option<String>,
 
     #[graphql(name = "isActive")]
     pub is_active: bool,
@@ -2552,7 +2552,7 @@ pub struct GiftCardCreateInput {
     pub add_tags: Option<Vec<String>>,
 
     #[graphql(name = "expiryDate")]
-    pub expiry_date: Option<DateTime<Utc>>,
+    pub expiry_date: Option<String>,
 
     #[graphql(name = "metadata")]
     pub metadata: Option<Vec<crate::common::MetadataInput>>,
@@ -2722,7 +2722,7 @@ pub struct GiftCardUpdateInput {
     pub add_tags: Option<Vec<String>>,
 
     #[graphql(name = "expiryDate")]
-    pub expiry_date: Option<DateTime<Utc>>,
+    pub expiry_date: Option<String>,
 
     #[graphql(name = "metadata")]
     pub metadata: Option<Vec<crate::common::MetadataInput>>,

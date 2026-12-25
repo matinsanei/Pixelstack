@@ -2384,10 +2384,27 @@ impl CatalogMutation {
         if name.trim().is_empty() {
             return Err(Error::new("name is required"));
         }
-        let slug = input
-            .slug
-            .clone()
-            .unwrap_or_else(|| name.to_lowercase().replace(' ', "-"));
+        let slug = match input.slug.clone().filter(|x| !x.trim().is_empty()) {
+            Some(s) => s,
+            None => {
+                let base = crate::common::slugify(&name);
+                let mut candidate = base.clone();
+                let mut n = 2i32;
+                while saleor_rustify_db::catalog_writes::common::slug_taken(
+                    db,
+                    "product_product",
+                    &candidate,
+                    None,
+                )
+                .await
+                .unwrap_or(false)
+                {
+                    candidate = format!("{base}-{n}");
+                    n += 1;
+                }
+                candidate
+            }
+        };
         // Resolve product_type: use given or first existing.
         let pt_id: i32 = {
             let parsed = saleor_rustify_db::catalog::parse_gid(&input.product_type.0).unwrap_or(0);

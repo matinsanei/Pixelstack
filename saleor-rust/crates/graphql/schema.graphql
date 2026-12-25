@@ -2909,7 +2909,7 @@ input GiftCardBulkCreateInput {
 	count: Int!
 	balance: PriceInput!
 	tags: [String!]
-	expiryDate: DateTime
+	expiryDate: String
 	isActive: Boolean!
 }
 
@@ -2939,7 +2939,7 @@ type GiftCardCreate {
 
 input GiftCardCreateInput {
 	addTags: [String!]
-	expiryDate: DateTime
+	expiryDate: String
 	metadata: [MetadataInput!]
 	privateMetadata: [MetadataInput!]
 	startDate: DateTime
@@ -3111,7 +3111,7 @@ type GiftCardUpdate {
 
 input GiftCardUpdateInput {
 	addTags: [String!]
-	expiryDate: DateTime
+	expiryDate: String
 	metadata: [MetadataInput!]
 	privateMetadata: [MetadataInput!]
 	startDate: DateTime
@@ -3265,6 +3265,7 @@ type GqlCheckoutLineEdge {
 }
 
 type GqlCheckoutProduct {
+	id: ID!
 	name: String!
 	thumbnail: GqlCheckoutThumbnail
 }

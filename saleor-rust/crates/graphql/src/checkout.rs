@@ -16,6 +16,7 @@ pub struct GqlCheckoutThumbnail {
 
 #[derive(SimpleObject, Clone)]
 pub struct GqlCheckoutProduct {
+    pub id: ID,
     pub name: String,
     pub thumbnail: Option<GqlCheckoutThumbnail>,
 }
@@ -1340,6 +1341,7 @@ async fn assemble_full_checkout(
                     id: ID(crate::common::gid("ProductVariant", v.id)),
                     name: v.name.clone(),
                     product: GqlCheckoutProduct {
+                        id: ID(crate::common::gid("Product", v.product_id)),
                         name: pname.get(&v.product_id).cloned().unwrap_or_default(),
                         thumbnail: if thumb_url.is_empty() {
                             None
