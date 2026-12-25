@@ -1489,7 +1489,7 @@ pub struct CollectionCreateInput {
     pub seo: Option<SeoInput>,
 
     #[graphql(name = "publicationDate")]
-    pub publication_date: Option<DateTime<Utc>>,
+    pub publication_date: Option<String>,
 
     #[graphql(name = "metadata")]
     pub metadata: Option<Vec<crate::common::MetadataInput>>,
@@ -1560,7 +1560,7 @@ pub struct CollectionInput {
     pub seo: Option<SeoInput>,
 
     #[graphql(name = "publicationDate")]
-    pub publication_date: Option<DateTime<Utc>>,
+    pub publication_date: Option<String>,
 
     #[graphql(name = "metadata")]
     pub metadata: Option<Vec<crate::common::MetadataInput>>,
@@ -4749,7 +4749,7 @@ pub struct ProductChannelListingAddInput {
     pub is_published: Option<bool>,
 
     #[graphql(name = "publicationDate")]
-    pub publication_date: Option<DateTime<Utc>>,
+    pub publication_date: Option<String>,
 
     #[graphql(name = "publishedAt")]
     pub published_at: Option<DateTime<Utc>>,
@@ -4761,7 +4761,7 @@ pub struct ProductChannelListingAddInput {
     pub is_available_for_purchase: Option<bool>,
 
     #[graphql(name = "availableForPurchaseDate")]
-    pub available_for_purchase_date: Option<DateTime<Utc>>,
+    pub available_for_purchase_date: Option<String>,
 
     #[graphql(name = "availableForPurchaseAt")]
     pub available_for_purchase_at: Option<DateTime<Utc>>,
@@ -5799,7 +5799,7 @@ pub struct PublishableChannelListingInput {
     pub is_published: Option<bool>,
 
     #[graphql(name = "publicationDate")]
-    pub publication_date: Option<DateTime<Utc>>,
+    pub publication_date: Option<String>,
 
     #[graphql(name = "publishedAt")]
     pub published_at: Option<DateTime<Utc>>,

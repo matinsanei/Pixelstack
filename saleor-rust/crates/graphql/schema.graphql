@@ -1709,7 +1709,7 @@ input CollectionCreateInput {
 	backgroundImage: Upload
 	backgroundImageAlt: String
 	seo: SeoInput
-	publicationDate: DateTime
+	publicationDate: String
 	metadata: [MetadataInput!]
 	privateMetadata: [MetadataInput!]
 	products: [ID!]
@@ -1744,7 +1744,7 @@ input CollectionInput {
 	backgroundImage: Upload
 	backgroundImageAlt: String
 	seo: SeoInput
-	publicationDate: DateTime
+	publicationDate: String
 	metadata: [MetadataInput!]
 	privateMetadata: [MetadataInput!]
 	externalReference: String
@@ -7772,11 +7772,11 @@ type ProductChannelListing implements Node {
 input ProductChannelListingAddInput {
 	channelId: ID!
 	isPublished: Boolean
-	publicationDate: DateTime
+	publicationDate: String
 	publishedAt: DateTime
 	visibleInListings: Boolean
 	isAvailableForPurchase: Boolean
-	availableForPurchaseDate: DateTime
+	availableForPurchaseDate: String
 	availableForPurchaseAt: DateTime
 	addVariants: [ID!]
 	removeVariants: [ID!]
@@ -8780,7 +8780,7 @@ input PromotionWhereInput {
 input PublishableChannelListingInput {
 	channelId: ID!
 	isPublished: Boolean
-	publicationDate: DateTime
+	publicationDate: String
 	publishedAt: DateTime
 }
 

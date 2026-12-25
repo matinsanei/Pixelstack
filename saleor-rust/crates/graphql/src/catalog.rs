@@ -5800,10 +5800,33 @@ impl CatalogWriteMutation {
                         pid,
                         ch,
                         c.is_published,
-                        c.published_at.or(c.publication_date),
+                        c.published_at.or_else(|| {
+                            c.publication_date.as_deref().and_then(|s| {
+                                chrono::DateTime::parse_from_rfc3339(s)
+                                    .ok()
+                                    .map(|d| d.with_timezone(&chrono::Utc))
+                                    .or_else(|| {
+                                        chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d")
+                                            .ok()
+                                            .and_then(|d| d.and_hms_opt(0, 0, 0))
+                                            .map(|dt| chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(dt, chrono::Utc))
+                                    })
+                            })
+                        }),
                         c.visible_in_listings,
-                        c.available_for_purchase_at
-                            .or(c.available_for_purchase_date),
+                        c.available_for_purchase_at.or_else(|| {
+                            c.available_for_purchase_date.as_deref().and_then(|s| {
+                                chrono::DateTime::parse_from_rfc3339(s)
+                                    .ok()
+                                    .map(|d| d.with_timezone(&chrono::Utc))
+                                    .or_else(|| {
+                                        chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d")
+                                            .ok()
+                                            .and_then(|d| d.and_hms_opt(0, 0, 0))
+                                            .map(|dt| chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(dt, chrono::Utc))
+                                    })
+                            })
+                        }),
                     )
                     .await
                     {
