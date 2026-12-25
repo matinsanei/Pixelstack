@@ -908,8 +908,69 @@ fn invalid_gid_error(field: &str, invalid: &[String], code: &str) -> GqlCheckout
     .remove(0)
 }
 
+struct CheckoutLoadOpts {
+    skip_refresh: bool,
+    lines: bool,
+    line_variants: bool,
+    billing_address: bool,
+    shipping_address: bool,
+    shipping: bool,
+    gift_cards: bool,
+}
+
+impl CheckoutLoadOpts {
+    fn full() -> Self {
+        Self {
+            skip_refresh: false,
+            lines: true,
+            line_variants: true,
+            billing_address: true,
+            shipping_address: true,
+            shipping: true,
+            gift_cards: true,
+        }
+    }
+
+    fn from_ctx(ctx: &Context<'_>, skip_refresh: bool) -> Self {
+        let co = ctx.look_ahead().field("checkout");
+        if !co.exists() {
+            let mut o = Self::full();
+            o.skip_refresh = skip_refresh;
+            return o;
+        }
+        let lines_sel = co.field("lines");
+        let lines = lines_sel.exists();
+        let line_variants = lines && lines_sel.field("variant").exists();
+        let shipping = co.field("availableShippingMethods").exists()
+            || co.field("shippingMethods").exists()
+            || co.field("shippingMethod").exists()
+            || co.field("deliveryMethod").exists()
+            || co.field("delivery").exists();
+        let gift_cards = co.field("giftCards").exists() || co.field("totalPrice").exists();
+        Self {
+            skip_refresh,
+            lines,
+            line_variants,
+            billing_address: co.field("billingAddress").exists(),
+            shipping_address: co.field("shippingAddress").exists(),
+            shipping,
+            gift_cards,
+        }
+    }
+}
+
 async fn load_gql(db: &sea_orm::DatabaseConnection, token: Uuid, ch: &str) -> Result<GqlCheckout> {
     assemble_full_checkout(db, token, ch).await
+}
+
+async fn load_gql_ctx(
+    ctx: &Context<'_>,
+    db: &sea_orm::DatabaseConnection,
+    token: Uuid,
+    ch: &str,
+    skip_refresh: bool,
+) -> Result<GqlCheckout> {
+    assemble_full_checkout_opts(db, token, ch, CheckoutLoadOpts::from_ctx(ctx, skip_refresh)).await
 }
 
 /// Saleor write-path validation for checkout lines: thin GraphQL map
@@ -1007,13 +1068,24 @@ async fn assemble_full_checkout(
     token: Uuid,
     ch: &str,
 ) -> Result<GqlCheckout> {
+    assemble_full_checkout_opts(db, token, ch, CheckoutLoadOpts::full()).await
+}
+
+async fn assemble_full_checkout_opts(
+    db: &sea_orm::DatabaseConnection,
+    token: Uuid,
+    ch: &str,
+    opts: CheckoutLoadOpts,
+) -> Result<GqlCheckout> {
     use saleor_rustify_db::entities::{
         account_address, product_product, product_productmedia, product_productvariant,
         shipping_shippingmethod, shipping_shippingmethodchannellisting, warehouse_stock,
     };
     use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
     // Ensure active promotions and totals are refreshed in real time
-    let _ = saleor_rustify_db::checkout_store::refresh_checkout_discounts_and_totals(db, token).await;
+    if !opts.skip_refresh {
+        let _ = saleor_rustify_db::checkout_store::refresh_checkout_discounts_and_totals(db, token).await;
+    }
     let (co, lines) = saleor_rustify_db::checkout_store::load_checkout(db, token)
         .await
         .map_err(|e| Error::new(e.to_string()))?
@@ -1021,7 +1093,7 @@ async fn assemble_full_checkout(
     let mut out = to_gql_checkout(&co, &lines, ch);
     // Line-level discounts (catalogue promotions / product vouchers) reduce
     // the line's payable unit/total price while keeping undiscounted fields.
-    if !lines.is_empty() {
+    if opts.lines && !lines.is_empty() {
         use saleor_rustify_db::entities::discount_checkoutlinediscount as ld;
         let ids: Vec<Uuid> = lines.iter().map(|l| l.id).collect();
         let rows = ld::Entity::find()
@@ -1073,17 +1145,20 @@ async fn assemble_full_checkout(
         out.voucher = voucher_summary(db, &code, co.channel_id).await;
     }
     // Addresses.
-    for (aid, slot) in [
-        (co.billing_address_id, &mut out.billing_address),
-        (co.shipping_address_id, &mut out.shipping_address),
+    for (want, aid, slot) in [
+        (opts.billing_address, co.billing_address_id, &mut out.billing_address),
+        (opts.shipping_address, co.shipping_address_id, &mut out.shipping_address),
     ] {
-        if let Some(id) = aid {
-            if let Ok(Some(row)) = account_address::Entity::find_by_id(id).one(db).await {
-                *slot = Some(crate::account::to_gql_address(&row));
+        if want {
+            if let Some(id) = aid {
+                if let Ok(Some(row)) = account_address::Entity::find_by_id(id).one(db).await {
+                    *slot = Some(crate::account::to_gql_address(&row));
+                }
             }
         }
     }
     // Shipping methods with a listing on this channel.
+    if opts.shipping {
     let listings = shipping_shippingmethodchannellisting::Entity::find()
         .filter(shipping_shippingmethodchannellisting::Column::ChannelId.eq(co.channel_id))
         .all(db)
@@ -1195,7 +1270,9 @@ async fn assemble_full_checkout(
             },
         )));
     }
+    }
     // Gift cards attached to this checkout + subtract from totalPrice (clamped at 0).
+    if opts.gift_cards {
     if let Ok(cards) = saleor_rustify_db::giftcards::checkout_cards(db, co.token).await {
         if !cards.is_empty() {
             let mut gc_total = rust_decimal::Decimal::ZERO;
@@ -1252,23 +1329,28 @@ async fn assemble_full_checkout(
             out.total_price = taxed(total_after, &co.currency);
         }
     }
+    }
     out.shipping_methods = out.available_shipping_methods.clone();
-    out.delivery = co.assigned_delivery_id.map(|did| GqlDelivery {
-        id: ID(crate::common::gid("CheckoutDelivery", did)),
-        shipping_method: co.shipping_method_id.map(|mid| gen::ShippingMethod {
-            id: Some(ID(crate::common::gid("ShippingMethod", mid))),
-            private_metadata: vec![],
-            metadata: vec![],
-            name: co.shipping_method_name.clone(),
-            price: None,
-            active: Some(true),
-            message: None,
-            minimum_order_price: None,
-            minimum_delivery_days: None,
-        }),
-    });
+    out.delivery = if opts.shipping {
+        co.assigned_delivery_id.map(|did| GqlDelivery {
+            id: ID(crate::common::gid("CheckoutDelivery", did)),
+            shipping_method: co.shipping_method_id.map(|mid| gen::ShippingMethod {
+                id: Some(ID(crate::common::gid("ShippingMethod", mid))),
+                private_metadata: vec![],
+                metadata: vec![],
+                name: co.shipping_method_name.clone(),
+                price: None,
+                active: Some(true),
+                message: None,
+                minimum_order_price: None,
+                minimum_delivery_days: None,
+            }),
+        })
+    } else {
+        None
+    };
     // Line variant data (batched).
-    if !lines.is_empty() {
+    if opts.line_variants && !lines.is_empty() {
         let vids: Vec<i32> = lines.iter().map(|l| l.variant_id).collect();
         let vars = product_productvariant::Entity::find()
             .filter(product_productvariant::Column::Id.is_in(vids.clone()))
@@ -3115,7 +3197,7 @@ impl CheckoutMutation {
             });
         }
         Ok(CheckoutCreate {
-            checkout: Some(load_gql(db, token, &ch).await?),
+            checkout: Some(load_gql_ctx(ctx, db, token, &ch, true).await?),
             errors: vec![],
         })
     }
@@ -4071,7 +4153,7 @@ impl CheckoutMutation {
         )
         .await;
         Ok(CheckoutShippingAddressUpdate {
-            checkout: Some(load_gql(db, t, &ch).await?),
+            checkout: Some(load_gql_ctx(ctx, db, t, &ch, true).await?),
             errors: vec![],
         })
     }
@@ -4572,7 +4654,7 @@ impl CheckoutMutation {
             });
         }
         Ok(CheckoutDeliveryMethodUpdate {
-            checkout: Some(load_gql(db, t, &ch).await?),
+            checkout: Some(load_gql_ctx(ctx, db, t, &ch, true).await?),
             errors: vec![],
         })
     }

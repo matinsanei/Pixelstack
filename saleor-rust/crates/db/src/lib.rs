@@ -134,7 +134,27 @@ pub type Result<T> = std::result::Result<T, DbError>;
 /// (Saleor `populatedb` data). The Rust server and Django read the same rows.
 pub async fn connect(database_url: &str) -> Result<DatabaseConnection> {
     let mut opt = ConnectOptions::new(database_url);
-    opt.max_connections(64).min_connections(4);
+    let max_conns: u32 = std::env::var("RUSTIFY_DB_MAX_CONNS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .filter(|&v| v > 0)
+        .unwrap_or(64);
+    let min_conns: u32 = std::env::var("RUSTIFY_DB_MIN_CONNS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(8)
+        .min(max_conns);
+    let acquire_secs: u64 = std::env::var("RUSTIFY_DB_ACQUIRE_TIMEOUT_SECS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .filter(|&v| v > 0)
+        .unwrap_or(30);
+    opt.max_connections(max_conns)
+        .min_connections(min_conns)
+        .acquire_timeout(std::time::Duration::from_secs(acquire_secs))
+        .idle_timeout(std::time::Duration::from_secs(300))
+        .max_lifetime(std::time::Duration::from_secs(1800))
+        .sqlx_logging(false);
     Ok(Database::connect(opt).await?)
 }
 

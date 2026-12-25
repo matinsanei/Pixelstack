@@ -883,11 +883,39 @@ pub async fn refresh_totals(
     db: &impl sea_orm::ConnectionTrait,
     checkout_token: Uuid,
 ) -> Result<()> {
-    // Order promotions re-evaluate on every totals refresh (single choke
-    // point: every line mutation lands here, like Django's checkout
-    // recalculation on refresh). Errors propagate — a broken promotion
-    // must fail the mutation loudly, never charge a stale total.
-    crate::order_promotions::refresh_order_promotion_in(db, checkout_token).await?;
+    // Single read checks whether any promotion or discount row exists at all,
+    // avoiding 5+ redundant queries when a checkout has zero discounts.
+    let has_any_discounts = {
+        use sea_orm::Statement;
+        match db
+            .query_one(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "SELECT \
+                   EXISTS(SELECT 1 FROM discount_promotion WHERE start_date <= now() AND (end_date IS NULL OR end_date > now())) AS has_promos, \
+                   EXISTS(SELECT 1 FROM discount_checkoutdiscount WHERE checkout_id = $1) AS has_cd, \
+                   EXISTS(SELECT 1 FROM discount_checkoutlinediscount ld JOIN checkout_checkoutline cl ON cl.id = ld.line_id WHERE cl.checkout_id = $1) AS has_ld, \
+                   EXISTS(SELECT 1 FROM checkout_checkoutline WHERE checkout_id = $1 AND is_gift = true) AS has_gift",
+                [checkout_token.into()],
+            ))
+            .await?
+        {
+            Some(r) => {
+                r.try_get::<bool>("", "has_promos").unwrap_or(true)
+                    || r.try_get::<bool>("", "has_cd").unwrap_or(true)
+                    || r.try_get::<bool>("", "has_ld").unwrap_or(true)
+                    || r.try_get::<bool>("", "has_gift").unwrap_or(true)
+            }
+            None => true,
+        }
+    };
+
+    if has_any_discounts {
+        // Order promotions re-evaluate on every totals refresh (single choke
+        // point: every line mutation lands here, like Django's checkout
+        // recalculation on refresh). Errors propagate — a broken promotion
+        // must fail the mutation loudly, never charge a stale total.
+        crate::order_promotions::refresh_order_promotion_in(db, checkout_token).await?;
+    }
     let co = checkout_checkout::Entity::find_by_id(checkout_token)
         .one(db)
         .await?
@@ -897,7 +925,11 @@ pub async fn refresh_totals(
         .all(db)
         .await?;
     let lines_sum: Decimal = lines.iter().map(|l| l.total_price_gross_amount).sum();
-    let promo = crate::promotions::checkout_promotion_total(db, checkout_token).await?;
+    let promo = if has_any_discounts {
+        crate::promotions::checkout_promotion_total(db, checkout_token).await?
+    } else {
+        Decimal::ZERO
+    };
     let shipping = if let Some(did) = co.assigned_delivery_id {
         match checkout_checkoutdelivery::Entity::find_by_id(did)
             .one(db)
@@ -917,17 +949,34 @@ pub async fn refresh_totals(
 
     // Dynamically re-evaluate active voucher against new subtotal and shipping price
     let subtotal_before_voucher = (lines_sum - promo).max(Decimal::ZERO);
-    let (order_vouchers, ship_voucher) = crate::promotions::revalidate_and_refresh_voucher(
-        db,
-        checkout_token,
-        subtotal_before_voucher,
-        shipping,
-    )
-    .await?;
-    let line_vouchers = crate::promotions::lines_voucher_total(db, checkout_token).await?;
+    let has_voucher = co
+        .voucher_code
+        .as_deref()
+        .map(|s| !s.is_empty())
+        .unwrap_or(false);
+    let (order_vouchers, ship_voucher) = if has_voucher || has_any_discounts {
+        crate::promotions::revalidate_and_refresh_voucher(
+            db,
+            checkout_token,
+            subtotal_before_voucher,
+            shipping,
+        )
+        .await?
+    } else {
+        (Decimal::ZERO, Decimal::ZERO)
+    };
+    let line_vouchers = if has_voucher || has_any_discounts {
+        crate::promotions::lines_voucher_total(db, checkout_token).await?
+    } else {
+        Decimal::ZERO
+    };
     let subtotal = (lines_sum - promo - line_vouchers).max(Decimal::ZERO);
 
-    let order_promo = crate::order_promotions::order_promotion_total(db, checkout_token).await?;
+    let order_promo = if has_any_discounts {
+        crate::order_promotions::order_promotion_total(db, checkout_token).await?
+    } else {
+        Decimal::ZERO
+    };
     let shipping_net = (shipping - ship_voucher).max(Decimal::ZERO);
     let lines_discount = (order_promo + order_vouchers).max(Decimal::ZERO);
     let subtotal_after = (subtotal - lines_discount).max(Decimal::ZERO);
@@ -981,6 +1030,20 @@ pub async fn refresh_totals(
     }
     let subtotal = subtotal_after;
     let total = (subtotal + shipping_net).max(Decimal::ZERO);
+    let discount_amt = order_promo + order_vouchers + line_vouchers;
+    if co.total_net_amount == total
+        && co.total_gross_amount == total
+        && co.base_total_amount == total
+        && co.subtotal_net_amount == subtotal
+        && co.subtotal_gross_amount == subtotal
+        && co.base_subtotal_amount == subtotal
+        && co.shipping_price_net_amount == shipping_net
+        && co.shipping_price_gross_amount == shipping_net
+        && co.undiscounted_base_shipping_price_amount == shipping
+        && co.discount_amount == discount_amt
+    {
+        return Ok(());
+    }
     let mut am: checkout_checkout::ActiveModel = co.into();
     am.total_net_amount = Set(total);
     am.total_gross_amount = Set(total);
@@ -991,7 +1054,7 @@ pub async fn refresh_totals(
     am.shipping_price_net_amount = Set(shipping_net);
     am.shipping_price_gross_amount = Set(shipping_net);
     am.undiscounted_base_shipping_price_amount = Set(shipping);
-    am.discount_amount = Set(order_promo + order_vouchers + line_vouchers);
+    am.discount_amount = Set(discount_amt);
     am.last_change = Set(now().into());
     am.update(db).await?;
     Ok(())
@@ -1014,38 +1077,92 @@ pub async fn refresh_checkout_discounts_and_totals(
         None => return Ok(()),
     };
 
+    // Check once whether any catalogue promotions or existing line discounts exist.
+    let need_line_promos = if lines.is_empty() {
+        false
+    } else {
+        use sea_orm::Statement;
+        match db
+            .query_one(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "SELECT \
+                   EXISTS(SELECT 1 FROM discount_promotion WHERE type = 'catalogue' AND start_date <= now() AND (end_date IS NULL OR end_date > now())) AS has_cat, \
+                   EXISTS(SELECT 1 FROM discount_checkoutlinediscount ld JOIN checkout_checkoutline cl ON cl.id = ld.line_id WHERE cl.checkout_id = $1) AS has_ld",
+                [checkout_token.into()],
+            ))
+            .await?
+        {
+            Some(r) => {
+                r.try_get::<bool>("", "has_cat").unwrap_or(true)
+                    || r.try_get::<bool>("", "has_ld").unwrap_or(true)
+            }
+            None => true,
+        }
+    };
+
     // Stale price prevention (e.g. cart opened after 1 month):
     // Re-synchronize line prices against current channel catalog listings
-    let ch_slug = crate::catalog::channel_slug_for_id(db, co.channel_id).await?;
     let vids: Vec<i32> = lines.iter().map(|l| l.variant_id).collect();
-    let live_pricing = crate::catalog::checkout_pricing(db, &ch_slug, &vids).await?;
+    let live_pricing = if vids.is_empty() {
+        Default::default()
+    } else {
+        let ch_slug = crate::catalog::channel_slug_for_id(db, co.channel_id).await?;
+        crate::catalog::checkout_pricing(db, &ch_slug, &vids).await?
+    };
 
+    let mut any_price_changed = false;
     for line in &lines {
         if !line.is_gift {
-            // Re-sync unit + line totals: catalog price for normal lines, or
-            // the explicit price_override (checkout fixtures/mutations may
-            // change price_override without re-writing denormalized totals).
+            // Re-sync unit + line totals only when the price actually drifted,
+            // avoiding wasted row writes and WALSync fsyncs on hot checkout paths.
             let unit = if let Some(ov) = line.price_override {
                 Some(Money::new(ov, line.currency.clone()))
             } else {
                 live_pricing.get(&line.variant_id).map(|(m, _)| m.clone())
             };
             if let Some(u) = unit {
-                db.execute(sea_orm::Statement::from_sql_and_values(
-                    sea_orm::DatabaseBackend::Postgres,
-                    "UPDATE checkout_checkoutline SET \
-                       undiscounted_unit_price_amount = $1, \
-                       total_price_net_amount = $1 * quantity, \
-                       total_price_gross_amount = $1 * quantity \
-                     WHERE id = $2 AND NOT is_gift",
-                    [u.amount.into(), line.id.into()],
-                ))
-                .await?;
+                let expected_total = u.amount * Decimal::from(line.quantity);
+                if line.undiscounted_unit_price_amount != u.amount
+                    || line.total_price_net_amount != expected_total
+                    || line.total_price_gross_amount != expected_total
+                {
+                    any_price_changed = true;
+                    db.execute(sea_orm::Statement::from_sql_and_values(
+                        sea_orm::DatabaseBackend::Postgres,
+                        "UPDATE checkout_checkoutline SET \
+                           undiscounted_unit_price_amount = $1, \
+                           total_price_net_amount = $1 * quantity, \
+                           total_price_gross_amount = $1 * quantity \
+                         WHERE id = $2 AND NOT is_gift",
+                        [u.amount.into(), line.id.into()],
+                    ))
+                    .await?;
+                }
             }
         }
-        let _ = evaluate_line_promotion(db, co.channel_id, line.id, &co.currency).await;
+        if need_line_promos {
+            let _ = evaluate_line_promotion(db, co.channel_id, line.id, &co.currency).await;
+        }
     }
-    refresh_totals(db, checkout_token).await?;
+    if any_price_changed || need_line_promos {
+        refresh_totals(db, checkout_token).await?;
+    } else {
+        // Still verify checkout header matches lines + shipping if a caller
+        // updated shipping or voucher directly.
+        let has_voucher = co
+            .voucher_code
+            .as_deref()
+            .map(|s| !s.is_empty())
+            .unwrap_or(false);
+        let lines_sum: Decimal = lines.iter().map(|l| l.total_price_gross_amount).sum();
+        let expected_total = (lines_sum + co.shipping_price_gross_amount).max(Decimal::ZERO);
+        if has_voucher
+            || co.subtotal_gross_amount != lines_sum
+            || co.total_gross_amount != expected_total
+        {
+            refresh_totals(db, checkout_token).await?;
+        }
+    }
     Ok(())
 }
 
