@@ -38,7 +38,7 @@ async fn warehouse_gen(db: &sea_orm::DatabaseConnection, wid: uuid::Uuid) -> Res
         g.slug = Some(w.slug);
         g.email = Some(w.email);
         g.is_private = Some(w.is_private);
-        g.click_and_collect_option = Some(w.click_and_collect_option);
+        g.click_and_collect_option = Some(w.click_and_collect_option.to_uppercase());
         g
     }))
 }

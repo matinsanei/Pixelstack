@@ -152,6 +152,22 @@ pub async fn create_channel(
         .one(&txn)
         .await?
         .ok_or_else(|| fail("channel vanished after insert"))?;
+    // Django creates a default TaxConfiguration for every new channel.
+    crate::entities::tax_taxconfiguration::Entity::insert(
+        crate::entities::tax_taxconfiguration::ActiveModel {
+            channel_id: Set(id),
+            charge_taxes: Set(true),
+            tax_calculation_strategy: Set(Some("FLAT_RATES".to_string())),
+            display_gross_prices: Set(true),
+            prices_entered_with_tax: Set(true),
+            use_weighted_tax_for_shipping: Set(false),
+            metadata: Set(json!({})),
+            private_metadata: Set(json!({})),
+            ..Default::default()
+        },
+    )
+    .exec(&txn)
+    .await?;
     txn.commit().await?;
     channel_view(db, id).await
 }

@@ -2398,6 +2398,54 @@ impl CatalogMutation {
         let id = create_product_row(db, &name, &slug, pt_id, cat_id)
             .await
             .map_err(|e| Error::new(e.to_string()))?;
+        let product_type = {
+            use sea_orm::EntityTrait;
+            saleor_rustify_db::entities::product_producttype::Entity::find_by_id(pt_id)
+                .one(db)
+                .await
+                .ok()
+                .flatten()
+                .map(|pt| gen::ProductType {
+                    id: Some(ID(crate::common::gid("ProductType", pt.id))),
+                    private_metadata: vec![],
+                    metadata: vec![],
+                    name: Some(pt.name),
+                    slug: Some(pt.slug),
+                    has_variants: Some(pt.has_variants),
+                    is_shipping_required: Some(pt.is_shipping_required),
+                    kind: Some(pt.kind.to_uppercase()),
+                    weight: None,
+                    tax_class: None,
+                    assigned_variant_attributes: vec![],
+                    product_attributes: vec![],
+                })
+        };
+        let category = match cat_id {
+            Some(cid) => {
+                use sea_orm::EntityTrait;
+                saleor_rustify_db::entities::product_category::Entity::find_by_id(cid)
+                    .one(db)
+                    .await
+                    .ok()
+                    .flatten()
+                    .map(|c| gen::Category {
+                        id: Some(ID(crate::common::gid("Category", c.id))),
+                        private_metadata: vec![],
+                        metadata: vec![],
+                        seo_description: c.seo_description,
+                        seo_title: c.seo_title,
+                        name: Some(c.name),
+                        description: c.description.map(|v| gen::GenJSONString(v.to_string())),
+                        full_description: None,
+                        slug: Some(c.slug),
+                        parent: None,
+                        level: Some(c.level),
+                        updated_at: c.updated_at.map(|d| d.with_timezone(&chrono::Utc)),
+                        external_reference: c.external_reference,
+                    })
+            }
+            None => None,
+        };
         Ok(GqlProductCreate {
             product: Some(gen::Product {
                 id: Some(ID(crate::common::gid("Product", id))),
@@ -2409,8 +2457,8 @@ impl CatalogMutation {
                 seo_title: None,
                 seo_description: None,
                 description: None,
-                product_type: None,
-                category: None,
+                product_type,
+                category,
                 created: None,
                 updated_at: None,
                 weight: None,
