@@ -558,13 +558,18 @@ pub async fn insert_address(
     txn: &impl ConnectionTrait,
     a: &OrderAddressInput,
 ) -> Result<i32> {
+    let city = if a.country.eq_ignore_ascii_case("US") {
+        a.city.to_uppercase()
+    } else {
+        a.city.clone()
+    };
     let row = account_address::ActiveModel {
         first_name: Set(a.first_name.clone()),
         last_name: Set(a.last_name.clone()),
         company_name: Set(a.company_name.clone()),
         street_address_1: Set(a.street1.clone()),
         street_address_2: Set(a.street2.clone()),
-        city: Set(a.city.clone()),
+        city: Set(city),
         city_area: Set(String::new()),
         postal_code: Set(a.postal_code.clone()),
         country: Set(a.country.clone()),

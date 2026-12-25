@@ -56,6 +56,30 @@ with psycopg.connect(host={PG_HOST!r}, port={PG_PORT}, user={PG_USER!r}, passwor
     subprocess.run([str(py), "-c", code], check=True)
 
 
+def truncate_worker_db(db_name: str) -> None:
+    """Fast per-file DB reset: truncate every table except the 4 template-seeded tables."""
+    sql = """
+DO $$
+DECLARE tbls text;
+BEGIN
+  SELECT string_agg(format('%I.%I', schemaname, tablename), ', ')
+    INTO tbls
+    FROM pg_tables
+   WHERE schemaname = 'public'
+     AND tablename NOT IN (
+       'django_content_type',
+       'django_migrations',
+       'django_site',
+       'permission_permission'
+     );
+  IF tbls IS NOT NULL THEN
+    EXECUTE 'TRUNCATE TABLE ' || tbls || ' RESTART IDENTITY CASCADE';
+  END IF;
+END $$;
+"""
+    pg_exec(sql, dbname=db_name)
+
+
 def clone_worker_db(worker_id: int) -> str:
     db_name = f"{TEMPLATE_DB}_w{worker_id}"
     pg_exec(
@@ -160,6 +184,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--workers", type=int, default=4, help="Number of parallel worker stacks (default: 4)")
     parser.add_argument("--reuse-dbs", action="store_true", help="Reuse existing worker DBs without re-cloning")
+    parser.add_argument("--truncate-per-file", action="store_true", help="Truncate mutable tables before each test file (keeps template-seeded tables intact)")
     parser.add_argument("targets", nargs="+", help="Relative paths under upstream Saleor repo")
     args = parser.parse_args()
 
@@ -241,6 +266,8 @@ def main() -> int:
                         "CACHE_URL": "locmem://",
                     }
                 )
+                if args.truncate_per_file:
+                    truncate_worker_db(db_name)
                 t0 = time.time()
                 with open(log_path, "w") as lf:
                     subprocess.run(

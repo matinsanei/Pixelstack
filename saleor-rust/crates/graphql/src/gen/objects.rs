@@ -2483,6 +2483,9 @@ pub struct CollectionBulkDelete {
 #[graphql(name = "CollectionChannelListing")]
 pub struct CollectionChannelListing {
 
+    #[graphql(name = "id")]
+    pub id: Option<ID>,
+
     #[graphql(name = "publishedAt")]
     pub published_at: Option<DateTime<Utc>>,
 
@@ -4916,23 +4919,46 @@ pub struct Order {
 impl Order {
 
     #[graphql(name = "undiscountedShippingPrice")]
-    async fn undiscounted_shipping_price(&self, ctx: &Context<'_>) -> Option<crate::order::GqlTaxedMoney> {
+    async fn undiscounted_shipping_price(&self, ctx: &Context<'_>) -> Option<crate::common::Money> {
         let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else { return None };
         let Some(oid) = self.id.as_ref().and_then(|i| crate::common::parse_uuid_gid(&i.0)) else { return None };
         use sea_orm::{EntityTrait, QuerySelect};
-        let (net, gross, cur): (rust_decimal::Decimal, rust_decimal::Decimal, String) =
+        let (amount, cur): (rust_decimal::Decimal, String) =
             saleor_rustify_db::entities::order_order::Entity::find_by_id(oid)
                 .select_only()
                 .column(saleor_rustify_db::entities::order_order::Column::UndiscountedBaseShippingPriceAmount)
-                .column(saleor_rustify_db::entities::order_order::Column::UndiscountedBaseShippingPriceAmount)
                 .column(saleor_rustify_db::entities::order_order::Column::Currency)
                 .into_tuple().one(db).await.ok().flatten()?;
-        Some(crate::order::GqlTaxedMoney {
-            gross: crate::common::Money { amount: gross.to_string().parse().unwrap_or(0.0), currency: cur.clone(), fraction_digits: None },
-            net: crate::common::Money { amount: net.to_string().parse().unwrap_or(0.0), currency: cur.clone(), fraction_digits: None },
-            tax: None,
-            currency: Some(cur),
+        Some(crate::common::Money {
+            amount: amount.to_string().parse().unwrap_or(0.0),
+            currency: cur,
+            fraction_digits: None,
         })
+    }
+
+    #[graphql(name = "token")]
+    async fn token(&self) -> Option<String> {
+        self.id.as_ref().and_then(|i| crate::common::parse_uuid_gid(&i.0)).map(|u| u.to_string())
+    }
+
+    #[graphql(name = "checkoutId")]
+    async fn checkout_id(&self, ctx: &Context<'_>) -> Option<ID> {
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else { return None };
+        let Some(oid) = self.id.as_ref().and_then(|i| crate::common::parse_uuid_gid(&i.0)) else { return None };
+        use sea_orm::{EntityTrait, QuerySelect};
+        let tok: String = saleor_rustify_db::entities::order_order::Entity::find_by_id(oid)
+            .select_only()
+            .column(saleor_rustify_db::entities::order_order::Column::CheckoutToken)
+            .into_tuple()
+            .one(db)
+            .await
+            .ok()
+            .flatten()?;
+        if tok.is_empty() {
+            None
+        } else {
+            Some(ID(crate::common::gid("Checkout", tok)))
+        }
     }
 
     pub async fn gen_iface_id(&self) -> Option<ID> {
@@ -5091,7 +5117,7 @@ pub struct OrderDiscountUpdate {
 
 
 #[derive(SimpleObject, Clone)]
-#[graphql(name = "OrderError")]
+#[graphql(name = "OrderError", complex)]
 pub struct OrderError {
 
     #[graphql(name = "field")]
@@ -10395,6 +10421,9 @@ pub struct TransactionRequestRefundForGrantedRefundError {
 #[graphql(name = "TranslatableItemConnection")]
 pub struct TranslatableItemConnection {
 
+    #[graphql(name = "totalCount")]
+    pub total_count: Option<i32>,
+
     #[graphql(name = "pageInfo")]
     pub page_info: Option<crate::common::PageInfo>,
 
@@ -10415,7 +10444,7 @@ pub struct TranslatableItemEdge {
 
 
 #[derive(SimpleObject, Clone)]
-#[graphql(name = "TranslationError")]
+#[graphql(name = "TranslationError", complex)]
 pub struct TranslationError {
 
     #[graphql(name = "field")]
@@ -10427,6 +10456,22 @@ pub struct TranslationError {
     #[graphql(name = "code")]
     pub code: Option<String>,
 
+}
+
+#[ComplexObject]
+impl TranslationError {
+    #[graphql(name = "path")]
+    async fn path(&self) -> Option<String> {
+        self.field.clone()
+    }
+}
+
+#[ComplexObject]
+impl OrderError {
+    #[graphql(name = "path")]
+    async fn path(&self) -> Option<String> {
+        self.field.clone()
+    }
 }
 
 
@@ -10895,6 +10940,9 @@ pub struct VoucherAddCatalogues {
 #[graphql(name = "VoucherBulkDelete")]
 pub struct VoucherBulkDelete {
 
+    #[graphql(name = "count")]
+    pub count: Option<i32>,
+
     #[graphql(name = "errors")]
     pub errors: Vec<DiscountError>,
 
@@ -11049,6 +11097,9 @@ pub struct VoucherCreate {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "VoucherDelete")]
 pub struct VoucherDelete {
+
+    #[graphql(name = "voucher")]
+    pub voucher: Option<Voucher>,
 
     #[graphql(name = "errors")]
     pub errors: Vec<DiscountError>,

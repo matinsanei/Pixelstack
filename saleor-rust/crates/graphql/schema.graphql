@@ -1428,7 +1428,7 @@ enum CheckoutChargeStatusEnum {
 }
 
 type CheckoutComplete {
-	order: GqlCheckoutCompleteOrder
+	order: Order
 	confirmationNeeded: Boolean!
 	confirmationData: JSON
 	errors: [GqlCheckoutError!]!
@@ -1663,6 +1663,7 @@ type CollectionBulkDelete {
 }
 
 type CollectionChannelListing {
+	id: ID
 	publishedAt: DateTime
 	isPublished: Boolean
 	channel: Channel
@@ -3216,27 +3217,6 @@ type GqlCheckout {
 }
 
 """
-Saleor `checkoutComplete` payload shape (custom-API reconciliation reads
-`.order` + `.errors`; `confirmationNeeded` is always false — this backend
-has no redirect/3DS step, coverage is prepaid via transactionCreate).
-"""
-type GqlCheckoutCompleteOrder {
-	id: ID!
-	number: String!
-	status: String!
-	token: String!
-	origin: String!
-	original: ID
-	authorizeStatus: String!
-	chargeStatus: String!
-	total: TaxedMoney!
-	undiscountedTotal: TaxedMoney!
-	subtotal: TaxedMoney!
-	deliveryMethod: GqlCheckoutDelivery
-	shippingMethod: ShippingMethod
-}
-
-"""
 Checkout-scoped delivery union. Member names mirror Saleor's
 `DeliveryMethod = Warehouse | ShippingMethod` so caller fragments
 (`... on ShippingMethod`) validate; the collection-point arm reuses the
@@ -3300,6 +3280,7 @@ type GqlCheckoutVariant {
 	product: GqlCheckoutProduct!
 	pricing: GqlCheckoutVariantPricing!
 	quantityAvailable: Int!
+	quantityLimitPerCustomer: Int
 }
 
 type GqlCheckoutVariantPricing {
@@ -6151,7 +6132,9 @@ type Order implements Node & ObjectWithMetadata {
 	errors: [OrderError!]!
 	statusDisplay: String
 	paymentStatusDisplay: String
-	undiscountedShippingPrice: TaxedMoney
+	undiscountedShippingPrice: Money
+	token: String
+	checkoutId: ID
 	genIfaceId: ID
 	genIfaceMetadata: [MetadataItem!]!
 	genIfacePrivateMetadata: [MetadataItem!]!
@@ -6382,6 +6365,7 @@ type OrderError {
 	addressType: String
 	promoCodeDetails: PromoCodeRejectionDetails
 	variants: [ID!]!
+	path: String
 }
 
 type OrderEvent implements Node {
@@ -10423,6 +10407,7 @@ input TransactionWhereInput {
 union TranslatableItem = AttributeTranslatableContent | AttributeValueTranslatableContent | CategoryTranslatableContent | CollectionTranslatableContent | MenuItemTranslatableContent | PageTranslatableContent | ProductTranslatableContent | ProductVariantTranslatableContent | SaleTranslatableContent | ShippingMethodTranslatableContent | VoucherTranslatableContent
 
 type TranslatableItemConnection {
+	totalCount: Int
 	pageInfo: PageInfo
 	edges: [TranslatableItemEdge!]!
 }
@@ -10452,6 +10437,7 @@ type TranslationError {
 	field: String
 	message: String
 	code: String
+	path: String
 }
 
 input TranslationInput {
@@ -10694,6 +10680,7 @@ type VoucherAddCatalogues {
 }
 
 type VoucherBulkDelete {
+	count: Int
 	errors: [DiscountError!]!
 }
 
@@ -10764,6 +10751,7 @@ type VoucherCreate {
 }
 
 type VoucherDelete {
+	voucher: Voucher
 	errors: [DiscountError!]!
 }
 

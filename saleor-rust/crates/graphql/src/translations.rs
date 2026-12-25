@@ -622,6 +622,7 @@ impl TranslationQuery {
         let db = g.db()?;
         let Some(table) = kind_table(&kind) else {
             return Ok(Some(gen::TranslatableItemConnection {
+                total_count: Some(0),
                 page_info: Some(common::PageInfo {
                     has_next_page: false,
                     has_previous_page: false,
@@ -633,7 +634,9 @@ impl TranslationQuery {
         };
         let off = after.and_then(|c| common::decode_cursor(&c)).unwrap_or(0);
         let lim = first.unwrap_or(20).clamp(1, 100) as i64;
-        let rows = entity_rows(db, table, "", None, lim + 1, off as i64).await;
+        let all_rows = entity_rows(db, table, "", None, 10_000, 0).await;
+        let total_count = all_rows.len() as i32;
+        let rows: Vec<_> = all_rows.into_iter().skip(off).take((lim + 1) as usize).collect();
         let has_next = rows.len() as i64 > lim;
         let mut edges = vec![];
         for r in rows.into_iter().take(lim as usize) {
@@ -644,6 +647,7 @@ impl TranslationQuery {
             }
         }
         Ok(Some(gen::TranslatableItemConnection {
+            total_count: Some(total_count),
             page_info: Some(common::PageInfo {
                 has_next_page: has_next,
                 has_previous_page: off > 0,

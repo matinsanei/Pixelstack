@@ -3641,7 +3641,7 @@ async fn bulk_order_from(
     })
 }
 
-async fn order_view(db: &sea_orm::DatabaseConnection, oid: Uuid) -> Result<Option<gen::Order>> {
+pub(crate) async fn order_view(db: &sea_orm::DatabaseConnection, oid: Uuid) -> Result<Option<gen::Order>> {
     match saleor_rustify_db::order_store::get_order_rows(db, oid).await {
         Ok(Some((h, ls))) => Ok(Some(to_gen_order(db, &h, ls).await)),
         Ok(None) => Ok(None),

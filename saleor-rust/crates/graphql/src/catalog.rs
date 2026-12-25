@@ -632,7 +632,7 @@ impl CatalogQuery {
                 page_ids.iter().map(|i| (*i).into()).collect::<Vec<sea_orm::Value>>(),
             )).await.map_err(|e| Error::new(e.to_string()))?;
             for r in lrows {
-                if let (Ok(_lid), Ok(cid), Ok(ch)) = (
+                if let (Ok(lid), Ok(cid), Ok(ch)) = (
                     r.try_get::<i32>("", "id"),
                     r.try_get::<i32>("", "collection_id"),
                     r.try_get::<i32>("", "chid"),
@@ -645,6 +645,7 @@ impl CatalogQuery {
                         .entry(cid)
                         .or_default()
                         .push(gen::CollectionChannelListing {
+                            id: Some(ID(crate::common::gid("CollectionChannelListing", lid))),
                             is_published: r.try_get::<bool>("", "is_published").ok(),
                             published_at: r
                                 .try_get::<Option<chrono::DateTime<chrono::Utc>>>(

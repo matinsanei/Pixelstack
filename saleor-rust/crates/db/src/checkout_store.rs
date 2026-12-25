@@ -1749,13 +1749,18 @@ pub async fn set_checkout_address_full(
     save_address: bool,
 ) -> Result<i32> {
     use sea_orm::EntityTrait;
+    let city = if data.country.eq_ignore_ascii_case("US") {
+        data.city.to_uppercase()
+    } else {
+        data.city.clone()
+    };
     let aid = crate::entities::account_address::ActiveModel {
         first_name: Set(data.first_name.clone()),
         last_name: Set(data.last_name.clone()),
         company_name: Set(data.company_name.clone()),
         street_address_1: Set(data.street_address_1.clone()),
         street_address_2: Set(data.street_address_2.clone()),
-        city: Set(data.city.clone()),
+        city: Set(city),
         postal_code: Set(data.postal_code.clone()),
         country: Set(data.country.clone()),
         country_area: Set(data.country_area.clone()),

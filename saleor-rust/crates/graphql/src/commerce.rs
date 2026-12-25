@@ -3615,9 +3615,10 @@ impl CommerceMutation {
         let _ = crate::account::require_perm(ctx, "manage_discounts").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let vid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
+        let voucher = assemble_voucher(db, vid).await.ok();
         match saleor_rustify_db::promo_writes::delete_voucher(db, vid).await {
-            Ok(()) => Ok(gen::VoucherDelete { errors: vec![] }),
-            Err(e) => Ok(gen::VoucherDelete { errors: vec![discount_err(None, e.to_string())] }),
+            Ok(()) => Ok(gen::VoucherDelete { voucher, errors: vec![] }),
+            Err(e) => Ok(gen::VoucherDelete { voucher: None, errors: vec![discount_err(None, e.to_string())] }),
         }
     }
 
@@ -3634,8 +3635,7 @@ impl CommerceMutation {
                 Err(e) => errors.push(discount_err(None, e.to_string())),
             }
         }
-        let _ = n;
-        Ok(gen::VoucherBulkDelete { errors })
+        Ok(gen::VoucherBulkDelete { count: Some(n), errors })
     }
 
     /// Add catalogue rows (Django `voucherCataloguesAdd`).
@@ -4340,10 +4340,13 @@ impl CommerceMutation {
             Some(gen::DiscountValueTypeEnum::PERCENTAGE) => "percentage",
             _ => "fixed",
         };
-        let value = input.value.as_ref().and_then(|v| v.0.parse::<rust_decimal::Decimal>().ok()).unwrap_or(rust_decimal::Decimal::ZERO);
-        if value <= rust_decimal::Decimal::ZERO {
-            return Ok(err("value must be positive".into()));
-        }
+        let value = match input.value.as_ref() {
+            Some(v) => match v.0.parse::<rust_decimal::Decimal>() {
+                Ok(d) if d > rust_decimal::Decimal::ZERO => d,
+                _ => return Ok(err("value must be positive".into())),
+            },
+            None => rust_decimal::Decimal::ZERO,
+        };
         let ids = |v: &Option<Vec<ID>>| v.clone().unwrap_or_default().iter().filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0)).collect::<Vec<_>>();
         let pid = match saleor_rustify_db::promo_writes::create_sale_as_promotion(
             db,

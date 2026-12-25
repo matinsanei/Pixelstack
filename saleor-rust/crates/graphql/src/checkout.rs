@@ -35,6 +35,8 @@ pub struct GqlCheckoutVariant {
     pub pricing: GqlCheckoutVariantPricing,
     #[graphql(name = "quantityAvailable")]
     pub quantity_available: i32,
+    #[graphql(name = "quantityLimitPerCustomer")]
+    pub quantity_limit_per_customer: Option<i32>,
 }
 
 #[derive(SimpleObject, Clone)]
@@ -285,7 +287,7 @@ pub struct GqlCheckoutCompleteOrder {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "CheckoutComplete")]
 pub struct GqlCheckoutCompletePayload {
-    pub order: Option<GqlCheckoutCompleteOrder>,
+    pub order: Option<gen::Order>,
     #[graphql(name = "confirmationNeeded")]
     pub confirmation_needed: bool,
     #[graphql(name = "confirmationData")]
@@ -439,7 +441,7 @@ fn taxed(amount: rust_decimal::Decimal, currency: &str) -> crate::order::GqlTaxe
 async fn replay_completed_order(
     db: &sea_orm::DatabaseConnection,
     token: Uuid,
-) -> Result<Option<std::result::Result<GqlCheckoutCompleteOrder, Vec<GqlCheckoutError>>>> {
+) -> Result<Option<std::result::Result<gen::Order, Vec<GqlCheckoutError>>>> {
     use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
     let row = saleor_rustify_db::entities::order_order::Entity::find()
         .select_only()
@@ -511,21 +513,11 @@ async fn replay_completed_order(
             "CHANNEL_INACTIVE",
         ))));
     }
-    Ok(Some(Ok(GqlCheckoutCompleteOrder {
-        id: ID(crate::common::gid("Order", oid)),
-        number: number.to_string(),
-        status,
-        token: oid.to_string(),
-        origin: "CHECKOUT".to_string(),
-        original: None,
-        authorize_status: "NONE".to_string(),
-        charge_status: "NONE".to_string(),
-        total: taxed_pair(total_gross, total_net),
-        undiscounted_total: taxed_pair(und_gross, und_net),
-        subtotal: taxed_pair(sub_gross, sub_net),
-        delivery_method: None,
-        shipping_method: None,
-    })))
+    let _ = (number, status, taxed_pair(total_gross, total_net), taxed_pair(und_gross, und_net), taxed_pair(sub_gross, sub_net));
+    let Some(order) = crate::order::order_view(db, oid).await? else {
+        return Ok(None);
+    };
+    Ok(Some(Ok(order)))
 }
 
 pub(crate) fn to_gql_checkout(
@@ -1343,6 +1335,7 @@ async fn assemble_full_checkout(
                         price_undiscounted: taxed(line.undiscounted_unit_price_amount, &cur),
                     },
                     quantity_available: stock.get(&v.id).copied().unwrap_or(0),
+                    quantity_limit_per_customer: v.quantity_limit_per_customer,
                 });
             }
         }
@@ -2650,38 +2643,13 @@ impl CheckoutMutation {
                 return Ok(fail(code, msg));
             }
         };
-        let header = saleor_rustify_db::order_store::get_order_rows(db, out.order_id)
-            .await
-            .map_err(|e| Error::new(e.to_string()))?
-            .map(|(h, _)| h);
-        let (status, total_gross, currency) = match header {
-            Some(h) => (h.status.clone(), h.total_gross_amount, h.currency.clone()),
-            None => (
-                out.status.clone(),
-                rust_decimal::Decimal::ZERO,
-                co.currency.clone(),
-            ),
-        };
+        let _ = (out.status.clone(), co.currency.clone());
         // Order confirmation mail (Django `send_order_confirmation` on the
         // completed-checkout path): best-effort, never fails completion.
         crate::mail::notify_order(db, out.order_id, crate::mail::OrderNotice::Confirmation).await;
-        let tot = taxed(total_gross, &currency);
+        let order = crate::order::order_view(db, out.order_id).await?;
         Ok(GqlCheckoutCompletePayload {
-            order: Some(GqlCheckoutCompleteOrder {
-                id: ID(crate::common::gid("Order", out.order_id)),
-                number: out.number.to_string(),
-                status,
-                token: out.order_id.to_string(),
-                origin: "CHECKOUT".to_string(),
-                original: None,
-                authorize_status: "NONE".to_string(),
-                charge_status: "NONE".to_string(),
-                total: tot.clone(),
-                undiscounted_total: tot.clone(),
-                subtotal: tot,
-                delivery_method: None,
-                shipping_method: None,
-            }),
+            order,
             confirmation_needed: false,
             confirmation_data: None,
             errors: vec![],
