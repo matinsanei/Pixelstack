@@ -4557,8 +4557,13 @@ impl CatalogWriteMutation {
                 });
             }
         }
+        let variant = assemble_variants(db, vec![vid])
+            .await?
+            .into_iter()
+            .next()
+            .map(|(_, v)| v);
         Ok(gen::ProductVariantChannelListingUpdate {
-            variant: None,
+            variant,
             errors: vec![],
         })
     }
@@ -5864,8 +5869,54 @@ impl CatalogWriteMutation {
                 }
             }
         }
+        let ch = saleor_rustify_db::catalog::fallback_channel_slug();
+        let product = match saleor_rustify_db::catalog::get_product_unlisted(db, &ch, pid).await {
+            Ok(Some(row)) => assemble_list_products(db, vec![row])
+                .await
+                .ok()
+                .and_then(|v| v.into_iter().next()),
+            _ => None,
+        };
+        let product = match product {
+            Some(p) => Some(p),
+            None => {
+                use sea_orm::EntityTrait;
+                saleor_rustify_db::entities::product_product::Entity::find_by_id(pid)
+                    .one(db)
+                    .await
+                    .ok()
+                    .flatten()
+                    .map(|p| gen::Product {
+                        id: Some(ID(crate::common::gid("Product", p.id))),
+                        available_for_purchase_at: None,
+                        name: Some(p.name),
+                        slug: Some(p.slug),
+                        private_metadata: vec![],
+                        metadata: vec![],
+                        seo_title: p.seo_title,
+                        seo_description: p.seo_description,
+                        description: p.description.map(|v| gen::GenJSONString(v.to_string())),
+                        product_type: None,
+                        category: None,
+                        created: Some(p.created_at.with_timezone(&chrono::Utc)),
+                        updated_at: Some(p.updated_at.with_timezone(&chrono::Utc)),
+                        weight: None,
+                        default_variant: None,
+                        rating: p.rating,
+                        variants: None,
+                        external_reference: p.external_reference,
+                        is_available: None,
+                        attributes: vec![],
+                        channel_listings: vec![],
+                        media: vec![],
+                        collections: vec![],
+                        is_available_for_purchase: None,
+                        tax_class: None,
+                    })
+            }
+        };
         Ok(gen::ProductChannelListingUpdate {
-            product: None,
+            product,
             errors: vec![],
         })
     }
