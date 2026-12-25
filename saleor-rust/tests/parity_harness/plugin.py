@@ -53,6 +53,7 @@ SOURCE_SKIPS = (
     ("mock.", "uses unittest.mock"),
     ("MagicMock", "uses unittest.mock"),
     ("captured_webhook_mock", "asserts webhook mock"),
+    ("race_condition.RunAfter", "uses in-process race_condition hook"),
     ("MAX_IMAGE_FILE_SIZE", "overrides Django settings at runtime"),
     ("assert_advisory_lock_before_tree_write", "asserts Django query counts"),
     (".execute(", "calls the graphene schema in-process"),

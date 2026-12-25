@@ -1011,23 +1011,43 @@ async fn assemble_full_checkout(
             minimum_delivery_days: None,
         })
         .collect();
-    // Delivery method.
-    if let Some(mid) = co.shipping_method_id {
-        let name = mname.get(&mid).cloned();
-        out.delivery_method = Some(GqlCheckoutDelivery::ShippingMethod(Box::new(
-            gen::ShippingMethod {
-                id: Some(ID(crate::common::gid("ShippingMethod", mid))),
-                private_metadata: vec![],
-                metadata: vec![],
-                name,
-                price: None,
-                active: Some(true),
-                message: None,
-                minimum_order_price: None,
-                minimum_delivery_days: None,
-            },
-        )));
+    // Delivery method + legacy `shippingMethod` (also inspect `assigned_delivery` row
+    // because Saleor 3.23 stores built-in shipping methods on `checkout_checkoutdelivery`).
+    let mut resolved_shipping_mid = co.shipping_method_id;
+    let mut resolved_shipping_name = co.shipping_method_name.clone();
+    if resolved_shipping_mid.is_none() {
+        if let Some(did) = co.assigned_delivery_id {
+            if let Ok(Some(del)) =
+                saleor_rustify_db::entities::checkout_checkoutdelivery::Entity::find_by_id(did)
+                    .one(db)
+                    .await
+            {
+                if let Some(bmid) = del.built_in_shipping_method_id {
+                    resolved_shipping_mid = Some(bmid);
+                    if resolved_shipping_name.is_none() {
+                        resolved_shipping_name = Some(del.name);
+                    }
+                }
+            }
+        }
+    }
+    if let Some(mid) = resolved_shipping_mid {
+        let name = mname.get(&mid).cloned().or(resolved_shipping_name);
+        let sm = gen::ShippingMethod {
+            id: Some(ID(crate::common::gid("ShippingMethod", mid))),
+            private_metadata: vec![],
+            metadata: vec![],
+            name,
+            price: None,
+            active: Some(true),
+            message: None,
+            minimum_order_price: None,
+            minimum_delivery_days: None,
+        };
+        out.shipping_method = Some(sm.clone());
+        out.delivery_method = Some(GqlCheckoutDelivery::ShippingMethod(Box::new(sm)));
     } else if let Some(wid) = co.collection_point_id {
+        out.shipping_method = None;
         out.delivery_method = Some(GqlCheckoutDelivery::Warehouse(Box::new(
             gen::Warehouse {
                 id: Some(ID(crate::common::gid("Warehouse", wid))),
@@ -1043,6 +1063,63 @@ async fn assemble_full_checkout(
                 external_reference: None,
             },
         )));
+    }
+    // Gift cards attached to this checkout + subtract from totalPrice (clamped at 0).
+    if let Ok(cards) = saleor_rustify_db::giftcards::checkout_cards(db, co.token).await {
+        if !cards.is_empty() {
+            let mut gc_total = rust_decimal::Decimal::ZERO;
+            out.gift_cards = cards
+                .into_iter()
+                .map(|c| {
+                    gc_total += c.current_balance_amount;
+                    let last4 = c
+                        .code
+                        .chars()
+                        .rev()
+                        .take(4)
+                        .collect::<String>()
+                        .chars()
+                        .rev()
+                        .collect::<String>();
+                    gen::GiftCard {
+                        id: Some(ID(crate::common::gid("GiftCard", c.id))),
+                        private_metadata: vec![],
+                        metadata: vec![],
+                        display_code: Some(last4.clone()),
+                        last4_code_chars: Some(last4),
+                        code: Some(c.code),
+                        created: Some(c.created_at.into()),
+                        created_by: None,
+                        created_by_email: c.created_by_email,
+                        assigned_to: None,
+                        assigned_to_email: c.assigned_to_email,
+                        last_used_on: c.last_used_on.map(|d| d.into()),
+                        expiry_date: c
+                            .expiry_date
+                            .and_then(|d| d.and_hms_opt(0, 0, 0))
+                            .map(|dt| chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(dt, chrono::Utc)),
+                        app: None,
+                        product: None,
+                        events: vec![],
+                        tags: vec![],
+                        bought_in_channel: None,
+                        is_active: Some(c.is_active),
+                        initial_balance: Some(crate::common::Money {
+                            amount: c.initial_balance_amount.to_string().parse::<f64>().unwrap_or(0.0),
+                            currency: c.currency.clone(),
+                            fraction_digits: None,
+                        }),
+                        current_balance: Some(crate::common::Money {
+                            amount: c.current_balance_amount.to_string().parse::<f64>().unwrap_or(0.0),
+                            currency: c.currency.clone(),
+                            fraction_digits: None,
+                        }),
+                    }
+                })
+                .collect();
+            let total_after = (co.total_gross_amount - gc_total).max(rust_decimal::Decimal::ZERO);
+            out.total_price = taxed(total_after, &co.currency);
+        }
     }
     out.shipping_methods = out.available_shipping_methods.clone();
     out.delivery = co.assigned_delivery_id.map(|did| GqlDelivery {
@@ -3712,7 +3789,13 @@ impl CheckoutMutation {
             .ok_or_else(|| Error::new("checkout not found"))?;
         if let Some(owner) = co.user_id {
             let req_uid = crate::account::requester(ctx, db).await.ok().map(|(u, _)| u);
-            let app_ok = crate::account::app_caller(ctx, db).await.is_ok();
+            let app_ok = match crate::account::app_caller(ctx, db).await {
+                Ok(aid) => saleor_rustify_db::apps::app_permissions(db, aid)
+                    .await
+                    .map(|ps| ps.iter().any(|p| p == "impersonate_user"))
+                    .unwrap_or(false),
+                Err(_) => false,
+            };
             if let Some(uid) = req_uid {
                 if uid != owner {
                     return Err(crate::common::permission_denied(&[]));
@@ -3962,10 +4045,15 @@ impl CheckoutMutation {
                 })
             }
         };
-        let (co, _) = saleor_rustify_db::checkout_store::load_checkout(db, t)
+        let Some((co, _)) = saleor_rustify_db::checkout_store::load_checkout(db, t)
             .await
             .map_err(|e| Error::new(e.to_string()))?
-            .ok_or_else(|| Error::new("checkout not found"))?;
+        else {
+            return Ok(CheckoutShippingMethodUpdate {
+                checkout: None,
+                errors: ckerr_at("id", format!("Couldn't resolve to a node: {t}"), "NOT_FOUND"),
+            });
+        };
         // Never hardcode channel slugs (multi-channel correctness):
         // resolve the checkout's real channel from the database.
         // The checkout's own channel — resolved, never defaulted: a
@@ -4031,6 +4119,27 @@ impl CheckoutMutation {
                 .ok()
                 .flatten();
             if let Some(method) = method {
+                let zone_in_channel = {
+                    use sea_orm::{ColumnTrait, QueryFilter};
+                    saleor_rustify_db::entities::shipping_shippingzone_channels::Entity::find()
+                        .filter(saleor_rustify_db::entities::shipping_shippingzone_channels::Column::ShippingzoneId.eq(method.shipping_zone_id))
+                        .filter(saleor_rustify_db::entities::shipping_shippingzone_channels::Column::ChannelId.eq(co.channel_id))
+                        .one(db)
+                        .await
+                        .ok()
+                        .flatten()
+                        .is_some()
+                };
+                if !zone_in_channel {
+                    return Ok(CheckoutShippingMethodUpdate {
+                        checkout: None,
+                        errors: ckerr_at(
+                            "shippingMethod",
+                            "This shipping method is not applicable.".into(),
+                            "SHIPPING_METHOD_NOT_APPLICABLE",
+                        ),
+                    });
+                }
                 let zone = saleor_rustify_db::entities::shipping_shippingzone::Entity::find_by_id(
                     method.shipping_zone_id,
                 )
@@ -4120,21 +4229,102 @@ impl CheckoutMutation {
                 })
             }
         };
-        let (co, _) = saleor_rustify_db::checkout_store::load_checkout(db, t)
+        let Some((co, _)) = saleor_rustify_db::checkout_store::load_checkout(db, t)
             .await
             .map_err(|e| Error::new(e.to_string()))?
-            .ok_or_else(|| Error::new("checkout not found"))?;
-        // Never hardcode channel slugs (multi-channel correctness):
-        // resolve the checkout's real channel from the database.
-        // The checkout's own channel — resolved, never defaulted: a
-        // missing channel row is data corruption and must error loudly,
-        // not silently serve another shop's catalog.
+        else {
+            return Ok(CheckoutDeliveryMethodUpdate {
+                checkout: None,
+                errors: ckerr_at("id", format!("Couldn't resolve to a node: {t}"), "NOT_FOUND"),
+            });
+        };
         let ch = saleor_rustify_db::catalog::channel_slug_for_id(db, co.channel_id)
             .await
             .map_err(|e| Error::new(e.to_string()))?;
+        // Validate checkout lines have channel listings.
+        let line_items: Vec<(i32, i32)> = {
+            use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+            saleor_rustify_db::entities::checkout_checkoutline::Entity::find()
+                .select_only()
+                .column(saleor_rustify_db::entities::checkout_checkoutline::Column::VariantId)
+                .column(saleor_rustify_db::entities::checkout_checkoutline::Column::Quantity)
+                .filter(saleor_rustify_db::entities::checkout_checkoutline::Column::CheckoutId.eq(t))
+                .into_tuple()
+                .all(db)
+                .await
+                .unwrap_or_default()
+        };
+        if !line_items.is_empty() {
+            if let Err(e) = saleor_rustify_db::checkout_store::validate_lines_ext(
+                db,
+                co.channel_id,
+                &line_items,
+                true,
+                None,
+            )
+            .await
+            {
+                if matches!(
+                    e.code,
+                    "UNAVAILABLE_VARIANT_IN_CHANNEL" | "PRODUCT_UNAVAILABLE_FOR_PURCHASE"
+                ) {
+                    return Ok(CheckoutDeliveryMethodUpdate {
+                        checkout: None,
+                        errors: ckerr_at("lines", e.message, "UNAVAILABLE_VARIANT_IN_CHANNEL"),
+                    });
+                }
+            }
+        }
+        let prev_was_cc = co.collection_point_id.is_some();
         if let Some(dm) = delivery_method_id.as_ref() {
-            // Shipping method (int gid) or collection point (warehouse UUID).
-            if let Some(mid) = saleor_rustify_db::catalog::parse_gid(&dm.0) {
+            // Decode base64 Global ID strictly so wrong node types return `deliveryMethodId`.
+            use base64::Engine;
+            let decoded_type = base64::engine::general_purpose::STANDARD
+                .decode(dm.0.as_bytes())
+                .ok()
+                .and_then(|b| String::from_utf8(b).ok())
+                .and_then(|s| s.split_once(':').map(|(t, _)| t.to_string()));
+            if matches!(decoded_type.as_deref(), Some("ShippingMethod") | Some("ShippingMethodType")) {
+                let Some(mid) = saleor_rustify_db::catalog::parse_gid(&dm.0) else {
+                    return Ok(CheckoutDeliveryMethodUpdate {
+                        checkout: None,
+                        errors: ckerr_at("deliveryMethodId", "Invalid shipping method ID.".into(), "INVALID"),
+                    });
+                };
+                use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
+                let method = saleor_rustify_db::entities::shipping_shippingmethod::Entity::find_by_id(mid)
+                    .one(db)
+                    .await
+                    .ok()
+                    .flatten();
+                let Some(method) = method else {
+                    return Ok(CheckoutDeliveryMethodUpdate {
+                        checkout: None,
+                        errors: ckerr_at(
+                            "deliveryMethodId",
+                            "This shipping method is not applicable.".into(),
+                            "DELIVERY_METHOD_NOT_APPLICABLE",
+                        ),
+                    });
+                };
+                let zone_in_channel = saleor_rustify_db::entities::shipping_shippingzone_channels::Entity::find()
+                    .filter(saleor_rustify_db::entities::shipping_shippingzone_channels::Column::ShippingzoneId.eq(method.shipping_zone_id))
+                    .filter(saleor_rustify_db::entities::shipping_shippingzone_channels::Column::ChannelId.eq(co.channel_id))
+                    .one(db)
+                    .await
+                    .ok()
+                    .flatten()
+                    .is_some();
+                if !zone_in_channel {
+                    return Ok(CheckoutDeliveryMethodUpdate {
+                        checkout: None,
+                        errors: ckerr_at(
+                            "deliveryMethodId",
+                            "This shipping method is not applicable.".into(),
+                            "DELIVERY_METHOD_NOT_APPLICABLE",
+                        ),
+                    });
+                }
                 if let Err(e) = saleor_rustify_db::checkout_store::set_assigned_delivery_shipping_method(
                     db,
                     t,
@@ -4144,33 +4334,122 @@ impl CheckoutMutation {
                 {
                     return Ok(CheckoutDeliveryMethodUpdate {
                         checkout: None,
-                        errors: ckerr(e.to_string()),
+                        errors: ckerr_at("deliveryMethodId", e.to_string(), "INVALID"),
                     });
                 }
-            } else if let Some(wid) = crate::common::parse_uuid_gid(&dm.0) {
+                if prev_was_cc {
+                    let _ = saleor_rustify_db::checkout_store::set_shipping_address_id_opt(db, t, None).await;
+                }
+            } else if decoded_type.as_deref() == Some("Warehouse") {
+                let Some(wid) = crate::common::parse_uuid_gid(&dm.0) else {
+                    return Ok(CheckoutDeliveryMethodUpdate {
+                        checkout: None,
+                        errors: ckerr_at("deliveryMethodId", "Invalid warehouse ID.".into(), "INVALID"),
+                    });
+                };
+                use sea_orm::EntityTrait;
+                let wh = saleor_rustify_db::entities::warehouse_warehouse::Entity::find_by_id(wid)
+                    .one(db)
+                    .await
+                    .ok()
+                    .flatten();
+                let Some(wh) = wh else {
+                    return Ok(CheckoutDeliveryMethodUpdate {
+                        checkout: None,
+                        errors: ckerr_at(
+                            "deliveryMethodId",
+                            "This collection point is not applicable.".into(),
+                            "DELIVERY_METHOD_NOT_APPLICABLE",
+                        ),
+                    });
+                };
+                if wh.click_and_collect_option.eq_ignore_ascii_case("disabled") {
+                    return Ok(CheckoutDeliveryMethodUpdate {
+                        checkout: None,
+                        errors: ckerr_at(
+                            "deliveryMethodId",
+                            "This collection point is not applicable.".into(),
+                            "DELIVERY_METHOD_NOT_APPLICABLE",
+                        ),
+                    });
+                }
                 if let Err(e) =
                     saleor_rustify_db::checkout_store::set_collection_point_opt(db, t, Some(wid))
                         .await
                 {
                     return Ok(CheckoutDeliveryMethodUpdate {
                         checkout: None,
-                        errors: ckerr(e.to_string()),
+                        errors: ckerr_at("deliveryMethodId", e.to_string(), "INVALID"),
                     });
+                }
+                // Clone the warehouse address (Saleor never links checkout.shipping_address
+                // directly to warehouse.address, so editing either won't mutate the other).
+                let cloned_addr_id = {
+                    use sea_orm::{ActiveModelTrait, Set};
+                    if let Ok(Some(wa)) = saleor_rustify_db::entities::account_address::Entity::find_by_id(wh.address_id)
+                        .one(db)
+                        .await
+                    {
+                        saleor_rustify_db::entities::account_address::ActiveModel {
+                            first_name: Set(wa.first_name),
+                            last_name: Set(wa.last_name),
+                            company_name: Set(wa.company_name),
+                            street_address_1: Set(wa.street_address_1),
+                            street_address_2: Set(wa.street_address_2),
+                            city: Set(wa.city),
+                            city_area: Set(wa.city_area),
+                            postal_code: Set(wa.postal_code),
+                            country: Set(wa.country),
+                            country_area: Set(wa.country_area),
+                            phone: Set(wa.phone),
+                            validation_skipped: Set(wa.validation_skipped),
+                            metadata: Set(wa.metadata),
+                            private_metadata: Set(wa.private_metadata),
+                            ..Default::default()
+                        }
+                        .insert(db)
+                        .await
+                        .ok()
+                        .map(|a| a.id)
+                    } else {
+                        None
+                    }
+                };
+                if let Some(aid) = cloned_addr_id {
+                    let _ = saleor_rustify_db::checkout_store::set_shipping_address_id_opt(db, t, Some(aid)).await;
                 }
                 let _ =
                     saleor_rustify_db::checkout_store::set_shipping_method_opt(db, t, None).await;
+                let _ = saleor_rustify_db::checkout_store::set_shipping_method_name_opt(db, t, None).await;
                 let _ = saleor_rustify_db::checkout_store::set_assigned_delivery_opt(db, t, None)
                     .await;
             } else {
+                // Distinguish a valid non-delivery Global ID (e.g. `Address:123` -> INVALID)
+                // from an unparseable/nonexistent ID (`App:1234:some-id` -> DELIVERY_METHOD_NOT_APPLICABLE).
+                let is_well_formed_int_gid = base64::engine::general_purpose::STANDARD
+                    .decode(dm.0.as_bytes())
+                    .ok()
+                    .and_then(|b| String::from_utf8(b).ok())
+                    .and_then(|s| s.split_once(':').map(|(_, pk)| pk.parse::<i32>().is_ok()))
+                    .unwrap_or(false);
+                let code = if is_well_formed_int_gid {
+                    "INVALID"
+                } else {
+                    "DELIVERY_METHOD_NOT_APPLICABLE"
+                };
                 return Ok(CheckoutDeliveryMethodUpdate {
                     checkout: None,
-                    errors: ckerr("bad delivery method id".into()),
+                    errors: ckerr_at("deliveryMethodId", "Invalid delivery method ID.".into(), code),
                 });
             }
         } else {
             let _ = saleor_rustify_db::checkout_store::set_shipping_method_opt(db, t, None).await;
+            let _ = saleor_rustify_db::checkout_store::set_shipping_method_name_opt(db, t, None).await;
             let _ = saleor_rustify_db::checkout_store::set_collection_point_opt(db, t, None).await;
             let _ = saleor_rustify_db::checkout_store::set_assigned_delivery_opt(db, t, None).await;
+            if prev_was_cc {
+                let _ = saleor_rustify_db::checkout_store::set_shipping_address_id_opt(db, t, None).await;
+            }
         }
         // Totals failures fail the mutation loudly (store contract):
         // serving a stale total would charge the wrong amount downstream.
@@ -4257,18 +4536,52 @@ impl CheckoutMutation {
                 })
             }
         };
-        let (co, _) = saleor_rustify_db::checkout_store::load_checkout(db, t)
+        let Some((co, _)) = saleor_rustify_db::checkout_store::load_checkout(db, t)
             .await
             .map_err(|e| Error::new(e.to_string()))?
-            .ok_or_else(|| Error::new("checkout not found"))?;
-        // Never hardcode channel slugs (multi-channel correctness):
-        // resolve the checkout's real channel from the database.
-        // The checkout's own channel — resolved, never defaulted: a
-        // missing channel row is data corruption and must error loudly,
-        // not silently serve another shop's catalog.
+        else {
+            return Ok(CheckoutAddPromoCode {
+                checkout: None,
+                errors: ckerr_at("id", format!("Couldn't resolve to a node: {t}"), "NOT_FOUND"),
+            });
+        };
         let ch = saleor_rustify_db::catalog::channel_slug_for_id(db, co.channel_id)
             .await
             .map_err(|e| Error::new(e.to_string()))?;
+        // Validate checkout lines have channel listings.
+        let line_items: Vec<(i32, i32)> = {
+            use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+            saleor_rustify_db::entities::checkout_checkoutline::Entity::find()
+                .select_only()
+                .column(saleor_rustify_db::entities::checkout_checkoutline::Column::VariantId)
+                .column(saleor_rustify_db::entities::checkout_checkoutline::Column::Quantity)
+                .filter(saleor_rustify_db::entities::checkout_checkoutline::Column::CheckoutId.eq(t))
+                .into_tuple()
+                .all(db)
+                .await
+                .unwrap_or_default()
+        };
+        if !line_items.is_empty() {
+            if let Err(e) = saleor_rustify_db::checkout_store::validate_lines_ext(
+                db,
+                co.channel_id,
+                &line_items,
+                true,
+                None,
+            )
+            .await
+            {
+                if matches!(
+                    e.code,
+                    "UNAVAILABLE_VARIANT_IN_CHANNEL" | "PRODUCT_UNAVAILABLE_FOR_PURCHASE"
+                ) {
+                    return Ok(CheckoutAddPromoCode {
+                        checkout: None,
+                        errors: ckerr_at("lines", e.message, "UNAVAILABLE_VARIANT_IN_CHANNEL"),
+                    });
+                }
+            }
+        }
         // Django dispatches on code existence: an existing voucher code always
         // takes the voucher path (even when rejected); otherwise a gift card
         // is tried. An unknown/unusable code reports INVALID/NOT_FOUND.
@@ -4298,20 +4611,44 @@ impl CheckoutMutation {
                     });
                 }
             }
-        } else if saleor_rustify_db::giftcards::attach_to_checkout(
-            db,
-            t,
-            clean_code,
-            &co.currency,
-            co.user_id,
-        )
-        .await
-        .is_err()
-        {
-            return Ok(CheckoutAddPromoCode {
-                checkout: None,
-                errors: ckerr_invalid_promo_not_found(),
-            });
+        } else {
+            // Respect channel's `allow_legacy_gift_card_use` setting (Saleor 3.23).
+            let allow_gc: bool = {
+                use sea_orm::{EntityTrait, QuerySelect};
+                saleor_rustify_db::entities::channel_channel::Entity::find_by_id(co.channel_id)
+                    .select_only()
+                    .column(saleor_rustify_db::entities::channel_channel::Column::AllowLegacyGiftCardUse)
+                    .into_tuple::<bool>()
+                    .one(db)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?
+                    .unwrap_or(true)
+            };
+            if !allow_gc {
+                return Ok(CheckoutAddPromoCode {
+                    checkout: None,
+                    errors: ckerr_at(
+                        "promoCode",
+                        "Adding gift card to checkout in this channel is not allowed.".into(),
+                        "GIFT_CARD_NOT_APPLICABLE",
+                    ),
+                });
+            }
+            if saleor_rustify_db::giftcards::attach_to_checkout(
+                db,
+                t,
+                clean_code,
+                &co.currency,
+                co.user_id,
+            )
+            .await
+            .is_err()
+            {
+                return Ok(CheckoutAddPromoCode {
+                    checkout: None,
+                    errors: ckerr_invalid_promo_not_found(),
+                });
+            }
         }
         // Totals failures fail the mutation loudly (store contract):
         // serving a stale total would charge the wrong amount downstream.

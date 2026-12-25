@@ -991,7 +991,7 @@ pub async fn refresh_totals(
     am.shipping_price_net_amount = Set(shipping_net);
     am.shipping_price_gross_amount = Set(shipping_net);
     am.undiscounted_base_shipping_price_amount = Set(shipping);
-    am.discount_amount = Set(order_promo + order_vouchers);
+    am.discount_amount = Set(order_promo + order_vouchers + line_vouchers);
     am.last_change = Set(now().into());
     am.update(db).await?;
     Ok(())
@@ -1544,6 +1544,7 @@ checkout_setter!(set_shipping_method_opt, shipping_method_id, Option<i32>);
 checkout_setter!(set_shipping_method_name_opt, shipping_method_name, Option<String>);
 checkout_setter!(set_collection_point_opt, collection_point_id, Option<Uuid>);
 checkout_setter!(set_assigned_delivery_opt, assigned_delivery_id, Option<Uuid>);
+checkout_setter!(set_shipping_address_id_opt, shipping_address_id, Option<i32>);
 
 /// Create a `CheckoutDelivery` snapshot row for a shipping method on this
 /// checkout and assign it (`checkout.assigned_delivery`), mirroring Django's

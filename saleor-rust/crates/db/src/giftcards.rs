@@ -186,6 +186,7 @@ fn require_usable_for_checkout(
     user_id: Option<i32>,
 ) -> Result<()> {
     if card.currency != currency
+        || card.current_balance_amount <= Decimal::ZERO
         || !domain::is_active_card(card.is_active, card.expiry_date, today())
         || domain::restriction_reason(
             card.assigned_to_id,

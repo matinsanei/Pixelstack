@@ -736,10 +736,13 @@ pub async fn apply_voucher(
         }
         "specific_product" => {
             // Per-line discounts on matching variants (Django: line discounts
-            // with voucher FK). Variant scope comes from voucher M2M tables.
+            // with voucher FK). Scope spans variants, products, collections,
+            // and categories (including descendant categories via MPTT).
             use crate::entities::{
-                checkout_checkoutline, discount_voucher_collections, discount_voucher_products,
-                discount_voucher_variants,
+                checkout_checkoutline, discount_voucher_categories, discount_voucher_collections,
+                discount_voucher_products, discount_voucher_variants, product_category,
+                product_collectionproduct, product_product, product_productvariant,
+                product_productvariantchannellisting,
             };
             let lines = checkout_checkoutline::Entity::find()
                 .filter(checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
@@ -759,40 +762,118 @@ pub async fn apply_voucher(
                 .into_tuple::<i32>()
                 .all(db)
                 .await?;
-            let _ = discount_voucher_collections::Entity::find()
+            let col_ids: Vec<i32> = discount_voucher_collections::Entity::find()
                 .select_only()
                 .column(discount_voucher_collections::Column::CollectionId)
                 .filter(discount_voucher_collections::Column::VoucherId.eq(v.id))
                 .into_tuple::<i32>()
                 .all(db)
                 .await?;
+            let cat_ids: Vec<i32> = discount_voucher_categories::Entity::find()
+                .select_only()
+                .column(discount_voucher_categories::Column::CategoryId)
+                .filter(discount_voucher_categories::Column::VoucherId.eq(v.id))
+                .into_tuple::<i32>()
+                .all(db)
+                .await?;
+            let has_scope =
+                !var_ids.is_empty() || !prod_ids.is_empty() || !col_ids.is_empty() || !cat_ids.is_empty();
+            let cat_bounds: Vec<(i32, i32, i32)> = if cat_ids.is_empty() {
+                vec![]
+            } else {
+                product_category::Entity::find()
+                    .select_only()
+                    .column(product_category::Column::TreeId)
+                    .column(product_category::Column::Lft)
+                    .column(product_category::Column::Rght)
+                    .filter(product_category::Column::Id.is_in(cat_ids.clone()))
+                    .into_tuple::<(i32, i32, i32)>()
+                    .all(db)
+                    .await?
+            };
             let mut eligible: Vec<(&checkout_checkoutline::Model, Decimal, Decimal)> = Vec::new();
             for line in &lines {
                 if line.is_gift || line.quantity <= 0 {
                     continue;
                 }
-                if !(var_ids.contains(&line.variant_id)) && prod_ids.is_empty() {
-                    continue;
-                }
-                // Product-scope check when voucher lists products.
-                if !prod_ids.is_empty() {
-                    use crate::entities::product_productvariant;
-                    let pid: Option<i32> =
-                        product_productvariant::Entity::find_by_id(line.variant_id)
-                            .select_only()
-                            .column(product_productvariant::Column::ProductId)
-                            .into_tuple::<i32>()
-                            .one(db)
-                            .await?;
-                    if pid.map(|p| !prod_ids.contains(&p)).unwrap_or(true)
-                        && !var_ids.contains(&line.variant_id)
+                let mut is_match = var_ids.contains(&line.variant_id);
+                let prod_opt: Option<(i32, Option<i32>)> = if !is_match && has_scope {
+                    if let Some(pid) = product_productvariant::Entity::find_by_id(line.variant_id)
+                        .select_only()
+                        .column(product_productvariant::Column::ProductId)
+                        .into_tuple::<i32>()
+                        .one(db)
+                        .await?
                     {
-                        continue;
+                        let cid: Option<i32> = product_product::Entity::find_by_id(pid)
+                            .select_only()
+                            .column(product_product::Column::CategoryId)
+                            .into_tuple::<Option<i32>>()
+                            .one(db)
+                            .await?
+                            .flatten();
+                        Some((pid, cid))
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
+                if !is_match {
+                    if let Some((pid, cid)) = prod_opt {
+                        if prod_ids.contains(&pid) {
+                            is_match = true;
+                        }
+                        if !is_match && !col_ids.is_empty() {
+                            is_match = product_collectionproduct::Entity::find()
+                                .filter(product_collectionproduct::Column::ProductId.eq(pid))
+                                .filter(product_collectionproduct::Column::CollectionId.is_in(col_ids.clone()))
+                                .one(db)
+                                .await?
+                                .is_some();
+                        }
+                        if !is_match && !cat_bounds.is_empty() {
+                            if let Some(cat_id) = cid {
+                                if cat_ids.contains(&cat_id) {
+                                    is_match = true;
+                                } else if let Some((tree, lft, rght)) = product_category::Entity::find_by_id(cat_id)
+                                    .select_only()
+                                    .column(product_category::Column::TreeId)
+                                    .column(product_category::Column::Lft)
+                                    .column(product_category::Column::Rght)
+                                    .into_tuple::<(i32, i32, i32)>()
+                                    .one(db)
+                                    .await?
+                                {
+                                    is_match = cat_bounds
+                                        .iter()
+                                        .any(|(t, l, r)| *t == tree && lft >= *l && rght <= *r);
+                                }
+                            }
+                        }
                     }
                 }
-                let unit = line
-                    .price_override
-                    .unwrap_or(line.undiscounted_unit_price_amount);
+                if !is_match {
+                    continue;
+                }
+                // Voucher stacks on top of price_override or catalogue discounted price.
+                let unit = if let Some(ov) = line.price_override {
+                    ov
+                } else {
+                    let listing_disc = product_productvariantchannellisting::Entity::find()
+                        .select_only()
+                        .column(product_productvariantchannellisting::Column::DiscountedPriceAmount)
+                        .filter(product_productvariantchannellisting::Column::VariantId.eq(line.variant_id))
+                        .filter(product_productvariantchannellisting::Column::ChannelId.eq(ch_id))
+                        .into_tuple::<Option<Decimal>>()
+                        .one(db)
+                        .await?
+                        .flatten();
+                    match listing_disc {
+                        Some(dp) if dp > Decimal::ZERO && dp < line.undiscounted_unit_price_amount => dp,
+                        _ => line.undiscounted_unit_price_amount,
+                    }
+                };
                 let discounted = match v.discount_value_type.as_str() {
                     "fixed" => {
                         saleor_rustify_core::discount::apply_fixed(unit, listing.discount_value)
@@ -1157,8 +1238,10 @@ async fn recalc_specific_product_voucher_lines(
     listing: &discount_voucherchannellisting::Model,
 ) -> Result<(usize, Decimal)> {
     use crate::entities::{
-        checkout_checkoutline, discount_voucher_products, discount_voucher_variants,
-        product_productvariant,
+        checkout_checkoutline, discount_voucher_categories, discount_voucher_collections,
+        discount_voucher_products, discount_voucher_variants, product_category,
+        product_collectionproduct, product_product, product_productvariant,
+        product_productvariantchannellisting,
     };
     let lines = checkout_checkoutline::Entity::find()
         .filter(checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
@@ -1190,31 +1273,109 @@ async fn recalc_specific_product_voucher_lines(
         .into_tuple::<i32>()
         .all(db)
         .await?;
+    let col_ids: Vec<i32> = discount_voucher_collections::Entity::find()
+        .select_only()
+        .column(discount_voucher_collections::Column::CollectionId)
+        .filter(discount_voucher_collections::Column::VoucherId.eq(v.id))
+        .into_tuple::<i32>()
+        .all(db)
+        .await?;
+    let cat_ids: Vec<i32> = discount_voucher_categories::Entity::find()
+        .select_only()
+        .column(discount_voucher_categories::Column::CategoryId)
+        .filter(discount_voucher_categories::Column::VoucherId.eq(v.id))
+        .into_tuple::<i32>()
+        .all(db)
+        .await?;
+    let has_scope =
+        !var_ids.is_empty() || !prod_ids.is_empty() || !col_ids.is_empty() || !cat_ids.is_empty();
+    let cat_bounds: Vec<(i32, i32, i32)> = if cat_ids.is_empty() {
+        vec![]
+    } else {
+        product_category::Entity::find()
+            .select_only()
+            .column(product_category::Column::TreeId)
+            .column(product_category::Column::Lft)
+            .column(product_category::Column::Rght)
+            .filter(product_category::Column::Id.is_in(cat_ids.clone()))
+            .into_tuple::<(i32, i32, i32)>()
+            .all(db)
+            .await?
+    };
 
     let mut eligible: Vec<(&checkout_checkoutline::Model, Decimal, Decimal)> = Vec::new();
     for line in &lines {
         if line.is_gift || line.quantity <= 0 {
             continue;
         }
-        if !(var_ids.contains(&line.variant_id)) && prod_ids.is_empty() {
-            continue;
-        }
-        if !prod_ids.is_empty() {
-            let pid: Option<i32> = product_productvariant::Entity::find_by_id(line.variant_id)
+        let mut is_match = var_ids.contains(&line.variant_id);
+        if !is_match && has_scope {
+            if let Some(pid) = product_productvariant::Entity::find_by_id(line.variant_id)
                 .select_only()
                 .column(product_productvariant::Column::ProductId)
                 .into_tuple::<i32>()
                 .one(db)
-                .await?;
-            if pid.map(|p| !prod_ids.contains(&p)).unwrap_or(true)
-                && !var_ids.contains(&line.variant_id)
+                .await?
             {
-                continue;
+                if prod_ids.contains(&pid) {
+                    is_match = true;
+                }
+                if !is_match && !col_ids.is_empty() {
+                    is_match = product_collectionproduct::Entity::find()
+                        .filter(product_collectionproduct::Column::ProductId.eq(pid))
+                        .filter(product_collectionproduct::Column::CollectionId.is_in(col_ids.clone()))
+                        .one(db)
+                        .await?
+                        .is_some();
+                }
+                if !is_match && !cat_bounds.is_empty() {
+                    if let Some(cat_id) = product_product::Entity::find_by_id(pid)
+                        .select_only()
+                        .column(product_product::Column::CategoryId)
+                        .into_tuple::<Option<i32>>()
+                        .one(db)
+                        .await?
+                        .flatten()
+                    {
+                        if cat_ids.contains(&cat_id) {
+                            is_match = true;
+                        } else if let Some((tree, lft, rght)) = product_category::Entity::find_by_id(cat_id)
+                            .select_only()
+                            .column(product_category::Column::TreeId)
+                            .column(product_category::Column::Lft)
+                            .column(product_category::Column::Rght)
+                            .into_tuple::<(i32, i32, i32)>()
+                            .one(db)
+                            .await?
+                        {
+                            is_match = cat_bounds
+                                .iter()
+                                .any(|(t, l, r)| *t == tree && lft >= *l && rght <= *r);
+                        }
+                    }
+                }
             }
         }
-        let unit = line
-            .price_override
-            .unwrap_or(line.undiscounted_unit_price_amount);
+        if !is_match {
+            continue;
+        }
+        let unit = if let Some(ov) = line.price_override {
+            ov
+        } else {
+            let listing_disc = product_productvariantchannellisting::Entity::find()
+                .select_only()
+                .column(product_productvariantchannellisting::Column::DiscountedPriceAmount)
+                .filter(product_productvariantchannellisting::Column::VariantId.eq(line.variant_id))
+                .filter(product_productvariantchannellisting::Column::ChannelId.eq(listing.channel_id))
+                .into_tuple::<Option<Decimal>>()
+                .one(db)
+                .await?
+                .flatten();
+            match listing_disc {
+                Some(dp) if dp > Decimal::ZERO && dp < line.undiscounted_unit_price_amount => dp,
+                _ => line.undiscounted_unit_price_amount,
+            }
+        };
         let discounted = match v.discount_value_type.as_str() {
             "fixed" => saleor_rustify_core::discount::apply_fixed(unit, listing.discount_value),
             "percentage" => saleor_rustify_core::discount::apply_percentage(
