@@ -1603,6 +1603,7 @@ impl CheckoutQuery {
                 node: Some(gen::Checkout {
                     id: Some(ID(crate::common::gid("Checkout", token))),
                     created: Some(created.with_timezone(&chrono::Utc)),
+                    tax_exemption: Some(false),
                 }),
                 cursor: Some(crate::common::encode_cursor(off + i)),
             })

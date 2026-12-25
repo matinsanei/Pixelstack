@@ -2092,6 +2092,57 @@ pub struct Channel {
 #[ComplexObject]
 impl Channel {
 
+    #[graphql(name = "countries")]
+    async fn countries(&self, ctx: &Context<'_>) -> Vec<crate::common::GqlCountryDisplay> {
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else {
+            return vec![];
+        };
+        let Some(cid) = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)) else {
+            return vec![];
+        };
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+        let zids: Vec<i32> = saleor_rustify_db::entities::shipping_shippingzone_channels::Entity::find()
+            .select_only()
+            .column(saleor_rustify_db::entities::shipping_shippingzone_channels::Column::ShippingzoneId)
+            .filter(saleor_rustify_db::entities::shipping_shippingzone_channels::Column::ChannelId.eq(cid))
+            .into_tuple()
+            .all(db)
+            .await
+            .unwrap_or_default();
+        if zids.is_empty() {
+            return vec![];
+        }
+        let rows: Vec<String> = saleor_rustify_db::entities::shipping_shippingzone::Entity::find()
+            .select_only()
+            .column(saleor_rustify_db::entities::shipping_shippingzone::Column::Countries)
+            .filter(saleor_rustify_db::entities::shipping_shippingzone::Column::Id.is_in(zids))
+            .into_tuple()
+            .all(db)
+            .await
+            .unwrap_or_default();
+        let mut codes: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        for raw in rows {
+            for c in raw.trim_matches(|ch| ch == '{' || ch == '}').split(',') {
+                let cc = c.trim().trim_matches('"').trim().to_string();
+                if !cc.is_empty() {
+                    codes.insert(cc);
+                }
+            }
+        }
+        codes
+            .into_iter()
+            .map(|c| crate::common::GqlCountryDisplay { country: c.clone(), code: c })
+            .collect()
+    }
+
+    #[graphql(name = "availableShippingMethodsPerCountry")]
+    async fn available_shipping_methods_per_country(
+        &self,
+        #[graphql(name = "countries")] _countries: Option<Vec<crate::gen::CountryCode>>,
+    ) -> Vec<crate::commerce::GqlShippingMethodsPerCountry> {
+        vec![]
+    }
+
     pub async fn gen_iface_id(&self) -> Option<ID> {
 
         self.id.clone()
@@ -2222,6 +2273,9 @@ pub struct Checkout {
 
     #[graphql(name = "created")]
     pub created: Option<DateTime<Utc>>,
+
+    #[graphql(name = "taxExemption")]
+    pub tax_exemption: Option<bool>,
 
 }
 
@@ -3039,6 +3093,9 @@ pub struct Domain {
 
     #[graphql(name = "url")]
     pub url: Option<String>,
+
+    #[graphql(name = "sslEnabled")]
+    pub ssl_enabled: Option<bool>,
 
 }
 
@@ -8262,6 +8319,9 @@ pub struct RefreshToken {
 #[graphql(name = "RefundReasonReferenceTypeClear")]
 pub struct RefundReasonReferenceTypeClear {
 
+    #[graphql(name = "refundSettings")]
+    pub refund_settings: Option<RefundSettings>,
+
     #[graphql(name = "errors")]
     pub errors: Vec<RefundReasonReferenceTypeClearError>,
 
@@ -8271,6 +8331,9 @@ pub struct RefundReasonReferenceTypeClear {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "RefundReasonReferenceTypeClearError")]
 pub struct RefundReasonReferenceTypeClearError {
+
+    #[graphql(name = "field")]
+    pub field: Option<String>,
 
     #[graphql(name = "message")]
     pub message: Option<String>,
@@ -8295,6 +8358,9 @@ pub struct RefundSettings {
 #[graphql(name = "RefundSettingsUpdate")]
 pub struct RefundSettingsUpdate {
 
+    #[graphql(name = "refundSettings")]
+    pub refund_settings: Option<RefundSettings>,
+
     #[graphql(name = "errors")]
     pub errors: Vec<RefundSettingsUpdateError>,
 
@@ -8304,6 +8370,9 @@ pub struct RefundSettingsUpdate {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "RefundSettingsUpdateError")]
 pub struct RefundSettingsUpdateError {
+
+    #[graphql(name = "field")]
+    pub field: Option<String>,
 
     #[graphql(name = "message")]
     pub message: Option<String>,
@@ -8328,6 +8397,9 @@ pub struct RequestPasswordReset {
 #[graphql(name = "ReturnReasonReferenceTypeClear")]
 pub struct ReturnReasonReferenceTypeClear {
 
+    #[graphql(name = "returnSettings")]
+    pub return_settings: Option<ReturnSettings>,
+
     #[graphql(name = "errors")]
     pub errors: Vec<ReturnReasonReferenceTypeClearError>,
 
@@ -8337,6 +8409,9 @@ pub struct ReturnReasonReferenceTypeClear {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "ReturnReasonReferenceTypeClearError")]
 pub struct ReturnReasonReferenceTypeClearError {
+
+    #[graphql(name = "field")]
+    pub field: Option<String>,
 
     #[graphql(name = "message")]
     pub message: Option<String>,
@@ -8361,6 +8436,9 @@ pub struct ReturnSettings {
 #[graphql(name = "ReturnSettingsUpdate")]
 pub struct ReturnSettingsUpdate {
 
+    #[graphql(name = "returnSettings")]
+    pub return_settings: Option<ReturnSettings>,
+
     #[graphql(name = "errors")]
     pub errors: Vec<ReturnSettingsUpdateError>,
 
@@ -8370,6 +8448,9 @@ pub struct ReturnSettingsUpdate {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "ReturnSettingsUpdateError")]
 pub struct ReturnSettingsUpdateError {
+
+    #[graphql(name = "field")]
+    pub field: Option<String>,
 
     #[graphql(name = "message")]
     pub message: Option<String>,
@@ -9069,6 +9150,9 @@ impl ShippingZone {
 #[graphql(name = "ShippingZoneBulkDelete")]
 pub struct ShippingZoneBulkDelete {
 
+    #[graphql(name = "count")]
+    pub count: i32,
+
     #[graphql(name = "errors")]
     pub errors: Vec<ShippingError>,
 
@@ -9118,6 +9202,9 @@ pub struct ShippingZoneCreate {
 #[graphql(name = "ShippingZoneDelete")]
 pub struct ShippingZoneDelete {
 
+    #[graphql(name = "shippingZone")]
+    pub shipping_zone: Option<ShippingZone>,
+
     #[graphql(name = "errors")]
     pub errors: Vec<ShippingError>,
 
@@ -9151,6 +9238,7 @@ pub struct Shop {
     pub id: Option<ID>,
 
     #[graphql(name = "availablePaymentGateways")]
+    #[graphql(skip)]
     pub available_payment_gateways: Vec<PaymentGateway>,
 
     #[graphql(name = "availableExternalAuthentications")]
@@ -9245,6 +9333,73 @@ pub struct Shop {
 
 #[ComplexObject]
 impl Shop {
+
+    #[graphql(name = "availablePaymentGateways")]
+    async fn available_payment_gateways(
+        &self,
+        #[graphql(name = "currency")] _currency: Option<String>,
+    ) -> Vec<PaymentGateway> {
+        self.available_payment_gateways.clone()
+    }
+
+    #[graphql(name = "availableShippingMethods")]
+    async fn available_shipping_methods(
+        &self,
+        #[graphql(name = "channel")] _channel: Option<String>,
+        #[graphql(name = "address")] _address: Option<AddressInput>,
+    ) -> Vec<ShippingMethod> {
+        vec![]
+    }
+
+    #[graphql(name = "chargeTaxesOnShipping")]
+    async fn charge_taxes_on_shipping(&self, ctx: &Context<'_>) -> bool {
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else { return false };
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::site_sitesettings::Entity::find()
+            .select_only().column(saleor_rustify_db::entities::site_sitesettings::Column::ChargeTaxesOnShipping)
+            .into_tuple::<bool>().one(db).await.ok().flatten().unwrap_or(false)
+    }
+
+    #[graphql(name = "includeTaxesInPrices")]
+    async fn include_taxes_in_prices(&self, ctx: &Context<'_>) -> bool {
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else { return true };
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::site_sitesettings::Entity::find()
+            .select_only().column(saleor_rustify_db::entities::site_sitesettings::Column::IncludeTaxesInPrices)
+            .into_tuple::<bool>().one(db).await.ok().flatten().unwrap_or(true)
+    }
+
+    #[graphql(name = "allowLoginWithoutConfirmation")]
+    async fn allow_login_without_confirmation(&self, ctx: &Context<'_>) -> bool {
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else { return false };
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::site_sitesettings::Entity::find()
+            .select_only().column(saleor_rustify_db::entities::site_sitesettings::Column::AllowLoginWithoutConfirmation)
+            .into_tuple::<bool>().one(db).await.ok().flatten().unwrap_or(false)
+    }
+
+    #[graphql(name = "headerText")]
+    async fn header_text(&self, ctx: &Context<'_>) -> Option<String> {
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else { return None };
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::site_sitesettings::Entity::find()
+            .select_only().column(saleor_rustify_db::entities::site_sitesettings::Column::HeaderText)
+            .into_tuple::<String>().one(db).await.ok().flatten()
+    }
+
+    #[graphql(name = "accountConfirmMergeMode")]
+    async fn account_confirm_merge_mode(&self, ctx: &Context<'_>) -> String {
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else { return "MERGE_DISABLED".into() };
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::site_sitesettings::Entity::find()
+            .select_only().column(saleor_rustify_db::entities::site_sitesettings::Column::AccountConfirmMergeMode)
+            .into_tuple::<String>().one(db).await.ok().flatten().unwrap_or_else(|| "MERGE_DISABLED".into())
+    }
+
+    #[graphql(name = "schemaVersion")]
+    async fn schema_version(&self) -> String {
+        "3.23".into()
+    }
 
     #[graphql(name = "countries")]
     async fn countries(&self, #[graphql(name = "languageCode")] _arg_language_code: Option<LanguageCodeEnum>, #[graphql(name = "filter")] _arg_filter: Option<CountryFilterInput>) -> Vec<crate::common::GqlCountryDisplay> {
@@ -10913,6 +11068,34 @@ impl Warehouse {
 
         None
 
+    }
+
+    #[graphql(name = "stocks")]
+    async fn stocks(&self, ctx: &Context<'_>, #[graphql(name = "first")] first: Option<i32>) -> Vec<Stock> {
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else {
+            return vec![];
+        };
+        let Some(wid) = self.id.as_ref().and_then(|i| crate::common::parse_uuid_gid(&i.0)) else {
+            return vec![];
+        };
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+        let lim = first.unwrap_or(100).clamp(1, 100) as u64;
+        let rows = saleor_rustify_db::entities::warehouse_stock::Entity::find()
+            .filter(saleor_rustify_db::entities::warehouse_stock::Column::WarehouseId.eq(wid))
+            .limit(lim)
+            .all(db)
+            .await
+            .unwrap_or_default();
+        rows.into_iter()
+            .map(|r| Stock {
+                id: Some(ID(crate::common::gid("Stock", r.id))),
+                warehouse: Some(self.clone()),
+                product_variant: None,
+                quantity: Some(r.quantity),
+                quantity_allocated: Some(r.quantity_allocated),
+                quantity_reserved: None,
+            })
+            .collect()
     }
 
     pub async fn gen_iface_id(&self) -> Option<ID> {

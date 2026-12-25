@@ -1294,6 +1294,8 @@ type Channel implements Node & ObjectWithMetadata {
 	checkoutSettings: CheckoutSettings
 	paymentSettings: PaymentSettings
 	taxConfiguration: TaxConfiguration
+	countries: [CountryDisplay!]!
+	availableShippingMethodsPerCountry(countries: [CountryCode!]): [ShippingMethodsPerCountry!]!
 	genIfaceId: ID
 	genIfaceMetadata: [MetadataItem!]!
 	genIfacePrivateMetadata: [MetadataItem!]!
@@ -1386,6 +1388,7 @@ input ChannelUpdateInput {
 type Checkout {
 	id: ID
 	created: DateTime
+	taxExemption: Boolean
 }
 
 type CheckoutAddPromoCode {
@@ -2469,6 +2472,7 @@ input DiscountedObjectWhereInput {
 type Domain {
 	host: String
 	url: String
+	sslEnabled: Boolean
 }
 
 type DraftOrderBulkDelete {
@@ -8948,7 +8952,7 @@ type Query {
 	"""
 	Saleor `shippingZone(id)`.
 	"""
-	shippingZone(id: ID!): ShippingZone
+	shippingZone(id: ID!, channel: String): ShippingZone
 	"""
 	Dashboard gift-card list: search/filter/sort server-side; product,
 	tags and balances per row.
@@ -9125,10 +9129,12 @@ type Query {
 union ReferenceType = PageType | ProductType
 
 type RefundReasonReferenceTypeClear {
+	refundSettings: RefundSettings
 	errors: [RefundReasonReferenceTypeClearError!]!
 }
 
 type RefundReasonReferenceTypeClearError {
+	field: String
 	message: String
 	code: String
 }
@@ -9138,10 +9144,12 @@ type RefundSettings {
 }
 
 type RefundSettingsUpdate {
+	refundSettings: RefundSettings
 	errors: [RefundSettingsUpdateError!]!
 }
 
 type RefundSettingsUpdateError {
+	field: String
 	message: String
 	code: String
 }
@@ -9177,10 +9185,12 @@ input ReturnLineInput {
 }
 
 type ReturnReasonReferenceTypeClear {
+	returnSettings: ReturnSettings
 	errors: [ReturnReasonReferenceTypeClearError!]!
 }
 
 type ReturnReasonReferenceTypeClearError {
+	field: String
 	message: String
 	code: String
 }
@@ -9190,10 +9200,12 @@ type ReturnSettings {
 }
 
 type ReturnSettingsUpdate {
+	returnSettings: ReturnSettings
 	errors: [ReturnSettingsUpdateError!]!
 }
 
 type ReturnSettingsUpdateError {
+	field: String
 	message: String
 	code: String
 }
@@ -9476,6 +9488,14 @@ enum ShippingMethodTypeEnum {
 	WEIGHT
 }
 
+"""
+Country → shipping methods list for `Channel.availableShippingMethodsPerCountry`.
+"""
+type ShippingMethodsPerCountry {
+	countryCode: String!
+	shippingMethods: [ShippingMethod!]!
+}
+
 input ShippingPostalCodeRulesCreateInputRange {
 	start: String!
 	end: String
@@ -9561,6 +9581,7 @@ type ShippingZone implements Node & ObjectWithMetadata {
 }
 
 type ShippingZoneBulkDelete {
+	count: Int!
 	errors: [ShippingError!]!
 }
 
@@ -9589,6 +9610,7 @@ input ShippingZoneCreateInput {
 }
 
 type ShippingZoneDelete {
+	shippingZone: ShippingZone
 	errors: [ShippingError!]!
 }
 
@@ -9617,7 +9639,6 @@ type Shop implements ObjectWithMetadata {
 	privateMetadata: [MetadataItem!]!
 	metadata: [MetadataItem!]!
 	id: ID
-	availablePaymentGateways: [PaymentGateway!]!
 	availableExternalAuthentications: [ExternalAuthentication!]!
 	channelCurrencies: [String!]!
 	defaultCountry: CountryDisplay
@@ -9647,6 +9668,14 @@ type Shop implements ObjectWithMetadata {
 	passwordLoginMode: String
 	useLegacyShippingZoneStockAvailability: Boolean
 	useLegacyUpdateWebhookEmission: Boolean
+	availablePaymentGateways(currency: String): [PaymentGateway!]!
+	availableShippingMethods(channel: String, address: AddressInput): [ShippingMethod!]!
+	chargeTaxesOnShipping: Boolean!
+	includeTaxesInPrices: Boolean!
+	allowLoginWithoutConfirmation: Boolean!
+	headerText: String
+	accountConfirmMergeMode: String!
+	schemaVersion: String!
 	countries(languageCode: LanguageCodeEnum, filter: CountryFilterInput): [CountryDisplay!]!
 	genIfaceMetadata: [MetadataItem!]!
 	genIfacePrivateMetadata: [MetadataItem!]!
@@ -10836,6 +10865,7 @@ type Warehouse implements Node & ObjectWithMetadata {
 	companyName: String
 	externalReference: String
 	shippingZones(before: String, after: String, first: Int, last: Int): ShippingZoneCountableConnection
+	stocks(first: Int): [Stock!]!
 	genIfaceId: ID
 	genIfaceMetadata: [MetadataItem!]!
 	genIfacePrivateMetadata: [MetadataItem!]!

@@ -1564,6 +1564,16 @@ async fn return_settings_view(db: &sea_orm::DatabaseConnection) -> Result<gen::R
     Ok(gen::ReturnSettings { reason_reference_type: pt })
 }
 
+/// Country → shipping methods list for `Channel.availableShippingMethodsPerCountry`.
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "ShippingMethodsPerCountry")]
+pub struct GqlShippingMethodsPerCountry {
+    #[graphql(name = "countryCode")]
+    pub country_code: String,
+    #[graphql(name = "shippingMethods")]
+    pub shipping_methods: Vec<gen::ShippingMethod>,
+}
+
 /// Shared shop assembly: real site rows + permissions where we have them,
 /// stubs elsewhere (matches every Dashboard shop fragment by construction
 /// since `gen::Shop` is generated from them).
@@ -1581,7 +1591,7 @@ async fn to_gen_shop(ctx: &Context<'_>) -> Result<gen::Shop, async_graphql::Erro
         default_mail_sender_name: None,
         default_mail_sender_address: None,
         description: site_desc,
-        domain: Some(gen::Domain { host: Some("localhost:8000".into()), url: Some("http://localhost:8000/".into()) }),
+        domain: Some(gen::Domain { host: Some("localhost:8000".into()), url: Some("http://localhost:8000/".into()), ssl_enabled: Some(false) }),
         languages: vec![
             GqlLanguageDisplay { code: "EN".into(), language: "English".into() },
             GqlLanguageDisplay { code: "FA".into(), language: "Persian".into() },
@@ -2053,7 +2063,8 @@ impl CommerceQuery {
     }
 
     /// Saleor `shippingZone(id)`.
-    async fn shipping_zone(&self, ctx: &Context<'_>, id: ID) -> Result<Option<gen::ShippingZone>> {
+    async fn shipping_zone(&self, ctx: &Context<'_>, id: ID, channel: Option<String>) -> Result<Option<gen::ShippingZone>> {
+        let _ = channel;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let Some(zid) = saleor_rustify_db::catalog::parse_gid(&id.0) else { return Ok(None) };
         Ok(assemble_zone(db, zid).await.map_err(Error::new)?)
@@ -3745,8 +3756,8 @@ impl CommerceMutation {
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let zid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
         match saleor_rustify_db::ship_tax_writes::delete_zone(db, zid).await {
-            Ok(()) => Ok(gen::ShippingZoneDelete { errors: vec![] }),
-            Err(e) => Ok(gen::ShippingZoneDelete { errors: vec![ship_err(None, e.to_string())] }),
+            Ok(()) => Ok(gen::ShippingZoneDelete { shipping_zone: None, errors: vec![] }),
+            Err(e) => Ok(gen::ShippingZoneDelete { shipping_zone: None, errors: vec![ship_err(None, e.to_string())] }),
         }
     }
 
@@ -3755,13 +3766,16 @@ impl CommerceMutation {
         let _ = crate::account::require_perm(ctx, "manage_shipping").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let mut errors = vec![];
+        let mut count = 0i32;
         for i in &ids {
             let zid = saleor_rustify_db::catalog::parse_gid(&i.0).unwrap_or(-1);
             if let Err(e) = saleor_rustify_db::ship_tax_writes::delete_zone(db, zid).await {
                 errors.push(ship_err(Some(i.0.clone()), e.to_string()));
+            } else {
+                count += 1;
             }
         }
-        Ok(gen::ShippingZoneBulkDelete { errors })
+        Ok(gen::ShippingZoneBulkDelete { count, errors })
     }
 
     /// Create a shipping method (Django `shippingPriceCreate`).
@@ -4145,7 +4159,20 @@ impl CommerceMutation {
 
     /// Update a channel (Django `channelUpdate`).
     async fn channel_update(&self, ctx: &Context<'_>, id: ID, input: gen::ChannelUpdateInput) -> Result<gen::ChannelUpdate> {
-        let _ = crate::account::require_perm(ctx, "manage_channels").await?;
+        let only_order_settings = input.order_settings.is_some()
+            && input.name.is_none()
+            && input.is_active.is_none()
+            && input.default_country.is_none()
+            && input.stock_settings.is_none()
+            && input.add_shipping_zones.is_none()
+            && input.remove_shipping_zones.is_none()
+            && input.add_warehouses.is_none()
+            && input.remove_warehouses.is_none();
+        if only_order_settings {
+            let _ = crate::account::require_any_perm(ctx, &["manage_channels", "manage_orders"]).await?;
+        } else {
+            let _ = crate::account::require_perm(ctx, "manage_channels").await?;
+        }
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::ChannelUpdate { errors: vec![ch_err(None, m)], channel: None };
         let cid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
@@ -4253,13 +4280,14 @@ impl CommerceMutation {
         let _ = crate::account::require_perm(ctx, "manage_orders").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::RefundSettingsUpdate {
-            errors: vec![gen::RefundSettingsUpdateError { message: Some(m), code: None }],
+            refund_settings: None,
+            errors: vec![gen::RefundSettingsUpdateError { field: Some("refundReasonReferenceType".into()), message: Some(m), code: Some("INVALID".into()) }],
         };
         let ptid = saleor_rustify_db::catalog::parse_gid(&input.refund_reason_reference_type.0).unwrap_or(-1);
         if let Err(e) = set_reason_reference_type(db, true, ptid).await {
             return Ok(err(e));
         }
-        Ok(gen::RefundSettingsUpdate { errors: vec![] })
+        Ok(gen::RefundSettingsUpdate { refund_settings: Some(refund_settings_view(db).await?), errors: vec![] })
     }
 
     /// Clear the refund-reason page type (Django `refundReasonReferenceClear`).
@@ -4268,10 +4296,11 @@ impl CommerceMutation {
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         if let Err(e) = clear_reason_reference_type(db, true).await {
             return Ok(gen::RefundReasonReferenceTypeClear {
-                errors: vec![gen::RefundReasonReferenceTypeClearError { message: Some(e), code: None }],
+                refund_settings: None,
+                errors: vec![gen::RefundReasonReferenceTypeClearError { field: None, message: Some(e), code: Some("INVALID".into()) }],
             });
         }
-        Ok(gen::RefundReasonReferenceTypeClear { errors: vec![] })
+        Ok(gen::RefundReasonReferenceTypeClear { refund_settings: Some(refund_settings_view(db).await?), errors: vec![] })
     }
 
     /// Update return-reason settings (Django `returnSettingsUpdate`).
@@ -4279,13 +4308,14 @@ impl CommerceMutation {
         let _ = crate::account::require_perm(ctx, "manage_orders").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::ReturnSettingsUpdate {
-            errors: vec![gen::ReturnSettingsUpdateError { message: Some(m), code: None }],
+            return_settings: None,
+            errors: vec![gen::ReturnSettingsUpdateError { field: Some("returnReasonReferenceType".into()), message: Some(m), code: Some("INVALID".into()) }],
         };
         let ptid = saleor_rustify_db::catalog::parse_gid(&input.return_reason_reference_type.0).unwrap_or(-1);
         if let Err(e) = set_reason_reference_type(db, false, ptid).await {
             return Ok(err(e));
         }
-        Ok(gen::ReturnSettingsUpdate { errors: vec![] })
+        Ok(gen::ReturnSettingsUpdate { return_settings: Some(return_settings_view(db).await?), errors: vec![] })
     }
 
     /// Clear the return-reason page type (Django `returnReasonReferenceClear`).
@@ -4294,10 +4324,11 @@ impl CommerceMutation {
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         if let Err(e) = clear_reason_reference_type(db, false).await {
             return Ok(gen::ReturnReasonReferenceTypeClear {
-                errors: vec![gen::ReturnReasonReferenceTypeClearError { message: Some(e), code: None }],
+                return_settings: None,
+                errors: vec![gen::ReturnReasonReferenceTypeClearError { field: None, message: Some(e), code: Some("INVALID".into()) }],
             });
         }
-        Ok(gen::ReturnReasonReferenceTypeClear { errors: vec![] })
+        Ok(gen::ReturnReasonReferenceTypeClear { return_settings: Some(return_settings_view(db).await?), errors: vec![] })
     }
 
     /// Create a legacy sale (Django `saleCreate`, promotion-backed).
