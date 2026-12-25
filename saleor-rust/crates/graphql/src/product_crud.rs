@@ -254,6 +254,7 @@ async fn ext_ref_taken(db: &Db, ext: &str, exclude: Option<i32>) -> Result<bool,
     Ok(row.is_some())
 }
 
+#[allow(dead_code)]
 async fn generate_unique_slug(db: &Db, name: &str, exclude: Option<i32>) -> Result<String, Error> {
     let mut base = slugify(name);
     if base.is_empty() {
@@ -1856,6 +1857,7 @@ pub(crate) async fn assigned_attribute(
 // ---------------------------------------------------------------------------
 // productCreate
 // ---------------------------------------------------------------------------
+#[allow(dead_code)]
 pub(crate) async fn create(
     ctx: &Context<'_>,
     input: gen::ProductCreateInput,

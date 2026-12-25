@@ -752,7 +752,7 @@ pub async fn sync_checkout_reservations(
             allocs.push((st.id, take));
             remaining -= take;
         }
-        let mut existing = by_line.remove(&line.id).unwrap_or_default();
+        let existing = by_line.remove(&line.id).unwrap_or_default();
         for (idx, (stock_id, take)) in allocs.iter().enumerate() {
             if idx < existing.len() {
                 let mut am: warehouse_reservation::ActiveModel =

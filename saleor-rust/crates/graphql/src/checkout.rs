@@ -806,6 +806,7 @@ async fn load_gql(db: &sea_orm::DatabaseConnection, token: Uuid, ch: &str) -> Re
 /// over the shared [`checkout_store::validate_lines`] choke point (same
 /// checks serve gRPC writers). Returns a coded error (never codeless)
 /// with the offending variant ids attached.
+#[allow(dead_code)]
 async fn validate_checkout_lines(
     db: &sea_orm::DatabaseConnection,
     ch_id: i32,
@@ -2639,7 +2640,7 @@ impl CheckoutMutation {
         input: CheckoutCreateInput,
     ) -> Result<CheckoutCreate> {
         use saleor_rustify_db::entities::channel_channel;
-        use sea_orm::{ActiveModelTrait, ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
+        use sea_orm::{ActiveModelTrait, EntityTrait, QueryOrder, QuerySelect};
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let all_channels: Vec<(i32, String, bool, String, String)> =
