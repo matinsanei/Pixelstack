@@ -200,6 +200,9 @@ pub async fn notify_order(
     order_id: uuid::Uuid,
     notice: OrderNotice,
 ) {
+    if std::env::var("RUSTIFY_DISABLE_MAIL").as_deref() == Ok("1") {
+        return;
+    }
     use sea_orm::{EntityTrait, QuerySelect};
     let row: Option<(
         Option<i32>,

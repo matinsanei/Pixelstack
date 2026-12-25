@@ -577,18 +577,42 @@ pub async fn add_lines_rich(
         return Err(DbError::SeaOrm(sea_orm::DbErr::Custom(inv.to_string())));
     }
     let txn = db.begin().await?;
+    add_lines_rich_in(&txn, checkout_token, channel_id, currency, items, false, true).await?;
+    txn.commit().await?;
+    Ok(())
+}
+
+/// Insert/merge lines inside an existing transaction (caller validates stock
+/// and optionally refreshes totals once at the end of the enclosing txn).
+pub async fn add_lines_rich_in(
+    txn: &impl sea_orm::ConnectionTrait,
+    checkout_token: Uuid,
+    channel_id: i32,
+    currency: &str,
+    items: &[LineAdd],
+    is_brand_new_checkout: bool,
+    run_refresh: bool,
+) -> Result<()> {
+    let has_cat_promos = crate::hot_cache::promo_flags(txn)
+        .await
+        .map(|f| f.has_catalogue_active)
+        .unwrap_or(true);
     for item in items {
-        let existing: Vec<checkout_checkoutline::Model> = checkout_checkoutline::Entity::find()
-            .filter(checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
-            .filter(checkout_checkoutline::Column::VariantId.eq(item.variant_id))
-            .filter(checkout_checkoutline::Column::IsGift.eq(false))
-            .order_by_asc(checkout_checkoutline::Column::CreatedAt)
-            .all(&txn)
-            .await?;
-        let merge = if !item.force_new_line && existing.len() == 1 {
-            existing.into_iter().next()
-        } else {
+        let merge = if is_brand_new_checkout || item.force_new_line {
             None
+        } else {
+            let existing: Vec<checkout_checkoutline::Model> = checkout_checkoutline::Entity::find()
+                .filter(checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
+                .filter(checkout_checkoutline::Column::VariantId.eq(item.variant_id))
+                .filter(checkout_checkoutline::Column::IsGift.eq(false))
+                .order_by_asc(checkout_checkoutline::Column::CreatedAt)
+                .all(txn)
+                .await?;
+            if existing.len() == 1 {
+                existing.into_iter().next()
+            } else {
+                None
+            }
         };
         let line_id = match merge {
             Some(line) => {
@@ -613,7 +637,7 @@ pub async fn add_lines_rich(
                 if item.prior_unit_price.is_some() {
                     am.prior_unit_price_amount = Set(item.prior_unit_price);
                 }
-                am.update(&txn).await?;
+                am.update(txn).await?;
                 lid
             }
             None => {
@@ -641,15 +665,18 @@ pub async fn add_lines_rich(
                     created_at: Set(now().into()),
                     ..Default::default()
                 }
-                .insert(&txn)
+                .insert(txn)
                 .await?;
                 id
             }
         };
-        evaluate_line_promotion(&txn, channel_id, line_id, currency).await?;
+        if has_cat_promos {
+            evaluate_line_promotion(txn, channel_id, line_id, currency).await?;
+        }
     }
-    refresh_totals(&txn, checkout_token).await?;
-    txn.commit().await?;
+    if run_refresh {
+        refresh_totals(txn, checkout_token).await?;
+    }
     Ok(())
 }
 
@@ -883,29 +910,35 @@ pub async fn refresh_totals(
     db: &impl sea_orm::ConnectionTrait,
     checkout_token: Uuid,
 ) -> Result<()> {
-    // Single read checks whether any promotion or discount row exists at all,
-    // avoiding 5+ redundant queries when a checkout has zero discounts.
+    // Single check using L1 hot_cache promo flag when enabled; avoids scanning
+    // discount_promotion on every checkout mutation.
     let has_any_discounts = {
-        use sea_orm::Statement;
-        match db
-            .query_one(Statement::from_sql_and_values(
-                sea_orm::DatabaseBackend::Postgres,
-                "SELECT \
-                   EXISTS(SELECT 1 FROM discount_promotion WHERE start_date <= now() AND (end_date IS NULL OR end_date > now())) AS has_promos, \
-                   EXISTS(SELECT 1 FROM discount_checkoutdiscount WHERE checkout_id = $1) AS has_cd, \
-                   EXISTS(SELECT 1 FROM discount_checkoutlinediscount ld JOIN checkout_checkoutline cl ON cl.id = ld.line_id WHERE cl.checkout_id = $1) AS has_ld, \
-                   EXISTS(SELECT 1 FROM checkout_checkoutline WHERE checkout_id = $1 AND is_gift = true) AS has_gift",
-                [checkout_token.into()],
-            ))
-            .await?
-        {
-            Some(r) => {
-                r.try_get::<bool>("", "has_promos").unwrap_or(true)
-                    || r.try_get::<bool>("", "has_cd").unwrap_or(true)
-                    || r.try_get::<bool>("", "has_ld").unwrap_or(true)
-                    || r.try_get::<bool>("", "has_gift").unwrap_or(true)
+        let has_promos = crate::hot_cache::promo_flags(db)
+            .await
+            .map(|f| f.has_any_active)
+            .unwrap_or(true);
+        if has_promos {
+            true
+        } else {
+            use sea_orm::Statement;
+            match db
+                .query_one(Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "SELECT \
+                       EXISTS(SELECT 1 FROM discount_checkoutdiscount WHERE checkout_id = $1) AS has_cd, \
+                       EXISTS(SELECT 1 FROM discount_checkoutlinediscount ld JOIN checkout_checkoutline cl ON cl.id = ld.line_id WHERE cl.checkout_id = $1) AS has_ld, \
+                       EXISTS(SELECT 1 FROM checkout_checkoutline WHERE checkout_id = $1 AND is_gift = true) AS has_gift",
+                    [checkout_token.into()],
+                ))
+                .await?
+            {
+                Some(r) => {
+                    r.try_get::<bool>("", "has_cd").unwrap_or(true)
+                        || r.try_get::<bool>("", "has_ld").unwrap_or(true)
+                        || r.try_get::<bool>("", "has_gift").unwrap_or(true)
+                }
+                None => true,
             }
-            None => true,
         }
     };
 
@@ -1077,26 +1110,29 @@ pub async fn refresh_checkout_discounts_and_totals(
         None => return Ok(()),
     };
 
-    // Check once whether any catalogue promotions or existing line discounts exist.
+    // Check once whether any catalogue promotions (L1 cached) or existing line discounts exist.
     let need_line_promos = if lines.is_empty() {
         false
     } else {
-        use sea_orm::Statement;
-        match db
-            .query_one(Statement::from_sql_and_values(
-                sea_orm::DatabaseBackend::Postgres,
-                "SELECT \
-                   EXISTS(SELECT 1 FROM discount_promotion WHERE type = 'catalogue' AND start_date <= now() AND (end_date IS NULL OR end_date > now())) AS has_cat, \
-                   EXISTS(SELECT 1 FROM discount_checkoutlinediscount ld JOIN checkout_checkoutline cl ON cl.id = ld.line_id WHERE cl.checkout_id = $1) AS has_ld",
-                [checkout_token.into()],
-            ))
-            .await?
-        {
-            Some(r) => {
-                r.try_get::<bool>("", "has_cat").unwrap_or(true)
-                    || r.try_get::<bool>("", "has_ld").unwrap_or(true)
+        let has_cat = crate::hot_cache::promo_flags(db)
+            .await
+            .map(|f| f.has_catalogue_active)
+            .unwrap_or(true);
+        if has_cat {
+            true
+        } else {
+            use sea_orm::Statement;
+            match db
+                .query_one(Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "SELECT EXISTS(SELECT 1 FROM discount_checkoutlinediscount ld JOIN checkout_checkoutline cl ON cl.id = ld.line_id WHERE cl.checkout_id = $1) AS has_ld",
+                    [checkout_token.into()],
+                ))
+                .await?
+            {
+                Some(r) => r.try_get::<bool>("", "has_ld").unwrap_or(true),
+                None => true,
             }
-            None => true,
         }
     };
 

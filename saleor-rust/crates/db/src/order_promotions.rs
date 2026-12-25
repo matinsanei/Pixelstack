@@ -206,27 +206,30 @@ pub async fn refresh_order_promotion_in(
     txn: &impl sea_orm::ConnectionTrait,
     checkout_token: Uuid,
 ) -> Result<RefreshOutcome> {
-    // Fast lock-free pre-check: if there are no active promotions, no existing
-    // checkout discount rows, and no gift lines, skip SELECT ... FOR UPDATE and
-    // all per-rule/per-line queries entirely.
+    // Fast lock-free pre-check: use L1 hot_cache when enabled; if no active
+    // promotions exist, only check per-checkout discount/gift rows.
     {
         use sea_orm::Statement;
-        let check = txn
-            .query_one(Statement::from_sql_and_values(
-                sea_orm::DatabaseBackend::Postgres,
-                "SELECT \
-                   EXISTS(SELECT 1 FROM discount_promotion WHERE start_date <= now() AND (end_date IS NULL OR end_date > now())) AS has_promos, \
-                   EXISTS(SELECT 1 FROM discount_checkoutdiscount WHERE checkout_id = $1) AS has_disc, \
-                   EXISTS(SELECT 1 FROM checkout_checkoutline WHERE checkout_id = $1 AND is_gift = true) AS has_gift",
-                [checkout_token.into()],
-            ))
-            .await?;
-        if let Some(r) = check {
-            let has_promos = r.try_get::<bool>("", "has_promos").unwrap_or(true);
-            let has_disc = r.try_get::<bool>("", "has_disc").unwrap_or(true);
-            let has_gift = r.try_get::<bool>("", "has_gift").unwrap_or(true);
-            if !has_promos && !has_disc && !has_gift {
-                return Ok(RefreshOutcome::Cleared);
+        let has_promos = crate::hot_cache::promo_flags(txn)
+            .await
+            .map(|f| f.has_any_active)
+            .unwrap_or(true);
+        if !has_promos {
+            let check = txn
+                .query_one(Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "SELECT \
+                       EXISTS(SELECT 1 FROM discount_checkoutdiscount WHERE checkout_id = $1) AS has_disc, \
+                       EXISTS(SELECT 1 FROM checkout_checkoutline WHERE checkout_id = $1 AND is_gift = true) AS has_gift",
+                    [checkout_token.into()],
+                ))
+                .await?;
+            if let Some(r) = check {
+                let has_disc = r.try_get::<bool>("", "has_disc").unwrap_or(true);
+                let has_gift = r.try_get::<bool>("", "has_gift").unwrap_or(true);
+                if !has_disc && !has_gift {
+                    return Ok(RefreshOutcome::Cleared);
+                }
             }
         }
     }

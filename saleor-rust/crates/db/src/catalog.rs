@@ -51,6 +51,20 @@ async fn channel_id(db: &impl sea_orm::ConnectionTrait, slug: &str) -> Result<(i
 ///    dynamically queries the first active channel in the database.
 pub async fn channel_info(db: &impl sea_orm::ConnectionTrait, slug: &str) -> Result<(i32, String)> {
     let trimmed = slug.trim();
+    if crate::hot_cache::enabled() {
+        let all = crate::hot_cache::all_channels(db).await?;
+        if !trimmed.is_empty() {
+            if let Some(c) = all.iter().find(|c| c.slug == trimmed) {
+                return Ok((c.id, c.currency_code.clone()));
+            }
+        }
+        if let Some(c) = all.iter().find(|c| c.is_active) {
+            return Ok((c.id, c.currency_code.clone()));
+        }
+        return Err(DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(
+            "no active channel found in database".to_string(),
+        )));
+    }
     if !trimmed.is_empty() {
         if let Some(info) = channel_channel::Entity::find()
             .select_only()
@@ -83,6 +97,18 @@ pub async fn channel_slug_for_id(
     db: &impl sea_orm::ConnectionTrait,
     channel_id: i32,
 ) -> Result<String> {
+    if crate::hot_cache::enabled() {
+        let all = crate::hot_cache::all_channels(db).await?;
+        if let Some(c) = all.iter().find(|c| c.id == channel_id) {
+            return Ok(c.slug.clone());
+        }
+        if let Some(c) = all.iter().find(|c| c.is_active) {
+            return Ok(c.slug.clone());
+        }
+        return Err(DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(
+            channel_id.to_string(),
+        )));
+    }
     if let Some(slug) = channel_channel::Entity::find_by_id(channel_id)
         .select_only()
         .column(channel_channel::Column::Slug)

@@ -1079,7 +1079,7 @@ async fn assemble_full_checkout_opts(
 ) -> Result<GqlCheckout> {
     use saleor_rustify_db::entities::{
         account_address, product_product, product_productmedia, product_productvariant,
-        shipping_shippingmethod, shipping_shippingmethodchannellisting, warehouse_stock,
+        warehouse_stock,
     };
     use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
     // Ensure active promotions and totals are refreshed in real time
@@ -1157,38 +1157,25 @@ async fn assemble_full_checkout_opts(
             }
         }
     }
-    // Shipping methods with a listing on this channel.
+    // Shipping methods with a listing on this channel (L1 hot_cache when enabled).
     if opts.shipping {
-    let listings = shipping_shippingmethodchannellisting::Entity::find()
-        .filter(shipping_shippingmethodchannellisting::Column::ChannelId.eq(co.channel_id))
-        .all(db)
+    let cached_methods = saleor_rustify_db::hot_cache::shipping_methods(db, co.channel_id)
         .await
         .map_err(|e| Error::new(e.to_string()))?;
-    let mids: Vec<i32> = listings.iter().map(|l| l.shipping_method_id).collect();
-    let methods = if mids.is_empty() {
-        vec![]
-    } else {
-        shipping_shippingmethod::Entity::find()
-            .filter(shipping_shippingmethod::Column::Id.is_in(mids))
-            .all(db)
-            .await
-            .map_err(|e| Error::new(e.to_string()))?
-    };
-    let mname: std::collections::HashMap<i32, String> =
-        methods.into_iter().map(|m| (m.id, m.name)).collect();
-    out.available_shipping_methods = listings
+    let mname: std::collections::HashMap<i32, String> = cached_methods
+        .iter()
+        .map(|(id, name, _, _)| (*id, name.clone()))
+        .collect();
+    out.available_shipping_methods = cached_methods
         .into_iter()
-        .map(|l| gen::ShippingMethod {
-            id: Some(ID(crate::common::gid(
-                "ShippingMethod",
-                l.shipping_method_id,
-            ))),
+        .map(|(mid, name, price_amount, currency)| gen::ShippingMethod {
+            id: Some(ID(crate::common::gid("ShippingMethod", mid))),
             private_metadata: vec![],
             metadata: vec![],
-            name: mname.get(&l.shipping_method_id).cloned(),
+            name: Some(name),
             price: Some(crate::common::Money {
-                amount: l.price_amount.to_string().parse::<f64>().unwrap_or(0.0),
-                currency: l.currency.clone(),
+                amount: price_amount.to_string().parse::<f64>().unwrap_or(0.0),
+                currency,
                 fraction_digits: None,
             }),
             active: Some(true),
@@ -2586,17 +2573,13 @@ impl CheckoutMutation {
         // channel allows unpaid orders or the total is zero.
         let total = co.total_gross_amount;
         if total > rust_decimal::Decimal::ZERO {
-            let allow_unpaid: bool = {
-                use sea_orm::{EntityTrait, QuerySelect};
-                saleor_rustify_db::entities::channel_channel::Entity::find_by_id(co.channel_id)
-                    .select_only()
-                    .column(saleor_rustify_db::entities::channel_channel::Column::AllowUnpaidOrders)
-                    .into_tuple::<bool>()
-                    .one(db)
-                    .await
-                    .map_err(|e| Error::new(e.to_string()))?
-                    .unwrap_or(false)
-            };
+            let allow_unpaid: bool = saleor_rustify_db::hot_cache::all_channels(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+                .into_iter()
+                .find(|c| c.id == co.channel_id)
+                .map(|c| c.allow_unpaid_orders)
+                .unwrap_or(false);
             if !allow_unpaid {
                 use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
                 let covered: rust_decimal::Decimal =
@@ -2829,26 +2812,15 @@ impl CheckoutMutation {
         ctx: &Context<'_>,
         input: CheckoutCreateInput,
     ) -> Result<CheckoutCreate> {
-        use saleor_rustify_db::entities::channel_channel;
-        use sea_orm::{ActiveModelTrait, EntityTrait, QueryOrder, QuerySelect};
+        use sea_orm::{ActiveModelTrait, EntityTrait, TransactionTrait};
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
-        let all_channels: Vec<(i32, String, bool, String, String)> =
-            channel_channel::Entity::find()
-                .select_only()
-                .column(channel_channel::Column::Id)
-                .column(channel_channel::Column::Slug)
-                .column(channel_channel::Column::IsActive)
-                .column(channel_channel::Column::CurrencyCode)
-                .column(channel_channel::Column::DefaultCountry)
-                .order_by_asc(channel_channel::Column::Id)
-                .into_tuple()
-                .all(db)
-                .await
-                .map_err(|e| Error::new(e.to_string()))?;
+        let all_channels = saleor_rustify_db::hot_cache::all_channels(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
         let channel_row = if let Some(slug) = input.channel.as_ref() {
-            match all_channels.iter().find(|(_, s, _, _, _)| s == slug) {
-                Some(c) if c.2 => c.clone(),
+            match all_channels.iter().find(|c| &c.slug == slug) {
+                Some(c) if c.is_active => c.clone(),
                 Some(_) => {
                     return Ok(CheckoutCreate {
                         checkout: None,
@@ -2867,7 +2839,7 @@ impl CheckoutMutation {
                 }
             }
         } else {
-            let active: Vec<_> = all_channels.iter().filter(|c| c.2).collect();
+            let active: Vec<_> = all_channels.iter().filter(|c| c.is_active).collect();
             if active.len() == 1 {
                 active[0].clone()
             } else if active.is_empty() && all_channels.len() == 1 {
@@ -2883,9 +2855,9 @@ impl CheckoutMutation {
                 });
             }
         };
-        let ch_id = channel_row.0;
-        let ch = channel_row.1.clone();
-        let currency = channel_row.3.clone();
+        let ch_id = channel_row.id;
+        let ch = channel_row.slug.clone();
+        let currency = channel_row.currency_code.clone();
 
         // Custom price overrides: app with HANDLE_CHECKOUTS only.
         let wants_price = input
@@ -3025,29 +2997,8 @@ impl CheckoutMutation {
                 }
             }
         }
-        let token = saleor_rustify_db::checkout_store::create_checkout_row(
-            db,
-            ch_id,
-            &currency,
-            email.as_deref().unwrap_or(""),
-        )
-        .await
-        .map_err(|e| Error::new(e.to_string()))?;
-        // Apply channel default country and customer link.
-        {
-            use saleor_rustify_db::entities::checkout_checkout;
-            if let Some(co) = checkout_checkout::Entity::find_by_id(token).one(db).await.map_err(|e| Error::new(e.to_string()))? {
-                let mut am: checkout_checkout::ActiveModel = co.into();
-                am.country = sea_orm::Set(channel_row.4.clone());
-                am.user_id = sea_orm::Set(user_id);
-                if let Some(em) = email.as_ref() {
-                    am.email = sea_orm::Set(Some(em.clone()));
-                }
-                am.update(db).await.map_err(|e| Error::new(e.to_string()))?;
-            }
-        }
-        // Lines through the rich add path (merge/create, override, metadata, prior).
-        if !raw.is_empty() {
+        // Pre-compute line pricing read-only before opening the single atomic write txn.
+        let rich_lines: Vec<saleor_rustify_db::checkout_store::LineAdd> = if !raw.is_empty() {
             let items: Vec<(i32, i32, Option<rust_decimal::Decimal>)> = input
                 .lines
                 .iter()
@@ -3069,7 +3020,7 @@ impl CheckoutMutation {
             .await?;
             let vids: Vec<i32> = raw.iter().map(|(v, _)| *v).collect();
             let priors = prior_prices_for(db, ch_id, &vids).await;
-            let rich: Vec<saleor_rustify_db::checkout_store::LineAdd> = input
+            input
                 .lines
                 .iter()
                 .zip(items.iter())
@@ -3091,13 +3042,47 @@ impl CheckoutMutation {
                     private_metadata: None,
                     prior_unit_price: priors.get(vid).copied(),
                 })
-                .collect();
-            if let Err(e) = saleor_rustify_db::checkout_store::add_lines_rich(
-                db, token, ch_id, &currency, &rich,
+                .collect()
+        } else {
+            vec![]
+        };
+
+        // Single atomic DB transaction for all checkoutCreate writes:
+        // collapses ~7 separate WALSync fsyncs into 1 and prevents orphan rows.
+        let txn = db.begin().await.map_err(|e| Error::new(e.to_string()))?;
+        let token = saleor_rustify_db::checkout_store::create_checkout_row(
+            &txn,
+            ch_id,
+            &currency,
+            email.as_deref().unwrap_or(""),
+        )
+        .await
+        .map_err(|e| Error::new(e.to_string()))?;
+        // Apply channel default country and customer link.
+        if channel_row.default_country != "US" || user_id.is_some() {
+            use saleor_rustify_db::entities::checkout_checkout;
+            if let Some(co) = checkout_checkout::Entity::find_by_id(token)
+                .one(&txn)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+            {
+                let mut am: checkout_checkout::ActiveModel = co.into();
+                am.country = sea_orm::Set(channel_row.default_country.clone());
+                am.user_id = sea_orm::Set(user_id);
+                if let Some(em) = email.as_ref() {
+                    am.email = sea_orm::Set(Some(em.clone()));
+                }
+                am.update(&txn).await.map_err(|e| Error::new(e.to_string()))?;
+            }
+        }
+        // Lines through the rich add path (merge/create, override, metadata, prior).
+        if !rich_lines.is_empty() {
+            if let Err(e) = saleor_rustify_db::checkout_store::add_lines_rich_in(
+                &txn, token, ch_id, &currency, &rich_lines, true, false,
             )
             .await
             {
-                let _ = saleor_rustify_db::checkout_store::delete_checkout_row(db, token).await;
+                let _ = txn.rollback().await;
                 return Ok(CheckoutCreate {
                     checkout: None,
                     errors: ckerr(e.to_string()),
@@ -3106,7 +3091,7 @@ impl CheckoutMutation {
         }
         if let Some(data) = shipping_data {
             if let Err(e) = saleor_rustify_db::checkout_store::set_checkout_address_full(
-                db,
+                &txn,
                 token,
                 false,
                 &data,
@@ -3114,6 +3099,7 @@ impl CheckoutMutation {
             )
             .await
             {
+                let _ = txn.rollback().await;
                 return Ok(CheckoutCreate {
                     checkout: None,
                     errors: ckerr(e.to_string()),
@@ -3122,7 +3108,7 @@ impl CheckoutMutation {
         }
         if let Some(data) = billing_data {
             if let Err(e) = saleor_rustify_db::checkout_store::set_checkout_address_full(
-                db,
+                &txn,
                 token,
                 true,
                 &data,
@@ -3130,6 +3116,7 @@ impl CheckoutMutation {
             )
             .await
             {
+                let _ = txn.rollback().await;
                 return Ok(CheckoutCreate {
                     checkout: None,
                     errors: ckerr(e.to_string()),
@@ -3138,12 +3125,13 @@ impl CheckoutMutation {
         }
         if let Some(l) = input.language_code.as_ref() {
             let _ = saleor_rustify_db::checkout_store::set_language_code(
-                db,
+                &txn,
                 token,
                 crate::gen::language_code_value(l).to_string(),
             )
             .await;
         }
+        let has_meta = input.metadata.as_ref().map(|m| !m.is_empty()).unwrap_or(false);
         let meta_value = input
             .metadata
             .as_ref()
@@ -3156,9 +3144,9 @@ impl CheckoutMutation {
             .filter(|m| !m.is_empty())
             .map(|m| metadata_items_to_value(m))
             .unwrap_or_else(|| serde_json::json!({}));
-        if input.metadata.as_ref().map(|m| !m.is_empty()).unwrap_or(false) {
+        if has_meta {
             let _ = saleor_rustify_db::checkout_store::set_metadata_opt(
-                db,
+                &txn,
                 token,
                 Some(meta_value.clone()),
             )
@@ -3166,14 +3154,14 @@ impl CheckoutMutation {
         }
         if has_private_meta {
             let _ = saleor_rustify_db::checkout_store::set_private_metadata_opt(
-                db,
+                &txn,
                 token,
                 Some(private_value.clone()),
             )
             .await;
         }
-        // Django metadata_storage row.
-        {
+        // Django metadata_storage row (only insert when metadata is present or fallback empty reads suffice).
+        if has_meta || has_private_meta {
             use saleor_rustify_db::entities::checkout_checkoutmetadata;
             let _ = checkout_checkoutmetadata::ActiveModel {
                 metadata: sea_orm::Set(meta_value),
@@ -3181,13 +3169,14 @@ impl CheckoutMutation {
                 checkout_id: sea_orm::Set(token),
                 ..Default::default()
             }
-            .insert(db)
+            .insert(&txn)
             .await;
         }
-        if let Err(e) = saleor_rustify_db::checkout_store::sync_checkout_reservations(db, token, ch_id).await {
+        if let Err(e) = saleor_rustify_db::checkout_store::sync_checkout_reservations(&txn, token, ch_id).await {
             eprintln!("sync reservations failed: {e}");
         }
-        if let Err(e) = saleor_rustify_db::checkout_store::refresh_totals(db, token).await {
+        if let Err(e) = saleor_rustify_db::checkout_store::refresh_totals(&txn, token).await {
+            let _ = txn.rollback().await;
             return Ok(CheckoutCreate {
                 checkout: None,
                 errors: ckerrs(
@@ -3196,6 +3185,7 @@ impl CheckoutMutation {
                 ),
             });
         }
+        txn.commit().await.map_err(|e| Error::new(e.to_string()))?;
         Ok(CheckoutCreate {
             checkout: Some(load_gql_ctx(ctx, db, token, &ch, true).await?),
             errors: vec![],

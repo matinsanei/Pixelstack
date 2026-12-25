@@ -3,7 +3,7 @@ set -euo pipefail
 ulimit -n 65536
 
 MODE="${1:?Usage: run_after.sh <gql200|flash|gql10k|grpc200>}"
-MAX_CONNS="${RUSTIFY_DB_MAX_CONNS:-256}"
+MAX_CONNS="${RUSTIFY_DB_MAX_CONNS:-48}"
 SRV_BIN="/home/matin/Desktop/dev/PixelStack-Enterprise/saleor-rust/target/release/saleor-rustify"
 OUT_DIR="/home/matin/Desktop/dev/PixelStack-Enterprise/saleor-rust/bench/results"
 mkdir -p "$OUT_DIR"
@@ -24,6 +24,8 @@ export RUSTIFY_METRICS_ADDR="127.0.0.1:19199"
 export RUSTIFY_DB_MAX_CONNS="$MAX_CONNS"
 export RUSTIFY_DB_MIN_CONNS="16"
 export RUSTIFY_DB_ACQUIRE_TIMEOUT_SECS="30"
+export RUSTIFY_CACHE_TTL_MS="${RUSTIFY_CACHE_TTL_MS:-5000}"
+export RUSTIFY_DISABLE_MAIL="${RUSTIFY_DISABLE_MAIL:-1}"
 export RSA_PRIVATE_KEY="$(cat /tmp/test_jwt_key_pkcs8.pem)"
 export RSA_PUBLIC_KEY="$(cat /tmp/test_jwt_pub.pem)"
 export RUST_LOG="error"
@@ -37,7 +39,7 @@ for i in $(seq 1 40); do
   sleep 0.25
 done
 PGPID=$(docker inspect pixelstack_postgres_primary --format '{{.State.Pid}}')
-echo "=== [${MODE}] Server PID=$SRVPID | DB_MAX_CONNS=$MAX_CONNS | PG PID=$PGPID ==="
+echo "=== [${MODE}] Server PID=$SRVPID | DB_MAX_CONNS=$MAX_CONNS | CACHE_TTL=${RUSTIFY_CACHE_TTL_MS}ms | PG PID=$PGPID ==="
 
 # Single-purchase DB round-trip probe (only on gql200)
 if [ "$MODE" = "gql200" ]; then

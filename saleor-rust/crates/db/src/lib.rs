@@ -26,6 +26,7 @@ pub mod fulfillment;
 pub mod giftcards;
 pub mod granted_refunds;
 pub mod groups;
+pub mod hot_cache;
 pub mod invoices;
 pub mod order_promotions;
 pub mod order_import;
