@@ -64,6 +64,16 @@ pub async fn create_staff(
     if email_taken(db, &email, None).await? {
         return Err(fail("a user with this email already exists"));
     }
+    if let Some(ref ext) = input.external_reference {
+        let exists = account_user::Entity::find()
+            .filter(account_user::Column::ExternalReference.eq(ext.clone()))
+            .one(db)
+            .await?
+            .is_some();
+        if exists {
+            return Err(fail("User with this External reference already exists."));
+        }
+    }
     let txn = db.begin().await?;
     // Unusable password marker (Django `set_unusable_password`): the hash
     // can never verify, so the account is login-dead until setPassword.
@@ -117,6 +127,16 @@ pub async fn create_customer(
     }
     if email_taken(db, &email, None).await? {
         return Err(fail("a user with this email already exists"));
+    }
+    if let Some(ref ext) = input.external_reference {
+        let exists = account_user::Entity::find()
+            .filter(account_user::Column::ExternalReference.eq(ext.clone()))
+            .one(db)
+            .await?
+            .is_some();
+        if exists {
+            return Err(fail("User with this External reference already exists."));
+        }
     }
     let txn = db.begin().await?;
     let unusable = format!("!{}", Uuid::new_v4());
@@ -237,6 +257,18 @@ pub async fn update_user(
             am.language_code = Set(v.clone());
         }
         if patch.external_reference.is_some() {
+            if let Some(ref ext) = patch.external_reference {
+                let dup = account_user::Entity::find()
+                    .filter(account_user::Column::ExternalReference.eq(ext.clone()))
+                    .filter(account_user::Column::Id.ne(target_id))
+                    .one(&txn)
+                    .await?
+                    .is_some();
+                if dup {
+                    txn.rollback().await?;
+                    return Err(fail("User with this External reference already exists."));
+                }
+            }
             am.external_reference = Set(patch.external_reference.clone());
         }
         if patch.customer_type_id.is_some() {

@@ -66,6 +66,7 @@ pub async fn active_order_rules(
 ) -> Result<Vec<OrderRule>> {
     let now: sea_orm::prelude::DateTimeWithTimeZone = Utc::now().into();
     let promos = discount_promotion::Entity::find()
+        .filter(discount_promotion::Column::Type.eq("order"))
         .filter(discount_promotion::Column::StartDate.lte(now))
         .filter(
             discount_promotion::Column::EndDate
@@ -150,15 +151,48 @@ async fn best_gift(
         vid_to_rule.entry(vid).or_insert(rid);
         gift_vids.push(vid);
     }
-    // Free stock per variant (SUM quantity - allocated, like the catalogue).
+    // Free stock per variant across channel warehouses (SUM allocations from
+    // `warehouse_allocation` rather than stale `stock.quantity_allocated`).
+    use crate::entities::{warehouse_allocation, warehouse_channelwarehouse};
+    let ch_warehouses: std::collections::HashSet<Uuid> =
+        warehouse_channelwarehouse::Entity::find()
+            .select_only()
+            .column(warehouse_channelwarehouse::Column::WarehouseId)
+            .filter(warehouse_channelwarehouse::Column::ChannelId.eq(channel_id))
+            .into_tuple::<Uuid>()
+            .all(db)
+            .await?
+            .into_iter()
+            .collect();
     let stocks = warehouse_stock::Entity::find()
         .filter(warehouse_stock::Column::ProductVariantId.is_in(gift_vids.clone()))
         .all(db)
         .await?;
+    let stock_ids: Vec<i32> = stocks
+        .iter()
+        .filter(|s| ch_warehouses.contains(&s.warehouse_id))
+        .map(|s| s.id)
+        .collect();
+    let mut alloc_by_stock: std::collections::HashMap<i32, i32> = Default::default();
+    if !stock_ids.is_empty() {
+        let alloc_rows: Vec<(i32, i32)> = warehouse_allocation::Entity::find()
+            .select_only()
+            .column(warehouse_allocation::Column::StockId)
+            .column(warehouse_allocation::Column::QuantityAllocated)
+            .filter(warehouse_allocation::Column::StockId.is_in(stock_ids))
+            .into_tuple::<(i32, i32)>()
+            .all(db)
+            .await?;
+        for (sid, q) in alloc_rows {
+            *alloc_by_stock.entry(sid).or_insert(0) += q;
+        }
+    }
     let mut free: std::collections::HashMap<i32, i32> = Default::default();
     for s in stocks {
-        *free.entry(s.product_variant_id).or_insert(0) +=
-            (s.quantity - s.quantity_allocated).max(0);
+        if ch_warehouses.contains(&s.warehouse_id) {
+            let alloc = alloc_by_stock.get(&s.id).copied().unwrap_or(0);
+            *free.entry(s.product_variant_id).or_insert(0) += (s.quantity - alloc).max(0);
+        }
     }
     let listings = product_productvariantchannellisting::Entity::find()
         .filter(product_productvariantchannellisting::Column::VariantId.is_in(gift_vids))
@@ -178,6 +212,80 @@ async fn best_gift(
         }
     }
     Ok(best)
+}
+
+fn order_money_cond_matches(cond: &serde_json::Value, actual: Decimal) -> bool {
+    let dec = |v: &serde_json::Value| -> Option<Decimal> {
+        match v {
+            serde_json::Value::Number(n) => n.to_string().parse().ok(),
+            serde_json::Value::String(s) => s.parse().ok(),
+            _ => None,
+        }
+    };
+    if let Some(eq) = cond.get("eq") {
+        let Some(x) = dec(eq) else { return false };
+        if actual != x {
+            return false;
+        }
+    }
+    if let Some(range) = cond.get("range").and_then(|v| v.as_object()) {
+        for (op, bound) in range {
+            let Some(x) = dec(bound) else { return false };
+            let pass = match op.as_str() {
+                "gte" => actual >= x,
+                "lte" => actual <= x,
+                "gt" => actual > x,
+                "lt" => actual < x,
+                _ => return false,
+            };
+            if !pass {
+                return false;
+            }
+        }
+    }
+    if let Some(one_of) = cond.get("oneOf").and_then(|v| v.as_array()) {
+        let hit = one_of.iter().filter_map(dec).any(|x| actual == x);
+        if !hit {
+            return false;
+        }
+    }
+    true
+}
+
+fn order_predicate_matches_amounts(
+    predicate: &serde_json::Value,
+    subtotal: Decimal,
+    total: Decimal,
+) -> bool {
+    let Some(obj) = predicate
+        .get("discountedObjectPredicate")
+        .and_then(|v| v.as_object())
+    else {
+        return false;
+    };
+    // Empty `discountedObjectPredicate: {}` matches all orders (Saleor parity).
+    if obj.is_empty() {
+        return true;
+    }
+    let mut matched_any = false;
+    for (key, cond) in obj {
+        match key.as_str() {
+            "baseSubtotalPrice" => {
+                if !order_money_cond_matches(cond, subtotal) {
+                    return false;
+                }
+                matched_any = true;
+            }
+            "baseTotalPrice" => {
+                if !order_money_cond_matches(cond, total) {
+                    return false;
+                }
+                matched_any = true;
+            }
+            _ => return false,
+        }
+    }
+    matched_any
 }
 
 #[derive(Debug)]
@@ -249,24 +357,44 @@ pub async fn refresh_order_promotion_in(
         return Ok(RefreshOutcome::Cleared);
     }
 
-    // Base subtotal: payable lines minus catalogue line discounts, gifts out.
+    // Base subtotal: undiscounted line base minus catalogue line discounts, gifts out.
+    // Never sum `l.total_price_gross_amount` (it already has prior discounts applied).
     let lines = checkout_checkoutline::Entity::find()
         .filter(checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
         .all(txn)
         .await?;
     let lines_sum: Decimal = lines
         .iter()
-        .filter(|l| !l.is_gift)
-        .map(|l| l.total_price_gross_amount)
+        .filter(|l| !l.is_gift && l.quantity > 0)
+        .map(|l| {
+            l.price_override
+                .unwrap_or(l.undiscounted_unit_price_amount)
+                * Decimal::from(l.quantity)
+        })
         .sum();
     let catalogue = crate::promotions::checkout_promotion_total(txn, checkout_token).await?;
     let subtotal = (lines_sum - catalogue).max(Decimal::ZERO);
+    let shipping = if let Some(did) = co.assigned_delivery_id {
+        crate::entities::checkout_checkoutdelivery::Entity::find_by_id(did)
+            .one(txn)
+            .await?
+            .map(|d| d.price_amount)
+            .unwrap_or(Decimal::ZERO)
+    } else {
+        match co.shipping_method_id {
+            Some(mid) => crate::checkout_store::shipping_method_price(txn, mid, co.channel_id)
+                .await?
+                .unwrap_or(Decimal::ZERO),
+            None => Decimal::ZERO,
+        }
+    };
+    let base_total = (subtotal + shipping).max(Decimal::ZERO);
 
     let rules = active_order_rules(txn, co.channel_id).await?;
     let mut cands: Vec<Candidate> = vec![];
     let mut gift_rules: Vec<OrderRule> = vec![];
     for rule in rules {
-        if !saleor_rustify_core::discount::order_predicate_matches(&rule.order_predicate, subtotal) {
+        if !order_predicate_matches_amounts(&rule.order_predicate, subtotal, base_total) {
             continue;
         }
         match rule.reward_type.as_str() {
@@ -580,7 +708,10 @@ pub async fn carry_to_order(
         .insert(txn)
         .await?;
     }
-    for v in crate::promotions::voucher_rows_by_kind(txn, checkout_token, false).await? {
+    let existing_voucher_rows =
+        crate::promotions::voucher_rows_by_kind(txn, checkout_token, false).await?;
+    let had_voucher_row = !existing_voucher_rows.is_empty();
+    for v in existing_voucher_rows {
         discount_orderdiscount::ActiveModel {
             id: Set(Uuid::new_v4()),
             order_id: Set(Some(order_id)),
@@ -601,6 +732,91 @@ pub async fn carry_to_order(
         }
         .insert(txn)
         .await?;
+    }
+    // Saleor does not persist voucher discounts in `discount_checkoutdiscount`,
+    // so synthesize the `OrderDiscount` row for entire_order / shipping vouchers
+    // directly from the checkout's voucher code and channel listing.
+    if !had_voucher_row {
+        if let Some(co) = checkout_checkout::Entity::find_by_id(checkout_token)
+            .one(txn)
+            .await?
+        {
+            if let Some(code) = co
+                .voucher_code
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                use crate::entities::{
+                    discount_voucher, discount_voucherchannellisting, discount_vouchercode,
+                };
+                if let Some(code_row) = discount_vouchercode::Entity::find()
+                    .filter(discount_vouchercode::Column::Code.eq(code))
+                    .one(txn)
+                    .await?
+                {
+                    if let Some(v) = discount_voucher::Entity::find_by_id(code_row.voucher_id)
+                        .one(txn)
+                        .await?
+                    {
+                        if v.r#type == "entire_order" || v.r#type == "shipping" {
+                            if let Some(listing) = discount_voucherchannellisting::Entity::find()
+                                .filter(
+                                    discount_voucherchannellisting::Column::VoucherId.eq(v.id),
+                                )
+                                .filter(
+                                    discount_voucherchannellisting::Column::ChannelId
+                                        .eq(co.channel_id),
+                                )
+                                .one(txn)
+                                .await?
+                            {
+                                let amount = if v.r#type == "shipping" {
+                                    (co.undiscounted_base_shipping_price_amount
+                                        - co.shipping_price_gross_amount)
+                                        .max(Decimal::ZERO)
+                                } else {
+                                    crate::promotions::checkout_voucher_total(txn, checkout_token)
+                                        .await?
+                                };
+                                if amount > Decimal::ZERO {
+                                    let reason = if v.r#type == "shipping" {
+                                        format!("Shipping voucher code: {code}")
+                                    } else {
+                                        format!("Entire order voucher code: {code}")
+                                    };
+                                    let val = if v.discount_value_type == "fixed" {
+                                        amount
+                                    } else {
+                                        listing.discount_value
+                                    };
+                                    discount_orderdiscount::ActiveModel {
+                                        id: Set(Uuid::new_v4()),
+                                        order_id: Set(Some(order_id)),
+                                        r#type: Set("voucher".to_string()),
+                                        value_type: Set(v.discount_value_type.clone()),
+                                        value: Set(val),
+                                        amount_value: Set(amount),
+                                        currency: Set(listing.currency.clone()),
+                                        name: Set(v.name.clone()),
+                                        translated_name: Set(None),
+                                        reason: Set(Some(reason)),
+                                        created_at: Set(Utc::now().into()),
+                                        old_id: Set(None),
+                                        sale_id: Set(None),
+                                        voucher_id: Set(Some(v.id)),
+                                        promotion_rule_id: Set(None),
+                                        voucher_code: Set(Some(code.to_string())),
+                                    }
+                                    .insert(txn)
+                                    .await?;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
     let gifts = checkout_checkoutline::Entity::find()
         .filter(checkout_checkoutline::Column::CheckoutId.eq(checkout_token))

@@ -7,7 +7,7 @@ use sea_orm::{
 };
 use uuid::Uuid;
 
-use super::common::{exec, now};
+use super::common::{delete_ref_attribute_values_tx, exec, now};
 use crate::{DbError, Result};
 
 pub async fn delete_variants_tx(db: &impl ConnectionTrait, vids: &[i32]) -> Result<()> {
@@ -16,8 +16,14 @@ pub async fn delete_variants_tx(db: &impl ConnectionTrait, vids: &[i32]) -> Resu
     }
     let params: Vec<sea_orm::Value> = vids.iter().map(|v| (*v).into()).collect();
     let list = (1..=vids.len()).map(|i| format!("${i}")).collect::<Vec<_>>().join(", ");
+    // Remove attribute values referencing these variants before deleting them.
+    delete_ref_attribute_values_tx(db, "reference_variant_id", vids).await?;
     // Order history survives, detached (Django SET_NULL).
     exec(db, &format!("UPDATE order_orderline SET variant_id = NULL WHERE variant_id IN ({list})"), params.clone()).await?;
+    // Clean checkout line dependents before deleting checkout lines (FK-safe).
+    exec(db, &format!("DELETE FROM warehouse_reservation WHERE checkout_line_id IN (SELECT id FROM checkout_checkoutline WHERE variant_id IN ({list}))"), params.clone()).await?;
+    exec(db, &format!("DELETE FROM discount_checkoutlinediscount WHERE line_id IN (SELECT id FROM checkout_checkoutline WHERE variant_id IN ({list}))"), params.clone()).await?;
+    exec(db, &format!("DELETE FROM warehouse_reservation WHERE stock_id IN (SELECT id FROM warehouse_stock WHERE product_variant_id IN ({list}))"), params.clone()).await?;
     for (table, col) in [
         ("checkout_checkoutline", "variant_id"),
         ("product_productvariantchannellisting", "variant_id"),
@@ -68,7 +74,7 @@ pub async fn create_variant(
           created_at, updated_at) \
          VALUES ($1, $2, $3, $4, $5, $6, '{}', '{}', FALSE, $7, $7) RETURNING id",
         [
-            sku.unwrap_or_default().into(),
+            sku.filter(|s| !s.trim().is_empty()).into(),
             name.unwrap_or_default().into(),
             product_id.into(),
             track_inventory.into(),

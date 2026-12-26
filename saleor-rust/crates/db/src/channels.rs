@@ -138,7 +138,7 @@ pub async fn create_channel(
         release_funds_for_expired_checkouts: Set(true),
         automatic_completion_delay: Set(None),
         automatic_completion_cut_off_date: Set(None),
-        allow_legacy_gift_card_use: Set(false),
+        allow_legacy_gift_card_use: Set(true),
         ..Default::default()
     };
     // exec, not insert: no RETURNING * — INTERVAL columns can't decode

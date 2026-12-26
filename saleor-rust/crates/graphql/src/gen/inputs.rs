@@ -288,22 +288,22 @@ pub struct AppTokenInput {
 pub struct AssignedAttributeReferenceInput {
 
     #[graphql(name = "referencedIds")]
-    pub referenced_ids: Option<ContainsFilterInput>,
+    pub referenced_ids: async_graphql::MaybeUndefined<ContainsFilterInput>,
 
     #[graphql(name = "pageSlugs")]
-    pub page_slugs: Option<ContainsFilterInput>,
+    pub page_slugs: async_graphql::MaybeUndefined<ContainsFilterInput>,
 
     #[graphql(name = "productSlugs")]
-    pub product_slugs: Option<ContainsFilterInput>,
+    pub product_slugs: async_graphql::MaybeUndefined<ContainsFilterInput>,
 
     #[graphql(name = "productVariantSkus")]
-    pub product_variant_skus: Option<ContainsFilterInput>,
+    pub product_variant_skus: async_graphql::MaybeUndefined<ContainsFilterInput>,
 
     #[graphql(name = "categorySlugs")]
-    pub category_slugs: Option<ContainsFilterInput>,
+    pub category_slugs: async_graphql::MaybeUndefined<ContainsFilterInput>,
 
     #[graphql(name = "collectionSlugs")]
-    pub collection_slugs: Option<ContainsFilterInput>,
+    pub collection_slugs: async_graphql::MaybeUndefined<ContainsFilterInput>,
 
 }
 
@@ -313,25 +313,25 @@ pub struct AssignedAttributeReferenceInput {
 pub struct AssignedAttributeValueInput {
 
     #[graphql(name = "slug")]
-    pub slug: Option<StringFilterInput>,
+    pub slug: async_graphql::MaybeUndefined<StringFilterInput>,
 
     #[graphql(name = "name")]
-    pub name: Option<StringFilterInput>,
+    pub name: async_graphql::MaybeUndefined<StringFilterInput>,
 
     #[graphql(name = "numeric")]
-    pub numeric: Option<DecimalFilterInput>,
+    pub numeric: async_graphql::MaybeUndefined<DecimalFilterInput>,
 
     #[graphql(name = "date")]
-    pub date: Option<DateRangeInput>,
+    pub date: async_graphql::MaybeUndefined<DateRangeInput>,
 
     #[graphql(name = "dateTime")]
-    pub date_time: Option<DateTimeRangeInput>,
+    pub date_time: async_graphql::MaybeUndefined<DateTimeRangeInput>,
 
     #[graphql(name = "boolean")]
-    pub boolean: Option<bool>,
+    pub boolean: async_graphql::MaybeUndefined<bool>,
 
     #[graphql(name = "reference")]
-    pub reference: Option<AssignedAttributeReferenceInput>,
+    pub reference: async_graphql::MaybeUndefined<AssignedAttributeReferenceInput>,
 
 }
 
@@ -341,10 +341,10 @@ pub struct AssignedAttributeValueInput {
 pub struct AssignedAttributeWhereInput {
 
     #[graphql(name = "slug")]
-    pub slug: Option<String>,
+    pub slug: async_graphql::MaybeUndefined<String>,
 
     #[graphql(name = "value")]
-    pub value: Option<AssignedAttributeValueInput>,
+    pub value: async_graphql::MaybeUndefined<AssignedAttributeValueInput>,
 
 }
 
@@ -1388,10 +1388,10 @@ pub struct CheckoutLineUpdateInput {
     pub quantity: Option<i32>,
 
     #[graphql(name = "price")]
-    pub price: Option<GenPositiveDecimal>,
+    pub price: async_graphql::MaybeUndefined<GenPositiveDecimal>,
 
     #[graphql(name = "priceOverrideReason")]
-    pub price_override_reason: Option<String>,
+    pub price_override_reason: async_graphql::MaybeUndefined<String>,
 
     #[graphql(name = "lineId")]
     pub line_id: Option<ID>,
@@ -1627,10 +1627,10 @@ pub struct ConfigurationItemInput {
 pub struct ContainsFilterInput {
 
     #[graphql(name = "containsAny")]
-    pub contains_any: Option<Vec<String>>,
+    pub contains_any: async_graphql::MaybeUndefined<Vec<String>>,
 
     #[graphql(name = "containsAll")]
-    pub contains_all: Option<Vec<String>>,
+    pub contains_all: async_graphql::MaybeUndefined<Vec<String>>,
 
 }
 
@@ -1998,10 +1998,10 @@ pub struct CustomerWhereInput {
 pub struct DateRangeInput {
 
     #[graphql(name = "gte")]
-    pub gte: Option<DateTime<Utc>>,
+    pub gte: Option<crate::common::GqlDate>,
 
     #[graphql(name = "lte")]
-    pub lte: Option<DateTime<Utc>>,
+    pub lte: Option<crate::common::GqlDate>,
 
 }
 
@@ -2536,7 +2536,7 @@ pub struct GiftCardBulkCreateInput {
     pub tags: Option<Vec<String>>,
 
     #[graphql(name = "expiryDate")]
-    pub expiry_date: Option<String>,
+    pub expiry_date: Option<crate::common::GqlDate>,
 
     #[graphql(name = "isActive")]
     pub is_active: bool,
@@ -2552,7 +2552,7 @@ pub struct GiftCardCreateInput {
     pub add_tags: Option<Vec<String>>,
 
     #[graphql(name = "expiryDate")]
-    pub expiry_date: Option<String>,
+    pub expiry_date: Option<crate::common::GqlDate>,
 
     #[graphql(name = "metadata")]
     pub metadata: Option<Vec<crate::common::MetadataInput>>,
@@ -2722,7 +2722,7 @@ pub struct GiftCardUpdateInput {
     pub add_tags: Option<Vec<String>>,
 
     #[graphql(name = "expiryDate")]
-    pub expiry_date: Option<String>,
+    pub expiry_date: Option<crate::common::GqlDate>,
 
     #[graphql(name = "metadata")]
     pub metadata: Option<Vec<crate::common::MetadataInput>>,
@@ -6800,7 +6800,7 @@ pub struct TranslationInput {
     pub description: Option<GenJSONString>,
 
     #[graphql(name = "fullDescription")]
-    pub full_description: Option<GenJSONString>,
+    pub full_description: async_graphql::MaybeUndefined<GenJSONString>,
 
 }
 

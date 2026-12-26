@@ -425,3 +425,9 @@ k8s/cluster-restore*.yaml
 *kubeconfig*
 verdaccio/storage/
 traefik/secrets/monitoring_htpasswd
+
+# Local symlink to upstream Saleor test clone (see saleor-rust/tests/README.md)
+saleor-rust/tests/upstream_saleor
+# Raw parity run logs/XMLs (summaries and lists stay tracked)
+saleor-rust/tests/parity_reports/**/*.xml
+saleor-rust/tests/parity_reports/**/*.log

@@ -53,22 +53,24 @@ pub async fn create_warehouse(
     if !valid_cc_option(&new.cc_option) {
         return Err(fail("click_and_collect_option must be disabled, local or all"));
     }
-    if new.slug.is_empty() || new.name.is_empty() {
+    let name = new.name.trim().to_string();
+    let slug = slugify_warehouse(&new.slug);
+    if slug.is_empty() || name.is_empty() {
         return Err(fail("warehouse needs a name and a slug"));
     }
     let txn = db.begin().await?;
     if warehouse_warehouse::Entity::find()
-        .filter(warehouse_warehouse::Column::Slug.eq(&new.slug))
+        .filter(warehouse_warehouse::Column::Slug.eq(&slug))
         .one(&txn)
         .await?
         .is_some()
     {
-        return Err(fail(format!("warehouse slug '{}' is taken", new.slug)));
+        return Err(fail(format!("warehouse slug '{}' is taken", slug)));
     }
     let addr = account_address::ActiveModel {
         first_name: Set(String::new()),
         last_name: Set(String::new()),
-        company_name: Set(new.name.clone()),
+        company_name: Set(name.clone()),
         street_address_1: Set(new.street),
         street_address_2: Set(String::new()),
         city: Set(new.city),
@@ -86,10 +88,10 @@ pub async fn create_warehouse(
     .await?;
     let wh = warehouse_warehouse::ActiveModel {
         id: Set(Uuid::new_v4()),
-        name: Set(new.name),
+        name: Set(name),
         email: Set(new.email),
         address_id: Set(addr.id),
-        slug: Set(new.slug),
+        slug: Set(slug),
         metadata: Set(json!({})),
         private_metadata: Set(json!({})),
         click_and_collect_option: Set(new.cc_option),
@@ -146,15 +148,17 @@ pub async fn update_warehouse(
 }
 
 /// Delete a warehouse. Refuses when stocks reference it (Django would
-/// orphan allocations); zone links are cleaned up.
+/// orphan allocations); zone links and the owned address row are cleaned up.
 pub async fn delete_warehouse(db: &DatabaseConnection, warehouse_id: Uuid) -> Result<()> {
     let txn = db.begin().await?;
-    warehouse_warehouse::Entity::find_by_id(warehouse_id)
+    let row = warehouse_warehouse::Entity::find_by_id(warehouse_id)
+        .lock(LockType::Update)
         .one(&txn)
         .await?
         .ok_or_else(|| fail(format!("warehouse {warehouse_id} not found")))?;
     if warehouse_stock::Entity::find()
         .filter(warehouse_stock::Column::WarehouseId.eq(warehouse_id))
+        .lock(LockType::Update)
         .one(&txn)
         .await?
         .is_some()
@@ -166,6 +170,9 @@ pub async fn delete_warehouse(db: &DatabaseConnection, warehouse_id: Uuid) -> Re
         .exec(&txn)
         .await?;
     warehouse_warehouse::Entity::delete_by_id(warehouse_id)
+        .exec(&txn)
+        .await?;
+    account_address::Entity::delete_by_id(row.address_id)
         .exec(&txn)
         .await?;
     txn.commit().await?;
@@ -456,6 +463,7 @@ pub async fn update_warehouse_full(
 ) -> Result<warehouse_warehouse::Model> {
     let txn = db.begin().await?;
     let row = warehouse_warehouse::Entity::find_by_id(warehouse_id)
+        .lock(LockType::Update)
         .one(&txn)
         .await?
         .ok_or_else(|| fail(format!("warehouse {warehouse_id} not found")))?;
@@ -464,9 +472,77 @@ pub async fn update_warehouse_full(
             return Err(fail("click_and_collect_option must be disabled, local or all"));
         }
     }
-    if street.is_some() || city.is_some() || postal_code.is_some() || country.is_some() {
+    let normalized_slug = if let Some(s) = slug {
+        let sl = slugify_warehouse(&s);
+        if sl.is_empty() {
+            return Err(fail("Slug value cannot be blank."));
+        }
+        let clash = warehouse_warehouse::Entity::find()
+            .select_only()
+            .column(warehouse_warehouse::Column::Id)
+            .filter(warehouse_warehouse::Column::Slug.eq(&sl))
+            .filter(warehouse_warehouse::Column::Id.ne(warehouse_id))
+            .into_tuple::<Uuid>()
+            .one(&txn)
+            .await?
+            .is_some();
+        if clash {
+            return Err(fail("Warehouse with this Slug already exists."));
+        }
+        Some(sl)
+    } else {
+        None
+    };
+    let trimmed_name = if let Some(n) = name {
+        let tn = n.trim().to_string();
+        if tn.is_empty() {
+            return Err(fail("Name value cannot be blank."));
+        }
+        Some(tn)
+    } else {
+        None
+    };
+    if let Some(ref r) = external_reference {
+        if !r.is_empty() {
+            let clash = warehouse_warehouse::Entity::find()
+                .select_only()
+                .column(warehouse_warehouse::Column::Id)
+                .filter(warehouse_warehouse::Column::ExternalReference.eq(r))
+                .filter(warehouse_warehouse::Column::Id.ne(warehouse_id))
+                .into_tuple::<Uuid>()
+                .one(&txn)
+                .await?
+                .is_some();
+            if clash {
+                return Err(fail("Warehouse with this External reference already exists."));
+            }
+        }
+    }
+    if let Some(ref zones) = zone_ids {
+        for zid in zones {
+            let exists = shipping_shippingzone::Entity::find_by_id(*zid)
+                .select_only()
+                .column(shipping_shippingzone::Column::Id)
+                .into_tuple::<i32>()
+                .one(&txn)
+                .await?
+                .is_some();
+            if !exists {
+                return Err(fail(format!("shipping zone {zid} not found")));
+            }
+        }
+    }
+    if street.is_some()
+        || city.is_some()
+        || postal_code.is_some()
+        || country.is_some()
+        || trimmed_name.is_some()
+    {
         if let Some(addr) = account_address::Entity::find_by_id(row.address_id).one(&txn).await? {
             let mut aam: account_address::ActiveModel = addr.into();
+            if let Some(ref tn) = trimmed_name {
+                aam.company_name = Set(tn.clone());
+            }
             if let Some(s) = street {
                 aam.street_address_1 = Set(s);
             }
@@ -483,17 +559,11 @@ pub async fn update_warehouse_full(
         }
     }
     let mut am: warehouse_warehouse::ActiveModel = row.into();
-    if let Some(s) = slug {
-        if s.trim().is_empty() {
-            return Err(fail("slug cannot be empty"));
-        }
-        am.slug = Set(slugify_warehouse(&s));
+    if let Some(sl) = normalized_slug {
+        am.slug = Set(sl);
     }
-    if let Some(n) = name {
-        if n.trim().is_empty() {
-            return Err(fail("name cannot be empty"));
-        }
-        am.name = Set(n);
+    if let Some(tn) = trimmed_name {
+        am.name = Set(tn);
     }
     if let Some(e) = email {
         am.email = Set(e);
@@ -529,5 +599,5 @@ pub async fn update_warehouse_full(
 }
 
 fn slugify_warehouse(s: &str) -> String {
-    s.trim().to_lowercase().replace(' ', "-")
+    crate::attribute_writes::normalize_slug(s)
 }

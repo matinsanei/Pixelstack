@@ -33,15 +33,51 @@ fn aerr(code: &str, field: Option<String>, message: String) -> GqlAccountError {
 }
 
 fn serr(field: Option<String>, message: String) -> gen::StaffError {
-    gen::StaffError { field, message: Some(message), code: None }
+    let lower = message.to_lowercase();
+    let (inferred_field, inferred_code) = if lower.contains("out-of-scope") {
+        (Some("id".to_string()), "OUT_OF_SCOPE_USER".to_string())
+    } else if lower.contains("already exists") && lower.contains("email") {
+        (Some("email".to_string()), "UNIQUE".to_string())
+    } else {
+        (
+            crate::common::infer_error_field(&message),
+            crate::common::infer_error_code(&message).to_string(),
+        )
+    };
+    gen::StaffError {
+        field: field.or(inferred_field),
+        message: Some(message),
+        code: Some(inferred_code),
+    }
 }
 
 fn gerr(field: Option<String>, message: String) -> gen::PermissionGroupError {
-    gen::PermissionGroupError { field, message: Some(message), code: None }
+    let lower = message.to_lowercase();
+    let (inferred_field, inferred_code) = if lower.contains("a group with this name already exists") {
+        (Some("name".to_string()), "UNIQUE".to_string())
+    } else if lower.contains("out-of-scope permissions") {
+        (Some("addPermissions".to_string()), "OUT_OF_SCOPE_PERMISSION".to_string())
+    } else if lower.contains("out-of-scope users") {
+        (Some("addUsers".to_string()), "OUT_OF_SCOPE_USER".to_string())
+    } else if lower.contains("non-staff user") {
+        (Some("addUsers".to_string()), "ASSIGN_NON_STAFF_MEMBER".to_string())
+    } else {
+        (
+            crate::common::infer_error_field(&message),
+            crate::common::infer_error_code(&message).to_string(),
+        )
+    };
+    gen::PermissionGroupError {
+        field: field.or(inferred_field),
+        message: Some(message),
+        code: Some(inferred_code),
+    }
 }
 
 fn cterr(field: Option<String>, message: String) -> gen::CustomerTypeCreateError {
-    gen::CustomerTypeCreateError { field, message: Some(message), code: None }
+    let code = crate::common::infer_error_code(&message).to_string();
+    let field = field.or_else(|| crate::common::infer_error_field(&message));
+    gen::CustomerTypeCreateError { field, message: Some(message), code: Some(code) }
 }
 
 trait FromCreate {
@@ -52,7 +88,9 @@ macro_rules! impl_from_create {
     ($($ty:ty),*) => {
         $(impl FromCreate for $ty {
             fn from_create(field: Option<String>, message: String) -> Self {
-                Self { field, message: Some(message), code: None }
+                let code = crate::common::infer_error_code(&message).to_string();
+                let field = field.or_else(|| crate::common::infer_error_field(&message));
+                Self { field, message: Some(message), code: Some(code) }
             }
         })*
     };
@@ -62,7 +100,9 @@ macro_rules! impl_from_create_attrs {
     ($($ty:ty),*) => {
         $(impl FromCreate for $ty {
             fn from_create(field: Option<String>, message: String) -> Self {
-                Self { field, message: Some(message), code: None, attributes: vec![] }
+                let code = crate::common::infer_error_code(&message).to_string();
+                let field = field.or_else(|| crate::common::infer_error_field(&message));
+                Self { field, message: Some(message), code: Some(code), attributes: vec![] }
             }
         })*
     };
@@ -96,7 +136,9 @@ fn cterr_r(field: Option<String>, message: String) -> gen::CustomerTypeReorderAt
 }
 
 fn shop_err(message: String) -> gen::ShopError {
-    gen::ShopError { field: None, message: Some(message), code: None }
+    let code = crate::common::infer_error_code(&message).to_string();
+    let field = crate::common::infer_error_field(&message);
+    gen::ShopError { field, message: Some(message), code: Some(code) }
 }
 
 /// Customer-type assembly with ordered attributes (modeling pages).
@@ -186,6 +228,154 @@ pub(crate) async fn requester(ctx: &Context<'_>, db: &sea_orm::DatabaseConnectio
         return Err(Error::new("authentication required"));
     }
     Ok((uid, claims.user_id))
+}
+
+/// Require an authenticated staff user (or superuser) or an active app token.
+/// Used for `privateMetadata` / `privateMetafield` / `privateMetafields` reads.
+pub(crate) async fn require_staff_or_app(ctx: &Context<'_>) -> Result<()> {
+    let g = ctx.data::<GqlContext>()?;
+    let db = g.db()?;
+    if let Ok((uid, _)) = requester(ctx, db).await {
+        let user = saleor_rustify_db::entities::account_user::Entity::find_by_id(uid)
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        if let Some(u) = user {
+            if u.is_superuser || u.is_staff {
+                return Ok(());
+            }
+        }
+        return Err(crate::common::permission_denied(&[]));
+    }
+    if let Ok(token) = bearer_token(ctx) {
+        if saleor_rustify_db::apps::verify_app_token(db, &token)
+            .await
+            .ok()
+            .flatten()
+            .is_some()
+        {
+            return Ok(());
+        }
+    }
+    Err(crate::common::permission_denied(&[]))
+}
+
+/// Require permission to read a `User`'s `privateMetadata` / `privateMetafield(s)`.
+/// Matches Saleor `private_user_permissions`: staff targets require `manage_staff`,
+/// non-staff targets require `manage_users`. Looks up `is_staff` from DB if unknown.
+pub(crate) async fn require_user_private_meta_perm(
+    ctx: &Context<'_>,
+    is_staff: Option<bool>,
+    user_id: Option<&ID>,
+) -> Result<()> {
+    let target_is_staff = match is_staff {
+        Some(b) => b,
+        None => {
+            let Some(uid) = user_id.and_then(|id| saleor_rustify_db::catalog::parse_gid(&id.0)) else {
+                return Err(crate::common::permission_denied(&["manage_staff", "manage_users"]));
+            };
+            let g = ctx.data::<GqlContext>()?;
+            let db = g.db()?;
+            let Some(u) = saleor_rustify_db::entities::account_user::Entity::find_by_id(uid)
+                .one(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+            else {
+                return Err(crate::common::permission_denied(&[]));
+            };
+            u.is_staff
+        }
+    };
+    let required = if target_is_staff {
+        "manage_staff"
+    } else {
+        "manage_users"
+    };
+    require_perm(ctx, required).await?;
+    Ok(())
+}
+
+/// Verify that the requesting staff user has access to `channel_id` according
+/// to `account_group.restricted_access_to_channels` and `account_group_channels`.
+/// Superusers and active app tokens bypass channel restrictions.
+pub(crate) async fn require_channel_access(
+    ctx: &Context<'_>,
+    db: &sea_orm::DatabaseConnection,
+    channel_id: i32,
+) -> Result<()> {
+    let Ok((uid, _)) = requester(ctx, db).await else {
+        // Fail closed: only allow bypassing channel restrictions for a verified
+        // active app token; reject unauthenticated/invalid bearers.
+        if let Ok(token) = bearer_token(ctx) {
+            if saleor_rustify_db::apps::verify_app_token(db, &token)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+                .is_some()
+            {
+                return Ok(());
+            }
+        }
+        return Err(crate::common::permission_denied(&[]));
+    };
+    use sea_orm::{ConnectionTrait, Statement};
+    let user = saleor_rustify_db::entities::account_user::Entity::find_by_id(uid)
+        .one(db)
+        .await
+        .map_err(|e| Error::new(e.to_string()))?;
+    if user.as_ref().is_some_and(|u| u.is_superuser) {
+        return Ok(());
+    }
+    let rows = db
+        .query_all(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT g.id, g.restricted_access_to_channels \
+             FROM account_user_groups ug \
+             JOIN account_group g ON g.id = ug.group_id \
+             WHERE ug.user_id = $1",
+            [uid.into()],
+        ))
+        .await
+        .map_err(|e| Error::new(e.to_string()))?;
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let any_unrestricted = rows
+        .iter()
+        .any(|r| !r.try_get::<bool>("", "restricted_access_to_channels").unwrap_or(false));
+    if any_unrestricted {
+        return Ok(());
+    }
+    let gids: Vec<i32> = rows
+        .iter()
+        .filter_map(|r| r.try_get::<i32>("", "id").ok())
+        .collect();
+    if gids.is_empty() {
+        return Err(crate::common::permission_denied(&[]));
+    }
+    let ph = (1..=gids.len())
+        .map(|i| format!("${}", i + 1))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let mut params: Vec<sea_orm::Value> = Vec::with_capacity(gids.len() + 1);
+    params.push(channel_id.into());
+    params.extend(gids.into_iter().map(Into::into));
+    let allowed = db
+        .query_one(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            format!(
+                "SELECT 1 FROM account_group_channels \
+                 WHERE channel_id = $1 AND group_id IN ({ph}) LIMIT 1"
+            ),
+            params,
+        ))
+        .await
+        .map_err(|e| Error::new(e.to_string()))?
+        .is_some();
+    if allowed {
+        Ok(())
+    } else {
+        Err(crate::common::permission_denied(&[]))
+    }
 }
 
 /// Fine-grained permission gate (Django `permission_required`): superusers
@@ -365,7 +555,9 @@ pub(crate) async fn assemble_user(db: &sea_orm::DatabaseConnection, uid: i32, cl
     let default_billing = find_addr(user.default_billing_address_id);
     Ok(gen::User {
         id: Some(ID(crate::common::gid("User", claims_user_id))),
-        private_metadata: vec![],
+        private_metadata: crate::common::json_to_metadata_items(
+            &serde_json::to_value(&user.private_metadata).unwrap_or(serde_json::Value::Null),
+        ),
         metadata: crate::common::json_to_metadata_items(
             &serde_json::to_value(&user.metadata).unwrap_or(serde_json::Value::Null),
         ),
@@ -467,7 +659,8 @@ impl AccountQuery {
         address_validation_rules(&country_code).await
     }
 
-    async fn me(&self, ctx: &Context<'_>) -> Result<Option<gen::User>> {
+    async fn me(&self, ctx: &Context<'_>, channel: Option<String>) -> Result<Option<gen::User>> {
+        let _ = channel;
         let bearer = ctx.data_opt::<Bearer>().map(|b| b.0.as_str().to_string())
             .or_else(|| ctx.data_opt::<GqlContext>().and_then(|g| g.bearer.clone()));
         let Some(token) = bearer else { return Ok(None) };
@@ -620,39 +813,92 @@ impl AccountQuery {
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let off = after.and_then(|c| crate::common::decode_cursor(&c)).unwrap_or(0);
         let lim = first.unwrap_or(20).clamp(1, 100) as usize;
-        use saleor_rustify_db::entities::account_user::{Column as UCol, Entity as UEnt};
-        use sea_orm::{ColumnTrait, Condition, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
-        let mut cond = Condition::all().add(UCol::IsStaff.eq(true));
+        use sea_orm::{ConnectionTrait, Statement};
+        let mut clauses = vec!["u.is_staff = TRUE".to_string()];
+        let mut params: Vec<sea_orm::Value> = vec![];
         if let Some(f) = filter.as_ref() {
             let ids = crate::catalog::gid_vec(f.ids.clone());
-            if !ids.is_empty() { cond = cond.add(UCol::Id.is_in(ids)); }
+            if !ids.is_empty() {
+                let start = params.len() + 1;
+                let ph: Vec<String> = (start..start + ids.len()).map(|i| format!("${i}")).collect();
+                clauses.push(format!("u.id IN ({})", ph.join(", ")));
+                params.extend(ids.into_iter().map(Into::into));
+            }
             if let Some(s) = f.search.as_ref().filter(|s| !s.trim().is_empty()) {
-                let like = format!("%{s}%");
-                cond = cond.add(Condition::any()
-                    .add(UCol::Email.like(like.clone()))
-                    .add(UCol::FirstName.like(like.clone()))
-                    .add(UCol::LastName.like(like)));
+                for tok in s.split_whitespace() {
+                    let idx = params.len() + 1;
+                    clauses.push(format!(
+                        "(u.email ILIKE ${idx} OR u.first_name ILIKE ${idx} OR u.last_name ILIKE ${idx} \
+                         OR EXISTS (SELECT 1 FROM account_address a \
+                                    WHERE (a.id = u.default_shipping_address_id \
+                                           OR a.id = u.default_billing_address_id \
+                                           OR EXISTS (SELECT 1 FROM account_user_addresses ua \
+                                                      WHERE ua.user_id = u.id AND ua.address_id = a.id)) \
+                                      AND (a.first_name ILIKE ${idx} OR a.last_name ILIKE ${idx} \
+                                           OR a.city ILIKE ${idx} OR a.country ILIKE ${idx})))"
+                    ));
+                    params.push(format!("%{tok}%").into());
+                }
             }
             match f.status.as_ref().map(|s| format!("{s:?}")).as_deref() {
-                Some("ACTIVE") => { cond = cond.add(UCol::IsActive.eq(true)); }
-                Some("DEACTIVATED") => { cond = cond.add(UCol::IsActive.eq(false)); }
+                Some("ACTIVE") => clauses.push("u.is_active = TRUE".to_string()),
+                Some("DEACTIVATED") => clauses.push("u.is_active = FALSE".to_string()),
                 _ => {}
             }
         }
-        let mut q = UEnt::find().filter(cond);
         let asc = sort_by.as_ref().map(|s| matches!(s.direction, gen::OrderDirection::ASC)).unwrap_or(true);
-        q = match sort_by.as_ref().map(|s| &s.field) {
-            Some(gen::UserSortField::EMAIL) => if asc { q.order_by_asc(UCol::Email) } else { q.order_by_desc(UCol::Email) },
-            Some(gen::UserSortField::FIRSTNAME) => if asc { q.order_by_asc(UCol::FirstName) } else { q.order_by_desc(UCol::FirstName) },
-            Some(gen::UserSortField::LASTNAME) => if asc { q.order_by_asc(UCol::LastName) } else { q.order_by_desc(UCol::LastName) },
-            Some(gen::UserSortField::CREATEDAT) => if asc { q.order_by_asc(UCol::DateJoined) } else { q.order_by_desc(UCol::DateJoined) },
-            _ => q.order_by_asc(UCol::Email),
+        let dir = if asc { "ASC" } else { "DESC" };
+        let order_clause = match sort_by.as_ref().map(|s| &s.field) {
+            Some(gen::UserSortField::ORDERCOUNT) => format!("COUNT(o.id) {dir}, u.email {dir}"),
+            Some(gen::UserSortField::EMAIL) => format!("u.email {dir}"),
+            Some(gen::UserSortField::FIRSTNAME) => format!("u.first_name {dir}, u.last_name {dir}, u.id {dir}"),
+            Some(gen::UserSortField::LASTNAME) => format!("u.last_name {dir}, u.first_name {dir}, u.id {dir}"),
+            Some(gen::UserSortField::CREATEDAT) => format!("u.date_joined {dir}, u.id {dir}"),
+            _ => "u.email ASC".to_string(),
         };
-        let rows: Vec<(i32, String, String, String, bool, bool, chrono::DateTime<chrono::Utc>)> = q
-            .select_only()
-            .column(UCol::Id).column(UCol::Email).column(UCol::FirstName).column(UCol::LastName)
-            .column(UCol::IsStaff).column(UCol::IsActive).column(UCol::DateJoined)
-            .into_tuple().all(db).await.map_err(|e| Error::new(e.to_string()))?;
+        let join_orders = matches!(sort_by.as_ref().map(|s| &s.field), Some(gen::UserSortField::ORDERCOUNT));
+        let sql = if join_orders {
+            format!(
+                "SELECT u.id, u.email, u.first_name, u.last_name, u.is_staff, u.is_active, u.date_joined \
+                 FROM account_user u \
+                 LEFT JOIN order_order o ON o.user_id = u.id \
+                 WHERE {} \
+                 GROUP BY u.id \
+                 ORDER BY {order_clause}",
+                clauses.join(" AND ")
+            )
+        } else {
+            format!(
+                "SELECT u.id, u.email, u.first_name, u.last_name, u.is_staff, u.is_active, u.date_joined \
+                 FROM account_user u \
+                 WHERE {} \
+                 ORDER BY {order_clause}",
+                clauses.join(" AND ")
+            )
+        };
+        let qrows = db
+            .query_all(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                sql,
+                params,
+            ))
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        let rows: Vec<(i32, String, String, String, bool, bool, chrono::DateTime<chrono::Utc>)> = qrows
+            .into_iter()
+            .map(|r| {
+                Ok((
+                    r.try_get::<i32>("", "id")?,
+                    r.try_get::<String>("", "email")?,
+                    r.try_get::<String>("", "first_name")?,
+                    r.try_get::<String>("", "last_name")?,
+                    r.try_get::<bool>("", "is_staff")?,
+                    r.try_get::<bool>("", "is_active")?,
+                    r.try_get::<chrono::DateTime<chrono::Utc>>("", "date_joined")?,
+                ))
+            })
+            .collect::<std::result::Result<Vec<_>, sea_orm::DbErr>>()
+            .map_err(|e| Error::new(e.to_string()))?;
         let total = rows.len() as i32;
         let mut edges = vec![];
         for (i, (uid, email, first, last, staff, active, joined)) in rows.into_iter().skip(off).take(lim).enumerate() {
@@ -687,7 +933,12 @@ impl AccountQuery {
             let ids = crate::catalog::gid_vec(f.ids.clone());
             if !ids.is_empty() { cond = cond.add(GCol::Id.is_in(ids)); }
             if let Some(s) = f.search.as_ref().filter(|s| !s.trim().is_empty()) {
-                cond = cond.add(GCol::Name.like(format!("%{s}%")));
+                // Parity with Django `PermissionGroupFilter.search` (`name__trigram_similar`).
+                // Use `?` placeholder so sea-query numbers it after any `filter.ids` params.
+                use sea_orm::sea_query::Expr;
+                cond = cond.add(
+                    Expr::cust_with_values("name % ?", [s.trim().to_string()])
+                );
             }
         }
         let mut q = GEnt::find().filter(cond);
@@ -698,13 +949,13 @@ impl AccountQuery {
         let mut edges = vec![];
         for (i, (gid,)) in rows.iter().skip(off).take(lim).enumerate() {
             if let Some(node) = assemble_group(db, *gid, true).await.map_err(Error::new)? {
-                edges.push(gen::GroupCountableEdge { node: Some(node) });
-                let _ = off + i;
+                edges.push(gen::GroupCountableEdge { cursor: Some(crate::common::encode_cursor(off + i)), node: Some(node) });
             }
         }
         Ok(Some(gen::GroupCountableConnection {
             page_info: Some(crate::common::PageInfo { has_next_page: off + lim < rows.len(), has_previous_page: off > 0, start_cursor: None, end_cursor: None }),
             edges,
+            total_count: Some(rows.len() as i32),
         }))
     }
 
@@ -797,13 +1048,13 @@ impl AccountQuery {
         let mut edges = vec![];
         for (i, ct) in rows.iter().skip(off).take(lim).enumerate() {
             if let Some(node) = assemble_customer_type(db, *ct).await.map_err(Error::new)? {
-                edges.push(gen::CustomerTypeCountableEdge { node: Some(node) });
-                let _ = i;
+                edges.push(gen::CustomerTypeCountableEdge { cursor: Some(crate::common::encode_cursor(off + i)), node: Some(node) });
             }
         }
         Ok(Some(gen::CustomerTypeCountableConnection {
             page_info: Some(crate::common::PageInfo { has_next_page: off + lim < rows.len(), has_previous_page: off > 0, start_cursor: None, end_cursor: None }),
             edges,
+            total_count: Some(rows.len() as i32),
         }))
     }
 
@@ -820,7 +1071,7 @@ pub struct GqlTokenCreate {
 }
 
 #[derive(SimpleObject, Clone)]
-#[graphql(name = "AccountError")]
+#[graphql(name = "AccountError", complex)]
 pub struct GqlAccountError {
     pub field: Option<String>,
     pub message: String,
@@ -828,6 +1079,15 @@ pub struct GqlAccountError {
     #[graphql(name = "addressType")]
     pub address_type: Option<String>,
     pub attributes: Option<Vec<String>>,
+}
+
+#[ComplexObject]
+impl GqlAccountError {
+    /// Saleor `AccountError.permissions` (empty when no specific permissions
+    /// are attached; exposed via `#[ComplexObject]` to keep struct literals stable).
+    async fn permissions(&self) -> Vec<gen::PermissionEnum> {
+        vec![]
+    }
 }
 
 #[derive(InputObject, Clone, Debug)]
@@ -838,6 +1098,10 @@ pub struct AccountInput {
     pub last_name: Option<String>,
     #[graphql(name = "languageCode")]
     pub language_code: Option<String>,
+    #[graphql(name = "defaultBillingAddress")]
+    pub default_billing_address: Option<gen::AddressInput>,
+    #[graphql(name = "defaultShippingAddress")]
+    pub default_shipping_address: Option<gen::AddressInput>,
     pub metadata: Option<Vec<crate::common::MetadataInput>>,
 }
 
@@ -1030,7 +1294,7 @@ fn address_input_of(input: &gen::AddressInput) -> saleor_rustify_db::account_wri
 
 /// Default addresses riding on customer create/update (Django CustomerInput).
 async fn apply_default_addresses(
-    db: &sea_orm::DatabaseConnection,
+    db: &impl sea_orm::ConnectionTrait,
     uid: i32,
     shipping: Option<&gen::AddressInput>,
     billing: Option<&gen::AddressInput>,
@@ -1109,17 +1373,68 @@ impl AccountMutation {
     /// Dashboard profile + navigation pins (`UserAccountUpdate`,
     /// `UpdateUserNavigationPins`): merges names/metadata into the same
     /// `account_user` row Django uses, returns refreshed `user`.
-    async fn account_update(&self, ctx: &Context<'_>, input: AccountInput) -> Result<GqlAccountUpdate> {
-        let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let (uid, claims_uid) = match requester(ctx, db).await {
-            Ok(v) => v,
-            Err(_) => return Ok(err_update("AUTHENTICATION_REQUIRED", "Authentication required")),
+    async fn account_update(
+        &self,
+        ctx: &Context<'_>,
+        input: AccountInput,
+        #[graphql(name = "customerId")] customer_id: Option<ID>,
+    ) -> Result<GqlAccountUpdate> {
+        let g = ctx.data::<GqlContext>()?;
+        let db = g.db()?;
+        let (uid, claims_uid) = if let Ok(v) = requester(ctx, db).await {
+            if customer_id.is_some() {
+                return Ok(GqlAccountUpdate {
+                    user: None,
+                    errors: vec![aerr(
+                        "INVALID",
+                        Some("customerId".into()),
+                        "This field can be used by apps only.".into(),
+                    )],
+                });
+            }
+            v
+        } else if crate::account::app_caller(ctx, db).await.is_ok() {
+            // App callers require IMPERSONATE_USER and must pass customerId.
+            require_perm(ctx, "impersonate_user").await?;
+            let Some(cid) = customer_id else {
+                return Ok(GqlAccountUpdate {
+                    user: None,
+                    errors: vec![aerr(
+                        "REQUIRED",
+                        Some("customerId".into()),
+                        "This field is required when the mutation is run by app.".into(),
+                    )],
+                });
+            };
+            let Some(target_uid) = saleor_rustify_db::catalog::parse_gid(&cid.0) else {
+                return Ok(GqlAccountUpdate {
+                    user: None,
+                    errors: vec![aerr(
+                        "NOT_FOUND",
+                        Some("customerId".into()),
+                        format!("Couldn't resolve to a node: {}", cid.0),
+                    )],
+                });
+            };
+            (target_uid, target_uid.to_string())
+        } else {
+            return Ok(err_update("AUTHENTICATION_REQUIRED", "Authentication required"));
         };
         let user = saleor_rustify_db::entities::account_user::Entity::find_by_id(uid)
-            .one(db).await.map_err(|e| Error::new(e.to_string()))?
-            .ok_or_else(|| Error::new("user not found"))?;
+            .one(db).await.map_err(|e| Error::new(e.to_string()))?;
+        let Some(user) = user else {
+            return Ok(GqlAccountUpdate {
+                user: None,
+                errors: vec![aerr(
+                    "NOT_FOUND",
+                    Some("customerId".into()),
+                    "User not found.".into(),
+                )],
+            });
+        };
         {
-            use sea_orm::{ActiveModelTrait, Set};
+            use sea_orm::{ActiveModelTrait, Set, TransactionTrait};
+            let txn = db.begin().await.map_err(|e| Error::new(e.to_string()))?;
             let current_meta = serde_json::to_value(&user.metadata).unwrap_or(serde_json::Value::Null);
             let mut am: saleor_rustify_db::entities::account_user::ActiveModel = user.into();
             if let Some(first) = input.first_name { am.first_name = Set(first); }
@@ -1128,7 +1443,24 @@ impl AccountMutation {
             if let Some(meta) = input.metadata {
                 am.metadata = Set(crate::common::merge_metadata(&current_meta, &meta).into());
             }
-            am.update(db).await.map_err(|e| Error::new(e.to_string()))?;
+            am.update(&txn).await.map_err(|e| Error::new(e.to_string()))?;
+            if input.default_shipping_address.is_some() || input.default_billing_address.is_some() {
+                if let Err(m) = apply_default_addresses(
+                    &txn,
+                    uid,
+                    input.default_shipping_address.as_ref(),
+                    input.default_billing_address.as_ref(),
+                )
+                .await
+                {
+                    let _ = txn.rollback().await;
+                    return Ok(GqlAccountUpdate {
+                        user: None,
+                        errors: vec![aerr("INVALID", None, m)],
+                    });
+                }
+            }
+            txn.commit().await.map_err(|e| Error::new(e.to_string()))?;
         }
         let gql_user = assemble_user(db, uid, &claims_uid).await.map_err(Error::new)?;
         Ok(GqlAccountUpdate { user: Some(gql_user), errors: vec![] })
@@ -1158,7 +1490,7 @@ impl AccountMutation {
     // ------------------------------------------------------------------
 
     async fn staff_create(&self, ctx: &Context<'_>, input: gen::StaffCreateInput) -> Result<gen::StaffCreate> {
-        let req = require_perm(ctx, "manage_staff").await?;
+        let req = require_user_perm(ctx, "manage_staff").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::StaffCreate { user: None, errors: vec![serr(None, m)] };
         let Some(email) = input.email.clone().filter(|e| !e.trim().is_empty()) else {
@@ -1189,7 +1521,7 @@ impl AccountMutation {
     }
 
     async fn staff_update(&self, ctx: &Context<'_>, id: ID, input: gen::StaffUpdateInput) -> Result<gen::StaffUpdate> {
-        let req = require_perm(ctx, "manage_staff").await?;
+        let req = require_user_perm(ctx, "manage_staff").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::StaffUpdate { user: None, errors: vec![serr(None, m)] };
         let Some(uid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
@@ -1232,7 +1564,7 @@ impl AccountMutation {
     }
 
     async fn staff_delete(&self, ctx: &Context<'_>, id: ID) -> Result<gen::StaffDelete> {
-        let req = require_perm(ctx, "manage_staff").await?;
+        let req = require_user_perm(ctx, "manage_staff").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let Some(uid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
             return Ok(gen::StaffDelete { errors: vec![serr(Some("id".into()), "bad user id".into())] });
@@ -1244,7 +1576,7 @@ impl AccountMutation {
     }
 
     async fn staff_bulk_delete(&self, ctx: &Context<'_>, ids: Vec<ID>) -> Result<GqlBulkResult> {
-        let req = require_perm(ctx, "manage_staff").await?;
+        let req = require_user_perm(ctx, "manage_staff").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let mut uids = Vec::with_capacity(ids.len());
         let mut errors = Vec::new();
@@ -1275,6 +1607,34 @@ impl AccountMutation {
         let Some(email) = input.email.clone().filter(|e| !e.trim().is_empty()) else {
             return Ok(err("email is required".into()));
         };
+        if let Some(ref md) = input.metadata {
+            if md.iter().any(|m| m.key.trim().is_empty()) {
+                return Ok(gen::CustomerCreate {
+                    user: None,
+                    errors: vec![aerr("REQUIRED", Some("metadata".into()), "Metadata key cannot be empty.".into())],
+                });
+            }
+        }
+        if let Some(ref pmd) = input.private_metadata {
+            if pmd.iter().any(|m| m.key.trim().is_empty()) {
+                return Ok(gen::CustomerCreate {
+                    user: None,
+                    errors: vec![aerr("REQUIRED", Some("privateMetadata".into()), "Metadata key cannot be empty.".into())],
+                });
+            }
+        }
+        let customer_type_id = match input.customer_type.as_ref() {
+            Some(ct) => match saleor_rustify_db::catalog::parse_gid(&ct.0) {
+                Some(id) => Some(id),
+                None => {
+                    return Ok(gen::CustomerCreate {
+                        user: None,
+                        errors: vec![aerr("NOT_FOUND", Some("customerType".into()), format!("Couldn't resolve to a node: {}", ct.0))],
+                    });
+                }
+            },
+            None => None,
+        };
         let nu = saleor_rustify_db::account_writes::NewUser {
             email,
             first_name: input.first_name.clone().unwrap_or_default(),
@@ -1287,7 +1647,7 @@ impl AccountMutation {
             metadata: input.metadata.as_ref().map(|v| crate::common::merge_metadata(&serde_json::Value::Null, v)),
             private_metadata: input.private_metadata.as_ref().map(|v| crate::common::merge_metadata(&serde_json::Value::Null, v)),
             external_reference: input.external_reference.clone(),
-            customer_type_id: input.customer_type.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)),
+            customer_type_id,
             is_confirmed: input.is_confirmed.unwrap_or(true),
         };
         match saleor_rustify_db::account_writes::create_customer(db, &nu).await {
@@ -1301,12 +1661,18 @@ impl AccountMutation {
                     errors: vec![],
                 })
             }
-            // Django returns UNIQUE on duplicate email (customer_create.py);
-            // the custom API keys its already-exists recovery off this code.
+            // Django returns UNIQUE on duplicate email / externalReference.
             Err(e) => {
                 let msg = e.to_string();
-                let code = if msg.contains("already exists") { "UNIQUE" } else { "INVALID" };
-                Ok(gen::CustomerCreate { user: None, errors: vec![aerr(code, None, msg)] })
+                let lower = msg.to_lowercase();
+                let (code, field) = if lower.contains("external reference") {
+                    ("UNIQUE", Some("externalReference".into()))
+                } else if lower.contains("already exists") {
+                    ("UNIQUE", Some("email".into()))
+                } else {
+                    ("INVALID", None)
+                };
+                Ok(gen::CustomerCreate { user: None, errors: vec![aerr(code, field, msg)] })
             }
         }
     }
@@ -1322,6 +1688,18 @@ impl AccountMutation {
         let Some(uid) = resolve_user_id(db, id, external_reference).await? else {
             return Ok(gen::CustomerUpdate { user: None, errors: vec![aerr("NOT_FOUND", Some("id".into()), "user not found".into())] });
         };
+        let customer_type_id = match input.customer_type.as_ref() {
+            Some(ct) => match saleor_rustify_db::catalog::parse_gid(&ct.0) {
+                Some(id) => Some(id),
+                None => {
+                    return Ok(gen::CustomerUpdate {
+                        user: None,
+                        errors: vec![aerr("NOT_FOUND", Some("customerType".into()), format!("Couldn't resolve to a node: {}", ct.0))],
+                    });
+                }
+            },
+            None => None,
+        };
         let patch = saleor_rustify_db::account_writes::UserPatch {
             email: input.email.clone(),
             first_name: input.first_name.clone(),
@@ -1334,7 +1712,7 @@ impl AccountMutation {
             metadata: input.metadata.as_ref().map(|v| crate::common::merge_metadata(&serde_json::Value::Null, v)),
             private_metadata: input.private_metadata.as_ref().map(|v| crate::common::merge_metadata(&serde_json::Value::Null, v)),
             external_reference: input.external_reference.clone(),
-            customer_type_id: input.customer_type.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)),
+            customer_type_id,
             is_confirmed: input.is_confirmed,
         };
         match saleor_rustify_db::account_writes::update_user(db, _req, uid, false, &patch).await {
@@ -1347,7 +1725,18 @@ impl AccountMutation {
                     errors: vec![],
                 })
             }
-            Err(e) => Ok(err(e.to_string())),
+            Err(e) => {
+                let msg = e.to_string();
+                let lower = msg.to_lowercase();
+                let (code, field) = if lower.contains("external reference") {
+                    ("UNIQUE", Some("externalReference".into()))
+                } else if lower.contains("already exists") {
+                    ("UNIQUE", Some("email".into()))
+                } else {
+                    ("INVALID", None)
+                };
+                Ok(gen::CustomerUpdate { user: None, errors: vec![aerr(code, field, msg)] })
+            }
         }
     }
 
@@ -1555,7 +1944,7 @@ impl AccountMutation {
         let err = |m: String| GqlAccountAddressUpdate { user: None, address: None, errors: vec![aerr("INVALID", None, m)] };
         let (uid, _) = match requester(ctx, db).await {
             Ok(u) => u,
-            Err(_) => return Ok(err("authentication required".into())),
+            Err(_) => return Err(crate::common::permission_denied(&[])),
         };
         let aid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
         let patch = saleor_rustify_db::account_writes::AddressPatch {
@@ -1587,10 +1976,10 @@ impl AccountMutation {
     /// Own address delete (Django `accountAddressDelete`).
     async fn account_address_delete(&self, ctx: &Context<'_>, id: ID) -> Result<GqlAccountAddressDelete> {
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let err = |m: String| GqlAccountAddressDelete { user: None, address: None, errors: vec![aerr("INVALID", None, m)] };
+        let err = |m: String| GqlAccountAddressDelete { user: None, address: None, errors: vec![aerr("INVALID", Some("id".into()), m)] };
         let (uid, _) = match requester(ctx, db).await {
             Ok(u) => u,
-            Err(_) => return Ok(err("authentication required".into())),
+            Err(_) => return Err(crate::common::permission_denied(&[])),
         };
         let aid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
         if let Err(e) = saleor_rustify_db::account_writes::delete_address(db, uid, aid).await {
@@ -1700,10 +2089,10 @@ impl AccountMutation {
         &self, ctx: &Context<'_>, id: ID, r#type: gen::AddressTypeEnum,
     ) -> Result<GqlAccountSetDefaultAddress> {
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let err = |m: String| GqlAccountSetDefaultAddress { user: None, errors: vec![aerr("INVALID", None, m)] };
+        let err = |m: String| GqlAccountSetDefaultAddress { user: None, errors: vec![aerr("INVALID", Some("id".into()), m)] };
         let (uid, _) = match requester(ctx, db).await {
             Ok(u) => u,
-            Err(_) => return Ok(err("authentication required".into())),
+            Err(_) => return Err(crate::common::permission_denied(&[])),
         };
         let aid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
         let kind = match format!("{type:?}").as_str() {
@@ -1739,7 +2128,7 @@ impl AccountMutation {
             }
             None => match requester(ctx, db).await {
                 Ok((u, _)) => u,
-                Err(_) => return Ok(err("authentication required".into())),
+                Err(_) => return Err(crate::common::permission_denied(&[])),
             },
         };
         let ai = address_input_of(&input);
@@ -1770,7 +2159,7 @@ impl AccountMutation {
     // ------------------------------------------------------------------
 
     async fn permission_group_create(&self, ctx: &Context<'_>, input: gen::PermissionGroupCreateInput) -> Result<gen::PermissionGroupCreate> {
-        let req = require_perm(ctx, "manage_staff").await?;
+        let req = require_user_perm(ctx, "manage_staff").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::PermissionGroupCreate { group: None, errors: vec![gerr(None, m)] };
         let gi = saleor_rustify_db::account_writes::GroupInput {
@@ -1791,7 +2180,7 @@ impl AccountMutation {
     }
 
     async fn permission_group_update(&self, ctx: &Context<'_>, id: ID, input: gen::PermissionGroupUpdateInput) -> Result<gen::PermissionGroupUpdate> {
-        let req = require_perm(ctx, "manage_staff").await?;
+        let req = require_user_perm(ctx, "manage_staff").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::PermissionGroupUpdate { group: None, errors: vec![gerr(None, m)] };
         let Some(gid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
@@ -1819,7 +2208,7 @@ impl AccountMutation {
     }
 
     async fn permission_group_delete(&self, ctx: &Context<'_>, id: ID) -> Result<gen::PermissionGroupDelete> {
-        let req = require_perm(ctx, "manage_staff").await?;
+        let req = require_user_perm(ctx, "manage_staff").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let Some(gid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
             return Ok(gen::PermissionGroupDelete { errors: vec![gerr(Some("id".into()), "bad group id".into())] });
@@ -2154,9 +2543,12 @@ impl AccountMutation {
     ) -> Result<gen::CustomerTypeAssignAttributes> {
         require_perm(ctx, "manage_customer_types_and_attributes").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let err = |m: String| gen::CustomerTypeAssignAttributes { customer_type: None, errors: vec![cterr_a(None, m)] };
+        let err = |m: String| gen::CustomerTypeAssignAttributes { customer_type: None, errors: vec![cterr_a(Some("attributeIds".into()), m)] };
         let Some(ct) = saleor_rustify_db::catalog::parse_gid(&customer_type_id.0) else {
-            return Ok(err("bad customer type id".into()));
+            return Ok(gen::CustomerTypeAssignAttributes {
+                customer_type: None,
+                errors: vec![cterr_a(Some("customerTypeId".into()), "bad customer type id".into())],
+            });
         };
         let aids: Vec<i32> = attribute_ids.iter().filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0)).collect();
         match saleor_rustify_db::customer_types::assign_attributes(db, ct, &aids).await {
@@ -2176,6 +2568,16 @@ impl AccountMutation {
         require_perm(ctx, "manage_customer_types_and_attributes").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::CustomerTypeUnassignAttributes { customer_type: None, errors: vec![cterr_un(None, m)] };
+        if attribute_ids.len() > 100 {
+            return Ok(gen::CustomerTypeUnassignAttributes {
+                customer_type: None,
+                errors: vec![gen::CustomerTypeUnassignAttributesError {
+                    field: Some("attributeIds".into()),
+                    code: Some("INVALID".into()),
+                    message: Some("Cannot unassign more than 100 attributes in a single mutation.".into()),
+                }],
+            });
+        }
         let Some(ct) = saleor_rustify_db::catalog::parse_gid(&customer_type_id.0) else {
             return Ok(err("bad customer type id".into()));
         };
@@ -2289,14 +2691,28 @@ impl AccountMutation {
             return Ok(err("bad id".into()));
         };
         let uid = input.user.as_ref().map(|i| saleor_rustify_db::catalog::parse_gid(&i.0));
+        let email = input.email.as_ref().map(|e| Some(e.clone()));
         match saleor_rustify_db::account_writes::update_notification_recipient(
-            db, rid, uid, Some(input.email.clone()), input.active,
+            db, rid, uid, email, input.active,
         ).await {
             Ok(()) => Ok(GqlStaffNotificationRecipientUpdate {
                 staff_notification_recipient: assemble_recipient(db, rid).await.map_err(Error::new)?,
                 errors: vec![],
             }),
-            Err(e) => Ok(err(e.to_string())),
+            Err(e) => {
+                let msg = e.to_string();
+                if msg.contains("User and email cannot be set empty") {
+                    return Ok(GqlStaffNotificationRecipientUpdate {
+                        staff_notification_recipient: None,
+                        errors: vec![gen::ShopError {
+                            field: Some("staffNotification".into()),
+                            code: Some("INVALID".into()),
+                            message: Some("User and email cannot be set empty".into()),
+                        }],
+                    });
+                }
+                Ok(err(msg))
+            }
         }
     }
 }

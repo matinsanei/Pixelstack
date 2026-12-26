@@ -149,6 +149,14 @@ pub struct ZonePatch {
 
 /// Update a zone (Django `shippingZoneUpdate`).
 pub async fn update_zone(db: &sea_orm::DatabaseConnection, id: i32, p: &ZonePatch) -> Result<()> {
+    let add_wh: std::collections::HashSet<uuid::Uuid> = p.add_warehouses.iter().copied().collect();
+    if p.remove_warehouses.iter().any(|w| add_wh.contains(w)) {
+        return Err(fail("cannot add and remove the same warehouse in one request"));
+    }
+    let add_ch: std::collections::HashSet<i32> = p.add_channels.iter().copied().collect();
+    if p.remove_channels.iter().any(|c| add_ch.contains(c)) {
+        return Err(fail("cannot add and remove the same channel in one request"));
+    }
     let txn = db.begin().await?;
     let z = shipping_shippingzone::Entity::find_by_id(id)
         .one(&txn)
@@ -233,6 +241,45 @@ pub async fn create_method(db: &sea_orm::DatabaseConnection, m: &NewMethod) -> R
     }
     if m.method_type != "price" && m.method_type != "weight" {
         return Err(fail("type must be price or weight"));
+    }
+    if let Some(d) = m.min_days {
+        if d < 0 {
+            return Err(fail("minimum delivery days cannot be negative"));
+        }
+    }
+    if let Some(d) = m.max_days {
+        if d < 0 {
+            return Err(fail("maximum delivery days cannot be negative"));
+        }
+    }
+    if let (Some(min_d), Some(max_d)) = (m.min_days, m.max_days) {
+        if min_d > max_d {
+            return Err(fail("minimum delivery days cannot be higher than maximum delivery days"));
+        }
+    }
+    if let Some(w) = m.min_weight {
+        if !w.is_finite() || w < 0.0 {
+            return Err(fail("minimum order weight cannot be negative"));
+        }
+    }
+    if let Some(w) = m.max_weight {
+        if !w.is_finite() || w < 0.0 {
+            return Err(fail("maximum order weight cannot be negative"));
+        }
+    }
+    if let (Some(min_w), Some(max_w)) = (m.min_weight, m.max_weight) {
+        if min_w > max_w {
+            return Err(fail("maximum order weight cannot be lower than minimum order weight"));
+        }
+    }
+    if !m.postal_rules.is_empty() && m.inclusion.is_none() {
+        return Err(fail("postal code rules inclusion type is required"));
+    }
+    let mut seen_rules = std::collections::HashSet::new();
+    for rule in &m.postal_rules {
+        if !seen_rules.insert((rule.0.trim(), rule.1.as_deref().map(str::trim))) {
+            return Err(fail("postal code rule already exists"));
+        }
     }
     let txn = db.begin().await?;
     if shipping_shippingzone::Entity::find_by_id(m.zone_id).one(&txn).await?.is_none() {
@@ -319,10 +366,35 @@ pub async fn update_method(db: &sea_orm::DatabaseConnection, id: i32, p: &Method
         am.maximum_order_weight = Set(x);
     }
     if let Some(x) = p.min_days {
+        if let Some(d) = x {
+            if d < 0 {
+                return Err(fail("minimum delivery days cannot be negative"));
+            }
+        }
         am.minimum_delivery_days = Set(x);
     }
     if let Some(x) = p.max_days {
+        if let Some(d) = x {
+            if d < 0 {
+                return Err(fail("maximum delivery days cannot be negative"));
+            }
+        }
         am.maximum_delivery_days = Set(x);
+    }
+    let eff_min_d = match &am.minimum_delivery_days {
+        Set(v) => *v,
+        sea_orm::ActiveValue::Unchanged(v) => *v,
+        sea_orm::ActiveValue::NotSet => None,
+    };
+    let eff_max_d = match &am.maximum_delivery_days {
+        Set(v) => *v,
+        sea_orm::ActiveValue::Unchanged(v) => *v,
+        sea_orm::ActiveValue::NotSet => None,
+    };
+    if let (Some(min_d), Some(max_d)) = (eff_min_d, eff_max_d) {
+        if min_d > max_d {
+            return Err(fail("minimum delivery days cannot be higher than maximum delivery days"));
+        }
     }
     if let Some(t) = p.tax_class_id {
         if let Some(tid) = t {
@@ -443,11 +515,39 @@ pub async fn update_method_listings(
         return Err(fail(format!("shipping method {method_id} not found")));
     }
     for l in add {
+        if let Some(p) = l.price {
+            if p < Decimal::ZERO {
+                return Err(fail("shipping price cannot be negative"));
+            }
+        }
+        if let Some(Some(min_p)) = l.min_price {
+            if min_p < Decimal::ZERO {
+                return Err(fail("minimum order price cannot be negative"));
+            }
+        }
+        if let Some(Some(max_p)) = l.max_price {
+            if max_p < Decimal::ZERO {
+                return Err(fail("maximum order price cannot be negative"));
+            }
+        }
         let existing = shipping_shippingmethodchannellisting::Entity::find()
             .filter(shipping_shippingmethodchannellisting::Column::ShippingMethodId.eq(method_id))
             .filter(shipping_shippingmethodchannellisting::Column::ChannelId.eq(l.channel_id))
             .one(&txn)
             .await?;
+        let eff_min_p = match l.min_price {
+            Some(v) => v,
+            None => existing.as_ref().and_then(|r| r.minimum_order_price_amount),
+        };
+        let eff_max_p = match l.max_price {
+            Some(v) => v,
+            None => existing.as_ref().and_then(|r| r.maximum_order_price_amount),
+        };
+        if let (Some(min_p), Some(max_p)) = (eff_min_p, eff_max_p) {
+            if max_p < min_p {
+                return Err(fail("maximum order price cannot be lower than minimum order price"));
+            }
+        }
         match existing {
             Some(row) => {
                 let mut am: shipping_shippingmethodchannellisting::ActiveModel = row.into();

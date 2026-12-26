@@ -211,7 +211,9 @@ pub async fn set_variant_media(db: &DatabaseConnection, variant_id: i32, media_i
         .await?
         .ok_or_else(|| DbError::Catalog(format!("media {media_id} not found")))?;
     if m.product_id != Some(v.product_id) {
-        return Err(DbError::Catalog("media belongs to a different product".into()));
+        return Err(DbError::Catalog(
+            "The given media doesn't belong to this product.".into(),
+        ));
     }
     if assign {
         let exists = product_variantmedia::Entity::find()
@@ -220,15 +222,16 @@ pub async fn set_variant_media(db: &DatabaseConnection, variant_id: i32, media_i
             .one(db)
             .await?
             .is_some();
-        if !exists {
-            product_variantmedia::ActiveModel {
-                media_id: Set(media_id),
-                variant_id: Set(variant_id),
-                ..Default::default()
-            }
-            .insert(db)
-            .await?;
+        if exists {
+            return Err(DbError::Catalog("This media is already assigned.".into()));
         }
+        product_variantmedia::ActiveModel {
+            media_id: Set(media_id),
+            variant_id: Set(variant_id),
+            ..Default::default()
+        }
+        .insert(db)
+        .await?;
     } else {
         product_variantmedia::Entity::delete_many()
             .filter(product_variantmedia::Column::VariantId.eq(variant_id))

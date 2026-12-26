@@ -112,7 +112,7 @@ pub struct App {
     #[graphql(name = "id")]
     pub id: Option<ID>,
 
-    #[graphql(name = "privateMetadata")]
+    #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
 
     #[graphql(name = "metadata")]
@@ -181,6 +181,38 @@ pub struct App {
 #[ComplexObject]
 impl App {
 
+    #[graphql(name = "dataPrivacy")]
+    async fn data_privacy(&self, ctx: &Context<'_>) -> Option<String> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let aid = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::app_app::Entity::find_by_id(aid)
+            .select_only()
+            .column(saleor_rustify_db::entities::app_app::Column::DataPrivacy)
+            .into_tuple::<Option<String>>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+            .flatten()
+    }
+
+    #[graphql(name = "configurationUrl")]
+    async fn configuration_url(&self, ctx: &Context<'_>) -> Option<String> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let aid = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::app_app::Entity::find_by_id(aid)
+            .select_only()
+            .column(saleor_rustify_db::entities::app_app::Column::ConfigurationUrl)
+            .into_tuple::<Option<String>>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+            .flatten()
+    }
+
     #[graphql(name = "problems")]
     async fn problems(&self, #[graphql(name = "limit")] _arg_limit: Option<i32>) -> Vec<AppProblem> {
 
@@ -213,17 +245,41 @@ impl App {
 
     }
 
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
+    }
+
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
 
         self.metadata.clone()
 
     }
 
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        self.private_metadata.clone()
-
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(self.private_metadata.clone())
     }
+
 
 }
 
@@ -231,6 +287,9 @@ impl App {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "AppActivate")]
 pub struct AppActivate {
+
+    #[graphql(name = "app")]
+    pub app: Option<App>,
 
     #[graphql(name = "errors")]
     pub errors: Vec<AppError>,
@@ -267,6 +326,9 @@ pub struct AppCreate {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "AppDeactivate")]
 pub struct AppDeactivate {
+
+    #[graphql(name = "app")]
+    pub app: Option<App>,
 
     #[graphql(name = "errors")]
     pub errors: Vec<AppError>,
@@ -482,7 +544,7 @@ pub struct AppProblemDismiss {
 
 
 #[derive(SimpleObject, Clone)]
-#[graphql(name = "AppProblemDismissError")]
+#[graphql(name = "AppProblemDismissError", complex)]
 pub struct AppProblemDismissError {
 
     #[graphql(name = "message")]
@@ -490,9 +552,17 @@ pub struct AppProblemDismissError {
 
 }
 
+#[ComplexObject]
+impl AppProblemDismissError {
+    #[graphql(name = "field")]
+    async fn field(&self) -> Option<String> { None }
+    #[graphql(name = "code")]
+    async fn code(&self) -> Option<String> { None }
+}
+
 
 #[derive(SimpleObject, Clone)]
-#[graphql(name = "AppProblemDismissed")]
+#[graphql(name = "AppProblemDismissed", complex)]
 pub struct AppProblemDismissed {
 
     #[graphql(name = "by")]
@@ -501,6 +571,12 @@ pub struct AppProblemDismissed {
     #[graphql(name = "userEmail")]
     pub user_email: Option<String>,
 
+}
+
+#[ComplexObject]
+impl AppProblemDismissed {
+    #[graphql(name = "user")]
+    async fn user(&self) -> Option<User> { None }
 }
 
 
@@ -601,7 +677,7 @@ impl AssignedBooleanAttribute {
 
 
 #[derive(SimpleObject, Clone)]
-#[graphql(name = "AssignedChoiceAttributeValue")]
+#[graphql(name = "AssignedChoiceAttributeValue", complex)]
 pub struct AssignedChoiceAttributeValue {
 
     #[graphql(name = "name")]
@@ -610,6 +686,14 @@ pub struct AssignedChoiceAttributeValue {
     #[graphql(name = "slug")]
     pub slug: Option<String>,
 
+}
+
+#[ComplexObject]
+impl AssignedChoiceAttributeValue {
+    #[graphql(name = "translation")]
+    async fn translation(&self, #[graphql(name = "languageCode")] _lang: LanguageCodeEnum) -> Option<String> {
+        self.name.clone()
+    }
 }
 
 
@@ -879,6 +963,11 @@ pub struct AssignedPlainTextAttribute {
 #[ComplexObject]
 impl AssignedPlainTextAttribute {
 
+    #[graphql(name = "translation")]
+    async fn translation(&self, #[graphql(name = "languageCode")] _lang: LanguageCodeEnum) -> Option<String> {
+        self.value.clone()
+    }
+
     pub async fn gen_iface_attribute(&self) -> Option<Attribute> {
 
         self.attribute.clone()
@@ -1098,6 +1187,11 @@ pub struct AssignedTextAttribute {
 #[ComplexObject]
 impl AssignedTextAttribute {
 
+    #[graphql(name = "translation")]
+    async fn translation(&self, #[graphql(name = "languageCode")] _lang: LanguageCodeEnum) -> Option<serde_json::Value> {
+        self.value.clone()
+    }
+
     pub async fn gen_iface_attribute(&self) -> Option<Attribute> {
 
         self.attribute.clone()
@@ -1127,7 +1221,7 @@ pub struct Attribute {
     #[graphql(name = "id")]
     pub id: Option<ID>,
 
-    #[graphql(name = "privateMetadata")]
+    #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
 
     #[graphql(name = "metadata")]
@@ -1177,6 +1271,11 @@ pub struct Attribute {
 
 #[ComplexObject]
 impl Attribute {
+
+    #[graphql(name = "filterableInDashboard")]
+    async fn filterable_in_dashboard(&self) -> Option<bool> {
+        Some(false)
+    }
 
     #[graphql(name = "externalReference")]
     async fn external_reference(&self, ctx: &Context<'_>) -> Option<String> {
@@ -1252,17 +1351,41 @@ impl Attribute {
 
     }
 
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
+    }
+
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
 
         self.metadata.clone()
 
     }
 
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        self.private_metadata.clone()
-
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(self.private_metadata.clone())
     }
+
 
 }
 
@@ -1270,6 +1393,9 @@ impl Attribute {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "AttributeBulkDelete")]
 pub struct AttributeBulkDelete {
+
+    #[graphql(name = "count")]
+    pub count: Option<i32>,
 
     #[graphql(name = "errors")]
     pub errors: Vec<AttributeError>,
@@ -1297,6 +1423,9 @@ pub struct AttributeCountableConnection {
 #[graphql(name = "AttributeCountableEdge")]
 pub struct AttributeCountableEdge {
 
+    #[graphql(name = "cursor")]
+    pub cursor: Option<String>,
+
     #[graphql(name = "node")]
     pub node: Option<Attribute>,
 
@@ -1319,6 +1448,9 @@ pub struct AttributeCreate {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "AttributeDelete")]
 pub struct AttributeDelete {
+
+    #[graphql(name = "attribute")]
+    pub attribute: Option<Attribute>,
 
     #[graphql(name = "errors")]
     pub errors: Vec<AttributeError>,
@@ -1412,7 +1544,7 @@ pub struct AttributeTranslate {
 
 
 #[derive(SimpleObject, Clone)]
-#[graphql(name = "AttributeTranslation")]
+#[graphql(name = "AttributeTranslation", complex)]
 pub struct AttributeTranslation {
 
     #[graphql(name = "id")]
@@ -1421,6 +1553,25 @@ pub struct AttributeTranslation {
     #[graphql(name = "name")]
     pub name: Option<String>,
 
+}
+
+#[ComplexObject]
+impl AttributeTranslation {
+    #[graphql(name = "language")]
+    async fn language(&self, ctx: &Context<'_>) -> Option<crate::commerce::GqlLanguageDisplay> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let tid = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        let lc: String = saleor_rustify_db::entities::attribute_attributetranslation::Entity::find_by_id(tid)
+            .select_only()
+            .column(saleor_rustify_db::entities::attribute_attributetranslation::Column::LanguageCode)
+            .into_tuple::<String>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()?;
+        Some(crate::translations::language_display(&lc))
+    }
 }
 
 
@@ -1530,6 +1681,10 @@ pub struct AttributeValueCountableConnection {
     #[graphql(name = "edges")]
     pub edges: Vec<AttributeValueCountableEdge>,
 
+
+    #[graphql(name = "totalCount")]
+    pub total_count: Option<i32>,
+
 }
 
 
@@ -1565,6 +1720,9 @@ pub struct AttributeValueDelete {
 
     #[graphql(name = "attribute")]
     pub attribute: Option<Attribute>,
+
+    #[graphql(name = "attributeValue")]
+    pub attribute_value: Option<AttributeValue>,
 
     #[graphql(name = "errors")]
     pub errors: Vec<AttributeError>,
@@ -1673,7 +1831,7 @@ pub struct AttributeValueUpdate {
 
 
 #[derive(SimpleObject, Clone)]
-#[graphql(name = "BulkProductError")]
+#[graphql(name = "BulkProductError", complex)]
 pub struct BulkProductError {
 
     #[graphql(name = "field")]
@@ -1691,6 +1849,12 @@ pub struct BulkProductError {
     #[graphql(name = "channels")]
     pub channels: Vec<ID>,
 
+}
+
+#[ComplexObject]
+impl BulkProductError {
+    #[graphql(name = "warehouses")]
+    async fn warehouses(&self) -> Vec<ID> { vec![] }
 }
 
 
@@ -1757,7 +1921,7 @@ pub struct Category {
     #[graphql(name = "id")]
     pub id: Option<ID>,
 
-    #[graphql(name = "privateMetadata")]
+    #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
 
     #[graphql(name = "metadata")]
@@ -1876,17 +2040,41 @@ impl Category {
 
     }
 
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
+    }
+
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
 
         self.metadata.clone()
 
     }
 
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        self.private_metadata.clone()
-
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(self.private_metadata.clone())
     }
+
 
 }
 
@@ -1894,6 +2082,9 @@ impl Category {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "CategoryBulkDelete")]
 pub struct CategoryBulkDelete {
+
+    #[graphql(name = "count")]
+    pub count: Option<i32>,
 
     #[graphql(name = "errors")]
     pub errors: Vec<ProductError>,
@@ -1921,6 +2112,9 @@ pub struct CategoryCountableConnection {
 #[graphql(name = "CategoryCountableEdge")]
 pub struct CategoryCountableEdge {
 
+    #[graphql(name = "cursor")]
+    pub cursor: Option<String>,
+
     #[graphql(name = "node")]
     pub node: Option<Box<Category>>,
 
@@ -1944,6 +2138,9 @@ pub struct CategoryCreate {
 #[graphql(name = "CategoryDelete")]
 pub struct CategoryDelete {
 
+    #[graphql(name = "category")]
+    pub category: Option<Category>,
+
     #[graphql(name = "errors")]
     pub errors: Vec<ProductError>,
 
@@ -1965,6 +2162,11 @@ pub struct CategoryTranslatableContent {
 
 #[ComplexObject]
 impl CategoryTranslatableContent {
+
+    #[graphql(name = "name")]
+    async fn name(&self) -> Option<String> {
+        self.category.as_ref().and_then(|e| e.name.clone())
+    }
 
     #[graphql(name = "translation")]
     async fn translation(&self, ctx: &Context<'_>, #[graphql(name = "languageCode")] _arg_language_code: LanguageCodeEnum) -> Option<CategoryTranslation> {
@@ -2054,7 +2256,7 @@ pub struct Channel {
     #[graphql(name = "id")]
     pub id: Option<ID>,
 
-    #[graphql(name = "privateMetadata")]
+    #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
 
     #[graphql(name = "metadata")]
@@ -2159,17 +2361,41 @@ impl Channel {
 
     }
 
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
+    }
+
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
 
         self.metadata.clone()
 
     }
 
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        self.private_metadata.clone()
-
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(self.private_metadata.clone())
     }
+
 
 }
 
@@ -2275,7 +2501,7 @@ pub struct ChannelUpdate {
 
 
 #[derive(SimpleObject, Clone)]
-#[graphql(name = "Checkout")]
+#[graphql(name = "Checkout", complex)]
 pub struct Checkout {
 
     #[graphql(name = "id")]
@@ -2286,6 +2512,52 @@ pub struct Checkout {
 
     #[graphql(name = "taxExemption")]
     pub tax_exemption: Option<bool>,
+
+    #[graphql(name = "metadata")]
+    pub metadata: Vec<crate::common::MetadataItem>,
+
+    #[graphql(skip)]
+    pub private_metadata: Vec<crate::common::MetadataItem>,
+
+}
+
+#[ComplexObject]
+impl Checkout {
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
+    }
+
+    pub async fn gen_iface_id(&self) -> Option<ID> {
+        self.id.clone()
+    }
+
+    pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
+        self.metadata.clone()
+    }
+
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(self.private_metadata.clone())
+    }
 
 }
 
@@ -2299,6 +2571,10 @@ pub struct CheckoutCountableConnection {
 
     #[graphql(name = "edges")]
     pub edges: Vec<CheckoutCountableEdge>,
+
+
+    #[graphql(name = "totalCount")]
+    pub total_count: Option<i32>,
 
 }
 
@@ -2358,7 +2634,7 @@ pub struct Collection {
     #[graphql(name = "id")]
     pub id: Option<ID>,
 
-    #[graphql(name = "privateMetadata")]
+    #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
 
     #[graphql(name = "metadata")]
@@ -2423,6 +2699,11 @@ impl Collection {
 
     }
 
+    #[graphql(name = "descriptionJson")]
+    async fn description_json(&self) -> Option<GenJSONString> {
+        self.description.clone()
+    }
+
     #[graphql(name = "translation")]
     async fn translation(&self, ctx: &Context<'_>, #[graphql(name = "languageCode")] _arg_language_code: LanguageCodeEnum) -> Option<CollectionTranslation> {
 
@@ -2444,17 +2725,41 @@ impl Collection {
 
     }
 
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
+    }
+
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
 
         self.metadata.clone()
 
     }
 
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        self.private_metadata.clone()
-
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(self.private_metadata.clone())
     }
+
 
 }
 
@@ -2462,6 +2767,9 @@ impl Collection {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "CollectionAddProducts")]
 pub struct CollectionAddProducts {
+
+    #[graphql(name = "collection")]
+    pub collection: Option<Collection>,
 
     #[graphql(name = "errors")]
     pub errors: Vec<CollectionError>,
@@ -2473,6 +2781,9 @@ pub struct CollectionAddProducts {
 #[graphql(name = "CollectionBulkDelete")]
 pub struct CollectionBulkDelete {
 
+    #[graphql(name = "count")]
+    pub count: Option<i32>,
+
     #[graphql(name = "errors")]
     pub errors: Vec<CollectionError>,
 
@@ -2480,7 +2791,7 @@ pub struct CollectionBulkDelete {
 
 
 #[derive(SimpleObject, Clone)]
-#[graphql(name = "CollectionChannelListing")]
+#[graphql(name = "CollectionChannelListing", complex)]
 pub struct CollectionChannelListing {
 
     #[graphql(name = "id")]
@@ -2495,6 +2806,14 @@ pub struct CollectionChannelListing {
     #[graphql(name = "channel")]
     pub channel: Option<Channel>,
 
+}
+
+#[ComplexObject]
+impl CollectionChannelListing {
+    #[graphql(name = "publicationDate")]
+    async fn publication_date(&self) -> Option<crate::common::GqlDate> {
+        self.published_at.map(|d| crate::common::GqlDate(d.format("%Y-%m-%d").to_string()))
+    }
 }
 
 
@@ -2550,6 +2869,9 @@ pub struct CollectionCountableConnection {
 #[graphql(name = "CollectionCountableEdge")]
 pub struct CollectionCountableEdge {
 
+    #[graphql(name = "cursor")]
+    pub cursor: Option<String>,
+
     #[graphql(name = "node")]
     pub node: Option<Collection>,
 
@@ -2572,6 +2894,9 @@ pub struct CollectionCreate {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "CollectionDelete")]
 pub struct CollectionDelete {
+
+    #[graphql(name = "collection")]
+    pub collection: Option<Collection>,
 
     #[graphql(name = "errors")]
     pub errors: Vec<CollectionError>,
@@ -2612,6 +2937,9 @@ pub struct CollectionRemoveProducts {
 #[graphql(name = "CollectionReorderProducts")]
 pub struct CollectionReorderProducts {
 
+    #[graphql(name = "collection")]
+    pub collection: Option<Collection>,
+
     #[graphql(name = "errors")]
     pub errors: Vec<CollectionError>,
 
@@ -2633,6 +2961,11 @@ pub struct CollectionTranslatableContent {
 
 #[ComplexObject]
 impl CollectionTranslatableContent {
+
+    #[graphql(name = "name")]
+    async fn name(&self) -> Option<String> {
+        self.collection.as_ref().and_then(|e| e.name.clone())
+    }
 
     #[graphql(name = "translation")]
     async fn translation(&self, ctx: &Context<'_>, #[graphql(name = "languageCode")] _arg_language_code: LanguageCodeEnum) -> Option<CollectionTranslation> {
@@ -2799,10 +3132,9 @@ pub struct CustomerType {
 impl CustomerType {
 
     #[graphql(name = "privateMetadata")]
-    async fn private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        vec![]
-
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(vec![])
     }
 
     #[graphql(name = "availableAttributes")]
@@ -2818,17 +3150,35 @@ impl CustomerType {
 
     }
 
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] _key: String) -> Result<Option<String>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(None)
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] _keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(Some(crate::common::GqlMetadata::default()))
+    }
+
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
 
         self.metadata.clone()
 
     }
 
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        vec![]
-
-    }
 
 }
 
@@ -2875,12 +3225,19 @@ pub struct CustomerTypeCountableConnection {
     #[graphql(name = "edges")]
     pub edges: Vec<CustomerTypeCountableEdge>,
 
+
+    #[graphql(name = "totalCount")]
+    pub total_count: Option<i32>,
+
 }
 
 
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "CustomerTypeCountableEdge")]
 pub struct CustomerTypeCountableEdge {
+
+    #[graphql(name = "cursor")]
+    pub cursor: Option<String>,
 
     #[graphql(name = "node")]
     pub node: Option<CustomerType>,
@@ -3211,6 +3568,35 @@ pub struct EventDelivery {
 #[ComplexObject]
 impl EventDelivery {
 
+    #[graphql(name = "payload")]
+    async fn payload(&self, ctx: &Context<'_>) -> Result<Option<String>> {
+        crate::account::require_perm(ctx, "manage_apps").await?;
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else {
+            return Ok(None);
+        };
+        let Some(did) = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)) else {
+            return Ok(None);
+        };
+        use sea_orm::{EntityTrait, QuerySelect};
+        let pid: Option<i32> = saleor_rustify_db::entities::core_eventdelivery::Entity::find_by_id(did)
+            .select_only()
+            .column(saleor_rustify_db::entities::core_eventdelivery::Column::PayloadId)
+            .into_tuple::<Option<i32>>()
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+            .flatten();
+        let Some(pid) = pid else { return Ok(None); };
+        let payload = saleor_rustify_db::entities::core_eventpayload::Entity::find_by_id(pid)
+            .select_only()
+            .column(saleor_rustify_db::entities::core_eventpayload::Column::Payload)
+            .into_tuple::<String>()
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        Ok(payload)
+    }
+
     #[graphql(name = "attempts")]
     async fn attempts(&self, #[graphql(name = "sortBy")] _arg_sort_by: Option<EventDeliveryAttemptSortingInput>, #[graphql(name = "before")] _arg_before: Option<String>, #[graphql(name = "after")] _arg_after: Option<String>, #[graphql(name = "first")] _arg_first: Option<i32>, #[graphql(name = "last")] _arg_last: Option<i32>) -> Option<crate::apps::GqlEventDeliveryAttemptConnection> {
 
@@ -3324,6 +3710,11 @@ pub struct ExportFile {
 
 #[ComplexObject]
 impl ExportFile {
+
+    #[graphql(name = "message")]
+    async fn message(&self) -> Option<String> {
+        None
+    }
 
     pub async fn gen_iface_id(&self) -> Option<ID> {
 
@@ -3457,7 +3848,7 @@ pub struct Fulfillment {
     #[graphql(name = "id")]
     pub id: Option<ID>,
 
-    #[graphql(name = "privateMetadata")]
+    #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
 
     #[graphql(name = "metadata")]
@@ -3499,10 +3890,38 @@ pub struct Fulfillment {
 #[ComplexObject]
 impl Fulfillment {
 
+    #[graphql(name = "statusDisplay")]
+    async fn status_display(&self) -> Option<String> {
+        self.status.as_ref().map(|s| s.replace('_', " "))
+    }
+
     pub async fn gen_iface_id(&self) -> Option<ID> {
 
         self.id.clone()
 
+    }
+
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
     }
 
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
@@ -3511,11 +3930,12 @@ impl Fulfillment {
 
     }
 
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        self.private_metadata.clone()
-
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(self.private_metadata.clone())
     }
+
 
 }
 
@@ -3523,6 +3943,9 @@ impl Fulfillment {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "FulfillmentApprove")]
 pub struct FulfillmentApprove {
+
+    #[graphql(name = "fulfillment")]
+    pub fulfillment: Option<Fulfillment>,
 
     #[graphql(name = "order")]
     pub order: Option<Order>,
@@ -3613,6 +4036,9 @@ pub struct FulfillmentReturnProducts {
 #[graphql(name = "FulfillmentUpdateTracking")]
 pub struct FulfillmentUpdateTracking {
 
+    #[graphql(name = "fulfillment")]
+    pub fulfillment: Option<Fulfillment>,
+
     #[graphql(name = "order")]
     pub order: Option<Order>,
 
@@ -3629,7 +4055,7 @@ pub struct GiftCard {
     #[graphql(name = "id")]
     pub id: Option<ID>,
 
-    #[graphql(name = "privateMetadata")]
+    #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
 
     #[graphql(name = "metadata")]
@@ -3663,7 +4089,7 @@ pub struct GiftCard {
     pub last_used_on: Option<DateTime<Utc>>,
 
     #[graphql(name = "expiryDate")]
-    pub expiry_date: Option<DateTime<Utc>>,
+    pub expiry_date: Option<crate::common::GqlDate>,
 
     #[graphql(name = "app")]
     pub app: Option<App>,
@@ -3695,10 +4121,58 @@ pub struct GiftCard {
 #[ComplexObject]
 impl GiftCard {
 
+    #[graphql(name = "user")]
+    async fn user(&self) -> Option<User> {
+        self.assigned_to.as_deref().cloned()
+    }
+
+    #[graphql(name = "usedBy")]
+    async fn used_by(&self) -> Option<User> {
+        None
+    }
+
+    #[graphql(name = "usedByEmail")]
+    async fn used_by_email(&self) -> Option<String> {
+        None
+    }
+
+    #[graphql(name = "startDate")]
+    async fn start_date(&self) -> Option<DateTime<Utc>> {
+        None
+    }
+
+    #[graphql(name = "endDate")]
+    async fn end_date(&self) -> Option<DateTime<Utc>> {
+        None
+    }
+
     pub async fn gen_iface_id(&self) -> Option<ID> {
 
         self.id.clone()
 
+    }
+
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
     }
 
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
@@ -3707,11 +4181,12 @@ impl GiftCard {
 
     }
 
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        self.private_metadata.clone()
-
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(self.private_metadata.clone())
     }
+
 
 }
 
@@ -3775,6 +4250,9 @@ pub struct GiftCardBulkActivate {
 #[graphql(name = "GiftCardBulkCreate")]
 pub struct GiftCardBulkCreate {
 
+    #[graphql(name = "count")]
+    pub count: Option<i32>,
+
     #[graphql(name = "giftCards")]
     pub gift_cards: Vec<GiftCard>,
 
@@ -3801,6 +4279,9 @@ pub struct GiftCardBulkDeactivate {
 #[graphql(name = "GiftCardBulkDelete")]
 pub struct GiftCardBulkDelete {
 
+    #[graphql(name = "count")]
+    pub count: Option<i32>,
+
     #[graphql(name = "errors")]
     pub errors: Vec<GiftCardError>,
 
@@ -3826,6 +4307,9 @@ pub struct GiftCardCountableConnection {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "GiftCardCountableEdge")]
 pub struct GiftCardCountableEdge {
+
+    #[graphql(name = "cursor")]
+    pub cursor: Option<String>,
 
     #[graphql(name = "node")]
     pub node: Option<GiftCard>,
@@ -3862,6 +4346,9 @@ pub struct GiftCardDeactivate {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "GiftCardDelete")]
 pub struct GiftCardDelete {
+
+    #[graphql(name = "giftCard")]
+    pub gift_card: Option<GiftCard>,
 
     #[graphql(name = "errors")]
     pub errors: Vec<GiftCardError>,
@@ -3929,10 +4416,10 @@ pub struct GiftCardEvent {
     pub assigned_to: Option<GiftCardEventAssignment>,
 
     #[graphql(name = "expiryDate")]
-    pub expiry_date: Option<DateTime<Utc>>,
+    pub expiry_date: Option<crate::common::GqlDate>,
 
     #[graphql(name = "oldExpiryDate")]
-    pub old_expiry_date: Option<DateTime<Utc>>,
+    pub old_expiry_date: Option<crate::common::GqlDate>,
 
 }
 
@@ -4106,6 +4593,9 @@ pub struct GiftCardTagCountableConnection {
 #[graphql(name = "GiftCardTagCountableEdge")]
 pub struct GiftCardTagCountableEdge {
 
+    #[graphql(name = "cursor")]
+    pub cursor: Option<String>,
+
     #[graphql(name = "node")]
     pub node: Option<GiftCardTag>,
 
@@ -4188,12 +4678,19 @@ pub struct GroupCountableConnection {
     #[graphql(name = "edges")]
     pub edges: Vec<GroupCountableEdge>,
 
+
+    #[graphql(name = "totalCount")]
+    pub total_count: Option<i32>,
+
 }
 
 
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "GroupCountableEdge")]
 pub struct GroupCountableEdge {
+
+    #[graphql(name = "cursor")]
+    pub cursor: Option<String>,
 
     #[graphql(name = "node")]
     pub node: Option<Group>,
@@ -4205,7 +4702,7 @@ pub struct GroupCountableEdge {
 #[graphql(name = "Invoice", complex)]
 pub struct Invoice {
 
-    #[graphql(name = "privateMetadata")]
+    #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
 
     #[graphql(name = "metadata")]
@@ -4235,10 +4732,74 @@ pub struct Invoice {
 #[ComplexObject]
 impl Invoice {
 
+    #[graphql(name = "externalUrl")]
+    async fn external_url(&self) -> Option<String> {
+        self.url.clone()
+    }
+
+    #[graphql(name = "message")]
+    async fn message(&self, ctx: &Context<'_>) -> Option<String> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let iid = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::invoice_invoice::Entity::find_by_id(iid)
+            .select_only()
+            .column(saleor_rustify_db::entities::invoice_invoice::Column::Message)
+            .into_tuple::<Option<String>>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+            .flatten()
+    }
+
+    #[graphql(name = "updatedAt")]
+    async fn updated_at(&self, ctx: &Context<'_>) -> Option<DateTime<Utc>> {
+        if let (Some(db), Some(iid)) = (
+            ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()),
+            self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)),
+        ) {
+            use sea_orm::{EntityTrait, QuerySelect};
+            if let Ok(Some(dt)) = saleor_rustify_db::entities::invoice_invoice::Entity::find_by_id(iid)
+                .select_only()
+                .column(saleor_rustify_db::entities::invoice_invoice::Column::UpdatedAt)
+                .into_tuple::<chrono::DateTime<chrono::FixedOffset>>()
+                .one(db)
+                .await
+            {
+                return Some(dt.with_timezone(&Utc));
+            }
+        }
+        self.created_at
+    }
+
     pub async fn gen_iface_id(&self) -> Option<ID> {
 
         self.id.clone()
 
+    }
+
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
     }
 
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
@@ -4247,11 +4808,12 @@ impl Invoice {
 
     }
 
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        self.private_metadata.clone()
-
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(self.private_metadata.clone())
     }
+
 
 }
 
@@ -4357,7 +4919,7 @@ pub struct Menu {
     #[graphql(name = "id")]
     pub id: Option<ID>,
 
-    #[graphql(name = "privateMetadata")]
+    #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
 
     #[graphql(name = "metadata")]
@@ -4375,10 +4937,48 @@ pub struct Menu {
 #[ComplexObject]
 impl Menu {
 
+    #[graphql(name = "slug")]
+    pub async fn slug(&self, ctx: &Context<'_>) -> Option<String> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let mid = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::menu_menu::Entity::find_by_id(mid)
+            .select_only()
+            .column(saleor_rustify_db::entities::menu_menu::Column::Slug)
+            .into_tuple::<String>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+    }
+
     pub async fn gen_iface_id(&self) -> Option<ID> {
 
         self.id.clone()
 
+    }
+
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
     }
 
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
@@ -4387,11 +4987,12 @@ impl Menu {
 
     }
 
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        self.private_metadata.clone()
-
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(self.private_metadata.clone())
     }
+
 
 }
 
@@ -4399,6 +5000,9 @@ impl Menu {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "MenuBulkDelete")]
 pub struct MenuBulkDelete {
+
+    #[graphql(name = "count")]
+    pub count: Option<i32>,
 
     #[graphql(name = "errors")]
     pub errors: Vec<MenuError>,
@@ -4416,12 +5020,19 @@ pub struct MenuCountableConnection {
     #[graphql(name = "edges")]
     pub edges: Vec<MenuCountableEdge>,
 
+
+    #[graphql(name = "totalCount")]
+    pub total_count: Option<i32>,
+
 }
 
 
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "MenuCountableEdge")]
 pub struct MenuCountableEdge {
+
+    #[graphql(name = "cursor")]
+    pub cursor: Option<String>,
 
     #[graphql(name = "node")]
     pub node: Option<Menu>,
@@ -4445,6 +5056,9 @@ pub struct MenuCreate {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "MenuDelete")]
 pub struct MenuDelete {
+
+    #[graphql(name = "menu")]
+    pub menu: Option<Menu>,
 
     #[graphql(name = "errors")]
     pub errors: Vec<MenuError>,
@@ -4475,7 +5089,7 @@ pub struct MenuItem {
     #[graphql(name = "id")]
     pub id: Option<ID>,
 
-    #[graphql(name = "privateMetadata")]
+    #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
 
     #[graphql(name = "metadata")]
@@ -4511,6 +5125,34 @@ pub struct MenuItem {
 #[ComplexObject]
 impl MenuItem {
 
+    #[graphql(name = "parent")]
+    async fn parent(&self, ctx: &Context<'_>) -> Option<Box<MenuItem>> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let iid = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        let pid: Option<i32> = saleor_rustify_db::entities::menu_menuitem::Entity::find_by_id(iid)
+            .select_only()
+            .column(saleor_rustify_db::entities::menu_menuitem::Column::ParentId)
+            .into_tuple::<Option<i32>>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+            .flatten();
+        let pid = pid?;
+        let name: String = saleor_rustify_db::entities::menu_menuitem::Entity::find_by_id(pid)
+            .select_only()
+            .column(saleor_rustify_db::entities::menu_menuitem::Column::Name)
+            .into_tuple::<String>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()?;
+        let mut mi = crate::metadata::lit_menu_item(crate::common::gid("MenuItem", pid), vec![], vec![]);
+        mi.name = Some(name);
+        Some(Box::new(mi))
+    }
+
     #[graphql(name = "translation")]
     async fn translation(&self, ctx: &Context<'_>, #[graphql(name = "languageCode")] _arg_language_code: LanguageCodeEnum) -> Option<MenuItemTranslation> {
 
@@ -4532,17 +5174,41 @@ impl MenuItem {
 
     }
 
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
+    }
+
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
 
         self.metadata.clone()
 
     }
 
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        self.private_metadata.clone()
-
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(self.private_metadata.clone())
     }
+
 
 }
 
@@ -4550,6 +5216,9 @@ impl MenuItem {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "MenuItemBulkDelete")]
 pub struct MenuItemBulkDelete {
+
+    #[graphql(name = "count")]
+    pub count: Option<i32>,
 
     #[graphql(name = "errors")]
     pub errors: Vec<MenuError>,
@@ -4574,6 +5243,9 @@ pub struct MenuItemCreate {
 #[graphql(name = "MenuItemMove")]
 pub struct MenuItemMove {
 
+    #[graphql(name = "menu")]
+    pub menu: Option<Menu>,
+
     #[graphql(name = "errors")]
     pub errors: Vec<MenuError>,
 
@@ -4595,6 +5267,11 @@ pub struct MenuItemTranslatableContent {
 
 #[ComplexObject]
 impl MenuItemTranslatableContent {
+
+    #[graphql(name = "name")]
+    async fn name(&self) -> Option<String> {
+        self.menu_item.as_ref().and_then(|e| e.name.clone())
+    }
 
     #[graphql(name = "translation")]
     async fn translation(&self, ctx: &Context<'_>, #[graphql(name = "languageCode")] _arg_language_code: LanguageCodeEnum) -> Option<MenuItemTranslation> {
@@ -4666,6 +5343,9 @@ pub struct MenuItemUpdate {
 #[graphql(name = "MenuUpdate")]
 pub struct MenuUpdate {
 
+    #[graphql(name = "menu")]
+    pub menu: Option<Menu>,
+
     #[graphql(name = "errors")]
     pub errors: Vec<MenuError>,
 
@@ -4708,7 +5388,7 @@ pub struct Order {
     #[graphql(name = "id")]
     pub id: Option<ID>,
 
-    #[graphql(name = "privateMetadata")]
+    #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
 
     #[graphql(name = "metadata")]
@@ -4901,7 +5581,7 @@ pub struct Order {
     pub can_finalize: Option<bool>,
 
     #[graphql(name = "original")]
-    pub original: Option<Box<Order>>,
+    pub original: Option<ID>,
 
     #[graphql(name = "errors")]
     pub errors: Vec<OrderError>,
@@ -4941,6 +5621,67 @@ impl Order {
         self.id.as_ref().and_then(|i| crate::common::parse_uuid_gid(&i.0)).map(|u| u.to_string())
     }
 
+    #[graphql(name = "discount")]
+    async fn discount(&self, ctx: &Context<'_>) -> Option<crate::common::Money> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let oid = self.id.as_ref().and_then(|i| crate::common::parse_uuid_gid(&i.0))?;
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+        let rows: Vec<rust_decimal::Decimal> =
+            saleor_rustify_db::entities::discount_orderdiscount::Entity::find()
+                .select_only()
+                .column(saleor_rustify_db::entities::discount_orderdiscount::Column::AmountValue)
+                .filter(saleor_rustify_db::entities::discount_orderdiscount::Column::OrderId.eq(oid))
+                .into_tuple()
+                .all(db)
+                .await
+                .unwrap_or_default();
+        let sum: rust_decimal::Decimal = rows.into_iter().sum();
+        if sum <= rust_decimal::Decimal::ZERO {
+            return None;
+        }
+        let cur = self.total.as_ref().and_then(|t| t.currency.clone()).unwrap_or_else(|| "USD".into());
+        Some(crate::common::Money {
+            amount: sum.to_string().parse().unwrap_or(0.0),
+            currency: cur,
+            fraction_digits: None,
+        })
+    }
+
+    #[graphql(name = "discountName")]
+    async fn discount_name(&self, ctx: &Context<'_>) -> Option<String> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let oid = self.id.as_ref().and_then(|i| crate::common::parse_uuid_gid(&i.0))?;
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+        saleor_rustify_db::entities::discount_orderdiscount::Entity::find()
+            .select_only()
+            .column(saleor_rustify_db::entities::discount_orderdiscount::Column::Name)
+            .filter(saleor_rustify_db::entities::discount_orderdiscount::Column::OrderId.eq(oid))
+            .into_tuple::<Option<String>>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+            .flatten()
+            .or_else(|| self.voucher_code.clone())
+    }
+
+    #[graphql(name = "shippingTaxRate")]
+    async fn shipping_tax_rate(&self, ctx: &Context<'_>) -> Option<f64> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let oid = self.id.as_ref().and_then(|i| crate::common::parse_uuid_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        let r: rust_decimal::Decimal =
+            saleor_rustify_db::entities::order_order::Entity::find_by_id(oid)
+                .select_only()
+                .column(saleor_rustify_db::entities::order_order::Column::ShippingTaxRate)
+                .into_tuple()
+                .one(db)
+                .await
+                .ok()
+                .flatten()?;
+        Some(r.to_string().parse().unwrap_or(0.0))
+    }
+
     #[graphql(name = "checkoutId")]
     async fn checkout_id(&self, ctx: &Context<'_>) -> Option<ID> {
         let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else { return None };
@@ -4961,10 +5702,121 @@ impl Order {
         }
     }
 
+    #[graphql(name = "translatedDiscountName")]
+    async fn translated_discount_name(&self) -> Option<String> {
+        None
+    }
+
+    #[graphql(name = "availableCollectionPoints")]
+    async fn available_collection_points(&self) -> Vec<Warehouse> {
+        vec![]
+    }
+
+    /// Public payment history of the order (one entry per transaction that moved money).
+    /// Card digits and expiry date are ALWAYS stripped (set to `None`).
+    #[graphql(name = "transactionSummaries")]
+    async fn transaction_summaries(&self, ctx: &Context<'_>) -> Result<Vec<TransactionSummary>> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok());
+        let Some(db) = db else {
+            return Ok(vec![]);
+        };
+        let Some(oid) = self.id.as_ref().and_then(|i| crate::common::parse_uuid_gid(&i.0)) else {
+            return Ok(vec![]);
+        };
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
+        let rows = saleor_rustify_db::entities::payment_transactionitem::Entity::find()
+            .filter(saleor_rustify_db::entities::payment_transactionitem::Column::OrderId.eq(oid))
+            .order_by_asc(saleor_rustify_db::entities::payment_transactionitem::Column::CreatedAt)
+            .all(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        let money = |amt: rust_decimal::Decimal, cur: &str| crate::common::Money {
+            amount: amt.to_string().parse::<f64>().unwrap_or(0.0),
+            currency: cur.to_string(),
+            fraction_digits: None,
+        };
+        let zero = rust_decimal::Decimal::ZERO;
+        let out = rows
+            .into_iter()
+            .filter(|t| {
+                t.authorized_value != zero
+                    || t.authorize_pending_value != zero
+                    || t.charged_value != zero
+                    || t.charge_pending_value != zero
+                    || t.refunded_value != zero
+                    || t.refund_pending_value != zero
+                    || t.canceled_value != zero
+                    || t.cancel_pending_value != zero
+            })
+            .map(|t| {
+                let pmd = match t.payment_method_type.as_deref() {
+                    Some("card") => Some(PaymentMethodDetails::CardPaymentMethodDetails(
+                        CardPaymentMethodDetails {
+                            name: t.payment_method_name.clone(),
+                            brand: t.cc_brand.clone(),
+                            first_digits: None,
+                            last_digits: None,
+                            exp_month: None,
+                            exp_year: None,
+                        },
+                    )),
+                    Some("gift_card") => Some(PaymentMethodDetails::GiftCardPaymentMethodDetails(
+                        GiftCardPaymentMethodDetails {
+                            name: t.payment_method_name.clone(),
+                            brand: t.gift_card_brand.clone(),
+                            last_chars: t.gift_card_last_chars.clone(),
+                            is_saleor_giftcard: Some(t.gift_card_id.is_some()),
+                        },
+                    )),
+                    Some(_) => Some(PaymentMethodDetails::OtherPaymentMethodDetails(
+                        OtherPaymentMethodDetails {
+                            name: t.payment_method_name.clone(),
+                        },
+                    )),
+                    None => None,
+                };
+                TransactionSummary {
+                    created_at: t.created_at.with_timezone(&Utc),
+                    payment_method_details: pmd,
+                    authorized_amount: money(t.authorized_value, &t.currency),
+                    authorize_pending_amount: money(t.authorize_pending_value, &t.currency),
+                    charged_amount: money(t.charged_value, &t.currency),
+                    charge_pending_amount: money(t.charge_pending_value, &t.currency),
+                    refunded_amount: money(t.refunded_value, &t.currency),
+                    canceled_amount: money(t.canceled_value, &t.currency),
+                }
+            })
+            .collect();
+        Ok(out)
+    }
+
     pub async fn gen_iface_id(&self) -> Option<ID> {
 
         self.id.clone()
 
+    }
+
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
     }
 
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
@@ -4973,11 +5825,12 @@ impl Order {
 
     }
 
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        self.private_metadata.clone()
-
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(self.private_metadata.clone())
     }
+
 
 }
 
@@ -5229,6 +6082,11 @@ pub struct OrderEvent {
 #[ComplexObject]
 impl OrderEvent {
 
+    #[graphql(name = "reference")]
+    async fn reference(&self) -> Option<String> {
+        self.transaction_reference.clone()
+    }
+
     pub async fn gen_iface_id(&self) -> Option<ID> {
 
         self.id.clone()
@@ -5242,8 +6100,14 @@ impl OrderEvent {
 #[graphql(name = "OrderEventCountableConnection")]
 pub struct OrderEventCountableConnection {
 
+    #[graphql(name = "pageInfo")]
+    pub page_info: Option<crate::common::PageInfo>,
+
     #[graphql(name = "edges")]
     pub edges: Vec<OrderEventCountableEdge>,
+
+    #[graphql(name = "totalCount")]
+    pub total_count: Option<i32>,
 
 }
 
@@ -5251,6 +6115,9 @@ pub struct OrderEventCountableConnection {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "OrderEventCountableEdge")]
 pub struct OrderEventCountableEdge {
+
+    #[graphql(name = "cursor")]
+    pub cursor: Option<String>,
 
     #[graphql(name = "node")]
     pub node: Option<OrderEvent>,
@@ -5379,6 +6246,9 @@ pub struct OrderGrantRefundCreateLineError {
 #[graphql(name = "OrderGrantRefundUpdate")]
 pub struct OrderGrantRefundUpdate {
 
+    #[graphql(name = "grantedRefund")]
+    pub granted_refund: Option<OrderGrantedRefund>,
+
     #[graphql(name = "order")]
     pub order: Option<Order>,
 
@@ -5504,7 +6374,7 @@ pub struct OrderLine {
     #[graphql(name = "id")]
     pub id: Option<ID>,
 
-    #[graphql(name = "privateMetadata")]
+    #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
 
     #[graphql(name = "metadata")]
@@ -5558,7 +6428,7 @@ pub struct OrderLine {
     #[graphql(name = "isPriceOverridden")]
     pub is_price_overridden: Option<bool>,
 
-    #[graphql(name = "priceOverrideReason")]
+    #[graphql(skip)]
     pub price_override_reason: Option<String>,
 
     #[graphql(name = "variant")]
@@ -5605,6 +6475,17 @@ pub struct OrderLine {
 
 #[ComplexObject]
 impl OrderLine {
+
+    #[graphql(name = "priceOverrideReason")]
+    async fn price_override_reason(&self, ctx: &Context<'_>) -> Result<Option<String>> {
+        crate::account::require_user_or_app_perm(ctx, "manage_orders").await?;
+        Ok(self.price_override_reason.clone())
+    }
+
+    #[graphql(name = "saleId")]
+    async fn sale_id(&self) -> Option<ID> {
+        None
+    }
 
     #[graphql(name = "thumbnail")]
     async fn thumbnail(&self, ctx: &Context<'_>, #[graphql(name = "size")] _arg_size: Option<i32>, #[graphql(name = "format")] _arg_format: Option<ThumbnailFormatEnum>) -> Option<crate::account::GqlImage> {
@@ -5665,17 +6546,41 @@ impl OrderLine {
 
     }
 
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
+    }
+
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
 
         self.metadata.clone()
 
     }
 
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        self.private_metadata.clone()
-
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(self.private_metadata.clone())
     }
+
 
 }
 
@@ -5683,6 +6588,9 @@ impl OrderLine {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "OrderLineDelete")]
 pub struct OrderLineDelete {
+
+    #[graphql(name = "orderLine")]
+    pub order_line: Option<OrderLine>,
 
     #[graphql(name = "order")]
     pub order: Option<Order>,
@@ -5731,6 +6639,9 @@ pub struct OrderLineDiscount {
 #[graphql(name = "OrderLineDiscountRemove")]
 pub struct OrderLineDiscountRemove {
 
+    #[graphql(name = "orderLine")]
+    pub order_line: Option<OrderLine>,
+
     #[graphql(name = "order")]
     pub order: Option<Order>,
 
@@ -5776,6 +6687,9 @@ pub struct OrderLineUpdate {
 #[graphql(name = "OrderLinesCreate")]
 pub struct OrderLinesCreate {
 
+    #[graphql(name = "orderLines")]
+    pub order_lines: Vec<OrderLine>,
+
     #[graphql(name = "order")]
     pub order: Option<Order>,
 
@@ -5805,6 +6719,9 @@ pub struct OrderNoteAdd {
     #[graphql(name = "order")]
     pub order: Option<Order>,
 
+    #[graphql(name = "event")]
+    pub event: Option<OrderEvent>,
+
     #[graphql(name = "errors")]
     pub errors: Vec<OrderNoteAddError>,
 
@@ -5833,6 +6750,9 @@ pub struct OrderNoteUpdate {
 
     #[graphql(name = "order")]
     pub order: Option<Order>,
+
+    #[graphql(name = "event")]
+    pub event: Option<OrderEvent>,
 
     #[graphql(name = "errors")]
     pub errors: Vec<OrderNoteUpdateError>,
@@ -5971,7 +6891,7 @@ pub struct Page {
     #[graphql(name = "id")]
     pub id: Option<ID>,
 
-    #[graphql(name = "privateMetadata")]
+    #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
 
     #[graphql(name = "metadata")]
@@ -6010,6 +6930,50 @@ pub struct Page {
 #[ComplexObject]
 impl Page {
 
+    #[graphql(name = "contentJson")]
+    async fn content_json(&self) -> Option<GenJSONString> {
+        self.content.clone()
+    }
+
+    #[graphql(name = "publicationDate")]
+    async fn publication_date(&self) -> Option<crate::common::GqlDate> {
+        self.published_at.map(|d| crate::common::GqlDate(d.format("%Y-%m-%d").to_string()))
+    }
+
+    #[graphql(name = "created")]
+    async fn created(&self, ctx: &Context<'_>) -> Option<DateTime<Utc>> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let pid = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::page_page::Entity::find_by_id(pid)
+            .select_only()
+            .column(saleor_rustify_db::entities::page_page::Column::CreatedAt)
+            .into_tuple::<chrono::DateTime<chrono::FixedOffset>>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+            .map(|d| d.with_timezone(&Utc))
+    }
+
+    #[graphql(name = "assignedAttributes")]
+    async fn assigned_attributes(&self, #[graphql(name = "limit")] _limit: Option<i32>) -> Vec<AssignedAttribute> {
+        vec![]
+    }
+
+    #[graphql(name = "assignedAttribute")]
+    async fn assigned_attribute(&self, #[graphql(name = "slug")] _slug: String) -> Option<AssignedAttribute> {
+        None
+    }
+
+    #[graphql(name = "attribute")]
+    async fn attribute(&self, #[graphql(name = "slug")] slug: String) -> Option<SelectedAttribute> {
+        self.attributes
+            .iter()
+            .find(|a| a.attribute.as_ref().and_then(|at| at.slug.as_deref()) == Some(slug.as_str()))
+            .cloned()
+    }
+
     #[graphql(name = "translation")]
     async fn translation(&self, ctx: &Context<'_>, #[graphql(name = "languageCode")] _arg_language_code: LanguageCodeEnum) -> Option<PageTranslation> {
 
@@ -6031,17 +6995,41 @@ impl Page {
 
     }
 
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
+    }
+
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
 
         self.metadata.clone()
 
     }
 
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        self.private_metadata.clone()
-
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(self.private_metadata.clone())
     }
+
 
 }
 
@@ -6076,6 +7064,9 @@ pub struct PageAttributeUnassign {
 #[graphql(name = "PageBulkDelete")]
 pub struct PageBulkDelete {
 
+    #[graphql(name = "count")]
+    pub count: Option<i32>,
+
     #[graphql(name = "errors")]
     pub errors: Vec<PageError>,
 
@@ -6085,6 +7076,9 @@ pub struct PageBulkDelete {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "PageBulkPublish")]
 pub struct PageBulkPublish {
+
+    #[graphql(name = "count")]
+    pub count: Option<i32>,
 
     #[graphql(name = "errors")]
     pub errors: Vec<PageError>,
@@ -6112,6 +7106,9 @@ pub struct PageCountableConnection {
 #[graphql(name = "PageCountableEdge")]
 pub struct PageCountableEdge {
 
+    #[graphql(name = "cursor")]
+    pub cursor: Option<String>,
+
     #[graphql(name = "node")]
     pub node: Option<Page>,
 
@@ -6135,6 +7132,9 @@ pub struct PageCreate {
 #[graphql(name = "PageDelete")]
 pub struct PageDelete {
 
+    #[graphql(name = "page")]
+    pub page: Option<Page>,
+
     #[graphql(name = "errors")]
     pub errors: Vec<PageError>,
 
@@ -6142,7 +7142,7 @@ pub struct PageDelete {
 
 
 #[derive(SimpleObject, Clone)]
-#[graphql(name = "PageError")]
+#[graphql(name = "PageError", complex)]
 pub struct PageError {
 
     #[graphql(name = "field")]
@@ -6157,6 +7157,14 @@ pub struct PageError {
     #[graphql(name = "attributes")]
     pub attributes: Vec<ID>,
 
+}
+
+#[ComplexObject]
+impl PageError {
+    #[graphql(name = "values")]
+    async fn values(&self) -> Vec<String> {
+        vec![]
+    }
 }
 
 
@@ -6178,6 +7186,11 @@ pub struct PageTranslatableContent {
 
 #[ComplexObject]
 impl PageTranslatableContent {
+
+    #[graphql(name = "title")]
+    async fn title(&self) -> Option<String> {
+        self.page.as_ref().and_then(|e| e.title.clone())
+    }
 
     #[graphql(name = "translation")]
     async fn translation(&self, ctx: &Context<'_>, #[graphql(name = "languageCode")] _arg_language_code: LanguageCodeEnum) -> Option<PageTranslation> {
@@ -6251,7 +7264,7 @@ pub struct PageType {
     #[graphql(name = "id")]
     pub id: Option<ID>,
 
-    #[graphql(name = "privateMetadata")]
+    #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
 
     #[graphql(name = "metadata")]
@@ -6288,17 +7301,41 @@ impl PageType {
 
     }
 
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
+    }
+
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
 
         self.metadata.clone()
 
     }
 
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        self.private_metadata.clone()
-
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(self.private_metadata.clone())
     }
+
 
 }
 
@@ -6306,6 +7343,9 @@ impl PageType {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "PageTypeBulkDelete")]
 pub struct PageTypeBulkDelete {
+
+    #[graphql(name = "count")]
+    pub count: Option<i32>,
 
     #[graphql(name = "errors")]
     pub errors: Vec<PageError>,
@@ -6323,12 +7363,18 @@ pub struct PageTypeCountableConnection {
     #[graphql(name = "edges")]
     pub edges: Vec<PageTypeCountableEdge>,
 
+    #[graphql(name = "totalCount")]
+    pub total_count: Option<i32>,
+
 }
 
 
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "PageTypeCountableEdge")]
 pub struct PageTypeCountableEdge {
+
+    #[graphql(name = "cursor")]
+    pub cursor: Option<String>,
 
     #[graphql(name = "node")]
     pub node: Option<PageType>,
@@ -6418,7 +7464,7 @@ pub struct Payment {
     #[graphql(name = "id")]
     pub id: Option<ID>,
 
-    #[graphql(name = "privateMetadata")]
+    #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
 
     #[graphql(name = "metadata")]
@@ -6486,17 +7532,41 @@ impl Payment {
 
     }
 
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
+    }
+
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
 
         self.metadata.clone()
 
     }
 
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        self.private_metadata.clone()
-
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(self.private_metadata.clone())
     }
+
 
 }
 
@@ -6557,7 +7627,7 @@ pub struct PermissionGroupDelete {
 
 
 #[derive(SimpleObject, Clone)]
-#[graphql(name = "PermissionGroupError")]
+#[graphql(name = "PermissionGroupError", complex)]
 pub struct PermissionGroupError {
 
     #[graphql(name = "field")]
@@ -6569,6 +7639,16 @@ pub struct PermissionGroupError {
     #[graphql(name = "code")]
     pub code: Option<String>,
 
+}
+
+#[ComplexObject]
+impl PermissionGroupError {
+    #[graphql(name = "permissions")]
+    async fn permissions(&self) -> Vec<PermissionEnum> { vec![] }
+    #[graphql(name = "users")]
+    async fn users(&self) -> Vec<ID> { vec![] }
+    #[graphql(name = "channels")]
+    async fn channels(&self) -> Vec<ID> { vec![] }
 }
 
 
@@ -6633,12 +7713,19 @@ pub struct PluginCountableConnection {
     #[graphql(name = "edges")]
     pub edges: Vec<PluginCountableEdge>,
 
+
+    #[graphql(name = "totalCount")]
+    pub total_count: Option<i32>,
+
 }
 
 
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "PluginCountableEdge")]
 pub struct PluginCountableEdge {
+
+    #[graphql(name = "cursor")]
+    pub cursor: Option<String>,
 
     #[graphql(name = "node")]
     pub node: Option<Plugin>,
@@ -6663,7 +7750,7 @@ pub struct PluginError {
 
 
 #[derive(SimpleObject, Clone)]
-#[graphql(name = "PluginUpdate")]
+#[graphql(name = "PluginUpdate", complex)]
 pub struct PluginUpdate {
 
     #[graphql(name = "plugin")]
@@ -6674,6 +7761,15 @@ pub struct PluginUpdate {
 
 }
 
+#[ComplexObject]
+impl PluginUpdate {
+    /// Deprecated alias for `errors`.
+    #[graphql(name = "pluginsErrors")]
+    async fn plugins_errors(&self) -> Vec<PluginError> {
+        self.errors.clone()
+    }
+}
+
 
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "Product", complex)]
@@ -6682,7 +7778,7 @@ pub struct Product {
     #[graphql(name = "id")]
     pub id: Option<ID>,
 
-    #[graphql(name = "privateMetadata")]
+    #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
 
     #[graphql(name = "metadata")]
@@ -6915,6 +8011,16 @@ impl Product {
 
     }
 
+    #[graphql(name = "images")]
+    async fn images(&self) -> Vec<ProductMedia> {
+        self.media.clone()
+    }
+
+    #[graphql(name = "availableForPurchase")]
+    async fn available_for_purchase(&self) -> Option<String> {
+        self.available_for_purchase_at.as_ref().map(|d| d.date_naive().to_string())
+    }
+
     #[graphql(name = "pricing")]
     async fn pricing(&self, ctx: &Context<'_>, #[graphql(name = "address")] _arg_address: Option<AddressInput>) -> Option<ProductPricingInfo> {
 
@@ -6935,17 +8041,41 @@ impl Product {
 
     }
 
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
+    }
+
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
 
         self.metadata.clone()
 
     }
 
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        self.private_metadata.clone()
-
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(self.private_metadata.clone())
     }
+
 
 }
 
@@ -6993,6 +8123,9 @@ pub struct ProductAttributeUnassign {
 #[graphql(name = "ProductBulkDelete")]
 pub struct ProductBulkDelete {
 
+    #[graphql(name = "count")]
+    pub count: Option<i32>,
+
     #[graphql(name = "errors")]
     pub errors: Vec<ProductError>,
 
@@ -7024,7 +8157,7 @@ pub struct ProductChannelListing {
     #[graphql(name = "isAvailableForPurchase")]
     pub is_available_for_purchase: Option<bool>,
 
-    #[graphql(name = "pricing")]
+    #[graphql(skip)]
     pub pricing: Option<ProductPricingInfo>,
 
 }
@@ -7032,6 +8165,11 @@ pub struct ProductChannelListing {
 
 #[ComplexObject]
 impl ProductChannelListing {
+
+    #[graphql(name = "pricing")]
+    async fn pricing(&self, #[graphql(name = "address")] _arg_address: Option<AddressInput>) -> Option<ProductPricingInfo> {
+        self.pricing.clone()
+    }
 
     #[graphql(name = "publicationDate")]
     async fn publication_date(&self) -> Option<String> {
@@ -7062,6 +8200,9 @@ pub struct ProductChannelListingError {
 
     #[graphql(name = "channels")]
     pub channels: Vec<ID>,
+
+    #[graphql(name = "variants")]
+    pub variants: Vec<ID>,
 
 }
 
@@ -7116,7 +8257,7 @@ pub struct ProductDelete {
 
 
 #[derive(SimpleObject, Clone)]
-#[graphql(name = "ProductError")]
+#[graphql(name = "ProductError", complex)]
 pub struct ProductError {
 
     #[graphql(name = "field")]
@@ -7135,6 +8276,12 @@ pub struct ProductError {
     pub values: Option<Vec<ID>>,
 }
 
+#[ComplexObject]
+impl ProductError {
+    #[graphql(name = "channels")]
+    async fn channels(&self) -> Vec<ID> { vec![] }
+}
+
 
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "ProductMedia", complex)]
@@ -7143,7 +8290,7 @@ pub struct ProductMedia {
     #[graphql(name = "id")]
     pub id: Option<ID>,
 
-    #[graphql(name = "privateMetadata")]
+    #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
 
     #[graphql(name = "metadata")]
@@ -7191,17 +8338,41 @@ impl ProductMedia {
 
     }
 
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
+    }
+
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
 
         self.metadata.clone()
 
     }
 
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        self.private_metadata.clone()
-
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(self.private_metadata.clone())
     }
+
 
 }
 
@@ -7289,6 +8460,43 @@ impl ProductPricingInfo {
     async fn on_sale(&self) -> Option<bool> {
         Some(false)
     }
+
+    #[graphql(name = "priceRangeUndiscounted")]
+    async fn price_range_undiscounted(&self) -> Option<TaxedMoneyRange> {
+        self.price_range.clone()
+    }
+
+    #[graphql(name = "priceRangePrior")]
+    async fn price_range_prior(&self) -> Option<TaxedMoneyRange> {
+        None
+    }
+
+    #[graphql(name = "discount")]
+    async fn discount(&self) -> Option<crate::order::GqlTaxedMoney> {
+        None
+    }
+
+    #[graphql(name = "displayGrossPrices")]
+    async fn display_gross_prices(&self, ctx: &Context<'_>) -> bool {
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else {
+            return false;
+        };
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::site_sitesettings::Entity::find()
+            .select_only()
+            .column(saleor_rustify_db::entities::site_sitesettings::Column::DisplayGrossPrices)
+            .into_tuple::<bool>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or(false)
+    }
+
+    #[graphql(name = "priceRangeLocalCurrency")]
+    async fn price_range_local_currency(&self) -> Option<TaxedMoneyRange> {
+        None
+    }
 }
 
 
@@ -7310,6 +8518,11 @@ pub struct ProductTranslatableContent {
 
 #[ComplexObject]
 impl ProductTranslatableContent {
+
+    #[graphql(name = "name")]
+    async fn name(&self) -> Option<String> {
+        self.product.as_ref().and_then(|e| e.name.clone())
+    }
 
     #[graphql(name = "translation")]
     async fn translation(&self, ctx: &Context<'_>, #[graphql(name = "languageCode")] _arg_language_code: LanguageCodeEnum) -> Option<ProductTranslation> {
@@ -7383,7 +8596,7 @@ pub struct ProductType {
     #[graphql(name = "id")]
     pub id: Option<ID>,
 
-    #[graphql(name = "privateMetadata")]
+    #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
 
     #[graphql(name = "metadata")]
@@ -7422,6 +8635,25 @@ pub struct ProductType {
 #[ComplexObject]
 impl ProductType {
 
+    #[graphql(name = "taxType")]
+    async fn tax_type(&self, ctx: &Context<'_>) -> Option<crate::commerce::GqlTaxType> {
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
+        let ptid: i32 = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        let db = ctx.data_opt::<crate::context::GqlContext>()?.db().ok()?;
+        let pt = saleor_rustify_db::entities::product_producttype::Entity::find_by_id(ptid)
+            .one(db).await.ok()??;
+        let tc = pt.tax_class_id?;
+        let class = saleor_rustify_db::entities::tax_taxclass::Entity::find()
+            .filter(saleor_rustify_db::entities::tax_taxclass::Column::Id.eq(tc))
+            .one(db).await.ok().flatten()?;
+        let meta = serde_json::to_value(&class.metadata).unwrap_or(serde_json::Value::Null);
+        let code = meta.get("tax_code").and_then(|v| v.as_str()).map(|s| s.to_string());
+        Some(crate::commerce::GqlTaxType {
+            description: Some(String::new()),
+            tax_code: code,
+        })
+    }
+
     #[graphql(name = "isDigital")]
     async fn is_digital(&self, ctx: &Context<'_>) -> bool {
         let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else { return false };
@@ -7453,17 +8685,41 @@ impl ProductType {
 
     }
 
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
+    }
+
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
 
         self.metadata.clone()
 
     }
 
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        self.private_metadata.clone()
-
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(self.private_metadata.clone())
     }
+
 
 }
 
@@ -7471,6 +8727,9 @@ impl ProductType {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "ProductTypeBulkDelete")]
 pub struct ProductTypeBulkDelete {
+
+    #[graphql(name = "count")]
+    pub count: Option<i32>,
 
     #[graphql(name = "errors")]
     pub errors: Vec<ProductError>,
@@ -7488,12 +8747,19 @@ pub struct ProductTypeCountableConnection {
     #[graphql(name = "edges")]
     pub edges: Vec<ProductTypeCountableEdge>,
 
+
+    #[graphql(name = "totalCount")]
+    pub total_count: Option<i32>,
+
 }
 
 
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "ProductTypeCountableEdge")]
 pub struct ProductTypeCountableEdge {
+
+    #[graphql(name = "cursor")]
+    pub cursor: Option<String>,
 
     #[graphql(name = "node")]
     pub node: Option<Box<ProductType>>,
@@ -7591,7 +8857,7 @@ pub struct ProductVariant {
     #[graphql(name = "id")]
     pub id: Option<ID>,
 
-    #[graphql(name = "privateMetadata")]
+    #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
 
     #[graphql(name = "metadata")]
@@ -7624,7 +8890,7 @@ pub struct ProductVariant {
     #[graphql(name = "stocks")]
     pub stocks: Vec<Stock>,
 
-    #[graphql(name = "quantityAvailable")]
+    #[graphql(skip)]
     pub quantity_available: Option<i32>,
 
     #[graphql(name = "updatedAt")]
@@ -7635,6 +8901,32 @@ pub struct ProductVariant {
 
 #[ComplexObject]
 impl ProductVariant {
+
+    #[graphql(name = "quantityAvailable")]
+    async fn quantity_available(&self, #[graphql(name = "countryCode")] _arg_country_code: Option<CountryCode>) -> Option<i32> {
+        self.quantity_available
+    }
+
+    #[graphql(name = "images")]
+    async fn images(&self) -> Vec<ProductMedia> {
+        self.media.clone()
+    }
+
+    #[graphql(name = "externalReference")]
+    async fn external_reference(&self, ctx: &Context<'_>) -> Option<String> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let vid = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::product_productvariant::Entity::find_by_id(vid)
+            .select_only()
+            .column(saleor_rustify_db::entities::product_productvariant::Column::ExternalReference)
+            .into_tuple::<Option<String>>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+            .flatten()
+    }
 
     #[graphql(name = "pricing")]
     async fn pricing(&self, ctx: &Context<'_>, #[graphql(name = "address")] _arg_address: Option<AddressInput>) -> Option<VariantPricingInfo> {
@@ -7665,7 +8957,12 @@ impl ProductVariant {
     }
 
     #[graphql(name = "assignedAttributes")]
-    async fn assigned_attributes(&self, ctx: &Context<'_>, #[graphql(name = "variantSelection")] _arg_variant_selection: Option<VariantAttributeScope>) -> Vec<SelectedAttribute> {
+    async fn assigned_attributes(
+        &self,
+        ctx: &Context<'_>,
+        #[graphql(name = "limit")] _arg_limit: Option<i32>,
+        #[graphql(name = "variantSelection")] _arg_variant_selection: Option<VariantAttributeScope>,
+    ) -> Vec<SelectedAttribute> {
 
         {
         let db = match ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) {
@@ -7738,23 +9035,47 @@ impl ProductVariant {
 
     }
 
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
+    }
+
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
 
         self.metadata.clone()
 
     }
 
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        self.private_metadata.clone()
-
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(self.private_metadata.clone())
     }
+
 
 }
 
 
 #[derive(SimpleObject, Clone)]
-#[graphql(name = "ProductVariantBulkCreate")]
+#[graphql(name = "ProductVariantBulkCreate", complex)]
 pub struct ProductVariantBulkCreate {
 
     #[graphql(name = "productVariants")]
@@ -7768,10 +9089,25 @@ pub struct ProductVariantBulkCreate {
 
 }
 
+#[ComplexObject]
+impl ProductVariantBulkCreate {
+    #[graphql(name = "count")]
+    async fn count(&self) -> i32 {
+        if !self.product_variants.is_empty() {
+            self.product_variants.len() as i32
+        } else {
+            self.results.iter().filter(|r| r.product_variant.is_some()).count() as i32
+        }
+    }
+}
+
 
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "ProductVariantBulkDelete")]
 pub struct ProductVariantBulkDelete {
+
+    #[graphql(name = "count")]
+    pub count: Option<i32>,
 
     #[graphql(name = "errors")]
     pub errors: Vec<ProductError>,
@@ -7824,7 +9160,7 @@ pub struct ProductVariantBulkResult {
 
 
 #[derive(SimpleObject, Clone)]
-#[graphql(name = "ProductVariantBulkUpdate")]
+#[graphql(name = "ProductVariantBulkUpdate", complex)]
 pub struct ProductVariantBulkUpdate {
 
     #[graphql(name = "results")]
@@ -7833,6 +9169,14 @@ pub struct ProductVariantBulkUpdate {
     #[graphql(name = "errors")]
     pub errors: Vec<ProductVariantBulkError>,
 
+}
+
+#[ComplexObject]
+impl ProductVariantBulkUpdate {
+    #[graphql(name = "count")]
+    async fn count(&self) -> i32 {
+        self.results.iter().filter(|r| r.product_variant.is_some()).count() as i32
+    }
 }
 
 
@@ -7859,7 +9203,7 @@ pub struct ProductVariantChannelListing {
     pub is_available_for_purchase: Option<bool>,
 
     #[graphql(name = "preorderThreshold")]
-    pub preorder_threshold: Option<i32>,
+    pub preorder_threshold: Option<PreorderThreshold>,
 
 }
 
@@ -7909,6 +9253,9 @@ pub struct ProductVariantCountableConnection {
 #[graphql(name = "ProductVariantCountableEdge")]
 pub struct ProductVariantCountableEdge {
 
+    #[graphql(name = "cursor")]
+    pub cursor: Option<String>,
+
     #[graphql(name = "node")]
     pub node: Option<ProductVariant>,
 
@@ -7932,6 +9279,9 @@ pub struct ProductVariantCreate {
 #[graphql(name = "ProductVariantDelete")]
 pub struct ProductVariantDelete {
 
+    #[graphql(name = "productVariant")]
+    pub product_variant: Option<ProductVariant>,
+
     #[graphql(name = "errors")]
     pub errors: Vec<ProductError>,
 
@@ -7941,6 +9291,9 @@ pub struct ProductVariantDelete {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "ProductVariantReorder")]
 pub struct ProductVariantReorder {
+
+    #[graphql(name = "product")]
+    pub product: Option<Product>,
 
     #[graphql(name = "errors")]
     pub errors: Vec<ProductError>,
@@ -8095,7 +9448,7 @@ pub struct Promotion {
     #[graphql(name = "id")]
     pub id: Option<ID>,
 
-    #[graphql(name = "privateMetadata")]
+    #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
 
     #[graphql(name = "metadata")]
@@ -8128,6 +9481,38 @@ pub struct Promotion {
 #[ComplexObject]
 impl Promotion {
 
+    #[graphql(name = "translation")]
+    async fn translation(&self, ctx: &Context<'_>, #[graphql(name = "languageCode")] language_code: LanguageCodeEnum) -> Option<PromotionTranslation> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let pid = self.id.as_ref().and_then(|i| crate::common::parse_uuid_gid(&i.0))?;
+        let lang = crate::gen::language_code_value(&language_code);
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
+        let row = saleor_rustify_db::entities::discount_promotiontranslation::Entity::find()
+            .filter(saleor_rustify_db::entities::discount_promotiontranslation::Column::PromotionId.eq(pid))
+            .filter(saleor_rustify_db::entities::discount_promotiontranslation::Column::LanguageCode.eq(lang))
+            .one(db)
+            .await
+            .ok()
+            .flatten()?;
+        Some(PromotionTranslation {
+            id: ID(crate::common::gid("PromotionTranslation", row.id)),
+            language: crate::translations::language_display(&row.language_code),
+            name: row.name,
+            description: row.description.map(|v| GenJSONString(v.to_string())),
+        })
+    }
+
+    #[graphql(name = "updatedAt")]
+    async fn updated_at(&self, ctx: &Context<'_>) -> Option<DateTime<Utc>> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let pid = self.id.as_ref().and_then(|i| crate::common::parse_uuid_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::discount_promotion::Entity::find_by_id(pid)
+            .select_only().column(saleor_rustify_db::entities::discount_promotion::Column::UpdatedAt)
+            .into_tuple::<chrono::DateTime<chrono::FixedOffset>>().one(db).await.ok().flatten()
+            .map(|d| d.with_timezone(&Utc))
+    }
+
     #[graphql(name = "createdAt")]
     async fn created_at(&self, ctx: &Context<'_>) -> Option<DateTime<Utc>> {
         let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else { return None };
@@ -8140,8 +9525,69 @@ impl Promotion {
     }
 
     #[graphql(name = "events")]
-    async fn events(&self) -> Vec<serde_json::Value> {
-        vec![]
+    async fn events(&self, ctx: &Context<'_>) -> Vec<PromotionEvent> {
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else {
+            return vec![];
+        };
+        let Some(pid) = self.id.as_ref().and_then(|i| crate::common::parse_uuid_gid(&i.0)) else {
+            return vec![];
+        };
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
+        let rows = match saleor_rustify_db::entities::discount_promotionevent::Entity::find()
+            .filter(saleor_rustify_db::entities::discount_promotionevent::Column::PromotionId.eq(pid))
+            .order_by_asc(saleor_rustify_db::entities::discount_promotionevent::Column::Date)
+            .all(db)
+            .await
+        {
+            Ok(r) => r,
+            Err(_) => return vec![],
+        };
+        let can_see_creator = if crate::account::requester(ctx, db).await.is_ok() {
+            crate::account::require_any_perm(ctx, &["manage_staff", "manage_apps"]).await.is_ok()
+        } else {
+            crate::account::require_perm(ctx, "manage_apps").await.is_ok()
+        };
+        let mut out = Vec::with_capacity(rows.len());
+        for r in rows {
+            let id = Some(ID(crate::common::gid("PromotionEvent", r.id)));
+            let date = r.date.with_timezone(&Utc);
+            let created_by = if !can_see_creator {
+                None
+            } else if let Some(uid) = r.user_id {
+                let ugid = crate::common::gid("User", uid);
+                crate::account::assemble_user(db, uid, &ugid).await.ok().map(UserOrApp::User)
+            } else if let Some(aid) = r.app_id {
+                crate::apps::mini_app(db, aid).await.ok().flatten().map(UserOrApp::App)
+            } else {
+                None
+            };
+            let rule_id = r.parameters.get("rule_id").and_then(|v| v.as_str()).map(|s| s.to_string());
+            let ev = match r.r#type.to_uppercase().as_str() {
+                "PROMOTION_UPDATED" => PromotionEvent::Updated(PromotionUpdatedEvent {
+                    id, date, r#type: PromotionEventsEnum::PROMOTIONUPDATED, created_by,
+                }),
+                "PROMOTION_STARTED" => PromotionEvent::Started(PromotionStartedEvent {
+                    id, date, r#type: PromotionEventsEnum::PROMOTIONSTARTED, created_by,
+                }),
+                "PROMOTION_ENDED" => PromotionEvent::Ended(PromotionEndedEvent {
+                    id, date, r#type: PromotionEventsEnum::PROMOTIONENDED, created_by,
+                }),
+                "RULE_CREATED" => PromotionEvent::RuleCreated(PromotionRuleCreatedEvent {
+                    id, date, r#type: PromotionEventsEnum::RULECREATED, created_by, rule_id,
+                }),
+                "RULE_UPDATED" => PromotionEvent::RuleUpdated(PromotionRuleUpdatedEvent {
+                    id, date, r#type: PromotionEventsEnum::RULEUPDATED, created_by, rule_id,
+                }),
+                "RULE_DELETED" => PromotionEvent::RuleDeleted(PromotionRuleDeletedEvent {
+                    id, date, r#type: PromotionEventsEnum::RULEDELETED, created_by, rule_id,
+                }),
+                _ => PromotionEvent::Created(PromotionCreatedEvent {
+                    id, date, r#type: PromotionEventsEnum::PROMOTIONCREATED, created_by,
+                }),
+            };
+            out.push(ev);
+        }
+        out
     }
 
     pub async fn gen_iface_id(&self) -> Option<ID> {
@@ -8150,17 +9596,41 @@ impl Promotion {
 
     }
 
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
+    }
+
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
 
         self.metadata.clone()
 
     }
 
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        self.private_metadata.clone()
-
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(self.private_metadata.clone())
     }
+
 
 }
 
@@ -8190,6 +9660,9 @@ impl PromotionCountableConnection {
 #[graphql(name = "PromotionCountableEdge")]
 pub struct PromotionCountableEdge {
 
+    #[graphql(name = "cursor")]
+    pub cursor: Option<String>,
+
     #[graphql(name = "node")]
     pub node: Option<Promotion>,
 
@@ -8210,7 +9683,7 @@ pub struct PromotionCreate {
 
 
 #[derive(SimpleObject, Clone)]
-#[graphql(name = "PromotionCreateError")]
+#[graphql(name = "PromotionCreateError", complex)]
 pub struct PromotionCreateError {
 
     #[graphql(name = "field")]
@@ -8225,6 +9698,18 @@ pub struct PromotionCreateError {
     #[graphql(name = "index")]
     pub index: Option<i32>,
 
+}
+
+#[ComplexObject]
+impl PromotionCreateError {
+    #[graphql(name = "rulesLimit")]
+    async fn rules_limit(&self) -> Option<i32> { None }
+    #[graphql(name = "rulesLimitExceedBy")]
+    async fn rules_limit_exceed_by(&self) -> Option<i32> { None }
+    #[graphql(name = "giftsLimit")]
+    async fn gifts_limit(&self) -> Option<i32> { None }
+    #[graphql(name = "giftsLimitExceedBy")]
+    async fn gifts_limit_exceed_by(&self) -> Option<i32> { None }
 }
 
 
@@ -8294,6 +9779,48 @@ pub struct PromotionRule {
 #[ComplexObject]
 impl PromotionRule {
 
+    #[graphql(name = "translation")]
+    async fn translation(&self, ctx: &Context<'_>, #[graphql(name = "languageCode")] language_code: LanguageCodeEnum) -> Option<PromotionRuleTranslation> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let rid = self.id.as_ref().and_then(|i| crate::common::parse_uuid_gid(&i.0))?;
+        let lang = crate::gen::language_code_value(&language_code);
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
+        let row = saleor_rustify_db::entities::discount_promotionruletranslation::Entity::find()
+            .filter(saleor_rustify_db::entities::discount_promotionruletranslation::Column::PromotionRuleId.eq(rid))
+            .filter(saleor_rustify_db::entities::discount_promotionruletranslation::Column::LanguageCode.eq(lang))
+            .one(db)
+            .await
+            .ok()
+            .flatten()?;
+        Some(PromotionRuleTranslation {
+            id: ID(crate::common::gid("PromotionRuleTranslation", row.id)),
+            language: crate::translations::language_display(&row.language_code),
+            name: row.name,
+            description: row.description.map(|v| GenJSONString(v.to_string())),
+        })
+    }
+
+    #[graphql(name = "promotion")]
+    async fn promotion(&self, ctx: &Context<'_>) -> Option<Promotion> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let rid = self.id.as_ref().and_then(|i| crate::common::parse_uuid_gid(&i.0))?;
+        use sea_orm::EntityTrait;
+        let r = saleor_rustify_db::entities::discount_promotionrule::Entity::find_by_id(rid)
+            .one(db).await.ok().flatten()?;
+        let p = saleor_rustify_db::entities::discount_promotion::Entity::find_by_id(r.promotion_id)
+            .one(db).await.ok().flatten()?;
+        let mut g = crate::metadata::lit_promotion(
+            crate::common::gid("Promotion", p.id),
+            crate::common::json_to_metadata_items(&p.metadata),
+            crate::common::json_to_metadata_items(&p.private_metadata),
+        );
+        g.name = Some(p.name);
+        g.r#type = Some(p.r#type.to_uppercase());
+        g.start_date = Some(p.start_date.into());
+        g.end_date = p.end_date.map(|d| d.into());
+        Some(g)
+    }
+
     #[graphql(name = "predicateType")]
     async fn predicate_type(&self) -> Option<String> {
         if self.order_predicate.is_some() {
@@ -8301,6 +9828,11 @@ impl PromotionRule {
         } else {
             Some("CATALOGUE".into())
         }
+    }
+
+    #[graphql(name = "giftsLimit")]
+    async fn gifts_limit(&self) -> Option<i32> {
+        None
     }
 
     pub async fn gen_iface_id(&self) -> Option<ID> {
@@ -8326,7 +9858,7 @@ pub struct PromotionRuleCreate {
 
 
 #[derive(SimpleObject, Clone)]
-#[graphql(name = "PromotionRuleCreateError")]
+#[graphql(name = "PromotionRuleCreateError", complex)]
 pub struct PromotionRuleCreateError {
 
     #[graphql(name = "field")]
@@ -8338,6 +9870,18 @@ pub struct PromotionRuleCreateError {
     #[graphql(name = "code")]
     pub code: Option<String>,
 
+}
+
+#[ComplexObject]
+impl PromotionRuleCreateError {
+    #[graphql(name = "rulesLimit")]
+    async fn rules_limit(&self) -> Option<i32> { None }
+    #[graphql(name = "rulesLimitExceedBy")]
+    async fn rules_limit_exceed_by(&self) -> Option<i32> { None }
+    #[graphql(name = "giftsLimit")]
+    async fn gifts_limit(&self) -> Option<i32> { None }
+    #[graphql(name = "giftsLimitExceedBy")]
+    async fn gifts_limit_exceed_by(&self) -> Option<i32> { None }
 }
 
 
@@ -8384,7 +9928,7 @@ pub struct PromotionRuleUpdate {
 
 
 #[derive(SimpleObject, Clone)]
-#[graphql(name = "PromotionRuleUpdateError")]
+#[graphql(name = "PromotionRuleUpdateError", complex)]
 pub struct PromotionRuleUpdateError {
 
     #[graphql(name = "field")]
@@ -8399,6 +9943,14 @@ pub struct PromotionRuleUpdateError {
     #[graphql(name = "channels")]
     pub channels: Vec<ID>,
 
+}
+
+#[ComplexObject]
+impl PromotionRuleUpdateError {
+    #[graphql(name = "giftsLimit")]
+    async fn gifts_limit(&self) -> Option<i32> { None }
+    #[graphql(name = "giftsLimitExceedBy")]
+    async fn gifts_limit_exceed_by(&self) -> Option<i32> { None }
 }
 
 
@@ -8600,7 +10152,7 @@ pub struct Sale {
     #[graphql(name = "id")]
     pub id: Option<ID>,
 
-    #[graphql(name = "privateMetadata")]
+    #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
 
     #[graphql(name = "metadata")]
@@ -8626,6 +10178,16 @@ pub struct Sale {
 
 #[ComplexObject]
 impl Sale {
+
+    #[graphql(name = "discountValue")]
+    async fn discount_value(&self) -> Option<f64> {
+        self.channel_listings.first().and_then(|l| l.discount_value)
+    }
+
+    #[graphql(name = "currency")]
+    async fn currency(&self) -> Option<String> {
+        self.channel_listings.first().and_then(|l| l.currency.clone())
+    }
 
     #[graphql(name = "categories")]
     async fn categories(&self, #[graphql(name = "before")] _arg_before: Option<String>, #[graphql(name = "after")] _arg_after: Option<String>, #[graphql(name = "first")] _arg_first: Option<i32>, #[graphql(name = "last")] _arg_last: Option<i32>) -> Option<CategoryCountableConnection> {
@@ -8668,17 +10230,41 @@ impl Sale {
 
     }
 
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
+    }
+
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
 
         self.metadata.clone()
 
     }
 
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        self.private_metadata.clone()
-
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(self.private_metadata.clone())
     }
+
 
 }
 
@@ -8712,12 +10298,19 @@ pub struct SaleCountableConnection {
     #[graphql(name = "edges")]
     pub edges: Vec<SaleCountableEdge>,
 
+
+    #[graphql(name = "totalCount")]
+    pub total_count: Option<i32>,
+
 }
 
 
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "SaleCountableEdge")]
 pub struct SaleCountableEdge {
+
+    #[graphql(name = "cursor")]
+    pub cursor: Option<String>,
 
     #[graphql(name = "node")]
     pub node: Option<Sale>,
@@ -8740,6 +10333,11 @@ pub struct SaleTranslatableContent {
 
 #[ComplexObject]
 impl SaleTranslatableContent {
+
+    #[graphql(name = "name")]
+    async fn name(&self) -> Option<String> {
+        self.sale.as_ref().and_then(|e| e.name.clone())
+    }
 
     #[graphql(name = "translation")]
     async fn translation(&self, #[graphql(name = "languageCode")] _arg_language_code: LanguageCodeEnum) -> Option<SaleTranslation> {
@@ -8847,7 +10445,7 @@ pub struct ShippingMethod {
     #[graphql(name = "id")]
     pub id: Option<ID>,
 
-    #[graphql(name = "privateMetadata")]
+    #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
 
     #[graphql(name = "metadata")]
@@ -8887,6 +10485,25 @@ impl ShippingMethod {
             .into_tuple::<Option<i32>>().one(db).await.ok().flatten().flatten()
     }
 
+    #[graphql(name = "maximumOrderPrice")]
+    async fn maximum_order_price(&self, ctx: &Context<'_>) -> Option<crate::common::Money> {
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else { return None };
+        let Some(mid) = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)) else { return None };
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
+        let mut q = saleor_rustify_db::entities::shipping_shippingmethodchannellisting::Entity::find()
+            .filter(saleor_rustify_db::entities::shipping_shippingmethodchannellisting::Column::ShippingMethodId.eq(mid));
+        if let Some(cur) = self.price.as_ref().map(|p| p.currency.clone()).filter(|c| !c.is_empty()) {
+            q = q.filter(saleor_rustify_db::entities::shipping_shippingmethodchannellisting::Column::Currency.eq(cur));
+        }
+        let row = q.one(db).await.ok().flatten()?;
+        let amt = row.maximum_order_price_amount?;
+        Some(crate::common::Money {
+            amount: amt.to_string().parse::<f64>().unwrap_or(0.0),
+            currency: row.currency,
+            fraction_digits: None,
+        })
+    }
+
     #[graphql(name = "translation")]
     async fn translation(&self, ctx: &Context<'_>, #[graphql(name = "languageCode")] _arg_language_code: LanguageCodeEnum) -> Option<ShippingMethodTranslation> {
 
@@ -8908,17 +10525,41 @@ impl ShippingMethod {
 
     }
 
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
+    }
+
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
 
         self.metadata.clone()
 
     }
 
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        self.private_metadata.clone()
-
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(self.private_metadata.clone())
     }
+
 
 }
 
@@ -9052,7 +10693,7 @@ pub struct ShippingMethodType {
     #[graphql(name = "id")]
     pub id: Option<ID>,
 
-    #[graphql(name = "privateMetadata")]
+    #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
 
     #[graphql(name = "metadata")]
@@ -9122,17 +10763,41 @@ impl ShippingMethodType {
 
     }
 
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
+    }
+
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
 
         self.metadata.clone()
 
     }
 
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        self.private_metadata.clone()
-
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(self.private_metadata.clone())
     }
+
 
 }
 
@@ -9231,7 +10896,7 @@ pub struct ShippingZone {
     #[graphql(name = "id")]
     pub id: Option<ID>,
 
-    #[graphql(name = "privateMetadata")]
+    #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
 
     #[graphql(name = "metadata")]
@@ -9273,17 +10938,41 @@ impl ShippingZone {
 
     }
 
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
+    }
+
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
 
         self.metadata.clone()
 
     }
 
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        self.private_metadata.clone()
-
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(self.private_metadata.clone())
     }
+
 
 }
 
@@ -9320,6 +11009,9 @@ pub struct ShippingZoneCountableConnection {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "ShippingZoneCountableEdge")]
 pub struct ShippingZoneCountableEdge {
+
+    #[graphql(name = "cursor")]
+    pub cursor: Option<String>,
 
     #[graphql(name = "node")]
     pub node: Option<ShippingZone>,
@@ -9370,7 +11062,7 @@ pub struct ShippingZoneUpdate {
 #[graphql(name = "Shop", complex)]
 pub struct Shop {
 
-    #[graphql(name = "privateMetadata")]
+    #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
 
     #[graphql(name = "metadata")]
@@ -9550,17 +11242,41 @@ impl Shop {
 
     }
 
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        crate::account::require_perm(ctx, "manage_settings").await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_perm(ctx, "manage_settings").await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
+    }
+
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
 
         self.metadata.clone()
 
     }
 
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        self.private_metadata.clone()
-
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_perm(ctx, "manage_settings").await?;
+        Ok(self.private_metadata.clone())
     }
+
 
 }
 
@@ -9618,7 +11334,7 @@ pub struct StaffDelete {
 
 
 #[derive(SimpleObject, Clone)]
-#[graphql(name = "StaffError")]
+#[graphql(name = "StaffError", complex)]
 pub struct StaffError {
 
     #[graphql(name = "field")]
@@ -9630,6 +11346,14 @@ pub struct StaffError {
     #[graphql(name = "code")]
     pub code: Option<String>,
 
+}
+
+#[ComplexObject]
+impl StaffError {
+    #[graphql(name = "permissions")]
+    async fn permissions(&self) -> Vec<PermissionEnum> { vec![] }
+    #[graphql(name = "groups")]
+    async fn groups(&self) -> Vec<ID> { vec![] }
 }
 
 
@@ -9748,7 +11472,7 @@ pub struct TaxClass {
     #[graphql(name = "id")]
     pub id: Option<ID>,
 
-    #[graphql(name = "privateMetadata")]
+    #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
 
     #[graphql(name = "metadata")]
@@ -9772,17 +11496,41 @@ impl TaxClass {
 
     }
 
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
+    }
+
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
 
         self.metadata.clone()
 
     }
 
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        self.private_metadata.clone()
-
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(self.private_metadata.clone())
     }
+
 
 }
 
@@ -9806,6 +11554,9 @@ pub struct TaxClassCountableConnection {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "TaxClassCountableEdge")]
 pub struct TaxClassCountableEdge {
+
+    #[graphql(name = "cursor")]
+    pub cursor: Option<String>,
 
     #[graphql(name = "node")]
     pub node: Option<TaxClass>,
@@ -9929,7 +11680,7 @@ pub struct TaxConfiguration {
     #[graphql(name = "id")]
     pub id: Option<ID>,
 
-    #[graphql(name = "privateMetadata")]
+    #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
 
     #[graphql(name = "metadata")]
@@ -9971,17 +11722,41 @@ impl TaxConfiguration {
 
     }
 
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
+    }
+
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
 
         self.metadata.clone()
 
     }
 
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        self.private_metadata.clone()
-
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(self.private_metadata.clone())
     }
+
 
 }
 
@@ -9989,6 +11764,9 @@ impl TaxConfiguration {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "TaxConfigurationCountableConnection")]
 pub struct TaxConfigurationCountableConnection {
+
+    #[graphql(name = "pageInfo")]
+    pub page_info: Option<crate::common::PageInfo>,
 
     #[graphql(name = "edges")]
     pub edges: Vec<TaxConfigurationCountableEdge>,
@@ -10002,6 +11780,9 @@ pub struct TaxConfigurationCountableConnection {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "TaxConfigurationCountableEdge")]
 pub struct TaxConfigurationCountableEdge {
+
+    #[graphql(name = "cursor")]
+    pub cursor: Option<String>,
 
     #[graphql(name = "node")]
     pub node: Option<TaxConfiguration>,
@@ -10270,7 +12051,7 @@ pub struct TransactionItem {
     #[graphql(name = "id")]
     pub id: Option<ID>,
 
-    #[graphql(name = "privateMetadata")]
+    #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
 
     #[graphql(name = "metadata")]
@@ -10344,17 +12125,41 @@ impl TransactionItem {
 
     }
 
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
+    }
+
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
 
         self.metadata.clone()
 
     }
 
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        self.private_metadata.clone()
-
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(self.private_metadata.clone())
     }
+
 
 }
 
@@ -10436,6 +12241,9 @@ pub struct TranslatableItemConnection {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "TranslatableItemEdge")]
 pub struct TranslatableItemEdge {
+
+    #[graphql(name = "cursor")]
+    pub cursor: Option<String>,
 
     #[graphql(name = "node")]
     pub node: Option<TranslatableItem>,
@@ -10524,7 +12332,7 @@ pub struct User {
     #[graphql(name = "id")]
     pub id: Option<ID>,
 
-    #[graphql(name = "privateMetadata")]
+    #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
 
     #[graphql(name = "metadata")]
@@ -10593,6 +12401,81 @@ pub struct User {
 #[ComplexObject]
 impl User {
 
+    #[graphql(name = "languageCode")]
+    async fn language_code(&self, ctx: &Context<'_>) -> Option<String> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let uid = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::account_user::Entity::find_by_id(uid)
+            .select_only()
+            .column(saleor_rustify_db::entities::account_user::Column::LanguageCode)
+            .into_tuple::<String>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+            .map(|s| s.replace('-', "_").to_uppercase())
+    }
+
+    #[graphql(name = "events")]
+    async fn events(&self, ctx: &Context<'_>) -> Vec<CustomerEvent> {
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else {
+            return vec![];
+        };
+        let Some(uid) = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)) else {
+            return vec![];
+        };
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
+        let rows = match saleor_rustify_db::entities::account_customerevent::Entity::find()
+            .filter(saleor_rustify_db::entities::account_customerevent::Column::UserId.eq(uid))
+            .order_by_asc(saleor_rustify_db::entities::account_customerevent::Column::Date)
+            .all(db)
+            .await
+        {
+            Ok(r) => r,
+            Err(_) => return vec![],
+        };
+        let mut out = Vec::with_capacity(rows.len());
+        for r in rows {
+            let ev_type = match r.r#type.to_uppercase().as_str() {
+                "ACCOUNT_CREATED" => Some(CustomerEventsEnum::ACCOUNTCREATED),
+                "ACCOUNT_ACTIVATED" => Some(CustomerEventsEnum::ACCOUNTACTIVATED),
+                "ACCOUNT_DEACTIVATED" => Some(CustomerEventsEnum::ACCOUNTDEACTIVATED),
+                "PASSWORD_RESET_LINK_SENT" => Some(CustomerEventsEnum::PASSWORDRESETLINKSENT),
+                "PASSWORD_RESET" => Some(CustomerEventsEnum::PASSWORDRESET),
+                "EMAIL_CHANGED_REQUEST" => Some(CustomerEventsEnum::EMAILCHANGEDREQUEST),
+                "PASSWORD_CHANGED" => Some(CustomerEventsEnum::PASSWORDCHANGED),
+                "EMAIL_CHANGED" => Some(CustomerEventsEnum::EMAILCHANGED),
+                "PLACED_ORDER" => Some(CustomerEventsEnum::PLACEDORDER),
+                "NOTE_ADDED_TO_ORDER" => Some(CustomerEventsEnum::NOTEADDEDTOORDER),
+                "DIGITAL_LINK_DOWNLOADED" => Some(CustomerEventsEnum::DIGITALLINKDOWNLOADED),
+                "CUSTOMER_DELETED" => Some(CustomerEventsEnum::CUSTOMERDELETED),
+                "NAME_ASSIGNED" => Some(CustomerEventsEnum::NAMEASSIGNED),
+                "EMAIL_ASSIGNED" => Some(CustomerEventsEnum::EMAILASSIGNED),
+                "NOTE_ADDED" => Some(CustomerEventsEnum::NOTEADDED),
+                _ => None,
+            };
+            let message = r.parameters.get("message").and_then(|v| v.as_str()).map(|s| s.to_string());
+            let count = r.parameters.get("count").and_then(|v| v.as_i64()).map(|n| n as i32);
+            let app = if let Some(aid) = r.app_id {
+                crate::apps::mini_app(db, aid).await.ok().flatten()
+            } else {
+                None
+            };
+            out.push(CustomerEvent {
+                id: Some(ID(crate::common::gid("CustomerEvent", r.id))),
+                date: Some(r.date.with_timezone(&Utc)),
+                r#type: ev_type,
+                user: Some(self.clone()),
+                app,
+                message,
+                count,
+                order: None,
+            });
+        }
+        out
+    }
+
     #[graphql(name = "assignedAttributes")]
     async fn assigned_attributes(&self, #[graphql(name = "limit")] _arg_limit: Option<i32>) -> Vec<AssignedAttribute> {
 
@@ -10607,37 +12490,346 @@ impl User {
 
     }
 
-    #[graphql(name = "orders")]
-    async fn orders(&self, ctx: &Context<'_>, #[graphql(name = "where")] _arg_where: Option<CustomerOrderWhereInput>, #[graphql(name = "before")] _arg_before: Option<String>, #[graphql(name = "after")] _arg_after: Option<String>, #[graphql(name = "first")] _arg_first: Option<i32>, #[graphql(name = "last")] _arg_last: Option<i32>) -> Option<crate::order::GqlOrderConnection> {
-
-        {
-        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
-        let uid: i32 = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)).unwrap_or(-1);
-        let db = match ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) {
-            Some(d) => d.clone(),
-            None => return None,
+    #[graphql(name = "checkout")]
+    async fn checkout(&self, ctx: &Context<'_>) -> Result<Option<Checkout>> {
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else {
+            return Ok(None);
         };
-        let n = saleor_rustify_db::entities::order_order::Entity::find()
-            .select_only()
-            .column(saleor_rustify_db::entities::order_order::Column::Id)
-            .filter(saleor_rustify_db::entities::order_order::Column::UserId.eq(uid))
-            .into_tuple::<uuid::Uuid>()
-            .all(&db)
+        let Some(uid) = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)) else {
+            return Ok(None);
+        };
+        let is_owner = crate::account::requester(ctx, db)
             .await
-            .unwrap_or_default()
-            .len();
-        Some(crate::order::GqlOrderConnection {
-            total_count: Some(n as i32),
-            edges: vec![],
-            page_info: crate::common::PageInfo {
-                has_next_page: false,
-                has_previous_page: false,
-                start_cursor: None,
-                end_cursor: None,
-            },
-        })
+            .map(|(cid, _)| cid > 0 && cid == uid)
+            .unwrap_or(false);
+        if !is_owner {
+            crate::account::require_perm(ctx, "manage_checkouts").await?;
+        }
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
+        let row = saleor_rustify_db::entities::checkout_checkout::Entity::find()
+            .filter(saleor_rustify_db::entities::checkout_checkout::Column::UserId.eq(uid))
+            .order_by_desc(saleor_rustify_db::entities::checkout_checkout::Column::LastChange)
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        Ok(row.map(|c| Checkout {
+            id: Some(ID(crate::common::gid("Checkout", c.token))),
+            created: Some(c.created_at.with_timezone(&Utc)),
+            tax_exemption: Some(c.tax_exemption),
+            metadata: c.metadata.as_ref().map(crate::common::json_to_metadata_items).unwrap_or_default(),
+            private_metadata: c.private_metadata.as_ref().map(crate::common::json_to_metadata_items).unwrap_or_default(),
+        }))
     }
 
+    #[graphql(name = "checkoutTokens")]
+    async fn checkout_tokens(
+        &self,
+        ctx: &Context<'_>,
+        #[graphql(name = "channel")] channel: Option<String>,
+    ) -> Result<Vec<String>> {
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else {
+            return Ok(vec![]);
+        };
+        let Some(uid) = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)) else {
+            return Ok(vec![]);
+        };
+        let is_owner = crate::account::requester(ctx, db)
+            .await
+            .map(|(cid, _)| cid > 0 && cid == uid)
+            .unwrap_or(false);
+        if !is_owner {
+            crate::account::require_perm(ctx, "manage_checkouts").await?;
+        }
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
+        let mut q = saleor_rustify_db::entities::checkout_checkout::Entity::find()
+            .select_only()
+            .column(saleor_rustify_db::entities::checkout_checkout::Column::Token)
+            .filter(saleor_rustify_db::entities::checkout_checkout::Column::UserId.eq(uid));
+        if let Some(slug) = channel.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            let cid: Option<i32> = saleor_rustify_db::entities::channel_channel::Entity::find()
+                .select_only()
+                .column(saleor_rustify_db::entities::channel_channel::Column::Id)
+                .filter(saleor_rustify_db::entities::channel_channel::Column::Slug.eq(slug))
+                .into_tuple::<i32>()
+                .one(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?;
+            let Some(cid) = cid else { return Ok(vec![]); };
+            q = q.filter(saleor_rustify_db::entities::checkout_checkout::Column::ChannelId.eq(cid));
+        }
+        let toks: Vec<uuid::Uuid> = q
+            .order_by_desc(saleor_rustify_db::entities::checkout_checkout::Column::LastChange)
+            .into_tuple::<uuid::Uuid>()
+            .all(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        Ok(toks.into_iter().map(|t| t.to_string()).collect())
+    }
+
+    #[graphql(name = "checkoutIds")]
+    async fn checkout_ids(
+        &self,
+        ctx: &Context<'_>,
+        #[graphql(name = "channel")] channel: Option<String>,
+    ) -> Result<Vec<ID>> {
+        let toks = self.checkout_tokens(ctx, channel).await?;
+        Ok(toks.into_iter().map(|t| ID(crate::common::gid("Checkout", t))).collect())
+    }
+
+    #[graphql(name = "checkouts")]
+    async fn checkouts(
+        &self,
+        ctx: &Context<'_>,
+        #[graphql(name = "channel")] channel: Option<String>,
+        #[graphql(name = "before")] _arg_before: Option<String>,
+        #[graphql(name = "after")] after: Option<String>,
+        #[graphql(name = "first")] first: Option<i32>,
+        #[graphql(name = "last")] _arg_last: Option<i32>,
+    ) -> Result<Option<CheckoutCountableConnection>> {
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else {
+            return Ok(None);
+        };
+        let Some(uid) = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)) else {
+            return Ok(None);
+        };
+        let is_owner = crate::account::requester(ctx, db)
+            .await
+            .map(|(cid, _)| cid > 0 && cid == uid)
+            .unwrap_or(false);
+        if !is_owner {
+            crate::account::require_perm(ctx, "manage_checkouts").await?;
+        }
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
+        let mut q = saleor_rustify_db::entities::checkout_checkout::Entity::find()
+            .filter(saleor_rustify_db::entities::checkout_checkout::Column::UserId.eq(uid));
+        if let Some(slug) = channel.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            let cid: Option<i32> = saleor_rustify_db::entities::channel_channel::Entity::find()
+                .select_only()
+                .column(saleor_rustify_db::entities::channel_channel::Column::Id)
+                .filter(saleor_rustify_db::entities::channel_channel::Column::Slug.eq(slug))
+                .into_tuple::<i32>()
+                .one(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?;
+            let Some(cid) = cid else {
+                return Ok(Some(CheckoutCountableConnection {
+                    page_info: Some(crate::common::PageInfo {
+                        has_next_page: false,
+                        has_previous_page: false,
+                        start_cursor: None,
+                        end_cursor: None,
+                    }),
+                    edges: vec![],
+                    total_count: Some(0),
+                }));
+            };
+            q = q.filter(saleor_rustify_db::entities::checkout_checkout::Column::ChannelId.eq(cid));
+        }
+        let rows = q
+            .order_by_desc(saleor_rustify_db::entities::checkout_checkout::Column::LastChange)
+            .all(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        let total = rows.len();
+        let off = after.and_then(|c| crate::common::decode_cursor(&c)).unwrap_or(0);
+        let lim = first.unwrap_or(100).clamp(0, 100) as usize;
+        let slice: Vec<_> = rows.into_iter().skip(off).take(lim).collect();
+        let has_next_page = off + slice.len() < total;
+        let edges: Vec<CheckoutCountableEdge> = slice
+            .into_iter()
+            .enumerate()
+            .map(|(i, c)| CheckoutCountableEdge {
+                cursor: Some(crate::common::encode_cursor(off + i + 1)),
+                node: Some(Checkout {
+                    id: Some(ID(crate::common::gid("Checkout", c.token))),
+                    created: Some(c.created_at.with_timezone(&Utc)),
+                    tax_exemption: Some(c.tax_exemption),
+                    metadata: c.metadata.as_ref().map(crate::common::json_to_metadata_items).unwrap_or_default(),
+                    private_metadata: c.private_metadata.as_ref().map(crate::common::json_to_metadata_items).unwrap_or_default(),
+                }),
+            })
+            .collect();
+        Ok(Some(CheckoutCountableConnection {
+            total_count: Some(total as i32),
+            page_info: Some(crate::common::PageInfo {
+                has_next_page,
+                has_previous_page: off > 0,
+                start_cursor: edges.first().and_then(|e| e.cursor.clone()),
+                end_cursor: edges.last().and_then(|e| e.cursor.clone()),
+            }),
+            edges,
+        }))
+    }
+
+    #[graphql(name = "orders")]
+    async fn orders(
+        &self,
+        ctx: &Context<'_>,
+        #[graphql(name = "where")] where_input: Option<CustomerOrderWhereInput>,
+        #[graphql(name = "before")] _arg_before: Option<String>,
+        #[graphql(name = "after")] after: Option<String>,
+        #[graphql(name = "first")] first: Option<i32>,
+        #[graphql(name = "last")] _arg_last: Option<i32>,
+    ) -> Result<Option<crate::order::GqlOrderConnection>> {
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else {
+            return Ok(None);
+        };
+        let Some(uid) = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)) else {
+            return Ok(None);
+        };
+        let is_owner = crate::account::requester(ctx, db)
+            .await
+            .map(|(cid, _)| cid > 0 && cid == uid)
+            .unwrap_or(false);
+        let can_manage_orders = crate::account::require_perm(ctx, "manage_orders").await.is_ok();
+        if !is_owner && !can_manage_orders {
+            return Err(crate::common::permission_denied(&["manage_orders"]));
+        }
+        let status_db = |s: &OrderStatus| -> &'static str {
+            match s {
+                OrderStatus::DRAFT => "draft",
+                OrderStatus::UNCONFIRMED => "unconfirmed",
+                OrderStatus::UNFULFILLED => "unfulfilled",
+                OrderStatus::PARTIALLYFULFILLED => "partially_fulfilled",
+                OrderStatus::PARTIALLYRETURNED => "partially_returned",
+                OrderStatus::RETURNED => "returned",
+                OrderStatus::FULFILLED => "fulfilled",
+                OrderStatus::CANCELED => "canceled",
+                OrderStatus::EXPIRED => "expired",
+            }
+        };
+        let mut q = saleor_rustify_db::entities::order_order::Entity::find()
+            .select_only()
+            .column(saleor_rustify_db::entities::order_order::Column::Id)
+            .filter(saleor_rustify_db::entities::order_order::Column::UserId.eq(uid));
+        if !can_manage_orders {
+            q = q.filter(saleor_rustify_db::entities::order_order::Column::Status.ne("draft"));
+        }
+        if let Some(w) = where_input.as_ref() {
+            if let Some(ids) = w.ids.as_ref() {
+                let parsed: Vec<uuid::Uuid> = ids.iter().filter_map(|i| crate::common::parse_uuid_gid(&i.0)).collect();
+                if parsed.is_empty() {
+                    return Ok(Some(crate::order::GqlOrderConnection {
+                        total_count: Some(0),
+                        edges: vec![],
+                        page_info: crate::common::PageInfo { has_next_page: false, has_previous_page: false, start_cursor: None, end_cursor: None },
+                    }));
+                }
+                q = q.filter(saleor_rustify_db::entities::order_order::Column::Id.is_in(parsed));
+            }
+            if let Some(st) = w.status.as_ref() {
+                if let Some(eq) = st.eq.as_ref() {
+                    q = q.filter(saleor_rustify_db::entities::order_order::Column::Status.eq(status_db(eq)));
+                }
+                if let Some(one_of) = st.one_of.as_ref() {
+                    if one_of.is_empty() {
+                        return Ok(Some(crate::order::GqlOrderConnection {
+                            total_count: Some(0),
+                            edges: vec![],
+                            page_info: crate::common::PageInfo { has_next_page: false, has_previous_page: false, start_cursor: None, end_cursor: None },
+                        }));
+                    }
+                    let vals: Vec<&'static str> = one_of.iter().map(status_db).collect();
+                    q = q.filter(saleor_rustify_db::entities::order_order::Column::Status.is_in(vals));
+                }
+            }
+            if let Some(num) = w.number.as_ref() {
+                if let Some(eq) = num.eq {
+                    q = q.filter(saleor_rustify_db::entities::order_order::Column::Number.eq(eq));
+                }
+                if let Some(one_of) = num.one_of.as_ref() {
+                    if one_of.is_empty() {
+                        return Ok(Some(crate::order::GqlOrderConnection {
+                            total_count: Some(0),
+                            edges: vec![],
+                            page_info: crate::common::PageInfo { has_next_page: false, has_previous_page: false, start_cursor: None, end_cursor: None },
+                        }));
+                    }
+                    q = q.filter(saleor_rustify_db::entities::order_order::Column::Number.is_in(one_of.clone()));
+                }
+                if let Some(r) = num.range.as_ref() {
+                    if let Some(gte) = r.gte {
+                        q = q.filter(saleor_rustify_db::entities::order_order::Column::Number.gte(gte));
+                    }
+                    if let Some(lte) = r.lte {
+                        q = q.filter(saleor_rustify_db::entities::order_order::Column::Number.lte(lte));
+                    }
+                }
+            }
+            if let Some(ca) = w.created_at.as_ref() {
+                if let Some(gte) = ca.gte {
+                    q = q.filter(saleor_rustify_db::entities::order_order::Column::CreatedAt.gte(gte));
+                }
+                if let Some(lte) = ca.lte {
+                    q = q.filter(saleor_rustify_db::entities::order_order::Column::CreatedAt.lte(lte));
+                }
+            }
+            if let Some(ua) = w.updated_at.as_ref() {
+                if let Some(gte) = ua.gte {
+                    q = q.filter(saleor_rustify_db::entities::order_order::Column::UpdatedAt.gte(gte));
+                }
+                if let Some(lte) = ua.lte {
+                    q = q.filter(saleor_rustify_db::entities::order_order::Column::UpdatedAt.lte(lte));
+                }
+            }
+            if let Some(ch) = w.channel_id.as_ref() {
+                if let Some(raw_eq) = ch.eq.as_ref() {
+                    let Some(eq) = saleor_rustify_db::catalog::parse_gid(&raw_eq.0) else {
+                        return Ok(Some(crate::order::GqlOrderConnection {
+                            total_count: Some(0),
+                            edges: vec![],
+                            page_info: crate::common::PageInfo { has_next_page: false, has_previous_page: false, start_cursor: None, end_cursor: None },
+                        }));
+                    };
+                    q = q.filter(saleor_rustify_db::entities::order_order::Column::ChannelId.eq(eq));
+                }
+                if let Some(one_of) = ch.one_of.as_ref() {
+                    let cids: Vec<i32> = one_of.iter().filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0)).collect();
+                    if cids.is_empty() {
+                        return Ok(Some(crate::order::GqlOrderConnection {
+                            total_count: Some(0),
+                            edges: vec![],
+                            page_info: crate::common::PageInfo { has_next_page: false, has_previous_page: false, start_cursor: None, end_cursor: None },
+                        }));
+                    }
+                    q = q.filter(saleor_rustify_db::entities::order_order::Column::ChannelId.is_in(cids));
+                }
+            }
+        }
+        let ids: Vec<uuid::Uuid> = q
+            .order_by_desc(saleor_rustify_db::entities::order_order::Column::Number)
+            .into_tuple::<uuid::Uuid>()
+            .all(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        let total = ids.len();
+        let off = after.and_then(|c| crate::common::decode_cursor(&c)).unwrap_or(0);
+        let lim = first.unwrap_or(100).clamp(0, 100) as usize;
+        let page: Vec<uuid::Uuid> = ids.into_iter().skip(off).take(lim).collect();
+        let has_next_page = off + page.len() < total;
+        let mut edges = Vec::with_capacity(page.len());
+        for (i, oid) in page.into_iter().enumerate() {
+            if let Some(mut ord) = crate::order::order_view(db, oid).await? {
+                if !can_manage_orders {
+                    ord.events = vec![];
+                }
+                edges.push(crate::order::GqlOrderEdge {
+                    cursor: crate::common::encode_cursor(off + i + 1),
+                    node: ord,
+                });
+            }
+        }
+        Ok(Some(crate::order::GqlOrderConnection {
+            total_count: Some(total as i32),
+            page_info: crate::common::PageInfo {
+                has_next_page,
+                has_previous_page: off > 0,
+                start_cursor: edges.first().map(|e| e.cursor.clone()),
+                end_cursor: edges.last().map(|e| e.cursor.clone()),
+            },
+            edges,
+        }))
     }
 
     #[graphql(name = "avatar")]
@@ -10660,17 +12852,41 @@ impl User {
 
     }
 
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        crate::account::require_user_private_meta_perm(ctx, self.is_staff, self.id.as_ref()).await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_user_private_meta_perm(ctx, self.is_staff, self.id.as_ref()).await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
+    }
+
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
 
         self.metadata.clone()
 
     }
 
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        self.private_metadata.clone()
-
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_user_private_meta_perm(ctx, self.is_staff, self.id.as_ref()).await?;
+        Ok(self.private_metadata.clone())
     }
+
 
 }
 
@@ -10777,6 +12993,16 @@ impl VariantPricingInfo {
     async fn discount(&self) -> Option<crate::order::GqlTaxedMoney> {
         None
     }
+
+    #[graphql(name = "priceLocalCurrency")]
+    async fn price_local_currency(&self) -> Option<crate::order::GqlTaxedMoney> {
+        None
+    }
+
+    #[graphql(name = "discountLocalCurrency")]
+    async fn discount_local_currency(&self) -> Option<crate::order::GqlTaxedMoney> {
+        None
+    }
 }
 
 
@@ -10787,7 +13013,7 @@ pub struct Voucher {
     #[graphql(name = "id")]
     pub id: Option<ID>,
 
-    #[graphql(name = "privateMetadata")]
+    #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
 
     #[graphql(name = "metadata")]
@@ -10852,6 +13078,11 @@ impl Voucher {
         self.channel_listings.first().and_then(|l| l.discount_value)
     }
 
+    #[graphql(name = "currency")]
+    async fn currency(&self) -> Option<String> {
+        self.channel_listings.first().and_then(|l| l.currency.clone())
+    }
+
     #[graphql(name = "codes")]
     async fn codes(&self, #[graphql(name = "before")] _arg_before: Option<String>, #[graphql(name = "after")] _arg_after: Option<String>, #[graphql(name = "first")] _arg_first: Option<i32>, #[graphql(name = "last")] _arg_last: Option<i32>) -> Option<VoucherCodeCountableConnection> {
 
@@ -10908,17 +13139,41 @@ impl Voucher {
 
     }
 
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
+    }
+
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
 
         self.metadata.clone()
 
     }
 
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        self.private_metadata.clone()
-
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(self.private_metadata.clone())
     }
+
 
 }
 
@@ -11052,6 +13307,9 @@ pub struct VoucherCodeCountableConnection {
 #[graphql(name = "VoucherCodeCountableEdge")]
 pub struct VoucherCodeCountableEdge {
 
+    #[graphql(name = "cursor")]
+    pub cursor: Option<String>,
+
     #[graphql(name = "node")]
     pub node: Option<VoucherCode>,
 
@@ -11068,12 +13326,19 @@ pub struct VoucherCountableConnection {
     #[graphql(name = "edges")]
     pub edges: Vec<VoucherCountableEdge>,
 
+
+    #[graphql(name = "totalCount")]
+    pub total_count: Option<i32>,
+
 }
 
 
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "VoucherCountableEdge")]
 pub struct VoucherCountableEdge {
+
+    #[graphql(name = "cursor")]
+    pub cursor: Option<String>,
 
     #[graphql(name = "node")]
     pub node: Option<Voucher>,
@@ -11212,7 +13477,7 @@ pub struct Warehouse {
     #[graphql(name = "id")]
     pub id: Option<ID>,
 
-    #[graphql(name = "privateMetadata")]
+    #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
 
     #[graphql(name = "metadata")]
@@ -11289,17 +13554,41 @@ impl Warehouse {
 
     }
 
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(&self, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
+    }
+
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
 
         self.metadata.clone()
 
     }
 
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-
-        self.private_metadata.clone()
-
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(self.private_metadata.clone())
     }
+
 
 }
 
@@ -11323,6 +13612,9 @@ pub struct WarehouseCountableConnection {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "WarehouseCountableEdge")]
 pub struct WarehouseCountableEdge {
+
+    #[graphql(name = "cursor")]
+    pub cursor: Option<String>,
 
     #[graphql(name = "node")]
     pub node: Option<Warehouse>,
@@ -11748,6 +14040,8 @@ pub enum Node {
 
     Channel(Channel),
 
+    Checkout(Checkout),
+
     Collection(Collection),
 
     CollectionTranslatableContent(CollectionTranslatableContent),
@@ -11846,7 +14140,14 @@ pub enum Node {
 
 
 #[derive(Interface, Clone)]
-#[graphql(field(name = "metadata", method = "gen_iface_metadata", ty = "Vec<crate::common::MetadataItem>"), field(name = "privateMetadata", method = "gen_iface_private_metadata", ty = "Vec<crate::common::MetadataItem>"))]
+#[graphql(
+    field(name = "metadata", method = "gen_iface_metadata", ty = "Vec<crate::common::MetadataItem>"),
+    field(name = "privateMetadata", method = "private_metadata_gated", ty = "Vec<crate::common::MetadataItem>"),
+    field(name = "metafield", method = "metafield", arg(name = "key", ty = "String"), ty = "Option<String>"),
+    field(name = "metafields", method = "metafields", arg(name = "keys", ty = "Option<Vec<String>>"), ty = "Option<crate::common::GqlMetadata>"),
+    field(name = "privateMetafield", method = "private_metafield", arg(name = "key", ty = "String"), ty = "Option<String>"),
+    field(name = "privateMetafields", method = "private_metafields", arg(name = "keys", ty = "Option<Vec<String>>"), ty = "Option<crate::common::GqlMetadata>")
+)]
 #[graphql(name = "ObjectWithMetadata")]
 pub enum ObjectWithMetadata {
 
@@ -11859,6 +14160,8 @@ pub enum ObjectWithMetadata {
     Category(Category),
 
     Channel(Channel),
+
+    Checkout(Checkout),
 
     Collection(Collection),
 
@@ -11930,5 +14233,210 @@ pub enum PaymentMethodDetails {
 
     OtherPaymentMethodDetails(OtherPaymentMethodDetails),
 
+}
+
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "PreorderThreshold")]
+pub struct PreorderThreshold {
+    #[graphql(name = "quantity")]
+    pub quantity: Option<i32>,
+    #[graphql(name = "soldUnits")]
+    pub sold_units: i32,
+}
+
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "TransactionSummary")]
+pub struct TransactionSummary {
+    #[graphql(name = "createdAt")]
+    pub created_at: DateTime<Utc>,
+    #[graphql(name = "paymentMethodDetails")]
+    pub payment_method_details: Option<PaymentMethodDetails>,
+    #[graphql(name = "authorizedAmount")]
+    pub authorized_amount: crate::common::Money,
+    #[graphql(name = "authorizePendingAmount")]
+    pub authorize_pending_amount: crate::common::Money,
+    #[graphql(name = "chargedAmount")]
+    pub charged_amount: crate::common::Money,
+    #[graphql(name = "chargePendingAmount")]
+    pub charge_pending_amount: crate::common::Money,
+    #[graphql(name = "refundedAmount")]
+    pub refunded_amount: crate::common::Money,
+    #[graphql(name = "canceledAmount")]
+    pub canceled_amount: crate::common::Money,
+}
+
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "PromotionTranslation")]
+pub struct PromotionTranslation {
+    #[graphql(name = "id")]
+    pub id: ID,
+    #[graphql(name = "language")]
+    pub language: crate::commerce::GqlLanguageDisplay,
+    #[graphql(name = "name")]
+    pub name: Option<String>,
+    #[graphql(name = "description")]
+    pub description: Option<GenJSONString>,
+}
+
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "PromotionRuleTranslation")]
+pub struct PromotionRuleTranslation {
+    #[graphql(name = "id")]
+    pub id: ID,
+    #[graphql(name = "language")]
+    pub language: crate::commerce::GqlLanguageDisplay,
+    #[graphql(name = "name")]
+    pub name: Option<String>,
+    #[graphql(name = "description")]
+    pub description: Option<GenJSONString>,
+}
+
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "CustomerEvent")]
+pub struct CustomerEvent {
+    #[graphql(name = "id")]
+    pub id: Option<ID>,
+    #[graphql(name = "date")]
+    pub date: Option<DateTime<Utc>>,
+    #[graphql(name = "type")]
+    pub r#type: Option<CustomerEventsEnum>,
+    #[graphql(name = "user")]
+    pub user: Option<User>,
+    #[graphql(name = "app")]
+    pub app: Option<App>,
+    #[graphql(name = "message")]
+    pub message: Option<String>,
+    #[graphql(name = "count")]
+    pub count: Option<i32>,
+    #[graphql(name = "order")]
+    pub order: Option<Order>,
+}
+
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "PromotionCreatedEvent")]
+pub struct PromotionCreatedEvent {
+    pub id: Option<ID>,
+    pub date: DateTime<Utc>,
+    #[graphql(name = "type")]
+    pub r#type: PromotionEventsEnum,
+    #[graphql(name = "createdBy")]
+    pub created_by: Option<UserOrApp>,
+}
+
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "PromotionUpdatedEvent")]
+pub struct PromotionUpdatedEvent {
+    pub id: Option<ID>,
+    pub date: DateTime<Utc>,
+    #[graphql(name = "type")]
+    pub r#type: PromotionEventsEnum,
+    #[graphql(name = "createdBy")]
+    pub created_by: Option<UserOrApp>,
+}
+
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "PromotionStartedEvent")]
+pub struct PromotionStartedEvent {
+    pub id: Option<ID>,
+    pub date: DateTime<Utc>,
+    #[graphql(name = "type")]
+    pub r#type: PromotionEventsEnum,
+    #[graphql(name = "createdBy")]
+    pub created_by: Option<UserOrApp>,
+}
+
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "PromotionEndedEvent")]
+pub struct PromotionEndedEvent {
+    pub id: Option<ID>,
+    pub date: DateTime<Utc>,
+    #[graphql(name = "type")]
+    pub r#type: PromotionEventsEnum,
+    #[graphql(name = "createdBy")]
+    pub created_by: Option<UserOrApp>,
+}
+
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "PromotionRuleCreatedEvent")]
+pub struct PromotionRuleCreatedEvent {
+    pub id: Option<ID>,
+    pub date: DateTime<Utc>,
+    #[graphql(name = "type")]
+    pub r#type: PromotionEventsEnum,
+    #[graphql(name = "createdBy")]
+    pub created_by: Option<UserOrApp>,
+    #[graphql(name = "ruleId")]
+    pub rule_id: Option<String>,
+}
+
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "PromotionRuleUpdatedEvent")]
+pub struct PromotionRuleUpdatedEvent {
+    pub id: Option<ID>,
+    pub date: DateTime<Utc>,
+    #[graphql(name = "type")]
+    pub r#type: PromotionEventsEnum,
+    #[graphql(name = "createdBy")]
+    pub created_by: Option<UserOrApp>,
+    #[graphql(name = "ruleId")]
+    pub rule_id: Option<String>,
+}
+
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "PromotionRuleDeletedEvent")]
+pub struct PromotionRuleDeletedEvent {
+    pub id: Option<ID>,
+    pub date: DateTime<Utc>,
+    #[graphql(name = "type")]
+    pub r#type: PromotionEventsEnum,
+    #[graphql(name = "createdBy")]
+    pub created_by: Option<UserOrApp>,
+    #[graphql(name = "ruleId")]
+    pub rule_id: Option<String>,
+}
+
+#[derive(Union, Clone)]
+#[graphql(name = "PromotionEvent")]
+pub enum PromotionEvent {
+    Created(PromotionCreatedEvent),
+    Updated(PromotionUpdatedEvent),
+    Started(PromotionStartedEvent),
+    Ended(PromotionEndedEvent),
+    RuleCreated(PromotionRuleCreatedEvent),
+    RuleUpdated(PromotionRuleUpdatedEvent),
+    RuleDeleted(PromotionRuleDeletedEvent),
+}
+
+#[derive(Interface, Clone)]
+#[graphql(
+    name = "PromotionEventInterface",
+    field(name = "id", ty = "&Option<ID>"),
+    field(name = "date", ty = "&DateTime<Utc>"),
+    field(name = "type", ty = "&PromotionEventsEnum"),
+    field(name = "createdBy", method = "created_by", ty = "&Option<UserOrApp>")
+)]
+pub enum PromotionEventInterface {
+    Created(PromotionCreatedEvent),
+    Updated(PromotionUpdatedEvent),
+    Started(PromotionStartedEvent),
+    Ended(PromotionEndedEvent),
+    RuleCreated(PromotionRuleCreatedEvent),
+    RuleUpdated(PromotionRuleUpdatedEvent),
+    RuleDeleted(PromotionRuleDeletedEvent),
+}
+
+#[derive(Interface, Clone)]
+#[graphql(
+    name = "PromotionRuleEventInterface",
+    field(name = "id", ty = "&Option<ID>"),
+    field(name = "date", ty = "&DateTime<Utc>"),
+    field(name = "type", ty = "&PromotionEventsEnum"),
+    field(name = "createdBy", method = "created_by", ty = "&Option<UserOrApp>"),
+    field(name = "ruleId", method = "rule_id", ty = "&Option<String>")
+)]
+pub enum PromotionRuleEventInterface {
+    RuleCreated(PromotionRuleCreatedEvent),
+    RuleUpdated(PromotionRuleUpdatedEvent),
+    RuleDeleted(PromotionRuleDeletedEvent),
 }
 

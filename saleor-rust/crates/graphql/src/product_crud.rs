@@ -485,6 +485,28 @@ async fn assign_product_attributes(
         }
 
         let mut value_ids: Vec<i32> = vec![];
+        // Track existing file AttributeValue rows assigned to this (product, attr)
+        // so identical file URLs are reused and replaced/cleared orphans are removed.
+        let old_file_vals: Vec<(i32, Option<String>)> = if attr.input_type == "file" {
+            q_all(
+                db,
+                "SELECT v.id, v.file_url FROM attribute_assignedproductattributevalue ap \
+                 JOIN attribute_attributevalue v ON v.id = ap.value_id \
+                 WHERE ap.product_id = $1 AND v.attribute_id = $2",
+                vec![pid.into(), attr.id.into()],
+            )
+            .await?
+            .into_iter()
+            .filter_map(|r| {
+                Some((
+                    r.try_get::<i32>("", "id").ok()?,
+                    r.try_get::<Option<String>>("", "file_url").ok().flatten(),
+                ))
+            })
+            .collect()
+        } else {
+            vec![]
+        };
         let selectable = matches!(
             attr.input_type.as_str(),
             "dropdown" | "multiselect" | "swatch"
@@ -939,24 +961,36 @@ async fn assign_product_attributes(
                     )),
                 }
             } else if let Some(f) = inp.file.as_ref() {
-                let name = f.rsplit('/').next().unwrap_or(f).to_string();
-                let mut sql = String::from(
-                    "INSERT INTO attribute_attributevalue (name, attribute_id, slug, value, file_url, content_type) VALUES ($1, $2, $3, '', $4, $5) RETURNING id",
-                );
-                let _ = &mut sql;
-                let row = q_one(
-                    db,
-                    &sql,
-                    vec![
-                        name.clone().into(),
-                        attr.id.into(),
-                        unique_attr_value_slug(db, attr.id, &slugify(&name)).await?.into(),
-                        f.clone().into(),
-                        inp.content_type.clone().into(),
-                    ],
-                )
-                .await?;
-                made = row.and_then(|r| r.try_get::<i32>("", "id").ok());
+                if f.trim().is_empty() {
+                    if attr.value_required {
+                        errors.push(perr_attrs(
+                            "The attribute value cannot be empty.",
+                            gen::ProductErrorCode::REQUIRED,
+                            Some(vec![ID(crate::common::gid("Attribute", attr.id))]),
+                            None,
+                        ));
+                    }
+                } else if let Some((existing_id, _)) = old_file_vals
+                    .iter()
+                    .find(|(_, u)| u.as_deref() == Some(f.as_str()))
+                {
+                    made = Some(*existing_id);
+                } else {
+                    let name = f.rsplit('/').next().unwrap_or(f).to_string();
+                    let row = q_one(
+                        db,
+                        "INSERT INTO attribute_attributevalue (name, attribute_id, slug, value, file_url, content_type) VALUES ($1, $2, $3, '', $4, $5) RETURNING id",
+                        vec![
+                            name.clone().into(),
+                            attr.id.into(),
+                            unique_attr_value_slug(db, attr.id, &slugify(&name)).await?.into(),
+                            f.clone().into(),
+                            inp.content_type.clone().into(),
+                        ],
+                    )
+                    .await?;
+                    made = row.and_then(|r| r.try_get::<i32>("", "id").ok());
+                }
             } else if attr.input_type == "file" {
                 if attr.value_required {
                     errors.push(perr_attrs(
@@ -1208,16 +1242,7 @@ async fn assign_product_attributes(
             }
         }
 
-        if value_ids.is_empty() {
-            let _ = exec(
-                db,
-                "DELETE FROM attribute_assignedproductattributevalue WHERE product_id = $1 AND value_id IN (SELECT id FROM attribute_attributevalue WHERE attribute_id = $2)",
-                vec![pid.into(), attr.id.into()],
-            )
-            .await;
-            continue;
-        }
-        // replace existing assignment for this attribute
+        // Replace or clear existing assignment for this attribute.
         exec(
             db,
             "DELETE FROM attribute_assignedproductattributevalue WHERE product_id = $1 AND value_id IN (SELECT id FROM attribute_attributevalue WHERE attribute_id = $2)",
@@ -1231,6 +1256,36 @@ async fn assign_product_attributes(
                 vec![(i as i32).into(), (*vid).into(), pid.into()],
             )
             .await?;
+        }
+        // Delete orphaned file-type AttributeValue rows no longer referenced anywhere.
+        for (old_id, _) in old_file_vals {
+            if !value_ids.contains(&old_id) {
+                let still_used = q_one(
+                    db,
+                    "SELECT 1 FROM attribute_assignedproductattributevalue WHERE value_id = $1 \
+                     UNION ALL SELECT 1 FROM attribute_assignedvariantattributevalue WHERE value_id = $1 \
+                     UNION ALL SELECT 1 FROM attribute_assignedpageattributevalue WHERE value_id = $1 \
+                     UNION ALL SELECT 1 FROM attribute_assigneduserattributevalue WHERE value_id = $1 \
+                     LIMIT 1",
+                    vec![old_id.into()],
+                )
+                .await?
+                .is_some();
+                if !still_used {
+                    exec(
+                        db,
+                        "DELETE FROM attribute_attributevaluetranslation WHERE attribute_value_id = $1",
+                        vec![old_id.into()],
+                    )
+                    .await?;
+                    exec(
+                        db,
+                        "DELETE FROM attribute_attributevalue WHERE id = $1",
+                        vec![old_id.into()],
+                    )
+                    .await?;
+                }
+            }
         }
     }
     Ok(())

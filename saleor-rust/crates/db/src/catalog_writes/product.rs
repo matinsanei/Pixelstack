@@ -5,7 +5,7 @@ use sea_orm::{
     QueryFilter, QuerySelect, Set, Statement, TransactionTrait,
 };
 
-use super::common::{exec, now, plaintext_of, slug_taken};
+use super::common::{delete_ref_attribute_values_tx, exec, now, plaintext_of, slug_taken};
 use super::variant::{
     create_variant, delete_variants_tx, set_variant_stock, update_variant,
     upsert_variant_listing, VariantPatch,
@@ -147,6 +147,7 @@ pub async fn delete_product(db: &DatabaseConnection, id: i32) -> Result<()> {
         .filter_map(|r| r.try_get::<i32>("", "id").ok())
         .collect();
     delete_variants_tx(&txn, &vids).await?;
+    delete_ref_attribute_values_tx(&txn, "reference_product_id", &[id]).await?;
     exec(&txn, "UPDATE product_product SET default_variant_id = NULL WHERE id = $1", vec![id.into()]).await?;
     // Cached renditions first (FK has no DB-level cascade; same reason as
     // in `delete_media`).

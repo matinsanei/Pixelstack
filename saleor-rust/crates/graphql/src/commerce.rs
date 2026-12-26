@@ -30,17 +30,48 @@ pub struct GqlStockConnection {
 
 async fn warehouse_gen(db: &sea_orm::DatabaseConnection, wid: uuid::Uuid) -> Result<Option<gen::Warehouse>, String> {
     use sea_orm::EntityTrait;
-    let row = saleor_rustify_db::entities::warehouse_warehouse::Entity::find_by_id(wid)
+    let Some(w) = saleor_rustify_db::entities::warehouse_warehouse::Entity::find_by_id(wid)
+        .one(db).await.map_err(|e| e.to_string())? else {
+        return Ok(None);
+    };
+    let addr_row = saleor_rustify_db::entities::account_address::Entity::find_by_id(w.address_id)
         .one(db).await.map_err(|e| e.to_string())?;
-    Ok(row.map(|w| {
-        let mut g = crate::metadata::lit_warehouse(crate::common::gid("Warehouse", wid), vec![], vec![]);
-        g.name = Some(w.name);
-        g.slug = Some(w.slug);
-        g.email = Some(w.email);
-        g.is_private = Some(w.is_private);
-        g.click_and_collect_option = Some(w.click_and_collect_option.to_uppercase());
-        g
-    }))
+    let mut g = crate::metadata::lit_warehouse(
+        crate::common::gid("Warehouse", wid),
+        crate::common::json_to_metadata_items(&w.metadata),
+        crate::common::json_to_metadata_items(&w.private_metadata),
+    );
+    g.name = Some(w.name);
+    g.slug = Some(w.slug);
+    g.email = Some(w.email);
+    g.is_private = Some(w.is_private);
+    g.click_and_collect_option = Some(w.click_and_collect_option.to_uppercase());
+    g.external_reference = w.external_reference;
+    if let Some(a) = addr_row {
+        g.company_name = Some(a.company_name.clone());
+        g.address = Some(crate::order::GqlAddress {
+            id: ID(crate::common::gid("Address", a.id)),
+            city: a.city,
+            city_area: a.city_area,
+            company_name: a.company_name,
+            country: crate::common::GqlCountryDisplay {
+                code: a.country.clone(),
+                country: crate::common::country_name(&a.country),
+            },
+            country_area: a.country_area,
+            first_name: a.first_name,
+            last_name: a.last_name,
+            phone: if a.phone.is_empty() { None } else { Some(a.phone) },
+            postal_code: a.postal_code,
+            street_address_1: a.street_address_1,
+            street_address_2: a.street_address_2,
+            metadata: crate::common::json_to_metadata_items(&a.metadata),
+            private_metadata: crate::common::json_to_metadata_items(&a.private_metadata),
+            is_default_shipping_address: None,
+            is_default_billing_address: None,
+        });
+    }
+    Ok(Some(g))
 }
 
 async fn stock_node(db: &sea_orm::DatabaseConnection, sid: i32) -> Result<Option<gen::Stock>, String> {
@@ -74,7 +105,7 @@ async fn tax_config_node(db: &sea_orm::DatabaseConnection, tid: i32) -> Result<O
     .into_iter().filter_map(|c| {
         let code = c.try_get::<String>("", "country").ok()?;
         Some(gen::TaxConfigurationPerCountry {
-            country: Some(crate::common::GqlCountryDisplay { code: code.clone(), country: code }),
+            country: Some(crate::common::GqlCountryDisplay { code: code.clone(), country: crate::common::country_name(&code) }),
             charge_taxes: c.try_get::<bool>("", "charge_taxes").ok(),
             tax_calculation_strategy: c.try_get::<Option<String>>("", "tax_calculation_strategy").ok().flatten(),
             display_gross_prices: c.try_get::<bool>("", "display_gross_prices").ok(),
@@ -228,11 +259,15 @@ pub struct GqlTaxExemptionManage {
 }
 
 fn werr(field: Option<String>, message: String) -> gen::WarehouseError {
-    gen::WarehouseError { field, message: Some(message), code: None, shipping_zones: vec![] }
+    let code = crate::common::infer_error_code(&message).to_string();
+    let field = field.or_else(|| crate::common::infer_error_field(&message));
+    gen::WarehouseError { field, message: Some(message), code: Some(code), shipping_zones: vec![] }
 }
 
 fn gcerr(field: Option<String>, message: String) -> gen::GiftCardError {
-    gen::GiftCardError { field, message: Some(message), code: None }
+    let code = crate::common::infer_error_code(&message).to_string();
+    let field = field.or_else(|| crate::common::infer_error_field(&message));
+    gen::GiftCardError { field, message: Some(message), code: Some(code) }
 }
 
 #[derive(SimpleObject, Clone)]
@@ -242,8 +277,41 @@ pub struct GqlPromotionBulkDelete {
     pub errors: Vec<gen::DiscountError>,
 }
 
+async fn resolve_sale_uuid(db: &sea_orm::DatabaseConnection, raw_id: &str) -> Result<Option<uuid::Uuid>, Error> {
+    if let Some(u) = crate::common::parse_uuid_gid(raw_id) {
+        return Ok(Some(u));
+    }
+    if let Some(old_id) = saleor_rustify_db::catalog::parse_gid(raw_id) {
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+        return saleor_rustify_db::entities::discount_promotion::Entity::find()
+            .select_only()
+            .column(saleor_rustify_db::entities::discount_promotion::Column::Id)
+            .filter(saleor_rustify_db::entities::discount_promotion::Column::OldSaleId.eq(old_id))
+            .into_tuple::<uuid::Uuid>()
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()));
+    }
+    Ok(None)
+}
+
 fn discount_err(field: Option<String>, message: String) -> gen::DiscountError {
-    gen::DiscountError { field, message: Some(message), code: None, channels: vec![], voucher_codes: vec![] }
+    let low = message.to_lowercase();
+    let (inferred_field, inferred_code) = if low.contains("external reference already exists") {
+        (Some("externalReference".to_string()), "UNIQUE".to_string())
+    } else if low.contains("cannot be combined") {
+        (Some("code".to_string()), "GRAPHQL_ERROR".to_string())
+    } else if low.contains("duplicated promo codes") {
+        (Some("codes".to_string()), "DUPLICATED_INPUT_ITEM".to_string())
+    } else if low.contains("promo code already exists") {
+        (Some("codes".to_string()), "ALREADY_EXISTS".to_string())
+    } else if low.contains("reward value must be positive") {
+        (Some("discountValue".to_string()), "INVALID".to_string())
+    } else {
+        (crate::common::infer_error_field(&message), crate::common::infer_error_code(&message).to_string())
+    };
+    let field = field.or(inferred_field);
+    gen::DiscountError { field, message: Some(message), code: Some(inferred_code), channels: vec![], voucher_codes: vec![] }
 }
 
 fn reward_value_type_str(v: &gen::RewardValueTypeEnum) -> String {
@@ -410,6 +478,9 @@ fn catalogue_ids(input: &gen::CatalogueInput) -> (Vec<i32>, Vec<i32>, Vec<i32>, 
 
 /// VoucherInput → db NewVoucher (type inferred from catalogue assignment).
 async fn voucher_from(input: gen::VoucherInput) -> std::result::Result<saleor_rustify_db::promo_writes::NewVoucher, String> {
+    if input.code.as_deref().map(|s| !s.is_empty()).unwrap_or(false) && input.add_codes.is_some() {
+        return Err("Argument 'code' cannot be combined with 'addCodes'.".to_string());
+    }
     let products: Vec<i32> = input.products.clone().unwrap_or_default().iter().filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0)).collect();
     let variants: Vec<i32> = input.variants.clone().unwrap_or_default().iter().filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0)).collect();
     let categories: Vec<i32> = input.categories.clone().unwrap_or_default().iter().filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0)).collect();
@@ -418,9 +489,15 @@ async fn voucher_from(input: gen::VoucherInput) -> std::result::Result<saleor_ru
     if let Some(c) = input.code.clone() {
         codes.push(c);
     }
+    let voucher_type = match input.r#type {
+        Some(gen::VoucherTypeEnum::ENTIREORDER) => "entire_order".to_string(),
+        Some(gen::VoucherTypeEnum::SPECIFICPRODUCT) => "specific_product".to_string(),
+        Some(gen::VoucherTypeEnum::SHIPPING) => "shipping".to_string(),
+        None => saleor_rustify_db::promo_writes::infer_voucher_type(products.len(), variants.len(), categories.len(), collections.len()),
+    };
     Ok(saleor_rustify_db::promo_writes::NewVoucher {
         name: input.name.clone(),
-        voucher_type: saleor_rustify_db::promo_writes::infer_voucher_type(products.len(), variants.len(), categories.len(), collections.len()),
+        voucher_type,
         discount_value_type: input.discount_value_type.clone().map(|v| discount_value_type_str(&v)).unwrap_or_else(|| "fixed".to_string()),
         products,
         variants,
@@ -498,12 +575,12 @@ async fn assemble_voucher(db: &sea_orm::DatabaseConnection, vid: i32) -> Result<
         .split(',')
         .map(|s| s.trim())
         .filter(|s| !s.is_empty())
-        .map(|s| crate::common::GqlCountryDisplay { code: s.to_string(), country: s.to_string() })
+        .map(|s| crate::common::GqlCountryDisplay { code: s.to_string(), country: crate::common::country_name(s) })
         .collect();
     Ok(gen::Voucher {
         id: Some(ID(crate::common::gid("Voucher", vid))),
-        private_metadata: vec![],
-        metadata: vec![],
+        private_metadata: crate::common::json_to_metadata_items(&v.private_metadata),
+        metadata: crate::common::json_to_metadata_items(&v.metadata),
         name: v.name.clone(),
         external_reference: v.external_reference.clone(),
         code: None,
@@ -546,7 +623,9 @@ pub struct GqlShopFetchTaxRates {
 }
 
 fn merr(field: Option<String>, message: String) -> gen::MenuError {
-    gen::MenuError { field, message: Some(message), code: None }
+    let code = crate::common::infer_error_code(&message).to_string();
+    let field = field.or_else(|| crate::common::infer_error_field(&message));
+    gen::MenuError { field, message: Some(message), code: Some(code) }
 }
 
 #[derive(SimpleObject, Clone)]
@@ -590,7 +669,9 @@ async fn update_site_domain(
 }
 
 fn orerr(message: String) -> GqlOrderSettingsError {
-    GqlOrderSettingsError { field: None, message: Some(message), code: None }
+    let code = crate::common::infer_error_code(&message).to_string();
+    let field = crate::common::infer_error_field(&message);
+    GqlOrderSettingsError { field, message: Some(message), code: Some(code) }
 }
 
 #[derive(SimpleObject, Clone)]
@@ -694,18 +775,67 @@ async fn update_plugin_config(
 }
 
 fn ship_err(field: Option<String>, message: String) -> gen::ShippingError {
-    gen::ShippingError { field, message: Some(message), code: None, channels: vec![], warehouses: vec![] }
+    let low = message.to_lowercase();
+    let (inferred_field, inferred_code) = if low.contains("postal code rule already exists") {
+        (Some("addPostalCodeRules".to_string()), "ALREADY_EXISTS".to_string())
+    } else if low.contains("inclusion type is required") {
+        (Some("addPostalCodeRules".to_string()), "REQUIRED".to_string())
+    } else if low.contains("minimum delivery days") {
+        (Some("minimumDeliveryDays".to_string()), "INVALID".to_string())
+    } else if low.contains("maximum delivery days") {
+        (Some("maximumDeliveryDays".to_string()), "INVALID".to_string())
+    } else if low.contains("minimum order weight") {
+        (Some("minimumOrderWeight".to_string()), "INVALID".to_string())
+    } else if low.contains("maximum order weight") {
+        (Some("maximumOrderWeight".to_string()), "INVALID".to_string())
+    } else if low.contains("shipping price cannot be negative") {
+        (Some("price".to_string()), "INVALID".to_string())
+    } else if low.contains("minimum order price") {
+        (Some("minimumOrderPrice".to_string()), "INVALID".to_string())
+    } else if low.contains("maximum order price") {
+        (Some("maximumOrderPrice".to_string()), "INVALID".to_string())
+    } else if low.contains("cannot add and remove the same warehouse") {
+        (Some("warehouses".to_string()), "DUPLICATED_INPUT_ITEM".to_string())
+    } else if low.contains("cannot add and remove the same channel") {
+        (Some("channels".to_string()), "DUPLICATED_INPUT_ITEM".to_string())
+    } else {
+        (crate::common::infer_error_field(&message), crate::common::infer_error_code(&message).to_string())
+    };
+    let field = field.or(inferred_field);
+    gen::ShippingError { field, message: Some(message), code: Some(inferred_code), channels: vec![], warehouses: vec![] }
 }
 
 fn wh_err(field: Option<String>, message: String) -> gen::WarehouseError {
-    gen::WarehouseError { field, message: Some(message), code: None, shipping_zones: vec![] }
+    let low = message.to_lowercase();
+    let (inferred_field, inferred_code) = if low.contains("external reference") && low.contains("already exists") {
+        (Some("externalReference".to_string()), "UNIQUE".to_string())
+    } else if low.contains("slug") && low.contains("already exists") {
+        (Some("slug".to_string()), "UNIQUE".to_string())
+    } else if low.contains("slug") && (low.contains("blank") || low.contains("empty") || low.contains("required")) {
+        (Some("slug".to_string()), "REQUIRED".to_string())
+    } else if low.contains("name") && (low.contains("blank") || low.contains("empty") || low.contains("required")) {
+        (Some("name".to_string()), "REQUIRED".to_string())
+    } else {
+        (crate::common::infer_error_field(&message), crate::common::infer_error_code(&message).to_string())
+    };
+    let field = field.or(inferred_field);
+    gen::WarehouseError { field, message: Some(message), code: Some(inferred_code), shipping_zones: vec![] }
 }
 
 fn ch_err(field: Option<String>, message: String) -> gen::ChannelError {
+    let low = message.to_lowercase();
+    let (inferred_field, inferred_code) = if low.contains("already exists") && low.contains("slug") {
+        (Some("slug".to_string()), "UNIQUE".to_string())
+    } else if low.contains("duplicated") {
+        (None, "DUPLICATED_INPUT_ITEM".to_string())
+    } else {
+        (crate::common::infer_error_field(&message), crate::common::infer_error_code(&message).to_string())
+    };
+    let field = field.or(inferred_field);
     gen::ChannelError {
         field,
         message: Some(message),
-        code: None,
+        code: Some(inferred_code),
         shipping_zones: None,
         warehouses: None,
     }
@@ -802,8 +932,8 @@ pub(crate) async fn assemble_method(db: &sea_orm::DatabaseConnection, mid: i32) 
     };
     Ok(gen::ShippingMethodType {
         id: Some(ID(crate::common::gid("ShippingMethod", mid))),
-        private_metadata: vec![],
-        metadata: vec![],
+        private_metadata: crate::common::json_to_metadata_items(&m.private_metadata),
+        metadata: crate::common::json_to_metadata_items(&m.metadata),
         name: Some(m.name.clone()),
         description: m.description.clone().and_then(|v| v.as_str().map(|s| gen::GenJSONString(s.to_string()))),
         r#type: Some(m.r#type.to_uppercase()),
@@ -820,15 +950,16 @@ pub(crate) async fn assemble_method(db: &sea_orm::DatabaseConnection, mid: i32) 
 /// Tax-class assembly (country rates embedded).
 async fn assemble_tax_class(db: &sea_orm::DatabaseConnection, tid: i32) -> Result<gen::TaxClass, Error> {
     use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
-    let name: Option<String> = saleor_rustify_db::entities::tax_taxclass::Entity::find_by_id(tid)
+    let row: Option<(String, serde_json::Value, serde_json::Value)> = saleor_rustify_db::entities::tax_taxclass::Entity::find_by_id(tid)
         .select_only()
         .column(saleor_rustify_db::entities::tax_taxclass::Column::Name)
+        .column(saleor_rustify_db::entities::tax_taxclass::Column::Metadata)
+        .column(saleor_rustify_db::entities::tax_taxclass::Column::PrivateMetadata)
         .into_tuple()
         .one(db)
         .await
-        .map_err(|e| Error::new(e.to_string()))?
-        .unwrap_or(None);
-    let Some(name) = name else { return Err(Error::new("tax class not found")) };
+        .map_err(|e| Error::new(e.to_string()))?;
+    let Some((name, meta, priv_meta)) = row else { return Err(Error::new("tax class not found")) };
     let rates = saleor_rustify_db::entities::tax_taxclasscountryrate::Entity::find()
         .filter(saleor_rustify_db::entities::tax_taxclasscountryrate::Column::TaxClassId.eq(Some(tid)))
         .all(db)
@@ -837,15 +968,15 @@ async fn assemble_tax_class(db: &sea_orm::DatabaseConnection, tid: i32) -> Resul
     let mut countries = vec![];
     for r in rates {
         countries.push(gen::TaxClassCountryRate {
-            country: Some(crate::common::GqlCountryDisplay { code: r.country.clone(), country: r.country.clone() }),
+            country: Some(crate::common::GqlCountryDisplay { code: r.country.clone(), country: crate::common::country_name(&r.country) }),
             rate: Some(r.rate.to_string().parse::<f64>().unwrap_or(0.0)),
             tax_class: None,
         });
     }
     Ok(gen::TaxClass {
         id: Some(ID(crate::common::gid("TaxClass", tid))),
-        private_metadata: vec![],
-        metadata: vec![],
+        private_metadata: crate::common::json_to_metadata_items(&priv_meta),
+        metadata: crate::common::json_to_metadata_items(&meta),
         name: Some(name),
         countries,
     })
@@ -893,8 +1024,8 @@ async fn assemble_sale(db: &sea_orm::DatabaseConnection, pid: uuid::Uuid) -> Res
     }
     Ok(Some(gen::Sale {
         id: Some(ID(crate::common::gid("Sale", pid))),
-        private_metadata: vec![],
-        metadata: vec![],
+        private_metadata: crate::common::json_to_metadata_items(&p.private_metadata),
+        metadata: crate::common::json_to_metadata_items(&p.metadata),
         name: Some(p.name.clone()),
         r#type: Some(rtype),
         start_date: Some(p.start_date.into()),
@@ -1075,7 +1206,9 @@ fn channel_settings_patch(input: &gen::ChannelUpdateInput) -> saleor_rustify_db:
 }
 
 fn perr(field: Option<String>, message: String) -> gen::PageError {
-    gen::PageError { field, message: Some(message), code: None, attributes: vec![] }
+    let code = crate::common::infer_error_code(&message).to_string();
+    let field = field.or_else(|| crate::common::infer_error_field(&message));
+    gen::PageError { field, message: Some(message), code: Some(code), attributes: vec![] }
 }
 
 #[derive(SimpleObject, Clone)]
@@ -1135,15 +1268,16 @@ fn page_attrs(
 /// Menu assembly (root items with their subtrees).
 async fn assemble_menu(db: &sea_orm::DatabaseConnection, mid: i32) -> Result<Option<gen::Menu>, Error> {
     use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
-    let name: Option<String> = saleor_rustify_db::entities::menu_menu::Entity::find_by_id(mid)
+    let row: Option<(String, serde_json::Value, serde_json::Value)> = saleor_rustify_db::entities::menu_menu::Entity::find_by_id(mid)
         .select_only()
         .column(saleor_rustify_db::entities::menu_menu::Column::Name)
+        .column(saleor_rustify_db::entities::menu_menu::Column::Metadata)
+        .column(saleor_rustify_db::entities::menu_menu::Column::PrivateMetadata)
         .into_tuple()
         .one(db)
         .await
-        .map_err(|e| Error::new(e.to_string()))?
-        .unwrap_or(None);
-    let Some(name) = name else { return Ok(None) };
+        .map_err(|e| Error::new(e.to_string()))?;
+    let Some((name, meta, priv_meta)) = row else { return Ok(None) };
     let roots: Vec<i32> = saleor_rustify_db::entities::menu_menuitem::Entity::find()
         .select_only()
         .column(saleor_rustify_db::entities::menu_menuitem::Column::Id)
@@ -1161,8 +1295,8 @@ async fn assemble_menu(db: &sea_orm::DatabaseConnection, mid: i32) -> Result<Opt
     }
     Ok(Some(gen::Menu {
         id: Some(ID(crate::common::gid("Menu", mid))),
-        private_metadata: vec![],
-        metadata: vec![],
+        private_metadata: crate::common::json_to_metadata_items(&priv_meta),
+        metadata: crate::common::json_to_metadata_items(&meta),
         name: Some(name),
         items,
     }))
@@ -1178,8 +1312,8 @@ async fn assemble_page(db: &sea_orm::DatabaseConnection, pid: i32) -> Result<gen
         .ok_or_else(|| Error::new("page not found"))?;
     Ok(gen::Page {
         id: Some(ID(crate::common::gid("Page", pid))),
-        private_metadata: vec![],
-        metadata: vec![],
+        private_metadata: crate::common::json_to_metadata_items(&p.private_metadata),
+        metadata: crate::common::json_to_metadata_items(&p.metadata),
         seo_title: p.seo_title.clone(),
         seo_description: p.seo_description.clone(),
         title: Some(p.title.clone()),
@@ -1195,15 +1329,18 @@ async fn assemble_page(db: &sea_orm::DatabaseConnection, pid: i32) -> Result<gen
 /// Page-type assembly (attributes embedded via the catalog assembler).
 async fn assemble_page_type(db: &sea_orm::DatabaseConnection, ptid: i32) -> Result<Option<gen::PageType>, Error> {
     use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
-    let row: Option<(String, String)> = saleor_rustify_db::entities::page_pagetype::Entity::find_by_id(ptid)
-        .select_only()
-        .column(saleor_rustify_db::entities::page_pagetype::Column::Name)
-        .column(saleor_rustify_db::entities::page_pagetype::Column::Slug)
-        .into_tuple()
-        .one(db)
-        .await
-        .map_err(|e| Error::new(e.to_string()))?;
-    let Some((name, slug)) = row else { return Ok(None) };
+    let row: Option<(String, String, serde_json::Value, serde_json::Value)> =
+        saleor_rustify_db::entities::page_pagetype::Entity::find_by_id(ptid)
+            .select_only()
+            .column(saleor_rustify_db::entities::page_pagetype::Column::Name)
+            .column(saleor_rustify_db::entities::page_pagetype::Column::Slug)
+            .column(saleor_rustify_db::entities::page_pagetype::Column::Metadata)
+            .column(saleor_rustify_db::entities::page_pagetype::Column::PrivateMetadata)
+            .into_tuple()
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+    let Some((name, slug, meta, priv_meta)) = row else { return Ok(None) };
     let aids: Vec<i32> = saleor_rustify_db::entities::attribute_attributepage::Entity::find()
         .select_only()
         .column(saleor_rustify_db::entities::attribute_attributepage::Column::AttributeId)
@@ -1230,8 +1367,8 @@ async fn assemble_page_type(db: &sea_orm::DatabaseConnection, ptid: i32) -> Resu
         .is_some();
     Ok(Some(gen::PageType {
         id: Some(ID(crate::common::gid("PageType", ptid))),
-        private_metadata: vec![],
-        metadata: vec![],
+        private_metadata: crate::common::json_to_metadata_items(&priv_meta),
+        metadata: crate::common::json_to_metadata_items(&meta),
         name: Some(name),
         slug: Some(slug),
         attributes,
@@ -1247,7 +1384,9 @@ pub struct GqlTaxExemptionManageError {
 }
 
 fn terr_tax(field: Option<String>, message: String) -> GqlTaxExemptionManageError {
-    GqlTaxExemptionManageError { field, message: Some(message), code: None }
+    let code = crate::common::infer_error_code(&message).to_string();
+    let field = field.or_else(|| crate::common::infer_error_field(&message));
+    GqlTaxExemptionManageError { field, message: Some(message), code: Some(code) }
 }
 
 async fn resolve_stock_variant(
@@ -1579,17 +1718,64 @@ pub struct GqlShippingMethodsPerCountry {
 /// since `gen::Shop` is generated from them).
 async fn to_gen_shop(ctx: &Context<'_>) -> Result<gen::Shop, async_graphql::Error> {
     let (site_name, site_desc) = site_info(ctx).await;
-    let shop_metadata = site_metadata(ctx).await;
+    let (shop_metadata, shop_private_metadata) = site_all_metadata(ctx).await;
+    let settings = match ctx.data_opt::<GqlContext>().and_then(|g| g.db().ok()) {
+        Some(db) => {
+            use sea_orm::{EntityTrait, QueryOrder};
+            saleor_rustify_db::entities::site_sitesettings::Entity::find()
+                .order_by_asc(saleor_rustify_db::entities::site_sitesettings::Column::Id)
+                .one(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+        }
+        None => None,
+    };
+    let (
+        allow_storefront_traffic,
+        fulfillment_auto_approve,
+        fulfillment_allow_unpaid,
+        default_weight_unit,
+        default_mail_sender_name,
+        default_mail_sender_address,
+        reserve_anon,
+        reserve_auth,
+        limit_qty,
+        customer_set_password_url,
+        enable_confirm,
+        preserve_all_addr,
+        password_login_mode,
+        legacy_zone_stock,
+        legacy_webhook,
+    ) = match settings {
+        Some(s) => (
+            s.allow_storefront_traffic,
+            s.fulfillment_auto_approve,
+            s.fulfillment_allow_unpaid,
+            s.default_weight_unit.to_uppercase(),
+            if s.default_mail_sender_name.is_empty() { None } else { Some(s.default_mail_sender_name) },
+            s.default_mail_sender_address,
+            s.reserve_stock_duration_anonymous_user,
+            s.reserve_stock_duration_authenticated_user,
+            s.limit_quantity_per_checkout,
+            s.customer_set_password_url,
+            Some(s.enable_account_confirmation_by_email),
+            s.preserve_all_address_fields,
+            s.password_login_mode.to_uppercase(),
+            s.use_legacy_shipping_zone_stock_availability,
+            s.use_legacy_update_webhook_emission,
+        ),
+        None => (true, true, true, "KG".into(), None, None, None, None, None, None, None, false, "ENABLED".into(), false, false),
+    };
     Ok(gen::Shop {
-        private_metadata: vec![],
+        private_metadata: shop_private_metadata,
         metadata: shop_metadata,
         id: Some(ID("Shop:1".into())),
         available_payment_gateways: vec![],
         available_external_authentications: vec![],
         channel_currencies: vec!["USD".into()],
         default_country: Some(GqlCountryDisplay { code: "US".into(), country: "United States".into() }),
-        default_mail_sender_name: None,
-        default_mail_sender_address: None,
+        default_mail_sender_name,
+        default_mail_sender_address,
         description: site_desc,
         domain: Some(gen::Domain { host: Some("localhost:8000".into()), url: Some("http://localhost:8000/".into()), ssl_enabled: Some(false) }),
         languages: vec![
@@ -1598,17 +1784,17 @@ async fn to_gen_shop(ctx: &Context<'_>) -> Result<gen::Shop, async_graphql::Erro
         ],
         name: Some(site_name),
         permissions: all_permissions(ctx).await,
-        fulfillment_auto_approve: Some(true),
-        fulfillment_allow_unpaid: Some(true),
-        allow_storefront_traffic: Some(true),
-        default_weight_unit: Some("KG".into()),
-        reserve_stock_duration_anonymous_user: None,
-        reserve_stock_duration_authenticated_user: None,
-        limit_quantity_per_checkout: None,
+        fulfillment_auto_approve: Some(fulfillment_auto_approve),
+        fulfillment_allow_unpaid: Some(fulfillment_allow_unpaid),
+        allow_storefront_traffic: Some(allow_storefront_traffic),
+        default_weight_unit: Some(default_weight_unit),
+        reserve_stock_duration_anonymous_user: reserve_anon,
+        reserve_stock_duration_authenticated_user: reserve_auth,
+        limit_quantity_per_checkout: limit_qty,
         company_address: None,
-        customer_set_password_url: None,
+        customer_set_password_url,
         staff_notification_recipients: vec![],
-        enable_account_confirmation_by_email: None,
+        enable_account_confirmation_by_email: enable_confirm,
         limits: Some(GqlLimitInfo {
             current_usage: GqlLimits { channels: Some(1), orders: Some(0), product_variants: Some(0), staff_users: Some(1), warehouses: Some(1) },
             allowed_usage: GqlLimits { channels: Some(100), orders: Some(10000), product_variants: Some(10000), staff_users: Some(100), warehouses: Some(100) },
@@ -1617,10 +1803,10 @@ async fn to_gen_shop(ctx: &Context<'_>) -> Result<gen::Shop, async_graphql::Erro
         // API-compat version (pinned Saleor 3.23.56 target).
         version: Some("3.23.56".into()),
         available_tax_apps: vec![],
-        preserve_all_address_fields: Some(false),
-        password_login_mode: Some("ENABLED".into()),
-        use_legacy_shipping_zone_stock_availability: Some(false),
-        use_legacy_update_webhook_emission: Some(false),
+        preserve_all_address_fields: Some(preserve_all_addr),
+        password_login_mode: Some(password_login_mode),
+        use_legacy_shipping_zone_stock_availability: Some(legacy_zone_stock),
+        use_legacy_update_webhook_emission: Some(legacy_webhook),
     })
 }
 
@@ -1658,7 +1844,15 @@ impl CommerceQuery {
     }
 
     /// One page by id or slug (Django `page`).
-    async fn page(&self, ctx: &Context<'_>, id: Option<ID>, slug: Option<String>) -> Result<Option<gen::Page>> {
+    async fn page(
+        &self,
+        ctx: &Context<'_>,
+        id: Option<ID>,
+        slug: Option<String>,
+        #[graphql(name = "slugLanguageCode")] _slug_language_code: Option<gen::LanguageCodeEnum>,
+        channel: Option<String>,
+    ) -> Result<Option<gen::Page>> {
+        let _ = channel;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let pid = match id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)) {
             Some(p) => p,
@@ -1727,12 +1921,20 @@ impl CommerceQuery {
         let off = after.and_then(|c| crate::common::decode_cursor(&c)).unwrap_or(0);
         let lim = first.unwrap_or(20).clamp(1, 100) as usize;
         let mut edges = vec![];
-        for ptid in ids.into_iter().skip(off).take(lim) {
-            edges.push(gen::PageTypeCountableEdge { node: assemble_page_type(db, ptid).await? });
+        let total = ids.len() as i32;
+        for (idx, ptid) in ids.into_iter().skip(off).take(lim).enumerate() {
+            edges.push(gen::PageTypeCountableEdge {
+                cursor: Some(crate::common::encode_cursor(off + idx)),
+                node: assemble_page_type(db, ptid).await?,
+            });
         }
+        let has_next_page = off + edges.len() < total as usize;
+        let start_cursor = edges.first().and_then(|e| e.cursor.clone());
+        let end_cursor = edges.last().and_then(|e| e.cursor.clone());
         Ok(Some(gen::PageTypeCountableConnection {
-            page_info: Some(crate::common::PageInfo { has_next_page: false, has_previous_page: off > 0, start_cursor: None, end_cursor: None }),
+            page_info: Some(crate::common::PageInfo { has_next_page, has_previous_page: off > 0, start_cursor, end_cursor }),
             edges,
+            total_count: Some(total),
         }))
     }
 
@@ -1741,7 +1943,7 @@ impl CommerceQuery {
         crate::account::require_user_or_app_perm(ctx, "manage_discounts").await?;
         let _ = channel;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let pid = crate::common::parse_uuid_gid(&id.0).unwrap_or(uuid::Uuid::nil());
+        let Some(pid) = resolve_sale_uuid(db, &id.0).await? else { return Ok(None) };
         assemble_sale(db, pid).await
     }
 
@@ -1751,26 +1953,144 @@ impl CommerceQuery {
         filter: Option<gen::SaleFilterInput>,
         #[graphql(name = "sortBy")] sort_by: Option<gen::SaleSortingInput>,
         channel: Option<String>,
+        query: Option<String>,
         first: Option<i32>, after: Option<String>, before: Option<String>, last: Option<i32>,
     ) -> Result<Option<gen::SaleCountableConnection>> {
         crate::account::require_user_or_app_perm(ctx, "manage_discounts").await?;
-        let _ = (filter, sort_by, channel, before, last);
+        let _ = (before, last);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         use sea_orm::{ConnectionTrait, Statement};
-        let rows = db.query_all(Statement::from_string(
-            sea_orm::DatabaseBackend::Postgres,
-            "SELECT id::text AS id FROM discount_promotion WHERE metadata->>'legacy_sale' = 'true' ORDER BY created_at DESC".to_string(),
-        )).await.map_err(|e| Error::new(e.to_string()))?;
+        let channel_slug = match channel.as_ref().map(|s| s.trim()).filter(|s| !s.is_empty()) {
+            Some(s) => Some(s.to_string()),
+            None if matches!(sort_by.as_ref().map(|s| &s.field), Some(gen::SaleSortField::VALUE)) => {
+                let row = db.query_one(Statement::from_string(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "SELECT slug FROM channel_channel ORDER BY id ASC LIMIT 1".to_string(),
+                )).await.map_err(|e| Error::new(e.to_string()))?;
+                match row.and_then(|r| r.try_get::<String>("", "slug").ok()) {
+                    Some(s) => Some(s),
+                    None => return Err(Error::new("A default channel does not exist.")),
+                }
+            }
+            None => None,
+        };
+        let mut conds: Vec<String> = vec!["(p.old_sale_id IS NOT NULL OR p.metadata->>'legacy_sale' = 'true')".into()];
+        let mut params: Vec<sea_orm::Value> = vec![];
+        if let Some(ref cs) = channel_slug {
+            params.push(cs.clone().into());
+            let cp = params.len();
+            conds.push(format!(
+                "EXISTS(SELECT 1 FROM discount_promotionrule pr JOIN discount_promotionrule_channels prc ON prc.promotionrule_id = pr.id JOIN channel_channel ch ON ch.id = prc.channel_id WHERE pr.promotion_id = p.id AND ch.slug = ${cp})"
+            ));
+        }
+        if let Some(s) = query.as_ref().or_else(|| filter.as_ref().and_then(|f| f.search.as_ref())).filter(|s| !s.trim().is_empty()) {
+            params.push(format!("%{}%", s.trim()).into());
+            let sp = params.len();
+            conds.push(format!("p.name ILIKE ${sp}"));
+        }
+        if let Some(f) = filter.as_ref() {
+            if let Some(statuses) = f.status.as_ref().filter(|s| !s.is_empty()) {
+                let mut sparts = vec![];
+                for st in statuses {
+                    match st {
+                        gen::DiscountStatusEnum::ACTIVE => sparts.push("(p.start_date <= NOW() AND (p.end_date IS NULL OR p.end_date >= NOW()))"),
+                        gen::DiscountStatusEnum::EXPIRED => sparts.push("(p.end_date IS NOT NULL AND p.end_date < NOW())"),
+                        gen::DiscountStatusEnum::SCHEDULED => sparts.push("(p.start_date > NOW())"),
+                    }
+                }
+                if !sparts.is_empty() {
+                    conds.push(format!("({})", sparts.join(" OR ")));
+                }
+            }
+            if let Some(ref st) = f.sale_type {
+                let rvt = match st {
+                    gen::DiscountValueTypeEnum::FIXED => "fixed",
+                    gen::DiscountValueTypeEnum::PERCENTAGE => "percentage",
+                };
+                params.push(rvt.into());
+                let tp = params.len();
+                conds.push(format!(
+                    "EXISTS(SELECT 1 FROM discount_promotionrule pr WHERE pr.promotion_id = p.id AND LOWER(pr.reward_value_type) = ${tp})"
+                ));
+            }
+            if let Some(started) = f.started.as_ref() {
+                if let Some(gte) = started.gte {
+                    params.push(gte.into());
+                    conds.push(format!("p.start_date >= ${}", params.len()));
+                }
+                if let Some(lte) = started.lte {
+                    params.push(lte.into());
+                    conds.push(format!("p.start_date <= ${}", params.len()));
+                }
+            }
+            if let Some(updated) = f.updated_at.as_ref() {
+                if let Some(gte) = updated.gte {
+                    params.push(gte.into());
+                    conds.push(format!("p.updated_at >= ${}", params.len()));
+                }
+                if let Some(lte) = updated.lte {
+                    params.push(lte.into());
+                    conds.push(format!("p.updated_at <= ${}", params.len()));
+                }
+            }
+            if let Some(metas) = f.metadata.as_ref() {
+                for m in metas {
+                    params.push(m.key.clone().into());
+                    let kp = params.len();
+                    if let Some(v) = m.value.as_ref() {
+                        params.push(v.clone().into());
+                        let vp = params.len();
+                        conds.push(format!("p.metadata ->> ${kp} = ${vp}"));
+                    } else {
+                        conds.push(format!("p.metadata ? ${kp}"));
+                    }
+                }
+            }
+        }
+        let desc = matches!(sort_by.as_ref().map(|s| &s.direction), Some(gen::OrderDirection::DESC));
+        let value_expr = if let Some(ref cs) = channel_slug {
+            params.push(cs.clone().into());
+            let vp = params.len();
+            format!("(SELECT pr.reward_value FROM discount_promotionrule pr JOIN discount_promotionrule_channels prc ON prc.promotionrule_id = pr.id JOIN channel_channel ch ON ch.id = prc.channel_id WHERE pr.promotion_id = p.id AND ch.slug = ${vp} ORDER BY pr.reward_value ASC NULLS LAST LIMIT 1)")
+        } else {
+            "(SELECT pr.reward_value FROM discount_promotionrule pr WHERE pr.promotion_id = p.id ORDER BY pr.reward_value ASC NULLS LAST LIMIT 1)".to_string()
+        };
+        let order = match sort_by.as_ref().map(|s| &s.field) {
+            Some(gen::SaleSortField::NAME) if desc => "p.name DESC, p.id DESC".to_string(),
+            Some(gen::SaleSortField::NAME) => "p.name ASC, p.id ASC".to_string(),
+            Some(gen::SaleSortField::STARTDATE) if desc => "p.start_date DESC, p.id DESC".to_string(),
+            Some(gen::SaleSortField::STARTDATE) => "p.start_date ASC, p.id ASC".to_string(),
+            Some(gen::SaleSortField::ENDDATE) if desc => "p.end_date DESC NULLS LAST, p.id DESC".to_string(),
+            Some(gen::SaleSortField::ENDDATE) => "p.end_date ASC NULLS LAST, p.id ASC".to_string(),
+            Some(gen::SaleSortField::VALUE) if desc => format!("{value_expr} DESC NULLS LAST, p.name DESC, p.id DESC"),
+            Some(gen::SaleSortField::VALUE) => format!("{value_expr} ASC NULLS LAST, p.name ASC, p.id ASC"),
+            Some(gen::SaleSortField::TYPE) if desc => "(SELECT LOWER(pr.reward_value_type) FROM discount_promotionrule pr WHERE pr.promotion_id = p.id LIMIT 1) DESC NULLS LAST, p.id DESC".to_string(),
+            Some(gen::SaleSortField::TYPE) => "(SELECT LOWER(pr.reward_value_type) FROM discount_promotionrule pr WHERE pr.promotion_id = p.id LIMIT 1) ASC NULLS LAST, p.id ASC".to_string(),
+            Some(gen::SaleSortField::CREATEDAT) if desc => "p.created_at DESC, p.id DESC".to_string(),
+            Some(gen::SaleSortField::CREATEDAT) => "p.created_at ASC, p.id ASC".to_string(),
+            Some(gen::SaleSortField::LASTMODIFIEDAT) if desc => "p.updated_at DESC, p.id DESC".to_string(),
+            Some(gen::SaleSortField::LASTMODIFIEDAT) => "p.updated_at ASC, p.id ASC".to_string(),
+            _ if desc => "p.created_at DESC, p.id DESC".to_string(),
+            _ => "p.name ASC, p.id ASC".to_string(),
+        };
+        let sql = format!("SELECT p.id::text AS id FROM discount_promotion p WHERE {} ORDER BY {order}", conds.join(" AND "));
+        let rows = db.query_all(Statement::from_sql_and_values(sea_orm::DatabaseBackend::Postgres, sql, params))
+            .await.map_err(|e| Error::new(e.to_string()))?;
         let ids: Vec<uuid::Uuid> = rows.into_iter().filter_map(|r| r.try_get::<String>("", "id").ok()?.parse().ok()).collect();
         let off = after.and_then(|c| crate::common::decode_cursor(&c)).unwrap_or(0);
         let lim = first.unwrap_or(20).clamp(1, 100) as usize;
         let mut edges = vec![];
-        for pid in ids.into_iter().skip(off).take(lim) {
-            edges.push(gen::SaleCountableEdge { node: assemble_sale(db, pid).await? });
+        let total = ids.len() as i32;
+        for (idx, pid) in ids.into_iter().skip(off).take(lim).enumerate() {
+            edges.push(gen::SaleCountableEdge { cursor: Some(crate::common::encode_cursor(off + idx)), node: assemble_sale(db, pid).await? });
         }
+        let has_next_page = off + edges.len() < total as usize;
+        let start_cursor = edges.first().and_then(|e| e.cursor.clone());
+        let end_cursor = edges.last().and_then(|e| e.cursor.clone());
         Ok(Some(gen::SaleCountableConnection {
-            page_info: Some(crate::common::PageInfo { has_next_page: false, has_previous_page: off > 0, start_cursor: None, end_cursor: None }),
+            page_info: Some(crate::common::PageInfo { has_next_page, has_previous_page: off > 0, start_cursor, end_cursor }),
             edges,
+            total_count: Some(total),
         }))
     }
 
@@ -1810,31 +2130,152 @@ impl CommerceQuery {
         filter: Option<gen::VoucherFilterInput>,
         #[graphql(name = "sortBy")] sort_by: Option<gen::VoucherSortingInput>,
         channel: Option<String>,
+        query: Option<String>,
         first: Option<i32>, after: Option<String>, before: Option<String>, last: Option<i32>,
     ) -> Result<Option<gen::VoucherCountableConnection>> {
-        let _ = (filter, sort_by, channel, before, last);
+        crate::account::require_user_or_app_perm(ctx, "manage_discounts").await?;
+        let _ = (before, last);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        use sea_orm::{EntityTrait, QueryOrder, QuerySelect};
-        let ids: Vec<i32> = saleor_rustify_db::entities::discount_voucher::Entity::find()
-            .select_only()
-            .column(saleor_rustify_db::entities::discount_voucher::Column::Id)
-            .order_by_asc(saleor_rustify_db::entities::discount_voucher::Column::Id)
-            .into_tuple()
-            .all(db)
-            .await
-            .map_err(|e| Error::new(e.to_string()))?;
+        use sea_orm::{ConnectionTrait, Statement};
+        let channel_slug = channel.as_ref().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+        let mut conds: Vec<String> = vec![];
+        let mut params: Vec<sea_orm::Value> = vec![];
+        if let Some(ref cs) = channel_slug {
+            params.push(cs.clone().into());
+            let cp = params.len();
+            conds.push(format!(
+                "EXISTS(SELECT 1 FROM discount_voucherchannellisting vcl JOIN channel_channel ch ON ch.id = vcl.channel_id WHERE vcl.voucher_id = v.id AND ch.slug = ${cp})"
+            ));
+        }
+        if let Some(s) = query.as_ref().or_else(|| filter.as_ref().and_then(|f| f.search.as_ref())).filter(|s| !s.trim().is_empty()) {
+            params.push(format!("%{}%", s.trim()).into());
+            let sp = params.len();
+            conds.push(format!(
+                "(v.name ILIKE ${sp} OR EXISTS(SELECT 1 FROM discount_vouchercode vc WHERE vc.voucher_id = v.id AND vc.code ILIKE ${sp}))"
+            ));
+        }
+        if let Some(f) = filter.as_ref() {
+            if let Some(ids) = f.ids.as_ref() {
+                if ids.is_empty() {
+                    conds.push("FALSE".into());
+                } else {
+                    let parsed: Vec<i32> = ids.iter().filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0)).collect();
+                    if parsed.is_empty() {
+                        conds.push("FALSE".into());
+                    } else {
+                        let base = params.len();
+                        let ph = (1..=parsed.len()).map(|i| format!("${}", base + i)).collect::<Vec<_>>().join(", ");
+                        conds.push(format!("v.id IN ({ph})"));
+                        params.extend(parsed.into_iter().map(Into::into));
+                    }
+                }
+            }
+            if let Some(statuses) = f.status.as_ref().filter(|s| !s.is_empty()) {
+                let mut sparts = vec![];
+                for st in statuses {
+                    match st {
+                        gen::DiscountStatusEnum::ACTIVE => sparts.push("(v.start_date <= NOW() AND (v.end_date IS NULL OR v.end_date >= NOW()))"),
+                        gen::DiscountStatusEnum::EXPIRED => sparts.push("(v.end_date IS NOT NULL AND v.end_date < NOW())"),
+                        gen::DiscountStatusEnum::SCHEDULED => sparts.push("(v.start_date > NOW())"),
+                    }
+                }
+                if !sparts.is_empty() {
+                    conds.push(format!("({})", sparts.join(" OR ")));
+                }
+            }
+            if let Some(tu) = f.times_used.as_ref() {
+                if let Some(gte) = tu.gte {
+                    params.push(gte.into());
+                    conds.push(format!("COALESCE((SELECT SUM(vc.used) FROM discount_vouchercode vc WHERE vc.voucher_id = v.id), 0) >= ${}", params.len()));
+                }
+                if let Some(lte) = tu.lte {
+                    params.push(lte.into());
+                    conds.push(format!("COALESCE((SELECT SUM(vc.used) FROM discount_vouchercode vc WHERE vc.voucher_id = v.id), 0) <= ${}", params.len()));
+                }
+            }
+            if let Some(dtypes) = f.discount_type.as_ref().filter(|d| !d.is_empty()) {
+                let mut dparts = vec![];
+                for dt in dtypes {
+                    match dt {
+                        gen::VoucherDiscountType::FIXED => dparts.push("(LOWER(v.discount_value_type) = 'fixed' AND LOWER(v.\"type\") <> 'shipping')"),
+                        gen::VoucherDiscountType::PERCENTAGE => dparts.push("(LOWER(v.discount_value_type) = 'percentage' AND LOWER(v.\"type\") <> 'shipping')"),
+                        gen::VoucherDiscountType::SHIPPING => dparts.push("(LOWER(v.\"type\") = 'shipping')"),
+                    }
+                }
+                if !dparts.is_empty() {
+                    conds.push(format!("({})", dparts.join(" OR ")));
+                }
+            }
+            if let Some(started) = f.started.as_ref() {
+                if let Some(gte) = started.gte {
+                    params.push(gte.into());
+                    conds.push(format!("v.start_date >= ${}", params.len()));
+                }
+                if let Some(lte) = started.lte {
+                    params.push(lte.into());
+                    conds.push(format!("v.start_date <= ${}", params.len()));
+                }
+            }
+            if let Some(metas) = f.metadata.as_ref() {
+                for m in metas {
+                    params.push(m.key.clone().into());
+                    let kp = params.len();
+                    if let Some(v) = m.value.as_ref() {
+                        params.push(v.clone().into());
+                        let vp = params.len();
+                        conds.push(format!("v.metadata ->> ${kp} = ${vp}"));
+                    } else {
+                        conds.push(format!("v.metadata ? ${kp}"));
+                    }
+                }
+            }
+        }
+        let desc = matches!(sort_by.as_ref().map(|s| &s.direction), Some(gen::OrderDirection::DESC));
+        let value_expr = if let Some(ref cs) = channel_slug {
+            params.push(cs.clone().into());
+            let vp = params.len();
+            format!("(SELECT vcl.discount_value FROM discount_voucherchannellisting vcl JOIN channel_channel ch ON ch.id = vcl.channel_id WHERE vcl.voucher_id = v.id AND ch.slug = ${vp} LIMIT 1)")
+        } else {
+            "(SELECT vcl.discount_value FROM discount_voucherchannellisting vcl WHERE vcl.voucher_id = v.id ORDER BY vcl.id ASC LIMIT 1)".to_string()
+        };
+        let order = match sort_by.as_ref().map(|s| &s.field) {
+            Some(gen::VoucherSortField::CODE) if desc => "(SELECT MIN(vc.code) FROM discount_vouchercode vc WHERE vc.voucher_id = v.id) DESC NULLS LAST, v.id DESC".to_string(),
+            Some(gen::VoucherSortField::CODE) => "(SELECT MIN(vc.code) FROM discount_vouchercode vc WHERE vc.voucher_id = v.id) ASC NULLS LAST, v.id ASC".to_string(),
+            Some(gen::VoucherSortField::NAME) if desc => "v.name DESC NULLS LAST, v.id DESC".to_string(),
+            Some(gen::VoucherSortField::NAME) => "v.name ASC NULLS LAST, v.id ASC".to_string(),
+            Some(gen::VoucherSortField::STARTDATE) if desc => "v.start_date DESC, v.id DESC".to_string(),
+            Some(gen::VoucherSortField::STARTDATE) => "v.start_date ASC, v.id ASC".to_string(),
+            Some(gen::VoucherSortField::ENDDATE) if desc => "v.end_date DESC NULLS LAST, v.id DESC".to_string(),
+            Some(gen::VoucherSortField::ENDDATE) => "v.end_date ASC NULLS LAST, v.id ASC".to_string(),
+            Some(gen::VoucherSortField::VALUE) if desc => format!("{value_expr} DESC NULLS LAST, v.id DESC"),
+            Some(gen::VoucherSortField::VALUE) => format!("{value_expr} ASC NULLS LAST, v.id ASC"),
+            Some(gen::VoucherSortField::TYPE) if desc => "v.\"type\" DESC, v.id DESC".to_string(),
+            Some(gen::VoucherSortField::TYPE) => "v.\"type\" ASC, v.id ASC".to_string(),
+            Some(gen::VoucherSortField::USAGELIMIT) if desc => "v.usage_limit DESC NULLS LAST, v.id DESC".to_string(),
+            Some(gen::VoucherSortField::USAGELIMIT) => "v.usage_limit ASC NULLS LAST, v.id ASC".to_string(),
+            _ if desc => "v.id DESC".to_string(),
+            _ => "v.id ASC".to_string(),
+        };
+        let where_sql = if conds.is_empty() { String::new() } else { format!("WHERE {}", conds.join(" AND ")) };
+        let sql = format!("SELECT v.id FROM discount_voucher v {where_sql} ORDER BY {order}");
+        let rows = db.query_all(Statement::from_sql_and_values(sea_orm::DatabaseBackend::Postgres, sql, params))
+            .await.map_err(|e| Error::new(e.to_string()))?;
+        let ids: Vec<i32> = rows.into_iter().filter_map(|r| r.try_get::<i32>("", "id").ok()).collect();
         let off = after.and_then(|c| crate::common::decode_cursor(&c)).unwrap_or(0);
         let lim = first.unwrap_or(20).clamp(1, 100) as usize;
         let mut edges = vec![];
-        for vid in ids.into_iter().skip(off).take(lim) {
-            match assemble_voucher(db, vid).await {
-                Ok(v) => edges.push(gen::VoucherCountableEdge { node: Some(v) }),
-                Err(_) => {},
-            }
+        let total = ids.len() as i32;
+        for (idx, vid) in ids.into_iter().skip(off).take(lim).enumerate() {
+            let v = assemble_voucher(db, vid).await?;
+            edges.push(gen::VoucherCountableEdge { cursor: Some(crate::common::encode_cursor(off + idx)), node: Some(v) });
         }
+        let has_next_page = off + edges.len() < total as usize;
+        let start_cursor = edges.first().and_then(|e| e.cursor.clone());
+        let end_cursor = edges.last().and_then(|e| e.cursor.clone());
         Ok(Some(gen::VoucherCountableConnection {
-            page_info: Some(crate::common::PageInfo { has_next_page: false, has_previous_page: off > 0, start_cursor: None, end_cursor: None }),
+            page_info: Some(crate::common::PageInfo { has_next_page, has_previous_page: off > 0, start_cursor, end_cursor }),
             edges,
+            total_count: Some(total),
         }))
     }
 
@@ -1862,7 +2303,7 @@ impl CommerceQuery {
                 .one(db).await.map_err(|e| Error::new(e.to_string()))?;
             match row {
                 Some(w) if w.app_id == caller_app => {}
-                _ => return Err(Error::new("permission denied: webhook belongs to another app")),
+                _ => return Err(crate::common::permission_denied(&["manage_apps"])),
             }
         }
         crate::apps::assemble_webhook(db, hid).await
@@ -1870,6 +2311,7 @@ impl CommerceQuery {
 
     /// Per-country tax rates (Django `taxCountryConfigurations`).
     async fn tax_country_configurations(&self, ctx: &Context<'_>) -> Result<Vec<gen::TaxCountryConfiguration>> {
+        crate::account::require_staff_or_app(ctx).await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, Statement};
         let rows = db.query_all(Statement::from_string(
@@ -1891,13 +2333,13 @@ impl CommerceQuery {
                     None => None,
                 };
                 list.push(gen::TaxClassCountryRate {
-                    country: Some(crate::common::GqlCountryDisplay { code: cc.clone(), country: cc.clone() }),
+                    country: Some(crate::common::GqlCountryDisplay { code: cc.clone(), country: crate::common::country_name(&cc) }),
                     rate: Some(rate.rate.to_string().parse::<f64>().unwrap_or(0.0)),
                     tax_class: tc,
                 });
             }
             out.push(gen::TaxCountryConfiguration {
-                country: Some(crate::common::GqlCountryDisplay { code: cc.clone(), country: cc.clone() }),
+                country: Some(crate::common::GqlCountryDisplay { code: cc.clone(), country: crate::common::country_name(&cc) }),
                 tax_class_country_rates: list,
             });
         }
@@ -1930,14 +2372,19 @@ impl CommerceQuery {
         let off = after.and_then(|c| crate::common::decode_cursor(&c)).unwrap_or(0);
         let lim = first.unwrap_or(20).clamp(1, 100) as usize;
         let mut edges = vec![];
-        for ident in ids.into_iter().skip(off).take(lim) {
+        let total = ids.len() as i32;
+        for (idx, ident) in ids.into_iter().skip(off).take(lim).enumerate() {
             if let Some(p) = assemble_plugin_by_identifier(db, &ident).await? {
-                edges.push(gen::PluginCountableEdge { node: Some(p) });
+                edges.push(gen::PluginCountableEdge { cursor: Some(crate::common::encode_cursor(off + idx)), node: Some(p) });
             }
         }
+        let has_next_page = off + edges.len() < total as usize;
+        let start_cursor = edges.first().and_then(|e| e.cursor.clone());
+        let end_cursor = edges.last().and_then(|e| e.cursor.clone());
         Ok(Some(gen::PluginCountableConnection {
-            page_info: Some(crate::common::PageInfo { has_next_page: false, has_previous_page: off > 0, start_cursor: None, end_cursor: None }),
+            page_info: Some(crate::common::PageInfo { has_next_page, has_previous_page: off > 0, start_cursor, end_cursor }),
             edges,
+            total_count: Some(total),
         }))
     }
 
@@ -1948,6 +2395,7 @@ impl CommerceQuery {
         filter: Option<gen::TaxConfigurationFilterInput>,
         before: Option<String>, after: Option<String>, first: Option<i32>, last: Option<i32>,
     ) -> Result<Option<gen::TaxConfigurationCountableConnection>> {
+        crate::account::require_staff_or_app(ctx).await?;
         let _ = (before, last);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         use sea_orm::{ConnectionTrait, Statement};
@@ -1983,7 +2431,7 @@ impl CommerceQuery {
             )).await.map_err(|e| Error::new(e.to_string()))? {
                 if let (Ok(tid), Ok(code)) = (r.try_get::<i32>("", "tax_configuration_id"), r.try_get::<String>("", "country")) {
                     per_country.entry(tid).or_default().push(gen::TaxConfigurationPerCountry {
-                        country: Some(crate::common::GqlCountryDisplay { code: code.clone(), country: code }),
+                        country: Some(crate::common::GqlCountryDisplay { code: code.clone(), country: crate::common::country_name(&code) }),
                         charge_taxes: r.try_get::<bool>("", "charge_taxes").ok(),
                         tax_calculation_strategy: r.try_get::<Option<String>>("", "tax_calculation_strategy").ok().flatten(),
                         display_gross_prices: r.try_get::<bool>("", "display_gross_prices").ok(),
@@ -1997,11 +2445,12 @@ impl CommerceQuery {
             r.try_get::<serde_json::Value>("", c).ok()
                 .map(|v| crate::common::json_to_metadata_items(&v)).unwrap_or_default()
         };
-        let edges: Vec<_> = rows.into_iter().skip(off).take(lim).filter_map(|r| {
+        let total = rows.len() as i32;
+        let edges: Vec<_> = rows.into_iter().skip(off).take(lim).enumerate().filter_map(|(idx, r)| {
             let (tid, ch) = (r.try_get::<i32>("", "id").ok()?, r.try_get::<i32>("", "channel_id").ok()?);
             let mut channel = crate::metadata::lit_channel(crate::common::gid("Channel", ch), vec![], vec![]);
             channel.name = r.try_get::<String>("", "channel_name").ok();
-            Some(gen::TaxConfigurationCountableEdge { node: Some(gen::TaxConfiguration {
+            Some(gen::TaxConfigurationCountableEdge { cursor: Some(crate::common::encode_cursor(off + idx)), node: Some(gen::TaxConfiguration {
                 id: Some(ID(crate::common::gid("TaxConfiguration", tid))),
                 private_metadata: meta(&r, "private_metadata"),
                 metadata: meta(&r, "metadata"),
@@ -2015,8 +2464,10 @@ impl CommerceQuery {
                 use_weighted_tax_for_shipping: None,
             })})
         }).collect();
-        let total = edges.len() as i32;
-        Ok(Some(gen::TaxConfigurationCountableConnection { edges, total_count: Some(total) }))
+        let has_next_page = off + edges.len() < total as usize;
+        let start_cursor = edges.first().and_then(|e| e.cursor.clone());
+        let end_cursor = edges.last().and_then(|e| e.cursor.clone());
+        Ok(Some(gen::TaxConfigurationCountableConnection { page_info: Some(crate::common::PageInfo { has_next_page, has_previous_page: off > 0, start_cursor, end_cursor }), edges, total_count: Some(total) }))
     }
 
     /// Shipping zones with channels + warehouses (channel setup banner
@@ -2043,9 +2494,9 @@ impl CommerceQuery {
         let off = after.and_then(|c| crate::common::decode_cursor(&c)).unwrap_or(0);
         let lim = first.unwrap_or(100).clamp(1, 100) as usize;
         let mut edges = vec![];
-        for zid in ids.into_iter().skip(off).take(lim) {
+        for (idx, zid) in ids.into_iter().skip(off).take(lim).enumerate() {
             if let Some(z) = assemble_zone(db, zid).await.map_err(Error::new)? {
-                edges.push(gen::ShippingZoneCountableEdge { node: Some(z) });
+                edges.push(gen::ShippingZoneCountableEdge { cursor: Some(crate::common::encode_cursor(off + idx)), node: Some(z) });
             }
         }
         Ok(Some(gen::ShippingZoneCountableConnection {
@@ -2057,6 +2508,7 @@ impl CommerceQuery {
 
     /// Saleor `giftCard(id)` — details page (was a None stub).
     async fn gift_card(&self, ctx: &Context<'_>, id: ID) -> Result<Option<gen::GiftCard>> {
+        crate::account::require_any_perm(ctx, &["manage_gift_card"]).await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let Some(gid) = saleor_rustify_db::catalog::parse_gid(&id.0) else { return Ok(None) };
         Ok(assemble_gift_card(db, gid).await.map_err(Error::new)?)
@@ -2079,6 +2531,7 @@ impl CommerceQuery {
         search: Option<String>,
         before: Option<String>, after: Option<String>, first: Option<i32>, last: Option<i32>,
     ) -> Result<Option<gen::GiftCardCountableConnection>> {
+        crate::account::require_any_perm(ctx, &["manage_gift_card"]).await?;
         let _ = (before, last);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         use sea_orm::{ConnectionTrait, Statement};
@@ -2086,17 +2539,20 @@ impl CommerceQuery {
         let mut conds: Vec<String> = vec![];
         let mut params: Vec<sea_orm::Value> = vec![];
         if let Some(s) = search.as_ref().filter(|s| !s.trim().is_empty()) {
-            params.push(format!("%{s}%").into());
+            params.push(format!("%{}%", s.trim()).into());
             let p = params.len();
-            conds.push(format!("(g.code ILIKE ${p} OR g.assigned_to_email ILIKE ${p} OR g.created_by_email ILIKE ${p})"));
+            conds.push(format!(
+                "(g.code ILIKE ${p} OR g.assigned_to_email ILIKE ${p} OR g.created_by_email ILIKE ${p} OR g.used_by_email ILIKE ${p} OR EXISTS(SELECT 1 FROM giftcard_giftcard_tags gt JOIN giftcard_giftcardtag t ON t.id = gt.giftcardtag_id WHERE gt.giftcard_id = g.id AND t.name ILIKE ${p}) OR EXISTS(SELECT 1 FROM product_product pp WHERE pp.id = g.product_id AND pp.name ILIKE ${p}))"
+            ));
         }
+        let has_currency_filter = filter.as_ref().and_then(|f| f.currency.as_ref()).map(|s| !s.trim().is_empty()).unwrap_or(false);
         if let Some(f) = filter.as_ref() {
             if let Some(a) = f.is_active {
                 params.push(a.into());
                 conds.push(format!("g.is_active = ${}", params.len()));
             }
             if let Some(c) = f.code.as_ref().filter(|s| !s.trim().is_empty()) {
-                params.push(format!("%{c}%").into());
+                params.push(format!("%{}%", c.trim()).into());
                 conds.push(format!("g.code ILIKE ${}", params.len()));
             }
             if let Some(c) = f.currency.as_ref() {
@@ -2110,13 +2566,95 @@ impl CommerceQuery {
             if let Some(u) = f.used {
                 conds.push(if u { "g.used_by_id IS NOT NULL".into() } else { "g.used_by_id IS NULL".into() });
             }
+            if let Some(cb) = f.current_balance.as_ref() {
+                if !has_currency_filter {
+                    return Err(Error::new("You must provide a `currency` filter parameter for filtering by price."));
+                }
+                if let Some(gte) = cb.gte {
+                    if !gte.is_finite() {
+                        return Err(Error::new("Invalid currentBalance.gte value."));
+                    }
+                    let d = gte.to_string().parse::<rust_decimal::Decimal>()
+                        .map_err(|_| Error::new("Invalid currentBalance.gte value."))?;
+                    params.push(d.into());
+                    conds.push(format!("g.current_balance_amount >= ${}", params.len()));
+                }
+                if let Some(lte) = cb.lte {
+                    if !lte.is_finite() {
+                        return Err(Error::new("Invalid currentBalance.lte value."));
+                    }
+                    let d = lte.to_string().parse::<rust_decimal::Decimal>()
+                        .map_err(|_| Error::new("Invalid currentBalance.lte value."))?;
+                    params.push(d.into());
+                    conds.push(format!("g.current_balance_amount <= ${}", params.len()));
+                }
+            }
+            if let Some(ib) = f.initial_balance.as_ref() {
+                if !has_currency_filter {
+                    return Err(Error::new("You must provide a `currency` filter parameter for filtering by price."));
+                }
+                if let Some(gte) = ib.gte {
+                    if !gte.is_finite() {
+                        return Err(Error::new("Invalid initialBalance.gte value."));
+                    }
+                    let d = gte.to_string().parse::<rust_decimal::Decimal>()
+                        .map_err(|_| Error::new("Invalid initialBalance.gte value."))?;
+                    params.push(d.into());
+                    conds.push(format!("g.initial_balance_amount >= ${}", params.len()));
+                }
+                if let Some(lte) = ib.lte {
+                    if !lte.is_finite() {
+                        return Err(Error::new("Invalid initialBalance.lte value."));
+                    }
+                    let d = lte.to_string().parse::<rust_decimal::Decimal>()
+                        .map_err(|_| Error::new("Invalid initialBalance.lte value."))?;
+                    params.push(d.into());
+                    conds.push(format!("g.initial_balance_amount <= ${}", params.len()));
+                }
+            }
             if let Some(prods) = f.products.as_ref() {
-                let list: Vec<i32> = prods.iter().filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0)).collect();
-                if !list.is_empty() {
-                    let base = params.len();
-                    let ph = (1..=list.len()).map(|i| format!("${}", base + i)).collect::<Vec<_>>().join(", ");
-                    conds.push(format!("g.product_id IN ({ph})"));
-                    params.extend(list.into_iter().map(|i| i.into()));
+                if prods.is_empty() {
+                    conds.push("FALSE".into());
+                } else {
+                    let list: Vec<i32> = prods.iter().filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0)).collect();
+                    if list.is_empty() {
+                        conds.push("FALSE".into());
+                    } else {
+                        let base = params.len();
+                        let ph = (1..=list.len()).map(|i| format!("${}", base + i)).collect::<Vec<_>>().join(", ");
+                        conds.push(format!("g.product_id IN ({ph})"));
+                        params.extend(list.into_iter().map(Into::into));
+                    }
+                }
+            }
+            if let Some(users) = f.used_by.as_ref() {
+                if users.is_empty() {
+                    conds.push("FALSE".into());
+                } else {
+                    let list: Vec<i32> = users.iter().filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0)).collect();
+                    if list.is_empty() {
+                        conds.push("FALSE".into());
+                    } else {
+                        let base = params.len();
+                        let ph = (1..=list.len()).map(|i| format!("${}", base + i)).collect::<Vec<_>>().join(", ");
+                        conds.push(format!("g.used_by_id IN ({ph})"));
+                        params.extend(list.into_iter().map(Into::into));
+                    }
+                }
+            }
+            if let Some(users) = f.assigned_to.as_ref() {
+                if users.is_empty() {
+                    conds.push("FALSE".into());
+                } else {
+                    let list: Vec<i32> = users.iter().filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0)).collect();
+                    if list.is_empty() {
+                        conds.push("FALSE".into());
+                    } else {
+                        let base = params.len();
+                        let ph = (1..=list.len()).map(|i| format!("${}", base + i)).collect::<Vec<_>>().join(", ");
+                        conds.push(format!("g.assigned_to_id IN ({ph})"));
+                        params.extend(list.into_iter().map(Into::into));
+                    }
                 }
             }
             if let Some(tags) = f.tags.as_ref().filter(|t| !t.is_empty()) {
@@ -2125,39 +2663,68 @@ impl CommerceQuery {
                 conds.push(format!("EXISTS(SELECT 1 FROM giftcard_giftcard_tags gt JOIN giftcard_giftcardtag t ON t.id = gt.giftcardtag_id WHERE gt.giftcard_id = g.id AND t.name IN ({ph}))"));
                 params.extend(tags.iter().map(|s| s.clone().into()));
             }
+            if let Some(metas) = f.metadata.as_ref() {
+                for m in metas {
+                    params.push(m.key.clone().into());
+                    let kp = params.len();
+                    if let Some(v) = m.value.as_ref() {
+                        params.push(v.clone().into());
+                        let vp = params.len();
+                        conds.push(format!("g.metadata ->> ${kp} = ${vp}"));
+                    } else {
+                        conds.push(format!("g.metadata ? ${kp}"));
+                    }
+                }
+            }
+        }
+        if matches!(sort_by.as_ref().map(|s| &s.field), Some(gen::GiftCardSortField::CURRENTBALANCE)) && !has_currency_filter {
+            return Err(Error::new("Sorting by balance requires filtering by currency."));
         }
         let desc = matches!(sort_by.as_ref().map(|s| &s.direction), Some(gen::OrderDirection::DESC));
         let order = match sort_by.as_ref().map(|s| &s.field) {
-            Some(gen::GiftCardSortField::CURRENTBALANCE) if desc => "g.current_balance_amount DESC, g.id",
-            Some(gen::GiftCardSortField::CURRENTBALANCE) => "g.current_balance_amount ASC, g.id",
-            Some(gen::GiftCardSortField::CREATEDAT) if desc => "g.created_at DESC, g.id",
-            Some(gen::GiftCardSortField::CREATEDAT) => "g.created_at ASC, g.id",
-            _ if desc => "g.id DESC",
-            _ => "g.id ASC",
+            Some(gen::GiftCardSortField::CURRENTBALANCE) if desc => "g.current_balance_amount DESC, g.code DESC, g.id DESC",
+            Some(gen::GiftCardSortField::CURRENTBALANCE) => "g.current_balance_amount ASC, g.code ASC, g.id ASC",
+            Some(gen::GiftCardSortField::CREATEDAT) if desc => "g.created_at DESC, g.code DESC, g.id DESC",
+            Some(gen::GiftCardSortField::CREATEDAT) => "g.created_at ASC, g.code ASC, g.id ASC",
+            Some(gen::GiftCardSortField::PRODUCT) if desc => "pr.name DESC NULLS LAST, g.code DESC, g.id DESC",
+            Some(gen::GiftCardSortField::PRODUCT) => "pr.name ASC NULLS LAST, g.code ASC, g.id ASC",
+            Some(gen::GiftCardSortField::USEDBY) if desc => "uu.email DESC NULLS LAST, g.code DESC, g.id DESC",
+            Some(gen::GiftCardSortField::USEDBY) => "uu.email ASC NULLS LAST, g.code ASC, g.id ASC",
+            _ if desc => "g.code DESC, g.id DESC",
+            _ => "g.code ASC, g.id ASC",
         };
         let where_sql = if conds.is_empty() { String::new() } else { format!("WHERE {}", conds.join(" AND ")) };
         let rows = db.query_all(Statement::from_sql_and_values(
             sea_orm::DatabaseBackend::Postgres,
-            format!("SELECT g.id, g.code, g.is_active, g.expiry_date, g.current_balance_amount, g.currency, g.product_id, g.assigned_to_email FROM giftcard_giftcard g {where_sql} ORDER BY {order}"),
+            format!("SELECT g.id, g.code, g.is_active, g.created_at, g.created_by_email, g.expiry_date, g.current_balance_amount, g.currency, g.product_id, g.assigned_to_email, g.metadata, g.private_metadata FROM giftcard_giftcard g LEFT JOIN product_product pr ON pr.id = g.product_id LEFT JOIN account_user uu ON uu.id = g.used_by_id {where_sql} ORDER BY {order}"),
             params,
         )).await.map_err(|e| Error::new(e.to_string()))?;
         let off = after.and_then(|c| crate::common::decode_cursor(&c)).unwrap_or(0);
         let lim = first.unwrap_or(20).clamp(1, 100) as usize;
-        let page: Vec<(i32, String, bool, Option<chrono::DateTime<chrono::Utc>>, rust_decimal::Decimal, String, Option<i32>, Option<String>)> =
-            rows.into_iter().filter_map(|r| {
-                let exp: Option<chrono::DateTime<chrono::Utc>> = r.try_get::<Option<chrono::NaiveDate>>("", "expiry_date").ok().flatten()
-                    .and_then(|d| d.and_hms_opt(0, 0, 0)).map(|n| chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(n, chrono::Utc));
-                Some((r.try_get::<i32>("", "id").ok()?,
-                      r.try_get::<String>("", "code").ok()?,
-                      r.try_get::<bool>("", "is_active").ok()?,
-                      exp,
-                      r.try_get::<rust_decimal::Decimal>("", "current_balance_amount").ok()?,
-                      r.try_get::<String>("", "currency").ok()?,
-                      r.try_get::<Option<i32>>("", "product_id").ok().flatten(),
-                      r.try_get::<Option<String>>("", "assigned_to_email").ok().flatten()))
-            }).collect();
+        let all_count = rows.len() as i32;
+        let page: Vec<_> = rows.into_iter().skip(off).take(lim).filter_map(|r| {
+            let exp: Option<crate::common::GqlDate> = r.try_get::<Option<chrono::NaiveDate>>("", "expiry_date").ok().flatten()
+                .map(|d| crate::common::GqlDate(d.format("%Y-%m-%d").to_string()));
+            let created = r.try_get::<Option<chrono::DateTime<chrono::Utc>>>("", "created_at").ok().flatten();
+            let meta = r.try_get::<serde_json::Value>("", "metadata").ok()
+                .map(|v| crate::common::json_to_metadata_items(&v)).unwrap_or_default();
+            let pmeta = r.try_get::<serde_json::Value>("", "private_metadata").ok()
+                .map(|v| crate::common::json_to_metadata_items(&v)).unwrap_or_default();
+            Some((r.try_get::<i32>("", "id").ok()?,
+                  r.try_get::<String>("", "code").ok()?,
+                  r.try_get::<bool>("", "is_active").ok()?,
+                  created,
+                  r.try_get::<Option<String>>("", "created_by_email").ok().flatten(),
+                  exp,
+                  r.try_get::<rust_decimal::Decimal>("", "current_balance_amount").ok()?,
+                  r.try_get::<String>("", "currency").ok()?,
+                  r.try_get::<Option<i32>>("", "product_id").ok().flatten(),
+                  r.try_get::<Option<String>>("", "assigned_to_email").ok().flatten(),
+                  meta,
+                  pmeta))
+        }).collect();
         // product names + tags, batched
-        let pids: Vec<i32> = page.iter().filter_map(|t| t.6).collect();
+        let pids: Vec<i32> = page.iter().filter_map(|t| t.8).collect();
         let mut pnames: HashMap<i32, String> = HashMap::new();
         if !pids.is_empty() {
             let list = (1..=pids.len()).map(|i| format!("${i}")).collect::<Vec<_>>().join(", ");
@@ -2188,26 +2755,31 @@ impl CommerceQuery {
                 }
             }
         }
-        let all_count = page.len() as i32;
-        let edges = page.into_iter().skip(off).take(lim).map(|(id, code, active, exp, bal, cur, pid, email)| {
+        let edges: Vec<_> = page.into_iter().enumerate().map(|(idx, (id, code, active, created, created_by_email, exp, bal, cur, pid, email, meta, pmeta))| {
             let last4: String = code.chars().rev().take(4).collect::<String>().chars().rev().collect();
             let product = pid.map(|p| {
                 let mut pr = crate::metadata::lit_product(crate::common::gid("Product", p), vec![], vec![]);
                 pr.name = pnames.get(&p).cloned();
                 pr
             });
-            let mut gc = crate::metadata::lit_gift_card(crate::common::gid("GiftCard", id), vec![], vec![]);
+            let mut gc = crate::metadata::lit_gift_card(crate::common::gid("GiftCard", id), meta, pmeta);
+            gc.display_code = Some(last4.clone());
             gc.last4_code_chars = Some(last4);
+            gc.created = created;
+            gc.created_by_email = created_by_email;
             gc.assigned_to_email = email;
             gc.is_active = Some(active);
             gc.expiry_date = exp;
             gc.product = product;
             gc.tags = tags.get(&id).cloned().unwrap_or_default();
             gc.current_balance = Some(crate::common::Money { amount: bal.to_string().parse::<f64>().unwrap_or(0.0), currency: cur, fraction_digits: None });
-            gen::GiftCardCountableEdge { node: Some(gc) }
+            gen::GiftCardCountableEdge { cursor: Some(crate::common::encode_cursor(off + idx)), node: Some(gc) }
         }).collect();
+        let has_next_page = off + edges.len() < all_count as usize;
+        let start_cursor = edges.first().and_then(|e| e.cursor.clone());
+        let end_cursor = edges.last().and_then(|e| e.cursor.clone());
         Ok(Some(gen::GiftCardCountableConnection {
-            page_info: Some(crate::common::PageInfo { has_next_page: false, has_previous_page: off > 0, start_cursor: None, end_cursor: None }),
+            page_info: Some(crate::common::PageInfo { has_next_page, has_previous_page: off > 0, start_cursor, end_cursor }),
             edges,
             total_count: Some(all_count),
         }))
@@ -2216,11 +2788,7 @@ impl CommerceQuery {
     /// Dashboard channels list fetches FULL `...ChannelDetails` per channel
     /// (warehouses drive the setup banner), so the list is fully assembled.
     async fn channels(&self, ctx: &Context<'_>) -> Result<Vec<gen::Channel>> {
-        crate::account::require_any_perm(
-            ctx,
-            &["manage_channels", "manage_orders", "manage_products", "manage_discounts", "manage_taxes"],
-        )
-        .await?;
+        crate::account::require_staff_or_app(ctx).await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         use sea_orm::{EntityTrait, QuerySelect};
         type Ch = saleor_rustify_db::entities::channel_channel::Entity;
@@ -2268,32 +2836,114 @@ impl CommerceQuery {
         channel: Option<String>,
     ) -> Result<gen::WarehouseCountableConnection> {
         let _ = crate::account::require_any_perm(ctx, &["manage_products", "manage_orders", "manage_shipping"]).await?;
-        let _ = (before, last, filter, sort_by);
+        let _ = (before, last);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
+        use sea_orm::{ConnectionTrait, Statement};
+        let mut conds: Vec<String> = vec![];
+        let mut params: Vec<sea_orm::Value> = vec![];
+        if let Some(ch) = channel.as_ref().map(|s| s.trim()).filter(|s| !s.is_empty()) {
+            params.push(ch.to_string().into());
+            let cp = params.len();
+            conds.push(format!(
+                "EXISTS (SELECT 1 FROM warehouse_channelwarehouse wcw JOIN channel_channel cc ON cc.id = wcw.channel_id WHERE wcw.warehouse_id = w.id AND cc.slug = ${cp})"
+            ));
+        }
+        if let Some(f) = filter.as_ref() {
+            if let Some(s) = f.search.as_ref().filter(|s| !s.trim().is_empty()) {
+                params.push(format!("%{}%", s.trim()).into());
+                let sp = params.len();
+                conds.push(format!(
+                    "(w.name ILIKE ${sp} OR w.email ILIKE ${sp} OR w.slug ILIKE ${sp} OR a.company_name ILIKE ${sp})"
+                ));
+            }
+            if let Some(ids) = f.ids.as_ref() {
+                if ids.is_empty() {
+                    conds.push("FALSE".into());
+                } else {
+                    let parsed: Vec<uuid::Uuid> = ids.iter().filter_map(|i| crate::common::parse_uuid_gid(&i.0)).collect();
+                    if parsed.is_empty() {
+                        conds.push("FALSE".into());
+                    } else {
+                        let base = params.len();
+                        let ph = (1..=parsed.len()).map(|i| format!("${}", base + i)).collect::<Vec<_>>().join(", ");
+                        conds.push(format!("w.id IN ({ph})"));
+                        params.extend(parsed.into_iter().map(Into::into));
+                    }
+                }
+            }
+            if let Some(priv_flag) = f.is_private {
+                params.push(priv_flag.into());
+                conds.push(format!("w.is_private = ${}", params.len()));
+            }
+            if let Some(cc) = f.click_and_collect_option.as_ref() {
+                let val = match cc {
+                    gen::WarehouseClickAndCollectOptionEnum::DISABLED => "disabled",
+                    gen::WarehouseClickAndCollectOptionEnum::LOCAL => "local",
+                    gen::WarehouseClickAndCollectOptionEnum::ALL => "all",
+                };
+                params.push(val.into());
+                conds.push(format!("LOWER(w.click_and_collect_option) = ${}", params.len()));
+            }
+            if let Some(chs) = f.channels.as_ref() {
+                if chs.is_empty() {
+                    conds.push("FALSE".into());
+                } else {
+                    let parsed: Vec<i32> = chs.iter().filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0)).collect();
+                    if parsed.is_empty() {
+                        conds.push("FALSE".into());
+                    } else {
+                        let base = params.len();
+                        let ph = (1..=parsed.len()).map(|i| format!("${}", base + i)).collect::<Vec<_>>().join(", ");
+                        conds.push(format!(
+                            "EXISTS (SELECT 1 FROM warehouse_channelwarehouse wcw WHERE wcw.warehouse_id = w.id AND wcw.channel_id IN ({ph}))"
+                        ));
+                        params.extend(parsed.into_iter().map(Into::into));
+                    }
+                }
+            }
+            if let Some(metas) = f.metadata.as_ref() {
+                for m in metas {
+                    params.push(m.key.clone().into());
+                    let kp = params.len();
+                    if let Some(v) = m.value.as_ref() {
+                        params.push(v.clone().into());
+                        let vp = params.len();
+                        conds.push(format!("w.metadata ->> ${kp} = ${vp}"));
+                    } else {
+                        conds.push(format!("w.metadata ? ${kp}"));
+                    }
+                }
+            }
+        }
+        let desc = matches!(sort_by.as_ref().map(|s| &s.direction), Some(gen::OrderDirection::DESC));
+        let order = match sort_by.as_ref().map(|s| &s.field) {
+            Some(gen::WarehouseSortField::NAME) if desc => "w.name DESC, w.id DESC",
+            Some(gen::WarehouseSortField::NAME) => "w.name ASC, w.id ASC",
+            _ if desc => "w.name DESC, w.id DESC",
+            _ => "w.name ASC, w.id ASC",
+        };
+        let where_sql = if conds.is_empty() { String::new() } else { format!("WHERE {}", conds.join(" AND ")) };
+        let sql = format!("SELECT w.id FROM warehouse_warehouse w LEFT JOIN account_address a ON a.id = w.address_id {where_sql} ORDER BY {order}");
+        let rows = db.query_all(Statement::from_sql_and_values(sea_orm::DatabaseBackend::Postgres, sql, params))
+            .await.map_err(|e| Error::new(e.to_string()))?;
+        let ids: Vec<uuid::Uuid> = rows.into_iter().filter_map(|r| r.try_get::<uuid::Uuid>("", "id").ok()).collect();
         let off = after.and_then(|c| crate::common::decode_cursor(&c)).unwrap_or(0);
         let lim = first.unwrap_or(100).clamp(1, 100) as usize;
-        // Warehouses are listed per channel (click&collect assignment);
-        // omitted channel means the deployment default.
-        let ch = channel
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(saleor_rustify_db::catalog::fallback_channel_slug);
-        let rows = saleor_rustify_db::commerce::list_warehouses(db, &ch).await.map_err(|e| Error::new(e.to_string()))?;
-        let total = rows.len() as i32;
-        let edges = rows.into_iter().skip(off).take(lim).map(|w| gen::WarehouseCountableEdge { node: Some(gen::Warehouse {
-            id: Some(ID(crate::common::gid("Warehouse", &w.id))),
-            private_metadata: vec![],
-            metadata: vec![],
-            name: Some(w.name),
-            slug: None,
-            email: None,
-            is_private: None,
-            address: None,
-            click_and_collect_option: None,
-            company_name: None,
-            external_reference: None,
-        })}).collect();
-        Ok(gen::WarehouseCountableConnection { total_count: Some(total), edges, page_info: Some(crate::common::PageInfo { has_next_page: false, has_previous_page: false, start_cursor: None, end_cursor: None }) })
+        let total = ids.len() as i32;
+        let mut edges = vec![];
+        for (idx, wid) in ids.into_iter().skip(off).take(lim).enumerate() {
+            if let Some(node) = warehouse_gen(db, wid).await.map_err(Error::new)? {
+                edges.push(gen::WarehouseCountableEdge { cursor: Some(crate::common::encode_cursor(off + idx)), node: Some(node) });
+            }
+        }
+        let has_next_page = off + edges.len() < total as usize;
+        let start_cursor = edges.first().and_then(|e| e.cursor.clone());
+        let end_cursor = edges.last().and_then(|e| e.cursor.clone());
+        Ok(gen::WarehouseCountableConnection {
+            total_count: Some(total),
+            edges,
+            page_info: Some(crate::common::PageInfo { has_next_page, has_previous_page: off > 0, start_cursor, end_cursor }),
+        })
     }
 
     async fn menus(
@@ -2308,14 +2958,18 @@ impl CommerceQuery {
         let rows = saleor_rustify_db::entities::menu_menu::Entity::find().all(db).await.map_err(|e| Error::new(e.to_string()))?;
         let off = after.and_then(|c| crate::common::decode_cursor(&c)).unwrap_or(0);
         let lim = first.unwrap_or(100).clamp(1, 100) as usize;
-        let edges = rows.into_iter().skip(off).take(lim).map(|m| gen::MenuCountableEdge { node: Some(gen::Menu {
+        let total = rows.len() as i32;
+        let edges: Vec<gen::MenuCountableEdge> = rows.into_iter().skip(off).take(lim).enumerate().map(|(idx, m)| gen::MenuCountableEdge { cursor: Some(crate::common::encode_cursor(off + idx)), node: Some(gen::Menu {
             id: Some(ID(crate::common::gid("Menu", m.id))),
             private_metadata: vec![],
             metadata: vec![],
             name: Some(m.name),
             items: vec![],
         })}).collect();
-        Ok(gen::MenuCountableConnection { edges, page_info: Some(crate::common::PageInfo { has_next_page: false, has_previous_page: false, start_cursor: None, end_cursor: None }) })
+        let has_next_page = off + edges.len() < total as usize;
+        let start_cursor = edges.first().and_then(|e| e.cursor.clone());
+        let end_cursor = edges.last().and_then(|e| e.cursor.clone());
+        Ok(gen::MenuCountableConnection { edges, page_info: Some(crate::common::PageInfo { has_next_page, has_previous_page: off > 0, start_cursor, end_cursor }), total_count: Some(total) })
     }
 
     async fn tax_classes(
@@ -2324,13 +2978,14 @@ impl CommerceQuery {
         filter: Option<gen::TaxClassFilterInput>,
         #[graphql(name = "sortBy")] sort_by: Option<gen::TaxClassSortingInput>,
     ) -> Result<gen::TaxClassCountableConnection> {
+        crate::account::require_staff_or_app(ctx).await?;
         let _ = (before, last, filter, sort_by);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let off = after.and_then(|c| crate::common::decode_cursor(&c)).unwrap_or(0);
         let lim = first.unwrap_or(100).clamp(1, 100) as usize;
         let rows = saleor_rustify_db::commerce::list_tax_classes(db).await.map_err(|e| Error::new(e.to_string()))?;
         let total = rows.len() as i32;
-        let edges = rows.into_iter().skip(off).take(lim).map(|(id, name)| gen::TaxClassCountableEdge { node: Some(gen::TaxClass {
+        let edges = rows.into_iter().skip(off).take(lim).enumerate().map(|(idx, (id, name))| gen::TaxClassCountableEdge { cursor: Some(crate::common::encode_cursor(off + idx)), node: Some(gen::TaxClass {
             id: Some(ID(crate::common::gid("TaxClass", id))),
             private_metadata: vec![],
             metadata: vec![],
@@ -2368,15 +3023,15 @@ impl CommerceQuery {
                 conds.push(format!("s.quantity = ${}", params.len()));
             }
             if let Some(s) = f.search.as_ref().filter(|s| !s.trim().is_empty()) {
-                params.push(format!("%{s}%").into());
+                params.push(format!("%{}%", s.trim()).into());
                 let p = params.len();
-                conds.push(format!("(v.sku ILIKE ${p} OR p.name ILIKE ${p})"));
+                conds.push(format!("(v.sku ILIKE ${p} OR p.name ILIKE ${p} OR w.name ILIKE ${p} OR w.slug ILIKE ${p})"));
             }
         }
         let where_sql = if conds.is_empty() { String::new() } else { format!("WHERE {}", conds.join(" AND ")) };
         let rows = db.query_all(Statement::from_sql_and_values(
             sea_orm::DatabaseBackend::Postgres,
-            format!("SELECT s.id FROM warehouse_stock s JOIN product_productvariant v ON v.id = s.product_variant_id JOIN product_product p ON p.id = v.product_id {where_sql} ORDER BY s.id"),
+            format!("SELECT s.id FROM warehouse_stock s JOIN product_productvariant v ON v.id = s.product_variant_id JOIN product_product p ON p.id = v.product_id JOIN warehouse_warehouse w ON w.id = s.warehouse_id {where_sql} ORDER BY s.id"),
             params,
         )).await.map_err(|e| Error::new(e.to_string()))?;
         let ids: Vec<i32> = rows.into_iter().filter_map(|r| r.try_get::<i32>("", "id").ok()).collect();
@@ -2387,9 +3042,10 @@ impl CommerceQuery {
                 edges.push(GqlStockEdge { node: Some(node) });
             }
         }
+        let has_next_page = off + edges.len() < total;
         Ok(Some(GqlStockConnection {
-            page_info: crate::common::PageInfo { has_next_page: off + lim < total, has_previous_page: off > 0, start_cursor: None, end_cursor: None },
-            edges: edges.into_iter().map(|e| GqlStockEdge { node: e.node }).collect(),
+            page_info: crate::common::PageInfo { has_next_page, has_previous_page: off > 0, start_cursor: None, end_cursor: None },
+            edges,
             total_count: Some(total as i32),
         }))
     }
@@ -2412,6 +3068,7 @@ impl CommerceQuery {
     }
 
     async fn tax_country_configuration(&self, ctx: &Context<'_>, #[graphql(name = "countryCode")] country_code: gen::CountryCode) -> Result<Option<gen::TaxCountryConfiguration>> {
+        crate::account::require_staff_or_app(ctx).await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let code = format!("{country_code:?}");
         use sea_orm::{ConnectionTrait, Statement};
@@ -2423,7 +3080,7 @@ impl CommerceQuery {
         let mut rates = vec![];
         for r in rows {
             rates.push(gen::TaxClassCountryRate {
-                country: Some(crate::common::GqlCountryDisplay { code: code.clone(), country: code.clone() }),
+                country: Some(crate::common::GqlCountryDisplay { code: code.clone(), country: crate::common::country_name(&code) }),
                 tax_class: r.try_get::<Option<i32>>("", "tax_class_id").ok().flatten().map(|tc| {
                     let mut t = crate::metadata::lit_tax_class(crate::common::gid("TaxClass", tc), vec![], vec![]);
                     t.name = r.try_get::<Option<String>>("", "class_name").ok().flatten();
@@ -2433,7 +3090,7 @@ impl CommerceQuery {
             });
         }
         Ok(Some(gen::TaxCountryConfiguration {
-            country: Some(crate::common::GqlCountryDisplay { code: code.clone(), country: code }),
+            country: Some(crate::common::GqlCountryDisplay { code: code.clone(), country: crate::common::country_name(&code) }),
             tax_class_country_rates: rates,
         }))
     }
@@ -2472,14 +3129,17 @@ impl CommerceQuery {
         let rows = db.query_all(Statement::from_sql_and_values(sea_orm::DatabaseBackend::Postgres, sql, params))
             .await.map_err(|e| Error::new(e.to_string()))?;
         let total = rows.len();
-        let edges: Vec<_> = rows.into_iter().skip(off).take(lim).filter_map(|r| {
-            Some(gen::GiftCardTagCountableEdge { node: Some(gen::GiftCardTag {
+        let edges: Vec<_> = rows.into_iter().skip(off).take(lim).enumerate().filter_map(|(idx, r)| {
+            Some(gen::GiftCardTagCountableEdge { cursor: Some(crate::common::encode_cursor(off + idx)), node: Some(gen::GiftCardTag {
                 id: Some(ID(crate::common::gid("GiftCardTag", r.try_get::<i32>("", "id").ok()?))),
                 name: Some(r.try_get::<String>("", "name").ok()?),
             }) })
         }).collect();
+        let has_next_page = off + edges.len() < total;
+        let start_cursor = edges.first().and_then(|e| e.cursor.clone());
+        let end_cursor = edges.last().and_then(|e| e.cursor.clone());
         Ok(gen::GiftCardTagCountableConnection {
-            page_info: Some(crate::common::PageInfo { has_next_page: off + lim < total, has_previous_page: off > 0, start_cursor: None, end_cursor: None }),
+            page_info: Some(crate::common::PageInfo { has_next_page, has_previous_page: off > 0, start_cursor, end_cursor }),
             edges,
             total_count: Some(total as i32),
         })
@@ -2491,7 +3151,7 @@ impl CommerceQuery {
         use sea_orm::{ConnectionTrait, Statement};
         let row = db.query_one(Statement::from_string(
             sea_orm::DatabaseBackend::Postgres,
-            "SELECT gift_card_expiry_type, gift_card_expiry_period, gift_card_expiry_period_type FROM site_sitesettings WHERE id = 1".to_string(),
+            "SELECT gift_card_expiry_type, gift_card_expiry_period, gift_card_expiry_period_type FROM site_sitesettings ORDER BY id ASC LIMIT 1".to_string(),
         )).await.map_err(|e| Error::new(e.to_string()))?;
         let et = row.as_ref().and_then(|r| r.try_get::<String>("", "gift_card_expiry_type").ok()).unwrap_or_else(|| "never_expire".into());
         let expiry_type = match et.as_str() {
@@ -2501,7 +3161,7 @@ impl CommerceQuery {
         let period = row.as_ref().and_then(|r| r.try_get::<Option<i32>>("", "gift_card_expiry_period").ok().flatten())
             .map(|n| gen::TimePeriod {
                 amount: Some(n),
-                r#type: row.as_ref().and_then(|r| r.try_get::<Option<String>>("", "gift_card_expiry_period_type").ok().flatten()),
+                r#type: row.as_ref().and_then(|r| r.try_get::<Option<String>>("", "gift_card_expiry_period_type").ok().flatten().map(|s| s.to_uppercase())),
             });
         Ok(gen::GiftCardSettings { expiry_type: Some(expiry_type), expiry_period: period })
     }
@@ -2519,14 +3179,21 @@ impl CommerceQuery {
         channel: Option<String>, #[graphql(name = "sortBy")] sort_by: Option<gen::MenuItemSortingInput>,
         filter: Option<gen::MenuItemFilterInput>,
     ) -> Result<Option<GqlMenuItemConnection>> {
-        let _ = (before, last, channel, sort_by);
+        let _ = (before, last, channel);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let off = after.and_then(|c| crate::common::decode_cursor(&c)).unwrap_or(0);
         let lim = first.unwrap_or(20).clamp(1, 100) as usize;
+        let desc = matches!(sort_by.as_ref().map(|s| &s.direction), Some(gen::OrderDirection::DESC));
+        let order = match sort_by.as_ref().map(|s| &s.field) {
+            Some(gen::MenuItemsSortField::NAME) if desc => "name DESC, id DESC",
+            Some(gen::MenuItemsSortField::NAME) => "name ASC, id ASC",
+            _ if desc => "sort_order DESC NULLS LAST, id DESC",
+            _ => "sort_order ASC NULLS LAST, id ASC",
+        };
         use sea_orm::{ConnectionTrait, Statement};
         let (sql, params) = match filter.as_ref().and_then(|f| f.search.clone()).filter(|s| !s.trim().is_empty()) {
-            Some(s) => ("SELECT id FROM menu_menuitem WHERE name ILIKE $1 ORDER BY id".to_string(), vec![format!("%{s}%").into()]),
-            None => ("SELECT id FROM menu_menuitem ORDER BY id".to_string(), vec![]),
+            Some(s) => (format!("SELECT id FROM menu_menuitem WHERE name ILIKE $1 ORDER BY {order}"), vec![format!("%{}%", s.trim()).into()]),
+            None => (format!("SELECT id FROM menu_menuitem ORDER BY {order}"), vec![]),
         };
         let rows = db.query_all(Statement::from_sql_and_values(sea_orm::DatabaseBackend::Postgres, sql, params))
             .await.map_err(|e| Error::new(e.to_string()))?;
@@ -2539,8 +3206,8 @@ impl CommerceQuery {
             }
         }
         Ok(Some(GqlMenuItemConnection {
-            page_info: crate::common::PageInfo { has_next_page: off + lim < total, has_previous_page: off > 0, start_cursor: None, end_cursor: None },
-            edges: edges.into_iter().map(|e| GqlMenuItemEdge { node: e.node }).collect(),
+            page_info: crate::common::PageInfo { has_next_page: off + edges.len() < total, has_previous_page: off > 0, start_cursor: None, end_cursor: None },
+            edges,
             total_count: Some(total as i32),
         }))
     }
@@ -2555,19 +3222,723 @@ impl CommerceQuery {
     async fn pages(
         &self, ctx: &Context<'_>,
         first: Option<i32>, after: Option<String>, before: Option<String>, last: Option<i32>,
-        filter: Option<gen::PageFilterInput>, #[graphql(name = "sortBy")] sort_by: Option<gen::PageSortingInput>, #[graphql(name = "where")] where_input: Option<gen::PageWhereInput>, search: Option<String>,
+        filter: Option<gen::PageFilterInput>, #[graphql(name = "sortBy")] sort_by: Option<gen::PageSortingInput>, #[graphql(name = "where")] where_input: Option<gen::PageWhereInput>, search: Option<String>, channel: Option<String>,
     ) -> Result<gen::PageCountableConnection> {
-        let _ = (before, last, filter, sort_by, where_input, search);
+        let _ = (before, last, channel);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
+        use sea_orm::{ConnectionTrait, Statement};
+
+        let mut conds: Vec<String> = vec![];
+        let mut params: Vec<sea_orm::Value> = vec![];
+
+        if let Some(s) = search.as_ref().or_else(|| filter.as_ref().and_then(|f| f.search.as_ref())).filter(|s| !s.trim().is_empty()) {
+            params.push(format!("%{}%", s.trim()).into());
+            let p = params.len();
+            conds.push(format!("(p.title ILIKE ${p} OR p.slug ILIKE ${p})"));
+        }
+        if let Some(f) = filter.as_ref() {
+            if let Some(ids) = f.ids.as_ref() {
+                if ids.is_empty() {
+                    conds.push("FALSE".into());
+                } else {
+                    let parsed: Vec<i32> = ids.iter().filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0)).collect();
+                    if parsed.is_empty() {
+                        conds.push("FALSE".into());
+                    } else {
+                        let base = params.len();
+                        let ph = (1..=parsed.len()).map(|i| format!("${}", base + i)).collect::<Vec<_>>().join(", ");
+                        conds.push(format!("p.id IN ({ph})"));
+                        params.extend(parsed.into_iter().map(Into::into));
+                    }
+                }
+            }
+            if let Some(slugs) = f.slugs.as_ref() {
+                if slugs.is_empty() {
+                    conds.push("FALSE".into());
+                } else {
+                    let base = params.len();
+                    let ph = (1..=slugs.len()).map(|i| format!("${}", base + i)).collect::<Vec<_>>().join(", ");
+                    conds.push(format!("p.slug IN ({ph})"));
+                    params.extend(slugs.iter().cloned().map(Into::into));
+                }
+            }
+            if let Some(pts) = f.page_types.as_ref() {
+                if pts.is_empty() {
+                    conds.push("FALSE".into());
+                } else {
+                    let parsed: Vec<i32> = pts.iter().filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0)).collect();
+                    if parsed.is_empty() {
+                        conds.push("FALSE".into());
+                    } else {
+                        let base = params.len();
+                        let ph = (1..=parsed.len()).map(|i| format!("${}", base + i)).collect::<Vec<_>>().join(", ");
+                        conds.push(format!("p.page_type_id IN ({ph})"));
+                        params.extend(parsed.into_iter().map(Into::into));
+                    }
+                }
+            }
+            if let Some(metas) = f.metadata.as_ref() {
+                for m in metas {
+                    params.push(m.key.clone().into());
+                    let kp = params.len();
+                    if let Some(v) = m.value.as_ref() {
+                        params.push(v.clone().into());
+                        let vp = params.len();
+                        conds.push(format!("p.metadata ->> ${kp} = ${vp}"));
+                    } else {
+                        conds.push(format!("p.metadata ? ${kp}"));
+                    }
+                }
+            }
+        }
+        fn collect_attr_lists<'a>(w: &'a gen::PageWhereInput, out: &mut Vec<&'a [gen::AssignedAttributeWhereInput]>) {
+            if let Some(attrs) = w.attributes.as_ref() {
+                out.push(attrs.as_slice());
+            }
+            if let Some(ands) = w.and.as_ref() {
+                for sub in ands {
+                    collect_attr_lists(sub, out);
+                }
+            }
+            if let Some(ors) = w.or.as_ref() {
+                for sub in ors {
+                    collect_attr_lists(sub, out);
+                }
+            }
+        }
+        fn decode_ref_gid(raw: &str) -> Option<(&'static str, i32)> {
+            use base64::Engine as _;
+            let bytes = base64::engine::general_purpose::STANDARD.decode(raw).ok()?;
+            let text = String::from_utf8(bytes).ok()?;
+            let (kind, pk_str) = text.split_once(':')?;
+            let pk = pk_str.parse::<i32>().ok()?;
+            let col = match kind {
+                "Page" => "reference_page_id",
+                "Product" => "reference_product_id",
+                "ProductVariant" => "reference_variant_id",
+                "Category" => "reference_category_id",
+                "Collection" => "reference_collection_id",
+                _ => return None,
+            };
+            Some((col, pk))
+        }
+        fn validate_contains_filter(
+            cf: &async_graphql::MaybeUndefined<gen::ContainsFilterInput>,
+            is_ref_ids: bool,
+            idx_str: &str,
+            invalid_ref_ids: &mut Vec<String>,
+            invalid_ref_type: &mut Vec<String>,
+            empty_ref_val: &mut Vec<String>,
+            dup_ref_key: &mut Vec<String>,
+        ) {
+            use async_graphql::MaybeUndefined;
+            let cf = match cf {
+                MaybeUndefined::Undefined => return,
+                MaybeUndefined::Null => {
+                    empty_ref_val.push(idx_str.to_string());
+                    return;
+                }
+                MaybeUndefined::Value(c) => c,
+            };
+            let has_all = !matches!(cf.contains_all, MaybeUndefined::Undefined);
+            let has_any = !matches!(cf.contains_any, MaybeUndefined::Undefined);
+            if has_all && has_any {
+                dup_ref_key.push(idx_str.to_string());
+                return;
+            }
+            if !has_all && !has_any {
+                invalid_ref_type.push(idx_str.to_string());
+                return;
+            }
+            let list = match (&cf.contains_all, &cf.contains_any) {
+                (MaybeUndefined::Value(v), _) | (_, MaybeUndefined::Value(v)) => v,
+                (MaybeUndefined::Null, _) | (_, MaybeUndefined::Null) => {
+                    empty_ref_val.push(idx_str.to_string());
+                    return;
+                }
+                _ => return,
+            };
+            if list.is_empty() {
+                empty_ref_val.push(idx_str.to_string());
+                return;
+            }
+            if is_ref_ids && list.iter().any(|g| decode_ref_gid(g).is_none()) {
+                invalid_ref_ids.push(idx_str.to_string());
+            }
+        }
+        fn apply_ref_ident_filter(
+            attr_id: Option<i32>,
+            cf: &gen::ContainsFilterInput,
+            table: &str,
+            ref_col: &str,
+            match_col: &str,
+            conds: &mut Vec<String>,
+            params: &mut Vec<sea_orm::Value>,
+        ) {
+            use async_graphql::MaybeUndefined;
+            let attr_clause = match attr_id {
+                Some(aid) => {
+                    params.push(aid.into());
+                    format!(" AND av.attribute_id = ${}", params.len())
+                }
+                None => String::new(),
+            };
+            if let MaybeUndefined::Value(all) = &cf.contains_all {
+                for ident in all {
+                    params.push(ident.clone().into());
+                    let ip = params.len();
+                    conds.push(format!(
+                        "EXISTS (SELECT 1 FROM attribute_assignedpageattributevalue apav JOIN attribute_attributevalue av ON av.id = apav.value_id JOIN attribute_attributepage ap ON ap.attribute_id = av.attribute_id AND ap.page_type_id = p.page_type_id JOIN {table} ref_t ON ref_t.id = av.{ref_col} WHERE apav.page_id = p.id{attr_clause} AND ref_t.{match_col} = ${ip})"
+                    ));
+                }
+            } else if let MaybeUndefined::Value(any) = &cf.contains_any {
+                if any.is_empty() {
+                    conds.push("FALSE".into());
+                    return;
+                }
+                let base = params.len();
+                let ph = (1..=any.len()).map(|i| format!("${}", base + i)).collect::<Vec<_>>().join(", ");
+                params.extend(any.iter().cloned().map(Into::into));
+                conds.push(format!(
+                    "EXISTS (SELECT 1 FROM attribute_assignedpageattributevalue apav JOIN attribute_attributevalue av ON av.id = apav.value_id JOIN attribute_attributepage ap ON ap.attribute_id = av.attribute_id AND ap.page_type_id = p.page_type_id JOIN {table} ref_t ON ref_t.id = av.{ref_col} WHERE apav.page_id = p.id{attr_clause} AND ref_t.{match_col} IN ({ph}))"
+                ));
+            }
+        }
+        fn apply_page_attrs_where(
+            attrs: &[gen::AssignedAttributeWhereInput],
+            attr_map: &std::collections::HashMap<String, (i32, String)>,
+            conds: &mut Vec<String>,
+            params: &mut Vec<sea_orm::Value>,
+        ) {
+            use async_graphql::MaybeUndefined;
+            if attrs.is_empty() {
+                return;
+            }
+            // If any explicit slug doesn't exist, no page can match.
+            let mut slug_only_ids: Vec<i32> = vec![];
+            for attr in attrs {
+                if let MaybeUndefined::Value(ref slug) = attr.slug {
+                    let Some((aid, _)) = attr_map.get(slug) else {
+                        conds.push("FALSE".into());
+                        return;
+                    };
+                    if matches!(attr.value, MaybeUndefined::Undefined) {
+                        slug_only_ids.push(*aid);
+                    }
+                }
+            }
+            let mut matched_any = false;
+            if !slug_only_ids.is_empty() {
+                matched_any = true;
+                let base = params.len();
+                let ph = (1..=slug_only_ids.len()).map(|i| format!("${}", base + i)).collect::<Vec<_>>().join(", ");
+                params.extend(slug_only_ids.into_iter().map(Into::into));
+                conds.push(format!(
+                    "EXISTS (SELECT 1 FROM attribute_assignedpageattributevalue apav JOIN attribute_attributevalue av ON av.id = apav.value_id JOIN attribute_attributepage ap ON ap.attribute_id = av.attribute_id AND ap.page_type_id = p.page_type_id WHERE apav.page_id = p.id AND av.attribute_id IN ({ph}))"
+                ));
+            }
+            for attr in attrs {
+                let MaybeUndefined::Value(ref val) = attr.value else { continue };
+                let attr_id = match attr.slug {
+                    MaybeUndefined::Value(ref s) => attr_map.get(s).map(|t| t.0),
+                    _ => None,
+                };
+                let mut av_conds: Vec<String> = vec![];
+                let mut needs_attr_join = false;
+                if let Some(aid) = attr_id {
+                    params.push(aid.into());
+                    av_conds.push(format!("av.attribute_id = ${}", params.len()));
+                }
+                if let MaybeUndefined::Value(ref sf) = val.slug {
+                    matched_any = true;
+                    if let Some(eq) = sf.eq.as_ref() {
+                        params.push(eq.clone().into());
+                        av_conds.push(format!("av.slug = ${}", params.len()));
+                    }
+                    if let Some(oo) = sf.one_of.as_ref() {
+                        if oo.is_empty() {
+                            av_conds.push("FALSE".into());
+                        } else {
+                            let base = params.len();
+                            let ph = (1..=oo.len()).map(|i| format!("${}", base + i)).collect::<Vec<_>>().join(", ");
+                            params.extend(oo.iter().cloned().map(Into::into));
+                            av_conds.push(format!("av.slug IN ({ph})"));
+                        }
+                    }
+                } else if let MaybeUndefined::Value(ref nf) = val.name {
+                    matched_any = true;
+                    if let Some(eq) = nf.eq.as_ref() {
+                        params.push(eq.clone().into());
+                        av_conds.push(format!("av.name = ${}", params.len()));
+                    }
+                    if let Some(oo) = nf.one_of.as_ref() {
+                        if oo.is_empty() {
+                            av_conds.push("FALSE".into());
+                        } else {
+                            let base = params.len();
+                            let ph = (1..=oo.len()).map(|i| format!("${}", base + i)).collect::<Vec<_>>().join(", ");
+                            params.extend(oo.iter().cloned().map(Into::into));
+                            av_conds.push(format!("av.name IN ({ph})"));
+                        }
+                    }
+                } else if let MaybeUndefined::Value(ref num) = val.numeric {
+                    matched_any = true;
+                    needs_attr_join = true;
+                    av_conds.push("a.input_type = 'numeric'".into());
+                    if let Some(ref eq) = num.eq {
+                        if let Ok(d) = eq.0.parse::<f64>() {
+                            params.push(d.into());
+                            av_conds.push(format!("av.numeric = ${}", params.len()));
+                        } else {
+                            av_conds.push("FALSE".into());
+                        }
+                    }
+                    if let Some(ref oo) = num.one_of {
+                        let parsed: Vec<f64> = oo.iter().filter_map(|x| x.0.parse::<f64>().ok()).collect();
+                        if parsed.is_empty() {
+                            av_conds.push("FALSE".into());
+                        } else {
+                            let base = params.len();
+                            let ph = (1..=parsed.len()).map(|i| format!("${}", base + i)).collect::<Vec<_>>().join(", ");
+                            params.extend(parsed.into_iter().map(Into::into));
+                            av_conds.push(format!("av.numeric IN ({ph})"));
+                        }
+                    }
+                    if let Some(ref rg) = num.range {
+                        if let Some(ref gte) = rg.gte {
+                            if let Ok(d) = gte.0.parse::<f64>() {
+                                params.push(d.into());
+                                av_conds.push(format!("av.numeric >= ${}", params.len()));
+                            } else {
+                                av_conds.push("FALSE".into());
+                            }
+                        }
+                        if let Some(ref lte) = rg.lte {
+                            if let Ok(d) = lte.0.parse::<f64>() {
+                                params.push(d.into());
+                                av_conds.push(format!("av.numeric <= ${}", params.len()));
+                            } else {
+                                av_conds.push("FALSE".into());
+                            }
+                        }
+                    }
+                } else if let MaybeUndefined::Value(b) = val.boolean {
+                    matched_any = true;
+                    needs_attr_join = true;
+                    av_conds.push("a.input_type = 'boolean'".into());
+                    params.push(b.into());
+                    av_conds.push(format!("av.boolean = ${}", params.len()));
+                } else if let MaybeUndefined::Value(ref dr) = val.date {
+                    matched_any = true;
+                    needs_attr_join = true;
+                    av_conds.push("a.input_type = 'date'".into());
+                    if let Some(ref gte) = dr.gte {
+                        if let Ok(nd) = chrono::NaiveDate::parse_from_str(&gte.0, "%Y-%m-%d") {
+                            params.push(nd.into());
+                            av_conds.push(format!("(av.date_time AT TIME ZONE 'UTC')::date >= ${}", params.len()));
+                        } else {
+                            av_conds.push("FALSE".into());
+                        }
+                    }
+                    if let Some(ref lte) = dr.lte {
+                        if let Ok(nd) = chrono::NaiveDate::parse_from_str(&lte.0, "%Y-%m-%d") {
+                            params.push(nd.into());
+                            av_conds.push(format!("(av.date_time AT TIME ZONE 'UTC')::date <= ${}", params.len()));
+                        } else {
+                            av_conds.push("FALSE".into());
+                        }
+                    }
+                } else if let MaybeUndefined::Value(ref dtr) = val.date_time {
+                    matched_any = true;
+                    needs_attr_join = true;
+                    av_conds.push("a.input_type = 'date-time'".into());
+                    if let Some(gte) = dtr.gte {
+                        params.push(gte.into());
+                        av_conds.push(format!("av.date_time >= ${}", params.len()));
+                    }
+                    if let Some(lte) = dtr.lte {
+                        params.push(lte.into());
+                        av_conds.push(format!("av.date_time <= ${}", params.len()));
+                    }
+                } else if let MaybeUndefined::Value(ref rf) = val.reference {
+                    matched_any = true;
+                    if let MaybeUndefined::Value(ref cf) = rf.referenced_ids {
+                        let attr_clause = match attr_id {
+                            Some(aid) => {
+                                params.push(aid.into());
+                                format!(" AND av.attribute_id = ${}", params.len())
+                            }
+                            None => String::new(),
+                        };
+                        if let MaybeUndefined::Value(ref all) = cf.contains_all {
+                            for raw in all {
+                                if let Some((col, pk)) = decode_ref_gid(raw) {
+                                    params.push(pk.into());
+                                    let pp = params.len();
+                                    conds.push(format!(
+                                        "EXISTS (SELECT 1 FROM attribute_assignedpageattributevalue apav JOIN attribute_attributevalue av ON av.id = apav.value_id JOIN attribute_attributepage ap ON ap.attribute_id = av.attribute_id AND ap.page_type_id = p.page_type_id WHERE apav.page_id = p.id{attr_clause} AND av.{col} = ${pp})"
+                                    ));
+                                } else {
+                                    conds.push("FALSE".into());
+                                }
+                            }
+                        } else if let MaybeUndefined::Value(ref any) = cf.contains_any {
+                            let mut by_col: std::collections::BTreeMap<&'static str, Vec<i32>> = std::collections::BTreeMap::new();
+                            for raw in any {
+                                if let Some((col, pk)) = decode_ref_gid(raw) {
+                                    by_col.entry(col).or_default().push(pk);
+                                }
+                            }
+                            if by_col.is_empty() {
+                                conds.push("FALSE".into());
+                            } else {
+                                let mut parts = vec![];
+                                for (col, pks) in by_col {
+                                    let base = params.len();
+                                    let ph = (1..=pks.len()).map(|i| format!("${}", base + i)).collect::<Vec<_>>().join(", ");
+                                    params.extend(pks.into_iter().map(Into::into));
+                                    parts.push(format!("av.{col} IN ({ph})"));
+                                }
+                                conds.push(format!(
+                                    "EXISTS (SELECT 1 FROM attribute_assignedpageattributevalue apav JOIN attribute_attributevalue av ON av.id = apav.value_id JOIN attribute_attributepage ap ON ap.attribute_id = av.attribute_id AND ap.page_type_id = p.page_type_id WHERE apav.page_id = p.id{attr_clause} AND ({}))",
+                                    parts.join(" OR ")
+                                ));
+                            }
+                        }
+                    }
+                    if let MaybeUndefined::Value(ref cf) = rf.page_slugs {
+                        apply_ref_ident_filter(attr_id, cf, "page_page", "reference_page_id", "slug", conds, params);
+                    }
+                    if let MaybeUndefined::Value(ref cf) = rf.product_slugs {
+                        apply_ref_ident_filter(attr_id, cf, "product_product", "reference_product_id", "slug", conds, params);
+                    }
+                    if let MaybeUndefined::Value(ref cf) = rf.product_variant_skus {
+                        apply_ref_ident_filter(attr_id, cf, "product_productvariant", "reference_variant_id", "sku", conds, params);
+                    }
+                    if let MaybeUndefined::Value(ref cf) = rf.category_slugs {
+                        apply_ref_ident_filter(attr_id, cf, "product_category", "reference_category_id", "slug", conds, params);
+                    }
+                    if let MaybeUndefined::Value(ref cf) = rf.collection_slugs {
+                        apply_ref_ident_filter(attr_id, cf, "product_collection", "reference_collection_id", "slug", conds, params);
+                    }
+                    continue;
+                }
+                let attr_join = if needs_attr_join { " JOIN attribute_attribute a ON a.id = av.attribute_id" } else { "" };
+                let extra = if av_conds.is_empty() { String::new() } else { format!(" AND {}", av_conds.join(" AND ")) };
+                conds.push(format!(
+                    "EXISTS (SELECT 1 FROM attribute_assignedpageattributevalue apav JOIN attribute_attributevalue av ON av.id = apav.value_id JOIN attribute_attributepage ap ON ap.attribute_id = av.attribute_id AND ap.page_type_id = p.page_type_id{attr_join} WHERE apav.page_id = p.id{extra})"
+                ));
+            }
+            if !matched_any {
+                conds.push("FALSE".into());
+            }
+        }
+        fn apply_page_where(
+            w: &gen::PageWhereInput,
+            attr_map: &std::collections::HashMap<String, (i32, String)>,
+            conds: &mut Vec<String>,
+            params: &mut Vec<sea_orm::Value>,
+        ) {
+            if let Some(ids) = w.ids.as_ref() {
+                if ids.is_empty() {
+                    conds.push("FALSE".into());
+                } else {
+                    let parsed: Vec<i32> = ids.iter().filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0)).collect();
+                    if parsed.is_empty() {
+                        conds.push("FALSE".into());
+                    } else {
+                        let base = params.len();
+                        let ph = (1..=parsed.len()).map(|i| format!("${}", base + i)).collect::<Vec<_>>().join(", ");
+                        conds.push(format!("p.id IN ({ph})"));
+                        params.extend(parsed.into_iter().map(Into::into));
+                    }
+                }
+            }
+            if let Some(sl) = w.slug.as_ref() {
+                if let Some(eq) = sl.eq.as_ref() {
+                    params.push(eq.clone().into());
+                    conds.push(format!("p.slug = ${}", params.len()));
+                }
+                if let Some(oo) = sl.one_of.as_ref() {
+                    if oo.is_empty() {
+                        conds.push("FALSE".into());
+                    } else {
+                        let base = params.len();
+                        let ph = (1..=oo.len()).map(|i| format!("${}", base + i)).collect::<Vec<_>>().join(", ");
+                        conds.push(format!("p.slug IN ({ph})"));
+                        params.extend(oo.iter().cloned().map(Into::into));
+                    }
+                }
+            }
+            if let Some(pt) = w.page_type.as_ref() {
+                if let Some(eq) = pt.eq.as_ref() {
+                    if let Some(pid) = saleor_rustify_db::catalog::parse_gid(&eq.0) {
+                        params.push(pid.into());
+                        conds.push(format!("p.page_type_id = ${}", params.len()));
+                    } else {
+                        conds.push("FALSE".into());
+                    }
+                }
+                if let Some(oo) = pt.one_of.as_ref() {
+                    let parsed: Vec<i32> = oo.iter().filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0)).collect();
+                    if parsed.is_empty() {
+                        conds.push("FALSE".into());
+                    } else {
+                        let base = params.len();
+                        let ph = (1..=parsed.len()).map(|i| format!("${}", base + i)).collect::<Vec<_>>().join(", ");
+                        conds.push(format!("p.page_type_id IN ({ph})"));
+                        params.extend(parsed.into_iter().map(Into::into));
+                    }
+                }
+            }
+            if let Some(m) = w.metadata.as_ref() {
+                params.push(m.key.clone().into());
+                let kp = params.len();
+                if let Some(val) = m.value.as_ref() {
+                    if let Some(eq) = val.eq.as_ref() {
+                        params.push(eq.clone().into());
+                        let vp = params.len();
+                        conds.push(format!("p.metadata ->> ${kp} = ${vp}"));
+                    } else if let Some(oo) = val.one_of.as_ref() {
+                        if oo.is_empty() {
+                            conds.push("FALSE".into());
+                        } else {
+                            let base = params.len();
+                            let ph = (1..=oo.len()).map(|i| format!("${}", base + i)).collect::<Vec<_>>().join(", ");
+                            conds.push(format!("p.metadata ->> ${kp} IN ({ph})"));
+                            params.extend(oo.iter().cloned().map(Into::into));
+                        }
+                    } else {
+                        conds.push(format!("p.metadata ? ${kp}"));
+                    }
+                } else {
+                    conds.push(format!("p.metadata ? ${kp}"));
+                }
+            }
+            if let Some(attrs) = w.attributes.as_ref() {
+                apply_page_attrs_where(attrs, attr_map, conds, params);
+            }
+            if let Some(ands) = w.and.as_ref() {
+                for sub in ands {
+                    apply_page_where(sub, attr_map, conds, params);
+                }
+            }
+            if let Some(ors) = w.or.as_ref() {
+                if !ors.is_empty() {
+                    let mut or_parts = vec![];
+                    for sub in ors {
+                        let mut sub_conds = vec![];
+                        apply_page_where(sub, attr_map, &mut sub_conds, params);
+                        if !sub_conds.is_empty() {
+                            or_parts.push(format!("({})", sub_conds.join(" AND ")));
+                        }
+                    }
+                    if !or_parts.is_empty() {
+                        conds.push(format!("({})", or_parts.join(" OR ")));
+                    }
+                }
+            }
+        }
+        let mut attr_map: std::collections::HashMap<String, (i32, String)> = std::collections::HashMap::new();
+        if let Some(w) = where_input.as_ref() {
+            use async_graphql::MaybeUndefined;
+            let mut lists = vec![];
+            collect_attr_lists(w, &mut lists);
+            let mut all_slugs: Vec<String> = vec![];
+            for attrs in &lists {
+                for attr in *attrs {
+                    if let MaybeUndefined::Value(ref s) = attr.slug {
+                        all_slugs.push(s.clone());
+                    }
+                }
+            }
+            all_slugs.sort();
+            all_slugs.dedup();
+            if !all_slugs.is_empty() {
+                let ph = (1..=all_slugs.len()).map(|i| format!("${i}")).collect::<Vec<_>>().join(", ");
+                let arows = db.query_all(Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    format!("SELECT id, slug, input_type FROM attribute_attribute WHERE slug IN ({ph})"),
+                    all_slugs.into_iter().map(sea_orm::Value::from).collect::<Vec<_>>(),
+                )).await.map_err(|e| Error::new(e.to_string()))?;
+                for r in arows {
+                    if let (Ok(id), Ok(slug), Ok(it)) = (
+                        r.try_get::<i32>("", "id"),
+                        r.try_get::<String>("", "slug"),
+                        r.try_get::<String>("", "input_type"),
+                    ) {
+                        attr_map.insert(slug, (id, it));
+                    }
+                }
+            }
+            for attrs in lists {
+                let mut seen_slugs: std::collections::HashSet<&str> = std::collections::HashSet::new();
+                let mut empty_or_null = vec![];
+                let mut more_than_one = vec![];
+                let mut invalid_type = vec![];
+                let mut invalid_ref_ids = vec![];
+                let mut invalid_ref_type = vec![];
+                let mut empty_ref_val = vec![];
+                let mut dup_ref_key = vec![];
+                for (idx, attr) in attrs.iter().enumerate() {
+                    let idx_s = idx.to_string();
+                    if let MaybeUndefined::Value(ref s) = attr.slug {
+                        if !seen_slugs.insert(s.as_str()) {
+                            return Err(Error::new("Duplicated attribute slugs in attribute 'where' input are not allowed."));
+                        }
+                    }
+                    if matches!(attr.slug, MaybeUndefined::Null) {
+                        empty_or_null.push(idx_s);
+                        continue;
+                    }
+                    if matches!(attr.slug, MaybeUndefined::Undefined) && matches!(attr.value, MaybeUndefined::Undefined | MaybeUndefined::Null) {
+                        empty_or_null.push(idx_s);
+                        continue;
+                    }
+                    if matches!(attr.value, MaybeUndefined::Null) {
+                        empty_or_null.push(idx_s);
+                        continue;
+                    }
+                    let MaybeUndefined::Value(ref val) = attr.value else { continue };
+                    let keys: Vec<(&str, bool)> = [
+                        ("slug", !matches!(val.slug, MaybeUndefined::Undefined)),
+                        ("name", !matches!(val.name, MaybeUndefined::Undefined)),
+                        ("numeric", !matches!(val.numeric, MaybeUndefined::Undefined)),
+                        ("date", !matches!(val.date, MaybeUndefined::Undefined)),
+                        ("date_time", !matches!(val.date_time, MaybeUndefined::Undefined)),
+                        ("boolean", !matches!(val.boolean, MaybeUndefined::Undefined)),
+                        ("reference", !matches!(val.reference, MaybeUndefined::Undefined)),
+                    ].into_iter().filter(|(_, present)| *present).collect();
+                    if keys.is_empty() {
+                        empty_or_null.push(idx_s);
+                        continue;
+                    }
+                    if keys.len() > 1 {
+                        more_than_one.push(idx_s);
+                        continue;
+                    }
+                    let key = keys[0].0;
+                    let is_null_key = match key {
+                        "slug" => matches!(val.slug, MaybeUndefined::Null),
+                        "name" => matches!(val.name, MaybeUndefined::Null),
+                        "numeric" => matches!(val.numeric, MaybeUndefined::Null),
+                        "date" => matches!(val.date, MaybeUndefined::Null),
+                        "date_time" => matches!(val.date_time, MaybeUndefined::Null),
+                        "boolean" => matches!(val.boolean, MaybeUndefined::Null),
+                        "reference" => matches!(val.reference, MaybeUndefined::Null),
+                        _ => false,
+                    };
+                    if let MaybeUndefined::Value(ref s) = attr.slug {
+                        if !matches!(key, "slug" | "name") {
+                            if let Some((_, it)) = attr_map.get(s) {
+                                let ok = match key {
+                                    "numeric" => it == "numeric",
+                                    "date" => it == "date",
+                                    "date_time" => it == "date-time",
+                                    "boolean" => it == "boolean",
+                                    "reference" => it == "reference" || it == "single-reference",
+                                    _ => true,
+                                };
+                                if !ok {
+                                    invalid_type.push(idx_s.clone());
+                                }
+                            }
+                        }
+                    }
+                    if is_null_key {
+                        empty_or_null.push(idx_s);
+                        continue;
+                    }
+                    if key == "reference" {
+                        if let MaybeUndefined::Value(ref rf) = val.reference {
+                            let ref_fields = [
+                                (&rf.referenced_ids, true),
+                                (&rf.page_slugs, false),
+                                (&rf.product_slugs, false),
+                                (&rf.product_variant_skus, false),
+                                (&rf.category_slugs, false),
+                                (&rf.collection_slugs, false),
+                            ];
+                            let any_set = ref_fields.iter().any(|(f, _)| !matches!(f, MaybeUndefined::Undefined));
+                            if !any_set {
+                                invalid_ref_type.push(idx_s);
+                            } else {
+                                for (cf, is_ids) in ref_fields {
+                                    validate_contains_filter(
+                                        cf, is_ids, &idx_s,
+                                        &mut invalid_ref_ids, &mut invalid_ref_type,
+                                        &mut empty_ref_val, &mut dup_ref_key,
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+                if !invalid_ref_ids.is_empty() {
+                    return Err(Error::new(format!("Invalid input for reference attributes. For attribute input on positions: {}. Provided values must contain valid global IDs.", invalid_ref_ids.join(", "))));
+                }
+                if !invalid_ref_type.is_empty() {
+                    return Err(Error::new(format!("Invalid input for reference attributes. For attribute input on positions: {}. Provided values must contains 'containsAll' or 'containsAny' key.", invalid_ref_type.join(", "))));
+                }
+                if !empty_ref_val.is_empty() {
+                    return Err(Error::new(format!("Invalid input for reference attributes. For attribute input on positions: {}. Provided values cannot be null or empty.", empty_ref_val.join(", "))));
+                }
+                if !dup_ref_key.is_empty() {
+                    return Err(Error::new(format!("Invalid input for reference attributes. For attribute input on positions: {}. Cannot provide both 'containsAll' and 'containsAny' for the same reference filter.", dup_ref_key.join(", "))));
+                }
+                if !empty_or_null.is_empty() {
+                    return Err(Error::new(format!("Incorrect input for attributes on position: {}. Provided 'value' cannot be empty or null.", empty_or_null.join(","))));
+                }
+                if !more_than_one.is_empty() {
+                    return Err(Error::new(format!("Incorrect input for attributes on position: {}. Provided 'value' must have only one input key.", more_than_one.join(","))));
+                }
+                if !invalid_type.is_empty() {
+                    return Err(Error::new(format!("Incorrect input for attributes on position: {}. Provided 'value' do not match the attribute input type.", invalid_type.join(","))));
+                }
+            }
+            apply_page_where(w, &attr_map, &mut conds, &mut params);
+        }
+
+        // Non-staff / anonymous callers only see published pages.
+        let can_manage = crate::account::require_any_perm(ctx, &["manage_pages"]).await.is_ok();
+        if !can_manage {
+            conds.push("p.is_published = TRUE".into());
+        }
+
+        let desc = matches!(sort_by.as_ref().map(|s| &s.direction), Some(gen::OrderDirection::DESC));
+        let order = match sort_by.as_ref().map(|s| &s.field) {
+            Some(gen::PageSortField::TITLE) if desc => "p.title DESC, p.id DESC",
+            Some(gen::PageSortField::TITLE) => "p.title ASC, p.id ASC",
+            Some(gen::PageSortField::SLUG) if desc => "p.slug DESC, p.id DESC",
+            Some(gen::PageSortField::SLUG) => "p.slug ASC, p.id ASC",
+            Some(gen::PageSortField::VISIBILITY) if desc => "p.is_published DESC, p.id DESC",
+            Some(gen::PageSortField::VISIBILITY) => "p.is_published ASC, p.id ASC",
+            Some(gen::PageSortField::CREATIONDATE) if desc => "p.created_at DESC, p.id DESC",
+            Some(gen::PageSortField::CREATIONDATE) => "p.created_at ASC, p.id ASC",
+            Some(gen::PageSortField::PUBLICATIONDATE) if desc => "p.published_at DESC NULLS LAST, p.id DESC",
+            Some(gen::PageSortField::PUBLICATIONDATE) => "p.published_at ASC NULLS LAST, p.id ASC",
+            _ if desc => "p.slug DESC, p.id DESC",
+            _ => "p.slug ASC, p.id ASC",
+        };
+        let where_sql = if conds.is_empty() { String::new() } else { format!("WHERE {}", conds.join(" AND ")) };
+        let sql = format!("SELECT p.id FROM page_page p {where_sql} ORDER BY {order}");
+        let rows = db.query_all(Statement::from_sql_and_values(sea_orm::DatabaseBackend::Postgres, sql, params))
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        let ids: Vec<i32> = rows.into_iter().filter_map(|r| r.try_get::<i32>("", "id").ok()).collect();
         let off = after.and_then(|c| crate::common::decode_cursor(&c)).unwrap_or(0);
         let lim = first.unwrap_or(100).clamp(1, 100) as usize;
-        let rows = saleor_rustify_db::commerce::list_pages(db).await.map_err(|e| Error::new(e.to_string()))?;
-        let total = rows.len() as i32;
+        let total = ids.len() as i32;
+        let slice: Vec<i32> = ids.into_iter().skip(off).take(lim).collect();
+        let has_next_page = off + slice.len() < total as usize;
+        let has_previous_page = off > 0;
         let mut edges = vec![];
-        for p in rows.into_iter().skip(off).take(lim) {
-            edges.push(gen::PageCountableEdge { node: Some(assemble_page(db, p.id).await?) });
+        for (idx, pid) in slice.into_iter().enumerate() {
+            edges.push(gen::PageCountableEdge { cursor: Some(crate::common::encode_cursor(off + idx)), node: Some(assemble_page(db, pid).await?) });
         }
-        Ok(gen::PageCountableConnection { total_count: Some(total), edges, page_info: Some(crate::common::PageInfo { has_next_page: false, has_previous_page: false, start_cursor: None, end_cursor: None }) })
+        let start_cursor = edges.first().and_then(|e| e.cursor.clone());
+        let end_cursor = edges.last().and_then(|e| e.cursor.clone());
+        Ok(gen::PageCountableConnection { total_count: Some(total), edges, page_info: Some(crate::common::PageInfo { has_next_page, has_previous_page, start_cursor, end_cursor }) })
     }
 
     async fn promotions(
@@ -2582,7 +3953,7 @@ impl CommerceQuery {
         let off = after.and_then(|c| crate::common::decode_cursor(&c)).unwrap_or(0);
         let lim = first.unwrap_or(100).clamp(1, 100) as usize;
         let rows = saleor_rustify_db::commerce::list_promotions(db, &ch).await.map_err(|e| Error::new(e.to_string()))?;
-        let edges = rows.into_iter().skip(off).take(lim).map(|p| gen::PromotionCountableEdge { node: Some(gen::Promotion {
+        let edges = rows.into_iter().skip(off).take(lim).enumerate().map(|(idx, p)| gen::PromotionCountableEdge { cursor: Some(crate::common::encode_cursor(off + idx)), node: Some(gen::Promotion {
             id: Some(ID(crate::common::gid("Promotion", &p.id))),
             private_metadata: vec![],
             metadata: vec![],
@@ -2677,19 +4048,26 @@ async fn site_info(ctx: &Context<'_>) -> (String, Option<String>) {
 
 /// Shop metadata from `site_sitesettings.metadata` (JSON dict) — the same
 /// row Django reads. Slim select only.
-async fn site_metadata(ctx: &Context<'_>) -> Vec<crate::common::MetadataItem> {
-    let Ok(g) = ctx.data::<GqlContext>() else { return vec![] };
-    let Ok(db) = g.db() else { return vec![] };
+async fn site_all_metadata(ctx: &Context<'_>) -> (Vec<crate::common::MetadataItem>, Vec<crate::common::MetadataItem>) {
+    let Ok(g) = ctx.data::<GqlContext>() else { return (vec![], vec![]) };
+    let Ok(db) = g.db() else { return (vec![], vec![]) };
     use sea_orm::{EntityTrait, QuerySelect};
-    let v: Option<serde_json::Value> = saleor_rustify_db::entities::site_sitesettings::Entity::find()
+    let v: Option<(serde_json::Value, serde_json::Value)> = saleor_rustify_db::entities::site_sitesettings::Entity::find()
         .select_only()
         .column(saleor_rustify_db::entities::site_sitesettings::Column::Metadata)
+        .column(saleor_rustify_db::entities::site_sitesettings::Column::PrivateMetadata)
         .into_tuple()
         .one(db)
         .await
         .ok()
         .flatten();
-    v.map(|x| crate::common::json_to_metadata_items(&x)).unwrap_or_default()
+    match v {
+        Some((m, pm)) => (
+            crate::common::json_to_metadata_items(&m),
+            crate::common::json_to_metadata_items(&pm),
+        ),
+        None => (vec![], vec![]),
+    }
 }
 /// Human-readable permission list for `shop { permissions }` — same
 /// `permission_permission` rows Django's `format_permissions_for_display` uses.
@@ -2736,7 +4114,7 @@ impl CommerceMutation {
     ) -> Result<gen::ShippingZoneUpdate> {
         let _ = crate::account::require_perm(ctx, "manage_shipping").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let serr = |m: String| gen::ShippingError { field: None, message: Some(m), code: None, channels: vec![], warehouses: vec![] };
+        let serr = |m: String| gen::ShippingError { field: crate::common::infer_error_field(&m), code: Some(crate::common::infer_error_code(&m).to_string()), message: Some(m), channels: vec![], warehouses: vec![] };
         let Some(zid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
             return Ok(gen::ShippingZoneUpdate { errors: vec![serr("bad zone id".into())], shipping_zone: None });
         };
@@ -2799,7 +4177,7 @@ impl CommerceMutation {
     ) -> Result<gen::TaxConfigurationUpdate> {
         let _ = crate::account::require_perm(ctx, "manage_taxes").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let terr = |m: String| gen::TaxConfigurationUpdateError { field: None, message: Some(m), code: None, country_codes: vec![] };
+        let terr = |m: String| gen::TaxConfigurationUpdateError { field: crate::common::infer_error_field(&m), code: Some(crate::common::infer_error_code(&m).to_string()), message: Some(m), country_codes: vec![] };
         let Some(tid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
             return Ok(gen::TaxConfigurationUpdate { tax_configuration: None, errors: vec![terr("bad tax configuration id".into())] });
         };
@@ -2852,46 +4230,132 @@ impl CommerceMutation {
         let _ = crate::account::require_perm(ctx, "manage_settings").await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
-        use sea_orm::{ActiveModelTrait, ColumnTrait, EntityTrait, QueryFilter, Set};
-        if let Some(meta) = input.metadata.clone().or(input.private_metadata.clone()) {
-            if let Some(row) = saleor_rustify_db::entities::site_sitesettings::Entity::find()
-                .filter(saleor_rustify_db::entities::site_sitesettings::Column::Id.eq(1))
-                .one(db)
+        use sea_orm::{ActiveModelTrait, EntityTrait, QueryOrder, Set, TransactionTrait};
+        if let Some(lim) = input.limit_quantity_per_checkout {
+            if lim < 1 {
+                return Ok(GqlShopSettingsUpdate {
+                    shop: None,
+                    errors: vec![gen::ShopError {
+                        field: Some("limitQuantityPerCheckout".into()),
+                        message: Some("Ensure this value is greater than or equal to 1.".into()),
+                        code: Some("INVALID".into()),
+                    }],
+                });
+            }
+        }
+        let txn = db.begin().await.map_err(|e| Error::new(e.to_string()))?;
+        if let Some(row) = saleor_rustify_db::entities::site_sitesettings::Entity::find()
+            .order_by_asc(saleor_rustify_db::entities::site_sitesettings::Column::Id)
+            .one(&txn)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+        {
+            let cur_meta = serde_json::to_value(&row.metadata).unwrap_or(serde_json::Value::Null);
+            let cur_pmeta = serde_json::to_value(&row.private_metadata).unwrap_or(serde_json::Value::Null);
+            let mut am: saleor_rustify_db::entities::site_sitesettings::ActiveModel = row.into();
+            if let Some(meta) = input.metadata.as_ref() {
+                am.metadata = Set(crate::common::merge_metadata(&cur_meta, meta));
+            }
+            if let Some(pmeta) = input.private_metadata.as_ref() {
+                am.private_metadata = Set(crate::common::merge_metadata(&cur_pmeta, pmeta));
+            }
+            if let Some(v) = input.header_text.clone() {
+                am.header_text = Set(v);
+            }
+            if let Some(v) = input.description.clone() {
+                am.description = Set(v);
+            }
+            if let Some(v) = input.track_inventory_by_default {
+                am.track_inventory_by_default = Set(v);
+            }
+            if let Some(v) = input.default_weight_unit {
+                am.default_weight_unit = Set(match v {
+                    gen::WeightUnitsEnum::G => "g",
+                    gen::WeightUnitsEnum::LB => "lb",
+                    gen::WeightUnitsEnum::OZ => "oz",
+                    gen::WeightUnitsEnum::KG => "kg",
+                    gen::WeightUnitsEnum::TONNE => "tonne",
+                }.to_string());
+            }
+            if let Some(v) = input.fulfillment_auto_approve {
+                am.fulfillment_auto_approve = Set(v);
+            }
+            if let Some(v) = input.fulfillment_allow_unpaid {
+                am.fulfillment_allow_unpaid = Set(v);
+            }
+            if let Some(v) = input.default_mail_sender_name.clone() {
+                am.default_mail_sender_name = Set(v);
+            }
+            if let Some(v) = input.default_mail_sender_address.clone() {
+                am.default_mail_sender_address = Set(Some(v));
+            }
+            if let Some(v) = input.customer_set_password_url.clone() {
+                am.customer_set_password_url = Set(Some(v));
+            }
+            if let Some(v) = input.reserve_stock_duration_anonymous_user {
+                am.reserve_stock_duration_anonymous_user = Set(Some(v));
+            }
+            if let Some(v) = input.reserve_stock_duration_authenticated_user {
+                am.reserve_stock_duration_authenticated_user = Set(Some(v));
+            }
+            if let Some(v) = input.limit_quantity_per_checkout {
+                am.limit_quantity_per_checkout = Set(Some(v));
+            }
+            if let Some(v) = input.enable_account_confirmation_by_email {
+                am.enable_account_confirmation_by_email = Set(v);
+            }
+            if let Some(v) = input.allow_login_without_confirmation {
+                am.allow_login_without_confirmation = Set(v);
+            }
+            if let Some(v) = input.allow_storefront_traffic {
+                am.allow_storefront_traffic = Set(v);
+            }
+            if let Some(v) = input.preserve_all_address_fields {
+                am.preserve_all_address_fields = Set(v);
+            }
+            if let Some(v) = input.password_login_mode {
+                am.password_login_mode = Set(match v {
+                    gen::PasswordLoginModeEnum::ENABLED => "enabled",
+                    gen::PasswordLoginModeEnum::CUSTOMERSONLY => "customers_only",
+                    gen::PasswordLoginModeEnum::DISABLED => "disabled",
+                }.to_string());
+            }
+            if let Some(v) = input.use_legacy_shipping_zone_stock_availability {
+                am.use_legacy_shipping_zone_stock_availability = Set(v);
+            }
+            if let Some(v) = input.include_taxes_in_prices {
+                am.include_taxes_in_prices = Set(v);
+            }
+            if let Some(v) = input.display_gross_prices {
+                am.display_gross_prices = Set(v);
+            }
+            if let Some(v) = input.charge_taxes_on_shipping {
+                am.charge_taxes_on_shipping = Set(v);
+            }
+            if let Some(v) = input.use_legacy_update_webhook_emission {
+                am.use_legacy_update_webhook_emission = Set(v);
+            }
+            if let Some(v) = input.account_confirm_merge_mode {
+                am.account_confirm_merge_mode = Set(match v {
+                    gen::AccountConfirmModeEnum::MERGEDISABLED => "merge_disabled",
+                    gen::AccountConfirmModeEnum::REQUIREPASSWORD => "require_password",
+                }.to_string());
+            }
+            am.update(&txn).await.map_err(|e| Error::new(e.to_string()))?;
+        }
+        if let Some(site_name) = input.name.clone() {
+            if let Some(row) = saleor_rustify_db::entities::django_site::Entity::find()
+                .order_by_asc(saleor_rustify_db::entities::django_site::Column::Id)
+                .one(&txn)
                 .await
                 .map_err(|e| Error::new(e.to_string()))?
             {
-                let merged = crate::common::merge_metadata(
-                    &serde_json::to_value(&row.metadata).unwrap_or(serde_json::Value::Null),
-                    &meta,
-                );
-                let mut am: saleor_rustify_db::entities::site_sitesettings::ActiveModel = row.into();
-                if input.private_metadata.is_some() {
-                    am.private_metadata = Set(merged.clone());
-                } else {
-                    am.metadata = Set(merged);
-                }
-                am.update(db).await.map_err(|e| Error::new(e.to_string()))?;
-            }
-        }
-        if let Some(desc) = input.description.clone() {
-            if let Some(row) = saleor_rustify_db::entities::site_sitesettings::Entity::find()
-                .filter(saleor_rustify_db::entities::site_sitesettings::Column::Id.eq(1))
-                .one(db).await.map_err(|e| Error::new(e.to_string()))?
-            {
-                let mut am: saleor_rustify_db::entities::site_sitesettings::ActiveModel = row.into();
-                am.description = Set(desc);
-                am.update(db).await.map_err(|e| Error::new(e.to_string()))?;
-            }
-        }
-        if let Some(site_name) = input.name.clone() {
-            if let Some(row) = saleor_rustify_db::entities::django_site::Entity::find_by_id(1)
-                .one(db).await.map_err(|e| Error::new(e.to_string()))?
-            {
                 let mut am: saleor_rustify_db::entities::django_site::ActiveModel = row.into();
                 am.name = Set(site_name);
-                am.update(db).await.map_err(|e| Error::new(e.to_string()))?;
+                am.update(&txn).await.map_err(|e| Error::new(e.to_string()))?;
             }
         }
+        txn.commit().await.map_err(|e| Error::new(e.to_string()))?;
         let shop = to_gen_shop(ctx).await?;
         Ok(GqlShopSettingsUpdate { shop: Some(shop), errors: vec![] })
     }
@@ -2943,7 +4407,7 @@ impl CommerceMutation {
         if let Err(e) = zone_links(db, wid, &zids, true).await {
             return Ok(GqlWarehouseZoneAssign { warehouse: None, errors: vec![werr(None, e)] });
         }
-        Ok(GqlWarehouseZoneAssign { warehouse: warehouse_gen(db, wid).await.unwrap_or(None), errors: vec![] })
+        Ok(GqlWarehouseZoneAssign { warehouse: warehouse_gen(db, wid).await.map_err(Error::new)?, errors: vec![] })
     }
 
     async fn unassign_warehouse_shipping_zone(&self, ctx: &Context<'_>, id: ID, #[graphql(name = "shippingZoneIds")] shipping_zone_ids: Vec<ID>) -> Result<GqlWarehouseZoneUnassign> {
@@ -2956,13 +4420,14 @@ impl CommerceMutation {
         if let Err(e) = zone_links(db, wid, &zids, false).await {
             return Ok(GqlWarehouseZoneUnassign { warehouse: None, errors: vec![werr(None, e)] });
         }
-        Ok(GqlWarehouseZoneUnassign { warehouse: warehouse_gen(db, wid).await.unwrap_or(None), errors: vec![] })
+        Ok(GqlWarehouseZoneUnassign { warehouse: warehouse_gen(db, wid).await.map_err(Error::new)?, errors: vec![] })
     }
 
     /// Adjust a gift card balance (Django `giftCardBalanceAdjust` → new
     /// balance + event row via `adjust_balance`).
     async fn gift_card_balance_adjust(&self, ctx: &Context<'_>, amount: rust_decimal::Decimal, id: ID) -> Result<GqlGiftCardBalanceAdjust> {
-        let req = crate::account::require_user_perm(ctx, "manage_gift_card").await?;
+        let req = crate::account::require_perm(ctx, "manage_gift_card").await?;
+        let actor = (req > 0).then_some(req);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| GqlGiftCardBalanceAdjust { gift_card: None, errors: vec![gcerr(None, m)] };
         let Some(cid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
@@ -2974,7 +4439,7 @@ impl CommerceMutation {
                 .one(db).await.map_err(|e| Error::new(e.to_string()))?.map(|c| c.code)
         };
         let Some(code) = code else { return Ok(err("gift card not found".into())) };
-        match saleor_rustify_db::giftcards::adjust_balance(db, &code, amount, Some(req)).await {
+        match saleor_rustify_db::giftcards::adjust_balance(db, &code, amount, actor).await {
             Ok(_) => Ok(GqlGiftCardBalanceAdjust {
                 gift_card: assemble_gift_card(db, cid).await.map_err(Error::new)?,
                 errors: vec![],
@@ -2986,7 +4451,8 @@ impl CommerceMutation {
     /// Full gift-card create (Django `giftCardCreate`): balance, custom
     /// code (validated unique), tags, note, assignment, metadata.
     async fn gift_card_create(&self, ctx: &Context<'_>, input: gen::GiftCardCreateInput) -> Result<gen::GiftCardCreate> {
-        let staff = crate::account::require_user_perm(ctx, "manage_gift_card").await?;
+        let staff = crate::account::require_perm(ctx, "manage_gift_card").await?;
+        let actor = (staff > 0).then_some(staff);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::GiftCardCreate { errors: vec![gcerr(None, m)], gift_card: None };
         let amount = input.balance.amount.0.parse::<rust_decimal::Decimal>().unwrap_or(rust_decimal::Decimal::ZERO);
@@ -3001,7 +4467,7 @@ impl CommerceMutation {
                 return Ok(err("channel slug must be specified when user_email is provided".into()));
             }
         }
-        let expiry = input.expiry_date.as_deref().and_then(|s| {
+        let expiry = input.expiry_date.as_ref().map(|d| d.as_str()).and_then(|s| {
             chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d")
                 .ok()
                 .or_else(|| chrono::DateTime::parse_from_rfc3339(s).ok().map(|d| d.date_naive()))
@@ -3013,7 +4479,7 @@ impl CommerceMutation {
             expiry_date: expiry,
             is_active: input.is_active,
             custom_code: input.code.clone(),
-        }, Some(staff)).await {
+        }, actor).await {
             Ok(c) => c,
             Err(e) => return Ok(err(e.to_string())),
         };
@@ -3023,7 +4489,7 @@ impl CommerceMutation {
             }
         }
         if let Some(n) = input.note.as_ref().filter(|s| !s.trim().is_empty()) {
-            if let Err(e) = saleor_rustify_db::giftcards::add_note(db, card.id, n, Some(staff)).await {
+            if let Err(e) = saleor_rustify_db::giftcards::add_note(db, card.id, n, actor).await {
                 return Ok(err(e.to_string()));
             }
         }
@@ -3039,7 +4505,7 @@ impl CommerceMutation {
                     .unwrap_or(None)
             };
             if let Some(em) = em {
-                if let Err(e) = saleor_rustify_db::giftcards::assign(db, &card.code, uid, &em, Some(staff)).await {
+                if let Err(e) = saleor_rustify_db::giftcards::assign(db, &card.code, uid, &em, actor).await {
                     return Ok(err(e.to_string()));
                 }
             }
@@ -3056,7 +4522,7 @@ impl CommerceMutation {
                     .unwrap_or(None)
             };
             if let Some(uid) = uid {
-                let _ = saleor_rustify_db::giftcards::assign(db, &card.code, uid, em, Some(staff)).await;
+                let _ = saleor_rustify_db::giftcards::assign(db, &card.code, uid, em, actor).await;
             }
         }
         // Metadata (dashboard sends it on create).
@@ -3084,7 +4550,8 @@ impl CommerceMutation {
     /// Gift-card update (Django `giftCardUpdate`): tags, expiry, balance,
     /// metadata. Activation rides activate/deactivate.
     async fn gift_card_update(&self, ctx: &Context<'_>, id: ID, input: gen::GiftCardUpdateInput) -> Result<gen::GiftCardUpdate> {
-        let staff = crate::account::require_user_perm(ctx, "manage_gift_card").await?;
+        let staff = crate::account::require_perm(ctx, "manage_gift_card").await?;
+        let actor = (staff > 0).then_some(staff);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::GiftCardUpdate { errors: vec![gcerr(None, m)], gift_card: None };
         let Some(cid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
@@ -3097,7 +4564,7 @@ impl CommerceMutation {
             },
             None => None,
         };
-        let expiry = input.expiry_date.as_deref().map(|s| {
+        let expiry = input.expiry_date.as_ref().map(|d| d.as_str()).map(|s| {
             chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d")
                 .ok()
                 .or_else(|| chrono::DateTime::parse_from_rfc3339(s).ok().map(|d| d.date_naive()))
@@ -3108,7 +4575,7 @@ impl CommerceMutation {
             expiry_date: expiry,
             balance_amount: balance,
             is_active: None,
-        }, Some(staff)).await {
+        }, actor).await {
             Ok(_) => {},
             Err(e) => return Ok(err(e.to_string())),
         }
@@ -3135,24 +4602,26 @@ impl CommerceMutation {
 
     /// Delete an unused card (spent cards are history and refuse).
     async fn gift_card_delete(&self, ctx: &Context<'_>, id: ID) -> Result<gen::GiftCardDelete> {
-        let _ = crate::account::require_user_perm(ctx, "manage_gift_card").await?;
+        let _ = crate::account::require_perm(ctx, "manage_gift_card").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let Some(cid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
-            return Ok(gen::GiftCardDelete { errors: vec![gcerr(Some("id".into()), "bad gift card id".into())] });
+            return Ok(gen::GiftCardDelete { gift_card: None, errors: vec![gcerr(Some("id".into()), "bad gift card id".into())] });
         };
+        let card = assemble_gift_card(db, cid).await.ok().flatten();
         match saleor_rustify_db::giftcards::delete_card(db, cid).await {
-            Ok(()) => Ok(gen::GiftCardDelete { errors: vec![] }),
-            Err(e) => Ok(gen::GiftCardDelete { errors: vec![gcerr(None, e.to_string())] }),
+            Ok(()) => Ok(gen::GiftCardDelete { gift_card: card, errors: vec![] }),
+            Err(e) => Ok(gen::GiftCardDelete { gift_card: None, errors: vec![gcerr(None, e.to_string())] }),
         }
     }
 
     /// Activate a card.
     async fn gift_card_activate(&self, ctx: &Context<'_>, id: ID) -> Result<gen::GiftCardActivate> {
-        let staff = crate::account::require_user_perm(ctx, "manage_gift_card").await?;
+        let staff = crate::account::require_perm(ctx, "manage_gift_card").await?;
+        let actor = (staff > 0).then_some(staff);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::GiftCardActivate { gift_card: None, errors: vec![gcerr(None, m)] };
         match gift_card_code(db, &id.0).await {
-            Ok(code) => match saleor_rustify_db::giftcards::set_active(db, &code, true, Some(staff)).await {
+            Ok(code) => match saleor_rustify_db::giftcards::set_active(db, &code, true, actor).await {
                 Ok(c) => Ok(gen::GiftCardActivate { gift_card: assemble_gift_card(db, c.id).await.map_err(Error::new)?, errors: vec![] }),
                 Err(e) => Ok(err(e.to_string())),
             },
@@ -3162,11 +4631,12 @@ impl CommerceMutation {
 
     /// Deactivate a card.
     async fn gift_card_deactivate(&self, ctx: &Context<'_>, id: ID) -> Result<gen::GiftCardDeactivate> {
-        let staff = crate::account::require_user_perm(ctx, "manage_gift_card").await?;
+        let staff = crate::account::require_perm(ctx, "manage_gift_card").await?;
+        let actor = (staff > 0).then_some(staff);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::GiftCardDeactivate { gift_card: None, errors: vec![gcerr(None, m)] };
         match gift_card_code(db, &id.0).await {
-            Ok(code) => match saleor_rustify_db::giftcards::set_active(db, &code, false, Some(staff)).await {
+            Ok(code) => match saleor_rustify_db::giftcards::set_active(db, &code, false, actor).await {
                 Ok(c) => Ok(gen::GiftCardDeactivate { gift_card: assemble_gift_card(db, c.id).await.map_err(Error::new)?, errors: vec![] }),
                 Err(e) => Ok(err(e.to_string())),
             },
@@ -3176,13 +4646,14 @@ impl CommerceMutation {
 
     /// Staff note on a card (returns the card + the note event).
     async fn gift_card_add_note(&self, ctx: &Context<'_>, id: ID, input: gen::GiftCardAddNoteInput) -> Result<gen::GiftCardAddNote> {
-        let staff = crate::account::require_user_perm(ctx, "manage_gift_card").await?;
+        let staff = crate::account::require_perm(ctx, "manage_gift_card").await?;
+        let actor = (staff > 0).then_some(staff);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::GiftCardAddNote { gift_card: None, event: None, errors: vec![gcerr(None, m)] };
         let Some(cid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
             return Ok(err("bad gift card id".into()));
         };
-        match saleor_rustify_db::giftcards::add_note(db, cid, &input.message, Some(staff)).await {
+        match saleor_rustify_db::giftcards::add_note(db, cid, &input.message, actor).await {
             Ok((_, eid)) => Ok(gen::GiftCardAddNote {
                 gift_card: assemble_gift_card(db, cid).await.map_err(Error::new)?,
                 event: Some(gen::GiftCardEvent {
@@ -3210,13 +4681,14 @@ impl CommerceMutation {
 
     /// Resend the card code (event recorded; send rides the SMTP milestone).
     async fn gift_card_resend(&self, ctx: &Context<'_>, input: gen::GiftCardResendInput) -> Result<gen::GiftCardResend> {
-        let staff = crate::account::require_user_perm(ctx, "manage_gift_card").await?;
+        let staff = crate::account::require_perm(ctx, "manage_gift_card").await?;
+        let actor = (staff > 0).then_some(staff);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::GiftCardResend { gift_card: None, errors: vec![gcerr(None, m)] };
         let Some(cid) = saleor_rustify_db::catalog::parse_gid(&input.id.0) else {
             return Ok(err("bad gift card id".into()));
         };
-        match saleor_rustify_db::giftcards::resend(db, cid, input.email.clone(), Some(staff)).await {
+        match saleor_rustify_db::giftcards::resend(db, cid, input.email.clone(), actor).await {
             Ok(c) => Ok(gen::GiftCardResend { gift_card: assemble_gift_card(db, c.id).await.map_err(Error::new)?, errors: vec![] }),
             Err(e) => Ok(err(e.to_string())),
         }
@@ -3250,31 +4722,30 @@ impl CommerceMutation {
         if let Err(e) = saleor_rustify_db::giftcards::update_settings(db, et, days).await {
             return Ok(err(e.to_string()));
         }
+        let settings = CommerceQuery.gift_card_settings(ctx).await?;
         Ok(gen::GiftCardSettingsUpdate {
-            gift_card_settings: Some(gen::GiftCardSettings {
-                expiry_type: Some("EXPIRY_PERIOD".into()),
-                expiry_period: None,
-            }),
+            gift_card_settings: Some(settings),
             errors: vec![],
         })
     }
 
     /// Bulk issue cards (Django `giftCardBulkCreate`, max 100).
     async fn gift_card_bulk_create(&self, ctx: &Context<'_>, input: gen::GiftCardBulkCreateInput) -> Result<gen::GiftCardBulkCreate> {
-        let staff = crate::account::require_user_perm(ctx, "manage_gift_card").await?;
+        let staff = crate::account::require_perm(ctx, "manage_gift_card").await?;
+        let actor = (staff > 0).then_some(staff);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let amount = input.balance.amount.0.parse::<rust_decimal::Decimal>().unwrap_or(rust_decimal::Decimal::ZERO);
         if amount <= rust_decimal::Decimal::ZERO {
-            return Ok(gen::GiftCardBulkCreate { gift_cards: vec![], errors: vec![gcerr(None, "balance must be positive".into())] });
+            return Ok(gen::GiftCardBulkCreate { count: Some(0), gift_cards: vec![], errors: vec![gcerr(None, "balance must be positive".into())] });
         }
-        let expiry = input.expiry_date.as_deref().and_then(|s| {
+        let expiry = input.expiry_date.as_ref().map(|d| d.as_str()).and_then(|s| {
             chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d")
                 .ok()
                 .or_else(|| chrono::DateTime::parse_from_rfc3339(s).ok().map(|d| d.date_naive()))
         });
         match saleor_rustify_db::giftcards::bulk_issue(
             db, input.count, amount, &input.balance.currency,
-            &input.tags.clone().unwrap_or_default(), expiry, input.is_active, Some(staff),
+            &input.tags.clone().unwrap_or_default(), expiry, input.is_active, actor,
         ).await {
             Ok(cards) => {
                 let mut out = Vec::with_capacity(cards.len());
@@ -3282,42 +4753,44 @@ impl CommerceMutation {
                     match assemble_gift_card(db, c.id).await {
                         Ok(Some(gc)) => out.push(gc),
                         Ok(None) => {},
-                        Err(e) => return Ok(gen::GiftCardBulkCreate { gift_cards: vec![], errors: vec![gcerr(None, e)] }),
+                        Err(e) => return Ok(gen::GiftCardBulkCreate { count: Some(0), gift_cards: vec![], errors: vec![gcerr(None, e)] }),
                     }
                 }
-                Ok(gen::GiftCardBulkCreate { gift_cards: out, errors: vec![] })
+                let count = out.len() as i32;
+                Ok(gen::GiftCardBulkCreate { count: Some(count), gift_cards: out, errors: vec![] })
             }
-            Err(e) => Ok(gen::GiftCardBulkCreate { gift_cards: vec![], errors: vec![gcerr(None, e.to_string())] }),
+            Err(e) => Ok(gen::GiftCardBulkCreate { count: Some(0), gift_cards: vec![], errors: vec![gcerr(None, e.to_string())] }),
         }
     }
 
     /// Bulk delete (attempt all; failures collected as messages).
     async fn gift_card_bulk_delete(&self, ctx: &Context<'_>, ids: Vec<ID>) -> Result<gen::GiftCardBulkDelete> {
-        let _ = crate::account::require_user_perm(ctx, "manage_gift_card").await?;
+        let _ = crate::account::require_perm(ctx, "manage_gift_card").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let mut errors = vec![];
+        let mut count = 0i32;
         for i in &ids {
             match saleor_rustify_db::catalog::parse_gid(&i.0) {
-                Some(cid) => {
-                    if let Err(e) = saleor_rustify_db::giftcards::delete_card(db, cid).await {
-                        errors.push(gcerr(Some(i.0.clone()), e.to_string()));
-                    }
-                }
+                Some(cid) => match saleor_rustify_db::giftcards::delete_card(db, cid).await {
+                    Ok(()) => count += 1,
+                    Err(e) => errors.push(gcerr(Some(i.0.clone()), e.to_string())),
+                },
                 None => errors.push(gcerr(Some(i.0.clone()), "bad gift card id".into())),
             }
         }
-        Ok(gen::GiftCardBulkDelete { errors })
+        Ok(gen::GiftCardBulkDelete { count: Some(count), errors })
     }
 
     /// Bulk activate.
     async fn gift_card_bulk_activate(&self, ctx: &Context<'_>, ids: Vec<ID>) -> Result<gen::GiftCardBulkActivate> {
-        let staff = crate::account::require_user_perm(ctx, "manage_gift_card").await?;
+        let staff = crate::account::require_perm(ctx, "manage_gift_card").await?;
+        let actor = (staff > 0).then_some(staff);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let mut n = 0;
         let mut errors = vec![];
         for i in &ids {
             match gift_card_code(db, &i.0).await {
-                Ok(code) => match saleor_rustify_db::giftcards::set_active(db, &code, true, Some(staff)).await {
+                Ok(code) => match saleor_rustify_db::giftcards::set_active(db, &code, true, actor).await {
                     Ok(_) => n += 1,
                     Err(e) => errors.push(gcerr(Some(i.0.clone()), e.to_string())),
                 },
@@ -3329,13 +4802,14 @@ impl CommerceMutation {
 
     /// Bulk deactivate.
     async fn gift_card_bulk_deactivate(&self, ctx: &Context<'_>, ids: Vec<ID>) -> Result<gen::GiftCardBulkDeactivate> {
-        let staff = crate::account::require_user_perm(ctx, "manage_gift_card").await?;
+        let staff = crate::account::require_perm(ctx, "manage_gift_card").await?;
+        let actor = (staff > 0).then_some(staff);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let mut n = 0;
         let mut errors = vec![];
         for i in &ids {
             match gift_card_code(db, &i.0).await {
-                Ok(code) => match saleor_rustify_db::giftcards::set_active(db, &code, false, Some(staff)).await {
+                Ok(code) => match saleor_rustify_db::giftcards::set_active(db, &code, false, actor).await {
                     Ok(_) => n += 1,
                     Err(e) => errors.push(gcerr(Some(i.0.clone()), e.to_string())),
                 },
@@ -3347,7 +4821,8 @@ impl CommerceMutation {
 
     /// Assign a card to a user.
     async fn gift_card_assign_user(&self, ctx: &Context<'_>, id: ID, #[graphql(name = "userId")] user_id: ID) -> Result<gen::GiftCardAssignUser> {
-        let staff = crate::account::require_user_perm(ctx, "manage_gift_card").await?;
+        let staff = crate::account::require_perm(ctx, "manage_gift_card").await?;
+        let actor = (staff > 0).then_some(staff);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::GiftCardAssignUser { gift_card: None, errors: vec![gcerr(None, m)] };
         let uid = saleor_rustify_db::catalog::parse_gid(&user_id.0).unwrap_or(-1);
@@ -3362,7 +4837,7 @@ impl CommerceMutation {
         };
         let Some(em) = em else { return Ok(err("user not found".into())) };
         match gift_card_code(db, &id.0).await {
-            Ok(code) => match saleor_rustify_db::giftcards::assign(db, &code, uid, &em, Some(staff)).await {
+            Ok(code) => match saleor_rustify_db::giftcards::assign(db, &code, uid, &em, actor).await {
                 Ok(c) => Ok(gen::GiftCardAssignUser { gift_card: assemble_gift_card(db, c.id).await.map_err(Error::new)?, errors: vec![] }),
                 Err(e) => Ok(err(e.to_string())),
             },
@@ -3372,11 +4847,12 @@ impl CommerceMutation {
 
     /// Unassign a card.
     async fn gift_card_unassign_user(&self, ctx: &Context<'_>, id: ID) -> Result<gen::GiftCardUnassignUser> {
-        let staff = crate::account::require_user_perm(ctx, "manage_gift_card").await?;
+        let staff = crate::account::require_perm(ctx, "manage_gift_card").await?;
+        let actor = (staff > 0).then_some(staff);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::GiftCardUnassignUser { gift_card: None, errors: vec![gcerr(None, m)] };
         match gift_card_code(db, &id.0).await {
-            Ok(code) => match saleor_rustify_db::giftcards::unassign(db, &code, Some(staff)).await {
+            Ok(code) => match saleor_rustify_db::giftcards::unassign(db, &code, actor).await {
                 Ok(c) => Ok(gen::GiftCardUnassignUser { gift_card: assemble_gift_card(db, c.id).await.map_err(Error::new)?, errors: vec![] }),
                 Err(e) => Ok(err(e.to_string())),
             },
@@ -3391,7 +4867,7 @@ impl CommerceMutation {
         let _ = crate::account::require_perm(ctx, "manage_discounts").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::PromotionCreate {
-            errors: vec![gen::PromotionCreateError { field: None, message: Some(m), code: None, index: None }],
+            errors: vec![gen::PromotionCreateError { field: crate::common::infer_error_field(&m), code: Some(crate::common::infer_error_code(&m).to_string()), message: Some(m), index: None }],
             promotion: None,
         };
         let mut rules = vec![];
@@ -3424,7 +4900,7 @@ impl CommerceMutation {
         let _ = crate::account::require_perm(ctx, "manage_discounts").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::PromotionUpdate {
-            errors: vec![gen::PromotionUpdateError { field: None, message: Some(m), code: None }],
+            errors: vec![gen::PromotionUpdateError { field: crate::common::infer_error_field(&m), code: Some(crate::common::infer_error_code(&m).to_string()), message: Some(m) }],
             promotion: None,
         };
         let pid = crate::common::parse_uuid_gid(&id.0).ok_or_else(|| Error::new("bad promotion id"))?;
@@ -3453,9 +4929,12 @@ impl CommerceMutation {
         let pid = crate::common::parse_uuid_gid(&id.0).ok_or_else(|| Error::new("bad promotion id"))?;
         match saleor_rustify_db::promo_writes::delete_promotion(db, pid).await {
             Ok(()) => Ok(gen::PromotionDelete { errors: vec![] }),
-            Err(e) => Ok(gen::PromotionDelete {
-                errors: vec![gen::PromotionDeleteError { field: None, message: Some(e.to_string()), code: None }],
-            }),
+            Err(e) => {
+                let m = e.to_string();
+                Ok(gen::PromotionDelete {
+                    errors: vec![gen::PromotionDeleteError { field: crate::common::infer_error_field(&m), code: Some(crate::common::infer_error_code(&m).to_string()), message: Some(m) }],
+                })
+            }
         }
     }
 
@@ -3478,7 +4957,7 @@ impl CommerceMutation {
         let _ = crate::account::require_perm(ctx, "manage_discounts").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::PromotionRuleCreate {
-            errors: vec![gen::PromotionRuleCreateError { field: None, message: Some(m), code: None }],
+            errors: vec![gen::PromotionRuleCreateError { field: crate::common::infer_error_field(&m), code: Some(crate::common::infer_error_code(&m).to_string()), message: Some(m) }],
             promotion_rule: None,
         };
         let pid = crate::common::parse_uuid_gid(&input.promotion.0).ok_or_else(|| Error::new("bad promotion id"))?;
@@ -3508,7 +4987,7 @@ impl CommerceMutation {
         let _ = crate::account::require_perm(ctx, "manage_discounts").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::PromotionRuleUpdate {
-            errors: vec![gen::PromotionRuleUpdateError { field: None, message: Some(m), code: None, channels: vec![] }],
+            errors: vec![gen::PromotionRuleUpdateError { field: crate::common::infer_error_field(&m), code: Some(crate::common::infer_error_code(&m).to_string()), message: Some(m), channels: vec![] }],
             promotion_rule: None,
         };
         let rid = crate::common::parse_uuid_gid(&id.0).ok_or_else(|| Error::new("bad rule id"))?;
@@ -3545,10 +5024,13 @@ impl CommerceMutation {
                 errors: vec![],
                 promotion_rule: None,
             }),
-            Err(e) => Ok(gen::PromotionRuleDelete {
-                errors: vec![gen::PromotionRuleDeleteError { field: None, message: Some(e.to_string()), code: None }],
-                promotion_rule: None,
-            }),
+            Err(e) => {
+                let m = e.to_string();
+                Ok(gen::PromotionRuleDelete {
+                    errors: vec![gen::PromotionRuleDeleteError { field: crate::common::infer_error_field(&m), code: Some(crate::common::infer_error_code(&m).to_string()), message: Some(m) }],
+                    promotion_rule: None,
+                })
+            }
         }
     }
 
@@ -3578,14 +5060,35 @@ impl CommerceMutation {
     }
 
     /// Update a voucher (Django `voucherUpdate`).
-    async fn voucher_update(&self, ctx: &Context<'_>, id: ID, input: gen::VoucherInput) -> Result<gen::VoucherUpdate> {
+    async fn voucher_update(
+        &self,
+        ctx: &Context<'_>,
+        id: Option<ID>,
+        #[graphql(name = "externalReference")] external_reference: Option<String>,
+        input: gen::VoucherInput,
+    ) -> Result<gen::VoucherUpdate> {
         let _ = crate::account::require_perm(ctx, "manage_discounts").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::VoucherUpdate {
             errors: vec![discount_err(None, m)],
             voucher: None,
         };
-        let vid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
+        let vid = if let Some(i) = id {
+            saleor_rustify_db::catalog::parse_gid(&i.0).unwrap_or(-1)
+        } else if let Some(ref ext) = external_reference {
+            use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+            saleor_rustify_db::entities::discount_voucher::Entity::find()
+                .select_only()
+                .column(saleor_rustify_db::entities::discount_voucher::Column::Id)
+                .filter(saleor_rustify_db::entities::discount_voucher::Column::ExternalReference.eq(ext))
+                .into_tuple::<i32>()
+                .one(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+                .unwrap_or(-1)
+        } else {
+            return Ok(err("id or externalReference is required".into()));
+        };
         let upd = saleor_rustify_db::promo_writes::UpdateVoucher {
             name: Some(input.name.clone()),
             discount_value_type: input.discount_value_type.clone().map(|v| discount_value_type_str(&v)),
@@ -3623,10 +5126,30 @@ impl CommerceMutation {
     }
 
     /// Delete a voucher with all links (Django `voucherDelete`).
-    async fn voucher_delete(&self, ctx: &Context<'_>, id: ID) -> Result<gen::VoucherDelete> {
+    async fn voucher_delete(
+        &self,
+        ctx: &Context<'_>,
+        id: Option<ID>,
+        #[graphql(name = "externalReference")] external_reference: Option<String>,
+    ) -> Result<gen::VoucherDelete> {
         let _ = crate::account::require_perm(ctx, "manage_discounts").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let vid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
+        let vid = if let Some(i) = id {
+            saleor_rustify_db::catalog::parse_gid(&i.0).unwrap_or(-1)
+        } else if let Some(ref ext) = external_reference {
+            use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+            saleor_rustify_db::entities::discount_voucher::Entity::find()
+                .select_only()
+                .column(saleor_rustify_db::entities::discount_voucher::Column::Id)
+                .filter(saleor_rustify_db::entities::discount_voucher::Column::ExternalReference.eq(ext))
+                .into_tuple::<i32>()
+                .one(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+                .unwrap_or(-1)
+        } else {
+            return Ok(gen::VoucherDelete { voucher: None, errors: vec![discount_err(None, "id or externalReference is required".into())] });
+        };
         let voucher = assemble_voucher(db, vid).await.ok();
         match saleor_rustify_db::promo_writes::delete_voucher(db, vid).await {
             Ok(()) => Ok(gen::VoucherDelete { voucher, errors: vec![] }),
@@ -3656,6 +5179,34 @@ impl CommerceMutation {
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let vid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
         let (p, v, c, co) = catalogue_ids(&input);
+        if !p.is_empty() {
+            use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
+            let mut no_variant_ids = vec![];
+            for pid in &p {
+                let has_var = saleor_rustify_db::entities::product_productvariant::Entity::find()
+                    .filter(saleor_rustify_db::entities::product_productvariant::Column::ProductId.eq(*pid))
+                    .one(db)
+                    .await
+                    .ok()
+                    .flatten()
+                    .is_some();
+                if !has_var {
+                    no_variant_ids.push(ID(crate::common::gid("Product", *pid)));
+                }
+            }
+            if !no_variant_ids.is_empty() {
+                return Ok(gen::VoucherAddCatalogues {
+                    voucher: None,
+                    errors: vec![gen::DiscountError {
+                        field: Some("products".into()),
+                        message: Some("Cannot manage products without variants.".into()),
+                        code: Some("CANNOT_MANAGE_PRODUCT_WITHOUT_VARIANT".into()),
+                        channels: vec![],
+                        voucher_codes: vec![],
+                    }],
+                });
+            }
+        }
         match saleor_rustify_db::promo_writes::voucher_catalogues(db, vid, true, &p, &v, &c, &co).await {
             Ok(()) => Ok(gen::VoucherAddCatalogues { voucher: Some(assemble_voucher(db, vid).await?), errors: vec![] }),
             Err(e) => Ok(gen::VoucherAddCatalogues { voucher: None, errors: vec![discount_err(None, e.to_string())] }),
@@ -3678,20 +5229,150 @@ impl CommerceMutation {
     async fn voucher_channel_listing_update(&self, ctx: &Context<'_>, id: ID, input: gen::VoucherChannelListingInput) -> Result<gen::VoucherChannelListingUpdate> {
         let _ = crate::account::require_perm(ctx, "manage_discounts").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let vid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
+        let Some(vid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
+            return Ok(gen::VoucherChannelListingUpdate {
+                voucher: None,
+                errors: vec![discount_err(Some("id".into()), format!("Invalid Voucher ID: {}.", id.0))],
+            });
+        };
         let mut add = vec![];
+        let mut add_ids = std::collections::BTreeSet::new();
+        let mut dup_add = vec![];
         for l in input.add_channels.clone().unwrap_or_default() {
-            let ch = saleor_rustify_db::catalog::parse_gid(&l.channel_id.0).unwrap_or(-1);
-            if ch < 0 {
-                continue;
+            let Some(ch) = saleor_rustify_db::catalog::parse_gid(&l.channel_id.0) else {
+                return Ok(gen::VoucherChannelListingUpdate {
+                    voucher: None,
+                    errors: vec![gen::DiscountError {
+                        field: Some("addChannels".into()),
+                        message: Some(format!("Invalid Channel ID: {}.", l.channel_id.0)),
+                        code: Some("INVALID".into()),
+                        channels: vec![l.channel_id.clone()],
+                        voucher_codes: vec![],
+                    }],
+                });
+            };
+            if !add_ids.insert(ch) {
+                dup_add.push(l.channel_id.clone());
             }
+            let Some(ref raw_dv) = l.discount_value else {
+                return Ok(gen::VoucherChannelListingUpdate {
+                    voucher: None,
+                    errors: vec![gen::DiscountError {
+                        field: Some("discountValue".into()),
+                        message: Some("This field is required.".into()),
+                        code: Some("REQUIRED".into()),
+                        channels: vec![l.channel_id.clone()],
+                        voucher_codes: vec![],
+                    }],
+                });
+            };
+            let Ok(dv) = raw_dv.0.parse::<rust_decimal::Decimal>() else {
+                return Ok(gen::VoucherChannelListingUpdate {
+                    voucher: None,
+                    errors: vec![gen::DiscountError {
+                        field: Some("discountValue".into()),
+                        message: Some("Invalid discount value.".into()),
+                        code: Some("INVALID".into()),
+                        channels: vec![l.channel_id.clone()],
+                        voucher_codes: vec![],
+                    }],
+                });
+            };
+            if dv <= rust_decimal::Decimal::ZERO {
+                return Ok(gen::VoucherChannelListingUpdate {
+                    voucher: None,
+                    errors: vec![gen::DiscountError {
+                        field: Some("discountValue".into()),
+                        message: Some("Discount value must be greater than 0.".into()),
+                        code: Some("INVALID".into()),
+                        channels: vec![l.channel_id.clone()],
+                        voucher_codes: vec![],
+                    }],
+                });
+            }
+            let min_spent = match l.min_amount_spent.as_ref() {
+                Some(raw) => match raw.0.parse::<rust_decimal::Decimal>() {
+                    Ok(v) if v >= rust_decimal::Decimal::ZERO => Some(v),
+                    _ => return Ok(gen::VoucherChannelListingUpdate {
+                        voucher: None,
+                        errors: vec![gen::DiscountError {
+                            field: Some("minAmountSpent".into()),
+                            message: Some("Minimum amount spent cannot be negative.".into()),
+                            code: Some("INVALID".into()),
+                            channels: vec![l.channel_id.clone()],
+                            voucher_codes: vec![],
+                        }],
+                    }),
+                },
+                None => None,
+            };
             add.push(saleor_rustify_db::promo_writes::ChannelListingInput {
                 channel_id: ch,
-                discount_value: l.discount_value.as_ref().and_then(|v| v.0.parse::<rust_decimal::Decimal>().ok()).unwrap_or(rust_decimal::Decimal::ZERO),
-                min_spent: l.min_amount_spent.as_ref().and_then(|v| v.0.parse::<rust_decimal::Decimal>().ok()),
+                discount_value: dv,
+                min_spent,
             });
         }
-        let remove: Vec<i32> = input.remove_channels.clone().unwrap_or_default().iter().filter_map(|c| saleor_rustify_db::catalog::parse_gid(&c.0)).collect();
+        if !dup_add.is_empty() {
+            return Ok(gen::VoucherChannelListingUpdate {
+                voucher: None,
+                errors: vec![gen::DiscountError {
+                    field: Some("addChannels".into()),
+                    message: Some("The same object cannot be in addChannels twice.".into()),
+                    code: Some("DUPLICATED_INPUT_ITEM".into()),
+                    channels: dup_add,
+                    voucher_codes: vec![],
+                }],
+            });
+        }
+        let mut remove = vec![];
+        let mut rem_ids = std::collections::BTreeSet::new();
+        let mut dup_rem = vec![];
+        let mut overlap = vec![];
+        for c in input.remove_channels.clone().unwrap_or_default() {
+            let Some(ch) = saleor_rustify_db::catalog::parse_gid(&c.0) else {
+                return Ok(gen::VoucherChannelListingUpdate {
+                    voucher: None,
+                    errors: vec![gen::DiscountError {
+                        field: Some("removeChannels".into()),
+                        message: Some(format!("Invalid Channel ID: {}.", c.0)),
+                        code: Some("INVALID".into()),
+                        channels: vec![c.clone()],
+                        voucher_codes: vec![],
+                    }],
+                });
+            };
+            if !rem_ids.insert(ch) {
+                dup_rem.push(c.clone());
+            }
+            if add_ids.contains(&ch) {
+                overlap.push(c.clone());
+            }
+            remove.push(ch);
+        }
+        if !dup_rem.is_empty() {
+            return Ok(gen::VoucherChannelListingUpdate {
+                voucher: None,
+                errors: vec![gen::DiscountError {
+                    field: Some("removeChannels".into()),
+                    message: Some("The same object cannot be in removeChannels twice.".into()),
+                    code: Some("DUPLICATED_INPUT_ITEM".into()),
+                    channels: dup_rem,
+                    voucher_codes: vec![],
+                }],
+            });
+        }
+        if !overlap.is_empty() {
+            return Ok(gen::VoucherChannelListingUpdate {
+                voucher: None,
+                errors: vec![gen::DiscountError {
+                    field: Some("input".into()),
+                    message: Some("The same object cannot be in both lists.".into()),
+                    code: Some("DUPLICATED_INPUT_ITEM".into()),
+                    channels: overlap,
+                    voucher_codes: vec![],
+                }],
+            });
+        }
         let currency = listing_currency(db, &add).await;
         match saleor_rustify_db::promo_writes::voucher_channel_listings(db, vid, &add, &remove, &currency).await {
             Ok(()) => Ok(gen::VoucherChannelListingUpdate { voucher: Some(assemble_voucher(db, vid).await?), errors: vec![] }),
@@ -3703,13 +5384,34 @@ impl CommerceMutation {
     async fn voucher_code_bulk_delete(&self, ctx: &Context<'_>, ids: Vec<ID>) -> Result<gen::VoucherCodeBulkDelete> {
         let _ = crate::account::require_perm(ctx, "manage_discounts").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let uuids: Vec<uuid::Uuid> = ids.iter().filter_map(|i| crate::common::parse_uuid_gid(&i.0)).collect();
+        let mut uuids = Vec::with_capacity(ids.len());
+        let mut bad_errors = vec![];
+        for i in &ids {
+            match crate::common::parse_uuid_gid(&i.0) {
+                Some(u) => uuids.push(u),
+                None => bad_errors.push(gen::VoucherCodeBulkDeleteError {
+                    path: Some("ids".into()),
+                    message: Some("Invalid VoucherCode ID.".into()),
+                    code: Some("GRAPHQL_ERROR".into()),
+                }),
+            }
+        }
+        if !bad_errors.is_empty() {
+            return Ok(gen::VoucherCodeBulkDelete { count: Some(0), errors: bad_errors });
+        }
         match saleor_rustify_db::promo_writes::delete_voucher_codes(db, &uuids).await {
             Ok(n) => Ok(gen::VoucherCodeBulkDelete { count: Some(n), errors: vec![] }),
-            Err(e) => Ok(gen::VoucherCodeBulkDelete {
-                count: Some(0),
-                errors: vec![gen::VoucherCodeBulkDeleteError { path: None, message: Some(e.to_string()), code: None }],
-            }),
+            Err(e) => {
+                let m = e.to_string();
+                Ok(gen::VoucherCodeBulkDelete {
+                    count: Some(0),
+                    errors: vec![gen::VoucherCodeBulkDeleteError {
+                        path: Some("ids".into()),
+                        code: Some(crate::common::infer_error_code(&m).to_string()),
+                        message: Some(m),
+                    }],
+                })
+            }
         }
     }
 
@@ -3940,7 +5642,7 @@ impl CommerceMutation {
         let _ = crate::account::require_perm(ctx, "manage_taxes").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::TaxClassCreate {
-            errors: vec![gen::TaxClassCreateError { field: None, message: Some(m), code: None, country_codes: vec![] }],
+            errors: vec![gen::TaxClassCreateError { field: crate::common::infer_error_field(&m), code: Some(crate::common::infer_error_code(&m).to_string()), message: Some(m), country_codes: vec![] }],
             tax_class: None,
         };
         let mut rates = vec![];
@@ -3959,22 +5661,79 @@ impl CommerceMutation {
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let tid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
         let mut update_rates = vec![];
-        for r in input.update_country_rates.clone().unwrap_or_default() {
-            if let Some(rate) = r.rate {
-                update_rates.push((format!("{:?}", r.country_code), rust_decimal::Decimal::from_f64_retain(rate).unwrap_or(rust_decimal::Decimal::ZERO)));
+        let mut remove: Vec<String> = input.remove_country_rates.clone().unwrap_or_default().iter().map(|c| format!("{c:?}")).collect();
+        let mut update_codes = std::collections::BTreeSet::new();
+        let mut remove_codes = std::collections::BTreeSet::new();
+        let mut dup_codes = std::collections::BTreeSet::new();
+        for cc in &remove {
+            if !remove_codes.insert(cc.clone()) {
+                dup_codes.insert(cc.clone());
             }
         }
-        let remove: Vec<String> = input.remove_country_rates.clone().unwrap_or_default().iter().map(|c| format!("{c:?}")).collect();
+        for r in input.update_country_rates.clone().unwrap_or_default() {
+            let cc = format!("{:?}", r.country_code);
+            if !update_codes.insert(cc.clone()) {
+                dup_codes.insert(cc.clone());
+            }
+            if remove_codes.contains(&cc) {
+                dup_codes.insert(cc.clone());
+            }
+            match r.rate {
+                Some(rate) => {
+                    if !rate.is_finite() {
+                        return Ok(gen::TaxClassUpdate {
+                            errors: vec![gen::TaxClassUpdateError {
+                                field: Some("updateCountryRates".into()),
+                                code: Some("INVALID".into()),
+                                message: Some("Rate must be a finite number.".into()),
+                                country_codes: vec![cc],
+                            }],
+                            tax_class: None,
+                        });
+                    }
+                    let Ok(dec) = rate.to_string().parse::<rust_decimal::Decimal>() else {
+                        return Ok(gen::TaxClassUpdate {
+                            errors: vec![gen::TaxClassUpdateError {
+                                field: Some("updateCountryRates".into()),
+                                code: Some("INVALID".into()),
+                                message: Some("Invalid tax rate.".into()),
+                                country_codes: vec![cc],
+                            }],
+                            tax_class: None,
+                        });
+                    };
+                    update_rates.push((cc, dec));
+                }
+                None => {
+                    remove_codes.insert(cc.clone());
+                    remove.push(cc);
+                }
+            }
+        }
+        if !dup_codes.is_empty() {
+            return Ok(gen::TaxClassUpdate {
+                errors: vec![gen::TaxClassUpdateError {
+                    field: Some("removeCountryRates".into()),
+                    code: Some("DUPLICATED_INPUT_ITEM".into()),
+                    message: Some("Duplicated country code in input.".into()),
+                    country_codes: dup_codes.into_iter().collect(),
+                }],
+                tax_class: None,
+            });
+        }
         match saleor_rustify_db::ship_tax_writes::update_tax_class(db, tid, &saleor_rustify_db::ship_tax_writes::TaxClassPatch {
             name: input.name.clone(),
             update_rates,
             remove_countries: remove,
         }).await {
             Ok(()) => Ok(gen::TaxClassUpdate { errors: vec![], tax_class: Some(assemble_tax_class(db, tid).await?) }),
-            Err(e) => Ok(gen::TaxClassUpdate {
-                errors: vec![gen::TaxClassUpdateError { field: None, message: Some(e.to_string()), code: None, country_codes: vec![] }],
-                tax_class: None,
-            }),
+            Err(e) => {
+                let m = e.to_string();
+                Ok(gen::TaxClassUpdate {
+                    errors: vec![gen::TaxClassUpdateError { field: crate::common::infer_error_field(&m), code: Some(crate::common::infer_error_code(&m).to_string()), message: Some(m), country_codes: vec![] }],
+                    tax_class: None,
+                })
+            }
         }
     }
 
@@ -3986,10 +5745,13 @@ impl CommerceMutation {
         let existing_tc = assemble_tax_class(db, tid).await.ok();
         match saleor_rustify_db::ship_tax_writes::delete_tax_class(db, tid).await {
             Ok(()) => Ok(gen::TaxClassDelete { tax_class: existing_tc, errors: vec![] }),
-            Err(e) => Ok(gen::TaxClassDelete {
-                tax_class: None,
-                errors: vec![gen::TaxClassDeleteError { field: None, message: Some(e.to_string()), code: None }],
-            }),
+            Err(e) => {
+                let m = e.to_string();
+                Ok(gen::TaxClassDelete {
+                    tax_class: None,
+                    errors: vec![gen::TaxClassDeleteError { field: crate::common::infer_error_field(&m), code: Some(crate::common::infer_error_code(&m).to_string()), message: Some(m) }],
+                })
+            }
         }
     }
 
@@ -4010,10 +5772,13 @@ impl CommerceMutation {
         }
         match saleor_rustify_db::ship_tax_writes::update_country_rates(db, &cc, &rates).await {
             Ok(()) => Ok(gen::TaxCountryConfigurationUpdate { tax_country_configuration: None, errors: vec![] }),
-            Err(e) => Ok(gen::TaxCountryConfigurationUpdate {
-                tax_country_configuration: None,
-                errors: vec![gen::TaxCountryConfigurationUpdateError { field: None, message: Some(e.to_string()), code: None, tax_class_ids: vec![] }],
-            }),
+            Err(e) => {
+                let m = e.to_string();
+                Ok(gen::TaxCountryConfigurationUpdate {
+                    tax_country_configuration: None,
+                    errors: vec![gen::TaxCountryConfigurationUpdateError { field: crate::common::infer_error_field(&m), code: Some(crate::common::infer_error_code(&m).to_string()), message: Some(m), tax_class_ids: vec![] }],
+                })
+            }
         }
     }
 
@@ -4024,12 +5789,26 @@ impl CommerceMutation {
     ) -> Result<gen::TaxCountryConfigurationDelete> {
         let _ = crate::account::require_perm(ctx, "manage_taxes").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        match saleor_rustify_db::ship_tax_writes::delete_country_rates(db, &format!("{country_code:?}")).await {
-            Ok(()) => Ok(gen::TaxCountryConfigurationDelete { tax_country_configuration: None, errors: vec![] }),
-            Err(e) => Ok(gen::TaxCountryConfigurationDelete {
-                tax_country_configuration: None,
-                errors: vec![gen::TaxCountryConfigurationDeleteError { field: None, message: Some(e.to_string()), code: None }],
+        let cc = format!("{country_code:?}");
+        match saleor_rustify_db::ship_tax_writes::delete_country_rates(db, &cc).await {
+            Ok(()) => Ok(gen::TaxCountryConfigurationDelete {
+                tax_country_configuration: Some(gen::TaxCountryConfiguration {
+                    country: Some(crate::common::GqlCountryDisplay { code: cc.clone(), country: crate::common::country_name(&cc) }),
+                    tax_class_country_rates: vec![],
+                }),
+                errors: vec![],
             }),
+            Err(e) => {
+                let m = e.to_string();
+                Ok(gen::TaxCountryConfigurationDelete {
+                    tax_country_configuration: None,
+                    errors: vec![gen::TaxCountryConfigurationDeleteError {
+                        field: crate::common::infer_error_field(&m),
+                        code: Some(crate::common::infer_error_code(&m).to_string()),
+                        message: Some(m),
+                    }],
+                })
+            }
         }
     }
 
@@ -4038,10 +5817,60 @@ impl CommerceMutation {
         let _ = crate::account::require_perm(ctx, "manage_products").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::WarehouseCreate { errors: vec![wh_err(None, m)], warehouse: None };
-        let slug = input.slug.clone().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| input.name.to_lowercase().replace(' ', "-"));
+        let name = input.name.trim().to_string();
+        if name.is_empty() {
+            return Ok(gen::WarehouseCreate {
+                errors: vec![wh_err(Some("name".into()), "This field cannot be blank.".into())],
+                warehouse: None,
+            });
+        }
+        let slug = match input.slug.as_ref().map(|s| s.trim()).filter(|s| !s.is_empty()) {
+            Some(s) => crate::common::slugify(s),
+            None => crate::common::slugify(&name),
+        };
+        if slug.is_empty() {
+            return Ok(gen::WarehouseCreate {
+                errors: vec![wh_err(Some("slug".into()), "Slug value cannot be blank.".into())],
+                warehouse: None,
+            });
+        }
+        if let Some(ref ext) = input.external_reference {
+            use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
+            let dup = saleor_rustify_db::entities::warehouse_warehouse::Entity::find()
+                .filter(saleor_rustify_db::entities::warehouse_warehouse::Column::ExternalReference.eq(ext))
+                .one(db).await.map_err(|e| Error::new(e.to_string()))?
+                .is_some();
+            if dup {
+                return Ok(gen::WarehouseCreate {
+                    errors: vec![wh_err(Some("externalReference".into()), "Warehouse with this External reference already exists.".into())],
+                    warehouse: None,
+                });
+            }
+        }
+        let mut zids = vec![];
+        if let Some(zones) = input.shipping_zones.as_ref() {
+            use sea_orm::EntityTrait;
+            for z in zones {
+                let Some(zid) = saleor_rustify_db::catalog::parse_gid(&z.0) else {
+                    return Ok(gen::WarehouseCreate {
+                        errors: vec![wh_err(Some("shippingZones".into()), format!("Invalid shipping zone ID: {}.", z.0))],
+                        warehouse: None,
+                    });
+                };
+                if saleor_rustify_db::entities::shipping_shippingzone::Entity::find_by_id(zid)
+                    .one(db).await.map_err(|e| Error::new(e.to_string()))?.is_none()
+                {
+                    return Ok(gen::WarehouseCreate {
+                        errors: vec![wh_err(Some("shippingZones".into()), format!("Shipping zone {} not found.", z.0))],
+                        warehouse: None,
+                    });
+                }
+                zids.push(zid);
+            }
+        }
         let a = &input.address;
         let wh = match saleor_rustify_db::warehouses::create_warehouse(db, saleor_rustify_db::warehouses::NewWarehouse {
-            name: input.name.clone(),
+            name,
             slug,
             email: input.email.clone().unwrap_or_default(),
             street: a.street_address1.clone().unwrap_or_default(),
@@ -4054,19 +5883,29 @@ impl CommerceMutation {
             Ok(w) => w,
             Err(e) => return Ok(err(e.to_string())),
         };
-        if let Some(zones) = input.shipping_zones.as_ref() {
-            let zids: Vec<i32> = zones.iter().filter_map(|z| saleor_rustify_db::catalog::parse_gid(&z.0)).collect();
-            use sea_orm::EntityTrait;
-            for zid in zids {
-                let _ = saleor_rustify_db::entities::warehouse_warehouse_shipping_zones::Entity::insert(
-                    saleor_rustify_db::entities::warehouse_warehouse_shipping_zones::ActiveModel {
-                        warehouse_id: sea_orm::Set(wh.id),
-                        shippingzone_id: sea_orm::Set(zid),
-                        ..Default::default()
-                    },
-                )
-                .exec(db)
-                .await;
+        // Persist external_reference + full address fields + shipping zones.
+        {
+            use sea_orm::{ActiveModelTrait, EntityTrait, Set};
+            if let Some(ref ext) = input.external_reference {
+                let mut wam: saleor_rustify_db::entities::warehouse_warehouse::ActiveModel = wh.clone().into();
+                wam.external_reference = Set(Some(ext.clone()));
+                wam.update(db).await.map_err(|e| Error::new(e.to_string()))?;
+            }
+            if let Some(addr) = saleor_rustify_db::entities::account_address::Entity::find_by_id(wh.address_id)
+                .one(db).await.map_err(|e| Error::new(e.to_string()))?
+            {
+                let mut aam: saleor_rustify_db::entities::account_address::ActiveModel = addr.into();
+                if let Some(v) = a.first_name.clone() { aam.first_name = Set(v); }
+                if let Some(v) = a.last_name.clone() { aam.last_name = Set(v); }
+                if let Some(v) = a.company_name.clone() { aam.company_name = Set(v); }
+                if let Some(v) = a.street_address2.clone() { aam.street_address_2 = Set(v); }
+                if let Some(v) = a.city_area.clone() { aam.city_area = Set(v); }
+                if let Some(v) = a.country_area.clone() { aam.country_area = Set(v); }
+                if let Some(v) = a.phone.clone() { aam.phone = Set(v); }
+                aam.update(db).await.map_err(|e| Error::new(e.to_string()))?;
+            }
+            if !zids.is_empty() {
+                zone_links(db, wh.id, &zids, true).await.map_err(Error::new)?;
             }
         }
         Ok(gen::WarehouseCreate {
@@ -4088,17 +5927,33 @@ impl CommerceMutation {
             Ok(w) => w,
             Err(e) => return Ok(err(e)),
         };
+        if let Some(ref s) = input.slug {
+            if s.trim().is_empty() {
+                return Ok(gen::WarehouseUpdate {
+                    errors: vec![wh_err(Some("slug".into()), "Slug value cannot be blank.".into())],
+                    warehouse: None,
+                });
+            }
+        }
+        if let Some(ref n) = input.name {
+            if n.trim().is_empty() {
+                return Ok(gen::WarehouseUpdate {
+                    errors: vec![wh_err(Some("name".into()), "This field cannot be blank.".into())],
+                    warehouse: None,
+                });
+            }
+        }
         let cc = input.click_and_collect_option.as_ref().map(|c| match c {
             gen::WarehouseClickAndCollectOptionEnum::DISABLED => "disabled".to_string(),
             gen::WarehouseClickAndCollectOptionEnum::LOCAL => "local".to_string(),
             gen::WarehouseClickAndCollectOptionEnum::ALL => "all".to_string(),
         });
         let a = input.address.as_ref();
-        match saleor_rustify_db::warehouses::update_warehouse_full(
+        let w = match saleor_rustify_db::warehouses::update_warehouse_full(
             db, wid,
-            input.slug.clone(),
+            input.slug.clone().map(|s| crate::common::slugify(&s)),
             input.email.clone(),
-            input.name.clone(),
+            input.name.clone().map(|n| n.trim().to_string()),
             a.and_then(|x| x.street_address1.clone()),
             a.and_then(|x| x.city.clone()),
             a.and_then(|x| x.postal_code.clone()),
@@ -4108,12 +5963,38 @@ impl CommerceMutation {
             input.external_reference.clone(),
             None,
         ).await {
-            Ok(w) => Ok(gen::WarehouseUpdate {
-                errors: vec![],
-                warehouse: warehouse_gen(db, w.id).await.map_err(Error::new)?,
-            }),
-            Err(e) => Ok(err(e.to_string())),
+            Ok(w) => w,
+            Err(e) => return Ok(err(e.to_string())),
+        };
+        if let Some(addr_in) = a {
+            if addr_in.first_name.is_some()
+                || addr_in.last_name.is_some()
+                || addr_in.company_name.is_some()
+                || addr_in.street_address2.is_some()
+                || addr_in.city_area.is_some()
+                || addr_in.country_area.is_some()
+                || addr_in.phone.is_some()
+            {
+                use sea_orm::{ActiveModelTrait, EntityTrait, Set};
+                if let Some(addr) = saleor_rustify_db::entities::account_address::Entity::find_by_id(w.address_id)
+                    .one(db).await.map_err(|e| Error::new(e.to_string()))?
+                {
+                    let mut aam: saleor_rustify_db::entities::account_address::ActiveModel = addr.into();
+                    if let Some(v) = addr_in.first_name.clone() { aam.first_name = Set(v); }
+                    if let Some(v) = addr_in.last_name.clone() { aam.last_name = Set(v); }
+                    if let Some(v) = addr_in.company_name.clone() { aam.company_name = Set(v); }
+                    if let Some(v) = addr_in.street_address2.clone() { aam.street_address_2 = Set(v); }
+                    if let Some(v) = addr_in.city_area.clone() { aam.city_area = Set(v); }
+                    if let Some(v) = addr_in.country_area.clone() { aam.country_area = Set(v); }
+                    if let Some(v) = addr_in.phone.clone() { aam.phone = Set(v); }
+                    aam.update(db).await.map_err(|e| Error::new(e.to_string()))?;
+                }
+            }
         }
+        Ok(gen::WarehouseUpdate {
+            errors: vec![],
+            warehouse: warehouse_gen(db, w.id).await.map_err(Error::new)?,
+        })
     }
 
     /// Delete a warehouse (Django `deleteWarehouse`; stocked refuses).
@@ -4132,15 +6013,40 @@ impl CommerceMutation {
         let _ = crate::account::require_perm(ctx, "manage_channels").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::ChannelCreate { errors: vec![ch_err(None, m)], channel: None };
+        if let Some(o) = input.order_settings.as_ref() {
+            if let Some(d) = o.delete_expired_orders_after {
+                if d < 0 {
+                    return Ok(gen::ChannelCreate {
+                        errors: vec![ch_err(Some("deleteExpiredOrdersAfter".into()), "Delete expired orders after cannot be negative.".into())],
+                        channel: None,
+                    });
+                }
+            }
+            if let Some(m) = o.expire_orders_after {
+                if m < 0 {
+                    return Ok(gen::ChannelCreate {
+                        errors: vec![ch_err(Some("expireOrdersAfter".into()), "Expire orders after cannot be negative.".into())],
+                        channel: None,
+                    });
+                }
+            }
+        }
+        let slug = crate::common::slugify(&input.slug);
+        if slug.is_empty() {
+            return Ok(gen::ChannelCreate {
+                errors: vec![ch_err(Some("slug".into()), "Slug cannot be blank.".into())],
+                channel: None,
+            });
+        }
         let strategy = match input.stock_settings.as_ref().map(|s| &s.allocation_strategy) {
             Some(gen::AllocationStrategyEnum::PRIORITIZESORTINGORDER) => "prioritize-sorting-order".to_string(),
             Some(gen::AllocationStrategyEnum::PRIORITIZEHIGHSTOCK) => "prioritize-high-stock".to_string(),
             None => "prioritize-sorting-order".to_string(),
         };
-        let default_country = "US".to_string();
+        let default_country = format!("{:?}", input.default_country);
         let view = match saleor_rustify_db::channels::create_channel(db, saleor_rustify_db::channels::NewChannel {
             name: input.name.clone(),
-            slug: input.slug.clone(),
+            slug,
             currency_code: input.currency_code.clone(),
             default_country,
             allocation_strategy: strategy,
@@ -4148,6 +6054,13 @@ impl CommerceMutation {
             Ok(v) => v,
             Err(e) => return Ok(err(e.to_string())),
         };
+        if input.is_active == Some(false) {
+            if let Err(e) = saleor_rustify_db::channels::update_channel(db, &view.slug, saleor_rustify_db::channels::ChannelPatch {
+                name: None, is_active: Some(false), default_country: None, allocation_strategy: None, auto_confirm: None,
+            }).await {
+                return Ok(err(e.to_string()));
+            }
+        }
         if let Some(zones) = input.add_shipping_zones.as_ref() {
             let zids: Vec<i32> = zones.iter().filter_map(|z| saleor_rustify_db::catalog::parse_gid(&z.0)).collect();
             if let Err(e) = saleor_rustify_db::channels::add_channel_zones(db, view.id, &zids).await {
@@ -4173,6 +6086,7 @@ impl CommerceMutation {
     async fn channel_update(&self, ctx: &Context<'_>, id: ID, input: gen::ChannelUpdateInput) -> Result<gen::ChannelUpdate> {
         let only_order_settings = input.order_settings.is_some()
             && input.name.is_none()
+            && input.slug.is_none()
             && input.is_active.is_none()
             && input.default_country.is_none()
             && input.stock_settings.is_none()
@@ -4188,42 +6102,178 @@ impl CommerceMutation {
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::ChannelUpdate { errors: vec![ch_err(None, m)], channel: None };
         let cid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
-        let slug = channel_slug_of(db, cid).await?;
-        if input.name.is_some() || input.is_active.is_some() || input.default_country.is_some() || input.stock_settings.is_some() {
-            let strategy = input.stock_settings.as_ref().map(|s| match &s.allocation_strategy {
-                gen::AllocationStrategyEnum::PRIORITIZESORTINGORDER => "prioritize-sorting-order".to_string(),
-                gen::AllocationStrategyEnum::PRIORITIZEHIGHSTOCK => "prioritize-high-stock".to_string(),
-            });
-            if let Err(e) = saleor_rustify_db::channels::update_channel(db, &slug, saleor_rustify_db::channels::ChannelPatch {
-                name: input.name.clone(),
-                is_active: input.is_active,
-                default_country: input.default_country.as_ref().map(|c| format!("{c:?}")),
-                allocation_strategy: strategy,
-                auto_confirm: input.order_settings.as_ref().and_then(|o| o.automatically_confirm_all_new_orders),
-            }).await {
-                return Ok(err(e.to_string()));
+        let mut slug = channel_slug_of(db, cid).await?;
+        if let Some(o) = input.order_settings.as_ref() {
+            if let Some(d) = o.delete_expired_orders_after {
+                if d < 0 {
+                    return Ok(gen::ChannelUpdate {
+                        errors: vec![ch_err(Some("deleteExpiredOrdersAfter".into()), "Delete expired orders after cannot be negative.".into())],
+                        channel: None,
+                    });
+                }
+            }
+            if let Some(m) = o.expire_orders_after {
+                if m < 0 {
+                    return Ok(gen::ChannelUpdate {
+                        errors: vec![ch_err(Some("expireOrdersAfter".into()), "Expire orders after cannot be negative.".into())],
+                        channel: None,
+                    });
+                }
             }
         }
-        if let Some(zones) = input.add_shipping_zones.as_ref() {
-            let zids: Vec<i32> = zones.iter().filter_map(|z| saleor_rustify_db::catalog::parse_gid(&z.0)).collect();
-            if let Err(e) = saleor_rustify_db::channels::add_channel_zones(db, cid, &zids).await {
-                return Ok(err(e.to_string()));
+        let add_z: Vec<i32> = input.add_shipping_zones.as_ref().map(|zs| zs.iter().filter_map(|z| saleor_rustify_db::catalog::parse_gid(&z.0)).collect()).unwrap_or_default();
+        let rem_z: Vec<i32> = input.remove_shipping_zones.as_ref().map(|zs| zs.iter().filter_map(|z| saleor_rustify_db::catalog::parse_gid(&z.0)).collect()).unwrap_or_default();
+        {
+            let add_set: std::collections::HashSet<i32> = add_z.iter().copied().collect();
+            if rem_z.iter().any(|z| add_set.contains(z)) {
+                return Ok(gen::ChannelUpdate {
+                    errors: vec![ch_err(Some("shippingZones".into()), "Duplicated shipping zone id in add and remove.".into())],
+                    channel: None,
+                });
             }
         }
-        if let Some(whs) = input.add_warehouses.as_ref() {
-            let wids: Vec<uuid::Uuid> = whs.iter().filter_map(|w| crate::common::parse_uuid_gid(&w.0)).collect();
-            if let Err(e) = saleor_rustify_db::ship_tax_writes::add_channel_warehouses(db, cid, &wids).await {
-                return Ok(err(e.to_string()));
+        let add_w: Vec<uuid::Uuid> = input.add_warehouses.as_ref().map(|ws| ws.iter().filter_map(|w| crate::common::parse_uuid_gid(&w.0)).collect()).unwrap_or_default();
+        let rem_w: Vec<uuid::Uuid> = input.remove_warehouses.as_ref().map(|ws| ws.iter().filter_map(|w| crate::common::parse_uuid_gid(&w.0)).collect()).unwrap_or_default();
+        {
+            let add_set: std::collections::HashSet<uuid::Uuid> = add_w.iter().copied().collect();
+            if rem_w.iter().any(|w| add_set.contains(w)) {
+                return Ok(gen::ChannelUpdate {
+                    errors: vec![ch_err(Some("warehouses".into()), "Duplicated warehouse id in add and remove.".into())],
+                    channel: None,
+                });
             }
         }
-        // Settings inputs → settings patch (never silently dropped).
+        // Execute all channel_update writes inside a single DB transaction.
+        use sea_orm::{ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, Set, Statement, TransactionTrait};
+        let txn = db.begin().await.map_err(|e| Error::new(e.to_string()))?;
+        let Some(row) = saleor_rustify_db::entities::channel_channel::Entity::find_by_id(cid)
+            .one(&txn).await.map_err(|e| Error::new(e.to_string()))? else {
+            return Ok(err(format!("channel {cid} not found")));
+        };
+        let mut am: saleor_rustify_db::entities::channel_channel::ActiveModel = row.into();
+        if let Some(raw_slug) = input.slug.as_ref() {
+            let new_slug = crate::common::slugify(raw_slug);
+            if new_slug.is_empty() {
+                return Ok(gen::ChannelUpdate {
+                    errors: vec![ch_err(Some("slug".into()), "Slug cannot be blank.".into())],
+                    channel: None,
+                });
+            }
+            if new_slug != slug {
+                let dup = saleor_rustify_db::entities::channel_channel::Entity::find()
+                    .filter(saleor_rustify_db::entities::channel_channel::Column::Slug.eq(&new_slug))
+                    .filter(saleor_rustify_db::entities::channel_channel::Column::Id.ne(cid))
+                    .one(&txn).await.map_err(|e| Error::new(e.to_string()))?
+                    .is_some();
+                if dup {
+                    return Ok(gen::ChannelUpdate {
+                        errors: vec![ch_err(Some("slug".into()), "Channel with this slug already exists.".into())],
+                        channel: None,
+                    });
+                }
+                am.slug = Set(new_slug.clone());
+                slug = new_slug;
+            }
+        }
+        let _ = &slug;
+        if let Some(n) = input.name.as_ref() {
+            let n = n.trim();
+            if n.is_empty() {
+                return Ok(gen::ChannelUpdate {
+                    errors: vec![ch_err(Some("name".into()), "Name cannot be blank.".into())],
+                    channel: None,
+                });
+            }
+            am.name = Set(n.to_string());
+        }
+        if let Some(a) = input.is_active {
+            am.is_active = Set(a);
+        }
+        if let Some(dc) = input.default_country.as_ref() {
+            am.default_country = Set(format!("{dc:?}"));
+        }
         let settings = channel_settings_patch(&input);
-        if let Err(e) = saleor_rustify_db::channels::update_channel_settings(db, &slug, settings).await {
-            // "nothing to update" just means no settings were sent.
-            if e.to_string() != "channel error: nothing to update" {
-                return Ok(err(e.to_string()));
-            }
+        if let Some(x) = settings.auto_confirm {
+            am.automatically_confirm_all_new_orders = Set(Some(x));
         }
+        if let Some(x) = settings.auto_fulfill_gift {
+            am.automatically_fulfill_non_shippable_gift_card = Set(Some(x));
+        }
+        if let Some(ref s) = settings.mark_as_paid_strategy {
+            am.order_mark_as_paid_strategy = Set(s.clone());
+        }
+        if let Some(x) = settings.allow_unpaid_orders {
+            am.allow_unpaid_orders = Set(x);
+        }
+        if let Some(x) = settings.expire_orders_after {
+            am.expire_orders_after = Set(x);
+        }
+        if let Some(ref s) = settings.allocation_strategy {
+            am.allocation_strategy = Set(s.clone());
+        }
+        if let Some(ref s) = settings.default_transaction_flow {
+            am.default_transaction_flow_strategy = Set(s.clone());
+        }
+        if let Some(x) = settings.use_legacy_checkout_errors {
+            am.use_legacy_error_flow_for_checkout = Set(x);
+        }
+        if let Some(x) = settings.auto_complete_checkouts {
+            am.automatically_complete_fully_paid_checkouts = Set(x);
+        }
+        if let Some(x) = settings.allow_legacy_gift_card {
+            am.allow_legacy_gift_card_use = Set(x);
+        }
+        if let Some(x) = settings.release_funds_expired {
+            am.release_funds_for_expired_checkouts = Set(x);
+        }
+        am.update(&txn).await.map_err(|e| Error::new(e.to_string()))?;
+        if let Some(ref s) = settings.delete_expired_after {
+            let interval_str = if let Ok(days) = s.trim().parse::<i32>() {
+                format!("{days} days")
+            } else {
+                s.clone()
+            };
+            txn.execute(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "UPDATE channel_channel SET delete_expired_orders_after = $1::interval WHERE id = $2",
+                [interval_str.into(), cid.into()],
+            )).await.map_err(|e| Error::new(e.to_string()))?;
+        }
+        for zid in &add_z {
+            txn.execute(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "INSERT INTO shipping_shippingzone_channels (shippingzone_id, channel_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+                [(*zid).into(), cid.into()],
+            )).await.map_err(|e| Error::new(e.to_string()))?;
+        }
+        if !rem_z.is_empty() {
+            let ph = (1..=rem_z.len()).map(|i| format!("${}", i + 1)).collect::<Vec<_>>().join(", ");
+            let mut vals: Vec<sea_orm::Value> = vec![cid.into()];
+            vals.extend(rem_z.into_iter().map(Into::into));
+            txn.execute(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                format!("DELETE FROM shipping_shippingzone_channels WHERE channel_id = $1 AND shippingzone_id IN ({ph})"),
+                vals,
+            )).await.map_err(|e| Error::new(e.to_string()))?;
+        }
+        for wid in &add_w {
+            txn.execute(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "INSERT INTO warehouse_channelwarehouse (warehouse_id, channel_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+                [(*wid).into(), cid.into()],
+            )).await.map_err(|e| Error::new(e.to_string()))?;
+        }
+        if !rem_w.is_empty() {
+            let ph = (1..=rem_w.len()).map(|i| format!("${}", i + 1)).collect::<Vec<_>>().join(", ");
+            let mut vals: Vec<sea_orm::Value> = vec![cid.into()];
+            vals.extend(rem_w.into_iter().map(Into::into));
+            txn.execute(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                format!("DELETE FROM warehouse_channelwarehouse WHERE channel_id = $1 AND warehouse_id IN ({ph})"),
+                vals,
+            )).await.map_err(|e| Error::new(e.to_string()))?;
+        }
+        txn.commit().await.map_err(|e| Error::new(e.to_string()))?;
         Ok(gen::ChannelUpdate {
             errors: vec![],
             channel: assemble_channel(db, cid).await.map_err(Error::new)?,
@@ -4250,11 +6300,19 @@ impl CommerceMutation {
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let cid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
         let slug = channel_slug_of(db, cid).await?;
+        if let Some(ch) = assemble_channel(db, cid).await.map_err(Error::new)? {
+            if ch.is_active == Some(true) {
+                return Ok(gen::ChannelActivate {
+                    channel: None,
+                    errors: vec![ch_err(Some("id".into()), "This channel is already activated.".into())],
+                });
+            }
+        }
         match saleor_rustify_db::channels::update_channel(db, &slug, saleor_rustify_db::channels::ChannelPatch {
             name: None, is_active: Some(true), default_country: None, allocation_strategy: None, auto_confirm: None,
         }).await {
             Ok(_) => Ok(gen::ChannelActivate { channel: assemble_channel(db, cid).await.map_err(Error::new)?, errors: vec![] }),
-            Err(e) => Ok(gen::ChannelActivate { channel: None, errors: vec![ch_err(None, e.to_string())] }),
+            Err(e) => Ok(gen::ChannelActivate { channel: None, errors: vec![ch_err(Some("id".into()), e.to_string())] }),
         }
     }
 
@@ -4264,11 +6322,19 @@ impl CommerceMutation {
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let cid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
         let slug = channel_slug_of(db, cid).await?;
+        if let Some(ch) = assemble_channel(db, cid).await.map_err(Error::new)? {
+            if ch.is_active == Some(false) {
+                return Ok(gen::ChannelDeactivate {
+                    channel: None,
+                    errors: vec![ch_err(Some("id".into()), "This channel is already deactivated.".into())],
+                });
+            }
+        }
         match saleor_rustify_db::channels::update_channel(db, &slug, saleor_rustify_db::channels::ChannelPatch {
             name: None, is_active: Some(false), default_country: None, allocation_strategy: None, auto_confirm: None,
         }).await {
             Ok(_) => Ok(gen::ChannelDeactivate { channel: assemble_channel(db, cid).await.map_err(Error::new)?, errors: vec![] }),
-            Err(e) => Ok(gen::ChannelDeactivate { channel: None, errors: vec![ch_err(None, e.to_string())] }),
+            Err(e) => Ok(gen::ChannelDeactivate { channel: None, errors: vec![ch_err(Some("id".into()), e.to_string())] }),
         }
     }
 
@@ -4474,17 +6540,118 @@ impl CommerceMutation {
     async fn sale_channel_listing_update(&self, ctx: &Context<'_>, id: ID, input: gen::SaleChannelListingInput) -> Result<GqlSaleChannelListingUpdate> {
         let _ = crate::account::require_perm(ctx, "manage_discounts").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let pid = crate::common::parse_uuid_gid(&id.0).unwrap_or(uuid::Uuid::nil());
+        let Some(pid) = resolve_sale_uuid(db, &id.0).await? else {
+            return Ok(GqlSaleChannelListingUpdate {
+                sale: None,
+                errors: vec![discount_err(Some("id".into()), format!("Invalid Sale ID: {}.", id.0))],
+            });
+        };
         let mut add = vec![];
+        let mut add_ids = std::collections::BTreeSet::new();
+        let mut dup_add = vec![];
         for l in input.add_channels.clone().unwrap_or_default() {
-            let ch = saleor_rustify_db::catalog::parse_gid(&l.channel_id.0).unwrap_or(-1);
-            if ch < 0 {
-                continue;
+            let Some(ch) = saleor_rustify_db::catalog::parse_gid(&l.channel_id.0) else {
+                return Ok(GqlSaleChannelListingUpdate {
+                    sale: None,
+                    errors: vec![gen::DiscountError {
+                        field: Some("addChannels".into()),
+                        message: Some(format!("Invalid Channel ID: {}.", l.channel_id.0)),
+                        code: Some("INVALID".into()),
+                        channels: vec![l.channel_id.clone()],
+                        voucher_codes: vec![],
+                    }],
+                });
+            };
+            if !add_ids.insert(ch) {
+                dup_add.push(l.channel_id.clone());
             }
-            let dv = l.discount_value.0.parse::<rust_decimal::Decimal>().unwrap_or(rust_decimal::Decimal::ZERO);
+            let Ok(dv) = l.discount_value.0.parse::<rust_decimal::Decimal>() else {
+                return Ok(GqlSaleChannelListingUpdate {
+                    sale: None,
+                    errors: vec![gen::DiscountError {
+                        field: Some("discountValue".into()),
+                        message: Some("Invalid discount value.".into()),
+                        code: Some("INVALID".into()),
+                        channels: vec![l.channel_id.clone()],
+                        voucher_codes: vec![],
+                    }],
+                });
+            };
+            if dv <= rust_decimal::Decimal::ZERO {
+                return Ok(GqlSaleChannelListingUpdate {
+                    sale: None,
+                    errors: vec![gen::DiscountError {
+                        field: Some("discountValue".into()),
+                        message: Some("Discount value must be greater than 0.".into()),
+                        code: Some("INVALID".into()),
+                        channels: vec![l.channel_id.clone()],
+                        voucher_codes: vec![],
+                    }],
+                });
+            }
             add.push((ch, dv));
         }
-        let remove: Vec<i32> = input.remove_channels.clone().unwrap_or_default().iter().filter_map(|c| saleor_rustify_db::catalog::parse_gid(&c.0)).collect();
+        if !dup_add.is_empty() {
+            return Ok(GqlSaleChannelListingUpdate {
+                sale: None,
+                errors: vec![gen::DiscountError {
+                    field: Some("addChannels".into()),
+                    message: Some("The same object cannot be in addChannels twice.".into()),
+                    code: Some("DUPLICATED_INPUT_ITEM".into()),
+                    channels: dup_add,
+                    voucher_codes: vec![],
+                }],
+            });
+        }
+        let mut remove = vec![];
+        let mut rem_ids = std::collections::BTreeSet::new();
+        let mut dup_rem = vec![];
+        let mut overlap = vec![];
+        for c in input.remove_channels.clone().unwrap_or_default() {
+            let Some(ch) = saleor_rustify_db::catalog::parse_gid(&c.0) else {
+                return Ok(GqlSaleChannelListingUpdate {
+                    sale: None,
+                    errors: vec![gen::DiscountError {
+                        field: Some("removeChannels".into()),
+                        message: Some(format!("Invalid Channel ID: {}.", c.0)),
+                        code: Some("INVALID".into()),
+                        channels: vec![c.clone()],
+                        voucher_codes: vec![],
+                    }],
+                });
+            };
+            if !rem_ids.insert(ch) {
+                dup_rem.push(c.clone());
+            }
+            if add_ids.contains(&ch) {
+                overlap.push(c.clone());
+            }
+            remove.push(ch);
+        }
+        if !dup_rem.is_empty() {
+            return Ok(GqlSaleChannelListingUpdate {
+                sale: None,
+                errors: vec![gen::DiscountError {
+                    field: Some("removeChannels".into()),
+                    message: Some("The same object cannot be in removeChannels twice.".into()),
+                    code: Some("DUPLICATED_INPUT_ITEM".into()),
+                    channels: dup_rem,
+                    voucher_codes: vec![],
+                }],
+            });
+        }
+        if !overlap.is_empty() {
+            return Ok(GqlSaleChannelListingUpdate {
+                sale: None,
+                errors: vec![gen::DiscountError {
+                    field: Some("input".into()),
+                    message: Some("The same object cannot be in both lists.".into()),
+                    code: Some("DUPLICATED_INPUT_ITEM".into()),
+                    channels: overlap,
+                    voucher_codes: vec![],
+                }],
+            });
+        }
         match saleor_rustify_db::promo_writes::sale_channel_listing(db, pid, &add, &remove).await {
             Ok(()) => Ok(GqlSaleChannelListingUpdate { sale: assemble_sale(db, pid).await?, errors: vec![] }),
             Err(e) => Ok(GqlSaleChannelListingUpdate { sale: None, errors: vec![discount_err(None, e.to_string())] }),
@@ -4492,11 +6659,15 @@ impl CommerceMutation {
     }
 
     /// Delete a legacy sale (Django `saleDelete`).
-    async fn sale_delete(&self, ctx: &Context<'_>, id: ID) -> Result<GqlSaleDelete> {        let _ = crate::account::require_perm(ctx, "manage_discounts").await?;
+    async fn sale_delete(&self, ctx: &Context<'_>, id: ID) -> Result<GqlSaleDelete> {
+        let _ = crate::account::require_perm(ctx, "manage_discounts").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let pid = crate::common::parse_uuid_gid(&id.0).unwrap_or(uuid::Uuid::nil());
+        let Some(pid) = resolve_sale_uuid(db, &id.0).await? else {
+            return Ok(GqlSaleDelete { errors: vec![discount_err(Some("id".into()), format!("Invalid Sale ID: {}.", id.0))], sale: None });
+        };
+        let existing = assemble_sale(db, pid).await?;
         match saleor_rustify_db::promo_writes::delete_promotion(db, pid).await {
-            Ok(()) => Ok(GqlSaleDelete { errors: vec![], sale: None }),
+            Ok(()) => Ok(GqlSaleDelete { errors: vec![], sale: existing }),
             Err(e) => Ok(GqlSaleDelete { errors: vec![discount_err(None, e.to_string())], sale: None }),
         }
     }
@@ -4505,7 +6676,12 @@ impl CommerceMutation {
     async fn sale_bulk_delete(&self, ctx: &Context<'_>, ids: Vec<ID>) -> Result<GqlSaleBulkDelete> {
         let _ = crate::account::require_perm(ctx, "manage_discounts").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let uuids: Vec<uuid::Uuid> = ids.iter().filter_map(|i| crate::common::parse_uuid_gid(&i.0)).collect();
+        let mut uuids = vec![];
+        for i in &ids {
+            if let Some(u) = resolve_sale_uuid(db, &i.0).await? {
+                uuids.push(u);
+            }
+        }
         match saleor_rustify_db::promo_writes::bulk_delete_promotions(db, &uuids).await {
             Ok(n) => Ok(GqlSaleBulkDelete { count: Some(n), errors: vec![] }),
             Err(e) => Ok(GqlSaleBulkDelete { count: Some(0), errors: vec![discount_err(None, e.to_string())] }),
@@ -4585,8 +6761,8 @@ impl CommerceMutation {
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let mid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
         match saleor_rustify_db::content_writes::update_menu(db, mid, input.name.clone(), input.slug.clone()).await {
-            Ok(()) => Ok(gen::MenuUpdate { errors: vec![] }),
-            Err(e) => Ok(gen::MenuUpdate { errors: vec![merr(None, e.to_string())] }),
+            Ok(()) => Ok(gen::MenuUpdate { menu: assemble_menu(db, mid).await?, errors: vec![] }),
+            Err(e) => Ok(gen::MenuUpdate { menu: None, errors: vec![merr(None, e.to_string())] }),
         }
     }
 
@@ -4595,9 +6771,10 @@ impl CommerceMutation {
         let _ = crate::account::require_perm(ctx, "manage_menus").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let mid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
+        let menu = assemble_menu(db, mid).await.ok().flatten();
         match saleor_rustify_db::content_writes::delete_menu(db, mid).await {
-            Ok(()) => Ok(gen::MenuDelete { errors: vec![] }),
-            Err(e) => Ok(gen::MenuDelete { errors: vec![merr(None, e.to_string())] }),
+            Ok(()) => Ok(gen::MenuDelete { menu, errors: vec![] }),
+            Err(e) => Ok(gen::MenuDelete { menu: None, errors: vec![merr(None, e.to_string())] }),
         }
     }
 
@@ -4606,13 +6783,15 @@ impl CommerceMutation {
         let _ = crate::account::require_perm(ctx, "manage_menus").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let mut errors = vec![];
+        let mut count = 0i32;
         for i in &ids {
             let mid = saleor_rustify_db::catalog::parse_gid(&i.0).unwrap_or(-1);
-            if let Err(e) = saleor_rustify_db::content_writes::delete_menu(db, mid).await {
-                errors.push(merr(Some(i.0.clone()), e.to_string()));
+            match saleor_rustify_db::content_writes::delete_menu(db, mid).await {
+                Ok(()) => count += 1,
+                Err(e) => errors.push(merr(Some(i.0.clone()), e.to_string())),
             }
         }
-        Ok(gen::MenuBulkDelete { errors })
+        Ok(gen::MenuBulkDelete { count: Some(count), errors })
     }
 
     /// Create a menu item (Django `menuItemCreate` — one target max).
@@ -4661,7 +6840,7 @@ impl CommerceMutation {
         for m in moves {
             let iid = saleor_rustify_db::catalog::parse_gid(&m.item_id.0).unwrap_or(-1);
             if iid < 0 {
-                return Ok(gen::MenuItemMove { errors: vec![merr(None, "bad item id".into())] });
+                return Ok(gen::MenuItemMove { menu: None, errors: vec![merr(None, "bad item id".into())] });
             }
             mv.push(saleor_rustify_db::content_writes::MenuMove {
                 item_id: iid,
@@ -4670,8 +6849,8 @@ impl CommerceMutation {
             });
         }
         match saleor_rustify_db::content_writes::move_menu_items(db, mid, mv).await {
-            Ok(()) => Ok(gen::MenuItemMove { errors: vec![] }),
-            Err(e) => Ok(gen::MenuItemMove { errors: vec![merr(None, e.to_string())] }),
+            Ok(()) => Ok(gen::MenuItemMove { menu: assemble_menu(db, mid).await.ok().flatten(), errors: vec![] }),
+            Err(e) => Ok(gen::MenuItemMove { menu: None, errors: vec![merr(None, e.to_string())] }),
         }
     }
 
@@ -4728,9 +6907,10 @@ impl CommerceMutation {
         let _ = crate::account::require_perm(ctx, "manage_pages").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let pid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
+        let page = assemble_page(db, pid).await.ok();
         match saleor_rustify_db::content_writes::delete_page(db, pid).await {
-            Ok(()) => Ok(gen::PageDelete { errors: vec![] }),
-            Err(e) => Ok(gen::PageDelete { errors: vec![perr(None, e.to_string())] }),
+            Ok(()) => Ok(gen::PageDelete { page, errors: vec![] }),
+            Err(e) => Ok(gen::PageDelete { page: None, errors: vec![perr(None, e.to_string())] }),
         }
     }
 
@@ -4738,14 +6918,31 @@ impl CommerceMutation {
     async fn page_bulk_delete(&self, ctx: &Context<'_>, ids: Vec<ID>) -> Result<gen::PageBulkDelete> {
         let _ = crate::account::require_perm(ctx, "manage_pages").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let mut errors = vec![];
+        let mut parsed = Vec::with_capacity(ids.len());
+        let mut bad_errors = vec![];
         for i in &ids {
-            let pid = saleor_rustify_db::catalog::parse_gid(&i.0).unwrap_or(-1);
-            if let Err(e) = saleor_rustify_db::content_writes::delete_page(db, pid).await {
-                errors.push(perr(Some(i.0.clone()), e.to_string()));
+            match saleor_rustify_db::catalog::parse_gid(&i.0) {
+                Some(pid) => parsed.push((i.0.clone(), pid)),
+                None => bad_errors.push(gen::PageError {
+                    field: Some("ids".into()),
+                    message: Some(format!("Invalid Page ID: {}.", i.0)),
+                    code: Some("GRAPHQL_ERROR".into()),
+                    attributes: vec![],
+                }),
             }
         }
-        Ok(gen::PageBulkDelete { errors })
+        if !bad_errors.is_empty() {
+            return Ok(gen::PageBulkDelete { count: Some(0), errors: bad_errors });
+        }
+        let mut errors = vec![];
+        let mut count = 0i32;
+        for (raw, pid) in parsed {
+            match saleor_rustify_db::content_writes::delete_page(db, pid).await {
+                Ok(()) => count += 1,
+                Err(e) => errors.push(perr(Some(raw), e.to_string())),
+            }
+        }
+        Ok(gen::PageBulkDelete { count: Some(count), errors })
     }
 
     /// Bulk publish toggle (Django `pageBulkPublish`).
@@ -4754,8 +6951,8 @@ impl CommerceMutation {
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let pids: Vec<i32> = ids.iter().filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0)).collect();
         match saleor_rustify_db::content_writes::bulk_publish_pages(db, &pids, is_published).await {
-            Ok(_) => Ok(gen::PageBulkPublish { errors: vec![] }),
-            Err(e) => Ok(gen::PageBulkPublish { errors: vec![perr(None, e.to_string())] }),
+            Ok(n) => Ok(gen::PageBulkPublish { count: Some(n), errors: vec![] }),
+            Err(e) => Ok(gen::PageBulkPublish { count: Some(0), errors: vec![perr(None, e.to_string())] }),
         }
     }
 
@@ -4787,8 +6984,30 @@ impl CommerceMutation {
     async fn page_type_create(&self, ctx: &Context<'_>, input: gen::PageTypeCreateInput) -> Result<gen::PageTypeCreate> {
         let _ = crate::account::require_perm(ctx, "manage_page_types_and_attributes").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let err = |m: String| gen::PageTypeCreate { errors: vec![perr(None, m)], page_type: None };
+        let err = |m: String| {
+            let field = if m.to_lowercase().contains("attribute") {
+                Some("addAttributes".into())
+            } else {
+                None
+            };
+            gen::PageTypeCreate { errors: vec![perr(field, m)], page_type: None }
+        };
         let aids: Vec<i32> = input.add_attributes.clone().unwrap_or_default().iter().filter_map(|a| saleor_rustify_db::catalog::parse_gid(&a.0)).collect();
+        if !aids.is_empty() {
+            use sea_orm::EntityTrait;
+            let mut invalid_attr_ids = vec![];
+            for aid in &aids {
+                match saleor_rustify_db::entities::attribute_attribute::Entity::find_by_id(*aid).one(db).await {
+                    Ok(Some(a)) if a.r#type == "page-type" => {}
+                    _ => invalid_attr_ids.push(ID(crate::common::gid("Attribute", *aid))),
+                }
+            }
+            if !invalid_attr_ids.is_empty() {
+                let mut e = perr(Some("addAttributes".into()), "Only page attributes can be assigned to a page type.".into());
+                e.attributes = invalid_attr_ids;
+                return Ok(gen::PageTypeCreate { errors: vec![e], page_type: None });
+            }
+        }
         match saleor_rustify_db::content_writes::create_page_type(db, input.name.clone(), input.slug.clone(), aids).await {
             Ok(ptid) => Ok(gen::PageTypeCreate { errors: vec![], page_type: assemble_page_type(db, ptid).await? }),
             Err(e) => Ok(err(e.to_string())),
@@ -4809,14 +7028,15 @@ impl CommerceMutation {
         }
     }
 
-    /// Delete a page type (Django `pageTypeDelete`; pages block).
+    /// Delete a page type and cascade-delete its pages (Django `pageTypeDelete`).
     async fn page_type_delete(&self, ctx: &Context<'_>, id: ID) -> Result<gen::PageTypeDelete> {
         let _ = crate::account::require_perm(ctx, "manage_page_types_and_attributes").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let ptid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
+        let existing = assemble_page_type(db, ptid).await?;
         match saleor_rustify_db::content_writes::delete_page_type(db, ptid).await {
-            Ok(()) => Ok(gen::PageTypeDelete { errors: vec![], page_type: None }),
-            Err(e) => Ok(gen::PageTypeDelete { errors: vec![perr(None, e.to_string())], page_type: None }),
+            Ok(()) => Ok(gen::PageTypeDelete { errors: vec![], page_type: existing }),
+            Err(e) => Ok(gen::PageTypeDelete { errors: vec![perr(Some("id".into()), e.to_string())], page_type: None }),
         }
     }
 
@@ -4824,14 +7044,31 @@ impl CommerceMutation {
     async fn page_type_bulk_delete(&self, ctx: &Context<'_>, ids: Vec<ID>) -> Result<gen::PageTypeBulkDelete> {
         let _ = crate::account::require_perm(ctx, "manage_page_types_and_attributes").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let mut errors = vec![];
+        let mut parsed = Vec::with_capacity(ids.len());
+        let mut bad_errors = vec![];
         for i in &ids {
-            let ptid = saleor_rustify_db::catalog::parse_gid(&i.0).unwrap_or(-1);
-            if let Err(e) = saleor_rustify_db::content_writes::delete_page_type(db, ptid).await {
-                errors.push(perr(Some(i.0.clone()), e.to_string()));
+            match saleor_rustify_db::catalog::parse_gid(&i.0) {
+                Some(ptid) => parsed.push((i.0.clone(), ptid)),
+                None => bad_errors.push(gen::PageError {
+                    field: Some("ids".into()),
+                    message: Some(format!("Invalid PageType ID: {}.", i.0)),
+                    code: Some("GRAPHQL_ERROR".into()),
+                    attributes: vec![],
+                }),
             }
         }
-        Ok(gen::PageTypeBulkDelete { errors })
+        if !bad_errors.is_empty() {
+            return Ok(gen::PageTypeBulkDelete { count: Some(0), errors: bad_errors });
+        }
+        let mut errors = vec![];
+        let mut count = 0i32;
+        for (raw, ptid) in parsed {
+            match saleor_rustify_db::content_writes::delete_page_type(db, ptid).await {
+                Ok(()) => count += 1,
+                Err(e) => errors.push(perr(Some(raw), e.to_string())),
+            }
+        }
+        Ok(gen::PageTypeBulkDelete { count: Some(count), errors })
     }
 
     /// Reorder a page type's attributes (Django `pageTypeReorderAttributes`).
@@ -4881,12 +7118,13 @@ impl CommerceMutation {
         let Some(m) = MEnt::find_by_id(mid).one(db).await.map_err(|e| Error::new(e.to_string()))? else {
             return Ok(GqlMenuItemDelete { menu_item: None, errors: vec![merr(Some("id".into()), "menu item not found".into())] });
         };
+        let existing = menu_item_node(db, mid).await.ok().flatten();
         MEnt::delete_many()
             .filter(MCol::TreeId.eq(m.tree_id))
             .filter(MCol::Lft.gte(m.lft))
             .filter(MCol::Rght.lte(m.rght))
             .exec(db).await.map_err(|e| Error::new(e.to_string()))?;
-        Ok(GqlMenuItemDelete { menu_item: None, errors: vec![] })
+        Ok(GqlMenuItemDelete { menu_item: existing, errors: vec![] })
     }
 
     /// Assign storefront navigation menus (Django writes
@@ -5007,7 +7245,7 @@ async fn assemble_promotion(
                 c.name = r.try_get::<String>("", "name").ok();
                 c.is_active = r.try_get::<bool>("", "is_active").ok();
                 c.currency_code = r.try_get::<String>("", "currency_code").ok();
-                c.default_country = Some(GqlCountryDisplay { code: dc.clone(), country: dc });
+                c.default_country = Some(GqlCountryDisplay { code: dc.clone(), country: crate::common::country_name(&dc) });
                 rchannels.entry(rid).or_default().push(c);
             }
         }
@@ -5134,17 +7372,17 @@ async fn assemble_channel(
         is_active: getb("is_active"),
         currency_code: get("currency_code"),
         has_orders: r.try_get::<bool>("", "has_orders").ok(),
-        default_country: Some(GqlCountryDisplay { code: dc.clone(), country: dc }),
+        default_country: Some(GqlCountryDisplay { code: dc.clone(), country: crate::common::country_name(&dc) }),
         warehouses,
         // Saleor outputs the enum NAME (PRIORITIZE_HIGH_STOCK); the DB stores
         // the lowercase value — same round-trip class as Promotion.type.
-        stock_settings: Some(GqlStockSettings { allocation_strategy: get("allocation_strategy").map(|s| s.to_uppercase()).unwrap_or_else(|| "PRIORITIZE_SORTING_ORDER".into()) }),
+        stock_settings: Some(GqlStockSettings { allocation_strategy: get("allocation_strategy").map(|s| s.to_uppercase().replace('-', "_")).unwrap_or_else(|| "PRIORITIZE_SORTING_ORDER".into()) }),
         order_settings: Some(gen::OrderSettings {
             automatically_confirm_all_new_orders: getb("automatically_confirm_all_new_orders"),
             automatically_fulfill_non_shippable_gift_card: getb("automatically_fulfill_non_shippable_gift_card"),
             expire_orders_after: geti("expire_orders_after"),
             mark_as_paid_strategy: get("order_mark_as_paid_strategy"),
-            delete_expired_orders_after: geti("del_exp_days"),
+            delete_expired_orders_after: geti("del_exp_days").filter(|&d| d > 0),
             allow_unpaid_orders: getb("allow_unpaid_orders"),
             include_draft_order_in_voucher_usage: Some(false),
             draft_order_line_price_freeze_period: None,
@@ -5188,7 +7426,7 @@ async fn assemble_zone(
     let countries: Vec<crate::common::GqlCountryDisplay> = z
         .try_get::<String>("", "countries").unwrap_or_default()
         .split(',').map(|s| s.trim()).filter(|s| !s.is_empty())
-        .map(|code| crate::common::GqlCountryDisplay { code: code.to_string(), country: code.to_string() })
+        .map(|code| crate::common::GqlCountryDisplay { code: code.to_string(), country: crate::common::country_name(code) })
         .collect();
     // channels of this zone
     let mut channels: Vec<Box<gen::Channel>> = vec![];
@@ -5452,8 +7690,7 @@ pub(crate) async fn assemble_gift_card(
         let parse_day = |k: &str| {
             params.get(k).and_then(|v| v.as_str())
                 .and_then(|s| chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").ok())
-                .and_then(|d| d.and_hms_opt(0, 0, 0))
-                .map(|n| chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(n, chrono::Utc))
+                .map(|d| crate::common::GqlDate(d.format("%Y-%m-%d").to_string()))
         };
         events.push(gen::GiftCardEvent {
             id: Some(ID(crate::common::gid("GiftCardEvent", eid))),
@@ -5479,8 +7716,8 @@ pub(crate) async fn assemble_gift_card(
         });
     }
     let to_dt = |c: &str| r.try_get::<Option<chrono::DateTime<chrono::Utc>>>("", c).ok().flatten();
-    let exp: Option<chrono::DateTime<chrono::Utc>> = r.try_get::<Option<chrono::NaiveDate>>("", "expiry_date").ok().flatten()
-        .and_then(|d| d.and_hms_opt(0, 0, 0)).map(|n| chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(n, chrono::Utc));
+    let exp: Option<crate::common::GqlDate> = r.try_get::<Option<chrono::NaiveDate>>("", "expiry_date").ok().flatten()
+        .map(|d| crate::common::GqlDate(d.format("%Y-%m-%d").to_string()));
     // bought-in channel: BOUGHT event -> order -> channel slug (Saleor parity)
     let bought_oid: Option<String> = evs.iter()
         .find(|(_, t, _, _, _, _)| t == "BOUGHT")

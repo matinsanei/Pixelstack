@@ -533,12 +533,25 @@ pub async fn complete_draft(
 /// Anything non-draft is rejected — completed orders are never deletable.
 pub async fn delete_draft(db: &DatabaseConnection, order_id: Uuid) -> Result<()> {
     let txn = db.begin().await?;
-    draft_row(&txn, order_id).await?;
+    let order = order_order::Entity::find_by_id(order_id)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("order not found"))?;
+    if order.status != "draft" {
+        return Err(fail("The order is not draft."));
+    }
+    let voucher_code = order.voucher_code.clone();
     let lines = order_orderline::Entity::find()
         .filter(order_orderline::Column::OrderId.eq(order_id))
         .all(&txn)
         .await?;
     for line in &lines {
+        // Delete line-level discounts referencing this line before deleting the line.
+        crate::entities::discount_orderlinediscount::Entity::delete_many()
+            .filter(crate::entities::discount_orderlinediscount::Column::LineId.eq(line.id))
+            .exec(&txn)
+            .await?;
         // Roll back allocations (Django's delete path releases them).
         let allocs = warehouse_allocation::Entity::find()
             .filter(warehouse_allocation::Column::OrderLineId.eq(line.id))
@@ -559,11 +572,29 @@ pub async fn delete_draft(db: &DatabaseConnection, order_id: Uuid) -> Result<()>
         }
         order_orderline::Entity::delete_by_id(line.id).exec(&txn).await?;
     }
+    crate::entities::discount_orderdiscount::Entity::delete_many()
+        .filter(crate::entities::discount_orderdiscount::Column::OrderId.eq(order_id))
+        .exec(&txn)
+        .await?;
     order_orderevent::Entity::delete_many()
         .filter(order_orderevent::Column::OrderId.eq(order_id))
         .exec(&txn)
         .await?;
     order_order::Entity::delete_by_id(order_id).exec(&txn).await?;
+    // Release voucher code usage if this draft had reserved one.
+    if let Some(code) = voucher_code.filter(|c| !c.trim().is_empty()) {
+        if let Some(vc) = crate::entities::discount_vouchercode::Entity::find()
+            .filter(crate::entities::discount_vouchercode::Column::Code.eq(code))
+            .lock(LockType::Update)
+            .one(&txn)
+            .await?
+        {
+            let next_used = (vc.used - 1).max(0);
+            let mut vcam: crate::entities::discount_vouchercode::ActiveModel = vc.into();
+            vcam.used = Set(next_used);
+            vcam.update(&txn).await?;
+        }
+    }
     txn.commit().await?;
     Ok(())
 }

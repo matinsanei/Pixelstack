@@ -21,12 +21,19 @@ type AccountError {
 	code: String!
 	addressType: String
 	attributes: [String!]
+	"""
+	Saleor `AccountError.permissions` (empty when no specific permissions
+	are attached; exposed via `#[ComplexObject]` to keep struct literals stable).
+	"""
+	permissions: [PermissionEnum!]!
 }
 
 input AccountInput {
 	firstName: String
 	lastName: String
 	languageCode: String
+	defaultBillingAddress: AddressInput
+	defaultShippingAddress: AddressInput
 	metadata: [MetadataInput!]
 }
 
@@ -73,12 +80,15 @@ type Address implements Node & ObjectWithMetadata {
 	streetAddress1: String!
 	streetAddress2: String!
 	metadata: [MetadataItem!]!
-	privateMetadata: [MetadataItem!]!
 	isDefaultShippingAddress: Boolean
 	isDefaultBillingAddress: Boolean
 	genIfaceId: ID
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetadata: [MetadataItem!]!
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
 }
 
 type AddressCreate {
@@ -166,7 +176,6 @@ type Announcement {
 
 type App implements Node & ObjectWithMetadata {
 	id: ID
-	privateMetadata: [MetadataItem!]!
 	metadata: [MetadataItem!]!
 	identifier: String
 	permissions: [Permission!]!
@@ -187,15 +196,22 @@ type App implements Node & ObjectWithMetadata {
 	author: String
 	brand: AppBrand
 	deprecationReason: String
+	dataPrivacy: String
+	configurationUrl: String
 	problems(limit: Int): [AppProblem!]!
 	requiredSaleorVersion: AppManifestRequiredSaleorVersion
 	extensions: [AppExtension!]!
 	genIfaceId: ID
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
+	privateMetadata: [MetadataItem!]!
 }
 
 type AppActivate {
+	app: App
 	errors: [AppError!]!
 }
 
@@ -224,6 +240,7 @@ type AppCreate {
 }
 
 type AppDeactivate {
+	app: App
 	errors: [AppError!]!
 }
 
@@ -377,6 +394,8 @@ input AppProblemDismissByStaffWithKeysInput {
 
 type AppProblemDismissError {
 	message: String
+	field: String
+	code: String
 }
 
 input AppProblemDismissInput {
@@ -388,6 +407,7 @@ input AppProblemDismissInput {
 type AppProblemDismissed {
 	by: String
 	userEmail: String
+	user: User
 }
 
 type AppReenableSyncWebhooks {
@@ -513,6 +533,7 @@ type AssignedBooleanAttribute implements AssignedAttribute {
 type AssignedChoiceAttributeValue {
 	name: String
 	slug: String
+	translation(languageCode: LanguageCodeEnum!): String
 }
 
 type AssignedDateAttribute implements AssignedAttribute {
@@ -578,6 +599,7 @@ type AssignedNumericAttribute implements AssignedAttribute {
 type AssignedPlainTextAttribute implements AssignedAttribute {
 	attribute: Attribute
 	value: String
+	translation(languageCode: LanguageCodeEnum!): String
 	genIfaceAttribute: Attribute
 }
 
@@ -633,6 +655,7 @@ type AssignedSwatchAttributeValue {
 type AssignedTextAttribute implements AssignedAttribute {
 	attribute: Attribute
 	value: JSON
+	translation(languageCode: LanguageCodeEnum!): JSON
 	genIfaceAttribute: Attribute
 }
 
@@ -643,7 +666,6 @@ type AssignedVariantAttribute {
 
 type Attribute implements Node & ObjectWithMetadata {
 	id: ID
-	privateMetadata: [MetadataItem!]!
 	metadata: [MetadataItem!]!
 	inputType: String
 	entityType: String
@@ -658,14 +680,19 @@ type Attribute implements Node & ObjectWithMetadata {
 	availableInGrid: Boolean
 	storefrontSearchPosition: Int
 	withChoices: Boolean
+	filterableInDashboard: Boolean
 	externalReference: String
 	choices(sortBy: AttributeChoicesSortingInput, filter: AttributeValueFilterInput, where: AttributeValueWhereInput, search: String, before: String, after: String, first: Int, last: Int): AttributeValueCountableConnection
 	translation(languageCode: LanguageCodeEnum!): AttributeTranslation
 	productTypes(before: String, after: String, first: Int, last: Int): ProductTypeCountableConnection
 	productVariantTypes(before: String, after: String, first: Int, last: Int): ProductTypeCountableConnection
 	genIfaceId: ID
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
+	privateMetadata: [MetadataItem!]!
 }
 
 type AttributeBulkCreate {
@@ -680,6 +707,7 @@ type AttributeBulkCreateResult {
 }
 
 type AttributeBulkDelete {
+	count: Int
 	errors: [AttributeError!]!
 }
 
@@ -730,6 +758,7 @@ type AttributeCountableConnection {
 }
 
 type AttributeCountableEdge {
+	cursor: String
 	node: Attribute
 }
 
@@ -758,6 +787,7 @@ input AttributeCreateInput {
 }
 
 type AttributeDelete {
+	attribute: Attribute
 	errors: [AttributeError!]!
 }
 
@@ -865,6 +895,7 @@ type AttributeTranslate {
 type AttributeTranslation {
 	id: ID
 	name: String
+	language: LanguageDisplay
 }
 
 enum AttributeTypeEnum {
@@ -943,6 +974,7 @@ type AttributeValueBulkTranslateResult {
 type AttributeValueCountableConnection {
 	pageInfo: PageInfo
 	edges: [AttributeValueCountableEdge!]!
+	totalCount: Int
 }
 
 type AttributeValueCountableEdge {
@@ -967,6 +999,7 @@ input AttributeValueCreateInput {
 
 type AttributeValueDelete {
 	attribute: Attribute
+	attributeValue: AttributeValue
 	errors: [AttributeError!]!
 }
 
@@ -1098,6 +1131,7 @@ type BulkProductError {
 	code: String
 	index: Int
 	channels: [ID!]!
+	warehouses: [ID!]!
 }
 
 type BulkStockError {
@@ -1166,7 +1200,6 @@ input CataloguePredicateInput {
 
 type Category implements Node & ObjectWithMetadata {
 	id: ID
-	privateMetadata: [MetadataItem!]!
 	metadata: [MetadataItem!]!
 	seoTitle: String
 	seoDescription: String
@@ -1184,11 +1217,16 @@ type Category implements Node & ObjectWithMetadata {
 	backgroundImage(size: Int, format: ThumbnailFormatEnum): Image
 	translation(languageCode: LanguageCodeEnum!): CategoryTranslation
 	genIfaceId: ID
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
+	privateMetadata: [MetadataItem!]!
 }
 
 type CategoryBulkDelete {
+	count: Int
 	errors: [ProductError!]!
 }
 
@@ -1199,6 +1237,7 @@ type CategoryCountableConnection {
 }
 
 type CategoryCountableEdge {
+	cursor: String
 	node: Category
 }
 
@@ -1208,6 +1247,7 @@ type CategoryCreate {
 }
 
 type CategoryDelete {
+	category: Category
 	errors: [ProductError!]!
 }
 
@@ -1247,6 +1287,7 @@ input CategorySortingInput {
 type CategoryTranslatableContent implements Node {
 	id: ID
 	category: Category
+	name: String
 	translation(languageCode: LanguageCodeEnum!): CategoryTranslation
 	genIfaceId: ID
 }
@@ -1281,7 +1322,6 @@ input CategoryWhereInput {
 
 type Channel implements Node & ObjectWithMetadata {
 	id: ID
-	privateMetadata: [MetadataItem!]!
 	metadata: [MetadataItem!]!
 	slug: String
 	name: String
@@ -1298,8 +1338,12 @@ type Channel implements Node & ObjectWithMetadata {
 	countries: [CountryDisplay!]!
 	availableShippingMethodsPerCountry(countries: [CountryCode!]): [ShippingMethodsPerCountry!]!
 	genIfaceId: ID
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
+	privateMetadata: [MetadataItem!]!
 }
 
 type ChannelActivate {
@@ -1386,10 +1430,18 @@ input ChannelUpdateInput {
 	removeWarehouses: [ID!]
 }
 
-type Checkout {
+type Checkout implements Node & ObjectWithMetadata {
 	id: ID
 	created: DateTime
 	taxExemption: Boolean
+	metadata: [MetadataItem!]!
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
+	genIfaceId: ID
+	genIfaceMetadata: [MetadataItem!]!
+	privateMetadata: [MetadataItem!]!
 }
 
 type CheckoutAddPromoCode {
@@ -1437,6 +1489,7 @@ type CheckoutComplete {
 type CheckoutCountableConnection {
 	pageInfo: PageInfo
 	edges: [CheckoutCountableEdge!]!
+	totalCount: Int
 }
 
 type CheckoutCountableEdge {
@@ -1536,6 +1589,18 @@ input CheckoutLineInput {
 	metadata: [MetadataInput!]
 }
 
+union CheckoutLineProblem = CheckoutLineProblemInsufficientStock | CheckoutLineProblemVariantNotAvailable
+
+type CheckoutLineProblemInsufficientStock {
+	availableQuantity: Int
+	line: GqlCheckoutLine!
+	variant: GqlCheckoutVariant!
+}
+
+type CheckoutLineProblemVariantNotAvailable {
+	line: GqlCheckoutLine!
+}
+
 input CheckoutLineUpdateInput {
 	variantId: ID
 	quantity: Int
@@ -1571,6 +1636,16 @@ type CheckoutPaymentCreate {
 	checkout: GqlCheckout
 	payment: Payment
 	errors: [GqlCheckoutError!]!
+}
+
+union CheckoutProblem = CheckoutProblemDeliveryMethodStale | CheckoutProblemDeliveryMethodInvalid | CheckoutLineProblemInsufficientStock | CheckoutLineProblemVariantNotAvailable
+
+type CheckoutProblemDeliveryMethodInvalid {
+	delivery: Delivery!
+}
+
+type CheckoutProblemDeliveryMethodStale {
+	delivery: Delivery!
 }
 
 type CheckoutRemovePromoCode {
@@ -1636,7 +1711,6 @@ enum CircuitBreakerStateEnum {
 
 type Collection implements Node & ObjectWithMetadata {
 	id: ID
-	privateMetadata: [MetadataItem!]!
 	metadata: [MetadataItem!]!
 	seoTitle: String
 	seoDescription: String
@@ -1648,17 +1722,24 @@ type Collection implements Node & ObjectWithMetadata {
 	externalReference: String
 	products(filter: ProductFilterInput, where: ProductWhereInput, search: String, sortBy: ProductOrder, before: String, after: String, first: Int, last: Int): ProductCountableConnection
 	backgroundImage(size: Int, format: ThumbnailFormatEnum): Image
+	descriptionJson: JSONString
 	translation(languageCode: LanguageCodeEnum!): CollectionTranslation
 	genIfaceId: ID
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
+	privateMetadata: [MetadataItem!]!
 }
 
 type CollectionAddProducts {
+	collection: Collection
 	errors: [CollectionError!]!
 }
 
 type CollectionBulkDelete {
+	count: Int
 	errors: [CollectionError!]!
 }
 
@@ -1667,6 +1748,7 @@ type CollectionChannelListing {
 	publishedAt: DateTime
 	isPublished: Boolean
 	channel: Channel
+	publicationDate: Date
 }
 
 type CollectionChannelListingError {
@@ -1693,6 +1775,7 @@ type CollectionCountableConnection {
 }
 
 type CollectionCountableEdge {
+	cursor: String
 	node: Collection
 }
 
@@ -1718,6 +1801,7 @@ input CollectionCreateInput {
 }
 
 type CollectionDelete {
+	collection: Collection
 	errors: [CollectionError!]!
 }
 
@@ -1762,6 +1846,7 @@ type CollectionRemoveProducts {
 }
 
 type CollectionReorderProducts {
+	collection: Collection
 	errors: [CollectionError!]!
 }
 
@@ -1782,6 +1867,7 @@ input CollectionSortingInput {
 type CollectionTranslatableContent implements Node {
 	id: ID
 	collection: Collection
+	name: String
 	translation(languageCode: LanguageCodeEnum!): CollectionTranslation
 	genIfaceId: ID
 }
@@ -2095,6 +2181,10 @@ input CountryCodeEnumFilterInput {
 type CountryDisplay {
 	code: String!
 	country: String!
+	"""
+	Deprecated in Saleor 3.x: always returns `null`.
+	"""
+	vat: VAT
 }
 
 input CountryFilterInput {
@@ -2153,6 +2243,35 @@ type CustomerCreate {
 
 type CustomerDelete {
 	errors: [AccountError!]!
+}
+
+type CustomerEvent {
+	id: ID
+	date: DateTime
+	type: CustomerEventsEnum
+	user: User
+	app: App
+	message: String
+	count: Int
+	order: Order
+}
+
+enum CustomerEventsEnum {
+	ACCOUNT_CREATED
+	ACCOUNT_ACTIVATED
+	ACCOUNT_DEACTIVATED
+	PASSWORD_RESET_LINK_SENT
+	PASSWORD_RESET
+	EMAIL_CHANGED_REQUEST
+	PASSWORD_CHANGED
+	EMAIL_CHANGED
+	PLACED_ORDER
+	NOTE_ADDED_TO_ORDER
+	DIGITAL_LINK_DOWNLOADED
+	CUSTOMER_DELETED
+	NAME_ASSIGNED
+	EMAIL_ASSIGNED
+	NOTE_ADDED
 }
 
 input CustomerFilterInput {
@@ -2235,8 +2354,11 @@ type CustomerType implements Node & ObjectWithMetadata {
 	privateMetadata: [MetadataItem!]!
 	availableAttributes(where: AttributeWhereInput, search: String, before: String, after: String, first: Int, last: Int): AttributeCountableConnection
 	genIfaceId: ID
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
 }
 
 type CustomerTypeAssignAttributes {
@@ -2254,9 +2376,11 @@ type CustomerTypeAssignAttributesError {
 type CustomerTypeCountableConnection {
 	pageInfo: PageInfo
 	edges: [CustomerTypeCountableEdge!]!
+	totalCount: Int
 }
 
 type CustomerTypeCountableEdge {
+	cursor: String
 	node: CustomerType
 }
 
@@ -2381,9 +2505,11 @@ input CustomerWhereInput {
 	OR: [CustomerWhereInput!]
 }
 
+scalar Date
+
 input DateRangeInput {
-	gte: DateTime
-	lte: DateTime
+	gte: Date
+	lte: Date
 }
 
 """
@@ -2543,6 +2669,32 @@ type DraftOrderUpdate {
 	order: Order
 }
 
+input DraftOrderWhereInput {
+	metadata: MetadataFilterInput
+	ids: [ID!]
+	number: IntFilterInput
+	channelId: GlobalIDFilterInput
+	createdAt: DateTimeRangeInput
+	updatedAt: DateTimeRangeInput
+	user: GlobalIDFilterInput
+	userEmail: StringFilterInput
+	authorizeStatus: OrderAuthorizeStatusEnumFilterInput
+	chargeStatus: OrderChargeStatusEnumFilterInput
+	isClickAndCollect: Boolean
+	voucherCode: StringFilterInput
+	lines: [LinesFilterInput!]
+	linesCount: IntFilterInput
+	transactions: [TransactionFilterInput!]
+	totalGross: PriceFilterInput
+	totalNet: PriceFilterInput
+	productTypeId: GlobalIDFilterInput
+	events: [OrderEventFilterInput!]
+	billingAddress: AddressFilterInput
+	shippingAddress: AddressFilterInput
+	AND: [DraftOrderWhereInput!]
+	OR: [DraftOrderWhereInput!]
+}
+
 enum ErrorPolicyEnum {
 	IGNORE_FAILED
 	REJECT_EVERYTHING
@@ -2554,6 +2706,7 @@ type EventDelivery {
 	createdAt: DateTime
 	status: String
 	eventType: String
+	payload: String
 	attempts(sortBy: EventDeliveryAttemptSortingInput, before: String, after: String, first: Int, last: Int): EventDeliveryAttemptCountableConnection
 }
 
@@ -2627,6 +2780,7 @@ type ExportFile implements Node {
 	user: User
 	app: App
 	events: [MetadataItem!]!
+	message: String
 	genIfaceId: ID
 }
 
@@ -2636,6 +2790,18 @@ input ExportFileFilterInput {
 	status: JobStatusEnum
 	user: String
 	app: String
+}
+
+enum ExportFileSortField {
+	STATUS
+	CREATED_AT
+	UPDATED_AT
+	LAST_MODIFIED_AT
+}
+
+input ExportFileSortingInput {
+	direction: OrderDirection!
+	field: ExportFileSortField!
 }
 
 """
@@ -2759,7 +2925,6 @@ type FileUpload {
 
 type Fulfillment implements Node & ObjectWithMetadata {
 	id: ID
-	privateMetadata: [MetadataItem!]!
 	metadata: [MetadataItem!]!
 	fulfillmentOrder: Int
 	status: String
@@ -2771,12 +2936,18 @@ type Fulfillment implements Node & ObjectWithMetadata {
 	totalRefundedAmount: Money
 	reason: String
 	reasonReference: Page
+	statusDisplay: String
 	genIfaceId: ID
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
+	privateMetadata: [MetadataItem!]!
 }
 
 type FulfillmentApprove {
+	fulfillment: Fulfillment
 	order: Order
 	errors: [OrderError!]!
 }
@@ -2833,6 +3004,7 @@ input FulfillmentStatusEnumFilterInput {
 }
 
 type FulfillmentUpdateTracking {
+	fulfillment: Fulfillment
 	order: Order
 	errors: [OrderError!]!
 }
@@ -2850,7 +3022,6 @@ input FulfillmentWarehouseFilterInput {
 
 type GiftCard implements Node & ObjectWithMetadata {
 	id: ID
-	privateMetadata: [MetadataItem!]!
 	metadata: [MetadataItem!]!
 	displayCode: String
 	last4CodeChars: String
@@ -2861,7 +3032,7 @@ type GiftCard implements Node & ObjectWithMetadata {
 	assignedTo: User
 	assignedToEmail: String
 	lastUsedOn: DateTime
-	expiryDate: DateTime
+	expiryDate: Date
 	app: App
 	product: Product
 	events: [GiftCardEvent!]!
@@ -2870,9 +3041,18 @@ type GiftCard implements Node & ObjectWithMetadata {
 	isActive: Boolean
 	initialBalance: Money
 	currentBalance: Money
+	user: User
+	usedBy: User
+	usedByEmail: String
+	startDate: DateTime
+	endDate: DateTime
 	genIfaceId: ID
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
+	privateMetadata: [MetadataItem!]!
 }
 
 type GiftCardActivate {
@@ -2901,6 +3081,7 @@ type GiftCardBulkActivate {
 }
 
 type GiftCardBulkCreate {
+	count: Int
 	giftCards: [GiftCard!]!
 	errors: [GiftCardError!]!
 }
@@ -2909,7 +3090,7 @@ input GiftCardBulkCreateInput {
 	count: Int!
 	balance: PriceInput!
 	tags: [String!]
-	expiryDate: String
+	expiryDate: Date
 	isActive: Boolean!
 }
 
@@ -2919,6 +3100,7 @@ type GiftCardBulkDeactivate {
 }
 
 type GiftCardBulkDelete {
+	count: Int
 	errors: [GiftCardError!]!
 }
 
@@ -2929,6 +3111,7 @@ type GiftCardCountableConnection {
 }
 
 type GiftCardCountableEdge {
+	cursor: String
 	node: GiftCard
 }
 
@@ -2939,7 +3122,7 @@ type GiftCardCreate {
 
 input GiftCardCreateInput {
 	addTags: [String!]
-	expiryDate: String
+	expiryDate: Date
 	metadata: [MetadataInput!]
 	privateMetadata: [MetadataInput!]
 	startDate: DateTime
@@ -2959,6 +3142,7 @@ type GiftCardDeactivate {
 }
 
 type GiftCardDelete {
+	giftCard: GiftCard
 	errors: [GiftCardError!]!
 }
 
@@ -2982,8 +3166,8 @@ type GiftCardEvent implements Node {
 	oldTags: [String!]!
 	balance: GiftCardEventBalance
 	assignedTo: GiftCardEventAssignment
-	expiryDate: DateTime
-	oldExpiryDate: DateTime
+	expiryDate: Date
+	oldExpiryDate: Date
 	genIfaceId: ID
 }
 
@@ -3092,6 +3276,7 @@ type GiftCardTagCountableConnection {
 }
 
 type GiftCardTagCountableEdge {
+	cursor: String
 	node: GiftCardTag
 }
 
@@ -3111,7 +3296,7 @@ type GiftCardUpdate {
 
 input GiftCardUpdateInput {
 	addTags: [String!]
-	expiryDate: String
+	expiryDate: Date
 	metadata: [MetadataInput!]
 	privateMetadata: [MetadataInput!]
 	startDate: DateTime
@@ -3179,7 +3364,7 @@ type GqlCartItem {
 
 type GqlCheckout {
 	id: ID!
-	email: String!
+	email: String
 	currency: String!
 	total: Money!
 	lines: [GqlCheckoutLine!]!
@@ -3193,7 +3378,7 @@ type GqlCheckout {
 	shippingMethods: [ShippingMethod!]!
 	deliveryMethod: GqlCheckoutDelivery
 	delivery: Delivery
-	problems: [JSON!]!
+	problems: [CheckoutProblem!]!
 	subtotalPrice: TaxedMoney!
 	shippingPrice: TaxedMoney!
 	totalPrice: TaxedMoney!
@@ -3249,9 +3434,10 @@ type GqlCheckoutLine {
 	undiscountedTotalPrice: Money!
 	priorTotalPrice: Money
 	priorUnitPrice: Money
-	priceOverrideReason: String
 	isGift: Boolean!
 	variant: GqlCheckoutVariant
+	problems: [CheckoutLineProblem!]!
+	priceOverrideReason: String
 }
 
 type GqlCheckoutLineConnection {
@@ -3652,9 +3838,11 @@ type Group implements Node {
 type GroupCountableConnection {
 	pageInfo: PageInfo
 	edges: [GroupCountableEdge!]!
+	totalCount: Int
 }
 
 type GroupCountableEdge {
+	cursor: String
 	node: Group
 }
 
@@ -3684,7 +3872,6 @@ input IntRangeInput {
 }
 
 type Invoice implements Node & ObjectWithMetadata {
-	privateMetadata: [MetadataItem!]!
 	metadata: [MetadataItem!]!
 	status: String
 	createdAt: DateTime
@@ -3692,9 +3879,16 @@ type Invoice implements Node & ObjectWithMetadata {
 	number: String
 	url: String
 	order: Order
+	externalUrl: String
+	message: String
+	updatedAt: DateTime
 	genIfaceId: ID
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
+	privateMetadata: [MetadataItem!]!
 }
 
 type InvoiceCreate {
@@ -4674,25 +4868,32 @@ input MediaInput {
 
 type Menu implements Node & ObjectWithMetadata {
 	id: ID
-	privateMetadata: [MetadataItem!]!
 	metadata: [MetadataItem!]!
 	name: String
 	items: [MenuItem!]!
+	slug: String
 	genIfaceId: ID
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
+	privateMetadata: [MetadataItem!]!
 }
 
 type MenuBulkDelete {
+	count: Int
 	errors: [MenuError!]!
 }
 
 type MenuCountableConnection {
 	pageInfo: PageInfo
 	edges: [MenuCountableEdge!]!
+	totalCount: Int
 }
 
 type MenuCountableEdge {
+	cursor: String
 	node: Menu
 }
 
@@ -4708,6 +4909,7 @@ input MenuCreateInput {
 }
 
 type MenuDelete {
+	menu: Menu
 	errors: [MenuError!]!
 }
 
@@ -4731,7 +4933,6 @@ input MenuInput {
 
 type MenuItem implements Node & ObjectWithMetadata {
 	id: ID
-	privateMetadata: [MetadataItem!]!
 	metadata: [MetadataItem!]!
 	name: String
 	menu: Menu
@@ -4741,13 +4942,19 @@ type MenuItem implements Node & ObjectWithMetadata {
 	level: Int
 	children: [MenuItem!]!
 	url: String
+	parent: MenuItem
 	translation(languageCode: LanguageCodeEnum!): MenuItemTranslation
 	genIfaceId: ID
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
+	privateMetadata: [MetadataItem!]!
 }
 
 type MenuItemBulkDelete {
+	count: Int
 	errors: [MenuError!]!
 }
 
@@ -4780,6 +4987,7 @@ input MenuItemInput {
 }
 
 type MenuItemMove {
+	menu: Menu
 	errors: [MenuError!]!
 }
 
@@ -4797,6 +5005,7 @@ input MenuItemSortingInput {
 type MenuItemTranslatableContent implements Node {
 	id: ID
 	menuItem: MenuItem
+	name: String
 	translation(languageCode: LanguageCodeEnum!): MenuItemTranslation
 	genIfaceId: ID
 }
@@ -4832,8 +5041,11 @@ input MenuSortingInput {
 }
 
 type MenuUpdate {
+	menu: Menu
 	errors: [MenuError!]!
 }
+
+scalar Metadata
 
 type MetadataError {
 	field: String
@@ -5006,11 +5218,11 @@ type Mutation {
 	productVariantStocksCreate(stocks: [StockInput!]!, variantId: ID!): ProductVariantStocksCreate!
 	productVariantStocksUpdate(sku: String, stocks: [StockInput!]!, variantId: ID): ProductVariantStocksUpdate!
 	categoryCreate(input: CategoryInput!, parent: ID): CategoryCreate!
-	categoryUpdate(id: ID!, input: CategoryInput!): CategoryUpdate!
-	categoryDelete(id: ID!): CategoryDelete!
+	categoryUpdate(id: ID, externalReference: String, input: CategoryInput!): CategoryUpdate!
+	categoryDelete(id: ID, externalReference: String): CategoryDelete!
 	collectionCreate(input: CollectionCreateInput!): CollectionCreate!
 	collectionUpdate(id: ID, externalReference: String, input: CollectionInput!): CollectionUpdate!
-	collectionDelete(id: ID!): CollectionDelete!
+	collectionDelete(id: ID, externalReference: String): CollectionDelete!
 	collectionAddProducts(collectionId: ID!, products: [ID!]!): CollectionAddProducts!
 	collectionRemoveProducts(collectionId: ID!, products: [ID!]!): CollectionRemoveProducts!
 	collectionReorderProducts(collectionId: ID!, moves: [MoveProductInput!]!): CollectionReorderProducts!
@@ -5032,8 +5244,7 @@ type Mutation {
 	attributeReorderValues(attributeId: ID!, moves: [ReorderInput!]!): AttributeReorderValues!
 	"""
 	Dashboard product save: bulk variant updates with nested stocks +
-	channel listings. Per-variant results (Saleor parity); attributes
-	accepted-ignored like the singular path.
+	channel listings. Honors `errorPolicy` (default `REJECT_EVERYTHING`).
 	"""
 	productVariantBulkUpdate(errorPolicy: ErrorPolicyEnum, product: ID!, variants: [ProductVariantBulkUpdateInput!]!): ProductVariantBulkUpdate!
 	productVariantBulkCreate(errorPolicy: ErrorPolicyEnum, product: ID!, variants: [ProductVariantBulkCreateInput!]!): ProductVariantBulkCreate!
@@ -5133,7 +5344,7 @@ type Mutation {
 	orderRefund(id: ID!, amount: PositiveDecimal!): OrderRefund!
 	orderVoid(id: ID!): OrderVoid!
 	orderMarkAsPaid(id: ID!, transactionReference: String): OrderMarkAsPaid!
-	orderUpdate(externalReference: String, id: ID!, input: OrderUpdateInput!): OrderUpdate!
+	orderUpdate(externalReference: String, id: ID, input: OrderUpdateInput!): OrderUpdate!
 	orderUpdateShipping(order: ID!, input: OrderUpdateShippingInput!): OrderUpdateShipping!
 	orderNoteUpdate(note: ID!, input: OrderNoteInput!): OrderNoteUpdate!
 	orderLineUpdate(id: ID!, input: OrderLineInput!): OrderLineUpdate!
@@ -5145,7 +5356,7 @@ type Mutation {
 	orderLineDiscountUpdate(input: OrderDiscountCommonInput!, orderLineId: ID!): OrderLineDiscountUpdate!
 	orderLineDiscountRemove(orderLineId: ID!): OrderLineDiscountRemove!
 	orderFulfillmentApprove(id: ID!, notifyCustomer: Boolean!, allowStockToBeExceeded: Boolean): FulfillmentApprove!
-	orderFulfillmentCancel(id: ID!, input: FulfillmentCancelInput!): FulfillmentCancel!
+	orderFulfillmentCancel(id: ID!, input: FulfillmentCancelInput): FulfillmentCancel!
 	orderFulfillmentUpdateTracking(id: ID!, input: FulfillmentUpdateTrackingInput!): FulfillmentUpdateTracking!
 	orderFulfillmentRefundProducts(order: ID!, input: OrderRefundProductsInput!): FulfillmentRefundProducts!
 	orderFulfillmentReturnProducts(order: ID!, input: OrderReturnProductsInput!): FulfillmentReturnProducts!
@@ -5298,7 +5509,7 @@ type Mutation {
 	`UpdateUserNavigationPins`): merges names/metadata into the same
 	`account_user` row Django uses, returns refreshed `user`.
 	"""
-	accountUpdate(input: AccountInput!): UpdateAccount!
+	accountUpdate(input: AccountInput!, customerId: ID): UpdateAccount!
 	tokenRefresh(refreshToken: String!): CreateToken!
 	staffCreate(input: StaffCreateInput!): StaffCreate!
 	staffUpdate(id: ID!, input: StaffUpdateInput!): StaffUpdate!
@@ -5516,11 +5727,11 @@ type Mutation {
 	"""
 	Update a voucher (Django `voucherUpdate`).
 	"""
-	voucherUpdate(id: ID!, input: VoucherInput!): VoucherUpdate!
+	voucherUpdate(id: ID, externalReference: String, input: VoucherInput!): VoucherUpdate!
 	"""
 	Delete a voucher with all links (Django `voucherDelete`).
 	"""
-	voucherDelete(id: ID!): VoucherDelete!
+	voucherDelete(id: ID, externalReference: String): VoucherDelete!
 	"""
 	Bulk voucher delete (survivors commit).
 	"""
@@ -5763,7 +5974,7 @@ type Mutation {
 	"""
 	pageTypeUpdate(id: ID, input: PageTypeUpdateInput!): PageTypeUpdate!
 	"""
-	Delete a page type (Django `pageTypeDelete`; pages block).
+	Delete a page type and cascade-delete its pages (Django `pageTypeDelete`).
 	"""
 	pageTypeDelete(id: ID!): PageTypeDelete!
 	"""
@@ -5911,7 +6122,7 @@ type Mutation {
 	"""
 	appUpdate(id: ID!, input: AppInput!): AppUpdate!
 	"""
-	Delete an app (Django `appDelete`).
+	Delete an app (Django `appDelete`: soft-delete with scope & removed checks).
 	"""
 	appDelete(id: ID!): AppDelete!
 	"""
@@ -5952,7 +6163,9 @@ type Mutation {
 	"""
 	appDeleteFailedInstallation(id: ID!): AppDeleteFailedInstallation!
 	"""
-	Dismiss app problems (Django `appProblemDismiss`).
+	Dismiss app problems (Django `appProblemDismiss`): apps dismiss their
+	own problems via `byApp`; staff with `manage_apps` dismiss via
+	`byStaffWithIds` / `byStaffWithKeys` (recording user id & email).
 	"""
 	appProblemDismiss(input: AppProblemDismissInput!): AppProblemDismiss!
 	"""
@@ -6061,11 +6274,14 @@ interface Node {
 interface ObjectWithMetadata {
 	metadata: [MetadataItem!]!
 	privateMetadata: [MetadataItem!]!
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 }
 
 type Order implements Node & ObjectWithMetadata {
 	id: ID
-	privateMetadata: [MetadataItem!]!
 	metadata: [MetadataItem!]!
 	created: DateTime
 	updatedAt: DateTime
@@ -6129,20 +6345,35 @@ type Order implements Node & ObjectWithMetadata {
 	totalRemainingGrant: Money
 	availableShippingMethods: [ShippingMethod!]!
 	canFinalize: Boolean
-	original: Order
+	original: ID
 	errors: [OrderError!]!
 	statusDisplay: String
 	paymentStatusDisplay: String
 	undiscountedShippingPrice: Money
 	token: String
+	discount: Money
+	discountName: String
+	shippingTaxRate: Float
 	checkoutId: ID
+	translatedDiscountName: String
+	availableCollectionPoints: [Warehouse!]!
+	"""
+	Public payment history of the order (one entry per transaction that moved money).
+	Card digits and expiry date are ALWAYS stripped (set to `None`).
+	"""
+	transactionSummaries: [TransactionSummary!]!
 	genIfaceId: ID
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
+	privateMetadata: [MetadataItem!]!
 }
 
 type OrderAddNote {
 	order: Order
+	event: OrderEvent
 	errors: [OrderError!]!
 }
 
@@ -6394,14 +6625,18 @@ type OrderEvent implements Node {
 	paymentGateway: String
 	oversoldItems: [String!]!
 	fulfilledItems: [FulfillmentLine!]!
+	reference: String
 	genIfaceId: ID
 }
 
 type OrderEventCountableConnection {
+	pageInfo: PageInfo
 	edges: [OrderEventCountableEdge!]!
+	totalCount: Int
 }
 
 type OrderEventCountableEdge {
+	cursor: String
 	node: OrderEvent
 }
 
@@ -6566,6 +6801,7 @@ input OrderGrantRefundCreateLineInput {
 }
 
 type OrderGrantRefundUpdate {
+	grantedRefund: OrderGrantedRefund
 	order: Order
 	errors: [OrderGrantRefundUpdateError!]!
 }
@@ -6628,7 +6864,6 @@ type OrderGrantedRefundLine {
 
 type OrderLine implements Node & ObjectWithMetadata {
 	id: ID
-	privateMetadata: [MetadataItem!]!
 	metadata: [MetadataItem!]!
 	productName: String
 	variantName: String
@@ -6646,7 +6881,6 @@ type OrderLine implements Node & ObjectWithMetadata {
 	totalPrice: TaxedMoney
 	undiscountedTotalPrice: TaxedMoney
 	isPriceOverridden: Boolean
-	priceOverrideReason: String
 	variant: ProductVariant
 	allocations: [Allocation!]!
 	quantityToFulfill: Int
@@ -6660,10 +6894,16 @@ type OrderLine implements Node & ObjectWithMetadata {
 	taxClassPrivateMetadata: [MetadataItem!]!
 	translatedVariantName: String
 	translatedProductName: String
+	priceOverrideReason: String
+	saleId: ID
 	thumbnail(size: Int, format: ThumbnailFormatEnum): Image
 	genIfaceId: ID
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
+	privateMetadata: [MetadataItem!]!
 }
 
 input OrderLineCreateInput {
@@ -6674,6 +6914,7 @@ input OrderLineCreateInput {
 }
 
 type OrderLineDelete {
+	orderLine: OrderLine
 	order: Order
 	errors: [OrderError!]!
 }
@@ -6691,6 +6932,7 @@ type OrderLineDiscount {
 }
 
 type OrderLineDiscountRemove {
+	orderLine: OrderLine
 	order: Order
 	errors: [OrderError!]!
 }
@@ -6712,6 +6954,7 @@ type OrderLineUpdate {
 }
 
 type OrderLinesCreate {
+	orderLines: [OrderLine!]!
 	order: Order
 	errors: [OrderError!]!
 }
@@ -6723,6 +6966,7 @@ type OrderMarkAsPaid {
 
 type OrderNoteAdd {
 	order: Order
+	event: OrderEvent
 	errors: [OrderNoteAddError!]!
 }
 
@@ -6738,6 +6982,7 @@ input OrderNoteInput {
 
 type OrderNoteUpdate {
 	order: Order
+	event: OrderEvent
 	errors: [OrderNoteUpdateError!]!
 }
 
@@ -6960,7 +7205,6 @@ input OtherPaymentMethodDetailsInput {
 
 type Page implements Node & ObjectWithMetadata {
 	id: ID
-	privateMetadata: [MetadataItem!]!
 	metadata: [MetadataItem!]!
 	seoTitle: String
 	seoDescription: String
@@ -6971,10 +7215,20 @@ type Page implements Node & ObjectWithMetadata {
 	slug: String
 	pageType: PageType
 	attributes: [SelectedAttribute!]!
+	contentJson: JSONString
+	publicationDate: Date
+	created: DateTime
+	assignedAttributes(limit: Int): [AssignedAttribute!]!
+	assignedAttribute(slug: String!): AssignedAttribute
+	attribute(slug: String!): SelectedAttribute
 	translation(languageCode: LanguageCodeEnum!): PageTranslation
 	genIfaceId: ID
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
+	privateMetadata: [MetadataItem!]!
 }
 
 type PageAttributeAssign {
@@ -6988,10 +7242,12 @@ type PageAttributeUnassign {
 }
 
 type PageBulkDelete {
+	count: Int
 	errors: [PageError!]!
 }
 
 type PageBulkPublish {
+	count: Int
 	errors: [PageError!]!
 }
 
@@ -7002,6 +7258,7 @@ type PageCountableConnection {
 }
 
 type PageCountableEdge {
+	cursor: String
 	node: Page
 }
 
@@ -7023,6 +7280,7 @@ input PageCreateInput {
 }
 
 type PageDelete {
+	page: Page
 	errors: [PageError!]!
 }
 
@@ -7031,6 +7289,7 @@ type PageError {
 	message: String
 	code: String
 	attributes: [ID!]!
+	values: [String!]!
 }
 
 input PageFilterInput {
@@ -7084,6 +7343,7 @@ type PageTranslatableContent implements Node {
 	id: ID
 	page: Page
 	attributeValues: [AttributeValueTranslatableContent!]!
+	title: String
 	translation(languageCode: LanguageCodeEnum!): PageTranslation
 	genIfaceId: ID
 }
@@ -7113,7 +7373,6 @@ input PageTranslationInput {
 
 type PageType implements Node & ObjectWithMetadata {
 	id: ID
-	privateMetadata: [MetadataItem!]!
 	metadata: [MetadataItem!]!
 	name: String
 	slug: String
@@ -7121,20 +7380,27 @@ type PageType implements Node & ObjectWithMetadata {
 	hasPages: Boolean
 	availableAttributes(filter: AttributeFilterInput, where: AttributeWhereInput, search: String, before: String, after: String, first: Int, last: Int): AttributeCountableConnection
 	genIfaceId: ID
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
+	privateMetadata: [MetadataItem!]!
 }
 
 type PageTypeBulkDelete {
+	count: Int
 	errors: [PageError!]!
 }
 
 type PageTypeCountableConnection {
 	pageInfo: PageInfo
 	edges: [PageTypeCountableEdge!]!
+	totalCount: Int
 }
 
 type PageTypeCountableEdge {
+	cursor: String
 	node: PageType
 }
 
@@ -7213,7 +7479,6 @@ enum PasswordLoginModeEnum {
 
 type Payment implements Node & ObjectWithMetadata {
 	id: ID
-	privateMetadata: [MetadataItem!]!
 	metadata: [MetadataItem!]!
 	gateway: String
 	isActive: Boolean
@@ -7228,8 +7493,12 @@ type Payment implements Node & ObjectWithMetadata {
 	chargeStatus: String
 	token: String
 	genIfaceId: ID
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
+	privateMetadata: [MetadataItem!]!
 }
 
 enum PaymentChargeStatusEnum {
@@ -7458,6 +7727,9 @@ type PermissionGroupError {
 	field: String
 	message: String
 	code: String
+	permissions: [PermissionEnum!]!
+	users: [ID!]!
+	channels: [ID!]!
 }
 
 input PermissionGroupFilterInput {
@@ -7512,9 +7784,11 @@ enum PluginConfigurationType {
 type PluginCountableConnection {
 	pageInfo: PageInfo
 	edges: [PluginCountableEdge!]!
+	totalCount: Int
 }
 
 type PluginCountableEdge {
+	cursor: String
 	node: Plugin
 }
 
@@ -7548,6 +7822,10 @@ input PluginStatusInChannelsInput {
 type PluginUpdate {
 	plugin: Plugin
 	errors: [PluginError!]!
+	"""
+	Deprecated alias for `errors`.
+	"""
+	pluginsErrors: [PluginError!]!
 }
 
 input PluginUpdateInput {
@@ -7572,6 +7850,11 @@ input PreorderSettingsInput {
 	endDate: DateTime
 }
 
+type PreorderThreshold {
+	quantity: Int
+	soldUnits: Int!
+}
+
 input PriceFilterInput {
 	currency: String
 	amount: DecimalFilterInput!
@@ -7589,7 +7872,6 @@ input PriceRangeInput {
 
 type Product implements Node & ObjectWithMetadata {
 	id: ID
-	privateMetadata: [MetadataItem!]!
 	metadata: [MetadataItem!]!
 	seoTitle: String
 	seoDescription: String
@@ -7635,10 +7917,16 @@ type Product implements Node & ObjectWithMetadata {
 	mediaById(id: ID!): ProductMedia
 	productVariants(filter: ProductVariantFilterInput, where: ProductVariantWhereInput, sortBy: ProductVariantSortingInput, before: String, after: String, first: Int, last: Int): ProductVariantCountableConnection
 	translation(languageCode: LanguageCodeEnum!): ProductTranslation
+	images: [ProductMedia!]!
+	availableForPurchase: String
 	pricing(address: AddressInput): ProductPricingInfo
 	genIfaceId: ID
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
+	privateMetadata: [MetadataItem!]!
 }
 
 type ProductAttributeAssign {
@@ -7707,6 +7995,7 @@ input ProductBulkCreateInput {
 }
 
 type ProductBulkDelete {
+	count: Int
 	errors: [ProductError!]!
 }
 
@@ -7749,7 +8038,7 @@ type ProductChannelListing implements Node {
 	visibleInListings: Boolean
 	availableForPurchaseAt: DateTime
 	isAvailableForPurchase: Boolean
-	pricing: ProductPricingInfo
+	pricing(address: AddressInput): ProductPricingInfo
 	publicationDate: String
 	genIfaceId: ID
 }
@@ -7781,6 +8070,7 @@ type ProductChannelListingError {
 	message: String
 	code: String
 	channels: [ID!]!
+	variants: [ID!]!
 }
 
 type ProductChannelListingUpdate {
@@ -7846,6 +8136,7 @@ type ProductError {
 	code: ProductErrorCode
 	attributes: [ID!]
 	values: [ID!]
+	channels: [ID!]!
 }
 
 enum ProductErrorCode {
@@ -7935,7 +8226,6 @@ input ProductInput {
 
 type ProductMedia implements Node & ObjectWithMetadata {
 	id: ID
-	privateMetadata: [MetadataItem!]!
 	metadata: [MetadataItem!]!
 	sortOrder: Int
 	alt: String
@@ -7943,8 +8233,12 @@ type ProductMedia implements Node & ObjectWithMetadata {
 	oembedData: JSONString
 	url(size: Int, format: ThumbnailFormatEnum): String
 	genIfaceId: ID
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
+	privateMetadata: [MetadataItem!]!
 }
 
 type ProductMediaBulkDelete {
@@ -8037,6 +8331,11 @@ type ProductPayload {
 type ProductPricingInfo {
 	priceRange: TaxedMoneyRange
 	onSale: Boolean
+	priceRangeUndiscounted: TaxedMoneyRange
+	priceRangePrior: TaxedMoneyRange
+	discount: TaxedMoney
+	displayGrossPrices: Boolean!
+	priceRangeLocalCurrency: TaxedMoneyRange
 }
 
 type ProductReorderAttributeValues {
@@ -8085,6 +8384,7 @@ type ProductTranslatableContent implements Node {
 	id: ID
 	product: Product
 	attributeValues: [AttributeValueTranslatableContent!]!
+	name: String
 	translation(languageCode: LanguageCodeEnum!): ProductTranslation
 	genIfaceId: ID
 }
@@ -8106,7 +8406,6 @@ type ProductTranslation {
 
 type ProductType implements Node & ObjectWithMetadata {
 	id: ID
-	privateMetadata: [MetadataItem!]!
 	metadata: [MetadataItem!]!
 	name: String
 	slug: String
@@ -8117,15 +8416,21 @@ type ProductType implements Node & ObjectWithMetadata {
 	taxClass: TaxClass
 	assignedVariantAttributes: [AssignedVariantAttribute!]!
 	productAttributes: [Attribute!]!
+	taxType: GqlTaxType
 	isDigital: Boolean!
 	variantAttributes(variantSelection: VariantAttributeScope): [Attribute!]!
 	availableAttributes(filter: AttributeFilterInput, where: AttributeWhereInput, search: String, before: String, after: String, first: Int, last: Int): AttributeCountableConnection
 	genIfaceId: ID
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
+	privateMetadata: [MetadataItem!]!
 }
 
 type ProductTypeBulkDelete {
+	count: Int
 	errors: [ProductError!]!
 }
 
@@ -8137,9 +8442,11 @@ enum ProductTypeConfigurable {
 type ProductTypeCountableConnection {
 	pageInfo: PageInfo
 	edges: [ProductTypeCountableEdge!]!
+	totalCount: Int
 }
 
 type ProductTypeCountableEdge {
+	cursor: String
 	node: ProductType
 }
 
@@ -8219,7 +8526,6 @@ type ProductUpdate {
 
 type ProductVariant implements Node & ObjectWithMetadata {
 	id: ID
-	privateMetadata: [MetadataItem!]!
 	metadata: [MetadataItem!]!
 	name: String
 	sku: String
@@ -8230,23 +8536,30 @@ type ProductVariant implements Node & ObjectWithMetadata {
 	channelListings: [ProductVariantChannelListing!]!
 	media: [ProductMedia!]!
 	stocks: [Stock!]!
-	quantityAvailable: Int
 	updatedAt: DateTime
+	quantityAvailable(countryCode: CountryCode): Int
+	images: [ProductMedia!]!
+	externalReference: String
 	pricing(address: AddressInput): VariantPricingInfo
 	attributes(variantSelection: VariantAttributeScope): [SelectedAttribute!]!
-	assignedAttributes(variantSelection: VariantAttributeScope): [SelectedAttribute!]!
+	assignedAttributes(limit: Int, variantSelection: VariantAttributeScope): [SelectedAttribute!]!
 	preorder: PreorderData
 	isAvailableForPurchase: Boolean
 	translation(languageCode: LanguageCodeEnum!): ProductVariantTranslation
 	genIfaceId: ID
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
+	privateMetadata: [MetadataItem!]!
 }
 
 type ProductVariantBulkCreate {
 	productVariants: [ProductVariant!]!
 	results: [ProductVariantBulkResult!]!
 	errors: [BulkProductError!]!
+	count: Int!
 }
 
 input ProductVariantBulkCreateInput {
@@ -8265,6 +8578,7 @@ input ProductVariantBulkCreateInput {
 }
 
 type ProductVariantBulkDelete {
+	count: Int
 	errors: [ProductError!]!
 }
 
@@ -8305,6 +8619,7 @@ type ProductVariantBulkTranslateResult {
 type ProductVariantBulkUpdate {
 	results: [ProductVariantBulkResult!]!
 	errors: [ProductVariantBulkError!]!
+	count: Int!
 }
 
 input ProductVariantBulkUpdateInput {
@@ -8330,7 +8645,7 @@ type ProductVariantChannelListing implements Node {
 	costPrice: Money
 	priorPrice: Money
 	isAvailableForPurchase: Boolean
-	preorderThreshold: Int
+	preorderThreshold: PreorderThreshold
 	genIfaceId: ID
 }
 
@@ -8371,6 +8686,7 @@ type ProductVariantCountableConnection {
 }
 
 type ProductVariantCountableEdge {
+	cursor: String
 	node: ProductVariant
 }
 
@@ -8395,6 +8711,7 @@ input ProductVariantCreateInput {
 }
 
 type ProductVariantDelete {
+	productVariant: ProductVariant
 	errors: [ProductError!]!
 }
 
@@ -8425,6 +8742,7 @@ type ProductVariantPreorderDeactivate {
 }
 
 type ProductVariantReorder {
+	product: Product
 	errors: [ProductError!]!
 }
 
@@ -8538,7 +8856,6 @@ type PromoCodeRejectionDetails {
 
 type Promotion implements Node & ObjectWithMetadata {
 	id: ID
-	privateMetadata: [MetadataItem!]!
 	metadata: [MetadataItem!]!
 	name: String
 	externalReference: String
@@ -8547,11 +8864,17 @@ type Promotion implements Node & ObjectWithMetadata {
 	startDate: DateTime
 	endDate: DateTime
 	rules: [PromotionRule!]!
+	translation(languageCode: LanguageCodeEnum!): PromotionTranslation
+	updatedAt: DateTime
 	createdAt: DateTime
-	events: [JSON!]!
+	events: [PromotionEvent!]!
 	genIfaceId: ID
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
+	privateMetadata: [MetadataItem!]!
 }
 
 type PromotionBulkDelete {
@@ -8566,6 +8889,7 @@ type PromotionCountableConnection {
 }
 
 type PromotionCountableEdge {
+	cursor: String
 	node: Promotion
 }
 
@@ -8579,6 +8903,10 @@ type PromotionCreateError {
 	message: String
 	code: String
 	index: Int
+	rulesLimit: Int
+	rulesLimitExceedBy: Int
+	giftsLimit: Int
+	giftsLimitExceedBy: Int
 }
 
 input PromotionCreateInput {
@@ -8591,6 +8919,13 @@ input PromotionCreateInput {
 	externalReference: String
 }
 
+type PromotionCreatedEvent implements PromotionEventInterface {
+	id: ID
+	date: DateTime!
+	type: PromotionEventsEnum!
+	createdBy: UserOrApp
+}
+
 type PromotionDelete {
 	errors: [PromotionDeleteError!]!
 }
@@ -8599,6 +8934,32 @@ type PromotionDeleteError {
 	field: String
 	message: String
 	code: String
+}
+
+type PromotionEndedEvent implements PromotionEventInterface {
+	id: ID
+	date: DateTime!
+	type: PromotionEventsEnum!
+	createdBy: UserOrApp
+}
+
+union PromotionEvent = PromotionCreatedEvent | PromotionUpdatedEvent | PromotionStartedEvent | PromotionEndedEvent | PromotionRuleCreatedEvent | PromotionRuleUpdatedEvent | PromotionRuleDeletedEvent
+
+interface PromotionEventInterface {
+	id: ID
+	date: DateTime!
+	type: PromotionEventsEnum!
+	createdBy: UserOrApp
+}
+
+enum PromotionEventsEnum {
+	PROMOTION_CREATED
+	PROMOTION_UPDATED
+	PROMOTION_STARTED
+	PROMOTION_ENDED
+	RULE_CREATED
+	RULE_UPDATED
+	RULE_DELETED
 }
 
 type PromotionRule implements Node {
@@ -8612,7 +8973,10 @@ type PromotionRule implements Node {
 	orderPredicate: JSON
 	rewardType: String
 	giftIds: [ID!]!
+	translation(languageCode: LanguageCodeEnum!): PromotionRuleTranslation
+	promotion: Promotion
 	predicateType: String
+	giftsLimit: Int
 	genIfaceId: ID
 }
 
@@ -8625,6 +8989,10 @@ type PromotionRuleCreateError {
 	field: String
 	message: String
 	code: String
+	rulesLimit: Int
+	rulesLimitExceedBy: Int
+	giftsLimit: Int
+	giftsLimitExceedBy: Int
 }
 
 input PromotionRuleCreateInput {
@@ -8640,6 +9008,14 @@ input PromotionRuleCreateInput {
 	promotion: ID!
 }
 
+type PromotionRuleCreatedEvent implements PromotionEventInterface & PromotionRuleEventInterface {
+	id: ID
+	date: DateTime!
+	type: PromotionEventsEnum!
+	createdBy: UserOrApp
+	ruleId: String
+}
+
 type PromotionRuleDelete {
 	errors: [PromotionRuleDeleteError!]!
 	promotionRule: PromotionRule
@@ -8649,6 +9025,22 @@ type PromotionRuleDeleteError {
 	field: String
 	message: String
 	code: String
+}
+
+type PromotionRuleDeletedEvent implements PromotionEventInterface & PromotionRuleEventInterface {
+	id: ID
+	date: DateTime!
+	type: PromotionEventsEnum!
+	createdBy: UserOrApp
+	ruleId: String
+}
+
+interface PromotionRuleEventInterface {
+	id: ID
+	date: DateTime!
+	type: PromotionEventsEnum!
+	createdBy: UserOrApp
+	ruleId: String
 }
 
 input PromotionRuleInput {
@@ -8668,6 +9060,13 @@ type PromotionRuleTranslate {
 	promotionRule: PromotionRule
 }
 
+type PromotionRuleTranslation {
+	id: ID!
+	language: LanguageDisplay!
+	name: String
+	description: JSONString
+}
+
 input PromotionRuleTranslationInput {
 	name: String
 	description: JSON
@@ -8683,6 +9082,8 @@ type PromotionRuleUpdateError {
 	message: String
 	code: String
 	channels: [ID!]!
+	giftsLimit: Int
+	giftsLimitExceedBy: Int
 }
 
 input PromotionRuleUpdateInput {
@@ -8699,6 +9100,14 @@ input PromotionRuleUpdateInput {
 	removeGifts: [ID!]
 }
 
+type PromotionRuleUpdatedEvent implements PromotionEventInterface & PromotionRuleEventInterface {
+	id: ID
+	date: DateTime!
+	type: PromotionEventsEnum!
+	createdBy: UserOrApp
+	ruleId: String
+}
+
 enum PromotionSortField {
 	NAME
 	START_DATE
@@ -8711,9 +9120,23 @@ input PromotionSortingInput {
 	field: PromotionSortField!
 }
 
+type PromotionStartedEvent implements PromotionEventInterface {
+	id: ID
+	date: DateTime!
+	type: PromotionEventsEnum!
+	createdBy: UserOrApp
+}
+
 type PromotionTranslate {
 	errors: [TranslationError!]!
 	promotion: Promotion
+}
+
+type PromotionTranslation {
+	id: ID!
+	language: LanguageDisplay!
+	name: String
+	description: JSONString
 }
 
 input PromotionTranslationInput {
@@ -8750,6 +9173,13 @@ input PromotionUpdateInput {
 	externalReference: String
 }
 
+type PromotionUpdatedEvent implements PromotionEventInterface {
+	id: ID
+	date: DateTime!
+	type: PromotionEventsEnum!
+	createdBy: UserOrApp
+}
+
 input PromotionWhereInput {
 	metadata: [MetadataFilter!]
 	ids: [ID!]
@@ -8775,10 +9205,10 @@ type Query {
 	"""
 	attribute(id: ID, slug: String, externalReference: String): Attribute
 	"""
-	Dashboard attributes list: type/search/sort server-side (the
+	Dashboard attributes list: type/search/sort/where/channel server-side (the
 	`?s0.attributeType=PRODUCT_TYPE` tab filter maps enum→`product-type`).
 	"""
-	attributes(filter: AttributeFilterInput, before: String, after: String, first: Int, last: Int, sortBy: AttributeSortingInput): AttributeCountableConnection
+	attributes(filter: AttributeFilterInput, where: AttributeWhereInput, search: String, channel: String, before: String, after: String, first: Int, last: Int, sortBy: AttributeSortingInput): AttributeCountableConnection
 	"""
 	Dashboard category list (roots only, `level: 0`): name/sort/search
 	server-side; children/products counts per row (subtree, Saleor parity).
@@ -8800,7 +9230,7 @@ type Query {
 	Saleor `product(id, slug)` — single product with the same assembly as
 	the list (dashboard details page).
 	"""
-	product(id: ID, slug: String, channel: String): Product
+	product(id: ID, slug: String, channel: String, slugLanguageCode: LanguageCodeEnum, externalReference: String): Product
 	"""
 	Saleor `productType(id)`.
 	"""
@@ -8812,7 +9242,7 @@ type Query {
 	"""
 	Saleor `productVariant(id, sku, channel, ...)`.
 	"""
-	productVariant(id: ID, sku: String, channel: String): ProductVariant
+	productVariant(id: ID, sku: String, channel: String, externalReference: String): ProductVariant
 	"""
 	Saleor `productVariants` list with filter/where/channel/ids/search.
 	"""
@@ -8820,12 +9250,12 @@ type Query {
 	"""
 	Saleor `category(id, slug, externalReference)`.
 	"""
-	category(id: ID, slug: String, externalReference: String): Category
+	category(id: ID, slug: String, externalReference: String, slugLanguageCode: LanguageCodeEnum): Category
 	"""
 	Saleor `collection(id, slug, externalReference)`.
 	"""
-	collection(id: ID, slug: String, externalReference: String): Collection
-	checkout(id: ID!): GqlCheckout
+	collection(id: ID, slug: String, externalReference: String, slugLanguageCode: LanguageCodeEnum, channel: String): Collection
+	checkout(id: ID, token: UUID): GqlCheckout
 	"""
 	Abandoned/active checkout list (Django `checkouts`; staff only).
 	Slim select (token + created_at) ordered + paginated in memory, same
@@ -8840,7 +9270,7 @@ type Query {
 	Admin checkout-lines view (paginated across checkouts).
 	"""
 	checkoutLines(first: Int, after: String, before: String, last: Int): GqlCheckoutLineConnection!
-	order(id: ID!): Order
+	order(id: ID, externalReference: String): Order
 	"""
 	Storefront order lookup by token (Django `orderByToken`: the token is
 	the secret, so this stays permission-free).
@@ -8865,7 +9295,7 @@ type Query {
 	pseudo filters stay approximated (see `order_status_filter_db`).
 	Draft orders list (dashboard drafts page; status forced to draft).
 	"""
-	draftOrders(first: Int, after: String, before: String, last: Int, sortBy: OrderSortingInput, filter: OrderDraftFilterInput, search: String): OrderCountableConnection!
+	draftOrders(first: Int, after: String, before: String, last: Int, sortBy: OrderSortingInput, filter: OrderDraftFilterInput, where: DraftOrderWhereInput, search: String): OrderCountableConnection!
 	orders(first: Int, after: String, before: String, last: Int, sortBy: OrderSortingInput, filter: OrderFilterInput, where: OrderWhereInput, search: String, channel: String): OrderCountableConnection!
 	transaction(id: ID!): GqlTransaction
 	"""
@@ -8895,7 +9325,7 @@ type Query {
 	"""
 	One page by id or slug (Django `page`).
 	"""
-	page(id: ID, slug: String): Page
+	page(id: ID, slug: String, slugLanguageCode: LanguageCodeEnum, channel: String): Page
 	"""
 	One page type (Django `pageType`).
 	"""
@@ -8911,7 +9341,7 @@ type Query {
 	"""
 	Legacy sales list (Django `sales`: legacy-origin promotions).
 	"""
-	sales(filter: SaleFilterInput, sortBy: SaleSortingInput, channel: String, first: Int, after: String, before: String, last: Int): SaleCountableConnection
+	sales(filter: SaleFilterInput, sortBy: SaleSortingInput, channel: String, query: String, first: Int, after: String, before: String, last: Int): SaleCountableConnection
 	"""
 	One voucher (Django `voucher(id, externalReference)`).
 	"""
@@ -8919,7 +9349,7 @@ type Query {
 	"""
 	Vouchers list (Django `vouchers`).
 	"""
-	vouchers(filter: VoucherFilterInput, sortBy: VoucherSortingInput, channel: String, first: Int, after: String, before: String, last: Int): VoucherCountableConnection
+	vouchers(filter: VoucherFilterInput, sortBy: VoucherSortingInput, channel: String, query: String, first: Int, after: String, before: String, last: Int): VoucherCountableConnection
 	"""
 	One warehouse by id or external reference (Django `warehouse`).
 	"""
@@ -8995,7 +9425,7 @@ type Query {
 	menuItem(id: ID!, channel: String): MenuItem
 	menuItems(first: Int, after: String, before: String, last: Int, channel: String, sortBy: MenuItemSortingInput, filter: MenuItemFilterInput): GqlMenuItemConnection
 	shippingMethods(channel: String): [GqlShippingMethod!]!
-	pages(first: Int, after: String, before: String, last: Int, filter: PageFilterInput, sortBy: PageSortingInput, where: PageWhereInput, search: String): PageCountableConnection!
+	pages(first: Int, after: String, before: String, last: Int, filter: PageFilterInput, sortBy: PageSortingInput, where: PageWhereInput, search: String, channel: String): PageCountableConnection!
 	promotions(first: Int, after: String, before: String, last: Int, channel: String, where: PromotionWhereInput, sortBy: PromotionSortingInput): PromotionCountableConnection!
 	"""
 	Saleor `promotion(id, externalReference)` — full details for DiscountDetails
@@ -9010,7 +9440,7 @@ type Query {
 	Address validation rules (Django `addressValidationRules`).
 	"""
 	addressValidationRules(countryCode: CountryCode!, countryArea: String, city: String, cityArea: String): AddressValidationData!
-	me: User
+	me(channel: String): User
 	"""
 	Dashboard customer list: non-staff users with search/filter/where/sort.
 	Saleor `customers` = `is_staff=False`; per-row `orders { totalCount }`
@@ -9040,17 +9470,16 @@ type Query {
 	customerType(id: ID!): CustomerType
 	customerTypes(where: CustomerTypeWhereInput, search: String, sortBy: CustomerTypeSortingInput, before: String, after: String, first: Int, last: Int): CustomerTypeCountableConnection
 	"""
-	One app by id (Django `app`).
+	One app by id (Django `app`): requires `manage_apps` or self-app token.
 	"""
 	app(id: ID!): App
 	"""
-	Installation jobs (Django `appsInstallations`: plain list).
+	Installation jobs (Django `appsInstallations`: requires `manage_apps`).
 	"""
 	appsInstallations: [AppInstallation!]!
 	"""
 	Dashboard `InstalledApps*` / `AppHasProblems` / `AppFailedPendingWebhooks`.
-	Filter input taken as tolerant JSON (documented gap: type filtering
-	not applied server-side; alerts resolve empty regardless).
+	Requires `manage_apps`; excludes soft-deleted and uninstalled apps.
 	"""
 	apps(before: String, after: String, first: Int, last: Int, filter: AppFilterInput, sortBy: AppSortingInput): AppCountableConnection!
 	"""
@@ -9068,7 +9497,7 @@ type Query {
 	"""
 	Export files (real job rows; Django `exportFiles`).
 	"""
-	exportFiles(first: Int, after: String, before: String, last: Int, filter: ExportFileFilterInput): GqlExportFileConnection!
+	exportFiles(first: Int, after: String, before: String, last: Int, filter: ExportFileFilterInput, sortBy: ExportFileSortingInput): GqlExportFileConnection!
 	"""
 	One export file (Django `exportFile`).
 	"""
@@ -9129,6 +9558,11 @@ type Query {
 	Staff/Admin Query: Customer 360 RFM Analytics Intelligence Profile
 	"""
 	customer360(userId: ID!): Customer360ProfileResult
+}
+
+type ReducedRate {
+	rate: Float!
+	rateType: String!
 }
 
 union ReferenceType = PageType | ProductType
@@ -9237,21 +9671,26 @@ enum RewardValueTypeEnum {
 
 type Sale implements Node & ObjectWithMetadata {
 	id: ID
-	privateMetadata: [MetadataItem!]!
 	metadata: [MetadataItem!]!
 	name: String
 	type: String
 	startDate: DateTime
 	endDate: DateTime
 	channelListings: [SaleChannelListing!]!
+	discountValue: Float
+	currency: String
 	categories(before: String, after: String, first: Int, last: Int): CategoryCountableConnection
 	collections(before: String, after: String, first: Int, last: Int): CollectionCountableConnection
 	products(before: String, after: String, first: Int, last: Int): ProductCountableConnection
 	variants(before: String, after: String, first: Int, last: Int): ProductVariantCountableConnection
 	translation(languageCode: LanguageCodeEnum!): SaleTranslation
 	genIfaceId: ID
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
+	privateMetadata: [MetadataItem!]!
 }
 
 type SaleAddCatalogues {
@@ -9289,9 +9728,11 @@ type SaleChannelListingUpdate {
 type SaleCountableConnection {
 	pageInfo: PageInfo
 	edges: [SaleCountableEdge!]!
+	totalCount: Int
 }
 
 type SaleCountableEdge {
+	cursor: String
 	node: Sale
 }
 
@@ -9353,6 +9794,7 @@ input SaleSortingInput {
 type SaleTranslatableContent implements Node {
 	id: ID
 	sale: Sale
+	name: String
 	translation(languageCode: LanguageCodeEnum!): SaleTranslation
 	genIfaceId: ID
 }
@@ -9404,7 +9846,6 @@ type ShippingError {
 
 type ShippingMethod implements Node & ObjectWithMetadata {
 	id: ID
-	privateMetadata: [MetadataItem!]!
 	metadata: [MetadataItem!]!
 	name: String
 	price: Money
@@ -9413,10 +9854,15 @@ type ShippingMethod implements Node & ObjectWithMetadata {
 	minimumOrderPrice: Money
 	minimumDeliveryDays: Int
 	maximumDeliveryDays: Int
+	maximumOrderPrice: Money
 	translation(languageCode: LanguageCodeEnum!): ShippingMethodTranslation
 	genIfaceId: ID
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
+	privateMetadata: [MetadataItem!]!
 }
 
 type ShippingMethodChannelListing {
@@ -9470,7 +9916,6 @@ type ShippingMethodTranslation {
 
 type ShippingMethodType implements Node & ObjectWithMetadata {
 	id: ID
-	privateMetadata: [MetadataItem!]!
 	metadata: [MetadataItem!]!
 	name: String
 	description: JSONString
@@ -9485,8 +9930,12 @@ type ShippingMethodType implements Node & ObjectWithMetadata {
 	translation(languageCode: LanguageCodeEnum!): ShippingMethodTranslation
 	excludedProducts(before: String, after: String, first: Int, last: Int): ProductCountableConnection
 	genIfaceId: ID
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
+	privateMetadata: [MetadataItem!]!
 }
 
 enum ShippingMethodTypeEnum {
@@ -9571,7 +10020,6 @@ type ShippingPriceUpdate {
 
 type ShippingZone implements Node & ObjectWithMetadata {
 	id: ID
-	privateMetadata: [MetadataItem!]!
 	metadata: [MetadataItem!]!
 	name: String
 	default: Boolean
@@ -9582,8 +10030,12 @@ type ShippingZone implements Node & ObjectWithMetadata {
 	channels: [Channel!]!
 	description: String
 	genIfaceId: ID
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
+	privateMetadata: [MetadataItem!]!
 }
 
 type ShippingZoneBulkDelete {
@@ -9598,6 +10050,7 @@ type ShippingZoneCountableConnection {
 }
 
 type ShippingZoneCountableEdge {
+	cursor: String
 	node: ShippingZone
 }
 
@@ -9642,7 +10095,6 @@ input ShippingZoneUpdateInput {
 }
 
 type Shop implements ObjectWithMetadata {
-	privateMetadata: [MetadataItem!]!
 	metadata: [MetadataItem!]!
 	id: ID
 	availableExternalAuthentications: [ExternalAuthentication!]!
@@ -9683,8 +10135,12 @@ type Shop implements ObjectWithMetadata {
 	accountConfirmMergeMode: String!
 	schemaVersion: String!
 	countries(languageCode: LanguageCodeEnum, filter: CountryFilterInput): [CountryDisplay!]!
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
+	privateMetadata: [MetadataItem!]!
 }
 
 type ShopAddressUpdate {
@@ -9782,6 +10238,8 @@ type StaffError {
 	field: String
 	message: String
 	code: String
+	permissions: [PermissionEnum!]!
+	groups: [ID!]!
 }
 
 enum StaffMemberStatus {
@@ -9948,13 +10406,16 @@ enum TaxCalculationStrategy {
 
 type TaxClass implements Node & ObjectWithMetadata {
 	id: ID
-	privateMetadata: [MetadataItem!]!
 	metadata: [MetadataItem!]!
 	name: String
 	countries: [TaxClassCountryRate!]!
 	genIfaceId: ID
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
+	privateMetadata: [MetadataItem!]!
 }
 
 type TaxClassCountableConnection {
@@ -9964,6 +10425,7 @@ type TaxClassCountableConnection {
 }
 
 type TaxClassCountableEdge {
+	cursor: String
 	node: TaxClass
 }
 
@@ -10041,7 +10503,6 @@ input TaxClassUpdateInput {
 
 type TaxConfiguration implements Node & ObjectWithMetadata {
 	id: ID
-	privateMetadata: [MetadataItem!]!
 	metadata: [MetadataItem!]!
 	channel: Channel
 	chargeTaxes: Boolean
@@ -10052,16 +10513,22 @@ type TaxConfiguration implements Node & ObjectWithMetadata {
 	taxAppId: String
 	useWeightedTaxForShipping: Boolean
 	genIfaceId: ID
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
+	privateMetadata: [MetadataItem!]!
 }
 
 type TaxConfigurationCountableConnection {
+	pageInfo: PageInfo
 	edges: [TaxConfigurationCountableEdge!]!
 	totalCount: Int
 }
 
 type TaxConfigurationCountableEdge {
+	cursor: String
 	node: TaxConfiguration
 }
 
@@ -10322,7 +10789,6 @@ enum TransactionFlowStrategyEnum {
 
 type TransactionItem implements Node & ObjectWithMetadata {
 	id: ID
-	privateMetadata: [MetadataItem!]!
 	metadata: [MetadataItem!]!
 	createdAt: DateTime
 	actions: [String!]!
@@ -10343,8 +10809,12 @@ type TransactionItem implements Node & ObjectWithMetadata {
 	paymentMethodDetails: PaymentMethodDetails
 	order: Order
 	genIfaceId: ID
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
+	privateMetadata: [MetadataItem!]!
 }
 
 type TransactionRequestAction {
@@ -10377,6 +10847,17 @@ enum TransactionSortField {
 input TransactionSortingInput {
 	direction: OrderDirection!
 	field: TransactionSortField!
+}
+
+type TransactionSummary {
+	createdAt: DateTime!
+	paymentMethodDetails: PaymentMethodDetails
+	authorizedAmount: Money!
+	authorizePendingAmount: Money!
+	chargedAmount: Money!
+	chargePendingAmount: Money!
+	refundedAmount: Money!
+	canceledAmount: Money!
 }
 
 input TransactionUpdateInput {
@@ -10414,6 +10895,7 @@ type TranslatableItemConnection {
 }
 
 type TranslatableItemEdge {
+	cursor: String
 	node: TranslatableItem
 }
 
@@ -10509,7 +10991,6 @@ type UploadError {
 
 type User implements Node & ObjectWithMetadata {
 	id: ID
-	privateMetadata: [MetadataItem!]!
 	metadata: [MetadataItem!]!
 	email: String
 	firstName: String
@@ -10530,13 +11011,23 @@ type User implements Node & ObjectWithMetadata {
 	customerType: CustomerType
 	lastLogin: DateTime
 	dateJoined: DateTime
+	languageCode: String
+	events: [CustomerEvent!]!
 	assignedAttributes(limit: Int): [AssignedAttribute!]!
 	giftCards(before: String, after: String, first: Int, last: Int): GiftCardCountableConnection
+	checkout: Checkout
+	checkoutTokens(channel: String): [String!]!
+	checkoutIds(channel: String): [ID!]!
+	checkouts(channel: String, before: String, after: String, first: Int, last: Int): CheckoutCountableConnection
 	orders(where: CustomerOrderWhereInput, before: String, after: String, first: Int, last: Int): OrderCountableConnection
 	avatar(size: Int, format: ThumbnailFormatEnum): Image
 	genIfaceId: ID
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
+	privateMetadata: [MetadataItem!]!
 }
 
 type UserAvatarDelete {
@@ -10607,6 +11098,12 @@ input UserSortingInput {
 	field: UserSortField!
 }
 
+type VAT {
+	countryCode: String!
+	standardRate: Float
+	reducedRates: [ReducedRate!]!
+}
+
 enum VariantAttributeScope {
 	ALL
 	VARIANT_SELECTION
@@ -10628,6 +11125,8 @@ type VariantPricingInfo {
 	price: TaxedMoney
 	priceUndiscounted: TaxedMoney
 	discount: TaxedMoney
+	priceLocalCurrency: TaxedMoney
+	discountLocalCurrency: TaxedMoney
 }
 
 type VendorPayload {
@@ -10645,7 +11144,6 @@ input VendorRegisterInput {
 
 type Voucher implements Node & ObjectWithMetadata {
 	id: ID
-	privateMetadata: [MetadataItem!]!
 	metadata: [MetadataItem!]!
 	name: String
 	externalReference: String
@@ -10664,6 +11162,7 @@ type Voucher implements Node & ObjectWithMetadata {
 	type: String
 	channelListings: [VoucherChannelListing!]!
 	discountValue: Float
+	currency: String
 	codes(before: String, after: String, first: Int, last: Int): VoucherCodeCountableConnection
 	categories(before: String, after: String, first: Int, last: Int): CategoryCountableConnection
 	collections(before: String, after: String, first: Int, last: Int): CollectionCountableConnection
@@ -10671,8 +11170,12 @@ type Voucher implements Node & ObjectWithMetadata {
 	variants(before: String, after: String, first: Int, last: Int): ProductVariantCountableConnection
 	translation(languageCode: LanguageCodeEnum!): VoucherTranslation
 	genIfaceId: ID
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
+	privateMetadata: [MetadataItem!]!
 }
 
 type VoucherAddCatalogues {
@@ -10734,15 +11237,18 @@ type VoucherCodeCountableConnection {
 }
 
 type VoucherCodeCountableEdge {
+	cursor: String
 	node: VoucherCode
 }
 
 type VoucherCountableConnection {
 	pageInfo: PageInfo
 	edges: [VoucherCountableEdge!]!
+	totalCount: Int
 }
 
 type VoucherCountableEdge {
+	cursor: String
 	node: Voucher
 }
 
@@ -10867,7 +11373,6 @@ enum WalletTxTypeEnum {
 
 type Warehouse implements Node & ObjectWithMetadata {
 	id: ID
-	privateMetadata: [MetadataItem!]!
 	metadata: [MetadataItem!]!
 	name: String
 	slug: String
@@ -10880,8 +11385,12 @@ type Warehouse implements Node & ObjectWithMetadata {
 	shippingZones(before: String, after: String, first: Int, last: Int): ShippingZoneCountableConnection
 	stocks(first: Int): [Stock!]!
 	genIfaceId: ID
+	metafield(key: String!): String
+	metafields(keys: [String!]): Metadata
+	privateMetafield(key: String!): String
+	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
-	genIfacePrivateMetadata: [MetadataItem!]!
+	privateMetadata: [MetadataItem!]!
 }
 
 enum WarehouseClickAndCollectOptionEnum {
@@ -10897,6 +11406,7 @@ type WarehouseCountableConnection {
 }
 
 type WarehouseCountableEdge {
+	cursor: String
 	node: Warehouse
 }
 

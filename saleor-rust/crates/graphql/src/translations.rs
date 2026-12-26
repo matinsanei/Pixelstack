@@ -20,16 +20,23 @@ pub struct TranslationQuery;
 pub struct TranslationMutation;
 
 fn terr(message: String) -> gen::TranslationError {
+    let code = crate::common::infer_error_code(&message).to_string();
+    let field = crate::common::infer_error_field(&message);
+    let msg = if message.to_lowercase().contains("duplicate key") && message.to_lowercase().contains("slug") {
+        "Translation with this slug and language code already exists".to_string()
+    } else {
+        message
+    };
     gen::TranslationError {
-        field: None,
-        message: Some(message),
-        code: None,
+        field,
+        message: Some(msg),
+        code: Some(code),
     }
 }
 
 pub(crate) fn language_display(lang: &str) -> crate::commerce::GqlLanguageDisplay {
     crate::commerce::GqlLanguageDisplay {
-        code: lang.to_string(),
+        code: lang.replace('-', "_").to_uppercase(),
         language: language_name(lang).unwrap_or(lang).to_string(),
     }
 }
@@ -639,10 +646,13 @@ impl TranslationQuery {
         let rows: Vec<_> = all_rows.into_iter().skip(off).take((lim + 1) as usize).collect();
         let has_next = rows.len() as i64 > lim;
         let mut edges = vec![];
-        for r in rows.into_iter().take(lim as usize) {
+        for (idx, r) in rows.into_iter().take(lim as usize).enumerate() {
             if let Some(id) = row_id(&r) {
                 if let Some(node) = content_for(db, &kind, id).await {
-                    edges.push(gen::TranslatableItemEdge { node: Some(node) });
+                    edges.push(gen::TranslatableItemEdge {
+                        cursor: Some(common::encode_cursor(off + idx)),
+                        node: Some(node),
+                    });
                 }
             }
         }
@@ -904,10 +914,12 @@ pub struct GqlProductVariantReorderAttributeValues {
 }
 
 fn perr(message: String) -> gen::ProductError {
+    let code = crate::common::infer_product_error_code(&message);
+    let field = crate::common::infer_error_field(&message);
     gen::ProductError {
-        field: None,
+        field,
         message: Some(message),
-        code: None,
+        code: Some(code),
         attributes: None,
         values: None,
     }
@@ -1322,6 +1334,16 @@ impl TranslationMutation {
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let lang = gen::language_code_value(&language_code);
+        if !input.full_description.is_undefined() {
+            return Ok(gen::ProductTranslate {
+                errors: vec![gen::TranslationError {
+                    field: Some("fullDescription".into()),
+                    code: Some("INVALID".into()),
+                    message: Some("Full descriptions are only supported for categories and collections.".into()),
+                }],
+                product: None,
+            });
+        }
         let Some(eid) = gid_of(&id) else {
             return Ok(gen::ProductTranslate {
                 errors: vec![terr("bad id".into())],
@@ -1444,7 +1466,7 @@ impl TranslationMutation {
                 ),
                 (
                     "full_description",
-                    input.full_description.clone().map(|d| d.0.clone()),
+                    input.full_description.value().map(|d| d.0.clone()),
                 ),
             ],
         )
@@ -1502,7 +1524,7 @@ impl TranslationMutation {
                 ),
                 (
                     "full_description",
-                    input.full_description.clone().map(|d| d.0.clone()),
+                    input.full_description.value().map(|d| d.0.clone()),
                 ),
             ],
         )
@@ -1828,35 +1850,67 @@ impl TranslationMutation {
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let _ = error_policy;
-        // Pre-validation pass (existence) for all-or-nothing semantics.
-        let mut rows = vec![];
+        // Pre-validation pass (existence & disallowed fields) for all-or-nothing semantics.
+        let reject_everything = matches!(error_policy, Some(gen::ErrorPolicyEnum::REJECTEVERYTHING) | None);
+        let mut results: Vec<GqlProductBulkTranslateResult> = vec![];
+        let mut rows: Vec<(usize, i32, String, gen::TranslationInput)> = vec![];
+        let mut has_error = false;
         for t in &translations {
+            let idx = results.len();
+            results.push(GqlProductBulkTranslateResult {
+                translation: None,
+                errors: vec![],
+            });
+            if t.id.is_some() && t.external_reference.is_some() {
+                has_error = true;
+                results[idx].errors.push(gen::TranslationError {
+                    field: None,
+                    code: Some("INVALID".into()),
+                    message: Some("Argument 'id' cannot be combined with 'externalReference'".into()),
+                });
+                continue;
+            }
+            if !t.translation_fields.full_description.is_undefined() {
+                has_error = true;
+                results[idx].errors.push(gen::TranslationError {
+                    field: Some("fullDescription".into()),
+                    code: Some("INVALID".into()),
+                    message: Some("Full descriptions are only supported for categories and collections.".into()),
+                });
+                continue;
+            }
             let eid = match t.id.as_ref().and_then(|i| gid_of(i)) {
                 Some(e) => e,
                 None => {
-                    return Ok(GqlProductBulkTranslate {
-                        count: Some(0),
-                        results: vec![],
-                        errors: vec![terr(
-                            "bad product id (externalReference lookup is not supported)".into(),
-                        )],
-                    })
+                    has_error = true;
+                    results[idx].errors.push(gen::TranslationError {
+                        field: Some("id".into()),
+                        code: Some("NOT_FOUND".into()),
+                        message: Some("bad product id (externalReference lookup is not supported)".into()),
+                    });
+                    continue;
                 }
             };
-            let lang = gen::language_code_value(&t.language_code);
-            rows.push((eid, lang, t.translation_fields.clone()));
-        }
-        for (eid, _, _) in &rows {
-            if product_exists(db, *eid).await.is_err() {
-                return Ok(GqlProductBulkTranslate {
-                    count: Some(0),
-                    results: vec![],
-                    errors: vec![terr(format!("product {eid} not found"))],
+            let lang = gen::language_code_value(&t.language_code).to_string();
+            if product_exists(db, eid).await.is_err() {
+                has_error = true;
+                results[idx].errors.push(gen::TranslationError {
+                    field: Some("id".into()),
+                    code: Some("NOT_FOUND".into()),
+                    message: Some(format!("product {eid} not found")),
                 });
+                continue;
             }
+            rows.push((idx, eid, lang, t.translation_fields.clone()));
         }
-        let mut results = vec![];
-        for (eid, lang, f) in rows {
+        if has_error && reject_everything {
+            return Ok(GqlProductBulkTranslate {
+                count: Some(0),
+                results,
+                errors: vec![],
+            });
+        }
+        for (idx, eid, lang, f) in rows {
             let r = upsert_tr(
                 db,
                 "product_product",
@@ -1873,15 +1927,8 @@ impl TranslationMutation {
                 &[("description", f.description.clone().map(|d| d.0.clone()))],
             )
             .await;
-            match r {
-                Ok(()) => results.push(GqlProductBulkTranslateResult {
-                    translation: None,
-                    errors: vec![],
-                }),
-                Err(e) => results.push(GqlProductBulkTranslateResult {
-                    translation: None,
-                    errors: vec![terr(e)],
-                }),
+            if let Err(e) = r {
+                results[idx].errors.push(terr(e));
             }
         }
         let n = results.iter().filter(|r| r.errors.is_empty()).count() as i32;
@@ -1905,6 +1952,20 @@ impl TranslationMutation {
         let _ = error_policy;
         let mut rows = vec![];
         for t in &translations {
+            if t.id.is_some() && t.external_reference.is_some() {
+                return Ok(GqlProductVariantBulkTranslate {
+                    count: Some(0),
+                    results: vec![GqlProductVariantBulkTranslateResult {
+                        translation: None,
+                        errors: vec![gen::TranslationError {
+                            field: None,
+                            code: Some("INVALID".into()),
+                            message: Some("Argument 'id' cannot be combined with 'externalReference'".into()),
+                        }],
+                    }],
+                    errors: vec![],
+                });
+            }
             let eid = match t.id.as_ref().and_then(|i| gid_of(i)) {
                 Some(e) => e,
                 None => {
@@ -1968,12 +2029,27 @@ impl TranslationMutation {
         let _ = error_policy;
         let mut results = vec![];
         for t in &translations {
+            if t.id.is_some() && t.external_reference.is_some() {
+                results.push(GqlAttributeBulkTranslateResult {
+                    translation: None,
+                    errors: vec![gen::TranslationError {
+                        field: None,
+                        code: Some("INVALID".into()),
+                        message: Some("Argument 'id' cannot be combined with 'externalReference'".into()),
+                    }],
+                });
+                continue;
+            }
             let eid = match t.id.as_ref().and_then(|i| gid_of(i)) {
                 Some(e) => e,
                 None => {
                     results.push(GqlAttributeBulkTranslateResult {
                         translation: None,
-                        errors: vec![terr("bad attribute id".into())],
+                        errors: vec![gen::TranslationError {
+                            field: Some("id".into()),
+                            code: Some("NOT_FOUND".into()),
+                            message: Some("bad attribute id".into()),
+                        }],
                     });
                     continue;
                 }
@@ -2021,12 +2097,27 @@ impl TranslationMutation {
         let _ = error_policy;
         let mut results = vec![];
         for t in &translations {
+            if t.id.is_some() && t.external_reference.is_some() {
+                results.push(GqlAttributeValueBulkTranslateResult {
+                    translation: None,
+                    errors: vec![gen::TranslationError {
+                        field: None,
+                        code: Some("INVALID".into()),
+                        message: Some("Argument 'id' cannot be combined with 'externalReference'".into()),
+                    }],
+                });
+                continue;
+            }
             let eid = match t.id.as_ref().and_then(|i| gid_of(i)) {
                 Some(e) => e,
                 None => {
                     results.push(GqlAttributeValueBulkTranslateResult {
                         translation: None,
-                        errors: vec![terr("bad value id".into())],
+                        errors: vec![gen::TranslationError {
+                            field: Some("id".into()),
+                            code: Some("NOT_FOUND".into()),
+                            message: Some("AttributeValue not found.".into()),
+                        }],
                     });
                     continue;
                 }

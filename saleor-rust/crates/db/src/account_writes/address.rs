@@ -245,6 +245,24 @@ pub async fn set_default_address(
     let Some(u) = account_user::Entity::find_by_id(user_id).one(db).await? else {
         return Err(fail("user not found"));
     };
+    // Parity with Saleor `change_user_default_address`: if the user already has
+    // a default address of this kind that isn't in `user.addresses`, link it so
+    // replacing the default doesn't orphan/lose it.
+    let prev_default = match kind {
+        DefaultKind::Shipping => u.default_shipping_address_id,
+        DefaultKind::Billing => u.default_billing_address_id,
+    };
+    if let Some(prev_id) = prev_default {
+        if prev_id != addr_id && !user_owns(db, user_id, prev_id).await? {
+            account_user_addresses::ActiveModel {
+                user_id: Set(user_id),
+                address_id: Set(prev_id),
+                ..Default::default()
+            }
+            .insert(db)
+            .await?;
+        }
+    }
     let mut am: account_user::ActiveModel = u.into();
     match kind {
         DefaultKind::Shipping => am.default_shipping_address_id = Set(Some(addr_id)),

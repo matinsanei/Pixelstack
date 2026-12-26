@@ -97,22 +97,28 @@ async fn add_codes(
     codes: &[String],
     _currency: &str,
 ) -> Result<()> {
-    for code in codes {
-        let code = code.trim();
-        if code.is_empty() {
-            continue;
-        }
+    let mut seen = std::collections::HashSet::new();
+    for raw in codes {
+        let trimmed = raw.trim();
+        let code = if trimmed.is_empty() {
+            Uuid::new_v4().simple().to_string()[..12].to_uppercase()
+        } else {
+            if !seen.insert(trimmed.to_string()) {
+                return Err(fail("Duplicated promo codes provided."));
+            }
+            trimmed.to_string()
+        };
         let exists = discount_vouchercode::Entity::find()
-            .filter(discount_vouchercode::Column::Code.eq(code))
+            .filter(discount_vouchercode::Column::Code.eq(&code))
             .one(txn)
             .await?
             .is_some();
         if exists {
-            return Err(fail(format!("voucher code {code} already exists")));
+            return Err(fail(format!("Promo code already exists: {code}")));
         }
         discount_vouchercode::ActiveModel {
             id: Set(Uuid::new_v4()),
-            code: Set(code.to_string()),
+            code: Set(code),
             voucher_id: Set(voucher_id),
             is_active: Set(true),
             used: Set(0),
@@ -132,15 +138,22 @@ pub async fn create_voucher(
     v: &NewVoucher,
     currency: &str,
 ) -> Result<i32> {
-    if v.codes.iter().all(|c| c.trim().is_empty()) {
-        return Err(fail("at least one voucher code is required"));
-    }
     if let Some(e) = v.end {
         if e < v.start {
             return Err(fail("end date cannot precede start date"));
         }
     }
     let txn = db.begin().await?;
+    if let Some(ref ext) = v.external_reference {
+        let dup = discount_voucher::Entity::find()
+            .filter(discount_voucher::Column::ExternalReference.eq(ext))
+            .one(&txn)
+            .await?
+            .is_some();
+        if dup {
+            return Err(fail("Voucher with this External reference already exists."));
+        }
+    }
     let row = discount_voucher::ActiveModel {
         r#type: Set(v.voucher_type.clone()),
         name: Set(v.name.clone()),
@@ -244,6 +257,17 @@ pub async fn update_voucher(
         am.single_use = Set(x);
     }
     if let Some(ext) = upd.external_reference.clone() {
+        if let Some(ref ext_val) = ext {
+            let dup = discount_voucher::Entity::find()
+                .filter(discount_voucher::Column::ExternalReference.eq(ext_val))
+                .filter(discount_voucher::Column::Id.ne(id))
+                .one(&txn)
+                .await?
+                .is_some();
+            if dup {
+                return Err(fail("Voucher with this External reference already exists."));
+            }
+        }
         am.external_reference = Set(ext);
     }
     am.update(&txn).await?;

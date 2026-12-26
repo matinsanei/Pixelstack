@@ -225,7 +225,9 @@ async fn staff_or_app(ctx: &Context<'_>, db: &sea_orm::DatabaseConnection) -> Re
     if crate::account::app_caller(ctx, db).await.is_ok() {
         return Ok(());
     }
-    let (uid, _) = crate::account::requester(ctx, db).await?;
+    let Ok((uid, _)) = crate::account::requester(ctx, db).await else {
+        return Err(crate::common::permission_denied(&[]));
+    };
     use saleor_rustify_db::entities::account_user::{Column as UCol, Entity as UEnt};
     let staff: Option<bool> = UEnt::find_by_id(uid)
         .select_only()
@@ -237,14 +239,16 @@ async fn staff_or_app(ctx: &Context<'_>, db: &sea_orm::DatabaseConnection) -> Re
     if staff == Some(true) {
         Ok(())
     } else {
-        Err(Error::new("staff or app authentication required"))
+        Err(crate::common::permission_denied(&[]))
     }
 }
 
 /// Staff user behind the JWT (Django avatar mutations act on context user and
 /// require AUTHENTICATED_STAFF_USER).
 async fn staff_user(ctx: &Context<'_>, db: &sea_orm::DatabaseConnection) -> Result<i32, Error> {
-    let (uid, _) = crate::account::requester(ctx, db).await?;
+    let Ok((uid, _)) = crate::account::requester(ctx, db).await else {
+        return Err(crate::common::permission_denied(&[]));
+    };
     use saleor_rustify_db::entities::account_user::{Column as UCol, Entity as UEnt};
     let staff: Option<bool> = UEnt::find_by_id(uid)
         .select_only()
@@ -256,7 +260,7 @@ async fn staff_user(ctx: &Context<'_>, db: &sea_orm::DatabaseConnection) -> Resu
     if staff == Some(true) {
         Ok(uid)
     } else {
-        Err(Error::new("staff only"))
+        Err(crate::common::permission_denied(&[]))
     }
 }
 
@@ -271,10 +275,12 @@ fn aerr(message: String) -> Vec<crate::account::GqlAccountError> {
 }
 
 fn uerr(message: String) -> Vec<gen::UploadError> {
+    let code = crate::common::infer_error_code(&message).to_string();
+    let field = crate::common::infer_error_field(&message);
     vec![gen::UploadError {
-        field: None,
+        field,
         message: Some(message),
-        code: None,
+        code: Some(code),
     }]
 }
 
@@ -340,12 +346,7 @@ impl UploadsMutation {
     async fn file_upload(&self, ctx: &Context<'_>, file: Upload) -> Result<gen::FileUpload> {
         let g = ctx.data::<crate::context::GqlContext>()?;
         let db = g.db()?;
-        if let Err(e) = staff_or_app(ctx, db).await {
-            return Ok(gen::FileUpload {
-                uploaded_file: None,
-                errors: uerr(e.message.to_string()),
-            });
-        }
+        staff_or_app(ctx, db).await?;
         let up = read_upload(ctx, &file).await.map_err(Error::new)?;
         let mime = match check_file(&up.filename, &up.bytes, false) {
             Ok(m) => m,
@@ -404,18 +405,27 @@ impl UploadsMutation {
         crate::storage::store_key(&rel, &up.bytes, &mime)
             .await
             .map_err(Error::new)?;
-        if let Err(e) = clear_avatar(db, uid, current).await {
+        // Persist the new avatar pointer BEFORE deleting the old file so a DB
+        // failure never leaves the user with a broken/missing previous avatar.
+        let user_row = match UEnt::find_by_id(uid).one(db).await {
+            Ok(Some(r)) => r,
+            Ok(None) => {
+                crate::storage::delete_upload(&rel).await;
+                return Err(Error::new("user not found"));
+            }
+            Err(e) => {
+                crate::storage::delete_upload(&rel).await;
+                return Err(Error::new(e.to_string()));
+            }
+        };
+        let mut am: saleor_rustify_db::entities::account_user::ActiveModel = user_row.into();
+        am.avatar = Set(Some(rel.clone()));
+        if let Err(e) = am.update(db).await {
             crate::storage::delete_upload(&rel).await;
-            return Err(e);
+            return Err(Error::new(e.to_string()));
         }
-        let mut am: saleor_rustify_db::entities::account_user::ActiveModel = UEnt::find_by_id(uid)
-            .one(db)
-            .await
-            .map_err(|e| Error::new(e.to_string()))?
-            .ok_or_else(|| Error::new("user not found"))?
-            .into();
-        am.avatar = Set(Some(rel));
-        am.update(db).await.map_err(|e| Error::new(e.to_string()))?;
+        // Best-effort cleanup of the previous avatar + thumbnails after commit.
+        clear_avatar(db, uid, current).await?;
         let user = crate::account::assemble_user(db, uid, &uid.to_string())
             .await
             .map_err(Error::new)?;

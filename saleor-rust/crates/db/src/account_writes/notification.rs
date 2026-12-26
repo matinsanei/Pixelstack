@@ -90,18 +90,32 @@ pub async fn update_notification_recipient(
         .one(db)
         .await?
         .ok_or_else(|| fail(format!("recipient {id} not found")))?;
-    let mut am: account_staffnotificationrecipient::ActiveModel = row.into();
-    if let Some(u) = user_id {
-        if let Some(uid) = u {
-            let usr = identity(db, uid).await?.ok_or_else(|| fail("user not found"))?;
-            if !usr.is_staff {
-                return Err(fail("only staff users can receive notifications"));
+    let next_user = match user_id {
+        Some(u) => {
+            if let Some(uid) = u {
+                let usr = identity(db, uid).await?.ok_or_else(|| fail("user not found"))?;
+                if !usr.is_staff {
+                    return Err(fail("only staff users can receive notifications"));
+                }
             }
+            u
         }
-        am.user_id = Set(u);
+        None => row.user_id,
+    };
+    let email_provided = email.is_some();
+    let next_email = match email {
+        Some(e) => e.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
+        None => row.staff_email.clone(),
+    };
+    if next_user.is_none() && next_email.is_none() {
+        return Err(fail("User and email cannot be set empty"));
     }
-    if let Some(e) = email {
-        am.staff_email = Set(e.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()));
+    let mut am: account_staffnotificationrecipient::ActiveModel = row.into();
+    if user_id.is_some() {
+        am.user_id = Set(next_user);
+    }
+    if email_provided {
+        am.staff_email = Set(next_email);
     }
     if let Some(a) = active {
         am.active = Set(a);

@@ -41,6 +41,7 @@ pub struct GqlCheckoutVariant {
 }
 
 #[derive(SimpleObject, Clone)]
+#[graphql(complex)]
 pub struct GqlCheckoutLine {
     pub id: ID,
     pub variant_id: ID,
@@ -57,10 +58,63 @@ pub struct GqlCheckoutLine {
     pub prior_total_price: Option<Money>,
     #[graphql(name = "priorUnitPrice")]
     pub prior_unit_price: Option<Money>,
-    #[graphql(name = "priceOverrideReason")]
+    #[graphql(skip)]
     pub price_override_reason: Option<String>,
     pub is_gift: bool,
     pub variant: Option<GqlCheckoutVariant>,
+    pub problems: Vec<GqlCheckoutLineProblem>,
+}
+
+#[ComplexObject]
+impl GqlCheckoutLine {
+    #[graphql(name = "priceOverrideReason")]
+    async fn price_override_reason(&self, ctx: &Context<'_>) -> Result<Option<String>> {
+        crate::account::require_any_perm(ctx, &["manage_checkouts", "handle_checkouts"]).await?;
+        Ok(self.price_override_reason.clone())
+    }
+}
+
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "CheckoutLineProblemInsufficientStock")]
+pub struct GqlCheckoutLineProblemInsufficientStock {
+    #[graphql(name = "availableQuantity")]
+    pub available_quantity: Option<i32>,
+    pub line: GqlCheckoutLine,
+    pub variant: GqlCheckoutVariant,
+}
+
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "CheckoutLineProblemVariantNotAvailable")]
+pub struct GqlCheckoutLineProblemVariantNotAvailable {
+    pub line: GqlCheckoutLine,
+}
+
+#[derive(Union, Clone)]
+#[graphql(name = "CheckoutLineProblem")]
+pub enum GqlCheckoutLineProblem {
+    InsufficientStock(Box<GqlCheckoutLineProblemInsufficientStock>),
+    VariantNotAvailable(Box<GqlCheckoutLineProblemVariantNotAvailable>),
+}
+
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "CheckoutProblemDeliveryMethodStale")]
+pub struct GqlCheckoutProblemDeliveryMethodStale {
+    pub delivery: GqlDelivery,
+}
+
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "CheckoutProblemDeliveryMethodInvalid")]
+pub struct GqlCheckoutProblemDeliveryMethodInvalid {
+    pub delivery: GqlDelivery,
+}
+
+#[derive(Union, Clone)]
+#[graphql(name = "CheckoutProblem")]
+pub enum GqlCheckoutProblem {
+    DeliveryMethodStale(Box<GqlCheckoutProblemDeliveryMethodStale>),
+    DeliveryMethodInvalid(Box<GqlCheckoutProblemDeliveryMethodInvalid>),
+    InsufficientStock(Box<GqlCheckoutLineProblemInsufficientStock>),
+    VariantNotAvailable(Box<GqlCheckoutLineProblemVariantNotAvailable>),
 }
 
 #[derive(SimpleObject, Clone)]
@@ -100,7 +154,7 @@ pub struct GqlCheckout {
     pub id: ID,
     #[graphql(skip)]
     pub channel: String,
-    pub email: String,
+    pub email: Option<String>,
     pub currency: String,
     pub total: Money,
     pub lines: Vec<GqlCheckoutLine>,
@@ -123,7 +177,7 @@ pub struct GqlCheckout {
     #[graphql(name = "delivery")]
     pub delivery: Option<GqlDelivery>,
     #[graphql(name = "problems")]
-    pub problems: Vec<serde_json::Value>,
+    pub problems: Vec<GqlCheckoutProblem>,
     #[graphql(name = "subtotalPrice")]
     pub subtotal_price: crate::order::GqlTaxedMoney,
     #[graphql(name = "shippingPrice")]
@@ -217,18 +271,220 @@ impl GqlCheckout {
     }
 
     #[graphql(name = "chargeStatus")]
-    async fn charge_status(&self) -> String {
-        "NONE".into()
+    async fn charge_status(&self, ctx: &Context<'_>) -> Result<String> {
+        let g = ctx.data::<GqlContext>()?;
+        let db = g.db()?;
+        let tok = Uuid::parse_str(&self.token).map_err(|e| Error::new(e.to_string()))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        let status = saleor_rustify_db::entities::checkout_checkout::Entity::find_by_id(tok)
+            .select_only()
+            .column(saleor_rustify_db::entities::checkout_checkout::Column::ChargeStatus)
+            .into_tuple::<String>()
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+            .unwrap_or_else(|| "none".into());
+        Ok(status.to_uppercase())
     }
 
     #[graphql(name = "authorizeStatus")]
-    async fn authorize_status(&self) -> String {
-        "NONE".into()
+    async fn authorize_status(&self, ctx: &Context<'_>) -> Result<String> {
+        let g = ctx.data::<GqlContext>()?;
+        let db = g.db()?;
+        let tok = Uuid::parse_str(&self.token).map_err(|e| Error::new(e.to_string()))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        let status = saleor_rustify_db::entities::checkout_checkout::Entity::find_by_id(tok)
+            .select_only()
+            .column(saleor_rustify_db::entities::checkout_checkout::Column::AuthorizeStatus)
+            .into_tuple::<String>()
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+            .unwrap_or_else(|| "none".into());
+        Ok(status.to_uppercase())
     }
 
     #[graphql(name = "availableCollectionPoints")]
-    async fn available_collection_points(&self) -> Vec<gen::Warehouse> {
-        vec![]
+    async fn available_collection_points(&self, ctx: &Context<'_>) -> Result<Vec<gen::Warehouse>> {
+        let g = ctx.data::<GqlContext>()?;
+        let db = g.db()?;
+        let tok = Uuid::parse_str(&self.token).map_err(|e| Error::new(e.to_string()))?;
+        if !saleor_rustify_db::checkout_store::checkout_requires_shipping(db, tok)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+        {
+            return Ok(vec![]);
+        }
+        let Some((co, lines)) = saleor_rustify_db::checkout_store::load_checkout(db, tok)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+        else {
+            return Ok(vec![]);
+        };
+        use saleor_rustify_db::entities::{
+            account_address, product_productvariant, warehouse_allocation,
+            warehouse_channelwarehouse, warehouse_reservation, warehouse_stock,
+            warehouse_warehouse,
+        };
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
+        let ch_wh_ids: Vec<Uuid> = warehouse_channelwarehouse::Entity::find()
+            .select_only()
+            .column(warehouse_channelwarehouse::Column::WarehouseId)
+            .filter(warehouse_channelwarehouse::Column::ChannelId.eq(co.channel_id))
+            .into_tuple::<Uuid>()
+            .all(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        if ch_wh_ids.is_empty() {
+            return Ok(vec![]);
+        }
+        let cc_warehouses = warehouse_warehouse::Entity::find()
+            .filter(warehouse_warehouse::Column::Id.is_in(ch_wh_ids.clone()))
+            .filter(
+                warehouse_warehouse::Column::ClickAndCollectOption
+                    .is_in(["local".to_string(), "all".to_string()]),
+            )
+            .order_by_asc(warehouse_warehouse::Column::Name)
+            .order_by_asc(warehouse_warehouse::Column::Id)
+            .all(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        if cc_warehouses.is_empty() {
+            return Ok(vec![]);
+        }
+        let mut req_qty: HashMap<i32, i32> = HashMap::new();
+        let mut own_line_ids: Vec<Uuid> = Vec::with_capacity(lines.len());
+        for l in &lines {
+            own_line_ids.push(l.id);
+            if !l.is_gift && l.quantity > 0 {
+                *req_qty.entry(l.variant_id).or_insert(0) += l.quantity;
+            }
+        }
+        let tracked_req: Vec<(i32, i32)> = if req_qty.is_empty() {
+            vec![]
+        } else {
+            let vids: Vec<i32> = req_qty.keys().copied().collect();
+            let tracked: Vec<i32> = product_productvariant::Entity::find()
+                .select_only()
+                .column(product_productvariant::Column::Id)
+                .filter(product_productvariant::Column::Id.is_in(vids))
+                .filter(product_productvariant::Column::TrackInventory.eq(true))
+                .into_tuple::<i32>()
+                .all(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?;
+            tracked
+                .into_iter()
+                .filter_map(|vid| req_qty.get(&vid).map(|&q| (vid, q)))
+                .collect()
+        };
+        let mut eligible: Vec<warehouse_warehouse::Model> = Vec::new();
+        if tracked_req.is_empty() {
+            eligible = cc_warehouses;
+        } else {
+            let tracked_vids: Vec<i32> = tracked_req.iter().map(|(v, _)| *v).collect();
+            let stocks = warehouse_stock::Entity::find()
+                .filter(warehouse_stock::Column::WarehouseId.is_in(ch_wh_ids))
+                .filter(warehouse_stock::Column::ProductVariantId.is_in(tracked_vids))
+                .all(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?;
+            let stock_ids: Vec<i32> = stocks.iter().map(|s| s.id).collect();
+            let mut alloc_by_stock: HashMap<i32, i32> = HashMap::new();
+            let mut res_by_stock: HashMap<i32, i32> = HashMap::new();
+            if !stock_ids.is_empty() {
+                let alloc_rows: Vec<(i32, i32)> = warehouse_allocation::Entity::find()
+                    .select_only()
+                    .column(warehouse_allocation::Column::StockId)
+                    .column(warehouse_allocation::Column::QuantityAllocated)
+                    .filter(warehouse_allocation::Column::StockId.is_in(stock_ids.clone()))
+                    .into_tuple::<(i32, i32)>()
+                    .all(db)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?;
+                for (sid, q) in alloc_rows {
+                    *alloc_by_stock.entry(sid).or_insert(0) += q;
+                }
+                let now_ts = chrono::Utc::now().fixed_offset();
+                let mut rq = warehouse_reservation::Entity::find()
+                    .select_only()
+                    .column(warehouse_reservation::Column::StockId)
+                    .column(warehouse_reservation::Column::QuantityReserved)
+                    .filter(warehouse_reservation::Column::StockId.is_in(stock_ids))
+                    .filter(warehouse_reservation::Column::ReservedUntil.gt(now_ts));
+                if !own_line_ids.is_empty() {
+                    rq = rq.filter(
+                        warehouse_reservation::Column::CheckoutLineId.is_not_in(own_line_ids),
+                    );
+                }
+                let res_rows: Vec<(i32, i32)> = rq
+                    .into_tuple::<(i32, i32)>()
+                    .all(db)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?;
+                for (sid, q) in res_rows {
+                    *res_by_stock.entry(sid).or_insert(0) += q;
+                }
+            }
+            let mut free_by_wh_var: HashMap<(Uuid, i32), i32> = HashMap::new();
+            let mut free_total_var: HashMap<i32, i32> = HashMap::new();
+            for s in stocks {
+                let a = alloc_by_stock.get(&s.id).copied().unwrap_or(0);
+                let r = res_by_stock.get(&s.id).copied().unwrap_or(0);
+                let free = (s.quantity - a - r).max(0);
+                *free_by_wh_var
+                    .entry((s.warehouse_id, s.product_variant_id))
+                    .or_insert(0) += free;
+                *free_total_var.entry(s.product_variant_id).or_insert(0) += free;
+            }
+            let all_ok = tracked_req
+                .iter()
+                .all(|(vid, q)| free_total_var.get(vid).copied().unwrap_or(0) >= *q);
+            for w in cc_warehouses {
+                let ok = if w.click_and_collect_option == "all" {
+                    all_ok
+                } else {
+                    tracked_req.iter().all(|(vid, q)| {
+                        free_by_wh_var.get(&(w.id, *vid)).copied().unwrap_or(0) >= *q
+                    })
+                };
+                if ok {
+                    eligible.push(w);
+                }
+            }
+        }
+        let addr_ids: Vec<i32> = eligible.iter().map(|w| w.address_id).collect();
+        let addr_map: HashMap<i32, account_address::Model> = if addr_ids.is_empty() {
+            HashMap::new()
+        } else {
+            account_address::Entity::find()
+                .filter(account_address::Column::Id.is_in(addr_ids))
+                .all(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+                .into_iter()
+                .map(|a| (a.id, a))
+                .collect()
+        };
+        Ok(eligible
+            .into_iter()
+            .map(|w| gen::Warehouse {
+                id: Some(ID(crate::common::gid("Warehouse", w.id))),
+                private_metadata: vec![],
+                metadata: crate::common::json_to_metadata_items(&w.metadata),
+                name: Some(w.name),
+                slug: Some(w.slug),
+                email: Some(w.email),
+                is_private: Some(w.is_private),
+                address: addr_map.get(&w.address_id).map(crate::account::to_gql_address),
+                click_and_collect_option: Some(w.click_and_collect_option.to_uppercase()),
+                company_name: addr_map
+                    .get(&w.address_id)
+                    .map(|a| a.company_name.clone())
+                    .filter(|s| !s.is_empty()),
+                external_reference: w.external_reference,
+            })
+            .collect())
     }
 
     #[graphql(name = "availablePaymentGateways")]
@@ -237,8 +493,21 @@ impl GqlCheckout {
     }
 
     #[graphql(name = "metadata")]
-    async fn metadata(&self) -> Vec<crate::common::MetadataItem> {
-        vec![]
+    async fn metadata(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        let g = ctx.data::<GqlContext>()?;
+        let db = g.db()?;
+        let tok = Uuid::parse_str(&self.token).map_err(|e| Error::new(e.to_string()))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        let meta = saleor_rustify_db::entities::checkout_checkout::Entity::find_by_id(tok)
+            .select_only()
+            .column(saleor_rustify_db::entities::checkout_checkout::Column::Metadata)
+            .into_tuple::<Option<serde_json::Value>>()
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+            .flatten()
+            .unwrap_or_else(|| serde_json::json!({}));
+        Ok(crate::common::json_to_metadata_items(&meta))
     }
 
     #[graphql(name = "user")]
@@ -423,8 +692,10 @@ fn assemble_legacy_payment(
 }
 
 fn taxed(amount: rust_decimal::Decimal, currency: &str) -> crate::order::GqlTaxedMoney {
+    let digits = saleor_rustify_core::discount::currency_precision(currency);
+    let rounded = amount.round_dp_with_strategy(digits, rust_decimal::RoundingStrategy::MidpointAwayFromZero);
     let m = Money {
-        amount: amount.to_string().parse::<f64>().unwrap_or(0.0),
+        amount: rounded.to_string().parse::<f64>().unwrap_or(0.0),
         currency: currency.to_string(),
         fraction_digits: None,
     };
@@ -536,7 +807,11 @@ pub(crate) fn to_gql_checkout(
     GqlCheckout {
         id: ID(crate::common::gid("Checkout", &d.id)),
         channel: d.channel,
-        email: d.email,
+        email: if d.email.trim().is_empty() {
+            None
+        } else {
+            Some(d.email)
+        },
         currency: d.currency.clone(),
         total: total.clone(),
         lines: lines
@@ -590,6 +865,7 @@ pub(crate) fn to_gql_checkout(
                     price_override_reason: l.price_override_reason.clone(),
                     is_gift: l.is_gift,
                     variant: None,
+                    problems: vec![],
                 }
             })
             .collect(),
@@ -714,10 +990,17 @@ pub struct CheckoutCreateInput {
 }
 
 fn ckerr(message: String) -> Vec<GqlCheckoutError> {
+    let code = if message.contains("cannot be combined")
+        || message.contains("At least one of arguments")
+    {
+        Some("GRAPHQL_ERROR".to_string())
+    } else {
+        None
+    };
     vec![GqlCheckoutError {
         field: None,
         message: Some(message),
-        code: None,
+        code,
         variants: None,
         lines: vec![],
         address_type: None,
@@ -781,6 +1064,20 @@ fn ckerr_at(field: &str, message: String, code: &str) -> Vec<GqlCheckoutError> {
     }]
 }
 
+const REASON_WITHOUT_OVERRIDE_MESSAGE: &str =
+    "Cannot set priceOverrideReason without a price override on the line.";
+
+fn clean_price_override_reason(reason: Option<&str>) -> Option<String> {
+    reason
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.chars().take(255).collect::<String>())
+}
+
+fn is_graphql_arg_error(msg: &str) -> bool {
+    msg.contains("cannot be combined") || msg.contains("At least one of arguments")
+}
+
 /// Resolve the checkout token from the new-API id soup (`id` preferred,
 /// deprecated `checkoutId`/`token` honored).
 fn resolve_token(
@@ -788,17 +1085,27 @@ fn resolve_token(
     checkout_id: Option<ID>,
     token: Option<String>,
 ) -> std::result::Result<Uuid, String> {
+    let has_id = id.is_some();
+    let has_cid = checkout_id.is_some();
+    let has_tok = token.is_some();
+    if (has_id && has_tok) || (has_id && has_cid) || (has_cid && has_tok) {
+        return Err("Argument 'id' cannot be combined with 'token' or 'checkoutId'.".to_string());
+    }
     for cand in [id, checkout_id] {
         if let Some(i) = cand {
             if let Some(t) = crate::common::parse_uuid_gid(&i.0) {
                 return Ok(t);
             }
+            return Err(format!("Invalid ID: {}. Expected: Checkout.", i.0));
         }
     }
-    if let Some(t) = token.and_then(|s| s.parse::<Uuid>().ok()) {
-        return Ok(t);
+    if let Some(t) = token {
+        if let Ok(u) = t.parse::<Uuid>() {
+            return Ok(u);
+        }
+        return Err(format!("Invalid ID: {}. Expected: Checkout.", t));
     }
-    Err("checkout id is required".to_string())
+    Err("At least one of arguments is required: 'token', 'id'.".to_string())
 }
 
 fn parse_price(p: &Option<gen::GenPositiveDecimal>) -> Option<rust_decimal::Decimal> {
@@ -940,7 +1247,9 @@ impl CheckoutLoadOpts {
         }
         let lines_sel = co.field("lines");
         let lines = lines_sel.exists();
-        let line_variants = lines && lines_sel.field("variant").exists();
+        let line_variants = (lines
+            && (lines_sel.field("variant").exists() || lines_sel.field("problems").exists()))
+            || co.field("problems").exists();
         let shipping = co.field("availableShippingMethods").exists()
             || co.field("shippingMethods").exists()
             || co.field("shippingMethod").exists()
@@ -1084,7 +1393,9 @@ async fn assemble_full_checkout_opts(
     use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
     // Ensure active promotions and totals are refreshed in real time
     if !opts.skip_refresh {
-        let _ = saleor_rustify_db::checkout_store::refresh_checkout_discounts_and_totals(db, token).await;
+        saleor_rustify_db::checkout_store::refresh_checkout_discounts_and_totals(db, token)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
     }
     let (co, lines) = saleor_rustify_db::checkout_store::load_checkout(db, token)
         .await
@@ -1102,42 +1413,75 @@ async fn assemble_full_checkout_opts(
             .await
             .map_err(|e| Error::new(e.to_string()))?;
         let mut disc: HashMap<Uuid, rust_decimal::Decimal> = HashMap::new();
+        let mut line_vouchers_sum = rust_decimal::Decimal::ZERO;
         for r in rows {
             if let Some(lid) = r.line_id {
                 *disc.entry(lid).or_insert(rust_decimal::Decimal::ZERO) += r.amount_value;
+                if r.r#type == "voucher" || r.unique_type.as_deref() == Some("voucher") {
+                    line_vouchers_sum += r.amount_value;
+                }
             }
         }
-        // Payable after line discounts, then distribute order-level discount.
-        let mut payable: HashMap<Uuid, rust_decimal::Decimal> = HashMap::new();
+        // Payable after line discounts (catalogue promo + specific-product voucher).
+        // Subtract `line_vouchers_sum` from `co.discount_amount` so specific-product
+        // vouchers are NEVER double-counted as an order-level discount across lines.
+        let mut eligible: Vec<(usize, rust_decimal::Decimal)> = Vec::new();
         let mut payable_sum = rust_decimal::Decimal::ZERO;
-        for line in lines.iter() {
+        for (idx, line) in lines.iter().enumerate() {
             if line.is_gift || line.quantity <= 0 {
                 continue;
             }
             let eff_unit = line.price_override.unwrap_or(line.undiscounted_unit_price_amount);
             let d = disc.get(&line.id).copied().unwrap_or(rust_decimal::Decimal::ZERO);
-            let p = (eff_unit * rust_decimal::Decimal::from(line.quantity) - d).max(rust_decimal::Decimal::ZERO);
-            payable.insert(line.id, p);
-            payable_sum += p;
+            let p = (eff_unit * rust_decimal::Decimal::from(line.quantity) - d)
+                .max(rust_decimal::Decimal::ZERO);
+            if p > rust_decimal::Decimal::ZERO {
+                payable_sum += p;
+                eligible.push((idx, p));
+            } else if d > rust_decimal::Decimal::ZERO {
+                out.lines[idx].unit_price = taxed(rust_decimal::Decimal::ZERO, &line.currency);
+                out.lines[idx].total_price = taxed(rust_decimal::Decimal::ZERO, &line.currency);
+            }
         }
-        let order_discount = co.discount_amount.max(rust_decimal::Decimal::ZERO);
-        for (line, gline) in lines.iter().zip(out.lines.iter_mut()) {
-            if line.is_gift || line.quantity <= 0 {
-                continue;
-            }
-            let mut gross = payable.get(&line.id).copied().unwrap_or(rust_decimal::Decimal::ZERO);
-            if order_discount > rust_decimal::Decimal::ZERO && payable_sum > rust_decimal::Decimal::ZERO {
-                let share = order_discount * gross / payable_sum;
-                gross = (gross - share).max(rust_decimal::Decimal::ZERO);
-            }
-            let eff_unit = line.price_override.unwrap_or(line.undiscounted_unit_price_amount);
+        let order_discount = (co.discount_amount - line_vouchers_sum)
+            .max(rust_decimal::Decimal::ZERO)
+            .min(payable_sum);
+        let precision = saleor_rustify_core::discount::currency_precision(&co.currency);
+        let mut remaining = order_discount;
+        let n_elig = eligible.len();
+        for (pos, (idx, p)) in eligible.into_iter().enumerate() {
+            let line = &lines[idx];
+            let gline = &mut out.lines[idx];
+            let share = if order_discount <= rust_decimal::Decimal::ZERO
+                || payable_sum <= rust_decimal::Decimal::ZERO
+            {
+                rust_decimal::Decimal::ZERO
+            } else if pos + 1 == n_elig {
+                remaining.min(p).max(rust_decimal::Decimal::ZERO)
+            } else {
+                let raw = (order_discount * p / payable_sum)
+                    .round_dp_with_strategy(
+                        precision,
+                        rust_decimal::RoundingStrategy::MidpointAwayFromZero,
+                    )
+                    .min(p)
+                    .min(remaining)
+                    .max(rust_decimal::Decimal::ZERO);
+                remaining -= raw;
+                raw
+            };
+            let gross = (p - share)
+                .round_dp_with_strategy(
+                    precision,
+                    rust_decimal::RoundingStrategy::MidpointAwayFromZero,
+                )
+                .max(rust_decimal::Decimal::ZERO);
             let d = disc.get(&line.id).copied().unwrap_or(rust_decimal::Decimal::ZERO);
             if d > rust_decimal::Decimal::ZERO || order_discount > rust_decimal::Decimal::ZERO {
                 let unit = gross / rust_decimal::Decimal::from(line.quantity);
                 gline.unit_price = taxed(unit, &line.currency);
                 gline.total_price = taxed(gross, &line.currency);
             }
-            let _ = eff_unit;
         }
     }
     // Voucher.
@@ -1159,9 +1503,38 @@ async fn assemble_full_checkout_opts(
     }
     // Shipping methods with a listing on this channel (L1 hot_cache when enabled).
     if opts.shipping {
-    let cached_methods = saleor_rustify_db::hot_cache::shipping_methods(db, co.channel_id)
-        .await
-        .map_err(|e| Error::new(e.to_string()))?;
+    let shipping_needed = {
+        use sea_orm::{ConnectionTrait, Statement};
+        let row = db
+            .query_one(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "SELECT EXISTS(SELECT 1 FROM checkout_checkoutline cl \
+                 JOIN product_productvariant pv ON pv.id = cl.variant_id \
+                 JOIN product_product p ON p.id = pv.product_id \
+                 JOIN product_producttype pt ON pt.id = p.product_type_id \
+                 WHERE cl.checkout_id = $1 AND pt.is_shipping_required = TRUE) AS needed, \
+                 EXISTS(SELECT 1 FROM checkout_checkoutline cl WHERE cl.checkout_id = $1) AS has_lines",
+                [co.token.into()],
+            ))
+            .await
+            .ok()
+            .flatten();
+        match row {
+            Some(r) => {
+                let has_lines = r.try_get::<bool>("", "has_lines").unwrap_or(false);
+                let needed = r.try_get::<bool>("", "needed").unwrap_or(true);
+                !has_lines || needed
+            }
+            None => true,
+        }
+    };
+    let cached_methods = if shipping_needed {
+        saleor_rustify_db::hot_cache::shipping_methods(db, co.channel_id)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+    } else {
+        vec![]
+    };
     let mname: std::collections::HashMap<i32, String> = cached_methods
         .iter()
         .map(|(id, name, _, _)| (*id, name.clone()))
@@ -1291,8 +1664,7 @@ async fn assemble_full_checkout_opts(
                         last_used_on: c.last_used_on.map(|d| d.into()),
                         expiry_date: c
                             .expiry_date
-                            .and_then(|d| d.and_hms_opt(0, 0, 0))
-                            .map(|dt| chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(dt, chrono::Utc)),
+                            .map(|d| crate::common::GqlDate(d.format("%Y-%m-%d").to_string())),
                         app: None,
                         product: None,
                         events: vec![],
@@ -1380,15 +1752,188 @@ async fn assemble_full_checkout_opts(
             }
             m
         };
+        let allowed_warehouses: std::collections::HashSet<Uuid> = {
+            use saleor_rustify_db::entities::{
+                shipping_shippingzone, shipping_shippingzone_channels, site_sitesettings,
+                warehouse_channelwarehouse, warehouse_warehouse, warehouse_warehouse_shipping_zones,
+            };
+            use sea_orm::QuerySelect;
+            let legacy_stock = site_sitesettings::Entity::find()
+                .select_only()
+                .column(site_sitesettings::Column::UseLegacyShippingZoneStockAvailability)
+                .into_tuple::<bool>()
+                .one(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+                .unwrap_or(true);
+            let ch_warehouses: std::collections::HashSet<Uuid> =
+                warehouse_channelwarehouse::Entity::find()
+                    .select_only()
+                    .column(warehouse_channelwarehouse::Column::WarehouseId)
+                    .filter(warehouse_channelwarehouse::Column::ChannelId.eq(co.channel_id))
+                    .into_tuple::<Uuid>()
+                    .all(db)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?
+                    .into_iter()
+                    .collect();
+            if legacy_stock {
+                let mut zone_ids: Vec<i32> = shipping_shippingzone_channels::Entity::find()
+                    .select_only()
+                    .column(shipping_shippingzone_channels::Column::ShippingzoneId)
+                    .filter(shipping_shippingzone_channels::Column::ChannelId.eq(co.channel_id))
+                    .into_tuple::<i32>()
+                    .all(db)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?;
+                let ship_country: Option<String> = match out
+                    .shipping_address
+                    .as_ref()
+                    .map(|a| a.country.code.as_str())
+                    .filter(|c| !c.is_empty())
+                {
+                    Some(c) => Some(c.to_string()),
+                    None => match co.shipping_address_id {
+                        Some(aid) => account_address::Entity::find_by_id(aid)
+                            .select_only()
+                            .column(account_address::Column::Country)
+                            .into_tuple::<String>()
+                            .one(db)
+                            .await
+                            .map_err(|e| Error::new(e.to_string()))?
+                            .filter(|c| !c.is_empty()),
+                        None => None,
+                    },
+                };
+                if let Some(ctry) = ship_country.as_deref() {
+                    let rows: Vec<(i32, String)> = shipping_shippingzone::Entity::find()
+                        .select_only()
+                        .column(shipping_shippingzone::Column::Id)
+                        .column(shipping_shippingzone::Column::Countries)
+                        .filter(shipping_shippingzone::Column::Id.is_in(zone_ids.clone()))
+                        .into_tuple::<(i32, String)>()
+                        .all(db)
+                        .await
+                        .map_err(|e| Error::new(e.to_string()))?;
+                    zone_ids = rows
+                        .into_iter()
+                        .filter(|(_, countries)| {
+                            countries
+                                .trim_matches(|c| c == '{' || c == '}' || c == '"')
+                                .split(',')
+                                .any(|c| c.trim().trim_matches('"').eq_ignore_ascii_case(ctry))
+                        })
+                        .map(|(id, _)| id)
+                        .collect();
+                }
+                let mut allowed: std::collections::HashSet<Uuid> = if zone_ids.is_empty() {
+                    std::collections::HashSet::new()
+                } else {
+                    warehouse_warehouse_shipping_zones::Entity::find()
+                        .select_only()
+                        .column(warehouse_warehouse_shipping_zones::Column::WarehouseId)
+                        .filter(
+                            warehouse_warehouse_shipping_zones::Column::ShippingzoneId
+                                .is_in(zone_ids),
+                        )
+                        .into_tuple::<Uuid>()
+                        .all(db)
+                        .await
+                        .map_err(|e| Error::new(e.to_string()))?
+                        .into_iter()
+                        .filter(|w| ch_warehouses.contains(w))
+                        .collect()
+                };
+                if co.assigned_delivery_id.is_none()
+                    && co.shipping_method_id.is_none()
+                    && !ch_warehouses.is_empty()
+                {
+                    let cc_rows: Vec<(Uuid, String)> = warehouse_warehouse::Entity::find()
+                        .select_only()
+                        .column(warehouse_warehouse::Column::Id)
+                        .column(warehouse_warehouse::Column::ClickAndCollectOption)
+                        .filter(
+                            warehouse_warehouse::Column::Id
+                                .is_in(ch_warehouses.iter().copied().collect::<Vec<_>>()),
+                        )
+                        .into_tuple::<(Uuid, String)>()
+                        .all(db)
+                        .await
+                        .map_err(|e| Error::new(e.to_string()))?;
+                    for (wid, opt) in cc_rows {
+                        if opt != "disabled" {
+                            allowed.insert(wid);
+                        }
+                    }
+                }
+                allowed
+            } else {
+                ch_warehouses
+            }
+        };
         let stock_rows = warehouse_stock::Entity::find()
             .filter(warehouse_stock::Column::ProductVariantId.is_in(vids))
             .all(db)
             .await
             .map_err(|e| Error::new(e.to_string()))?;
+        let filtered_stock_ids: Vec<i32> = stock_rows
+            .iter()
+            .filter(|s| allowed_warehouses.contains(&s.warehouse_id))
+            .map(|s| s.id)
+            .collect();
+        let alloc_by_stock: std::collections::HashMap<i32, i32> = if filtered_stock_ids.is_empty() {
+            std::collections::HashMap::new()
+        } else {
+            use saleor_rustify_db::entities::warehouse_allocation;
+            use sea_orm::QuerySelect;
+            let alloc_rows: Vec<(i32, i32)> = warehouse_allocation::Entity::find()
+                .select_only()
+                .column(warehouse_allocation::Column::StockId)
+                .column(warehouse_allocation::Column::QuantityAllocated)
+                .filter(warehouse_allocation::Column::StockId.is_in(filtered_stock_ids.clone()))
+                .into_tuple::<(i32, i32)>()
+                .all(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?;
+            let mut m = std::collections::HashMap::new();
+            for (sid, q) in alloc_rows {
+                *m.entry(sid).or_insert(0) += q;
+            }
+            m
+        };
+        let reserved_other_by_stock: std::collections::HashMap<i32, i32> =
+            if filtered_stock_ids.is_empty() {
+                std::collections::HashMap::new()
+            } else {
+                use saleor_rustify_db::entities::warehouse_reservation;
+                use sea_orm::QuerySelect;
+                let now_ts = chrono::Utc::now().fixed_offset();
+                let own_line_ids: Vec<Uuid> = lines.iter().map(|l| l.id).collect();
+                let res_rows: Vec<(i32, i32)> = warehouse_reservation::Entity::find()
+                    .select_only()
+                    .column(warehouse_reservation::Column::StockId)
+                    .column(warehouse_reservation::Column::QuantityReserved)
+                    .filter(warehouse_reservation::Column::StockId.is_in(filtered_stock_ids))
+                    .filter(warehouse_reservation::Column::ReservedUntil.gt(now_ts))
+                    .filter(warehouse_reservation::Column::CheckoutLineId.is_not_in(own_line_ids))
+                    .into_tuple::<(i32, i32)>()
+                    .all(db)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?;
+                let mut m = std::collections::HashMap::new();
+                for (sid, q) in res_rows {
+                    *m.entry(sid).or_insert(0) += q;
+                }
+                m
+            };
         let mut stock: std::collections::HashMap<i32, i32> = std::collections::HashMap::new();
         for s in stock_rows {
-            *stock.entry(s.product_variant_id).or_insert(0) +=
-                (s.quantity - s.quantity_allocated).max(0);
+            if allowed_warehouses.contains(&s.warehouse_id) {
+                let allocated = alloc_by_stock.get(&s.id).copied().unwrap_or(0);
+                let reserved = reserved_other_by_stock.get(&s.id).copied().unwrap_or(0);
+                *stock.entry(s.product_variant_id).or_insert(0) +=
+                    (s.quantity - allocated - reserved).max(0);
+            }
         }
         let vmap: std::collections::HashMap<
             i32,
@@ -1428,6 +1973,73 @@ async fn assemble_full_checkout_opts(
                     quantity_available: stock.get(&v.id).copied().unwrap_or(0),
                     quantity_limit_per_customer: v.quantity_limit_per_customer,
                 });
+            }
+        }
+        // Compute CheckoutLine.problems & Checkout.problems (variant availability + stock).
+        let now_utc = chrono::Utc::now();
+        let pids: Vec<i32> = vars.iter().map(|v| v.product_id).collect();
+        let var_ids_all: Vec<i32> = lines.iter().map(|l| l.variant_id).collect();
+        let pcl_rows = saleor_rustify_db::entities::product_productchannellisting::Entity::find()
+            .filter(saleor_rustify_db::entities::product_productchannellisting::Column::ChannelId.eq(co.channel_id))
+            .filter(saleor_rustify_db::entities::product_productchannellisting::Column::ProductId.is_in(pids))
+            .all(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        let pcl_map: std::collections::HashMap<i32, _> = pcl_rows.into_iter().map(|r| (r.product_id, r)).collect();
+        let vcl_rows = saleor_rustify_db::entities::product_productvariantchannellisting::Entity::find()
+            .filter(saleor_rustify_db::entities::product_productvariantchannellisting::Column::ChannelId.eq(co.channel_id))
+            .filter(saleor_rustify_db::entities::product_productvariantchannellisting::Column::VariantId.is_in(var_ids_all))
+            .all(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        let vcl_map: std::collections::HashMap<i32, _> = vcl_rows.into_iter().map(|r| (r.variant_id, r)).collect();
+        let mut req_qty_by_variant: std::collections::HashMap<i32, i32> = std::collections::HashMap::new();
+        for l in &lines {
+            *req_qty_by_variant.entry(l.variant_id).or_insert(0) += l.quantity;
+        }
+        for (line, gline) in lines.iter().zip(out.lines.iter_mut()) {
+            let Some(v) = vmap.get(&line.variant_id) else {
+                let snap = gline.clone();
+                let p = GqlCheckoutLineProblemVariantNotAvailable { line: snap };
+                gline.problems.push(GqlCheckoutLineProblem::VariantNotAvailable(Box::new(p.clone())));
+                out.problems.push(GqlCheckoutProblem::VariantNotAvailable(Box::new(p)));
+                continue;
+            };
+            let pcl_ok = pcl_map
+                .get(&v.product_id)
+                .map(|p| {
+                    p.is_published
+                        && p.available_for_purchase_at
+                            .map(|d| d.with_timezone(&chrono::Utc) <= now_utc)
+                            .unwrap_or(false)
+                })
+                .unwrap_or(false);
+            let vcl_ok = vcl_map
+                .get(&v.id)
+                .map(|c| c.price_amount.is_some())
+                .unwrap_or(false);
+            if !pcl_ok || !vcl_ok {
+                let snap = gline.clone();
+                let p = GqlCheckoutLineProblemVariantNotAvailable { line: snap };
+                gline.problems.push(GqlCheckoutLineProblem::VariantNotAvailable(Box::new(p.clone())));
+                out.problems.push(GqlCheckoutProblem::VariantNotAvailable(Box::new(p)));
+                continue;
+            }
+            if v.track_inventory {
+                let avail = stock.get(&v.id).copied().unwrap_or(0);
+                let total_req = req_qty_by_variant.get(&v.id).copied().unwrap_or(line.quantity);
+                if avail < total_req {
+                    if let Some(gv) = gline.variant.clone() {
+                        let snap = gline.clone();
+                        let p = GqlCheckoutLineProblemInsufficientStock {
+                            available_quantity: Some(avail.max(0)),
+                            line: snap,
+                            variant: gv,
+                        };
+                        gline.problems.push(GqlCheckoutLineProblem::InsufficientStock(Box::new(p.clone())));
+                        out.problems.push(GqlCheckoutProblem::InsufficientStock(Box::new(p)));
+                    }
+                }
             }
         }
     }
@@ -1622,11 +2234,26 @@ pub struct CheckoutQuery;
 
 #[Object]
 impl CheckoutQuery {
-    async fn checkout(&self, ctx: &Context<'_>, id: ID) -> Result<Option<GqlCheckout>> {
+    async fn checkout(
+        &self,
+        ctx: &Context<'_>,
+        id: Option<ID>,
+        token: Option<Uuid>,
+    ) -> Result<Option<GqlCheckout>> {
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
-        let token: Uuid =
-            crate::common::parse_uuid_gid(&id.0).ok_or_else(|| Error::new("id must be UUID"))?;
+        let token: Uuid = match (token, id) {
+            (Some(_), Some(_)) => {
+                return Err(Error::new(
+                    "Argument 'id' cannot be combined with 'token'.",
+                ));
+            }
+            (Some(t), None) => t,
+            (None, Some(i)) => {
+                crate::common::parse_uuid_gid(&i.0).ok_or_else(|| Error::new("id must be UUID"))?
+            }
+            (None, None) => return Ok(None),
+        };
         let ch = match saleor_rustify_db::checkout_store::load_checkout(db, token)
             .await
             .map_err(|e| Error::new(e.to_string()))?
@@ -1675,6 +2302,7 @@ impl CheckoutQuery {
                 start_cursor: None,
                 end_cursor: None,
             }),
+            total_count: Some(0),
         };
         use saleor_rustify_db::entities::checkout_checkout::{Column as CCol, Entity as CEnt};
         use sea_orm::{ColumnTrait, Condition, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
@@ -1696,6 +2324,11 @@ impl CheckoutQuery {
                 None => return Ok(empty()),
             }
         }
+        let mut exact_match_tokens: std::collections::HashSet<Uuid> =
+            std::collections::HashSet::new();
+        let mut exact_match_uids: std::collections::HashSet<i32> =
+            std::collections::HashSet::new();
+        let mut exact_search_term: Option<String> = None;
         if let Some(f) = filter.as_ref() {
             if let Some(c) = f
                 .customer
@@ -1703,7 +2336,46 @@ impl CheckoutQuery {
                 .map(|s| s.trim())
                 .filter(|s| !s.is_empty())
             {
-                cond = cond.add(CCol::Email.like(format!("%{c}%")));
+                use sea_orm::{ConnectionTrait, Statement};
+                let pat = format!("%{c}%");
+                let user_rows = db
+                    .query_all(Statement::from_sql_and_values(
+                        sea_orm::DatabaseBackend::Postgres,
+                        "SELECT id FROM account_user WHERE email ILIKE $1 OR first_name ILIKE $1 OR last_name ILIKE $1",
+                        [pat.clone().into()],
+                    ))
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?;
+                let uids: Vec<i32> = user_rows
+                    .into_iter()
+                    .filter_map(|r| r.try_get::<i32>("", "id").ok())
+                    .collect();
+                let email_tok_rows = db
+                    .query_all(Statement::from_sql_and_values(
+                        sea_orm::DatabaseBackend::Postgres,
+                        "SELECT token FROM checkout_checkout WHERE email ILIKE $1",
+                        [pat.into()],
+                    ))
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?;
+                let email_toks: Vec<Uuid> = email_tok_rows
+                    .into_iter()
+                    .filter_map(|r| r.try_get::<Uuid>("", "token").ok())
+                    .collect();
+                let mut any = Condition::any();
+                let mut has_any = false;
+                if !email_toks.is_empty() {
+                    any = any.add(CCol::Token.is_in(email_toks));
+                    has_any = true;
+                }
+                if !uids.is_empty() {
+                    any = any.add(CCol::UserId.is_in(uids));
+                    has_any = true;
+                }
+                if !has_any {
+                    return Ok(empty());
+                }
+                cond = cond.add(any);
             }
             if let Some(s) = f
                 .search
@@ -1711,25 +2383,125 @@ impl CheckoutQuery {
                 .map(|s| s.trim())
                 .filter(|s| !s.is_empty())
             {
-                let mut any = Condition::any().add(CCol::Email.like(format!("%{s}%")));
+                use sea_orm::{ConnectionTrait, Statement};
+                exact_search_term = Some(s.to_lowercase());
+                let pat = format!("%{s}%");
+                let mut any = Condition::any();
+                let mut has_any = false;
                 if let Ok(u) = s.parse::<Uuid>() {
                     any = any.add(CCol::Token.eq(u));
+                    exact_match_tokens.insert(u);
+                    has_any = true;
+                }
+                let email_tok_rows = db
+                    .query_all(Statement::from_sql_and_values(
+                        sea_orm::DatabaseBackend::Postgres,
+                        "SELECT token, LOWER(COALESCE(email, '')) = LOWER($2) AS exact FROM checkout_checkout WHERE email ILIKE $1",
+                        [pat.clone().into(), s.to_string().into()],
+                    ))
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?;
+                let mut matched_tokens: std::collections::HashSet<Uuid> =
+                    std::collections::HashSet::new();
+                for r in email_tok_rows {
+                    if let Ok(tok) = r.try_get::<Uuid>("", "token") {
+                        matched_tokens.insert(tok);
+                        if r.try_get::<bool>("", "exact").unwrap_or(false) {
+                            exact_match_tokens.insert(tok);
+                        }
+                    }
+                }
+                let user_rows = db
+                    .query_all(Statement::from_sql_and_values(
+                        sea_orm::DatabaseBackend::Postgres,
+                        "SELECT id, (LOWER(email) = LOWER($2) OR LOWER(first_name) = LOWER($2) OR LOWER(last_name) = LOWER($2)) AS exact \
+                         FROM account_user WHERE email ILIKE $1 OR first_name ILIKE $1 OR last_name ILIKE $1 \
+                         OR (first_name || ' ' || last_name) ILIKE $1",
+                        [pat.clone().into(), s.to_string().into()],
+                    ))
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?;
+                let mut matched_uids: Vec<i32> = Vec::new();
+                for r in user_rows {
+                    if let Ok(uid) = r.try_get::<i32>("", "id") {
+                        matched_uids.push(uid);
+                        if r.try_get::<bool>("", "exact").unwrap_or(false) {
+                            exact_match_uids.insert(uid);
+                        }
+                    }
+                }
+                let tx_rows = db
+                    .query_all(Statement::from_sql_and_values(
+                        sea_orm::DatabaseBackend::Postgres,
+                        "SELECT checkout_id FROM payment_transactionitem WHERE checkout_id IS NOT NULL AND psp_reference ILIKE $1",
+                        [pat.clone().into()],
+                    ))
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?;
+                for r in tx_rows {
+                    if let Ok(tok) = r.try_get::<Uuid>("", "checkout_id") {
+                        matched_tokens.insert(tok);
+                    }
+                }
+                let pay_rows = db
+                    .query_all(Statement::from_sql_and_values(
+                        sea_orm::DatabaseBackend::Postgres,
+                        "SELECT checkout_id FROM payment_payment WHERE checkout_id IS NOT NULL AND psp_reference ILIKE $1",
+                        [pat.into()],
+                    ))
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?;
+                for r in pay_rows {
+                    if let Ok(tok) = r.try_get::<Uuid>("", "checkout_id") {
+                        matched_tokens.insert(tok);
+                    }
+                }
+                if let Some((typ, raw_id)) = crate::common::split_gid(s) {
+                    if typ == "Payment" {
+                        if let Ok(pid) = raw_id.parse::<i32>() {
+                            let by_id = db
+                                .query_all(Statement::from_sql_and_values(
+                                    sea_orm::DatabaseBackend::Postgres,
+                                    "SELECT checkout_id FROM payment_payment WHERE id = $1 AND checkout_id IS NOT NULL",
+                                    [pid.into()],
+                                ))
+                                .await
+                                .map_err(|e| Error::new(e.to_string()))?;
+                            for r in by_id {
+                                if let Ok(tok) = r.try_get::<Uuid>("", "checkout_id") {
+                                    matched_tokens.insert(tok);
+                                    exact_match_tokens.insert(tok);
+                                }
+                            }
+                        }
+                    }
+                }
+                if !matched_tokens.is_empty() {
+                    any = any.add(CCol::Token.is_in(matched_tokens));
+                    has_any = true;
+                }
+                if !matched_uids.is_empty() {
+                    any = any.add(CCol::UserId.is_in(matched_uids));
+                    has_any = true;
+                }
+                if !has_any {
+                    return Ok(empty());
                 }
                 cond = cond.add(any);
             }
             if let Some(r) = f.created.as_ref() {
-                if let Some(gte) = r.gte {
+                if let Some(gte) = r.gte.as_ref().and_then(|d| d.to_start_utc()) {
                     cond = cond.add(CCol::CreatedAt.gte(gte));
                 }
-                if let Some(lte) = r.lte {
+                if let Some(lte) = r.lte.as_ref().and_then(|d| d.to_end_utc()) {
                     cond = cond.add(CCol::CreatedAt.lte(lte));
                 }
             }
             if let Some(r) = f.updated_at.as_ref() {
-                if let Some(gte) = r.gte {
+                if let Some(gte) = r.gte.as_ref().and_then(|d| d.to_start_utc()) {
                     cond = cond.add(CCol::LastChange.gte(gte));
                 }
-                if let Some(lte) = r.lte {
+                if let Some(lte) = r.lte.as_ref().and_then(|d| d.to_end_utc()) {
                     cond = cond.add(CCol::LastChange.lte(lte));
                 }
             }
@@ -1772,6 +2544,7 @@ impl CheckoutQuery {
             .select_only()
             .column(CCol::Token)
             .column(CCol::CreatedAt)
+            .column(CCol::UserId)
             .filter(cond);
         q = match sort_by.as_ref().map(|s| &s.field) {
             Some(gen::CheckoutSortField::CUSTOMER) => {
@@ -1789,22 +2562,31 @@ impl CheckoutQuery {
                 }
             }
         };
-        let rows: Vec<(Uuid, chrono::DateTime<chrono::FixedOffset>)> = q
+        let mut rows: Vec<(Uuid, chrono::DateTime<chrono::FixedOffset>, Option<i32>)> = q
             .into_tuple()
             .all(db)
             .await
             .map_err(|e| Error::new(e.to_string()))?;
+        if exact_search_term.is_some() && sort_by.is_none() {
+            rows.sort_by_key(|(tok, _, uid)| {
+                let is_exact = exact_match_tokens.contains(tok)
+                    || uid.map(|u| exact_match_uids.contains(&u)).unwrap_or(false);
+                if is_exact { 0 } else { 1 }
+            });
+        }
         let total = rows.len();
         let edges = rows
             .into_iter()
             .skip(off)
             .take(lim)
             .enumerate()
-            .map(|(i, (token, created))| gen::CheckoutCountableEdge {
+            .map(|(i, (token, created, _))| gen::CheckoutCountableEdge {
                 node: Some(gen::Checkout {
                     id: Some(ID(crate::common::gid("Checkout", token))),
                     created: Some(created.with_timezone(&chrono::Utc)),
                     tax_exemption: Some(false),
+                    metadata: vec![],
+                    private_metadata: vec![],
                 }),
                 cursor: Some(crate::common::encode_cursor(off + i)),
             })
@@ -1817,6 +2599,7 @@ impl CheckoutQuery {
                 start_cursor: None,
                 end_cursor: None,
             }),
+            total_count: Some(total as i32),
         })
     }
 
@@ -1880,6 +2663,7 @@ impl CheckoutQuery {
                         price_override_reason: None,
                         is_gift: gift,
                         variant: None,
+                        problems: vec![],
                     }),
                 }
             })
@@ -2074,11 +2858,60 @@ impl CheckoutMutation {
             checkout: None,
             errors: vec![ckperr(m)],
         };
-        let oid = crate::common::parse_uuid_gid(&id.0).ok_or_else(|| Error::new("bad order id"))?;
-        let (h, ls) = saleor_rustify_db::order_store::get_order_rows(db, oid)
+        let Some(oid) = crate::common::parse_uuid_gid(&id.0) else {
+            return Ok(GqlCheckoutCreateFromOrder {
+                unavailable_variants: vec![],
+                checkout: None,
+                errors: ckerr_at(
+                    "id",
+                    format!("Couldn't resolve to a node: {}", id.0),
+                    "ORDER_NOT_FOUND",
+                ),
+            });
+        };
+        let Some((h, ls)) = saleor_rustify_db::order_store::get_order_rows(db, oid)
             .await
             .map_err(|e| Error::new(e.to_string()))?
-            .ok_or_else(|| Error::new("order not found"))?;
+        else {
+            return Ok(GqlCheckoutCreateFromOrder {
+                unavailable_variants: vec![],
+                checkout: None,
+                errors: ckerr_at(
+                    "id",
+                    format!("Couldn't resolve to a node: {}", id.0),
+                    "ORDER_NOT_FOUND",
+                ),
+            });
+        };
+        let (caller_uid, caller_email): (Option<i32>, String) =
+            match crate::account::requester(ctx, db).await {
+                Ok((uid, _)) if uid > 0 => {
+                    use sea_orm::{EntityTrait, QuerySelect};
+                    let order_user_id: Option<i32> =
+                        saleor_rustify_db::entities::order_order::Entity::find_by_id(oid)
+                            .select_only()
+                            .column(saleor_rustify_db::entities::order_order::Column::UserId)
+                            .into_tuple::<Option<i32>>()
+                            .one(db)
+                            .await
+                            .map_err(|e| Error::new(e.to_string()))?
+                            .flatten();
+                    let email = if order_user_id == Some(uid) {
+                        h.user_email.clone()
+                    } else {
+                        saleor_rustify_db::entities::account_user::Entity::find_by_id(uid)
+                            .select_only()
+                            .column(saleor_rustify_db::entities::account_user::Column::Email)
+                            .into_tuple::<String>()
+                            .one(db)
+                            .await
+                            .map_err(|e| Error::new(e.to_string()))?
+                            .unwrap_or_default()
+                    };
+                    (Some(uid), email)
+                }
+                _ => (None, String::new()),
+            };
         let ch = saleor_rustify_db::catalog::channel_slug_for_id(db, h.channel_id)
             .await
             .map_err(|e| Error::new(e.to_string()))?;
@@ -2089,10 +2922,15 @@ impl CheckoutMutation {
             db,
             ch_id,
             &currency,
-            &h.user_email,
+            &caller_email,
         )
         .await
         .map_err(|e| Error::new(e.to_string()))?;
+        if let Some(uid) = caller_uid {
+            saleor_rustify_db::checkout_store::set_customer_opt(db, token, Some(uid))
+                .await
+                .map_err(|e| Error::new(e.to_string()))?;
+        }
         let vids: Vec<i32> = ls.iter().filter_map(|l| l.variant_id).collect();
         let pricing = saleor_rustify_db::catalog::checkout_pricing(db, &ch, &vids)
             .await
@@ -2123,6 +2961,12 @@ impl CheckoutMutation {
         if !items.is_empty() {
             if let Err(e) =
                 saleor_rustify_db::checkout_store::add_lines_tx(db, token, ch_id, &currency, &items)
+                    .await
+            {
+                return Ok(err(e.to_string()));
+            }
+            if let Err(e) =
+                saleor_rustify_db::checkout_store::refresh_checkout_discounts_and_totals(db, token)
                     .await
             {
                 return Ok(err(e.to_string()));
@@ -2426,7 +3270,21 @@ impl CheckoutMutation {
         };
         let t = match resolve_token(id, checkout_id, token) {
             Ok(t) => t,
-            Err(e) => return Ok(fail("NOT_FOUND", e)),
+            Err(e) => {
+                let code = if is_graphql_arg_error(&e) {
+                    "GRAPHQL_ERROR"
+                } else if e.starts_with("Invalid ID:") {
+                    "GRAPHQL_ERROR"
+                } else {
+                    "NOT_FOUND"
+                };
+                return Ok(GqlCheckoutCompletePayload {
+                    order: None,
+                    confirmation_needed: false,
+                    confirmation_data: None,
+                    errors: ckerr_at("id", e, code),
+                });
+            }
         };
         let Some((co, lines)) = saleor_rustify_db::checkout_store::load_checkout(db, t)
             .await
@@ -2457,7 +3315,12 @@ impl CheckoutMutation {
             ));
         }
         if lines.is_empty() {
-            return Ok(fail("NO_LINES", "checkout has no lines".into()));
+            return Ok(GqlCheckoutCompletePayload {
+                order: None,
+                confirmation_needed: false,
+                confirmation_data: None,
+                errors: ckerr_at("lines", "checkout has no lines".into(), "NO_LINES"),
+            });
         }
         // Active channel gate (Django CHANNEL_INACTIVE).
         let ch_active: bool = {
@@ -2472,7 +3335,12 @@ impl CheckoutMutation {
                 .unwrap_or(false)
         };
         if !ch_active {
-            return Ok(fail("CHANNEL_INACTIVE", "channel is inactive".into()));
+            return Ok(GqlCheckoutCompletePayload {
+                order: None,
+                confirmation_needed: false,
+                confirmation_data: None,
+                errors: ckerr_at("channel", "channel is inactive".into(), "CHANNEL_INACTIVE"),
+            });
         }
         saleor_rustify_db::checkout_store::refresh_checkout_discounts_and_totals(db, t)
             .await
@@ -2568,38 +3436,104 @@ impl CheckoutMutation {
                 });
             }
         }
-        // Full-coverage gate (Django CHECKOUT_NOT_FULLY_PAID): sum of charged
-        // across this checkout's items must cover the total, unless the
-        // channel allows unpaid orders or the total is zero.
-        let total = co.total_gross_amount;
-        if total > rust_decimal::Decimal::ZERO {
-            let allow_unpaid: bool = saleor_rustify_db::hot_cache::all_channels(db)
-                .await
-                .map_err(|e| Error::new(e.to_string()))?
-                .into_iter()
-                .find(|c| c.id == co.channel_id)
-                .map(|c| c.allow_unpaid_orders)
-                .unwrap_or(false);
-            if !allow_unpaid {
-                use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
-                let covered: rust_decimal::Decimal =
-                    saleor_rustify_db::entities::payment_transactionitem::Entity::find()
-                    .select_only()
-                    .column(saleor_rustify_db::entities::payment_transactionitem::Column::ChargedValue)
-                    .column(saleor_rustify_db::entities::payment_transactionitem::Column::AuthorizedValue)
-                    .filter(saleor_rustify_db::entities::payment_transactionitem::Column::CheckoutId.eq(t))
-                    .into_tuple::<(rust_decimal::Decimal, rust_decimal::Decimal)>()
-                    .all(db)
+        // Validate checkout lines (availability & stock, excluding this
+        // checkout's own reservations) and address/delivery BEFORE checking
+        // payment coverage, matching Saleor's `complete_checkout` ordering.
+        {
+            let mut totals_by_var: HashMap<i32, i32> = HashMap::new();
+            let mut own_line_ids: Vec<Uuid> = Vec::with_capacity(lines.len());
+            for l in &lines {
+                own_line_ids.push(l.id);
+                if !l.is_gift {
+                    *totals_by_var.entry(l.variant_id).or_insert(0) += l.quantity;
+                }
+            }
+            if !totals_by_var.is_empty() {
+                let items: Vec<(i32, i32)> = totals_by_var.into_iter().collect();
+                let allow_cc =
+                    co.assigned_delivery_id.is_none() && co.shipping_method_id.is_none();
+                let ship_country: Option<String> = match co.shipping_address_id {
+                    Some(aid) => {
+                        use sea_orm::{EntityTrait, QuerySelect};
+                        saleor_rustify_db::entities::account_address::Entity::find_by_id(aid)
+                            .select_only()
+                            .column(saleor_rustify_db::entities::account_address::Column::Country)
+                            .into_tuple::<String>()
+                            .one(db)
+                            .await
+                            .map_err(|e| Error::new(e.to_string()))?
+                            .filter(|c| !c.is_empty())
+                    }
+                    None => None,
+                };
+                if let Err(inv) =
+                    saleor_rustify_db::checkout_store::validate_lines_ext_for_checkout(
+                        db,
+                        co.channel_id,
+                        &items,
+                        allow_cc,
+                        ship_country.as_deref(),
+                        Some(&own_line_ids),
+                    )
                     .await
-                    .map_err(|e| Error::new(e.to_string()))?
-                    .into_iter()
-                    .map(|(c, a)| c + a)
-                    .sum();
-                if covered < total {
-                    return Ok(fail(
-                        "CHECKOUT_NOT_FULLY_PAID",
-                        format!("checkout is not fully paid: covered {covered} of {total}"),
-                    ));
+                {
+                    let code = match inv.code {
+                        "PRODUCT_UNAVAILABLE_FOR_PURCHASE" | "PRODUCT_NOT_PUBLISHED" => {
+                            "UNAVAILABLE_VARIANT_IN_CHANNEL"
+                        }
+                        other => other,
+                    };
+                    let msg = if code == "INSUFFICIENT_STOCK" {
+                        use sea_orm::{EntityTrait, QuerySelect};
+                        let sku = if let Some(first_vid) = inv.variants.first().copied() {
+                            saleor_rustify_db::entities::product_productvariant::Entity::find_by_id(
+                                first_vid,
+                            )
+                            .select_only()
+                            .column(
+                                saleor_rustify_db::entities::product_productvariant::Column::Sku,
+                            )
+                            .into_tuple::<Option<String>>()
+                            .one(db)
+                            .await
+                            .map_err(|e| Error::new(e.to_string()))?
+                            .flatten()
+                            .unwrap_or_default()
+                        } else {
+                            String::new()
+                        };
+                        format!("Insufficient product stock: {sku}")
+                    } else {
+                        inv.message
+                    };
+                    let err_variants = if code == "INSUFFICIENT_STOCK" {
+                        None
+                    } else {
+                        Some(
+                            inv.variants
+                                .into_iter()
+                                .map(|v| ID(crate::common::gid("ProductVariant", v)))
+                                .collect(),
+                        )
+                    };
+                    return Ok(GqlCheckoutCompletePayload {
+                        order: None,
+                        confirmation_needed: false,
+                        confirmation_data: None,
+                        errors: vec![GqlCheckoutError {
+                            field: Some(if code == "INSUFFICIENT_STOCK" {
+                                "quantity".into()
+                            } else {
+                                "lines".into()
+                            }),
+                            message: Some(msg),
+                            code: Some(code.into()),
+                            variants: err_variants,
+                            lines: vec![],
+                            address_type: None,
+                            promo_code_details: None,
+                        }],
+                    });
                 }
             }
         }
@@ -2708,6 +3642,48 @@ impl CheckoutMutation {
                         });
                     }
                     Some(true) => {}
+                }
+            }
+        }
+        // Full-coverage gate (Django CHECKOUT_NOT_FULLY_PAID): sum of charged
+        // across this checkout's items must cover the total, unless the
+        // channel allows unpaid orders or the total is zero.
+        let total = co.total_gross_amount;
+        if total > rust_decimal::Decimal::ZERO {
+            let allow_unpaid: bool = saleor_rustify_db::hot_cache::all_channels(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+                .into_iter()
+                .find(|c| c.id == co.channel_id)
+                .map(|c| c.allow_unpaid_orders)
+                .unwrap_or(false);
+            if !allow_unpaid {
+                use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+                let covered: rust_decimal::Decimal =
+                    saleor_rustify_db::entities::payment_transactionitem::Entity::find()
+                    .select_only()
+                    .column(saleor_rustify_db::entities::payment_transactionitem::Column::ChargedValue)
+                    .column(saleor_rustify_db::entities::payment_transactionitem::Column::AuthorizedValue)
+                    .filter(saleor_rustify_db::entities::payment_transactionitem::Column::CheckoutId.eq(t))
+                    .into_tuple::<(rust_decimal::Decimal, rust_decimal::Decimal)>()
+                    .all(db)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?
+                    .into_iter()
+                    .map(|(c, a)| c + a)
+                    .sum();
+                if covered < total {
+                    return Ok(GqlCheckoutCompletePayload {
+                        order: None,
+                        confirmation_needed: false,
+                        confirmation_data: None,
+                        errors: ckerr_at(
+                            "id",
+                            "Provided payment methods can not cover the checkout's total amount"
+                                .into(),
+                            "CHECKOUT_NOT_FULLY_PAID",
+                        ),
+                    });
                 }
             }
         }
@@ -2869,6 +3845,20 @@ impl CheckoutMutation {
         } else {
             false
         };
+        for l in &input.lines {
+            if clean_price_override_reason(l.price_override_reason.as_deref()).is_some()
+                && parse_price(&l.price).is_none()
+            {
+                return Ok(CheckoutCreate {
+                    checkout: None,
+                    errors: ckerr_at(
+                        "lines",
+                        REASON_WITHOUT_OVERRIDE_MESSAGE.into(),
+                        "PRICE_OVERRIDE_REASON_WITHOUT_OVERRIDE",
+                    ),
+                });
+            }
+        }
         // Private metadata requires MANAGE_CHECKOUTS.
         let has_private_meta = input
             .private_metadata
@@ -3090,12 +4080,16 @@ impl CheckoutMutation {
             }
         }
         if let Some(data) = shipping_data {
-            if let Err(e) = saleor_rustify_db::checkout_store::set_checkout_address_full(
+            let norm_ship = shipping_rules
+                .and_then(|r| r.enable_fields_normalization)
+                .unwrap_or(true);
+            if let Err(e) = saleor_rustify_db::checkout_store::set_checkout_address_full_norm(
                 &txn,
                 token,
                 false,
                 &data,
                 input.save_shipping_address.unwrap_or(true),
+                norm_ship,
             )
             .await
             {
@@ -3107,12 +4101,16 @@ impl CheckoutMutation {
             }
         }
         if let Some(data) = billing_data {
-            if let Err(e) = saleor_rustify_db::checkout_store::set_checkout_address_full(
+            let norm_bill = billing_rules
+                .and_then(|r| r.enable_fields_normalization)
+                .unwrap_or(true);
+            if let Err(e) = saleor_rustify_db::checkout_store::set_checkout_address_full_norm(
                 &txn,
                 token,
                 true,
                 &data,
                 input.save_billing_address.unwrap_or(true),
+                norm_bill,
             )
             .await
             {
@@ -3205,10 +4203,15 @@ impl CheckoutMutation {
         let t = match resolve_token(id, checkout_id, token) {
             Ok(t) => t,
             Err(e) => {
+                let code = if is_graphql_arg_error(&e) {
+                    "GRAPHQL_ERROR"
+                } else {
+                    "INVALID"
+                };
                 return Ok(CheckoutLinesAdd {
                     checkout: None,
-                    errors: ckerr_at("id", e, "INVALID"),
-                })
+                    errors: ckerr_at("id", e, code),
+                });
             }
         };
         let (co, existing) = saleor_rustify_db::checkout_store::load_checkout(db, t)
@@ -3261,15 +4264,45 @@ impl CheckoutMutation {
             });
         }
         let raw: Vec<(i32, i32)> = raw.into_iter().flatten().collect();
+        for (l, (vid, _)) in lines.iter().zip(raw.iter()) {
+            let reason = clean_price_override_reason(l.price_override_reason.as_deref());
+            if reason.is_some() && parse_price(&l.price).is_none() {
+                let existing_has_override = !l.force_new_line.unwrap_or(false)
+                    && existing
+                        .iter()
+                        .filter(|r| !r.is_gift && r.variant_id == *vid)
+                        .collect::<Vec<_>>()
+                        .as_slice()
+                        .first()
+                        .map(|r| r.price_override.is_some())
+                        .unwrap_or(false);
+                let matching_count = existing
+                    .iter()
+                    .filter(|r| !r.is_gift && r.variant_id == *vid)
+                    .count();
+                if !existing_has_override || matching_count != 1 {
+                    return Ok(CheckoutLinesAdd {
+                        checkout: None,
+                        errors: ckerr_at(
+                            "lines",
+                            REASON_WITHOUT_OVERRIDE_MESSAGE.into(),
+                            "PRICE_OVERRIDE_REASON_WITHOUT_OVERRIDE",
+                        ),
+                    });
+                }
+            }
+        }
         // Validate added variants only, counting existing lines of the same variant.
         let mut totals: HashMap<i32, i32> = HashMap::new();
         for (v, q) in &raw {
-            let existing_qty: i32 = existing
-                .iter()
-                .filter(|l| !l.is_gift && l.variant_id == *v)
-                .map(|l| l.quantity)
-                .sum();
-            *totals.entry(*v).or_insert(0) += existing_qty + *q;
+            let entry = totals.entry(*v).or_insert_with(|| {
+                existing
+                    .iter()
+                    .filter(|l| !l.is_gift && l.variant_id == *v)
+                    .map(|l| l.quantity)
+                    .sum()
+            });
+            *entry += *q;
         }
         let checks: Vec<(i32, i32)> = totals.into_iter().collect();
         let allow_cc = co.assigned_delivery_id.is_none() && co.shipping_method_id.is_none();
@@ -3356,10 +4389,15 @@ impl CheckoutMutation {
         let t = match resolve_token(id, checkout_id, token) {
             Ok(t) => t,
             Err(e) => {
+                let code = if is_graphql_arg_error(&e) {
+                    "GRAPHQL_ERROR"
+                } else {
+                    "INVALID"
+                };
                 return Ok(CheckoutLinesUpdate {
                     checkout: None,
-                    errors: ckerr_at("id", e.to_string(), "INVALID"),
-                })
+                    errors: ckerr_at("id", e, code),
+                });
             }
         };
         let (co, existing) = saleor_rustify_db::checkout_store::load_checkout(db, t)
@@ -3374,7 +4412,7 @@ impl CheckoutMutation {
             .map_err(|e| Error::new(e.to_string()))?;
         // Custom price overrides are app-only (`HANDLE_CHECKOUTS`).
         let targets_overridden_line = lines.iter().any(|l| {
-            if l.price.is_some() || l.price_override_reason.is_some() {
+            if !l.price.is_undefined() || !l.price_override_reason.is_undefined() {
                 return false;
             }
             let target_vid = l
@@ -3390,9 +4428,9 @@ impl CheckoutMutation {
         });
         let wants_price = lines
             .iter()
-            .any(|l| l.price.is_some() || l.price_override_reason.is_some())
+            .any(|l| !l.price.is_undefined() || !l.price_override_reason.is_undefined())
             || targets_overridden_line;
-        let can_override_price = if wants_price {
+        let _can_override_price = if wants_price {
             price_override_allowed(ctx, db).await?
         } else {
             is_app_handle_checkouts(ctx, db).await
@@ -3400,7 +4438,15 @@ impl CheckoutMutation {
         // Resolve line ids to variants up front so quantity increases get
         // the same stock/limit validation as adds (Django revalidates).
         let mut to_check: Vec<(i32, i32)> = vec![];
-        let mut resolved: Vec<(Uuid, i32, Option<rust_decimal::Decimal>, Option<String>, Option<Vec<crate::common::MetadataInput>>)> = vec![];
+        let mut resolved: Vec<(
+            Uuid,
+            i32,
+            bool,
+            Option<rust_decimal::Decimal>,
+            bool,
+            Option<String>,
+            Option<Vec<crate::common::MetadataInput>>,
+        )> = vec![];
         for l in &lines {
             if l.line_id.is_some() && l.variant_id.is_some() {
                 return Ok(CheckoutLinesUpdate {
@@ -3463,7 +4509,7 @@ impl CheckoutMutation {
             let qty = match l.quantity {
                 Some(q) => q.max(0),
                 None => {
-                    if l.price.is_none() && l.price_override_reason.is_none() {
+                    if l.price.is_undefined() && l.price_override_reason.is_undefined() {
                         return Ok(CheckoutLinesUpdate {
                             checkout: None,
                             errors: ckerr_at(
@@ -3509,11 +4555,40 @@ impl CheckoutMutation {
                     to_check.push((row.variant_id, qty));
                 }
             }
+            let price_to_update = !l.price.is_undefined();
+            let parsed_price = match &l.price {
+                MaybeUndefined::Value(p) => p.0.parse().ok(),
+                MaybeUndefined::Null | MaybeUndefined::Undefined => None,
+            };
+            let reason_to_update = !l.price_override_reason.is_undefined();
+            let cleaned_reason = match &l.price_override_reason {
+                MaybeUndefined::Value(s) => clean_price_override_reason(Some(s.as_str())),
+                MaybeUndefined::Null | MaybeUndefined::Undefined => None,
+            };
+            if reason_to_update && cleaned_reason.is_some() {
+                let effective_override = if price_to_update {
+                    parsed_price
+                } else {
+                    row.and_then(|r| r.price_override)
+                };
+                if effective_override.is_none() {
+                    return Ok(CheckoutLinesUpdate {
+                        checkout: None,
+                        errors: ckerr_at(
+                            "lines",
+                            REASON_WITHOUT_OVERRIDE_MESSAGE.into(),
+                            "PRICE_OVERRIDE_REASON_WITHOUT_OVERRIDE",
+                        ),
+                    });
+                }
+            }
             resolved.push((
                 lid,
                 qty,
-                parse_price(&l.price),
-                l.price_override_reason.clone(),
+                price_to_update,
+                parsed_price,
+                reason_to_update,
+                cleaned_reason,
                 l.metadata.clone(),
             ));
         }
@@ -3528,10 +4603,10 @@ impl CheckoutMutation {
         }
         let deleted_ids: std::collections::HashSet<Uuid> = resolved
             .iter()
-            .filter(|(_, qty, _, _, _)| *qty <= 0)
-            .map(|(lid, _, _, _, _)| *lid)
+            .filter(|(_, qty, _, _, _, _, _)| *qty <= 0)
+            .map(|(lid, _, _, _, _, _, _)| *lid)
             .collect();
-        for (lid, qty, price, reason, metadata) in resolved {
+        for (lid, qty, price_to_update, price, reason_to_update, reason, metadata) in resolved {
             if qty > 0 && deleted_ids.contains(&lid) {
                 continue;
             }
@@ -3545,10 +4620,7 @@ impl CheckoutMutation {
             }
             if qty > 0 {
                 let row = existing.iter().find(|r| r.id == lid);
-                let should_apply_price = price.is_some()
-                    || reason.is_some()
-                    || (can_override_price && row.and_then(|r| r.price_override).is_some() && price.is_none());
-                if should_apply_price {
+                if price_to_update {
                     if let Err(e) = saleor_rustify_db::checkout_store::set_line_price_override(
                         db,
                         t,
@@ -3562,6 +4634,24 @@ impl CheckoutMutation {
                             checkout: None,
                             errors: ckerr(e.to_string()),
                         });
+                    }
+                } else if reason_to_update {
+                    let existing_override = row.and_then(|r| r.price_override);
+                    if existing_override.is_some() {
+                        if let Err(e) = saleor_rustify_db::checkout_store::set_line_price_override(
+                            db,
+                            t,
+                            lid,
+                            existing_override,
+                            reason,
+                        )
+                        .await
+                        {
+                            return Ok(CheckoutLinesUpdate {
+                                checkout: None,
+                                errors: ckerr(e.to_string()),
+                            });
+                        }
                     }
                 }
                 if let Some(items) = metadata.as_ref() {
@@ -4130,8 +5220,12 @@ impl CheckoutMutation {
                 })
             }
         };
-        if let Err(e) = saleor_rustify_db::checkout_store::set_checkout_address_full(
-            db, t, false, &data, save_address.unwrap_or(true),
+        let norm = validation_rules
+            .as_ref()
+            .and_then(|r| r.enable_fields_normalization)
+            .unwrap_or(true);
+        if let Err(e) = saleor_rustify_db::checkout_store::set_checkout_address_full_norm(
+            db, t, false, &data, save_address.unwrap_or(true), norm,
         ).await {
             return Ok(CheckoutShippingAddressUpdate {
                 checkout: None,
@@ -4193,8 +5287,12 @@ impl CheckoutMutation {
                 })
             }
         };
-        if let Err(e) = saleor_rustify_db::checkout_store::set_checkout_address_full(
-            db, t, true, &data, save_address.unwrap_or(true),
+        let norm = validation_rules
+            .as_ref()
+            .and_then(|r| r.enable_fields_normalization)
+            .unwrap_or(true);
+        if let Err(e) = saleor_rustify_db::checkout_store::set_checkout_address_full_norm(
+            db, t, true, &data, save_address.unwrap_or(true), norm,
         ).await {
             return Ok(CheckoutBillingAddressUpdate {
                 checkout: None,
@@ -4257,7 +5355,7 @@ impl CheckoutMutation {
                 .into_tuple()
                 .all(db)
                 .await
-                .unwrap_or_default()
+                .map_err(|e| Error::new(e.to_string()))?
         };
         if !line_items.is_empty() {
             if let Err(e) = saleor_rustify_db::checkout_store::validate_lines_ext(
@@ -4433,7 +5531,7 @@ impl CheckoutMutation {
                 .into_tuple()
                 .all(db)
                 .await
-                .unwrap_or_default()
+                .map_err(|e| Error::new(e.to_string()))?
         };
         if !line_items.is_empty() {
             if let Err(e) = saleor_rustify_db::checkout_store::validate_lines_ext(
@@ -4740,7 +5838,7 @@ impl CheckoutMutation {
                 .into_tuple()
                 .all(db)
                 .await
-                .unwrap_or_default()
+                .map_err(|e| Error::new(e.to_string()))?
         };
         if !line_items.is_empty() {
             if let Err(e) = saleor_rustify_db::checkout_store::validate_lines_ext(
@@ -4793,6 +5891,24 @@ impl CheckoutMutation {
                 }
             }
         } else {
+            // Check whether the code is an actual gift card before reporting
+            // `GIFT_CARD_NOT_APPLICABLE`; unknown/deleted promo codes must
+            // always report `INVALID` / `NOT_FOUND` (Saleor parity).
+            let gift_card_exists = {
+                use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
+                saleor_rustify_db::entities::giftcard_giftcard::Entity::find()
+                    .filter(saleor_rustify_db::entities::giftcard_giftcard::Column::Code.eq(clean_code))
+                    .one(db)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?
+                    .is_some()
+            };
+            if !gift_card_exists {
+                return Ok(CheckoutAddPromoCode {
+                    checkout: None,
+                    errors: ckerr_invalid_promo_not_found(),
+                });
+            }
             // Respect channel's `allow_legacy_gift_card_use` setting (Saleor 3.23).
             let allow_gc: bool = {
                 use sea_orm::{EntityTrait, QuerySelect};

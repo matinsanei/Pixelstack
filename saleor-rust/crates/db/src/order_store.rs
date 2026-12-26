@@ -391,6 +391,26 @@ async fn line_price_overrides(
         .collect())
 }
 
+async fn line_price_override_reasons(
+    db: &impl sea_orm::ConnectionTrait,
+    checkout_token: Uuid,
+) -> Result<std::collections::HashMap<Uuid, String>> {
+    use crate::entities::checkout_checkoutline;
+    let rows = checkout_checkoutline::Entity::find()
+        .filter(checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
+        .filter(checkout_checkoutline::Column::PriceOverrideReason.is_not_null())
+        .all(db)
+        .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|r| {
+            r.price_override_reason
+                .filter(|s| !s.trim().is_empty())
+                .map(|s| (r.id, s))
+        })
+        .collect())
+}
+
 /// Single payable-total calculation shared by the completion payment gate and
 /// [`mint_from_checkout`] so both evaluate the exact same amount (respecting
 /// explicit `price_override` values, `ORDER_PROMOTION`, catalog promotions, and voucher discounts).
@@ -474,6 +494,10 @@ pub async fn mint_from_checkout_with_total(
     let currency = checkout.currency.clone();
     let overrides = match checkout.id.parse::<Uuid>() {
         Ok(t) => line_price_overrides(db, t).await?,
+        Err(_) => std::collections::HashMap::new(),
+    };
+    let override_reasons = match checkout.id.parse::<Uuid>() {
+        Ok(t) => line_price_override_reasons(db, t).await?,
         Err(_) => std::collections::HashMap::new(),
     };
     // Use checkout line unit_price (preserving any price_override) for non-gift lines,
@@ -864,6 +888,9 @@ pub async fn mint_from_checkout_with_total(
                     .and_then(|clid| overrides.get(&clid).copied())
                     .is_some(),
             ));
+            am.price_override_reason = Set(
+                checkout_line_id.and_then(|clid| override_reasons.get(&clid).cloned()),
+            );
             am.undiscounted_base_unit_price_amount = Set(unit_amount);
             am.base_unit_price_amount = Set(base_unit_price);
             am.unit_price_net_amount = Set(final_unit);
@@ -928,13 +955,13 @@ pub async fn add_order_note(
     order_id: uuid::Uuid,
     user_id: Option<i32>,
     message: &str,
-) -> Result<()> {
+) -> Result<i32> {
     use chrono::Utc;
     use sea_orm::{ActiveModelTrait, EntityTrait, Set};
     if order_order::Entity::find_by_id(order_id).one(db).await?.is_none() {
         return Err(DbError::App("order not found".into()));
     }
-    order_orderevent::ActiveModel {
+    let ev = order_orderevent::ActiveModel {
         date: Set(Utc::now().into()),
         r#type: Set("note_added".to_string()),
         user_id: Set(user_id),
@@ -944,5 +971,5 @@ pub async fn add_order_note(
     }
     .insert(db)
     .await?;
-    Ok(())
+    Ok(ev.id)
 }

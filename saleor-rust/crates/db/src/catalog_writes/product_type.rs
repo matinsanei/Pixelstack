@@ -36,6 +36,9 @@ pub async fn create_product_type(
     if kind != "normal" && kind != "gift_card" {
         return Err(DbError::Catalog("kind must be normal or gift_card".into()));
     }
+    if weight_kg.is_some_and(|w| w < 0.0 || !w.is_finite()) {
+        return Err(DbError::Catalog("Product type cannot have negative weight.".into()));
+    }
     let txn = db.begin().await?;
     if product_producttype::Entity::find()
         .filter(product_producttype::Column::Slug.eq(&slug))
@@ -264,9 +267,28 @@ pub async fn delete_product_type(db: &DatabaseConnection, id: i32) -> Result<()>
         ))
         .await?;
 
+        // Collect variant IDs so we can clean referencing attribute values too.
+        let vids: Vec<i32> = txn
+            .query_all(Statement::from_sql_and_values(
+                DatabaseBackend::Postgres,
+                "SELECT id FROM product_productvariant WHERE product_id = ANY($1)",
+                [pids.clone().into()],
+            ))
+            .await?
+            .into_iter()
+            .filter_map(|r| r.try_get::<i32>("", "id").ok())
+            .collect();
+        super::common::delete_ref_attribute_values_tx(&txn, "reference_variant_id", &vids).await?;
+        super::common::delete_ref_attribute_values_tx(&txn, "reference_product_id", &pids).await?;
+
         // 3. Remove dependent product/variant rows cleanly inside the same transaction.
         for stmt in [
-            format!("DELETE FROM warehouse_allocation WHERE order_line_id IN (SELECT ol.id FROM order_orderline ol WHERE ol.variant_id IN (SELECT id FROM product_productvariant WHERE product_id IN ({pid_list})))"),
+            format!("UPDATE product_product SET default_variant_id = NULL WHERE id IN ({pid_list})"),
+            format!("DELETE FROM thumbnail_thumbnail WHERE product_media_id IN (SELECT id FROM product_productmedia WHERE product_id IN ({pid_list}))"),
+            format!("DELETE FROM discount_promotionrule_gifts WHERE productvariant_id IN (SELECT id FROM product_productvariant WHERE product_id IN ({pid_list}))"),
+            format!("DELETE FROM discount_promotionrule_variants WHERE productvariant_id IN (SELECT id FROM product_productvariant WHERE product_id IN ({pid_list}))"),
+            format!("DELETE FROM warehouse_reservation WHERE checkout_line_id IN (SELECT id FROM checkout_checkoutline WHERE variant_id IN (SELECT id FROM product_productvariant WHERE product_id IN ({pid_list})))"),
+            format!("DELETE FROM discount_checkoutlinediscount WHERE line_id IN (SELECT id FROM checkout_checkoutline WHERE variant_id IN (SELECT id FROM product_productvariant WHERE product_id IN ({pid_list})))"),
             format!("DELETE FROM checkout_checkoutline WHERE variant_id IN (SELECT id FROM product_productvariant WHERE product_id IN ({pid_list}))"),
             format!("DELETE FROM warehouse_preorderallocation WHERE product_variant_channel_listing_id IN (SELECT l.id FROM product_productvariantchannellisting l JOIN product_productvariant v ON v.id = l.variant_id WHERE v.product_id IN ({pid_list}))"),
             format!("DELETE FROM warehouse_preorderreservation WHERE product_variant_channel_listing_id IN (SELECT l.id FROM product_productvariantchannellisting l JOIN product_productvariant v ON v.id = l.variant_id WHERE v.product_id IN ({pid_list}))"),
@@ -290,21 +312,36 @@ pub async fn delete_product_type(db: &DatabaseConnection, id: i32) -> Result<()>
         }
 
         if !file_val_ids.is_empty() {
-            let fv_list = file_val_ids
-                .iter()
-                .map(|v| v.to_string())
-                .collect::<Vec<_>>()
-                .join(",");
-            txn.execute(Statement::from_string(
-                DatabaseBackend::Postgres,
-                format!("DELETE FROM attribute_attributevaluetranslation WHERE attribute_value_id IN ({fv_list})"),
-            ))
-            .await?;
-            txn.execute(Statement::from_string(
-                DatabaseBackend::Postgres,
-                format!("DELETE FROM attribute_attributevalue WHERE id IN ({fv_list})"),
-            ))
-            .await?;
+            // Only delete file AttributeValue rows that are no longer assigned anywhere.
+            let orphans: Vec<i32> = txn
+                .query_all(Statement::from_sql_and_values(
+                    DatabaseBackend::Postgres,
+                    "SELECT id FROM attribute_attributevalue av \
+                     WHERE av.id = ANY($1) \
+                       AND NOT EXISTS (SELECT 1 FROM attribute_assignedproductattributevalue WHERE value_id = av.id) \
+                       AND NOT EXISTS (SELECT 1 FROM attribute_assignedvariantattributevalue WHERE value_id = av.id) \
+                       AND NOT EXISTS (SELECT 1 FROM attribute_assignedpageattributevalue WHERE value_id = av.id) \
+                       AND NOT EXISTS (SELECT 1 FROM attribute_assigneduserattributevalue WHERE value_id = av.id)",
+                    [file_val_ids.into()],
+                ))
+                .await?
+                .into_iter()
+                .filter_map(|r| r.try_get::<i32>("", "id").ok())
+                .collect();
+            if !orphans.is_empty() {
+                txn.execute(Statement::from_sql_and_values(
+                    DatabaseBackend::Postgres,
+                    "DELETE FROM attribute_attributevaluetranslation WHERE attribute_value_id = ANY($1)",
+                    [orphans.clone().into()],
+                ))
+                .await?;
+                txn.execute(Statement::from_sql_and_values(
+                    DatabaseBackend::Postgres,
+                    "DELETE FROM attribute_attributevalue WHERE id = ANY($1)",
+                    [orphans.into()],
+                ))
+                .await?;
+            }
         }
     }
     attribute_attributeproduct::Entity::delete_many()

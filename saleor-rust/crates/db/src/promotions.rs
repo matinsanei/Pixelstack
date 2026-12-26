@@ -381,7 +381,7 @@ pub async fn apply_voucher(
         rejected(
             "VOUCHER_NOT_APPLICABLE",
             reason,
-            "This offer cannot be applied.",
+            "Voucher is not applicable to this checkout.",
             None,
             None,
             None,
@@ -413,7 +413,7 @@ pub async fn apply_voucher(
             return Err(rejected(
                 "INVALID",
                 "EXPIRED",
-                "Promo code has expired",
+                "Promo code is invalid",
                 None,
                 None,
                 None,
@@ -458,7 +458,17 @@ pub async fn apply_voucher(
         .filter(crate::entities::checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
         .all(db)
         .await?;
-    let subtotal: Decimal = lines.iter().map(|l| l.total_price_gross_amount).sum();
+    let lines_sum: Decimal = lines
+        .iter()
+        .filter(|l| !l.is_gift && l.quantity > 0)
+        .map(|l| {
+            l.price_override
+                .unwrap_or(l.undiscounted_unit_price_amount)
+                * Decimal::from(l.quantity)
+        })
+        .sum();
+    let promo = checkout_promotion_total(db, checkout_token).await?;
+    let subtotal: Decimal = (lines_sum - promo).max(Decimal::ZERO);
     let quantity: i32 = lines
         .iter()
         .filter(|l| !l.is_gift)
@@ -471,7 +481,7 @@ pub async fn apply_voucher(
             return Err(rejected(
                 "VOUCHER_NOT_APPLICABLE",
                 "MIN_SPENT_NOT_REACHED",
-                "This offer is only valid for orders over the minimum value.",
+                "Voucher is not applicable to this checkout.",
                 Some(min_spent),
                 Some(listing.currency.clone()),
                 None,
@@ -484,7 +494,7 @@ pub async fn apply_voucher(
             return Err(rejected(
                 "VOUCHER_NOT_APPLICABLE",
                 "MIN_QUANTITY_NOT_REACHED",
-                "This offer is only valid for orders with a minimum quantity.",
+                "Voucher is not applicable to this checkout.",
                 None,
                 None,
                 Some(min_qty),
@@ -967,8 +977,9 @@ pub async fn checkout_voucher_total(
     db: &impl sea_orm::ConnectionTrait,
     checkout_token: Uuid,
 ) -> Result<Decimal> {
-    // Voucher discounts are not stored as CheckoutDiscount rows; the
-    // checkout.discount_amount holds order promotion + order voucher value.
+    // Voucher discounts are not stored as CheckoutDiscount rows; checkout.discount_amount
+    // holds order promotion + order voucher + specific_product line vouchers.
+    // Subtract both order_promo and line_vouchers so callers never double-count line vouchers.
     let Some(co) = checkout_checkout::Entity::find_by_id(checkout_token).one(db).await? else {
         return Ok(Decimal::ZERO);
     };
@@ -976,7 +987,8 @@ pub async fn checkout_voucher_total(
         return Ok(Decimal::ZERO);
     }
     let order_promo = crate::order_promotions::order_promotion_total(db, checkout_token).await?;
-    Ok((co.discount_amount - order_promo).max(Decimal::ZERO))
+    let line_vouchers = lines_voucher_total(db, checkout_token).await?;
+    Ok((co.discount_amount - order_promo - line_vouchers).max(Decimal::ZERO))
 }
 
 /// Shipping-leg voucher total: only rows whose voucher is
@@ -1248,9 +1260,11 @@ async fn recalc_specific_product_voucher_lines(
         .all(db)
         .await?;
     let line_ids: Vec<Uuid> = lines.iter().map(|l| l.id).collect();
+    let mut line_promo_map: std::collections::HashMap<Uuid, Decimal> =
+        std::collections::HashMap::new();
     if !line_ids.is_empty() {
         discount_checkoutlinediscount::Entity::delete_many()
-            .filter(discount_checkoutlinediscount::Column::LineId.is_in(line_ids))
+            .filter(discount_checkoutlinediscount::Column::LineId.is_in(line_ids.clone()))
             .filter(
                 discount_checkoutlinediscount::Column::Type
                     .eq("voucher")
@@ -1258,6 +1272,17 @@ async fn recalc_specific_product_voucher_lines(
             )
             .exec(db)
             .await?;
+        let rows = discount_checkoutlinediscount::Entity::find()
+            .filter(discount_checkoutlinediscount::Column::LineId.is_in(line_ids))
+            .all(db)
+            .await?;
+        for r in rows {
+            if r.r#type == "promotion" || r.unique_type.as_deref() == Some("promotion") {
+                if let Some(lid) = r.line_id {
+                    *line_promo_map.entry(lid).or_insert(Decimal::ZERO) += r.amount_value;
+                }
+            }
+        }
     }
     let var_ids: Vec<i32> = discount_voucher_variants::Entity::find()
         .select_only()
@@ -1373,7 +1398,15 @@ async fn recalc_specific_product_voucher_lines(
                 .flatten();
             match listing_disc {
                 Some(dp) if dp > Decimal::ZERO && dp < line.undiscounted_unit_price_amount => dp,
-                _ => line.undiscounted_unit_price_amount,
+                _ => {
+                    let promo_amt = line_promo_map.get(&line.id).copied().unwrap_or(Decimal::ZERO);
+                    if promo_amt > Decimal::ZERO && line.quantity > 0 {
+                        let per_unit = promo_amt / Decimal::from(line.quantity);
+                        (line.undiscounted_unit_price_amount - per_unit).max(Decimal::ZERO)
+                    } else {
+                        line.undiscounted_unit_price_amount
+                    }
+                }
             }
         };
         let discounted = match v.discount_value_type.as_str() {
@@ -1450,14 +1483,30 @@ pub async fn sync_checkout_voucher_discounts(
         .filter(crate::entities::checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
         .all(db)
         .await?;
-    let lines_sum: Decimal = lines.iter().map(|l| l.total_price_gross_amount).sum();
+    let lines_sum: Decimal = lines
+        .iter()
+        .filter(|l| !l.is_gift && l.quantity > 0)
+        .map(|l| {
+            l.price_override
+                .unwrap_or(l.undiscounted_unit_price_amount)
+                * Decimal::from(l.quantity)
+        })
+        .sum();
     let promo = checkout_promotion_total(db, checkout_token).await?;
     let subtotal = (lines_sum - promo).max(Decimal::ZERO);
-    let shipping = match co.shipping_method_id {
-        Some(mid) => crate::checkout_store::shipping_method_price(db, mid, co.channel_id)
+    let shipping = if let Some(did) = co.assigned_delivery_id {
+        crate::entities::checkout_checkoutdelivery::Entity::find_by_id(did)
+            .one(db)
             .await?
-            .unwrap_or(Decimal::ZERO),
-        None => Decimal::ZERO,
+            .map(|d| d.price_amount)
+            .unwrap_or(Decimal::ZERO)
+    } else {
+        match co.shipping_method_id {
+            Some(mid) => crate::checkout_store::shipping_method_price(db, mid, co.channel_id)
+                .await?
+                .unwrap_or(Decimal::ZERO),
+            None => Decimal::ZERO,
+        }
     };
     revalidate_and_refresh_voucher(db, checkout_token, subtotal, shipping).await?;
     Ok(())

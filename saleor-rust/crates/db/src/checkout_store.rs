@@ -113,6 +113,17 @@ pub async fn validate_lines_ext(
     allow_cc: bool,
     country: Option<&str>,
 ) -> std::result::Result<(), LinesInvalid> {
+    validate_lines_ext_for_checkout(db, channel_id, items, allow_cc, country, None).await
+}
+
+pub async fn validate_lines_ext_for_checkout(
+    db: &impl sea_orm::ConnectionTrait,
+    channel_id: i32,
+    items: &[(i32, i32)],
+    allow_cc: bool,
+    country: Option<&str>,
+    exclude_line_ids: Option<&[Uuid]>,
+) -> std::result::Result<(), LinesInvalid> {
     use crate::entities::{
         product_productchannellisting, product_productvariant,
         product_productvariantchannellisting, shipping_shippingzone_channels,
@@ -370,16 +381,40 @@ pub async fn validate_lines_ext(
     };
     let now_ts: chrono::DateTime<chrono::FixedOffset> = chrono::Utc::now().fixed_offset();
     let stock_ids: Vec<i32> = stocks.iter().map(|s| s.id).collect();
+    let allocated_by_stock: std::collections::HashMap<i32, i32> = if stock_ids.is_empty() {
+        std::collections::HashMap::new()
+    } else {
+        use crate::entities::warehouse_allocation;
+        let allocs = warehouse_allocation::Entity::find()
+            .select_only()
+            .column(warehouse_allocation::Column::StockId)
+            .column(warehouse_allocation::Column::QuantityAllocated)
+            .filter(warehouse_allocation::Column::StockId.is_in(stock_ids.clone()))
+            .into_tuple::<(i32, i32)>()
+            .all(db)
+            .await
+            .map_err(|e| fail("NOT_FOUND", e.to_string(), vec![]))?;
+        let mut m = std::collections::HashMap::new();
+        for (sid, q) in allocs {
+            *m.entry(sid).or_insert(0) += q;
+        }
+        m
+    };
     let reservations = if stock_ids.is_empty() {
         vec![]
     } else {
-        warehouse_reservation::Entity::find()
+        let mut q = warehouse_reservation::Entity::find()
             .select_only()
             .column(warehouse_reservation::Column::StockId)
             .column(warehouse_reservation::Column::QuantityReserved)
             .filter(warehouse_reservation::Column::StockId.is_in(stock_ids))
-            .filter(warehouse_reservation::Column::ReservedUntil.gt(now_ts))
-            .into_tuple::<(i32, i32)>()
+            .filter(warehouse_reservation::Column::ReservedUntil.gt(now_ts));
+        if let Some(ex) = exclude_line_ids {
+            if !ex.is_empty() {
+                q = q.filter(warehouse_reservation::Column::CheckoutLineId.is_not_in(ex.to_vec()));
+            }
+        }
+        q.into_tuple::<(i32, i32)>()
             .all(db)
             .await
             .map_err(|e| fail("NOT_FOUND", e.to_string(), vec![]))?
@@ -391,9 +426,10 @@ pub async fn validate_lines_ext(
     let mut avail: std::collections::HashMap<i32, i32> = std::collections::HashMap::new();
     for s in stocks {
         if allowed_warehouses.contains(&s.warehouse_id) {
+            let a = allocated_by_stock.get(&s.id).copied().unwrap_or(0);
             let r = reserved_by_stock.get(&s.id).copied().unwrap_or(0);
             *avail.entry(s.product_variant_id).or_insert(0) +=
-                s.quantity - s.quantity_allocated - r;
+                (s.quantity - a - r).max(0);
         }
     }
     let short: Vec<i32> = items
@@ -553,30 +589,39 @@ pub async fn add_lines_rich(
     currency: &str,
     items: &[LineAdd],
 ) -> Result<()> {
-    use sea_orm::TransactionTrait;
+    use sea_orm::{sea_query::LockType, TransactionTrait};
     for item in items {
         validate_quantity(item.quantity)?;
     }
+    let txn = db.begin().await?;
+    // Serialize concurrent line adds on the same checkout so identical variants
+    // merge cleanly into one line and stock/limit checks see the committed total.
+    let _co = checkout_checkout::Entity::find_by_id(checkout_token)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| DbError::CheckoutNotFound(checkout_token.to_string()))?;
     // Combined validation: existing checkout lines for the same variant count
     // toward stock/limit checks (Django validates the resulting quantities).
     let existing_lines = checkout_checkoutline::Entity::find()
         .filter(checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
-        .all(db)
+        .all(&txn)
         .await?;
     let mut totals: std::collections::HashMap<i32, i32> = std::collections::HashMap::new();
     for item in items {
-        let existing_qty: i32 = existing_lines
-            .iter()
-            .filter(|l| !l.is_gift && l.variant_id == item.variant_id)
-            .map(|l| l.quantity)
-            .sum();
-        *totals.entry(item.variant_id).or_insert(0) += existing_qty + item.quantity;
+        let entry = totals.entry(item.variant_id).or_insert_with(|| {
+            existing_lines
+                .iter()
+                .filter(|l| !l.is_gift && l.variant_id == item.variant_id)
+                .map(|l| l.quantity)
+                .sum()
+        });
+        *entry += item.quantity;
     }
     let checks: Vec<(i32, i32)> = totals.into_iter().collect();
-    if let Err(inv) = validate_lines(db, channel_id, &checks).await {
+    if let Err(inv) = validate_lines(&txn, channel_id, &checks).await {
         return Err(DbError::SeaOrm(sea_orm::DbErr::Custom(inv.to_string())));
     }
-    let txn = db.begin().await?;
     add_lines_rich_in(&txn, checkout_token, channel_id, currency, items, false, true).await?;
     txn.commit().await?;
     Ok(())
@@ -597,8 +642,12 @@ pub async fn add_lines_rich_in(
         .await
         .map(|f| f.has_catalogue_active)
         .unwrap_or(true);
+    let mut seen_variants: std::collections::HashSet<i32> = std::collections::HashSet::new();
     for item in items {
-        let merge = if is_brand_new_checkout || item.force_new_line {
+        let skip_merge_query =
+            item.force_new_line || (is_brand_new_checkout && !seen_variants.contains(&item.variant_id));
+        seen_variants.insert(item.variant_id);
+        let merge = if skip_merge_query {
             None
         } else {
             let existing: Vec<checkout_checkoutline::Model> = checkout_checkoutline::Entity::find()
@@ -628,8 +677,18 @@ pub async fn add_lines_rich_in(
                 let mut am: checkout_checkoutline::ActiveModel = line.into();
                 am.quantity = Set(qty);
                 am.price_override = Set(override_price);
-                if item.price_override_reason.is_some() {
-                    am.price_override_reason = Set(item.price_override_reason.clone());
+                let clean_reason = item
+                    .price_override_reason
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(|s| s.chars().take(255).collect::<String>());
+                if override_price.is_some() {
+                    if clean_reason.is_some() || item.price_override.is_some() {
+                        am.price_override_reason = Set(clean_reason);
+                    }
+                } else {
+                    am.price_override_reason = Set(None);
                 }
                 am.total_price_net_amount = Set(total);
                 am.total_price_gross_amount = Set(total);
@@ -653,7 +712,12 @@ pub async fn add_lines_rich_in(
                     quantity: Set(item.quantity),
                     currency: Set(currency.to_string()),
                     price_override: Set(item.price_override),
-                    price_override_reason: Set(item.price_override_reason.clone()),
+                    price_override_reason: Set(item
+                        .price_override_reason
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(|s| s.chars().take(255).collect::<String>())),
                     prior_unit_price_amount: Set(item.prior_unit_price),
                     undiscounted_unit_price_amount: Set(item.unit_price),
                     total_price_net_amount: Set(line_total),
@@ -957,7 +1021,15 @@ pub async fn refresh_totals(
         .filter(checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
         .all(db)
         .await?;
-    let lines_sum: Decimal = lines.iter().map(|l| l.total_price_gross_amount).sum();
+    let lines_sum: Decimal = lines
+        .iter()
+        .filter(|l| !l.is_gift && l.quantity > 0)
+        .map(|l| {
+            l.price_override
+                .unwrap_or(l.undiscounted_unit_price_amount)
+                * Decimal::from(l.quantity)
+        })
+        .sum();
     let promo = if has_any_discounts {
         crate::promotions::checkout_promotion_total(db, checkout_token).await?
     } else {
@@ -1013,10 +1085,14 @@ pub async fn refresh_totals(
     let shipping_net = (shipping - ship_voucher).max(Decimal::ZERO);
     let lines_discount = (order_promo + order_vouchers).max(Decimal::ZERO);
     let subtotal_after = (subtotal - lines_discount).max(Decimal::ZERO);
-    // Allocate order-level discount to line totals (Saleor stores line totals
-    // after all discounts; checkout.subtotal = sum of those line totals).
-    if lines_discount > Decimal::ZERO && subtotal > Decimal::ZERO {
+    // Allocate order-level discount to line totals with ROUND_HALF_UP and
+    // last-line-gets-remainder (mirrors Saleor's allocate_discount_to_lines).
+    // Always recompute from undiscounted base minus line discounts so stale
+    // allocations never persist or double-subtract across refreshes.
+    if !lines.is_empty() {
         use crate::entities::discount_checkoutlinediscount;
+        use rust_decimal::RoundingStrategy::MidpointAwayFromZero;
+        let precision = saleor_rustify_core::discount::currency_precision(&co.currency);
         let line_ids: Vec<Uuid> = lines.iter().map(|l| l.id).collect();
         let disc_rows = discount_checkoutlinediscount::Entity::find()
             .filter(discount_checkoutlinediscount::Column::LineId.is_in(line_ids))
@@ -1030,6 +1106,7 @@ pub async fn refresh_totals(
             }
         }
         let mut shares: Vec<(Uuid, Decimal)> = Vec::new();
+        let mut zero_lines: Vec<Uuid> = Vec::new();
         let mut payable_sum = Decimal::ZERO;
         for l in &lines {
             if l.is_gift || l.quantity <= 0 {
@@ -1044,15 +1121,42 @@ pub async fn refresh_totals(
             if payable > Decimal::ZERO {
                 payable_sum += payable;
                 shares.push((l.id, payable));
+            } else {
+                zero_lines.push(l.id);
             }
         }
-        for (lid, payable) in shares {
-            let share = if payable_sum > Decimal::ZERO {
-                lines_discount * payable / payable_sum
-            } else {
+        for lid in zero_lines {
+            db.execute(sea_orm::Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "UPDATE checkout_checkoutline SET total_price_net_amount = 0, total_price_gross_amount = 0 WHERE id = $1",
+                [lid.into()],
+            ))
+            .await?;
+        }
+        let alloc_total = if lines_discount > Decimal::ZERO && payable_sum > Decimal::ZERO {
+            lines_discount.min(payable_sum)
+        } else {
+            Decimal::ZERO
+        };
+        let mut remaining = alloc_total;
+        let n = shares.len();
+        for (idx, (lid, payable)) in shares.into_iter().enumerate() {
+            let share = if alloc_total <= Decimal::ZERO {
                 Decimal::ZERO
+            } else if idx + 1 == n {
+                remaining.min(payable).max(Decimal::ZERO)
+            } else {
+                let raw = (alloc_total * payable / payable_sum)
+                    .round_dp_with_strategy(precision, MidpointAwayFromZero)
+                    .min(payable)
+                    .min(remaining)
+                    .max(Decimal::ZERO);
+                remaining -= raw;
+                raw
             };
-            let final_total = (payable - share).max(Decimal::ZERO);
+            let final_total = (payable - share)
+                .round_dp_with_strategy(precision, MidpointAwayFromZero)
+                .max(Decimal::ZERO);
             db.execute(sea_orm::Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Postgres,
                 "UPDATE checkout_checkoutline SET total_price_net_amount = $1, total_price_gross_amount = $1 WHERE id = $2",
@@ -1064,7 +1168,11 @@ pub async fn refresh_totals(
     let subtotal = subtotal_after;
     let total = (subtotal + shipping_net).max(Decimal::ZERO);
     let discount_amt = order_promo + order_vouchers + line_vouchers;
-    if co.total_net_amount == total
+    let now_ts: sea_orm::prelude::DateTimeWithTimeZone = now().into();
+    let exp_stale = co.discount_expiration <= now_ts;
+    let bump_exp = has_any_discounts && exp_stale;
+    if !bump_exp
+        && co.total_net_amount == total
         && co.total_gross_amount == total
         && co.base_total_amount == total
         && co.subtotal_net_amount == subtotal
@@ -1088,7 +1196,10 @@ pub async fn refresh_totals(
     am.shipping_price_gross_amount = Set(shipping_net);
     am.undiscounted_base_shipping_price_amount = Set(shipping);
     am.discount_amount = Set(discount_amt);
-    am.last_change = Set(now().into());
+    if bump_exp {
+        am.discount_expiration = Set((now() + chrono::Duration::minutes(10)).into());
+    }
+    am.last_change = Set(now_ts);
     am.update(db).await?;
     Ok(())
 }
@@ -1190,7 +1301,15 @@ pub async fn refresh_checkout_discounts_and_totals(
             .as_deref()
             .map(|s| !s.is_empty())
             .unwrap_or(false);
-        let lines_sum: Decimal = lines.iter().map(|l| l.total_price_gross_amount).sum();
+        let lines_sum: Decimal = lines
+        .iter()
+        .filter(|l| !l.is_gift && l.quantity > 0)
+        .map(|l| {
+            l.price_override
+                .unwrap_or(l.undiscounted_unit_price_amount)
+                * Decimal::from(l.quantity)
+        })
+        .sum();
         let expected_total = (lines_sum + co.shipping_price_gross_amount).max(Decimal::ZERO);
         if has_voucher
             || co.subtotal_gross_amount != lines_sum
@@ -1334,6 +1453,23 @@ pub async fn delete_checkout_row(db: &impl sea_orm::ConnectionTrait, token: Uuid
         .filter(crate::entities::checkout_checkout_gift_cards::Column::CheckoutId.eq(token))
         .exec(db)
         .await?;
+    let line_ids: Vec<Uuid> = checkout_checkoutline::Entity::find()
+        .select_only()
+        .column(checkout_checkoutline::Column::Id)
+        .filter(checkout_checkoutline::Column::CheckoutId.eq(token))
+        .into_tuple::<Uuid>()
+        .all(db)
+        .await?;
+    if !line_ids.is_empty() {
+        crate::entities::warehouse_reservation::Entity::delete_many()
+            .filter(crate::entities::warehouse_reservation::Column::CheckoutLineId.is_in(line_ids.clone()))
+            .exec(db)
+            .await?;
+        crate::entities::discount_checkoutlinediscount::Entity::delete_many()
+            .filter(crate::entities::discount_checkoutlinediscount::Column::LineId.is_in(line_ids))
+            .exec(db)
+            .await?;
+    }
     checkout_checkoutline::Entity::delete_many()
         .filter(checkout_checkoutline::Column::CheckoutId.eq(token))
         .exec(db)
@@ -1581,11 +1717,23 @@ pub async fn delete_line(
         .filter(crate::entities::warehouse_reservation::Column::CheckoutLineId.eq(line_id))
         .exec(db)
         .await?;
-    checkout_checkoutline::Entity::delete_many()
+    crate::entities::discount_checkoutlinediscount::Entity::delete_many()
+        .filter(crate::entities::discount_checkoutlinediscount::Column::LineId.eq(line_id))
+        .exec(db)
+        .await?;
+    let res = checkout_checkoutline::Entity::delete_many()
         .filter(checkout_checkoutline::Column::Id.eq(line_id))
         .filter(checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
         .exec(db)
         .await?;
+    if res.rows_affected > 0 {
+        db.execute(sea_orm::Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "UPDATE checkout_checkout SET last_change = $1 WHERE token = $2",
+            [now().into(), checkout_token.into()],
+        ))
+        .await?;
+    }
     Ok(())
 }
 
@@ -1838,9 +1986,12 @@ pub async fn set_line_price_override(
     let mut am: checkout_checkoutline::ActiveModel = row.into();
     if let Some(p) = price {
         am.price_override = Set(Some(p));
-        if let Some(r) = reason {
-            am.price_override_reason = Set(Some(r));
-        }
+        let clean_reason = reason
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| s.chars().take(255).collect::<String>());
+        am.price_override_reason = Set(clean_reason);
     } else {
         am.price_override = Set(None);
         am.price_override_reason = Set(None);
@@ -1901,8 +2052,27 @@ pub async fn set_checkout_address_full(
     data: &CheckoutAddressData,
     save_address: bool,
 ) -> Result<i32> {
+    set_checkout_address_full_norm(
+        db,
+        checkout_token,
+        billing,
+        data,
+        save_address,
+        !data.validation_skipped,
+    )
+    .await
+}
+
+pub async fn set_checkout_address_full_norm(
+    db: &impl sea_orm::ConnectionTrait,
+    checkout_token: Uuid,
+    billing: bool,
+    data: &CheckoutAddressData,
+    save_address: bool,
+    normalize: bool,
+) -> Result<i32> {
     use sea_orm::EntityTrait;
-    let city = if data.country.eq_ignore_ascii_case("US") {
+    let city = if normalize && !data.validation_skipped && data.country.eq_ignore_ascii_case("US") {
         data.city.to_uppercase()
     } else {
         data.city.clone()

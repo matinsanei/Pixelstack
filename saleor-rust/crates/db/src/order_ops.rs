@@ -394,6 +394,15 @@ pub async fn refund_order(
         .one(&txn)
         .await?
         .ok_or_else(|| fail(format!("order {order_id} not found")))?;
+    let has_gift_card = order_orderline::Entity::find()
+        .filter(order_orderline::Column::OrderId.eq(order_id))
+        .filter(order_orderline::Column::IsGiftCard.eq(true))
+        .one(&txn)
+        .await?
+        .is_some();
+    if has_gift_card {
+        return Err(fail("Cannot refund order containing gift cards."));
+    }
     let ids: Vec<i32> = payment_transactionitem::Entity::find()
         .select_only()
         .column(payment_transactionitem::Column::Id)
@@ -552,6 +561,7 @@ pub struct OrderAddressInput {
     pub country_area: String,
     pub phone: String,
     pub company_name: String,
+    pub validation_skipped: bool,
 }
 
 pub async fn insert_address(
@@ -577,7 +587,7 @@ pub async fn insert_address(
         phone: Set(a.phone.clone()),
         metadata: Set(serde_json::json!({})),
         private_metadata: Set(serde_json::json!({})),
-        validation_skipped: Set(false),
+        validation_skipped: Set(a.validation_skipped),
         ..Default::default()
     }
     .insert(txn)
@@ -605,7 +615,19 @@ pub async fn update_order(
     }
     let mut am: order_order::ActiveModel = order.into();
     if let Some(e) = user_email.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+        // Link matching account user by email (case-insensitive, Saleor `order_update` parity).
+        let matched_uid: Option<i32> = crate::entities::account_user::Entity::find()
+            .select_only()
+            .column(crate::entities::account_user::Column::Id)
+            .filter(sea_orm::sea_query::Expr::cust_with_values(
+                "LOWER(email) = LOWER(?)",
+                [e.clone()],
+            ))
+            .into_tuple::<i32>()
+            .one(&txn)
+            .await?;
         am.user_email = Set(e);
+        am.user_id = Set(matched_uid);
     }
     if let Some(r) = external_reference {
         am.external_reference = Set(Some(r));
@@ -636,6 +658,9 @@ pub async fn update_order_shipping(
 ) -> Result<()> {
     let txn = db.begin().await?;
     let order = lock_order(&txn, order_id).await?;
+    require_editable(&order.status)?;
+    let ch_id = order.channel_id;
+    let shipping_addr_id = order.shipping_address_id;
     let mut am: order_order::ActiveModel = order.into();
     match shipping_method_id {
         None => {
@@ -645,19 +670,53 @@ pub async fn update_order_shipping(
             am.shipping_price_gross_amount = Set(Decimal::ZERO);
             am.base_shipping_price_amount = Set(Decimal::ZERO);
             am.undiscounted_base_shipping_price_amount = Set(Decimal::ZERO);
+            am.shipping_tax_rate = Set(Some(Decimal::ZERO));
+            am.shipping_tax_class_id = Set(None);
+            am.shipping_tax_class_name = Set(None);
         }
         Some(mid) => {
             let sm = shipping_shippingmethod::Entity::find_by_id(mid)
                 .one(&txn)
                 .await?
                 .ok_or_else(|| fail(format!("shipping method {mid} not found")))?;
-            let ch_id = lock_order(&txn, order_id).await?.channel_id;
             let listing = shipping_shippingmethodchannellisting::Entity::find()
                 .filter(shipping_shippingmethodchannellisting::Column::ShippingMethodId.eq(mid))
                 .filter(shipping_shippingmethodchannellisting::Column::ChannelId.eq(ch_id))
                 .one(&txn)
                 .await?
-                .ok_or_else(|| fail("shipping method is not available in this channel"))?;
+                .ok_or_else(|| fail("Shipping method is not available in this channel."))?;
+            // Validate shipping zone covers the order's channel and shipping country.
+            let zone_ok = txn
+                .query_one(sea_orm::Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "SELECT sz.countries FROM shipping_shippingzone sz \
+                     JOIN shipping_shippingzone_channels szc ON szc.shippingzone_id = sz.id \
+                     WHERE sz.id = $1 AND szc.channel_id = $2",
+                    [sm.shipping_zone_id.into(), ch_id.into()],
+                ))
+                .await?;
+            let Some(zone_row) = zone_ok else {
+                return Err(fail("Shipping method is not applicable."));
+            };
+            if let Some(addr_id) = shipping_addr_id {
+                if let Some(addr) = account_address::Entity::find_by_id(addr_id)
+                    .one(&txn)
+                    .await?
+                {
+                    let countries: String = zone_row.try_get("", "countries").unwrap_or_default();
+                    let country = addr.country.trim().to_uppercase();
+                    if !country.is_empty()
+                        && !countries.split(',').any(|c| {
+                            c.trim_matches(|ch: char| {
+                                ch.is_whitespace() || ch == '{' || ch == '}' || ch == '"'
+                            })
+                            .eq_ignore_ascii_case(&country)
+                        })
+                    {
+                        return Err(fail("Shipping method is not applicable."));
+                    }
+                }
+            }
             let price = listing.price_amount;
             am.shipping_method_id = Set(Some(mid));
             am.shipping_method_name = Set(Some(sm.name));
@@ -669,6 +728,7 @@ pub async fn update_order_shipping(
     }
     am.updated_at = Set(Utc::now().into());
     am.update(&txn).await?;
+    recalc_totals(&txn, order_id).await?;
     write_event(&txn, order_id, "updated_shipping_method", json!({}), actor_id).await?;
     txn.commit().await?;
     Ok(())

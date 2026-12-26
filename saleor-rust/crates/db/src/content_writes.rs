@@ -14,7 +14,7 @@
 
 use chrono::Utc;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait, QueryFilter,
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter,
     QueryOrder, QuerySelect, Set, TransactionTrait,
 };
 use serde_json::{json, Value};
@@ -136,18 +136,35 @@ pub async fn create_menu(db: &sea_orm::DatabaseConnection, name: &str, slug: Opt
     if name.trim().is_empty() {
         return Err(fail("name is required"));
     }
-    let slug = slug
-        .map(|s| slugify(&s))
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| slugify(name));
-    if menu_menu::Entity::find()
-        .filter(menu_menu::Column::Slug.eq(&slug))
-        .one(db)
-        .await?
-        .is_some()
-    {
-        return Err(fail("menu with this slug already exists"));
-    }
+    let explicit_slug = slug.map(|s| slugify(&s)).filter(|s| !s.is_empty());
+    let slug = match explicit_slug {
+        Some(s) => {
+            if menu_menu::Entity::find()
+                .filter(menu_menu::Column::Slug.eq(&s))
+                .one(db)
+                .await?
+                .is_some()
+            {
+                return Err(fail("menu with this slug already exists"));
+            }
+            s
+        }
+        None => {
+            let base = slugify(name);
+            let mut candidate = base.clone();
+            let mut n = 2i32;
+            while menu_menu::Entity::find()
+                .filter(menu_menu::Column::Slug.eq(&candidate))
+                .one(db)
+                .await?
+                .is_some()
+            {
+                candidate = format!("{base}-{n}");
+                n += 1;
+            }
+            candidate
+        }
+    };
     let row = menu_menu::ActiveModel {
         name: Set(name.trim().to_string()),
         slug: Set(slug),
@@ -544,20 +561,153 @@ pub async fn update_page(
     Ok(())
 }
 
-/// Delete a page with its attribute rows (Django `pageDelete`).
-pub async fn delete_page(db: &sea_orm::DatabaseConnection, id: i32) -> Result<()> {
-    let txn = db.begin().await?;
-    if page_page::Entity::find_by_id(id).one(&txn).await?.is_none() {
+async fn delete_page_tx(txn: &impl sea_orm::ConnectionTrait, id: i32) -> Result<()> {
+    let exists = txn
+        .query_one(sea_orm::Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT id FROM page_page WHERE id = $1 FOR UPDATE",
+            [id.into()],
+        ))
+        .await?
+        .is_some();
+    if !exists {
         return Err(fail(format!("page {id} not found")));
     }
+    // Collect file-type AttributeValue ids before removing assignments.
+    let file_rows = txn
+        .query_all(sea_orm::Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT DISTINCT v.id FROM attribute_assignedpageattributevalue apav \
+             JOIN attribute_attributevalue v ON v.id = apav.value_id \
+             JOIN attribute_attribute a ON a.id = v.attribute_id \
+             WHERE apav.page_id = $1 AND a.input_type = 'file'",
+            [id.into()],
+        ))
+        .await?;
+    let file_val_ids: Vec<i32> = file_rows
+        .into_iter()
+        .filter_map(|r| r.try_get::<i32>("", "id").ok())
+        .collect();
+
+    // Mark products and pages referencing this page as search_index_dirty.
+    let ref_rows = txn
+        .query_all(sea_orm::Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT id FROM attribute_attributevalue WHERE reference_page_id = $1",
+            [id.into()],
+        ))
+        .await?;
+    let ref_val_ids: Vec<i32> = ref_rows
+        .into_iter()
+        .filter_map(|r| r.try_get::<i32>("", "id").ok())
+        .collect();
+    if !ref_val_ids.is_empty() {
+        txn.execute(sea_orm::Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "UPDATE product_product SET search_index_dirty = TRUE WHERE id IN (\
+               SELECT ap.product_id FROM attribute_assignedproductattributevalue ap WHERE ap.value_id = ANY($1) \
+               UNION \
+               SELECT pv.product_id FROM attribute_assignedvariantattributevalue av \
+               JOIN product_productvariant pv ON pv.id = av.variant_id WHERE av.value_id = ANY($1)\
+             )",
+            [ref_val_ids.clone().into()],
+        ))
+        .await?;
+        txn.execute(sea_orm::Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "UPDATE page_page SET search_index_dirty = TRUE WHERE id <> $2 AND id IN (\
+               SELECT ap.page_id FROM attribute_assignedpageattributevalue ap WHERE ap.value_id = ANY($1)\
+             )",
+            [ref_val_ids.clone().into(), id.into()],
+        ))
+        .await?;
+        for table in [
+            "attribute_assignedproductattributevalue",
+            "attribute_assignedvariantattributevalue",
+            "attribute_assignedpageattributevalue",
+            "attribute_assigneduserattributevalue",
+        ] {
+            txn.execute(sea_orm::Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                format!("DELETE FROM {table} WHERE value_id = ANY($1)"),
+                [ref_val_ids.clone().into()],
+            ))
+            .await?;
+        }
+        txn.execute(sea_orm::Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "DELETE FROM attribute_attributevaluetranslation WHERE attribute_value_id = ANY($1)",
+            [ref_val_ids.clone().into()],
+        ))
+        .await?;
+        txn.execute(sea_orm::Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "DELETE FROM attribute_attributevalue WHERE id = ANY($1)",
+            [ref_val_ids.into()],
+        ))
+        .await?;
+    }
+
     attribute_assignedpageattributevalue::Entity::delete_many()
         .filter(attribute_assignedpageattributevalue::Column::PageId.eq(id))
-        .exec(&txn)
+        .exec(txn)
         .await?;
-    if let Some(p) = page_page::Entity::find_by_id(id).one(&txn).await? {
-        let am: page_page::ActiveModel = p.into();
-        am.delete(&txn).await?;
+
+    if !file_val_ids.is_empty() {
+        let orphan_rows = txn
+            .query_all(sea_orm::Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "SELECT id FROM attribute_attributevalue v WHERE v.id = ANY($1) \
+                 AND NOT EXISTS (SELECT 1 FROM attribute_assignedpageattributevalue ap WHERE ap.value_id = v.id) \
+                 AND NOT EXISTS (SELECT 1 FROM attribute_assignedproductattributevalue ap WHERE ap.value_id = v.id) \
+                 AND NOT EXISTS (SELECT 1 FROM attribute_assignedvariantattributevalue av WHERE av.value_id = v.id) \
+                 AND NOT EXISTS (SELECT 1 FROM attribute_assigneduserattributevalue au WHERE au.value_id = v.id)",
+                [file_val_ids.into()],
+            ))
+            .await?;
+        let orphan_ids: Vec<i32> = orphan_rows
+            .into_iter()
+            .filter_map(|r| r.try_get::<i32>("", "id").ok())
+            .collect();
+        if !orphan_ids.is_empty() {
+            txn.execute(sea_orm::Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "DELETE FROM attribute_attributevaluetranslation WHERE attribute_value_id = ANY($1)",
+                [orphan_ids.clone().into()],
+            ))
+            .await?;
+            txn.execute(sea_orm::Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "DELETE FROM attribute_attributevalue WHERE id = ANY($1)",
+                [orphan_ids.into()],
+            ))
+            .await?;
+        }
     }
+
+    txn.execute(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "UPDATE menu_menuitem SET page_id = NULL WHERE page_id = $1",
+        [id.into()],
+    ))
+    .await?;
+    txn.execute(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "DELETE FROM page_pagetranslation WHERE page_id = $1",
+        [id.into()],
+    ))
+    .await?;
+    if let Some(p) = page_page::Entity::find_by_id(id).one(txn).await? {
+        let am: page_page::ActiveModel = p.into();
+        am.delete(txn).await?;
+    }
+    Ok(())
+}
+
+/// Delete a page with its attribute rows, file values, and reference cleanup (Django `pageDelete`).
+pub async fn delete_page(db: &sea_orm::DatabaseConnection, id: i32) -> Result<()> {
+    let txn = db.begin().await?;
+    delete_page_tx(&txn, id).await?;
     txn.commit().await?;
     Ok(())
 }
@@ -589,16 +739,44 @@ pub async fn create_page_type(
     attributes: Vec<i32>,
 ) -> Result<i32> {
     let name = name.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).ok_or_else(|| fail("name is required"))?;
-    let slug = slug.map(|s| slugify(&s)).filter(|s| !s.is_empty()).unwrap_or_else(|| slugify(&name));
-    if page_pagetype::Entity::find()
-        .filter(page_pagetype::Column::Slug.eq(&slug))
-        .one(db)
-        .await?
-        .is_some()
-    {
-        return Err(fail("page type with this slug already exists"));
-    }
+    let explicit_slug = slug.map(|s| slugify(&s)).filter(|s| !s.is_empty());
+    let slug = match explicit_slug {
+        Some(s) => {
+            if page_pagetype::Entity::find()
+                .filter(page_pagetype::Column::Slug.eq(&s))
+                .one(db)
+                .await?
+                .is_some()
+            {
+                return Err(fail("page type with this slug already exists"));
+            }
+            s
+        }
+        None => {
+            let base = slugify(&name);
+            let mut candidate = base.clone();
+            let mut n = 2i32;
+            while page_pagetype::Entity::find()
+                .filter(page_pagetype::Column::Slug.eq(&candidate))
+                .one(db)
+                .await?
+                .is_some()
+            {
+                candidate = format!("{base}-{n}");
+                n += 1;
+            }
+            candidate
+        }
+    };
     let txn = db.begin().await?;
+    for aid in &attributes {
+        let Some(attr) = attribute_attribute::Entity::find_by_id(*aid).one(&txn).await? else {
+            return Err(fail(format!("attribute {aid} not found")));
+        };
+        if attr.r#type != "page-type" {
+            return Err(fail("Only page attributes can be assigned to a page type."));
+        }
+    }
     let row = page_pagetype::ActiveModel {
         metadata: Set(json!({})),
         private_metadata: Set(json!({})),
@@ -609,9 +787,6 @@ pub async fn create_page_type(
     .insert(&txn)
     .await?;
     for (i, aid) in attributes.iter().enumerate() {
-        if attribute_attribute::Entity::find_by_id(*aid).one(&txn).await?.is_none() {
-            return Err(fail(format!("attribute {aid} not found")));
-        }
         attribute_attributepage::ActiveModel {
             sort_order: Set(Some(i as i32)),
             attribute_id: Set(*aid),
@@ -690,23 +865,32 @@ pub async fn update_page_type(
             .filter(attribute_attributepage::Column::AttributeId.is_in(remove_attributes))
             .exec(&txn)
             .await?;
+        let st = sea_orm::Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "UPDATE page_page SET search_index_dirty = TRUE WHERE page_type_id = $1",
+            [id.into()],
+        );
+        txn.execute(st).await?;
     }
     txn.commit().await?;
     Ok(())
 }
 
-/// Delete a page type (Django `pageTypeDelete`): pages block the delete.
+/// Delete a page type and cascade-delete its pages (Django `pageTypeDelete`).
 pub async fn delete_page_type(db: &sea_orm::DatabaseConnection, id: i32) -> Result<()> {
     let txn = db.begin().await?;
     if page_pagetype::Entity::find_by_id(id).one(&txn).await?.is_none() {
         return Err(fail(format!("page type {id} not found")));
     }
-    let n = page_page::Entity::find()
+    let page_ids: Vec<i32> = page_page::Entity::find()
+        .select_only()
+        .column(page_page::Column::Id)
         .filter(page_page::Column::PageTypeId.eq(id))
-        .count(&txn)
+        .into_tuple()
+        .all(&txn)
         .await?;
-    if n > 0 {
-        return Err(fail("page type with pages cannot be deleted"));
+    for pid in page_ids {
+        delete_page_tx(&txn, pid).await?;
     }
     attribute_attributepage::Entity::delete_many()
         .filter(attribute_attributepage::Column::PageTypeId.eq(id))

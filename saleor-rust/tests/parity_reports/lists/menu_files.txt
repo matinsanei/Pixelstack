@@ -1,0 +1,17 @@
+saleor/graphql/menu/tests/bulk_mutations/test_menu_bulk_delete.py
+saleor/graphql/menu/tests/bulk_mutations/test_menu_item_bulk_delete.py
+saleor/graphql/menu/tests/deprecated/test_menu.py
+saleor/graphql/menu/tests/mutations/test_assign_navigation.py
+saleor/graphql/menu/tests/mutations/test_menu_create.py
+saleor/graphql/menu/tests/mutations/test_menu_delete.py
+saleor/graphql/menu/tests/mutations/test_menu_item_create.py
+saleor/graphql/menu/tests/mutations/test_menu_item_delete.py
+saleor/graphql/menu/tests/mutations/test_menu_item_move.py
+saleor/graphql/menu/tests/mutations/test_menu_item_update.py
+saleor/graphql/menu/tests/mutations/test_menu_update.py
+saleor/graphql/menu/tests/queries/test_menu.py
+saleor/graphql/menu/tests/queries/test_menu_item.py
+saleor/graphql/menu/tests/queries/test_menu_items.py
+saleor/graphql/menu/tests/queries/test_menus.py
+saleor/graphql/menu/tests/queries/test_menus_filtering.py
+saleor/graphql/menu/tests/queries/test_menus_sorting.py

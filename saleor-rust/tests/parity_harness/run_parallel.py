@@ -33,7 +33,7 @@ SALEOR_RUST_DIR = REPO_ROOT / "saleor-rust"
 UPSTREAM_DIR = pathlib.Path(os.environ.get("PARITY_UPSTREAM_DIR", "/home/matin/Desktop/dev/saleor-upstream-3.23-latest"))
 BIN_PATH = pathlib.Path(os.environ.get("PARITY_BIN_PATH", SALEOR_RUST_DIR / "target" / "debug" / "saleor-rustify"))
 HARNESS_PYTHONPATH = str(SALEOR_RUST_DIR / "tests")
-OUT_DIR = pathlib.Path(os.environ.get("PARITY_OUT_DIR", "/tmp/parity_runs"))
+OUT_DIR = pathlib.Path(os.environ.get("PARITY_OUT_DIR", "/tmp/parity_runs")).resolve()
 
 PG_HOST = os.environ.get("PARITY_PG_HOST", "127.0.0.1")
 PG_PORT = int(os.environ.get("PARITY_PG_PORT", "5432"))
@@ -110,7 +110,7 @@ def wait_for_graphql(port: int, timeout: float = 30.0) -> bool:
 
 def start_worker_server(worker_id: int, db_name: str, rsa_priv: str, rsa_pub: str) -> tuple[subprocess.Popen, int, pathlib.Path]:
     gql_port = 18010 + worker_id
-    grpc_port = 51160 + worker_id
+    grpc_port = 21010 + worker_id
     metrics_port = 19010 + worker_id
     log_path = OUT_DIR / f"worker_{worker_id}_server.log"
     env = os.environ.copy()
@@ -185,6 +185,7 @@ def main() -> int:
     parser.add_argument("--workers", type=int, default=4, help="Number of parallel worker stacks (default: 4)")
     parser.add_argument("--reuse-dbs", action="store_true", help="Reuse existing worker DBs without re-cloning")
     parser.add_argument("--truncate-per-file", action="store_true", help="Truncate mutable tables before each test file (keeps template-seeded tables intact)")
+    parser.add_argument("--file-timeout", type=int, default=900, help="Max seconds per pytest file before timing out (default: 900)")
     parser.add_argument("targets", nargs="+", help="Relative paths under upstream Saleor repo")
     args = parser.parse_args()
 
@@ -269,21 +270,30 @@ def main() -> int:
                 if args.truncate_per_file:
                     truncate_worker_db(db_name)
                 t0 = time.time()
+                timed_out = False
                 with open(log_path, "w") as lf:
-                    subprocess.run(
-                        [
-                            py, "-m", "pytest",
-                            "-n0", "-p", "no:randomly", "-p", "parity_harness.plugin",
-                            "--reuse-db", "-q", rel_file,
-                            "--tb=short", f"--junitxml={xml_path}",
-                        ],
-                        cwd=str(UPSTREAM_DIR),
-                        env=env,
-                        stdout=lf,
-                        stderr=subprocess.STDOUT,
-                    )
+                    try:
+                        subprocess.run(
+                            [
+                                py, "-m", "pytest",
+                                "-n0", "-p", "no:randomly", "-p", "parity_harness.plugin",
+                                "--reuse-db", "-q", rel_file,
+                                "--tb=short", f"--junitxml={xml_path}",
+                            ],
+                            cwd=str(UPSTREAM_DIR),
+                            env=env,
+                            stdout=lf,
+                            stderr=subprocess.STDOUT,
+                            timeout=args.file_timeout,
+                        )
+                    except subprocess.TimeoutExpired:
+                        timed_out = True
+                        lf.write(f"\n[HARNESS] Timed out after {args.file_timeout}s\n")
                 dt = time.time() - t0
                 p, f_, s, errs = parse_junit(xml_path)
+                if timed_out:
+                    f_ = max(f_, 1)
+                    errs.append(f"timeout after {args.file_timeout}s")
                 with lock:
                     done += 1
                     results.append((rel_file, p, f_, s, dt))

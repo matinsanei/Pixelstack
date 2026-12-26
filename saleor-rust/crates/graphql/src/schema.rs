@@ -31,12 +31,16 @@ pub type AppSchema = Schema<Query, Mutation, EmptySubscription>;
 
 pub fn build_schema(db: Option<sea_orm::DatabaseConnection>) -> AppSchema {
     Schema::build(Query::default(), Mutation::default(), EmptySubscription)
+        .register_output_type::<crate::gen::PromotionEventInterface>()
+        .register_output_type::<crate::gen::PromotionRuleEventInterface>()
         .data(GqlContext { db, bearer: None })
         .finish()
 }
 
 pub fn build_schema_with_bearer(db: Option<sea_orm::DatabaseConnection>, bearer: Option<String>) -> AppSchema {
     Schema::build(Query::default(), Mutation::default(), EmptySubscription)
+        .register_output_type::<crate::gen::PromotionEventInterface>()
+        .register_output_type::<crate::gen::PromotionRuleEventInterface>()
         .data(GqlContext { db, bearer })
         .finish()
 }

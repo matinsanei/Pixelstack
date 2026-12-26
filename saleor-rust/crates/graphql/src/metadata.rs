@@ -37,8 +37,10 @@ fn target(ty: &str) -> Option<(&'static str, &'static str, bool)> {
         "MenuItem" => ("menu_menuitem", "id", false),
         "Voucher" => ("discount_voucher", "id", false),
         "ShippingMethod" => ("shipping_shippingmethod", "id", false),
+        "ShippingMethodType" => ("shipping_shippingmethod", "id", false),
         "ShippingZone" => ("shipping_shippingzone", "id", false),
         "TaxClass" => ("tax_taxclass", "id", false),
+        "TaxConfiguration" => ("tax_taxconfiguration", "id", false),
         "GiftCard" => ("giftcard_giftcard", "id", false),
         "Channel" => ("channel_channel", "id", false),
         "Invoice" => ("invoice_invoice", "id", false),
@@ -48,33 +50,55 @@ fn target(ty: &str) -> Option<(&'static str, &'static str, bool)> {
         "Order" => ("order_order", "id", true),
         "Checkout" => ("checkout_checkout", "token", true),
         "Promotion" => ("discount_promotion", "id", true),
+        "Sale" => ("discount_promotion", "old_sale_id", false),
         "Warehouse" => ("warehouse_warehouse", "id", true),
         _ => return None,
     })
 }
 
-fn err(code: &str, message: String) -> gen::MetadataError {
+/// Required Saleor permission codename(s) to mutate metadata on `ty`.
+/// Mirrors `saleor/graphql/meta/permissions.py`.
+fn perm_for_type(ty: &str, private: bool) -> Option<&'static [&'static str]> {
+    Some(match ty {
+        "Product" | "ProductVariant" | "Category" | "Collection" | "ProductMedia" => {
+            &["manage_products"]
+        }
+        "ProductType" => &["manage_product_types_and_attributes"],
+        "Attribute" => &[
+            "manage_product_types_and_attributes",
+            "manage_page_types_and_attributes",
+        ],
+        "Order" | "OrderLine" | "Fulfillment" => &["manage_orders", "handle_taxes"],
+        "Invoice" => &["manage_orders"],
+        "Checkout" if private => &["manage_checkouts", "handle_taxes"],
+        "Checkout" => &[],
+        "User" | "Address" => &["manage_users", "manage_staff"],
+        "Page" => &["manage_pages"],
+        "PageType" => &["manage_page_types_and_attributes"],
+        "Menu" | "MenuItem" => &["manage_menus"],
+        "Voucher" | "Promotion" | "Sale" => &["manage_discounts"],
+        "ShippingMethod" | "ShippingMethodType" | "ShippingZone" => &["manage_shipping"],
+        "TaxClass" | "TaxConfiguration" => &["manage_taxes", "handle_taxes"],
+        "GiftCard" => &["manage_gift_card"],
+        "Channel" => &["manage_channels"],
+        "App" => &["manage_apps"],
+        "Warehouse" => &["manage_products"],
+        "Shop" => &["manage_settings"],
+        _ => return None,
+    })
+}
+
+fn err_field(field: &str, code: &str, message: String) -> gen::MetadataError {
     gen::MetadataError {
-        field: None,
+        field: Some(field.to_string()),
         message: Some(message),
         code: Some(code.into()),
     }
 }
 
-async fn require_auth(ctx: &Context<'_>) -> Result<(), Error> {
-    // Hardened: any bearer → must map to an ACTIVE user with a matching
-    // token key (rotated/revoked tokens die here). Object-level codenames
-    // ride on the parent mutations; metadata itself is staff-wide.
-    let g = ctx
-        .data::<crate::context::GqlContext>()
-        .map_err(|_| Error::new("authentication required"))?;
-    let db = g.db().map_err(|_| Error::new("authentication required"))?;
-    crate::account::requester(ctx, db).await?;
-    Ok(())
-}
-
 /// Shared write path. `input` merges (update), `drop_keys` deletes;
-/// `private` selects the column. Returns (errors, item).
+/// `private` selects the column. Uses atomic PostgreSQL JSONB operators
+/// (`||` / `-`) with `RETURNING` so concurrent updates never lose keys.
 async fn apply(
     ctx: &Context<'_>,
     id: &ID,
@@ -82,16 +106,58 @@ async fn apply(
     drop_keys: &[String],
     private: bool,
 ) -> Result<(Vec<gen::MetadataError>, Option<gen::ObjectWithMetadata>), Error> {
-    require_auth(ctx).await?;
     let g = ctx.data::<GqlContext>()?;
     let db = g.db().map_err(Error::new)?;
-    let (mut ty, mut raw) = common::split_gid_or_raw(&id.0).ok_or_else(|| {
-        Error::new("metadata mutations require a global ID (Type:pk), got a bare id")
-    })?;
+    let (mut ty, mut raw) = match common::split_gid_or_raw(&id.0) {
+        Some(pair) => pair,
+        None => {
+            // Parity with Saleor `get_object_type_name_and_pk`: allow raw UUID
+            // Order.id or Checkout.token directly.
+            if uuid::Uuid::parse_str(&id.0).is_ok() {
+                let ord = db
+                    .query_one(Statement::from_sql_and_values(
+                        sea_orm::DatabaseBackend::Postgres,
+                        "SELECT 1 FROM order_order WHERE id = $1::uuid LIMIT 1",
+                        [id.0.clone().into()],
+                    ))
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?;
+                if ord.is_some() {
+                    ("Order".to_string(), id.0.clone())
+                } else {
+                    let chk = db
+                        .query_one(Statement::from_sql_and_values(
+                            sea_orm::DatabaseBackend::Postgres,
+                            "SELECT 1 FROM checkout_checkout WHERE token = $1::uuid LIMIT 1",
+                            [id.0.clone().into()],
+                        ))
+                        .await
+                        .map_err(|e| Error::new(e.to_string()))?;
+                    if chk.is_some() {
+                        ("Checkout".to_string(), id.0.clone())
+                    } else {
+                        return Ok((
+                            vec![err_field("id", "GRAPHQL_ERROR", "Couldn't resolve to a node.".into())],
+                            None,
+                        ));
+                    }
+                }
+            } else {
+                return Ok((
+                    vec![err_field("id", "GRAPHQL_ERROR", "Couldn't resolve to a node.".into())],
+                    None,
+                ));
+            }
+        }
+    };
     // Self-heal double-encoded ids (base64("User:<global>")) instead of
     // INVALID: the write lands on the right row either way, and the warn
     // below tells us where the bad id came from.
-    let mut table_opt = target(&ty);
+    let mut table_opt = if ty == "Sale" && raw.parse::<uuid::Uuid>().is_ok() {
+        Some(("discount_promotion", "id", true))
+    } else {
+        target(&ty)
+    };
     if table_opt.is_some() {
         let is_uuid = table_opt.map(|t| t.2).unwrap_or(false);
         let bad = (is_uuid && raw.parse::<uuid::Uuid>().is_err())
@@ -112,79 +178,196 @@ async fn apply(
             }
         }
     }
-    let (table, pk_col, is_uuid) =
-        table_opt.ok_or_else(|| Error::new(format!("cannot mutate metadata on {ty}")))?;
+    let (table, pk_col, is_uuid) = match table_opt {
+        Some(t) => t,
+        None => {
+            if ty == "Payment" {
+                crate::account::require_any_perm(ctx, &["handle_payments"]).await?;
+            } else {
+                crate::account::require_staff_or_app(ctx).await?;
+            }
+            return Err(Error::new(format!("cannot mutate metadata on {ty}")));
+        }
+    };
     let cast = if is_uuid { "uuid" } else { "int" };
     if is_uuid && raw.parse::<uuid::Uuid>().is_err() {
-        return Ok((vec![err("INVALID", format!("bad uuid in id {raw}"))], None));
+        return Ok((vec![err_field("id", "INVALID", format!("bad uuid in id {raw}"))], None));
     }
     if !is_uuid && raw.parse::<i32>().is_err() {
-        return Ok((vec![err("INVALID", format!("bad int id {raw}"))], None));
+        return Ok((vec![err_field("id", "INVALID", format!("bad int id {raw}"))], None));
+    }
+    // Fine-grained permission check matching Saleor `meta/permissions.py`.
+    let mut allow_private_read = true;
+    match ty.as_str() {
+        "User" => {
+            let target_uid: i32 = raw.parse().unwrap_or(-1);
+            let is_self = !private
+                && crate::account::requester(ctx, db)
+                    .await
+                    .is_ok_and(|(uid, _)| uid == target_uid);
+            if is_self {
+                allow_private_read = false;
+            } else {
+                let target_row = db
+                    .query_one(Statement::from_sql_and_values(
+                        sea_orm::DatabaseBackend::Postgres,
+                        "SELECT is_staff FROM account_user WHERE id = $1::int",
+                        [target_uid.into()],
+                    ))
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?;
+                let Some(tr) = target_row else {
+                    if private {
+                        return Err(crate::common::permission_denied(&[]));
+                    }
+                    return Ok((
+                        vec![err_field("id", "NOT_FOUND", "Couldn't resolve user.".into())],
+                        None,
+                    ));
+                };
+                let is_staff = tr.try_get::<bool>("", "is_staff").unwrap_or(false);
+                let needed = if is_staff { "manage_staff" } else { "manage_users" };
+                crate::account::require_perm(ctx, needed).await?;
+            }
+        }
+        "App" => {
+            let target_aid: i32 = raw.parse().unwrap_or(-1);
+            let is_self_app = crate::account::app_caller(ctx, db)
+                .await
+                .is_ok_and(|aid| aid == target_aid);
+            if !is_self_app {
+                crate::account::require_perm(ctx, "manage_apps").await?;
+            }
+        }
+        _ => {
+            if let Some(perms) = perm_for_type(&ty, private) {
+                if perms.is_empty() {
+                    // Public Checkout metadata: no permission required.
+                    allow_private_read = false;
+                } else {
+                    crate::account::require_any_perm(ctx, perms).await?;
+                }
+            } else {
+                crate::account::require_staff_or_app(ctx).await?;
+            }
+        }
     }
     let col = if private {
         "private_metadata"
     } else {
         "metadata"
     };
-    let sel = Statement::from_sql_and_values(
-        sea_orm::DatabaseBackend::Postgres,
-        format!("SELECT {col} FROM {table} WHERE {pk_col} = $1::{cast}"),
-        [raw.clone().into()],
-    );
-    let row = db
-        .query_one(sel)
-        .await
-        .map_err(|e| Error::new(e.to_string()))?;
-    let Some(row) = row else {
-        return Ok((
-            vec![err("NOT_FOUND", format!("{ty} {raw} not found"))],
-            None,
-        ));
-    };
-    let cur: serde_json::Value = row
-        .try_get::<serde_json::Value>("", col)
-        .unwrap_or(serde_json::Value::Null);
-    let mut map = cur.as_object().cloned().unwrap_or_default();
-    for i in input {
-        map.insert(i.key.clone(), serde_json::Value::String(i.value.clone()));
-    }
-    for k in drop_keys {
-        map.remove(k);
-    }
-    let merged = serde_json::Value::Object(map);
-    let upd = Statement::from_sql_and_values(
-        sea_orm::DatabaseBackend::Postgres,
-        format!("UPDATE {table} SET {col} = $1::jsonb WHERE {pk_col} = $2::{cast}"),
-        [merged.to_string().into(), raw.clone().into()],
-    );
-    db.execute(upd)
-        .await
-        .map_err(|e| Error::new(e.to_string()))?;
-    let items = common::json_to_metadata_items(&merged);
-    // Re-read the untouched sibling column so item carries both.
     let sib_col = if private {
         "metadata"
     } else {
         "private_metadata"
     };
-    let sib = Statement::from_sql_and_values(
-        sea_orm::DatabaseBackend::Postgres,
-        format!("SELECT {sib_col} FROM {table} WHERE {pk_col} = $1::{cast}"),
-        [raw.clone().into()],
-    );
-    let sib_val: serde_json::Value = db
-        .query_one(sib)
+    let merge_obj = if !input.is_empty() {
+        let mut map = serde_json::Map::new();
+        for i in input {
+            map.insert(i.key.clone(), serde_json::Value::String(i.value.clone()));
+        }
+        Some(serde_json::Value::Object(map).to_string())
+    } else {
+        None
+    };
+    let drop_json = if !drop_keys.is_empty() {
+        Some(serde_json::to_string(drop_keys).map_err(|e| Error::new(e.to_string()))?)
+    } else {
+        None
+    };
+    let (sql, vals): (String, Vec<sea_orm::Value>) = match (merge_obj, drop_json) {
+        (Some(m), None) => {
+            let new_expr = format!("COALESCE({col}, '{{}}'::jsonb) || $1::jsonb");
+            let touch = if ty == "Checkout" {
+                format!(", last_change = CASE WHEN COALESCE({col}, '{{}}'::jsonb) IS DISTINCT FROM ({new_expr}) THEN NOW() ELSE last_change END")
+            } else {
+                String::new()
+            };
+            (
+                format!(
+                    "UPDATE {table} SET {col} = {new_expr}{touch} \
+                     WHERE {pk_col} = $2::{cast} \
+                     RETURNING {col}, {sib_col}"
+                ),
+                vec![m.into(), raw.clone().into()],
+            )
+        }
+        (None, Some(d)) => {
+            let new_expr = format!(
+                "COALESCE({col}, '{{}}'::jsonb) - ARRAY(SELECT jsonb_array_elements_text($1::jsonb))"
+            );
+            let touch = if ty == "Checkout" {
+                format!(", last_change = CASE WHEN COALESCE({col}, '{{}}'::jsonb) IS DISTINCT FROM ({new_expr}) THEN NOW() ELSE last_change END")
+            } else {
+                String::new()
+            };
+            (
+                format!(
+                    "UPDATE {table} SET {col} = {new_expr}{touch} \
+                     WHERE {pk_col} = $2::{cast} \
+                     RETURNING {col}, {sib_col}"
+                ),
+                vec![d.into(), raw.clone().into()],
+            )
+        }
+        (Some(m), Some(d)) => {
+            let new_expr = format!(
+                "(COALESCE({col}, '{{}}'::jsonb) || $1::jsonb) - ARRAY(SELECT jsonb_array_elements_text($2::jsonb))"
+            );
+            let touch = if ty == "Checkout" {
+                format!(", last_change = CASE WHEN COALESCE({col}, '{{}}'::jsonb) IS DISTINCT FROM ({new_expr}) THEN NOW() ELSE last_change END")
+            } else {
+                String::new()
+            };
+            (
+                format!(
+                    "UPDATE {table} SET {col} = {new_expr}{touch} \
+                     WHERE {pk_col} = $3::{cast} \
+                     RETURNING {col}, {sib_col}"
+                ),
+                vec![m.into(), d.into(), raw.clone().into()],
+            )
+        }
+        (None, None) => (
+            format!("SELECT {col}, {sib_col} FROM {table} WHERE {pk_col} = $1::{cast}"),
+            vec![raw.clone().into()],
+        ),
+    };
+    let stmt = Statement::from_sql_and_values(sea_orm::DatabaseBackend::Postgres, sql, vals);
+    let row = db
+        .query_one(stmt)
         .await
-        .map_err(|e| Error::new(e.to_string()))?
-        .and_then(|r| r.try_get::<serde_json::Value>("", sib_col).ok())
+        .map_err(|e| Error::new(e.to_string()))?;
+    let Some(row) = row else {
+        return Ok((
+            vec![err_field("id", "NOT_FOUND", format!("{ty} {raw} not found"))],
+            None,
+        ));
+    };
+    let cur_val: serde_json::Value = row
+        .try_get::<serde_json::Value>("", col)
         .unwrap_or(serde_json::Value::Null);
-    let sib_items = common::json_to_metadata_items(&sib_val);
+    let items = common::json_to_metadata_items(&cur_val);
+    let sib_items = if !private && !allow_private_read {
+        vec![]
+    } else {
+        let sib_val: serde_json::Value = row
+            .try_get::<serde_json::Value>("", sib_col)
+            .unwrap_or(serde_json::Value::Null);
+        common::json_to_metadata_items(&sib_val)
+    };
     let (md, pmd) = if private {
         (sib_items, items)
     } else {
         (items, sib_items)
     };
-    Ok((vec![], build_item(&ty, id.0.clone(), md, pmd)))
+    let item_gid = if common::split_gid_or_raw(&id.0).is_some() {
+        id.0.clone()
+    } else {
+        common::gid(&ty, &raw)
+    };
+    Ok((vec![], build_item(&ty, item_gid, md, pmd)))
 }
 
 /// Minimal item: global id + both metadata lists (all dashboard selects).
@@ -234,6 +417,9 @@ fn build_item(
             metadata,
             private_metadata,
         )),
+        "ShippingMethodType" => gen::ObjectWithMetadata::ShippingMethodType(
+            lit_shipping_method_type(gid, metadata, private_metadata),
+        ),
         "ShippingZone" => gen::ObjectWithMetadata::ShippingZone(lit_shipping_zone(
             gid,
             metadata,
@@ -242,6 +428,19 @@ fn build_item(
         "TaxClass" => {
             gen::ObjectWithMetadata::TaxClass(lit_tax_class(gid, metadata, private_metadata))
         }
+        "TaxConfiguration" => gen::ObjectWithMetadata::TaxConfiguration(gen::TaxConfiguration {
+            id: Some(ID(gid)),
+            private_metadata,
+            metadata,
+            channel: None,
+            charge_taxes: None,
+            tax_calculation_strategy: None,
+            display_gross_prices: None,
+            prices_entered_with_tax: None,
+            countries: vec![],
+            tax_app_id: None,
+            use_weighted_tax_for_shipping: None,
+        }),
         "GiftCard" => {
             gen::ObjectWithMetadata::GiftCard(lit_gift_card(gid, metadata, private_metadata))
         }
@@ -255,9 +454,26 @@ fn build_item(
             gen::ObjectWithMetadata::OrderLine(lit_order_line(gid, metadata, private_metadata))
         }
         "Order" => gen::ObjectWithMetadata::Order(lit_order(gid, metadata, private_metadata)),
+        "Checkout" => gen::ObjectWithMetadata::Checkout(gen::Checkout {
+            id: Some(ID(gid)),
+            created: None,
+            tax_exemption: Some(false),
+            metadata,
+            private_metadata,
+        }),
         "Promotion" => {
             gen::ObjectWithMetadata::Promotion(lit_promotion(gid, metadata, private_metadata))
         }
+        "Sale" => gen::ObjectWithMetadata::Sale(gen::Sale {
+            id: Some(ID(gid)),
+            private_metadata,
+            metadata,
+            name: None,
+            r#type: None,
+            start_date: None,
+            end_date: None,
+            channel_listings: vec![],
+        }),
         "Warehouse" => {
             gen::ObjectWithMetadata::Warehouse(lit_warehouse(gid, metadata, private_metadata))
         }

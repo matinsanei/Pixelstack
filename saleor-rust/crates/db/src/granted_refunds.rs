@@ -38,12 +38,31 @@ pub struct GrantLineInput {
     pub quantity: i32,
 }
 
+pub struct GrantLineReasonInput {
+    pub order_line_id: uuid::Uuid,
+    pub quantity: i32,
+    pub reason: Option<String>,
+    pub reason_reference_id: Option<i32>,
+}
+
 pub struct NewGrant {
     pub order_id: uuid::Uuid,
     pub transaction_item_id: Option<i32>,
     pub amount: Option<Decimal>,
     pub lines: Vec<GrantLineInput>,
     pub reason: String,
+    pub shipping_costs_included: bool,
+    pub user_id: Option<i32>,
+    pub app_id: Option<i32>,
+}
+
+pub struct NewGrantDetailed {
+    pub order_id: uuid::Uuid,
+    pub transaction_item_id: Option<i32>,
+    pub amount: Option<Decimal>,
+    pub lines: Vec<GrantLineReasonInput>,
+    pub reason: String,
+    pub reason_reference_id: Option<i32>,
     pub shipping_costs_included: bool,
     pub user_id: Option<i32>,
     pub app_id: Option<i32>,
@@ -67,14 +86,14 @@ pub struct GrantView {
     pub lines: Vec<GrantLineView>,
 }
 
-/// Already-decided (not yet necessarily executed) quantity for one order
-/// line, summed over all existing grants. Guards double-deciding the same
-/// units; the money-level guard lives in `payments::refund`.
-async fn granted_qty_for_line(
+/// Sum of already-decided quantities per order line across all grants on the
+/// order (optionally excluding specific `OrderGrantedRefundLine` PKs, used by
+/// `orderGrantRefundUpdate` when lines are simultaneously removed and added).
+pub async fn granted_qty_for_lines(
     db: &impl sea_orm::ConnectionTrait,
     order_id: uuid::Uuid,
-    order_line_id: uuid::Uuid,
-) -> Result<i32> {
+    exclude_grant_line_ids: &[i32],
+) -> Result<std::collections::HashMap<uuid::Uuid, i32>> {
     let grant_ids: Vec<i32> = order_ordergrantedrefund::Entity::find()
         .select_only()
         .column(order_ordergrantedrefund::Column::Id)
@@ -82,24 +101,57 @@ async fn granted_qty_for_line(
         .into_tuple::<i32>()
         .all(db)
         .await?;
+    let mut map = std::collections::HashMap::new();
     if grant_ids.is_empty() {
-        return Ok(0);
+        return Ok(map);
     }
-    let qtys: Vec<i32> = order_ordergrantedrefundline::Entity::find()
+    let mut q = order_ordergrantedrefundline::Entity::find()
+        .filter(order_ordergrantedrefundline::Column::GrantedRefundId.is_in(grant_ids));
+    if !exclude_grant_line_ids.is_empty() {
+        q = q.filter(
+            order_ordergrantedrefundline::Column::Id.is_not_in(exclude_grant_line_ids.to_vec()),
+        );
+    }
+    for row in q.all(db).await? {
+        *map.entry(row.order_line_id).or_insert(0) += row.quantity;
+    }
+    Ok(map)
+}
+
+/// Returns true if any granted refund on `order_id` (other than
+/// `exclude_grant_id`) already includes shipping costs.
+pub async fn shipping_costs_already_granted(
+    db: &impl sea_orm::ConnectionTrait,
+    order_id: uuid::Uuid,
+    exclude_grant_id: Option<i32>,
+) -> Result<bool> {
+    let mut q = order_ordergrantedrefund::Entity::find()
         .select_only()
-        .column(order_ordergrantedrefundline::Column::Quantity)
-        .filter(order_ordergrantedrefundline::Column::GrantedRefundId.is_in(grant_ids))
-        .filter(order_ordergrantedrefundline::Column::OrderLineId.eq(order_line_id))
-        .into_tuple::<i32>()
-        .all(db)
-        .await?;
-    Ok(qtys.into_iter().sum())
+        .column(order_ordergrantedrefund::Column::Id)
+        .filter(order_ordergrantedrefund::Column::OrderId.eq(order_id))
+        .filter(order_ordergrantedrefund::Column::ShippingCostsIncluded.eq(true));
+    if let Some(ex) = exclude_grant_id {
+        q = q.filter(order_ordergrantedrefund::Column::Id.ne(ex));
+    }
+    Ok(q.into_tuple::<i32>().one(db).await?.is_some())
 }
 
 /// Create the decision row + lines. Moves no money (status starts `none`).
 pub async fn create_granted_refund(db: &DatabaseConnection, new: &NewGrant) -> Result<GrantView> {
     let txn = db.begin().await?;
     let id = create_granted_refund_in(&txn, new).await?;
+    txn.commit().await?;
+    view(db, id).await
+}
+
+/// Create a granted refund with optional per-grant and per-line reason
+/// references and reasons (full Saleor 3.23 GraphQL parity).
+pub async fn create_granted_refund_detailed(
+    db: &DatabaseConnection,
+    new: &NewGrantDetailed,
+) -> Result<GrantView> {
+    let txn = db.begin().await?;
+    let id = create_granted_refund_detailed_in(&txn, new).await?;
     txn.commit().await?;
     view(db, id).await
 }
@@ -111,7 +163,38 @@ pub async fn create_granted_refund_in(
     txn: &impl sea_orm::ConnectionTrait,
     new: &NewGrant,
 ) -> Result<i32> {
+    let detailed = NewGrantDetailed {
+        order_id: new.order_id,
+        transaction_item_id: new.transaction_item_id,
+        amount: new.amount,
+        lines: new
+            .lines
+            .iter()
+            .map(|l| GrantLineReasonInput {
+                order_line_id: l.order_line_id,
+                quantity: l.quantity,
+                reason: None,
+                reason_reference_id: None,
+            })
+            .collect(),
+        reason: new.reason.clone(),
+        reason_reference_id: None,
+        shipping_costs_included: new.shipping_costs_included,
+        user_id: new.user_id,
+        app_id: new.app_id,
+    };
+    create_granted_refund_detailed_in(txn, &detailed).await
+}
+
+/// Transactional core of [`create_granted_refund_detailed`]. Locks the order
+/// row (`FOR UPDATE`) so concurrent grants cannot over-grant line quantities
+/// or double-grant shipping costs.
+pub async fn create_granted_refund_detailed_in(
+    txn: &impl sea_orm::ConnectionTrait,
+    new: &NewGrantDetailed,
+) -> Result<i32> {
     let order = order_order::Entity::find_by_id(new.order_id)
+        .lock(LockType::Update)
         .one(txn)
         .await?
         .ok_or_else(|| fail(format!("order {} not found", new.order_id)))?;
@@ -122,12 +205,17 @@ pub async fn create_granted_refund_in(
             "provide at least one of amount, lines, or shipping_costs_included",
         ));
     }
-    if new.reason.is_empty() {
-        return Err(fail("reason is required"));
+
+    if new.shipping_costs_included
+        && shipping_costs_already_granted(txn, order.id, None).await?
+    {
+        return Err(fail("shipping costs have already been granted"));
     }
 
     // Rule 3 (Saleor clean_grant_refund_lines): lines belong to this order
     // and quantities fit the not-yet-granted remainder.
+    let existing_qty = granted_qty_for_lines(txn, new.order_id, &[]).await?;
+    let mut seen_qty: std::collections::HashMap<uuid::Uuid, i32> = std::collections::HashMap::new();
     let mut auto_amount = Decimal::ZERO;
     for l in &new.lines {
         if l.quantity <= 0 {
@@ -143,7 +231,8 @@ pub async fn create_granted_refund_in(
                 l.order_line_id, new.order_id
             )));
         }
-        let already = granted_qty_for_line(txn, new.order_id, l.order_line_id).await?;
+        let already = existing_qty.get(&l.order_line_id).copied().unwrap_or(0)
+            + seen_qty.get(&l.order_line_id).copied().unwrap_or(0);
         if l.quantity > ol.quantity - already {
             return Err(fail(format!(
                 "line {} only has {} grantable units left",
@@ -151,29 +240,16 @@ pub async fn create_granted_refund_in(
                 ol.quantity - already
             )));
         }
+        *seen_qty.entry(l.order_line_id).or_insert(0) += l.quantity;
         auto_amount += ol.unit_price_gross_amount * Decimal::from(l.quantity);
     }
     if new.shipping_costs_included {
         auto_amount += order.shipping_price_gross_amount;
     }
 
-    let amount = match new.amount {
-        Some(a) => {
-            if a <= Decimal::ZERO {
-                return Err(fail("amount must be positive"));
-            }
-            a
-        }
-        None => {
-            if auto_amount <= Decimal::ZERO {
-                return Err(fail("calculated amount is zero; provide amount explicitly"));
-            }
-            auto_amount
-        }
-    };
-
-    // Rule 2 (Saleor): explicit amount must be covered by charged.
-    // (Cross-decision over-grant is stopped at execute by the money guard.)
+    // Rule 2 (Saleor): validate linked transaction before finalizing amount
+    // so auto-calculated amount is capped by `min(calculated, charged_value)`.
+    let mut max_grant_amount: Option<Decimal> = None;
     if let Some(txn_id) = new.transaction_item_id {
         let t = payment_transactionitem::Entity::find_by_id(txn_id)
             .one(txn)
@@ -185,16 +261,39 @@ pub async fn create_granted_refund_in(
                 order.id
             )));
         }
-        if t.charged_value < amount {
-            return Err(fail(format!(
-                "cannot grant {amount}: only {} charged on transaction {txn_id}",
-                t.charged_value
-            )));
-        }
         if t.currency != order.currency {
             return Err(fail("transaction currency must match the order"));
         }
+        max_grant_amount = Some(t.charged_value);
     }
+
+    let amount = match new.amount {
+        Some(a) => {
+            if a <= Decimal::ZERO {
+                return Err(fail("amount must be positive"));
+            }
+            if let Some(max_a) = max_grant_amount {
+                if a > max_a {
+                    return Err(fail(format!(
+                        "cannot grant {a}: only {max_a} charged on transaction {}",
+                        new.transaction_item_id.unwrap_or_default()
+                    )));
+                }
+            }
+            a
+        }
+        None => match max_grant_amount {
+            Some(max_a) => auto_amount.min(max_a).max(Decimal::ZERO),
+            None => {
+                if auto_amount <= Decimal::ZERO {
+                    return Err(fail(
+                        "calculated amount is zero; provide amount explicitly",
+                    ));
+                }
+                auto_amount
+            }
+        },
+    };
 
     let t = Utc::now();
     let row = order_ordergrantedrefund::ActiveModel {
@@ -209,7 +308,7 @@ pub async fn create_granted_refund_in(
         shipping_costs_included: Set(new.shipping_costs_included),
         transaction_item_id: Set(new.transaction_item_id),
         status: Set("none".to_string()),
-        reason_reference_id: Set(None),
+        reason_reference_id: Set(new.reason_reference_id),
         ..Default::default()
     }
     .insert(txn)
@@ -219,13 +318,14 @@ pub async fn create_granted_refund_in(
             quantity: Set(l.quantity),
             granted_refund_id: Set(row.id),
             order_line_id: Set(l.order_line_id),
-            reason: Set(None),
-            reason_reference_id: Set(None),
+            reason: Set(l.reason.clone()),
+            reason_reference_id: Set(l.reason_reference_id),
             ..Default::default()
         }
         .insert(txn)
         .await?;
     }
+    payments::refresh_order_statuses(txn, Some(order.id)).await?;
     Ok(row.id)
 }
 
@@ -455,6 +555,16 @@ pub struct UpdateGrant {
     pub remove_line_ids: Vec<i32>,
 }
 
+pub struct UpdateGrantDetailed {
+    pub amount: Option<Decimal>,
+    pub reason: Option<String>,
+    pub reason_reference_id: Option<i32>,
+    pub transaction_item_id: Option<Option<i32>>,
+    pub grant_refund_for_shipping: Option<bool>,
+    pub add_lines: Vec<GrantLineReasonInput>,
+    pub remove_line_ids: Vec<i32>,
+}
+
 /// Update a granted refund (Django `orderGrantRefundUpdate`):
 /// - at least one field required;
 /// - status pending/success → only reason editable;
@@ -465,42 +575,93 @@ pub async fn update_granted_refund(
     grant_id: i32,
     upd: &UpdateGrant,
 ) -> Result<GrantView> {
-    use sea_orm::TransactionTrait;
+    let detailed = UpdateGrantDetailed {
+        amount: upd.amount,
+        reason: upd.reason.clone(),
+        reason_reference_id: None,
+        transaction_item_id: upd.transaction_item_id,
+        grant_refund_for_shipping: if upd.grant_refund_for_shipping {
+            Some(true)
+        } else {
+            None
+        },
+        add_lines: upd
+            .add_lines
+            .iter()
+            .map(|l| GrantLineReasonInput {
+                order_line_id: l.order_line_id,
+                quantity: l.quantity,
+                reason: None,
+                reason_reference_id: None,
+            })
+            .collect(),
+        remove_line_ids: upd.remove_line_ids.clone(),
+    };
+    update_granted_refund_detailed(db, grant_id, &detailed).await
+}
+
+/// Full Saleor 3.23 `orderGrantRefundUpdate` implementation: locks the order
+/// then the grant (`FOR UPDATE`), supports `grant_refund_for_shipping: Some(false)`,
+/// `reason_reference_id`, per-line `reason`/`reason_reference_id`, recalculates
+/// `amount_value` when lines or shipping change without an explicit amount, and
+/// validates transaction charged coverage.
+pub async fn update_granted_refund_detailed(
+    db: &DatabaseConnection,
+    grant_id: i32,
+    upd: &UpdateGrantDetailed,
+) -> Result<GrantView> {
     let touched = upd.amount.is_some()
         || upd.reason.is_some()
+        || upd.reason_reference_id.is_some()
         || upd.transaction_item_id.is_some()
-        || upd.grant_refund_for_shipping
+        || upd.grant_refund_for_shipping.is_some()
         || !upd.add_lines.is_empty()
         || !upd.remove_line_ids.is_empty();
     if !touched {
         return Err(fail("at least one field needs to be provided to process update"));
     }
     let txn = db.begin().await?;
+    let order_id: uuid::Uuid = order_ordergrantedrefund::Entity::find_by_id(grant_id)
+        .select_only()
+        .column(order_ordergrantedrefund::Column::OrderId)
+        .into_tuple::<uuid::Uuid>()
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail(format!("granted refund {grant_id} not found")))?;
+    // Lock order first, then grant — matches creation lock order to prevent deadlocks.
+    let order = order_order::Entity::find_by_id(order_id)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("order not found"))?;
     let g = order_ordergrantedrefund::Entity::find_by_id(grant_id)
+        .lock(LockType::Update)
         .one(&txn)
         .await?
         .ok_or_else(|| fail(format!("granted refund {grant_id} not found")))?;
     let locked = g.status == "pending" || g.status == "success";
-    if locked && (upd.amount.is_some() || upd.transaction_item_id.is_some() || upd.grant_refund_for_shipping || !upd.add_lines.is_empty() || !upd.remove_line_ids.is_empty()) {
-        return Err(fail("only reason can be updated when status is pending or success"));
+    let non_reason_change = upd.amount.is_some()
+        || upd.reason_reference_id.is_some()
+        || upd.transaction_item_id.is_some()
+        || upd.grant_refund_for_shipping.is_some()
+        || !upd.add_lines.is_empty()
+        || !upd.remove_line_ids.is_empty();
+    if locked && non_reason_change {
+        return Err(fail(
+            "only reason can be updated when status is pending or success",
+        ));
     }
-    let order = order_order::Entity::find_by_id(g.order_id)
-        .one(&txn)
-        .await?
-        .ok_or_else(|| fail("order not found"))?;
-    let mut am: order_ordergrantedrefund::ActiveModel = g.into();
-    if let Some(r) = upd.reason.clone() {
-        if r.is_empty() {
-            return Err(fail("reason cannot be empty"));
-        }
-        am.reason = Set(r);
+    if upd.grant_refund_for_shipping == Some(true)
+        && shipping_costs_already_granted(&txn, order.id, Some(grant_id)).await?
+    {
+        return Err(fail("shipping costs have already been granted"));
     }
-    if let Some(a) = upd.amount {
-        if a <= Decimal::ZERO {
-            return Err(fail("amount must be positive"));
-        }
-        am.amount_value = Set(a);
-    }
+
+    let current_amount = g.amount_value;
+    let current_shipping = g.shipping_costs_included;
+    let mut effective_txn_id = g.transaction_item_id;
+    let mut effective_txn_charged: Option<Decimal> = None;
+
     if let Some(t) = upd.transaction_item_id {
         if let Some(tid) = t {
             let row = payment_transactionitem::Entity::find_by_id(tid)
@@ -516,25 +677,62 @@ pub async fn update_granted_refund(
             if row.currency != order.currency {
                 return Err(fail("transaction currency must match the order"));
             }
+            effective_txn_charged = Some(row.charged_value);
         }
-        am.transaction_item_id = Set(t);
+        effective_txn_id = t;
+    } else if let Some(tid) = effective_txn_id {
+        if let Some(row) = payment_transactionitem::Entity::find_by_id(tid)
+            .one(&txn)
+            .await?
+        {
+            effective_txn_charged = Some(row.charged_value);
+        }
     }
-    if upd.grant_refund_for_shipping {
-        am.shipping_costs_included = Set(true);
+
+    let amount_not_changed = upd.add_lines.is_empty()
+        && upd.remove_line_ids.is_empty()
+        && upd.amount.is_none()
+        && upd.grant_refund_for_shipping.is_none();
+
+    if let Some(a) = upd.amount {
+        if a <= Decimal::ZERO {
+            return Err(fail("amount must be positive"));
+        }
+        if let Some(charged) = effective_txn_charged {
+            if a > charged {
+                return Err(fail(format!(
+                    "amount cannot be greater than the charged amount ({charged})"
+                )));
+            }
+        }
+    } else if upd.transaction_item_id.is_some() && amount_not_changed {
+        if let Some(charged) = effective_txn_charged {
+            if current_amount > charged {
+                return Err(fail(format!(
+                    "provided transaction does not have enough charged amount ({charged}) to cover {current_amount}"
+                )));
+            }
+        }
     }
-    am.updated_at = Set(Utc::now().into());
-    am.update(&txn).await?;
+
+    // Validate and delete removed lines before checking add_lines so freed
+    // quantity is immediately available (matches upstream exclude logic).
     for lid in &upd.remove_line_ids {
         let l = order_ordergrantedrefundline::Entity::find_by_id(*lid)
             .one(&txn)
             .await?
             .ok_or_else(|| fail(format!("granted refund line {lid} not found")))?;
         if l.granted_refund_id != grant_id {
-            return Err(fail(format!("line {lid} does not belong to this granted refund")));
+            return Err(fail(format!(
+                "line {lid} does not belong to this granted refund"
+            )));
         }
         let dam: order_ordergrantedrefundline::ActiveModel = l.into();
         dam.delete(&txn).await?;
     }
+
+    let existing_qty = granted_qty_for_lines(&txn, order.id, &[]).await?;
+    let mut seen_qty: std::collections::HashMap<uuid::Uuid, i32> = std::collections::HashMap::new();
     for l in &upd.add_lines {
         if l.quantity <= 0 {
             return Err(fail("line quantity must be positive"));
@@ -546,7 +744,8 @@ pub async fn update_granted_refund(
         if ol.order_id != order.id {
             return Err(fail("order line does not belong to this order"));
         }
-        let already = granted_qty_for_line(&txn, order.id, l.order_line_id).await?;
+        let already = existing_qty.get(&l.order_line_id).copied().unwrap_or(0)
+            + seen_qty.get(&l.order_line_id).copied().unwrap_or(0);
         if l.quantity > ol.quantity - already {
             return Err(fail(format!(
                 "line {} only has {} grantable units left",
@@ -554,17 +753,64 @@ pub async fn update_granted_refund(
                 ol.quantity - already
             )));
         }
+        *seen_qty.entry(l.order_line_id).or_insert(0) += l.quantity;
         order_ordergrantedrefundline::ActiveModel {
             quantity: Set(l.quantity),
             granted_refund_id: Set(grant_id),
             order_line_id: Set(l.order_line_id),
-            reason: Set(None),
-            reason_reference_id: Set(None),
+            reason: Set(l.reason.clone()),
+            reason_reference_id: Set(l.reason_reference_id),
             ..Default::default()
         }
         .insert(&txn)
         .await?;
     }
+
+    let next_shipping = upd.grant_refund_for_shipping.unwrap_or(current_shipping);
+    let mut am: order_ordergrantedrefund::ActiveModel = g.into();
+    if let Some(r) = upd.reason.clone() {
+        am.reason = Set(r);
+    }
+    if let Some(rr) = upd.reason_reference_id {
+        am.reason_reference_id = Set(Some(rr));
+    }
+    if upd.transaction_item_id.is_some() {
+        am.transaction_item_id = Set(effective_txn_id);
+    }
+    if let Some(ship) = upd.grant_refund_for_shipping {
+        am.shipping_costs_included = Set(ship);
+    }
+    if let Some(a) = upd.amount {
+        am.amount_value = Set(a);
+    } else if !upd.add_lines.is_empty()
+        || !upd.remove_line_ids.is_empty()
+        || upd.grant_refund_for_shipping.is_some()
+    {
+        // Recalculate from remaining lines + shipping, capped by transaction charged_value.
+        let remaining_lines = order_ordergrantedrefundline::Entity::find()
+            .filter(order_ordergrantedrefundline::Column::GrantedRefundId.eq(grant_id))
+            .all(&txn)
+            .await?;
+        let mut recalc = Decimal::ZERO;
+        for rl in &remaining_lines {
+            if let Some(ol) = order_orderline::Entity::find_by_id(rl.order_line_id)
+                .one(&txn)
+                .await?
+            {
+                recalc += ol.unit_price_gross_amount * Decimal::from(rl.quantity);
+            }
+        }
+        if next_shipping {
+            recalc += order.shipping_price_gross_amount;
+        }
+        if let Some(charged) = effective_txn_charged {
+            recalc = recalc.min(charged);
+        }
+        am.amount_value = Set(recalc.max(Decimal::ZERO));
+    }
+    am.updated_at = Set(Utc::now().into());
+    am.update(&txn).await?;
+    payments::refresh_order_statuses(&txn, Some(order.id)).await?;
     txn.commit().await?;
     view(db, grant_id).await
 }

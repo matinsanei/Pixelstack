@@ -519,6 +519,25 @@ pub async fn delete_attribute(db: &sea_orm::DatabaseConnection, attr_id: i32) ->
         .all(&txn)
         .await?;
     if !value_ids.is_empty() {
+        // Mark referencing products and pages dirty before removing assignments
+        // (Django `attribute_delete` updates `search_index_dirty`).
+        txn.execute(sea_orm::Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "UPDATE product_product SET search_index_dirty = TRUE \
+             WHERE id IN (SELECT product_id FROM attribute_assignedproductattributevalue WHERE value_id = ANY($1)) \
+                OR id IN (SELECT v.product_id FROM product_productvariant v \
+                          JOIN attribute_assignedvariantattributevalue av ON av.variant_id = v.id \
+                          WHERE av.value_id = ANY($1))",
+            [value_ids.clone().into()],
+        ))
+        .await?;
+        txn.execute(sea_orm::Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "UPDATE page_page SET search_index_dirty = TRUE \
+             WHERE id IN (SELECT page_id FROM attribute_assignedpageattributevalue WHERE value_id = ANY($1))",
+            [value_ids.clone().into()],
+        ))
+        .await?;
         for (entity, col) in [
             ("attribute_assignedproductattributevalue", "value_id"),
             ("attribute_assignedvariantattributevalue", "value_id"),
@@ -742,54 +761,123 @@ pub async fn bulk_delete_attribute_values(
 }
 
 /// Reorder values (`moves: [{id, sortOrder}]`, Django `AttributeReorderValues`).
+/// `sortOrder` is a relative delta applied to each item's current position in
+/// the ordered list (matching Saleor's `perform_reordering`).
 pub async fn reorder_attribute_values(
     db: &sea_orm::DatabaseConnection,
     attr_id: i32,
     moves: &[(i32, i32)],
 ) -> Result<()> {
+    use sea_orm::Statement;
     let txn = db.begin().await?;
-    for (value_id, sort_order) in moves {
-        let n = attribute_attributevalue::Entity::update_many()
+    let exists = attribute_attribute::Entity::find_by_id(attr_id)
+        .select_only()
+        .column(attribute_attribute::Column::Id)
+        .into_tuple::<i32>()
+        .one(&txn)
+        .await?
+        .is_some();
+    if !exists {
+        txn.rollback().await?;
+        return Err(fail("attribute not found"));
+    }
+    let rows = txn
+        .query_all(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT id FROM attribute_attributevalue \
+             WHERE attribute_id = $1 \
+             ORDER BY sort_order ASC NULLS LAST, id ASC \
+             FOR UPDATE",
+            [attr_id.into()],
+        ))
+        .await?;
+    let mut order: Vec<i32> = rows
+        .into_iter()
+        .filter_map(|r| r.try_get::<i32>("", "id").ok())
+        .collect();
+    for (value_id, delta) in moves {
+        let Some(pos) = order.iter().position(|id| id == value_id) else {
+            txn.rollback().await?;
+            return Err(fail(format!(
+                "value {value_id} does not belong to attribute {attr_id}"
+            )));
+        };
+        let item = order.remove(pos);
+        let new_pos = (pos as isize + *delta as isize).clamp(0, order.len() as isize) as usize;
+        order.insert(new_pos, item);
+    }
+    for (idx, value_id) in order.into_iter().enumerate() {
+        attribute_attributevalue::Entity::update_many()
             .col_expr(
                 attribute_attributevalue::Column::SortOrder,
-                sea_orm::sea_query::Expr::value(Some(*sort_order)),
+                sea_orm::sea_query::Expr::value(Some(idx as i32)),
             )
-            .filter(attribute_attributevalue::Column::Id.eq(*value_id))
+            .filter(attribute_attributevalue::Column::Id.eq(value_id))
             .filter(attribute_attributevalue::Column::AttributeId.eq(attr_id))
             .exec(&txn)
             .await?;
-        if n.rows_affected == 0 {
-            return Err(fail(format!("value {value_id} does not belong to attribute {attr_id}")));
-        }
     }
     txn.commit().await?;
     Ok(())
 }
 
-/// Reorder products inside a collection
-/// (Django `CollectionReorderProducts`).
+/// Reorder products inside a collection (Django `CollectionReorderProducts`).
+/// `sortOrder` is a relative delta applied to each item's current position in
+/// the ordered list (matching Saleor's `perform_reordering`).
 pub async fn reorder_collection_products(
     db: &sea_orm::DatabaseConnection,
     collection_id: i32,
     moves: &[(i32, i32)],
 ) -> Result<()> {
-    use crate::entities::product_collectionproduct;
+    use crate::entities::{product_collection, product_collectionproduct};
+    use sea_orm::Statement;
     let txn = db.begin().await?;
-    for (product_id, sort_order) in moves {
-        let n = product_collectionproduct::Entity::update_many()
-            .col_expr(
-                product_collectionproduct::Column::SortOrder,
-                sea_orm::sea_query::Expr::value(Some(*sort_order)),
-            )
-            .filter(product_collectionproduct::Column::CollectionId.eq(collection_id))
-            .filter(product_collectionproduct::Column::ProductId.eq(*product_id))
-            .exec(&txn)
-            .await?;
-        if n.rows_affected == 0 {
+    let exists = product_collection::Entity::find_by_id(collection_id)
+        .select_only()
+        .column(product_collection::Column::Id)
+        .into_tuple::<i32>()
+        .one(&txn)
+        .await?
+        .is_some();
+    if !exists {
+        txn.rollback().await?;
+        return Err(fail("collection not found"));
+    }
+    let rows = txn
+        .query_all(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT product_id FROM product_collectionproduct \
+             WHERE collection_id = $1 \
+             ORDER BY sort_order ASC NULLS LAST, product_id ASC \
+             FOR UPDATE",
+            [collection_id.into()],
+        ))
+        .await?;
+    let mut order: Vec<i32> = rows
+        .into_iter()
+        .filter_map(|r| r.try_get::<i32>("", "product_id").ok())
+        .collect();
+    for (product_id, delta) in moves {
+        let Some(pos) = order.iter().position(|id| id == product_id) else {
+            txn.rollback().await?;
             return Err(fail(format!(
                 "product {product_id} is not in collection {collection_id}"
             )));
-        }
+        };
+        let item = order.remove(pos);
+        let new_pos = (pos as isize + *delta as isize).clamp(0, order.len() as isize) as usize;
+        order.insert(new_pos, item);
+    }
+    for (idx, product_id) in order.into_iter().enumerate() {
+        product_collectionproduct::Entity::update_many()
+            .col_expr(
+                product_collectionproduct::Column::SortOrder,
+                sea_orm::sea_query::Expr::value(Some(idx as i32)),
+            )
+            .filter(product_collectionproduct::Column::CollectionId.eq(collection_id))
+            .filter(product_collectionproduct::Column::ProductId.eq(product_id))
+            .exec(&txn)
+            .await?;
     }
     txn.commit().await?;
     Ok(())

@@ -5,7 +5,7 @@ use sea_orm::{
     QueryFilter, Set, Statement, TransactionTrait,
 };
 
-use super::common::{exec, slug_taken};
+use super::common::{delete_ref_attribute_values_tx, exec, slug_taken};
 use crate::{DbError, Result};
 
 /// Collection publication lives on the per-channel listing (3.x), not the
@@ -154,7 +154,11 @@ pub async fn update_collection(db: &DatabaseConnection, id: i32, p: &CollectionP
 
 pub async fn delete_collection(db: &DatabaseConnection, id: i32) -> Result<()> {
     let txn = db.begin().await.map_err(DbError::SeaOrm)?;
+    delete_ref_attribute_values_tx(&txn, "reference_collection_id", &[id]).await?;
+    exec(&txn, "UPDATE menu_menuitem SET collection_id = NULL WHERE collection_id = $1", vec![id.into()]).await?;
     for (table, col) in [
+        ("discount_voucher_collections", "collection_id"),
+        ("thumbnail_thumbnail", "collection_id"),
         ("product_collectionproduct", "collection_id"),
         ("product_collectionchannellisting", "collection_id"),
         ("product_collectiontranslation", "collection_id"),

@@ -2,7 +2,7 @@
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, Statement, TransactionTrait};
 
-use super::common::{exec, plaintext_of, slug_taken};
+use super::common::{delete_ref_attribute_values_tx, exec, plaintext_of, slug_taken};
 use crate::{DbError, Result};
 
 /// Insert a category honoring django-mptt positions (child of `parent_id`,
@@ -139,9 +139,12 @@ pub async fn update_category(db: &DatabaseConnection, id: i32, p: &CategoryPatch
 /// products `SET NULL`, translations + subtree rows removed, MPTT gap closed.
 pub async fn delete_category(db: &DatabaseConnection, id: i32) -> Result<()> {
     let txn = db.begin().await.map_err(DbError::SeaOrm)?;
+    // Serialize MPTT tree mutations inside the transaction so the advisory lock
+    // actually spans the read-modify-write.
+    exec(&txn, "SELECT pg_advisory_xact_lock(21218, 1)", vec![]).await?;
     let st = Statement::from_sql_and_values(
         sea_orm::DatabaseBackend::Postgres,
-        "SELECT tree_id, lft, rght FROM product_category WHERE id = $1",
+        "SELECT tree_id, lft, rght FROM product_category WHERE id = $1 FOR UPDATE",
         [id.into()],
     );
     let r = txn.query_one(st).await.map_err(DbError::SeaOrm)?.ok_or_else(|| DbError::Catalog("category not found".into()))?;
@@ -151,9 +154,64 @@ pub async fn delete_category(db: &DatabaseConnection, id: i32) -> Result<()> {
         r.try_get("", "rght").map_err(DbError::SeaOrm)?,
     );
     let width = rr - l + 1;
-    exec(&txn, "UPDATE product_product SET category_id = NULL WHERE category_id IN (SELECT id FROM product_category WHERE tree_id = $1 AND lft BETWEEN $2 AND $3)", vec![t.into(), l.into(), rr.into()]).await?;
-    exec(&txn, "DELETE FROM product_categorytranslation WHERE category_id IN (SELECT id FROM product_category WHERE tree_id = $1 AND lft BETWEEN $2 AND $3)", vec![t.into(), l.into(), rr.into()]).await?;
-    exec(&txn, "DELETE FROM product_category WHERE tree_id = $1 AND lft BETWEEN $2 AND $3", vec![t.into(), l.into(), rr.into()]).await?;
+    let cat_ids: Vec<i32> = txn
+        .query_all(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT id FROM product_category WHERE tree_id = $1 AND lft BETWEEN $2 AND $3",
+            [t.into(), l.into(), rr.into()],
+        ))
+        .await
+        .map_err(DbError::SeaOrm)?
+        .into_iter()
+        .filter_map(|row| row.try_get::<i32>("", "id").ok())
+        .collect();
+    if !cat_ids.is_empty() {
+        // Saleor `delete_categories`: unpublish all products in deleted subtree.
+        exec(
+            &txn,
+            "UPDATE product_productchannellisting SET is_published = FALSE, published_at = NULL \
+             WHERE product_id IN (SELECT id FROM product_product WHERE category_id = ANY($1))",
+            vec![cat_ids.clone().into()],
+        )
+        .await?;
+        exec(
+            &txn,
+            "UPDATE product_product SET category_id = NULL, search_index_dirty = TRUE WHERE category_id = ANY($1)",
+            vec![cat_ids.clone().into()],
+        )
+        .await?;
+        exec(
+            &txn,
+            "UPDATE menu_menuitem SET category_id = NULL WHERE category_id = ANY($1)",
+            vec![cat_ids.clone().into()],
+        )
+        .await?;
+        delete_ref_attribute_values_tx(&txn, "reference_category_id", &cat_ids).await?;
+        exec(
+            &txn,
+            "DELETE FROM discount_voucher_categories WHERE category_id = ANY($1)",
+            vec![cat_ids.clone().into()],
+        )
+        .await?;
+        exec(
+            &txn,
+            "DELETE FROM thumbnail_thumbnail WHERE category_id = ANY($1)",
+            vec![cat_ids.clone().into()],
+        )
+        .await?;
+        exec(
+            &txn,
+            "DELETE FROM product_categorytranslation WHERE category_id = ANY($1)",
+            vec![cat_ids.clone().into()],
+        )
+        .await?;
+        exec(
+            &txn,
+            "DELETE FROM product_category WHERE id = ANY($1)",
+            vec![cat_ids.into()],
+        )
+        .await?;
+    }
     exec(&txn, "UPDATE product_category SET lft = lft - $2 WHERE tree_id = $1 AND lft > $3", vec![t.into(), width.into(), rr.into()]).await?;
     exec(&txn, "UPDATE product_category SET rght = rght - $2 WHERE tree_id = $1 AND rght > $3", vec![t.into(), width.into(), rr.into()]).await?;
     txn.commit().await.map_err(DbError::SeaOrm)?;

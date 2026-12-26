@@ -11,48 +11,63 @@ use crate::common::{decode_cursor, encode_cursor, PageInfo};
 use crate::context::GqlContext;
 use crate::gen;
 
+/// Check caller holds every permission in `perms`.
+/// Returns `Ok(Ok(()))` if authorized, `Ok(Err(msg))` if out-of-scope,
+/// or `Err(e)` for real DB/auth failures so callers never mask DB errors.
+async fn ensure_caller_holds_perms_checked(
+    ctx: &Context<'_>,
+    db: &sea_orm::DatabaseConnection,
+    uid: i32,
+    perms: &[String],
+) -> Result<std::result::Result<(), String>> {
+    // `require_perm` returns 0 for app bearers. Check requested permissions
+    // against the app's own grants instead of looking up a non-existent user 0.
+    if uid == 0 {
+        let token = crate::account::bearer_token(ctx)?;
+        let app = saleor_rustify_db::apps::verify_app_token(db, &token)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+            .ok_or_else(|| crate::common::permission_denied(&[]))?;
+        let grants = saleor_rustify_db::apps::app_permissions(db, app.app_id)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        for perm in perms {
+            if !grants.iter().any(|g| g == perm) {
+                return Ok(Err(format!("you cannot grant out-of-scope permission: {perm}")));
+            }
+        }
+        return Ok(Ok(()));
+    }
+    use sea_orm::EntityTrait;
+    let user = saleor_rustify_db::entities::account_user::Entity::find_by_id(uid)
+        .one(db)
+        .await
+        .map_err(|e| Error::new(e.to_string()))?
+        .ok_or_else(|| Error::new("user not found"))?;
+    if user.is_superuser {
+        return Ok(Ok(()));
+    }
+    for perm in perms {
+        if !saleor_rustify_db::auth::has_permission(db, uid, perm)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+        {
+            return Ok(Err(format!("you cannot grant out-of-scope permission: {perm}")));
+        }
+    }
+    Ok(Ok(()))
+}
+
 async fn ensure_caller_holds_perms(
     ctx: &Context<'_>,
     db: &sea_orm::DatabaseConnection,
     uid: i32,
     perms: &[String],
 ) -> std::result::Result<(), String> {
-    // `require_perm` returns 0 for app bearers. Check requested permissions
-    // against the app's own grants instead of looking up a non-existent user 0.
-    if uid == 0 {
-        let token = crate::account::bearer_token(ctx).map_err(|e| e.message)?;
-        let app = saleor_rustify_db::apps::verify_app_token(db, &token)
-            .await
-            .map_err(|e| e.to_string())?
-            .ok_or_else(|| "authentication required".to_string())?;
-        let grants = saleor_rustify_db::apps::app_permissions(db, app.app_id)
-            .await
-            .map_err(|e| e.to_string())?;
-        for perm in perms {
-            if !grants.iter().any(|g| g == perm) {
-                return Err(format!("you cannot grant out-of-scope permission: {perm}"));
-            }
-        }
-        return Ok(());
+    match ensure_caller_holds_perms_checked(ctx, db, uid, perms).await {
+        Ok(r) => r,
+        Err(e) => Err(e.message),
     }
-    use sea_orm::EntityTrait;
-    let user = saleor_rustify_db::entities::account_user::Entity::find_by_id(uid)
-        .one(db)
-        .await
-        .map_err(|e| e.to_string())?
-        .ok_or_else(|| "user not found".to_string())?;
-    if user.is_superuser {
-        return Ok(());
-    }
-    for perm in perms {
-        if !saleor_rustify_db::auth::has_permission(db, uid, perm)
-            .await
-            .unwrap_or(false)
-        {
-            return Err(format!("you cannot grant out-of-scope permission: {perm}"));
-        }
-    }
-    Ok(())
 }
 
 #[derive(SimpleObject, Clone)]
@@ -262,15 +277,31 @@ pub struct AppsQuery;
 
 #[Object]
 impl AppsQuery {
-    /// One app by id (Django `app`).
+    /// One app by id (Django `app`): requires `manage_apps` or self-app token.
     async fn app(&self, ctx: &Context<'_>, id: ID) -> Result<Option<gen::App>> {
-        let g = ctx.data::<GqlContext>()?; let db = g.db()?;
+        let g = ctx.data::<GqlContext>()?;
+        let db = g.db()?;
         let aid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
+        let is_self_app = crate::account::app_caller(ctx, db)
+            .await
+            .is_ok_and(|a| a == aid);
+        if !is_self_app {
+            crate::account::require_perm(ctx, "manage_apps").await?;
+        }
+        use sea_orm::EntityTrait;
+        let exists = saleor_rustify_db::entities::app_app::Entity::find_by_id(aid)
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        if exists.is_none_or(|a| a.removed_at.is_some()) {
+            return Ok(None);
+        }
         mini_app(db, aid).await
     }
 
-    /// Installation jobs (Django `appsInstallations`: plain list).
+    /// Installation jobs (Django `appsInstallations`: requires `manage_apps`).
     async fn apps_installations(&self, ctx: &Context<'_>) -> Result<Vec<gen::AppInstallation>> {
+        crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         use sea_orm::{EntityTrait, QueryOrder};
         let rows = saleor_rustify_db::entities::app_appinstallation::Entity::find()
@@ -282,8 +313,7 @@ impl AppsQuery {
     }
 
     /// Dashboard `InstalledApps*` / `AppHasProblems` / `AppFailedPendingWebhooks`.
-    /// Filter input taken as tolerant JSON (documented gap: type filtering
-    /// not applied server-side; alerts resolve empty regardless).
+    /// Requires `manage_apps`; excludes soft-deleted and uninstalled apps.
     async fn apps(
         &self,
         ctx: &Context<'_>,
@@ -294,10 +324,13 @@ impl AppsQuery {
         filter: Option<gen::AppFilterInput>,
         #[graphql(name = "sortBy")] sort_by: Option<gen::AppSortingInput>,
     ) -> Result<GqlAppConnection> {
-        let _ = (before, last, filter, sort_by);
+        crate::account::require_perm(ctx, "manage_apps").await?;
+        let _ = (before, last);
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
-        let rows = load_apps(db).await.map_err(|e| Error::new(e.to_string()))?;
+        let rows = load_apps(db, filter.as_ref(), sort_by.as_ref())
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
         let total = rows.len() as i32;
         let off = after.and_then(|c| decode_cursor(&c)).unwrap_or(0);
         let lim = first.unwrap_or(100).clamp(1, 100) as usize;
@@ -390,8 +423,9 @@ impl AppsQuery {
         &self, ctx: &Context<'_>,
         first: Option<i32>, after: Option<String>, before: Option<String>, last: Option<i32>,
         filter: Option<gen::ExportFileFilterInput>,
+        #[graphql(name = "sortBy")] sort_by: Option<gen::ExportFileSortingInput>,
     ) -> Result<GqlExportFileConnection> {
-        let _ = (before, last, filter);
+        let _ = (before, last, filter, sort_by);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         use sea_orm::{EntityTrait, QueryOrder};
         let rows = saleor_rustify_db::entities::csv_exportfile::Entity::find()
@@ -449,13 +483,13 @@ struct AppRow {
     deprecation_reason: Option<String>,
 }
 
-fn to_gql(a: &AppRow) -> gen::App {
+fn to_gql(a: &AppRow, metadata: Vec<crate::common::MetadataItem>, private_metadata: Vec<crate::common::MetadataItem>, permissions: Vec<crate::commerce::GqlPermission>) -> gen::App {
     gen::App {
         id: Some(ID(crate::common::gid("App", a.id))),
-        private_metadata: vec![],
-        metadata: vec![],
+        private_metadata,
+        metadata,
         identifier: Some(a.identifier.clone()),
-        permissions: vec![],
+        permissions,
         created: Some(a.created_at),
         is_active: Some(a.is_active),
         name: Some(a.name.clone()),
@@ -495,18 +529,70 @@ fn to_row(m: &saleor_rustify_db::entities::app_app::Model) -> AppRow {
     }
 }
 
-/// Full-model select over `app_app` (no tsvector/interval columns here, so
-/// `SELECT *` via the entity Model is safe; extension rows stay slim).
+/// Full-model select over `app_app` (excludes soft-deleted and uninstalled apps,
+/// applies `AppFilterInput` + `AppSortingInput`, loads permissions & metadata).
 async fn load_apps(
     db: &sea_orm::DatabaseConnection,
+    filter: Option<&gen::AppFilterInput>,
+    sort_by: Option<&gen::AppSortingInput>,
 ) -> Result<Vec<gen::App>, sea_orm::DbErr> {
-    use sea_orm::{EntityTrait, QueryOrder};
+    use sea_orm::{ColumnTrait, Condition, EntityTrait, QueryFilter, QueryOrder};
     use saleor_rustify_db::entities::app_app;
-    let rows = app_app::Entity::find()
-        .order_by_asc(app_app::Column::Id)
-        .all(db)
-        .await?;
-    Ok(rows.iter().map(|m| to_gql(&to_row(m))).collect())
+    let mut cond = Condition::all()
+        .add(app_app::Column::RemovedAt.is_null())
+        .add(app_app::Column::IsInstalled.eq(true));
+    if let Some(f) = filter {
+        if let Some(s) = f.search.as_ref().filter(|s| !s.trim().is_empty()) {
+            use sea_orm::sea_query::Expr;
+            cond = cond.add(Expr::cust_with_values(
+                "name ILIKE ?",
+                [format!("%{}%", s.trim())],
+            ));
+        }
+        if let Some(active) = f.is_active {
+            cond = cond.add(app_app::Column::IsActive.eq(active));
+        }
+        if let Some(ty) = f.r#type {
+            let db_ty = match ty {
+                AppTypeEnum::Local => "local",
+                AppTypeEnum::Thirdparty => "thirdparty",
+            };
+            cond = cond.add(app_app::Column::Type.eq(db_ty));
+        }
+    }
+    let asc = sort_by
+        .map(|s| matches!(s.direction, gen::OrderDirection::ASC))
+        .unwrap_or(true);
+    let mut q = app_app::Entity::find().filter(cond);
+    q = match sort_by.map(|s| &s.field) {
+        Some(gen::AppSortField::NAME) => {
+            if asc { q.order_by_asc(app_app::Column::Name) } else { q.order_by_desc(app_app::Column::Name) }
+        }
+        Some(gen::AppSortField::CREATIONDATE) => {
+            if asc { q.order_by_asc(app_app::Column::CreatedAt) } else { q.order_by_desc(app_app::Column::CreatedAt) }
+        }
+        None => q.order_by_asc(app_app::Column::Id),
+    };
+    let rows = q.all(db).await?;
+    let mut out = Vec::with_capacity(rows.len());
+    for m in &rows {
+        let perms = saleor_rustify_db::apps::app_permissions(db, m.id)
+            .await
+            .map_err(|e| sea_orm::DbErr::Custom(e.to_string()))?
+            .into_iter()
+            .map(|c| {
+                let code = c.to_uppercase();
+                crate::commerce::GqlPermission { code: code.clone(), name: code }
+            })
+            .collect();
+        out.push(to_gql(
+            &to_row(m),
+            crate::common::json_to_metadata_items(&m.metadata),
+            crate::common::json_to_metadata_items(&m.private_metadata),
+            perms,
+        ));
+    }
+    Ok(out)
 }
 
 /// Extensions for a single app (used by `App.extensions`).
@@ -558,7 +644,15 @@ async fn load_extensions(
             .await?;
         for m in &apps {
             let row = to_row(m);
-            app_map.insert(row.id, to_gql(&row));
+            app_map.insert(
+                row.id,
+                to_gql(
+                    &row,
+                    crate::common::json_to_metadata_items(&m.metadata),
+                    crate::common::json_to_metadata_items(&m.private_metadata),
+                    vec![],
+                ),
+            );
         }
     }
     let mut out = Vec::with_capacity(exts.len());
@@ -693,19 +787,28 @@ pub(crate) async fn assemble_webhook(db: &sea_orm::DatabaseConnection, hid: i32)
     }))
 }
 
-async fn mini_app(db: &sea_orm::DatabaseConnection, aid: i32) -> Result<Option<gen::App>, Error> {
+pub(crate) async fn mini_app(db: &sea_orm::DatabaseConnection, aid: i32) -> Result<Option<gen::App>, Error> {
     use sea_orm::EntityTrait;
     let a = saleor_rustify_db::entities::app_app::Entity::find_by_id(aid)
         .one(db)
         .await
         .map_err(|e| Error::new(e.to_string()))?;
     let Some(a) = a else { return Ok(None) };
+    let permissions = saleor_rustify_db::apps::app_permissions(db, aid)
+        .await
+        .map_err(|e| Error::new(e.to_string()))?
+        .into_iter()
+        .map(|c| {
+            let code = c.to_uppercase();
+            crate::commerce::GqlPermission { code: code.clone(), name: code }
+        })
+        .collect();
     Ok(Some(gen::App {
         id: Some(ID(crate::common::gid("App", aid))),
-        private_metadata: vec![],
-        metadata: vec![],
+        private_metadata: crate::common::json_to_metadata_items(&a.private_metadata),
+        metadata: crate::common::json_to_metadata_items(&a.metadata),
         identifier: Some(a.identifier.clone()),
-        permissions: vec![],
+        permissions,
         created: Some(a.created_at.into()),
         is_active: Some(a.is_active),
         name: Some(a.name.clone()),
@@ -1027,8 +1130,12 @@ impl AppsMutation {
             return Ok(err("name is required".into()));
         }
         let perms: Vec<&'static str> = input.permissions.clone().unwrap_or_default().iter().map(|p| crate::common::permission_enum_codename(*p)).collect();
-        if let Err(m) = ensure_caller_holds_perms(ctx, db, req_id, &perms.iter().map(|s| s.to_string()).collect::<Vec<_>>()).await {
-            return Ok(err(m));
+        if let Err(m) = ensure_caller_holds_perms_checked(ctx, db, req_id, &perms.iter().map(|s| s.to_string()).collect::<Vec<_>>()).await? {
+            return Ok(gen::AppCreate {
+                auth_token: None,
+                errors: vec![apperr_coded(Some("permissions".into()), "OUT_OF_SCOPE_PERMISSION", m)],
+                app: None,
+            });
         }
         let txn = db.begin().await.map_err(|e| Error::new(e.to_string()))?;
         let aid = match saleor_rustify_db::apps::create_app(&txn, &name, &perms).await {
@@ -1061,10 +1168,15 @@ impl AppsMutation {
 
     /// Update an app (Django `appUpdate`).
     async fn app_update(&self, ctx: &Context<'_>, id: ID, input: gen::AppInput) -> Result<gen::AppUpdate> {
-        use sea_orm::{ConnectionTrait, DatabaseBackend, Statement, TransactionTrait};
+        use sea_orm::{ConnectionTrait, DatabaseBackend, EntityTrait, Statement, TransactionTrait};
         let req_id = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let aid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
+        let Some(aid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
+            return Ok(gen::AppUpdate {
+                errors: vec![apperr_coded(Some("id".into()), "NOT_FOUND", format!("Couldn't resolve to a node: {}", id.0))],
+                app: None,
+            });
+        };
         let perms = input.permissions.clone().map(|v| v.iter().map(|p| crate::common::permission_enum_codename(*p).to_string()).collect::<Vec<_>>());
         let txn = db.begin().await.map_err(|e| Error::new(e.to_string()))?;
         if txn.get_database_backend() == DatabaseBackend::Postgres {
@@ -1076,17 +1188,34 @@ impl AppsMutation {
             .await
             .map_err(|e| Error::new(e.to_string()))?;
         }
+        let target = saleor_rustify_db::entities::app_app::Entity::find_by_id(aid)
+            .one(&txn)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        if target.is_none_or(|a| a.removed_at.is_some()) {
+            let _ = txn.rollback().await;
+            return Ok(gen::AppUpdate {
+                errors: vec![apperr_coded(Some("id".into()), "NOT_FOUND", format!("Couldn't resolve to a node: {}", id.0))],
+                app: None,
+            });
+        }
         let existing = saleor_rustify_db::apps::app_permissions(&txn, aid)
             .await
             .map_err(|e| Error::new(e.to_string()))?;
-        if let Err(m) = ensure_caller_holds_perms(ctx, db, req_id, &existing).await {
+        if let Err(_m) = ensure_caller_holds_perms_checked(ctx, db, req_id, &existing).await? {
             let _ = txn.rollback().await;
-            return Ok(gen::AppUpdate { errors: vec![apperr(None, m)], app: None });
+            return Ok(gen::AppUpdate {
+                errors: vec![apperr_coded(Some("id".into()), "OUT_OF_SCOPE_APP", "You can't edit this app.".into())],
+                app: None,
+            });
         }
         if let Some(ref p) = perms {
-            if let Err(m) = ensure_caller_holds_perms(ctx, db, req_id, p).await {
+            if let Err(m) = ensure_caller_holds_perms_checked(ctx, db, req_id, p).await? {
                 let _ = txn.rollback().await;
-                return Ok(gen::AppUpdate { errors: vec![apperr(None, m)], app: None });
+                return Ok(gen::AppUpdate {
+                    errors: vec![apperr_coded(Some("permissions".into()), "OUT_OF_SCOPE_PERMISSION", m)],
+                    app: None,
+                });
             }
         }
         match saleor_rustify_db::apps::update_app(&txn, aid, input.name.clone(), input.identifier.clone(), perms).await {
@@ -1101,14 +1230,66 @@ impl AppsMutation {
         }
     }
 
-    /// Delete an app (Django `appDelete`).
+    /// Delete an app (Django `appDelete`: soft-delete with scope & removed checks).
     async fn app_delete(&self, ctx: &Context<'_>, id: ID) -> Result<gen::AppDelete> {
-        let _ = crate::account::require_perm(ctx, "manage_apps").await?;
-        let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let aid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
-        match saleor_rustify_db::apps::delete_app(db, aid).await {
-            Ok(()) => Ok(gen::AppDelete { errors: vec![], app: None }),
-            Err(e) => Ok(gen::AppDelete { errors: vec![apperr(None, e.to_string())], app: None }),
+        let caller = crate::account::require_perm(ctx, "manage_apps").await?;
+        let g = ctx.data::<GqlContext>()?;
+        let db = g.db()?;
+        let Some(aid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
+            return Ok(gen::AppDelete {
+                errors: vec![apperr_coded(
+                    Some("id".into()),
+                    "NOT_FOUND",
+                    format!("Couldn't resolve to a node: {}", id.0),
+                )],
+                app: None,
+            });
+        };
+        use sea_orm::EntityTrait;
+        let existing = saleor_rustify_db::entities::app_app::Entity::find_by_id(aid)
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        let Some(existing) = existing.filter(|a| a.removed_at.is_none()) else {
+            return Ok(gen::AppDelete {
+                errors: vec![apperr_coded(
+                    Some("id".into()),
+                    "NOT_FOUND",
+                    format!("Couldn't resolve to a node: {}", id.0),
+                )],
+                app: None,
+            });
+        };
+        let target_perms = saleor_rustify_db::apps::app_permissions(db, existing.id)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        if let Err(_e) = ensure_caller_holds_perms_checked(ctx, db, caller, &target_perms).await? {
+            return Ok(gen::AppDelete {
+                errors: vec![apperr_coded(
+                    Some("id".into()),
+                    "OUT_OF_SCOPE_APP",
+                    "You can't delete this app.".into(),
+                )],
+                app: None,
+            });
+        }
+        match saleor_rustify_db::apps::soft_delete_app(db, aid).await {
+            Ok(true) => Ok(gen::AppDelete {
+                errors: vec![],
+                app: mini_app(db, aid).await?,
+            }),
+            Ok(false) => Ok(gen::AppDelete {
+                errors: vec![apperr_coded(
+                    Some("id".into()),
+                    "NOT_FOUND",
+                    format!("Couldn't resolve to a node: {}", id.0),
+                )],
+                app: None,
+            }),
+            Err(e) => Ok(gen::AppDelete {
+                errors: vec![apperr(Some("id".into()), e.to_string())],
+                app: None,
+            }),
         }
     }
 
@@ -1118,8 +1299,8 @@ impl AppsMutation {
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let aid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
         match saleor_rustify_db::apps::set_app_active(db, aid, true).await {
-            Ok(()) => Ok(gen::AppActivate { errors: vec![] }),
-            Err(e) => Ok(gen::AppActivate { errors: vec![apperr(None, e.to_string())] }),
+            Ok(()) => Ok(gen::AppActivate { app: mini_app(db, aid).await.ok().flatten(), errors: vec![] }),
+            Err(e) => Ok(gen::AppActivate { app: None, errors: vec![apperr(None, e.to_string())] }),
         }
     }
 
@@ -1129,49 +1310,100 @@ impl AppsMutation {
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let aid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
         match saleor_rustify_db::apps::set_app_active(db, aid, false).await {
-            Ok(()) => Ok(gen::AppDeactivate { errors: vec![] }),
-            Err(e) => Ok(gen::AppDeactivate { errors: vec![apperr(None, e.to_string())] }),
+            Ok(()) => Ok(gen::AppDeactivate { app: mini_app(db, aid).await.ok().flatten(), errors: vec![] }),
+            Err(e) => Ok(gen::AppDeactivate { app: None, errors: vec![apperr(None, e.to_string())] }),
         }
     }
 
     /// Mint an app token (Django `appTokenCreate`; raw value shown once).
     async fn app_token_create(&self, ctx: &Context<'_>, input: gen::AppTokenInput) -> Result<gen::AppTokenCreate> {
+        use sea_orm::EntityTrait;
         let caller = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let err = |m: String| gen::AppTokenCreate { auth_token: None, errors: vec![apperr(None, m)], app_token: None };
-        let aid = saleor_rustify_db::catalog::parse_gid(&input.app.0).unwrap_or(-1);
-        // An app token may only mint tokens for itself: never let app A obtain
-        // app B's identity/grants. (`require_perm` returns 0 for app callers.)
-        if caller == 0 {
-            let caller_app = crate::account::app_caller(ctx, db).await?;
-            if caller_app != aid {
-                return Ok(err("apps can only create tokens for themselves".into()));
-            }
+        let err_coded = |code: &str, m: String| gen::AppTokenCreate {
+            auth_token: None,
+            errors: vec![apperr_coded(Some("app".into()), code, m)],
+            app_token: None,
+        };
+        let Some(aid) = saleor_rustify_db::catalog::parse_gid(&input.app.0) else {
+            return Ok(err_coded("NOT_FOUND", format!("Couldn't resolve to a node: {}", input.app.0)));
+        };
+        let app = saleor_rustify_db::entities::app_app::Entity::find_by_id(aid)
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        if app.is_none_or(|a| a.removed_at.is_some()) {
+            return Ok(err_coded("NOT_FOUND", format!("Couldn't resolve to a node: {}", input.app.0)));
+        }
+        let target_perms = saleor_rustify_db::apps::app_permissions(db, aid)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        if let Err(_m) = ensure_caller_holds_perms_checked(ctx, db, caller, &target_perms).await? {
+            return Ok(err_coded("OUT_OF_SCOPE_APP", "You can't manage this app.".into()));
         }
         let name = input.name.clone().unwrap_or_else(|| "token".to_string());
         match saleor_rustify_db::apps::create_app_token(db, aid, &name).await {
-            Ok((tid, raw)) => Ok(gen::AppTokenCreate {
-                auth_token: Some(raw),
-                errors: vec![],
-                app_token: Some(gen::AppToken {
-                    id: Some(ID(crate::common::gid("AppToken", tid))),
-                    name: Some(name),
-                    auth_token: None,
-                }),
+            Ok((tid, raw)) => {
+                let last4: String = raw.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect();
+                Ok(gen::AppTokenCreate {
+                    auth_token: Some(raw),
+                    errors: vec![],
+                    app_token: Some(gen::AppToken {
+                        id: Some(ID(crate::common::gid("AppToken", tid))),
+                        name: Some(name),
+                        auth_token: Some(last4),
+                    }),
+                })
+            }
+            Err(e) => Ok(gen::AppTokenCreate {
+                auth_token: None,
+                errors: vec![apperr(Some("app".into()), e.to_string())],
+                app_token: None,
             }),
-            Err(e) => Ok(err(e.to_string())),
         }
     }
 
     /// Revoke an app token (Django `appTokenDelete`).
     async fn app_token_delete(&self, ctx: &Context<'_>, id: ID) -> Result<gen::AppTokenDelete> {
-        let _ = crate::account::require_perm(ctx, "manage_apps").await?;
+        use sea_orm::EntityTrait;
+        let caller = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let tid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
+        let err_coded = |code: &str, m: String| gen::AppTokenDelete {
+            errors: vec![apperr_coded(Some("id".into()), code, m)],
+            app_token: None,
+        };
+        let Some(tid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
+            return Ok(err_coded("NOT_FOUND", format!("Couldn't resolve to a node: {}", id.0)));
+        };
+        let tok = saleor_rustify_db::entities::app_apptoken::Entity::find_by_id(tid)
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        let Some(tok) = tok else {
+            return Ok(err_coded("NOT_FOUND", format!("Couldn't resolve to a node: {}", id.0)));
+        };
+        let app = saleor_rustify_db::entities::app_app::Entity::find_by_id(tok.app_id)
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        if app.is_none_or(|a| a.removed_at.is_some()) {
+            return Ok(err_coded("NOT_FOUND", format!("Couldn't resolve to a node: {}", id.0)));
+        }
+        let target_perms = saleor_rustify_db::apps::app_permissions(db, tok.app_id)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        if let Err(_m) = ensure_caller_holds_perms_checked(ctx, db, caller, &target_perms).await? {
+            return Ok(err_coded("OUT_OF_SCOPE_APP", "You can't delete this app token.".into()));
+        }
+        let snapshot = gen::AppToken {
+            id: Some(ID(crate::common::gid("AppToken", tok.id))),
+            name: Some(tok.name.clone()),
+            auth_token: Some(tok.token_last_4.clone()),
+        };
         match saleor_rustify_db::apps::revoke_app_token(db, tid).await {
-            Ok(true) => Ok(gen::AppTokenDelete { errors: vec![], app_token: None }),
-            Ok(false) => Ok(gen::AppTokenDelete { errors: vec![apperr(None, "token not found".into())], app_token: None }),
-            Err(e) => Ok(gen::AppTokenDelete { errors: vec![apperr(None, e.to_string())], app_token: None }),
+            Ok(true) => Ok(gen::AppTokenDelete { errors: vec![], app_token: Some(snapshot) }),
+            Ok(false) => Ok(err_coded("NOT_FOUND", format!("Couldn't resolve to a node: {}", id.0))),
+            Err(e) => Ok(gen::AppTokenDelete { errors: vec![apperr(Some("id".into()), e.to_string())], app_token: None }),
         }
     }
 
@@ -1343,40 +1575,57 @@ impl AppsMutation {
                 }),
             }),
             Err(e) => Ok(gen::AppDeleteFailedInstallation {
-                errors: vec![apperr(None, e.to_string())],
+                errors: vec![apperr(Some("id".into()), e.to_string())],
                 app_installation: None,
             }),
         }
     }
 
-    /// Dismiss app problems (Django `appProblemDismiss`).
-    async fn app_problem_dismiss(&self, ctx: &Context<'_>, input: gen::AppProblemDismissInput) -> Result<gen::AppProblemDismiss> {        let _ = crate::account::require_perm(ctx, "manage_apps").await?;
+    /// Dismiss app problems (Django `appProblemDismiss`): apps dismiss their
+    /// own problems via `byApp`; staff with `manage_apps` dismiss via
+    /// `byStaffWithIds` / `byStaffWithKeys` (recording user id & email).
+    async fn app_problem_dismiss(&self, ctx: &Context<'_>, input: gen::AppProblemDismissInput) -> Result<gen::AppProblemDismiss> {
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let mut ids = vec![];
         let mut keys = vec![];
         let mut app_id = None;
+        let mut dismissed_by = None;
         if let Some(b) = input.by_app.as_ref() {
+            let caller_app = crate::account::app_caller(ctx, db)
+                .await
+                .map_err(|_| crate::common::permission_denied(&[]))?;
+            app_id = Some(caller_app);
             for i in b.ids.clone().unwrap_or_default() {
                 if let Some(id) = saleor_rustify_db::catalog::parse_gid(&i.0) {
                     ids.push(id);
                 }
             }
             keys.extend(b.keys.clone().unwrap_or_default());
-        }
-        if let Some(b) = input.by_staff_with_ids.as_ref() {
-            for i in &b.ids {
-                if let Some(id) = saleor_rustify_db::catalog::parse_gid(&i.0) {
-                    ids.push(id);
+        } else {
+            let uid = crate::account::require_user_perm(ctx, "manage_apps").await?;
+            use sea_orm::EntityTrait;
+            if let Some(u) = saleor_rustify_db::entities::account_user::Entity::find_by_id(uid)
+                .one(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+            {
+                dismissed_by = Some((u.id, u.email));
+            }
+            if let Some(b) = input.by_staff_with_ids.as_ref() {
+                for i in &b.ids {
+                    if let Some(id) = saleor_rustify_db::catalog::parse_gid(&i.0) {
+                        ids.push(id);
+                    }
+                }
+            }
+            if let Some(b) = input.by_staff_with_keys.as_ref() {
+                keys.extend(b.keys.clone());
+                if let Some(a) = saleor_rustify_db::catalog::parse_gid(&b.app.0) {
+                    app_id = Some(a);
                 }
             }
         }
-        if let Some(b) = input.by_staff_with_keys.as_ref() {
-            keys.extend(b.keys.clone());
-            if let Some(a) = saleor_rustify_db::catalog::parse_gid(&b.app.0) {
-                app_id = Some(a);
-            }
-        }
-        match saleor_rustify_db::apps::dismiss_problems(db, &ids, &keys, app_id).await {
+        match saleor_rustify_db::apps::dismiss_problems(db, &ids, &keys, app_id, dismissed_by).await {
             Ok(_) => Ok(gen::AppProblemDismiss { errors: vec![] }),
             Err(e) => Ok(gen::AppProblemDismiss {
                 errors: vec![gen::AppProblemDismissError { message: Some(e.to_string()) }],
@@ -1389,14 +1638,39 @@ impl AppsMutation {
     async fn app_problem_create(&self, ctx: &Context<'_>, input: gen::AppProblemCreateInput) -> Result<GqlAppProblemCreate> {
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| GqlAppProblemCreate { app_problem: None, errors: vec![apperr(None, m)] };
-        // Caller app from the bearer (staff fall back to explicit lookup is
-        // not possible — problems attach to the calling app, like Django).
+        // Caller app from the bearer (staff/customers cannot create app problems;
+        // upstream requires AUTHENTICATED_APP and raises PermissionDenied).
         let aid = match crate::account::app_caller(ctx, db).await {
             Ok(a) => a,
-            Err(_) => return Ok(err("an app token is required".into())),
+            Err(_) => return Err(crate::common::permission_denied(&[])),
         };
-        if input.message.trim().is_empty() || input.key.trim().is_empty() {
-            return Ok(err("message and key are required".into()));
+        if input.message.chars().count() < 3 {
+            return Ok(GqlAppProblemCreate {
+                app_problem: None,
+                errors: vec![apperr_coded(Some("message".into()), "INVALID", "String should have at least 3 characters".into())],
+            });
+        }
+        if input.key.chars().count() < 3 || input.key.chars().count() > 128 {
+            return Ok(GqlAppProblemCreate {
+                app_problem: None,
+                errors: vec![apperr_coded(Some("key".into()), "INVALID", "Key must be between 3 and 128 characters.".into())],
+            });
+        }
+        if let Some(ct) = input.critical_threshold {
+            if ct < 1 {
+                return Ok(GqlAppProblemCreate {
+                    app_problem: None,
+                    errors: vec![apperr_coded(Some("criticalThreshold".into()), "INVALID", "criticalThreshold must be at least 1.".into())],
+                });
+            }
+        }
+        if let Some(ap) = input.aggregation_period {
+            if ap < 0 {
+                return Ok(GqlAppProblemCreate {
+                    app_problem: None,
+                    errors: vec![apperr_coded(Some("aggregationPeriod".into()), "INVALID", "aggregationPeriod must be non-negative.".into())],
+                });
+            }
         }
         match saleor_rustify_db::apps::create_problem(
             db, aid, &input.message, &input.key,
@@ -1560,7 +1834,13 @@ async fn dry_run_payload(
 }
 
 fn apperr(field: Option<String>, message: String) -> gen::AppError {
-    gen::AppError { field, message: Some(message), code: None, permissions: vec![] }
+    let code = crate::common::infer_error_code(&message).to_string();
+    let field = field.or_else(|| crate::common::infer_error_field(&message));
+    gen::AppError { field, message: Some(message), code: Some(code), permissions: vec![] }
+}
+
+fn apperr_coded(field: Option<String>, code: &str, message: String) -> gen::AppError {
+    gen::AppError { field, message: Some(message), code: Some(code.to_string()), permissions: vec![] }
 }
 
 #[derive(SimpleObject, Clone)]

@@ -47,7 +47,7 @@ pub struct GqlAddress {
     #[graphql(name = "streetAddress2")]
     pub street_address_2: String,
     pub metadata: Vec<crate::common::MetadataItem>,
-    #[graphql(name = "privateMetadata")]
+    #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
     #[graphql(name = "isDefaultShippingAddress")]
     pub is_default_shipping_address: Option<bool>,
@@ -60,11 +60,50 @@ impl GqlAddress {
     pub async fn gen_iface_id(&self) -> Option<ID> {
         Some(self.id.clone())
     }
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, #[graphql(name = "key")] key: String) -> Option<String> {
+        crate::common::meta_get(&self.metadata, &key)
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(
+        &self,
+        #[graphql(name = "keys")] keys: Option<Vec<String>>,
+    ) -> Option<crate::common::GqlMetadata> {
+        crate::common::meta_map(&self.metadata, keys)
+    }
+
+    #[graphql(name = "privateMetadata")]
+    pub async fn private_metadata_gated(
+        &self,
+        ctx: &Context<'_>,
+    ) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(self.private_metadata.clone())
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(
+        &self,
+        ctx: &Context<'_>,
+        #[graphql(name = "key")] key: String,
+    ) -> Result<Option<String>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_get(&self.private_metadata, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(
+        &self,
+        ctx: &Context<'_>,
+        #[graphql(name = "keys")] keys: Option<Vec<String>>,
+    ) -> Result<Option<crate::common::GqlMetadata>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(crate::common::meta_map(&self.private_metadata, keys))
+    }
+
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
         self.metadata.clone()
-    }
-    pub async fn gen_iface_private_metadata(&self) -> Vec<crate::common::MetadataItem> {
-        self.private_metadata.clone()
     }
 }
 
@@ -107,6 +146,315 @@ fn to_gql_money(amount: rust_decimal::Decimal, currency: String) -> Money {
 }
 fn to_taxed(amount: rust_decimal::Decimal, currency: String) -> GqlTaxedMoney {
     to_taxed2(amount, amount, currency)
+}
+
+/// Strip SeaORM/DbError wrapper prefixes so GraphQL error messages match Saleor.
+fn clean_db_err_msg(msg: String) -> String {
+    msg.trim_start_matches("database error: ")
+        .trim_start_matches("Custom Error: ")
+        .to_string()
+}
+
+/// Look up `(order_id, channel_id)` for a fulfillment PK.
+async fn fulfillment_order_channel(
+    db: &sea_orm::DatabaseConnection,
+    fid: i32,
+) -> std::result::Result<Option<(Uuid, i32)>, Error> {
+    use sea_orm::{EntityTrait, QuerySelect};
+    let Some(oid) = saleor_rustify_db::entities::order_fulfillment::Entity::find_by_id(fid)
+        .select_only()
+        .column(saleor_rustify_db::entities::order_fulfillment::Column::OrderId)
+        .into_tuple::<Uuid>()
+        .one(db)
+        .await
+        .map_err(|e| Error::new(e.to_string()))?
+    else {
+        return Ok(None);
+    };
+    let ch_id = order_channel_id(db, oid).await;
+    Ok(ch_id.map(|c| (oid, c)))
+}
+
+async fn order_has_gift_card_lines(
+    db: &sea_orm::DatabaseConnection,
+    oid: Uuid,
+) -> std::result::Result<bool, Error> {
+    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+    let found = saleor_rustify_db::entities::order_orderline::Entity::find()
+        .select_only()
+        .column(saleor_rustify_db::entities::order_orderline::Column::Id)
+        .filter(saleor_rustify_db::entities::order_orderline::Column::OrderId.eq(oid))
+        .filter(saleor_rustify_db::entities::order_orderline::Column::IsGiftCard.eq(true))
+        .into_tuple::<Uuid>()
+        .one(db)
+        .await
+        .map_err(|e| Error::new(e.to_string()))?;
+    Ok(found.is_some())
+}
+
+async fn order_charged_amount(
+    db: &sea_orm::DatabaseConnection,
+    oid: Uuid,
+) -> std::result::Result<Option<rust_decimal::Decimal>, Error> {
+    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
+    let txns: Vec<rust_decimal::Decimal> =
+        saleor_rustify_db::entities::payment_transactionitem::Entity::find()
+            .select_only()
+            .column(saleor_rustify_db::entities::payment_transactionitem::Column::ChargedValue)
+            .filter(saleor_rustify_db::entities::payment_transactionitem::Column::OrderId.eq(oid))
+            .into_tuple::<rust_decimal::Decimal>()
+            .all(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+    let txn_sum: rust_decimal::Decimal = txns.iter().copied().sum();
+    if txn_sum > rust_decimal::Decimal::ZERO {
+        return Ok(Some(txn_sum));
+    }
+    let pays: Vec<(rust_decimal::Decimal, String)> =
+        saleor_rustify_db::entities::payment_payment::Entity::find()
+            .select_only()
+            .column(saleor_rustify_db::entities::payment_payment::Column::CapturedAmount)
+            .column(saleor_rustify_db::entities::payment_payment::Column::ChargeStatus)
+            .filter(saleor_rustify_db::entities::payment_payment::Column::OrderId.eq(Some(oid)))
+            .filter(saleor_rustify_db::entities::payment_payment::Column::IsActive.eq(true))
+            .order_by_asc(saleor_rustify_db::entities::payment_payment::Column::Id)
+            .into_tuple::<(rust_decimal::Decimal, String)>()
+            .all(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+    let pay_sum: rust_decimal::Decimal = pays
+        .into_iter()
+        .filter(|(cap, status)| {
+            *cap > rust_decimal::Decimal::ZERO
+                && matches!(status.as_str(), "fully-charged" | "partially-charged")
+        })
+        .map(|(cap, _)| cap)
+        .sum();
+    if pay_sum > rust_decimal::Decimal::ZERO {
+        return Ok(Some(pay_sum));
+    }
+    Ok(None)
+}
+
+#[inline]
+fn opt_uid(uid: i32) -> Option<i32> {
+    if uid > 0 {
+        Some(uid)
+    } else {
+        None
+    }
+}
+
+/// Resolve the caller as `(user_id, app_id, is_user)` without failing when
+/// an app token is used instead of a user JWT.
+async fn requester_actor(
+    ctx: &Context<'_>,
+    db: &sea_orm::DatabaseConnection,
+) -> (Option<i32>, Option<i32>, bool) {
+    if let Ok((uid, _)) = crate::account::requester(ctx, db).await {
+        if uid > 0 {
+            return (Some(uid), None, true);
+        }
+    }
+    if let Ok(aid) = crate::account::app_caller(ctx, db).await {
+        if aid > 0 {
+            return (None, Some(aid), false);
+        }
+    }
+    (None, None, false)
+}
+
+async fn can_view_granted_refund_user(
+    ctx: &Context<'_>,
+    db: &sea_orm::DatabaseConnection,
+) -> (Option<i32>, bool) {
+    if let Ok((uid, _)) = crate::account::requester(ctx, db).await {
+        if uid > 0 {
+            let is_su = {
+                use sea_orm::EntityTrait;
+                saleor_rustify_db::entities::account_user::Entity::find_by_id(uid)
+                    .one(db)
+                    .await
+                    .ok()
+                    .flatten()
+                    .map(|u| u.is_superuser)
+                    .unwrap_or(false)
+            };
+            let can_all = is_su
+                || saleor_rustify_db::auth::has_permission(db, uid, "manage_users")
+                    .await
+                    .unwrap_or(false)
+                || saleor_rustify_db::auth::has_permission(db, uid, "manage_staff")
+                    .await
+                    .unwrap_or(false);
+            return (Some(uid), can_all);
+        }
+    }
+    if let Ok(aid) = crate::account::app_caller(ctx, db).await {
+        let perms = saleor_rustify_db::apps::app_permissions(db, aid)
+            .await
+            .unwrap_or_default();
+        let can_all = perms
+            .iter()
+            .any(|p| p == "manage_users" || p == "manage_staff");
+        return (None, can_all);
+    }
+    (None, false)
+}
+
+/// Decode a `TransactionItem` global ID supporting both UUID tokens (Saleor
+/// 3.20+) and integer PKs (`use_old_id`).
+async fn resolve_transaction_item_gid(
+    db: &sea_orm::DatabaseConnection,
+    gid_str: &str,
+) -> std::result::Result<
+    saleor_rustify_db::entities::payment_transactionitem::Model,
+    (String, &'static str),
+> {
+    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
+    let (typ, pk) = crate::common::split_gid(gid_str)
+        .ok_or_else(|| (format!("Invalid ID: {gid_str}."), "GRAPHQL_ERROR"))?;
+    if typ != "TransactionItem" {
+        return Err((
+            format!("Invalid ID: {gid_str}. Expected: TransactionItem, received: {typ}."),
+            "GRAPHQL_ERROR",
+        ));
+    }
+    if let Ok(tok) = pk.parse::<Uuid>() {
+        let row = saleor_rustify_db::entities::payment_transactionitem::Entity::find()
+            .filter(saleor_rustify_db::entities::payment_transactionitem::Column::Token.eq(tok))
+            .one(db)
+            .await
+            .map_err(|e| (e.to_string(), "INVALID"))?;
+        return row.ok_or_else(|| (format!("Couldn't resolve to a node: {gid_str}"), "NOT_FOUND"));
+    }
+    if let Ok(int_id) = pk.parse::<i32>() {
+        if int_id > 0 {
+            let row = saleor_rustify_db::entities::payment_transactionitem::Entity::find_by_id(
+                int_id,
+            )
+            .one(db)
+            .await
+            .map_err(|e| (e.to_string(), "INVALID"))?;
+            return row
+                .ok_or_else(|| (format!("Couldn't resolve to a node: {gid_str}"), "NOT_FOUND"));
+        }
+    }
+    Err((format!("Invalid ID: {gid_str}."), "GRAPHQL_ERROR"))
+}
+
+/// Read `site_sitesettings.refund_reason_reference_type_id` (first row).
+async fn refund_reason_reference_type_pk(
+    db: &sea_orm::DatabaseConnection,
+) -> std::result::Result<Option<i32>, String> {
+    use sea_orm::{EntityTrait, QueryOrder, QuerySelect};
+    let row = saleor_rustify_db::entities::site_sitesettings::Entity::find()
+        .order_by_asc(saleor_rustify_db::entities::site_sitesettings::Column::Id)
+        .select_only()
+        .column(saleor_rustify_db::entities::site_sitesettings::Column::RefundReasonReferenceTypeId)
+        .into_tuple::<Option<i32>>()
+        .one(db)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(row.flatten())
+}
+
+/// Resolve and validate a `reasonReference` Page global ID against the
+/// configured `refund_reason_reference_type_id`.
+async fn resolve_reason_reference_page_id(
+    db: &sea_orm::DatabaseConnection,
+    gid_str: &str,
+    expected_page_type_id: i32,
+) -> std::result::Result<i32, (String, &'static str)> {
+    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+    let (typ, pk) = crate::common::split_gid(gid_str)
+        .ok_or_else(|| (format!("Invalid ID: {gid_str}."), "GRAPHQL_ERROR"))?;
+    if typ != "Page" {
+        return Err((
+            format!("Invalid ID: {gid_str}. Expected: Page, received: {typ}."),
+            "GRAPHQL_ERROR",
+        ));
+    }
+    let page_id = pk
+        .parse::<i32>()
+        .ok()
+        .filter(|i| *i > 0)
+        .ok_or_else(|| (format!("Invalid ID: {gid_str}."), "GRAPHQL_ERROR"))?;
+    let found = saleor_rustify_db::entities::page_page::Entity::find()
+        .select_only()
+        .column(saleor_rustify_db::entities::page_page::Column::Id)
+        .filter(saleor_rustify_db::entities::page_page::Column::Id.eq(page_id))
+        .filter(saleor_rustify_db::entities::page_page::Column::PageTypeId.eq(expected_page_type_id))
+        .into_tuple::<i32>()
+        .one(db)
+        .await
+        .map_err(|e| (e.to_string(), "INVALID"))?;
+    found.ok_or_else(|| {
+        (
+            "Invalid reason reference. Must be an ID of a Model (Page)".to_string(),
+            "INVALID",
+        )
+    })
+}
+
+fn mini_page_from(p: &saleor_rustify_db::entities::page_page::Model) -> gen::Page {
+    gen::Page {
+        id: Some(ID(crate::common::gid("Page", p.id))),
+        private_metadata: vec![],
+        metadata: vec![],
+        seo_title: p.seo_title.clone(),
+        seo_description: p.seo_description.clone(),
+        title: Some(p.title.clone()),
+        content: p
+            .content
+            .as_ref()
+            .map(|j| gen::GenJSONString(j.to_string())),
+        published_at: p.published_at.map(|d| d.with_timezone(&chrono::Utc)),
+        is_published: Some(p.is_published),
+        slug: Some(p.slug.clone()),
+        page_type: None,
+        attributes: vec![],
+    }
+}
+
+async fn order_has_manage_orders(ctx: &Context<'_>, db: &sea_orm::DatabaseConnection) -> bool {
+    let _ = db;
+    authorize(ctx, crate::context::MANAGE_ORDERS).await.is_ok()
+}
+
+async fn apply_order_field_privacy(
+    ctx: &Context<'_>,
+    db: &sea_orm::DatabaseConnection,
+    order: &mut gen::Order,
+    strip_events_if_unauth: bool,
+) -> Result<()> {
+    if strip_events_if_unauth && !order_has_manage_orders(ctx, db).await {
+        order.events = vec![];
+    }
+    if !order.granted_refunds.is_empty() {
+        let Some(oid_str) = order.id.as_ref().map(|i| i.0.as_str()) else {
+            return Ok(());
+        };
+        let oid = parse_id(oid_str);
+        if oid.is_nil() {
+            return Ok(());
+        }
+        let currency = order
+            .total
+            .as_ref()
+            .and_then(|t| t.currency.clone())
+            .or_else(|| {
+                order
+                    .granted_refunds
+                    .first()
+                    .and_then(|gr| gr.amount.as_ref().map(|m| m.currency.clone()))
+            })
+            .unwrap_or_default();
+        let (rv_uid, rv_all) = can_view_granted_refund_user(ctx, db).await;
+        order.granted_refunds =
+            order_granted_refunds_res(db, oid, &currency, rv_uid, rv_all).await?;
+    }
+    Ok(())
 }
 
 fn parse_id(s: &str) -> Uuid {
@@ -218,7 +566,7 @@ pub(crate) async fn to_gen_order_line(
             l.currency.clone(),
         )),
         is_price_overridden: None,
-        price_override_reason: None,
+        price_override_reason: l.price_override_reason.clone(),
         variant: l.variant_id.map(|vid| gen::ProductVariant {
             id: Some(ID(crate::common::gid("ProductVariant", vid))),
             private_metadata: vec![],
@@ -355,9 +703,13 @@ pub(crate) async fn to_gen_order(
         Option<String>,
         Option<String>,
         rust_decimal::Decimal,
+        rust_decimal::Decimal,
         String,
         String,
         bool,
+        bool,
+        Option<String>,
+        chrono::DateTime<chrono::FixedOffset>,
     )> = {
         use saleor_rustify_db::entities::order_order::{Column as OCol, Entity as OEnt};
         use sea_orm::{EntityTrait, QuerySelect};
@@ -368,9 +720,13 @@ pub(crate) async fn to_gen_order(
             .column(OCol::RedirectUrl)
             .column(OCol::ShippingTaxClassName)
             .column(OCol::TotalChargedAmount)
+            .column(OCol::TotalAuthorizedAmount)
             .column(OCol::TrackingClientId)
             .column(OCol::LanguageCode)
             .column(OCol::TaxExemption)
+            .column(OCol::DisplayGrossPrices)
+            .column(OCol::VoucherCode)
+            .column(OCol::UpdatedAt)
             .into_tuple()
             .one(db)
             .await
@@ -383,39 +739,77 @@ pub(crate) async fn to_gen_order(
         redirect_url,
         shipping_tax_class_name,
         total_charged_amount,
+        total_authorized_amount,
         tracking_client_id,
         language_code,
         tax_exemption,
+        display_gross_prices,
+        voucher_code,
+        updated_at,
     ) = extra_cols.unwrap_or((
         None,
         "CHECKOUT".to_string(),
         None,
         None,
         rust_decimal::Decimal::ZERO,
+        rust_decimal::Decimal::ZERO,
         String::new(),
         "EN".to_string(),
         false,
+        true,
+        None,
+        h.created_at.fixed_offset(),
     ));
 
     // Transactions (details page timeline; the list view doesn't select
     // this, so the per-order cost lands only where it's rendered).
     let mut transactions = vec![];
+    let mut txn_charged_sum = rust_decimal::Decimal::ZERO;
+    let mut has_txns = false;
     {
         use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
-        let tids: Vec<i32> = saleor_rustify_db::entities::payment_transactionitem::Entity::find()
-            .select_only()
-            .column(saleor_rustify_db::entities::payment_transactionitem::Column::Id)
-            .filter(saleor_rustify_db::entities::payment_transactionitem::Column::OrderId.eq(h.id))
-            .into_tuple()
-            .all(db)
-            .await
-            .unwrap_or_default();
-        for tid in tids {
+        let trows: Vec<(i32, rust_decimal::Decimal)> =
+            saleor_rustify_db::entities::payment_transactionitem::Entity::find()
+                .select_only()
+                .column(saleor_rustify_db::entities::payment_transactionitem::Column::Id)
+                .column(saleor_rustify_db::entities::payment_transactionitem::Column::ChargedValue)
+                .filter(
+                    saleor_rustify_db::entities::payment_transactionitem::Column::OrderId.eq(h.id),
+                )
+                .into_tuple()
+                .all(db)
+                .await
+                .unwrap_or_default();
+        if !trows.is_empty() {
+            has_txns = true;
+        }
+        for (tid, ch) in trows {
+            txn_charged_sum += ch;
             if let Ok(t) = crate::payment::assemble_item(db, tid).await {
                 transactions.push(t);
             }
         }
     }
+    let effective_charged = if has_txns {
+        txn_charged_sum
+    } else {
+        total_charged_amount
+    };
+    let is_paid = effective_charged >= h.total_gross_amount;
+    let (payment_status, payment_status_display) = match h.charge_status.as_str() {
+        "full" | "overcharged" => ("FULLY_CHARGED", "Fully charged"),
+        "partial" => ("PARTIALLY_CHARGED", "Partially charged"),
+        _ if is_paid && h.total_gross_amount > rust_decimal::Decimal::ZERO => {
+            ("FULLY_CHARGED", "Fully charged")
+        }
+        _ if effective_charged > rust_decimal::Decimal::ZERO => {
+            ("PARTIALLY_CHARGED", "Partially charged")
+        }
+        _ => ("NOT_CHARGED", "Not charged"),
+    };
+    let is_shipping_required = lines
+        .iter()
+        .any(|l| l.is_shipping_required.unwrap_or(false));
     // Addresses + channel (details + draft list read these; slim selects).
     let (billing_address, shipping_address) = {
         use sea_orm::EntityTrait;
@@ -468,13 +862,35 @@ pub(crate) async fn to_gen_order(
                 true,
             )
         });
+    let granted_refunds = order_granted_refunds_for_order(db, h.id, &h.currency).await;
+    let total_granted_amount: rust_decimal::Decimal = granted_refunds
+        .iter()
+        .filter_map(|gr| {
+            gr.amount
+                .as_ref()
+                .and_then(|m| rust_decimal::Decimal::from_f64_retain(m.amount))
+        })
+        .sum();
+    // Use exact DB sum when rows exist so rounding matches Decimal precision.
+    let total_granted_exact: rust_decimal::Decimal = {
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+        saleor_rustify_db::entities::order_ordergrantedrefund::Entity::find()
+            .select_only()
+            .column(saleor_rustify_db::entities::order_ordergrantedrefund::Column::AmountValue)
+            .filter(saleor_rustify_db::entities::order_ordergrantedrefund::Column::OrderId.eq(h.id))
+            .into_tuple::<rust_decimal::Decimal>()
+            .all(db)
+            .await
+            .map(|vals| vals.into_iter().sum())
+            .unwrap_or(total_granted_amount)
+    };
     gen::Order {
         id: Some(ID(crate::common::gid("Order", &h.id))),
         private_metadata: vec![],
         metadata: vec![],
         created: Some(h.created_at.into()),
-        updated_at: None,
-        status: Some(h.status.to_uppercase()),
+        updated_at: Some(updated_at.into()),
+        status: Some(h.status.replace(' ', "_").to_uppercase()),
         user: None,
         billing_address,
         shipping_address,
@@ -520,8 +936,8 @@ pub(crate) async fn to_gen_order(
         shipping_methods: vec![],
         invoices: order_invoices(db, h.id).await,
         number: Some(h.number.to_string()),
-        is_paid: None,
-        payment_status: Some("NOT_CHARGED".into()),
+        is_paid: Some(is_paid),
+        payment_status: Some(payment_status.into()),
         authorize_status: Some(h.authorize_status.to_uppercase()),
         charge_status: Some(h.charge_status.to_uppercase()),
         transactions,
@@ -535,14 +951,14 @@ pub(crate) async fn to_gen_order(
             h.currency.clone(),
         )),
         voucher: None,
-        voucher_code: None,
+        voucher_code,
         gift_cards: vec![],
         customer_note: Some(h.customer_note.clone()),
         subtotal: Some(to_taxed2(sub_net, sub_gross, h.currency.clone())),
-        total_authorized: None,
-        total_charged: None,
+        total_authorized: Some(to_gql_money(total_authorized_amount, h.currency.clone())),
+        total_charged: Some(to_gql_money(effective_charged, h.currency.clone())),
         total_canceled: None,
-        events: vec![],
+        events: order_events(db, h.id).await,
         external_reference,
         origin: Some(origin.to_uppercase()),
         redirect_url,
@@ -550,19 +966,22 @@ pub(crate) async fn to_gen_order(
         shipping_tax_class_name,
         shipping_tax_class_metadata: vec![],
         shipping_tax_class_private_metadata: vec![],
-        total_captured: Some(to_gql_money(total_charged_amount, h.currency.clone())),
+        total_captured: Some(to_gql_money(effective_charged, h.currency.clone())),
         weight: None,
         tracking_client_id: Some(tracking_client_id),
         language_code: Some(language_code.to_uppercase()),
         tax_exemption: Some(tax_exemption),
-        total_balance: None,
+        total_balance: Some(to_gql_money(
+            effective_charged - h.total_gross_amount,
+            h.currency.clone(),
+        )),
         user_email: Some(h.user_email.clone()),
-        is_shipping_required: None,
+        is_shipping_required: Some(is_shipping_required),
         delivery_method: None,
         discounts: vec![],
-        display_gross_prices: None,
-        granted_refunds: vec![],
-        total_granted_refund: None,
+        display_gross_prices: Some(display_gross_prices),
+        granted_refunds,
+        total_granted_refund: Some(to_gql_money(total_granted_exact, h.currency.clone())),
         total_refunded: None,
         total_refund_pending: None,
         total_authorize_pending: None,
@@ -574,7 +993,7 @@ pub(crate) async fn to_gen_order(
         original: None,
         errors: vec![],
         status_display: Some(h.status.replace('_', " ")),
-        payment_status_display: Some("Not charged".into()),
+        payment_status_display: Some(payment_status_display.into()),
     }
 }
 
@@ -635,17 +1054,150 @@ fn parse_order_uuid(s: &str) -> Option<Uuid> {
     t.split_once(':')?.1.parse::<Uuid>().ok()
 }
 
-/// `number:<n>` / email substring search shared by `search` + deprecated filter.
+/// Compute accessible channel IDs for the caller:
+/// - `Ok(None)` = unrestricted (superuser, active app token, or staff with any unrestricted group / no groups)
+/// - `Ok(Some(ids))` = restricted to those channel IDs (may be empty -> caller sees nothing)
+async fn accessible_channel_ids(
+    ctx: &Context<'_>,
+    db: &sea_orm::DatabaseConnection,
+) -> std::result::Result<Option<Vec<i32>>, Error> {
+    use sea_orm::{ConnectionTrait, EntityTrait, Statement};
+    let Ok((uid, _)) = crate::account::requester(ctx, db).await else {
+        if let Ok(token) = crate::account::bearer_token(ctx) {
+            if saleor_rustify_db::apps::verify_app_token(db, &token)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+                .is_some()
+            {
+                return Ok(None);
+            }
+        }
+        return Err(crate::common::permission_denied(&[crate::context::MANAGE_ORDERS]));
+    };
+    let user = saleor_rustify_db::entities::account_user::Entity::find_by_id(uid)
+        .one(db)
+        .await
+        .map_err(|e| Error::new(e.to_string()))?;
+    if user.as_ref().is_some_and(|u| u.is_superuser) {
+        return Ok(None);
+    }
+    let rows = db
+        .query_all(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT g.id, g.restricted_access_to_channels \
+             FROM account_user_groups ug \
+             JOIN account_group g ON g.id = ug.group_id \
+             WHERE ug.user_id = $1",
+            [uid.into()],
+        ))
+        .await
+        .map_err(|e| Error::new(e.to_string()))?;
+    if rows.is_empty()
+        || rows.iter().any(|r| {
+            !r.try_get::<bool>("", "restricted_access_to_channels")
+                .unwrap_or(false)
+        })
+    {
+        return Ok(None);
+    }
+    let gids: Vec<i32> = rows
+        .iter()
+        .filter_map(|r| r.try_get::<i32>("", "id").ok())
+        .collect();
+    if gids.is_empty() {
+        return Ok(Some(vec![]));
+    }
+    let ph = (1..=gids.len())
+        .map(|i| format!("${i}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let params: Vec<sea_orm::Value> = gids.into_iter().map(Into::into).collect();
+    let ch_rows = db
+        .query_all(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            format!(
+                "SELECT DISTINCT channel_id FROM account_group_channels WHERE group_id IN ({ph})"
+            ),
+            params,
+        ))
+        .await
+        .map_err(|e| Error::new(e.to_string()))?;
+    Ok(Some(
+        ch_rows
+            .into_iter()
+            .filter_map(|r| r.try_get::<i32>("", "channel_id").ok())
+            .collect(),
+    ))
+}
+
+async fn invoice_order_channel(
+    db: &sea_orm::DatabaseConnection,
+    iid: i32,
+) -> std::result::Result<Option<(Uuid, i32)>, Error> {
+    use sea_orm::EntityTrait;
+    let Some(inv) = saleor_rustify_db::entities::invoice_invoice::Entity::find_by_id(iid)
+        .one(db)
+        .await
+        .map_err(|e| Error::new(e.to_string()))?
+    else {
+        return Ok(None);
+    };
+    let Some(oid) = inv.order_id else {
+        return Ok(None);
+    };
+    Ok(order_channel_id(db, oid).await.map(|c| (oid, c)))
+}
+
+fn inv_err(field: Option<&str>, message: impl Into<String>, code: &str) -> gen::InvoiceError {
+    gen::InvoiceError {
+        field: field.map(|s| s.to_string()),
+        message: Some(message.into()),
+        code: Some(code.to_string()),
+    }
+}
+
+/// Tokenized, parameterized search across order number, email, external_reference,
+/// line SKU/names, discount names, and billing/shipping address names.
 fn search_condition(s: &str) -> sea_orm::Condition {
     use saleor_rustify_db::entities::order_order::Column as OCol;
+    use sea_orm::sea_query::Expr;
     use sea_orm::{ColumnTrait, Condition};
     let s = s.trim();
-    let like = format!("%{s}%");
-    let mut any = Condition::any().add(OCol::UserEmail.like(like));
-    if let Ok(n) = s.parse::<i32>() {
-        any = any.add(OCol::Number.eq(n));
+    if s.is_empty() {
+        return Condition::all();
     }
-    any
+    let mut all = Condition::all();
+    for token in s.split_whitespace() {
+        let like = format!("%{token}%");
+        let mut any = Condition::any()
+            .add(Expr::cust_with_values("order_order.user_email ILIKE ?", [like.clone()]))
+            .add(Expr::cust_with_values(
+                "COALESCE(order_order.external_reference, '') ILIKE ?",
+                [like.clone()],
+            ))
+            .add(Expr::cust_with_values(
+                "EXISTS (SELECT 1 FROM order_orderline ol WHERE ol.order_id = order_order.id \
+                 AND (COALESCE(ol.product_sku, '') ILIKE ? OR ol.product_name ILIKE ? \
+                 OR ol.translated_product_name ILIKE ? OR ol.variant_name ILIKE ?))",
+                [like.clone(), like.clone(), like.clone(), like.clone()],
+            ))
+            .add(Expr::cust_with_values(
+                "EXISTS (SELECT 1 FROM discount_orderdiscount od WHERE od.order_id = order_order.id \
+                 AND (COALESCE(od.name, '') ILIKE ? OR COALESCE(od.translated_name, '') ILIKE ?))",
+                [like.clone(), like.clone()],
+            ))
+            .add(Expr::cust_with_values(
+                "EXISTS (SELECT 1 FROM account_address aa \
+                 WHERE (aa.id = order_order.billing_address_id OR aa.id = order_order.shipping_address_id) \
+                 AND (aa.first_name ILIKE ? OR aa.last_name ILIKE ?))",
+                [like.clone(), like.clone()],
+            ));
+        if let Ok(n) = token.parse::<i32>() {
+            any = any.add(OCol::Number.eq(n));
+        }
+        all = all.add(any);
+    }
+    all
 }
 
 #[derive(Default)]
@@ -653,17 +1205,43 @@ pub struct OrderQuery;
 
 #[Object]
 impl OrderQuery {
-    async fn order(&self, ctx: &Context<'_>, id: ID) -> Result<Option<gen::Order>> {
+    async fn order(
+        &self,
+        ctx: &Context<'_>,
+        id: Option<ID>,
+        #[graphql(name = "externalReference")] external_reference: Option<String>,
+    ) -> Result<Option<gen::Order>> {
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
-        let oid = parse_id(&id.0);
+        let oid = if let Some(i) = id {
+            parse_id(&i.0)
+        } else if let Some(ref ext) = external_reference {
+            use saleor_rustify_db::entities::order_order::{Column as OCol, Entity as OEnt};
+            use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+            match OEnt::find()
+                .select_only()
+                .column(OCol::Id)
+                .filter(OCol::ExternalReference.eq(ext))
+                .into_tuple::<Uuid>()
+                .one(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+            {
+                Some(u) => u,
+                None => return Ok(None),
+            }
+        } else {
+            return Ok(None);
+        };
         let Some((h, ls)) = saleor_rustify_db::order_store::get_order_rows(db, oid)
             .await
             .map_err(|e| Error::new(e.to_string()))?
         else {
             return Ok(None);
         };
-        Ok(Some(to_gen_order(db, &h, ls).await))
+        let mut ord = to_gen_order(db, &h, ls).await;
+        apply_order_field_privacy(ctx, db, &mut ord, true).await?;
+        Ok(Some(ord))
     }
 
     /// Storefront order lookup by token (Django `orderByToken`: the token is
@@ -678,7 +1256,10 @@ impl OrderQuery {
         else {
             return Ok(None);
         };
-        Ok(Some(to_gen_order(db, &h, ls).await))
+        let mut ord = to_gen_order(db, &h, ls).await;
+        ord.events = vec![];
+        apply_order_field_privacy(ctx, db, &mut ord, false).await?;
+        Ok(Some(ord))
     }
 
     /// Order settings per channel (Django resolves these from the channel
@@ -800,8 +1381,8 @@ impl OrderQuery {
                     .get(vid)
                     .cloned()
                     .unwrap_or((None, String::new(), true, None, None));
-            let _ = off + i;
             edges.push(gen::ProductVariantCountableEdge {
+                cursor: Some(crate::common::encode_cursor(off + i)),
                 node: Some(crate::catalog::build_variant(
                     &b,
                     *vid,
@@ -836,19 +1417,41 @@ impl OrderQuery {
         last: Option<i32>,
         #[graphql(name = "sortBy")] sort_by: Option<gen::OrderSortingInput>,
         filter: Option<gen::OrderDraftFilterInput>,
+        #[graphql(name = "where")] where_input: Option<gen::DraftOrderWhereInput>,
         search: Option<String>,
     ) -> Result<GqlOrderConnection> {
-        let _ = (before, last, filter);
+        let _ = (before, last, where_input);
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         authorize(ctx, crate::context::MANAGE_ORDERS).await?;
+        let allowed_chs = accessible_channel_ids(ctx, db).await?;
+        if allowed_chs.as_ref().is_some_and(|v| v.is_empty()) {
+            return Ok(GqlOrderConnection {
+                total_count: Some(0),
+                edges: vec![],
+                page_info: crate::common::PageInfo {
+                    has_next_page: false,
+                    has_previous_page: false,
+                    start_cursor: None,
+                    end_cursor: None,
+                },
+            });
+        }
         let off = after.and_then(|c| decode_cursor(&c)).unwrap_or(0);
         let lim = first.unwrap_or(20).clamp(1, 100) as usize;
         use saleor_rustify_db::entities::order_order::{Column as OCol, Entity as OEnt};
         use sea_orm::{ColumnTrait, Condition, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
         let mut cond = Condition::all().add(OCol::Status.eq("draft"));
+        if let Some(chs) = allowed_chs {
+            cond = cond.add(OCol::ChannelId.is_in(chs));
+        }
         if let Some(s) = search.as_ref().filter(|s| !s.trim().is_empty()) {
             cond = cond.add(search_condition(s));
+        }
+        if let Some(flt) = filter.as_ref() {
+            if let Some(s) = flt.search.as_ref().filter(|s| !s.trim().is_empty()) {
+                cond = cond.add(search_condition(s));
+            }
         }
         let asc = sort_by
             .as_ref()
@@ -866,13 +1469,19 @@ impl OrderQuery {
             .await
             .map_err(|e| Error::new(e.to_string()))?;
         let total = ids.len() as i32;
+        let (rv_uid, rv_all) = can_view_granted_refund_user(ctx, db).await;
         let mut out = Vec::new();
         for oid in ids.into_iter().skip(off).take(lim) {
             if let Some((hh, ll)) = saleor_rustify_db::order_store::get_order_rows(db, oid)
                 .await
                 .map_err(|e| Error::new(e.to_string()))?
             {
-                out.push(to_gen_order(db, &hh, ll).await);
+                let mut ord = to_gen_order(db, &hh, ll).await;
+                if !ord.granted_refunds.is_empty() {
+                    ord.granted_refunds =
+                        order_granted_refunds_res(db, hh.id, &hh.currency, rv_uid, rv_all).await?;
+                }
+                out.push(ord);
             }
         }
         let edges = out
@@ -911,6 +1520,34 @@ impl OrderQuery {
         let _ = (before, last);
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
+        authorize(ctx, crate::context::MANAGE_ORDERS).await?;
+        let has_search = search.as_ref().is_some_and(|s| !s.trim().is_empty())
+            || filter
+                .as_ref()
+                .and_then(|f| f.search.as_ref())
+                .is_some_and(|s| !s.trim().is_empty());
+        if matches!(
+            sort_by.as_ref().map(|s| &s.field),
+            Some(gen::OrderSortField::RANK)
+        ) && !has_search
+        {
+            return Err(Error::new(
+                "Sorting by rank requires providing a search value.",
+            ));
+        }
+        let allowed_chs = accessible_channel_ids(ctx, db).await?;
+        if allowed_chs.as_ref().is_some_and(|v| v.is_empty()) {
+            return Ok(GqlOrderConnection {
+                total_count: Some(0),
+                edges: vec![],
+                page_info: crate::common::PageInfo {
+                    has_next_page: false,
+                    has_previous_page: false,
+                    start_cursor: None,
+                    end_cursor: None,
+                },
+            });
+        }
         let off = after.and_then(|c| decode_cursor(&c)).unwrap_or(0);
         // 1000-row window: admin analytics pages (revenue trend) request
         // first:1000; smaller clamps silently undercount revenue.
@@ -918,6 +1555,9 @@ impl OrderQuery {
         use saleor_rustify_db::entities::order_order::{Column as OCol, Entity as OEnt};
         use sea_orm::{ColumnTrait, Condition, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
         let mut cond = Condition::all();
+        if let Some(chs) = allowed_chs {
+            cond = cond.add(OCol::ChannelId.is_in(chs));
+        }
         // Channel slug filter (Django `channel` arg): unknown slug matches
         // nothing rather than erroring the whole query.
         if let Some(slug) = channel.as_ref().map(|s| s.trim()).filter(|s| !s.is_empty()) {
@@ -1056,10 +1696,10 @@ impl OrderQuery {
                 }
             }
             if let Some(r) = flt.created.as_ref() {
-                if let Some(gte) = r.gte {
+                if let Some(gte) = r.gte.as_ref().and_then(|d| d.to_start_utc()) {
                     cond = cond.add(OCol::CreatedAt.gte(gte));
                 }
-                if let Some(lte) = r.lte {
+                if let Some(lte) = r.lte.as_ref().and_then(|d| d.to_end_utc()) {
                     cond = cond.add(OCol::CreatedAt.lte(lte));
                 }
             }
@@ -1102,13 +1742,19 @@ impl OrderQuery {
             .await
             .map_err(|e| Error::new(e.to_string()))?;
         let total = ids.len() as i32;
+        let (rv_uid, rv_all) = can_view_granted_refund_user(ctx, db).await;
         let mut out = Vec::new();
         for oid in ids.into_iter().skip(off).take(lim) {
             if let Some((hh, ll)) = saleor_rustify_db::order_store::get_order_rows(db, oid)
                 .await
                 .map_err(|e| Error::new(e.to_string()))?
             {
-                out.push(to_gen_order(db, &hh, ll).await);
+                let mut ord = to_gen_order(db, &hh, ll).await;
+                if !ord.granted_refunds.is_empty() {
+                    ord.granted_refunds =
+                        order_granted_refunds_res(db, hh.id, &hh.currency, rv_uid, rv_all).await?;
+                }
+                out.push(ord);
             }
         }
         let edges = out
@@ -1158,10 +1804,12 @@ pub struct GqlOrderCreateFromCheckout {
 }
 
 fn oerr(message: String) -> gen::OrderError {
+    let code = crate::common::infer_error_code(&message).to_string();
+    let field = crate::common::infer_error_field(&message);
     gen::OrderError {
-        field: None,
+        field,
         message: Some(message),
-        code: None,
+        code: Some(code),
         warehouse: None,
         order_lines: vec![],
         address_type: None,
@@ -1181,9 +1829,43 @@ impl OrderMutation {
         let db = g.db()?;
         authorize(ctx, crate::context::MANAGE_ORDERS).await?;
         let oid = parse_id(&id.0);
-        saleor_rustify_db::cancel::cancel_order(db, oid)
-            .await
-            .map_err(|e| Error::new(e.to_string()))?;
+        if oid.is_nil() {
+            return Ok(GqlOrderCancel {
+                order: None,
+                errors: vec![gen::OrderError {
+                    field: Some("id".into()),
+                    message: Some(format!("Invalid ID: {}.", id.0)),
+                    code: Some("GRAPHQL_ERROR".into()),
+                    warehouse: None,
+                    order_lines: vec![],
+                    address_type: None,
+                    promo_code_details: None,
+                    variants: vec![],
+                }],
+            });
+        }
+        let Some(ch_id) = order_channel_id(db, oid).await else {
+            return Ok(GqlOrderCancel {
+                order: None,
+                errors: vec![gen::OrderError {
+                    field: Some("id".into()),
+                    message: Some(format!("Couldn't resolve to a node: {}", id.0)),
+                    code: Some("NOT_FOUND".into()),
+                    warehouse: None,
+                    order_lines: vec![],
+                    address_type: None,
+                    promo_code_details: None,
+                    variants: vec![],
+                }],
+            });
+        };
+        crate::account::require_channel_access(ctx, db, ch_id).await?;
+        if let Err(e) = saleor_rustify_db::cancel::cancel_order(db, oid).await {
+            return Ok(GqlOrderCancel {
+                order: None,
+                errors: vec![oerr(clean_db_err_msg(e.to_string()))],
+            });
+        }
         let (h, ls) = saleor_rustify_db::order_store::get_order_rows(db, oid)
             .await
             .map_err(|e| Error::new(e.to_string()))?
@@ -1207,6 +1889,9 @@ impl OrderMutation {
         let db = g.db()?;
         authorize(ctx, crate::context::MANAGE_ORDERS).await?;
         let oid = parse_id(&order.map(|o| o.0).unwrap_or_default());
+        if let Some(ch_id) = order_channel_id(db, oid).await {
+            crate::account::require_channel_access(ctx, db, ch_id).await?;
+        }
         use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
         let mut items: Vec<saleor_rustify_db::fulfillment::FulfillItem> = vec![];
         for l in input.lines {
@@ -1245,9 +1930,51 @@ impl OrderMutation {
             }
         }
         let tracking = input.tracking_number.unwrap_or_default();
-        saleor_rustify_db::fulfillment::create_fulfillment(db, oid, &items, &tracking)
-            .await
-            .map_err(|e| Error::new(e.to_string()))?;
+        let allow_exceeded = input.allow_stock_to_be_exceeded.unwrap_or(false);
+        let created = match saleor_rustify_db::fulfillment::create_fulfillment_ext(
+            db,
+            oid,
+            &items,
+            &tracking,
+            allow_exceeded,
+        )
+        .await
+        {
+            Ok(v) => v,
+            Err(e) => {
+                let msg = clean_db_err_msg(e.to_string());
+                let lower = msg.to_lowercase();
+                let (field, code) = if lower.contains("insufficient stock")
+                    || lower.contains("insufficient product stock")
+                {
+                    (
+                        Some("stocks".to_string()),
+                        Some("INSUFFICIENT_STOCK".to_string()),
+                    )
+                } else if lower.contains("remaining") || lower.contains("cannot fulfill") {
+                    (
+                        Some("orderLineId".to_string()),
+                        Some("FULFILL_ORDER_LINE".to_string()),
+                    )
+                } else {
+                    (None, Some("INVALID".to_string()))
+                };
+                return Ok(Some(gen::OrderFulfill {
+                    fulfillments: vec![],
+                    order: None,
+                    errors: vec![gen::OrderError {
+                        field,
+                        message: Some(msg),
+                        code,
+                        warehouse: None,
+                        order_lines: vec![],
+                        address_type: None,
+                        promo_code_details: None,
+                        variants: vec![],
+                    }],
+                }));
+            }
+        };
         crate::mail::notify_order(
             db,
             oid,
@@ -1263,8 +1990,19 @@ impl OrderMutation {
             Some((h, ll)) => Some(to_gen_order(db, &h, ll).await),
             None => None,
         };
+        let fgid = crate::common::gid("Fulfillment", created.id);
+        let fulfillments = order_view
+            .as_ref()
+            .map(|o| {
+                o.fulfillments
+                    .iter()
+                    .filter(|f| f.id.as_ref().map(|i| i.0.as_str()) == Some(fgid.as_str()))
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
         Ok(Some(gen::OrderFulfill {
-            fulfillments: vec![],
+            fulfillments,
             order: order_view,
             errors: vec![],
         }))
@@ -1327,9 +2065,13 @@ impl OrderMutation {
         authorize(ctx, crate::context::MANAGE_ORDERS).await?;
         let (uid, _) = crate::account::requester(ctx, db).await?;
         let oid = parse_id(&order.0);
+        if let Some(ch_id) = order_channel_id(db, oid).await {
+            crate::account::require_channel_access(ctx, db, ch_id).await?;
+        }
         if input.message.trim().is_empty() {
             return Ok(gen::OrderNoteAdd {
                 order: None,
+                event: None,
                 errors: vec![gen::OrderNoteAddError {
                     field: None,
                     message: Some("message is required".into()),
@@ -1337,25 +2079,34 @@ impl OrderMutation {
                 }],
             });
         }
-        if let Err(e) =
-            saleor_rustify_db::order_store::add_order_note(db, oid, Some(uid), input.message.trim())
-                .await
+        let eid = match saleor_rustify_db::order_store::add_order_note(
+            db,
+            oid,
+            opt_uid(uid),
+            input.message.trim(),
+        )
+        .await
         {
-            return Ok(gen::OrderNoteAdd {
-                order: None,
-                errors: vec![gen::OrderNoteAddError {
-                    field: None,
-                    message: Some(e.to_string()),
-                    code: None,
-                }],
-            });
-        }
+            Ok(eid) => eid,
+            Err(e) => {
+                return Ok(gen::OrderNoteAdd {
+                    order: None,
+                    event: None,
+                    errors: vec![gen::OrderNoteAddError {
+                        field: None,
+                        message: Some(e.to_string()),
+                        code: None,
+                    }],
+                });
+            }
+        };
         let (h, ls) = saleor_rustify_db::order_store::get_order_rows(db, oid)
             .await
             .map_err(|e| Error::new(e.to_string()))?
             .ok_or_else(|| Error::new("order vanished"))?;
         Ok(gen::OrderNoteAdd {
             order: Some(to_gen_order(db, &h, ls).await),
+            event: Some(build_note_event(eid, "NOTE_ADDED", Some(input.message.trim().to_string()))),
             errors: vec![],
         })
     }
@@ -1405,6 +2156,9 @@ impl OrderMutation {
                     .map_err(|e| Error::new(e.to_string()))?
                     .map(|l| l.order_id);
             if let Some(oid) = oid {
+                if let Some(ch_id) = order_channel_id(db, oid).await {
+                    crate::account::require_channel_access(ctx, db, ch_id).await?;
+                }
                 if saleor_rustify_db::drafts::remove_line(db, oid, lid, Some(uid))
                     .await
                     .is_ok()
@@ -1433,7 +2187,7 @@ impl OrderMutation {
     ) -> Result<GqlOrderCreateFromCheckout> {
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
-        authorize(ctx, crate::context::MANAGE_ORDERS).await?;
+        authorize(ctx, "handle_checkouts").await?;
         if remove_checkout == Some(false) {
             // Our completion always consumes the checkout (same end state as
             // the default); keeping it usable is not supported honestly.
@@ -1486,10 +2240,41 @@ impl OrderMutation {
             .await
             .unwrap_or((0, String::new()));
         let oid = parse_id(&id.0);
-        if let Err(e) = saleor_rustify_db::order_ops::confirm_order(db, oid, Some(uid)).await {
+        if oid.is_nil() {
             return Ok(gen::OrderConfirm {
                 order: None,
-                errors: vec![oerr(e.to_string())],
+                errors: vec![gen::OrderError {
+                    field: Some("id".into()),
+                    message: Some(format!("Invalid ID: {}.", id.0)),
+                    code: Some("GRAPHQL_ERROR".into()),
+                    warehouse: None,
+                    order_lines: vec![],
+                    address_type: None,
+                    promo_code_details: None,
+                    variants: vec![],
+                }],
+            });
+        }
+        let Some(ch_id) = order_channel_id(db, oid).await else {
+            return Ok(gen::OrderConfirm {
+                order: None,
+                errors: vec![gen::OrderError {
+                    field: Some("id".into()),
+                    message: Some(format!("Couldn't resolve to a node: {}", id.0)),
+                    code: Some("NOT_FOUND".into()),
+                    warehouse: None,
+                    order_lines: vec![],
+                    address_type: None,
+                    promo_code_details: None,
+                    variants: vec![],
+                }],
+            });
+        };
+        crate::account::require_channel_access(ctx, db, ch_id).await?;
+        if let Err(e) = saleor_rustify_db::order_ops::confirm_order(db, oid, opt_uid(uid)).await {
+            return Ok(gen::OrderConfirm {
+                order: None,
+                errors: vec![oerr(clean_db_err_msg(e.to_string()))],
             });
         }
         crate::mail::notify_order(db, oid, crate::mail::OrderNotice::Confirmed).await;
@@ -1512,11 +2297,16 @@ impl OrderMutation {
             .await
             .unwrap_or((0, String::new()));
         let oid = parse_id(&id.0);
+        if let Some(ch_id) = order_channel_id(db, oid).await {
+            crate::account::require_channel_access(ctx, db, ch_id).await?;
+        }
         let amt = amount
             .0
             .parse::<rust_decimal::Decimal>()
             .unwrap_or(rust_decimal::Decimal::ZERO);
-        if let Err(e) = saleor_rustify_db::order_ops::capture_order(db, oid, amt, Some(uid)).await {
+        if let Err(e) =
+            saleor_rustify_db::order_ops::capture_order(db, oid, amt, opt_uid(uid)).await
+        {
             return Ok(gen::OrderCapture {
                 order: None,
                 errors: vec![oerr(e.to_string())],
@@ -1541,14 +2331,21 @@ impl OrderMutation {
             .await
             .unwrap_or((0, String::new()));
         let oid = parse_id(&id.0);
+        if let Some(ch_id) = order_channel_id(db, oid).await {
+            crate::account::require_channel_access(ctx, db, ch_id).await?;
+        }
         let amt = amount
             .0
             .parse::<rust_decimal::Decimal>()
             .unwrap_or(rust_decimal::Decimal::ZERO);
-        if let Err(e) = saleor_rustify_db::order_ops::refund_order(db, oid, amt, Some(uid)).await {
+        if let Err(e) = saleor_rustify_db::order_ops::refund_order(db, oid, amt, if uid > 0 { Some(uid) } else { None }).await {
+            let mut err = oerr(e.to_string());
+            if err.code.as_deref() == Some("CANNOT_REFUND") {
+                err.field = Some("id".into());
+            }
             return Ok(gen::OrderRefund {
                 order: None,
-                errors: vec![oerr(e.to_string())],
+                errors: vec![err],
             });
         }
         crate::mail::notify_order(db, oid, crate::mail::OrderNotice::Refunded).await;
@@ -1566,7 +2363,10 @@ impl OrderMutation {
             .await
             .unwrap_or((0, String::new()));
         let oid = parse_id(&id.0);
-        if let Err(e) = saleor_rustify_db::order_ops::void_order(db, oid, Some(uid)).await {
+        if let Some(ch_id) = order_channel_id(db, oid).await {
+            crate::account::require_channel_access(ctx, db, ch_id).await?;
+        }
+        if let Err(e) = saleor_rustify_db::order_ops::void_order(db, oid, opt_uid(uid)).await {
             return Ok(gen::OrderVoid {
                 order: None,
                 errors: vec![oerr(e.to_string())],
@@ -1591,17 +2391,20 @@ impl OrderMutation {
             .await
             .unwrap_or((0, String::new()));
         let oid = parse_id(&id.0);
+        if let Some(ch_id) = order_channel_id(db, oid).await {
+            crate::account::require_channel_access(ctx, db, ch_id).await?;
+        }
         if let Err(e) = saleor_rustify_db::order_ops::mark_order_as_paid(
             db,
             oid,
             transaction_reference,
-            Some(uid),
+            opt_uid(uid),
         )
         .await
         {
             return Ok(gen::OrderMarkAsPaid {
                 order: None,
-                errors: vec![oerr(e.to_string())],
+                errors: vec![oerr(clean_db_err_msg(e.to_string()))],
             });
         }
         Ok(gen::OrderMarkAsPaid {
@@ -1614,7 +2417,7 @@ impl OrderMutation {
         &self,
         ctx: &Context<'_>,
         #[graphql(name = "externalReference")] external_reference: Option<String>,
-        id: ID,
+        id: Option<ID>,
         input: gen::OrderUpdateInput,
     ) -> Result<gen::OrderUpdate> {
         let g = ctx.data::<GqlContext>()?;
@@ -1623,7 +2426,18 @@ impl OrderMutation {
         let (uid, _) = crate::account::requester(ctx, db)
             .await
             .unwrap_or((0, String::new()));
-        let oid = parse_id(&id.0);
+        let oid = match resolve_order_id(db, id.as_ref(), external_reference.as_deref()).await {
+            Ok(o) => o,
+            Err(e) => {
+                return Ok(gen::OrderUpdate {
+                    errors: vec![oerr(e)],
+                    order: None,
+                });
+            }
+        };
+        if let Some(ch_id) = order_channel_id(db, oid).await {
+            crate::account::require_channel_access(ctx, db, ch_id).await?;
+        }
         let out = saleor_rustify_db::order_ops::update_order(
             db,
             oid,
@@ -1632,14 +2446,14 @@ impl OrderMutation {
             input.language_code.as_ref().map(|c| format!("{c:?}")),
             input.billing_address.as_ref().map(addr_input),
             input.shipping_address.as_ref().map(addr_input),
-            Some(uid),
+            opt_uid(uid),
         )
         .await;
         // 3.23 OrderUpdateInput carries no customerNote (notes go through
         // orderNoteAdd); metadata stays on the metadata mutations.
         if let Err(e) = out {
             return Ok(gen::OrderUpdate {
-                errors: vec![oerr(e.to_string())],
+                errors: vec![oerr(clean_db_err_msg(e.to_string()))],
                 order: None,
             });
         }
@@ -1662,16 +2476,50 @@ impl OrderMutation {
             .await
             .unwrap_or((0, String::new()));
         let oid = parse_id(&order.0);
+        if let Some(ch_id) = order_channel_id(db, oid).await {
+            crate::account::require_channel_access(ctx, db, ch_id).await?;
+        }
         let mid = input
             .shipping_method
             .as_ref()
             .and_then(|m| saleor_rustify_db::catalog::parse_gid(&m.0));
         if let Err(e) =
-            saleor_rustify_db::order_ops::update_order_shipping(db, oid, mid, Some(uid)).await
+            saleor_rustify_db::order_ops::update_order_shipping(db, oid, mid, opt_uid(uid)).await
         {
+            let msg = clean_db_err_msg(e.to_string());
+            let lower = msg.to_lowercase();
+            let (field, code) = if lower.contains("not applicable")
+                || lower.contains("not available in this channel")
+            {
+                (
+                    Some("shippingMethod".to_string()),
+                    Some("SHIPPING_METHOD_NOT_APPLICABLE".to_string()),
+                )
+            } else if lower.contains("not found") {
+                (
+                    Some("shippingMethod".to_string()),
+                    Some("NOT_FOUND".to_string()),
+                )
+            } else if lower.contains("draft and unconfirmed") {
+                (
+                    Some("id".to_string()),
+                    Some("ORDER_NO_SHIPPING_ADDRESS".to_string()),
+                )
+            } else {
+                (None, Some(crate::common::infer_error_code(&msg).to_string()))
+            };
             return Ok(gen::OrderUpdateShipping {
                 order: None,
-                errors: vec![oerr(e.to_string())],
+                errors: vec![gen::OrderError {
+                    field,
+                    message: Some(msg),
+                    code,
+                    warehouse: None,
+                    order_lines: vec![],
+                    address_type: None,
+                    promo_code_details: None,
+                    variants: vec![],
+                }],
             });
         }
         Ok(gen::OrderUpdateShipping {
@@ -1693,10 +2541,12 @@ impl OrderMutation {
         match saleor_rustify_db::order_ops::update_note(db, eid, &input.message).await {
             Ok(oid) => Ok(gen::OrderNoteUpdate {
                 order: order_view(db, oid).await?,
+                event: Some(build_note_event(eid, "NOTE_UPDATED", Some(input.message.clone()))),
                 errors: vec![],
             }),
             Err(e) => Ok(gen::OrderNoteUpdate {
                 order: None,
+                event: None,
                 errors: vec![gen::OrderNoteUpdateError {
                     field: None,
                     message: Some(e.to_string()),
@@ -1721,25 +2571,36 @@ impl OrderMutation {
         let lid = parse_id(&id.0);
         match line_order(db, lid).await {
             Ok(oid) => {
+                if let Some(ch_id) = order_channel_id(db, oid).await {
+                    crate::account::require_channel_access(ctx, db, ch_id).await?;
+                }
                 if let Err(e) = saleor_rustify_db::order_ops::update_line_quantity(
                     db,
                     oid,
                     lid,
                     input.quantity,
-                    Some(uid),
+                    opt_uid(uid),
                 )
                 .await
                 {
                     return Ok(gen::OrderLineUpdate {
                         order: None,
-                        errors: vec![oerr(e.to_string())],
+                        errors: vec![oerr(clean_db_err_msg(e.to_string()))],
                         order_line: None,
                     });
                 }
+                let order = order_view(db, oid).await?;
+                let gid = crate::common::gid("OrderLine", lid);
+                let order_line = order.as_ref().and_then(|o| {
+                    o.lines
+                        .iter()
+                        .find(|l| l.id.as_ref().map(|i| i.0.as_str()) == Some(gid.as_str()))
+                        .cloned()
+                });
                 Ok(gen::OrderLineUpdate {
-                    order: order_view(db, oid).await?,
+                    order,
                     errors: vec![],
-                    order_line: None,
+                    order_line,
                 })
             }
             Err(e) => Ok(gen::OrderLineUpdate {
@@ -1763,11 +2624,15 @@ impl OrderMutation {
             .await
             .unwrap_or((0, String::new()));
         let oid = parse_id(&id.0);
+        if let Some(ch_id) = order_channel_id(db, oid).await {
+            crate::account::require_channel_access(ctx, db, ch_id).await?;
+        }
         let mut lines = Vec::with_capacity(input.len());
         for l in input {
             let vid = saleor_rustify_db::catalog::parse_gid(&l.variant_id.0).unwrap_or(-1);
             if vid < 0 {
                 return Ok(gen::OrderLinesCreate {
+                    order_lines: vec![],
                     order: None,
                     errors: vec![oerr("bad variant id".into())],
                 });
@@ -1777,15 +2642,20 @@ impl OrderMutation {
                 quantity: l.quantity,
             });
         }
-        if let Err(e) = saleor_rustify_db::order_ops::create_lines(db, oid, lines, Some(uid)).await
+        if let Err(e) =
+            saleor_rustify_db::order_ops::create_lines(db, oid, lines, opt_uid(uid)).await
         {
             return Ok(gen::OrderLinesCreate {
+                order_lines: vec![],
                 order: None,
                 errors: vec![oerr(e.to_string())],
             });
         }
+        let order = order_view(db, oid).await?;
+        let order_lines = order.as_ref().map(|o| o.lines.clone()).unwrap_or_default();
         Ok(gen::OrderLinesCreate {
-            order: order_view(db, oid).await?,
+            order_lines,
+            order,
             errors: vec![],
         })
     }
@@ -1800,20 +2670,32 @@ impl OrderMutation {
         let lid = parse_id(&id.0);
         match line_order(db, lid).await {
             Ok(oid) => {
+                if let Some(ch_id) = order_channel_id(db, oid).await {
+                    crate::account::require_channel_access(ctx, db, ch_id).await?;
+                }
+                let removed = order_view(db, oid).await?.and_then(|o| {
+                    let gid = crate::common::gid("OrderLine", lid);
+                    o.lines
+                        .into_iter()
+                        .find(|l| l.id.as_ref().map(|i| i.0.as_str()) == Some(gid.as_str()))
+                });
                 if let Err(e) =
-                    saleor_rustify_db::order_ops::delete_line(db, oid, lid, Some(uid)).await
+                    saleor_rustify_db::order_ops::delete_line(db, oid, lid, opt_uid(uid)).await
                 {
                     return Ok(gen::OrderLineDelete {
+                        order_line: None,
                         order: None,
                         errors: vec![oerr(e.to_string())],
                     });
                 }
                 Ok(gen::OrderLineDelete {
+                    order_line: removed,
                     order: order_view(db, oid).await?,
                     errors: vec![],
                 })
             }
             Err(e) => Ok(gen::OrderLineDelete {
+                order_line: None,
                 order: None,
                 errors: vec![oerr(e)],
             }),
@@ -1833,6 +2715,9 @@ impl OrderMutation {
             .await
             .unwrap_or((0, String::new()));
         let oid = parse_id(&order_id.0);
+        if let Some(ch_id) = order_channel_id(db, oid).await {
+            crate::account::require_channel_access(ctx, db, ch_id).await?;
+        }
         let vt = if matches!(input.value_type, gen::DiscountValueTypeEnum::PERCENTAGE) {
             "percentage"
         } else {
@@ -1843,9 +2728,15 @@ impl OrderMutation {
             .0
             .parse::<rust_decimal::Decimal>()
             .unwrap_or(rust_decimal::Decimal::ZERO);
-        if let Err(e) =
-            saleor_rustify_db::order_ops::discount_add(db, oid, input.reason, vt, vv, Some(uid))
-                .await
+        if let Err(e) = saleor_rustify_db::order_ops::discount_add(
+            db,
+            oid,
+            input.reason,
+            vt,
+            vv,
+            opt_uid(uid),
+        )
+        .await
         {
             return Ok(gen::OrderDiscountAdd {
                 order: None,
@@ -1887,7 +2778,7 @@ impl OrderMutation {
             input.reason,
             Some(vt.into()),
             Some(vv),
-            Some(uid),
+            opt_uid(uid),
         )
         .await
         {
@@ -1914,7 +2805,7 @@ impl OrderMutation {
             .await
             .unwrap_or((0, String::new()));
         let did = parse_id(&discount_id.0);
-        match saleor_rustify_db::order_ops::discount_delete(db, did, Some(uid)).await {
+        match saleor_rustify_db::order_ops::discount_delete(db, did, opt_uid(uid)).await {
             Ok(oid) => Ok(gen::OrderDiscountDelete {
                 order: order_view(db, oid).await?,
                 errors: vec![],
@@ -1939,6 +2830,11 @@ impl OrderMutation {
             .await
             .unwrap_or((0, String::new()));
         let lid = parse_id(&order_line_id.0);
+        if let Ok(oid) = line_order(db, lid).await {
+            if let Some(ch_id) = order_channel_id(db, oid).await {
+                crate::account::require_channel_access(ctx, db, ch_id).await?;
+            }
+        }
         let vt = if matches!(input.value_type, gen::DiscountValueTypeEnum::PERCENTAGE) {
             "percentage"
         } else {
@@ -1955,19 +2851,29 @@ impl OrderMutation {
             vt,
             vv,
             input.reason,
-            Some(uid),
+            opt_uid(uid),
         )
         .await
         {
-            Ok(oid) => Ok(gen::OrderLineDiscountUpdate {
-                order_line: None,
-                order: order_view(db, oid).await?,
-                errors: vec![],
-            }),
+            Ok(oid) => {
+                let order = order_view(db, oid).await?;
+                let gid = crate::common::gid("OrderLine", lid);
+                let order_line = order.as_ref().and_then(|o| {
+                    o.lines
+                        .iter()
+                        .find(|l| l.id.as_ref().map(|i| i.0.as_str()) == Some(gid.as_str()))
+                        .cloned()
+                });
+                Ok(gen::OrderLineDiscountUpdate {
+                    order_line,
+                    order,
+                    errors: vec![],
+                })
+            }
             Err(e) => Ok(gen::OrderLineDiscountUpdate {
                 order_line: None,
                 order: None,
-                errors: vec![oerr(e.to_string())],
+                errors: vec![oerr(clean_db_err_msg(e.to_string()))],
             }),
         }
     }
@@ -1984,12 +2890,21 @@ impl OrderMutation {
             .await
             .unwrap_or((0, String::new()));
         let lid = parse_id(&order_line_id.0);
-        match saleor_rustify_db::order_ops::line_discount_remove(db, lid, Some(uid)).await {
-            Ok(oid) => Ok(gen::OrderLineDiscountRemove {
-                order: order_view(db, oid).await?,
-                errors: vec![],
-            }),
+        match saleor_rustify_db::order_ops::line_discount_remove(db, lid, opt_uid(uid)).await {
+            Ok(oid) => {
+                let order = order_view(db, oid).await?;
+                let gid = crate::common::gid("OrderLine", lid);
+                let order_line = order.as_ref().and_then(|o| {
+                    o.lines.iter().find(|l| l.id.as_ref().map(|i| i.0.as_str()) == Some(gid.as_str())).cloned()
+                });
+                Ok(gen::OrderLineDiscountRemove {
+                    order_line,
+                    order,
+                    errors: vec![],
+                })
+            }
             Err(e) => Ok(gen::OrderLineDiscountRemove {
+                order_line: None,
                 order: None,
                 errors: vec![oerr(e.to_string())],
             }),
@@ -2008,6 +2923,9 @@ impl OrderMutation {
         authorize(ctx, crate::context::MANAGE_ORDERS).await?;
         let _ = notify_customer; // customer email is SMTP-side (documented gap)
         let fid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
+        if let Some((_, ch_id)) = fulfillment_order_channel(db, fid).await? {
+            crate::account::require_channel_access(ctx, db, ch_id).await?;
+        }
         match saleor_rustify_db::fulfillment::approve_fulfillment(
             db,
             fid,
@@ -2015,14 +2933,69 @@ impl OrderMutation {
         )
         .await
         {
-            Ok(v) => Ok(gen::FulfillmentApprove {
-                order: order_view(db, v.order_id).await?,
-                errors: vec![],
-            }),
-            Err(e) => Ok(gen::FulfillmentApprove {
-                order: None,
-                errors: vec![oerr(e.to_string())],
-            }),
+            Ok(v) => {
+                let order = order_view(db, v.order_id).await?;
+                let fgid = crate::common::gid("Fulfillment", fid);
+                let fulfillment = order.as_ref().and_then(|o| {
+                    o.fulfillments
+                        .iter()
+                        .find(|f| f.id.as_ref().map(|i| i.0.as_str()) == Some(fgid.as_str()))
+                        .cloned()
+                });
+                Ok(gen::FulfillmentApprove {
+                    fulfillment,
+                    order,
+                    errors: vec![],
+                })
+            }
+            Err(e) => {
+                let msg = clean_db_err_msg(e.to_string());
+                let lower = msg.to_lowercase();
+                let (field, code, order_lines, clean_msg) = if lower.contains("preorder") {
+                    let lid_opt = msg
+                        .split_once("order_line_id=")
+                        .and_then(|(_, rest)| rest.trim().parse::<Uuid>().ok())
+                        .map(|u| ID(crate::common::gid("OrderLine", u)));
+                    (
+                        Some("orderLineId".to_string()),
+                        Some("FULFILL_ORDER_LINE".to_string()),
+                        lid_opt.into_iter().collect(),
+                        "Can not fulfill preorder variant.".to_string(),
+                    )
+                } else if lower.contains("unpaid") {
+                    (
+                        None,
+                        Some("CANNOT_FULFILL_UNPAID_ORDER".to_string()),
+                        vec![],
+                        "Cannot fulfill unpaid order.".to_string(),
+                    )
+                } else if lower.contains("insufficient stock")
+                    || lower.contains("insufficient product stock")
+                {
+                    (
+                        Some("stocks".to_string()),
+                        Some("INSUFFICIENT_STOCK".to_string()),
+                        vec![],
+                        "Insufficient product stock.".to_string(),
+                    )
+                } else {
+                    (None, Some("INVALID".to_string()), vec![], msg)
+                };
+                Ok(gen::FulfillmentApprove {
+                    fulfillment: None,
+                    order: None,
+                    errors: vec![gen::OrderError {
+                        field,
+                        message: Some(clean_msg),
+                        code,
+                        warehouse: None,
+                        order_lines,
+                        address_type: None,
+                        promo_code_details: None,
+                        variants: vec![],
+                    }],
+                })
+            }
         }
     }
 
@@ -2030,26 +3003,118 @@ impl OrderMutation {
         &self,
         ctx: &Context<'_>,
         id: ID,
-        input: gen::FulfillmentCancelInput,
+        input: Option<gen::FulfillmentCancelInput>,
     ) -> Result<gen::FulfillmentCancel> {
+        use sea_orm::EntityTrait;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         authorize(ctx, crate::context::MANAGE_ORDERS).await?;
         let fid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
-        let wid = input
-            .warehouse_id
-            .as_ref()
-            .and_then(|w| crate::common::parse_uuid_gid(&w.0));
-        match saleor_rustify_db::fulfillment::cancel_fulfillment_to(db, fid, wid).await {
-            Ok(v) => Ok(gen::FulfillmentCancel {
+        let Some((oid, ch_id)) = fulfillment_order_channel(db, fid).await? else {
+            return Ok(gen::FulfillmentCancel {
                 fulfillment: None,
-                order: order_view(db, v.order_id).await?,
-                errors: vec![],
-            }),
+                order: None,
+                errors: vec![gen::OrderError {
+                    field: Some("id".into()),
+                    message: Some(format!("Couldn't resolve to a node: {}", id.0)),
+                    code: Some("NOT_FOUND".into()),
+                    warehouse: None,
+                    order_lines: vec![],
+                    address_type: None,
+                    promo_code_details: None,
+                    variants: vec![],
+                }],
+            });
+        };
+        crate::account::require_channel_access(ctx, db, ch_id).await?;
+        if order_has_gift_card_lines(db, oid).await? {
+            return Ok(gen::FulfillmentCancel {
+                fulfillment: None,
+                order: None,
+                errors: vec![gen::OrderError {
+                    field: Some("fulfillment".into()),
+                    message: Some("Cannot cancel fulfillment with gift card lines.".into()),
+                    code: Some("CANNOT_CANCEL_FULFILLMENT".into()),
+                    warehouse: None,
+                    order_lines: vec![],
+                    address_type: None,
+                    promo_code_details: None,
+                    variants: vec![],
+                }],
+            });
+        }
+        let f_status = saleor_rustify_db::entities::order_fulfillment::Entity::find_by_id(fid)
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+            .map(|f| f.status)
+            .unwrap_or_default();
+        if matches!(
+            f_status.as_str(),
+            "canceled" | "refunded" | "returned" | "refunded_and_returned"
+        ) {
+            return Ok(gen::FulfillmentCancel {
+                fulfillment: None,
+                order: None,
+                errors: vec![gen::OrderError {
+                    field: Some("fulfillment".into()),
+                    message: Some("This fulfillment can't be canceled".into()),
+                    code: Some("CANNOT_CANCEL_FULFILLMENT".into()),
+                    warehouse: None,
+                    order_lines: vec![],
+                    address_type: None,
+                    promo_code_details: None,
+                    variants: vec![],
+                }],
+            });
+        }
+        let wid = if f_status == "waiting_for_approval" {
+            None
+        } else {
+            input
+                .as_ref()
+                .and_then(|i| i.warehouse_id.as_ref())
+                .and_then(|w| crate::common::parse_uuid_gid(&w.0))
+        };
+        if f_status != "waiting_for_approval" && wid.is_none() {
+            return Ok(gen::FulfillmentCancel {
+                fulfillment: None,
+                order: None,
+                errors: vec![gen::OrderError {
+                    field: Some("warehouseId".into()),
+                    message: Some(
+                        "This parameter is required for fulfillments which are not in WAITING_FOR_APPROVAL state."
+                            .into(),
+                    ),
+                    code: Some("REQUIRED".into()),
+                    warehouse: None,
+                    order_lines: vec![],
+                    address_type: None,
+                    promo_code_details: None,
+                    variants: vec![],
+                }],
+            });
+        }
+        match saleor_rustify_db::fulfillment::cancel_fulfillment_to(db, fid, wid).await {
+            Ok(v) => {
+                let order = order_view(db, v.order_id).await?;
+                let fgid = crate::common::gid("Fulfillment", fid);
+                let fulfillment = order.as_ref().and_then(|o| {
+                    o.fulfillments
+                        .iter()
+                        .find(|f| f.id.as_ref().map(|i| i.0.as_str()) == Some(fgid.as_str()))
+                        .cloned()
+                });
+                Ok(gen::FulfillmentCancel {
+                    fulfillment,
+                    order,
+                    errors: vec![],
+                })
+            }
             Err(e) => Ok(gen::FulfillmentCancel {
                 fulfillment: None,
                 order: None,
-                errors: vec![oerr(e.to_string())],
+                errors: vec![oerr(clean_db_err_msg(e.to_string()))],
             }),
         }
     }
@@ -2064,6 +3129,9 @@ impl OrderMutation {
         let db = g.db()?;
         authorize(ctx, crate::context::MANAGE_ORDERS).await?;
         let fid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
+        if let Some((_, ch_id)) = fulfillment_order_channel(db, fid).await? {
+            crate::account::require_channel_access(ctx, db, ch_id).await?;
+        }
         let tracking = input.tracking_number.clone().unwrap_or_default();
         match saleor_rustify_db::fulfillment::update_tracking(db, fid, &tracking).await {
             Ok(v) => {
@@ -2075,14 +3143,24 @@ impl OrderMutation {
                     },
                 )
                 .await;
+                let order = order_view(db, v.order_id).await?;
+                let fgid = crate::common::gid("Fulfillment", fid);
+                let fulfillment = order.as_ref().and_then(|o| {
+                    o.fulfillments
+                        .iter()
+                        .find(|f| f.id.as_ref().map(|i| i.0.as_str()) == Some(fgid.as_str()))
+                        .cloned()
+                });
                 Ok(gen::FulfillmentUpdateTracking {
-                    order: order_view(db, v.order_id).await?,
+                    fulfillment,
+                    order,
                     errors: vec![],
                 })
             }
             Err(e) => Ok(gen::FulfillmentUpdateTracking {
+                fulfillment: None,
                 order: None,
-                errors: vec![oerr(e.to_string())],
+                errors: vec![oerr(clean_db_err_msg(e.to_string()))],
             }),
         }
     }
@@ -2093,10 +3171,204 @@ impl OrderMutation {
         order: ID,
         input: gen::OrderRefundProductsInput,
     ) -> Result<gen::FulfillmentRefundProducts> {
+        use sea_orm::EntityTrait;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         authorize(ctx, crate::context::MANAGE_ORDERS).await?;
         let oid = parse_id(&order.0);
+        if let Some(ch_id) = order_channel_id(db, oid).await {
+            crate::account::require_channel_access(ctx, db, ch_id).await?;
+        }
+        // Validate order payment/charged amount (Saleor clean_order_payment).
+        let Some(charged) = order_charged_amount(db, oid).await? else {
+            return Ok(gen::FulfillmentRefundProducts {
+                fulfillment: None,
+                order: None,
+                errors: vec![gen::OrderError {
+                    field: Some("order".into()),
+                    message: Some("Order cannot be refunded.".into()),
+                    code: Some("CANNOT_REFUND".into()),
+                    warehouse: None,
+                    order_lines: vec![],
+                    address_type: None,
+                    promo_code_details: None,
+                    variants: vec![],
+                }],
+            });
+        };
+        let amount = input
+            .amount_to_refund
+            .as_ref()
+            .and_then(|a| a.0.parse::<rust_decimal::Decimal>().ok());
+        if let Some(amt) = amount {
+            if order_has_gift_card_lines(db, oid).await? {
+                return Ok(gen::FulfillmentRefundProducts {
+                    fulfillment: None,
+                    order: None,
+                    errors: vec![gen::OrderError {
+                        field: Some("amountToRefund".into()),
+                        message: Some(
+                            "Cannot specified amount to refund when order has gift card lines."
+                                .into(),
+                        ),
+                        code: Some("CANNOT_REFUND".into()),
+                        warehouse: None,
+                        order_lines: vec![],
+                        address_type: None,
+                        promo_code_details: None,
+                        variants: vec![],
+                    }],
+                });
+            }
+            if amt > charged {
+                return Ok(gen::FulfillmentRefundProducts {
+                    fulfillment: None,
+                    order: None,
+                    errors: vec![gen::OrderError {
+                        field: Some("amountToRefund".into()),
+                        message: Some(
+                            "The amountToRefund is greater than the maximal possible amount to refund."
+                                .into(),
+                        ),
+                        code: Some("CANNOT_REFUND".into()),
+                        warehouse: None,
+                        order_lines: vec![],
+                        address_type: None,
+                        promo_code_details: None,
+                        variants: vec![],
+                    }],
+                });
+            }
+        }
+        // Validate orderLines / fulfillmentLines gift card + quantity bounds with Saleor field names.
+        for l in input.order_lines.clone().unwrap_or_default() {
+            let lid = parse_id(&l.order_line_id.0);
+            let ol = saleor_rustify_db::entities::order_orderline::Entity::find_by_id(lid)
+                .one(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?;
+            let Some(ol) = ol.filter(|o| o.order_id == oid) else {
+                return Ok(gen::FulfillmentRefundProducts {
+                    fulfillment: None,
+                    order: None,
+                    errors: vec![gen::OrderError {
+                        field: Some("orderLineId".into()),
+                        message: Some("Could not resolve to a line.".into()),
+                        code: Some("NOT_FOUND".into()),
+                        warehouse: None,
+                        order_lines: vec![l.order_line_id.clone()],
+                        address_type: None,
+                        promo_code_details: None,
+                        variants: vec![],
+                    }],
+                });
+            };
+            if ol.is_gift_card {
+                return Ok(gen::FulfillmentRefundProducts {
+                    fulfillment: None,
+                    order: None,
+                    errors: vec![gen::OrderError {
+                        field: Some("orderLineId".into()),
+                        message: Some("Cannot refund gift card line.".into()),
+                        code: Some("GIFT_CARD_LINE".into()),
+                        warehouse: None,
+                        order_lines: vec![l.order_line_id.clone()],
+                        address_type: None,
+                        promo_code_details: None,
+                        variants: vec![],
+                    }],
+                });
+            }
+            let unfulfilled = (ol.quantity - ol.quantity_fulfilled).max(0);
+            if l.quantity <= 0 || l.quantity > unfulfilled {
+                return Ok(gen::FulfillmentRefundProducts {
+                    fulfillment: None,
+                    order: None,
+                    errors: vec![gen::OrderError {
+                        field: Some("orderLineId".into()),
+                        message: Some("Could not refund more than unfulfilled quantity.".into()),
+                        code: Some("INVALID_QUANTITY".into()),
+                        warehouse: None,
+                        order_lines: vec![l.order_line_id.clone()],
+                        address_type: None,
+                        promo_code_details: None,
+                        variants: vec![],
+                    }],
+                });
+            }
+        }
+        for fl in input.fulfillment_lines.clone().unwrap_or_default() {
+            let fid = saleor_rustify_db::catalog::parse_gid(&fl.fulfillment_line_id.0).unwrap_or(-1);
+            let frow = saleor_rustify_db::entities::order_fulfillmentline::Entity::find_by_id(fid)
+                .one(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?;
+            let parent_oid = match frow.as_ref() {
+                Some(fr) => saleor_rustify_db::entities::order_fulfillment::Entity::find_by_id(
+                    fr.fulfillment_id,
+                )
+                .one(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+                .map(|f| f.order_id),
+                None => None,
+            };
+            let Some(frow) = frow.filter(|_| parent_oid == Some(oid)) else {
+                return Ok(gen::FulfillmentRefundProducts {
+                    fulfillment: None,
+                    order: None,
+                    errors: vec![gen::OrderError {
+                        field: Some("fulfillmentLineId".into()),
+                        message: Some("Could not resolve to a fulfillment line.".into()),
+                        code: Some("NOT_FOUND".into()),
+                        warehouse: None,
+                        order_lines: vec![],
+                        address_type: None,
+                        promo_code_details: None,
+                        variants: vec![],
+                    }],
+                });
+            };
+            let ol = saleor_rustify_db::entities::order_orderline::Entity::find_by_id(
+                frow.order_line_id,
+            )
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+            .filter(|o| o.order_id == oid);
+            if ol.as_ref().map(|o| o.is_gift_card).unwrap_or(false) {
+                return Ok(gen::FulfillmentRefundProducts {
+                    fulfillment: None,
+                    order: None,
+                    errors: vec![gen::OrderError {
+                        field: Some("fulfillmentLineId".into()),
+                        message: Some("Cannot refund gift card line.".into()),
+                        code: Some("GIFT_CARD_LINE".into()),
+                        warehouse: None,
+                        order_lines: vec![],
+                        address_type: None,
+                        promo_code_details: None,
+                        variants: vec![],
+                    }],
+                });
+            }
+            if fl.quantity <= 0 || fl.quantity > frow.quantity {
+                return Ok(gen::FulfillmentRefundProducts {
+                    fulfillment: None,
+                    order: None,
+                    errors: vec![gen::OrderError {
+                        field: Some("fulfillmentLineId".into()),
+                        message: Some("Could not refund more than fulfilled quantity.".into()),
+                        code: Some("INVALID_QUANTITY".into()),
+                        warehouse: None,
+                        order_lines: vec![],
+                        address_type: None,
+                        promo_code_details: None,
+                        variants: vec![],
+                    }],
+                });
+            }
+        }
         let items = match refund_items(db, &input.order_lines, &input.fulfillment_lines).await {
             Ok(i) => i,
             Err(e) => {
@@ -2114,13 +3386,9 @@ impl OrderMutation {
                 errors: vec![oerr("provide orderLines or fulfillmentLines".into())],
             });
         }
-        let amount = input
-            .amount_to_refund
-            .as_ref()
-            .and_then(|a| a.0.parse::<rust_decimal::Decimal>().ok());
         // Refunds cover unfulfilled lines: no shelf move (Django deallocates
         // instead; same net stock effect).
-        match saleor_rustify_db::fulfillment::return_and_refund_full(
+        match saleor_rustify_db::fulfillment::return_and_refund_ext(
             db,
             oid,
             &items,
@@ -2129,11 +3397,11 @@ impl OrderMutation {
             None,
             input.include_shipping_costs.unwrap_or(false),
             amount,
+            true,
         )
         .await
         {
             Ok(out) => {
-                use sea_orm::EntityTrait;
                 let frow = saleor_rustify_db::entities::order_fulfillment::Entity::find_by_id(
                     out.fulfillment_id,
                 )
@@ -2151,7 +3419,7 @@ impl OrderMutation {
             Err(e) => Ok(gen::FulfillmentRefundProducts {
                 fulfillment: None,
                 order: None,
-                errors: vec![oerr(e.to_string())],
+                errors: vec![oerr(clean_db_err_msg(e.to_string()))],
             }),
         }
     }
@@ -2166,6 +3434,9 @@ impl OrderMutation {
         let db = g.db()?;
         authorize(ctx, crate::context::MANAGE_ORDERS).await?;
         let oid = parse_id(&order.0);
+        if let Some(ch_id) = order_channel_id(db, oid).await {
+            crate::account::require_channel_access(ctx, db, ch_id).await?;
+        }
         // Per-line `replace` spins a replacement order (draft) in Django —
         // separate milestone, refused honestly instead of half-created.
         let wants_replace = input
@@ -2212,15 +3483,6 @@ impl OrderMutation {
             });
         }
         let reason = input.reason.clone().unwrap_or_default();
-        if reason.trim().is_empty() {
-            return Ok(gen::FulfillmentReturnProducts {
-                return_fulfillment: None,
-                replace_fulfillment: None,
-                order: None,
-                replace_order: None,
-                errors: vec![oerr("reason is required".into())],
-            });
-        }
         let amount = input
             .amount_to_refund
             .as_ref()
@@ -2286,66 +3548,388 @@ impl OrderMutation {
         id: ID,
         input: gen::OrderGrantRefundCreateInput,
     ) -> Result<gen::OrderGrantRefundCreate> {
+        use sea_orm::EntityTrait;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         authorize(ctx, crate::context::MANAGE_ORDERS).await?;
-        let (uid, _) = crate::account::requester(ctx, db)
-            .await
-            .unwrap_or((0, String::new()));
-        let oid = parse_id(&id.0);
-        let mut lines = vec![];
-        for l in input.lines.clone().unwrap_or_default() {
-            let lid = parse_id(&l.id.0);
-            if lid.is_nil() {
+        let (req_uid, req_app_id, is_user) = requester_actor(ctx, db).await;
+
+        // 1. Validate Order ID and load order.
+        let (oid_typ, oid_raw) = match crate::common::split_gid(&id.0) {
+            Some(p) => p,
+            None => {
                 return Ok(gen::OrderGrantRefundCreate {
                     order: None,
                     granted_refund: None,
-                    errors: vec![grant_err("bad order line id".into())],
+                    errors: vec![grant_create_err(
+                        Some("id"),
+                        format!("Invalid ID: {}.", id.0),
+                        "GRAPHQL_ERROR",
+                        vec![],
+                    )],
                 });
             }
-            lines.push(saleor_rustify_db::granted_refunds::GrantLineInput {
-                order_line_id: lid,
-                quantity: l.quantity,
+        };
+        if oid_typ != "Order" {
+            return Ok(gen::OrderGrantRefundCreate {
+                order: None,
+                granted_refund: None,
+                errors: vec![grant_create_err(
+                    Some("id"),
+                    format!("Invalid ID: {}. Expected: Order, received: {oid_typ}.", id.0),
+                    "GRAPHQL_ERROR",
+                    vec![],
+                )],
             });
         }
-        let tid = saleor_rustify_db::catalog::parse_gid(&input.transaction_id.0)
-            .ok_or_else(|| ())
-            .and_then(|t| if t > 0 { Ok(t) } else { Err(()) });
-        let tid = match tid {
-            Ok(t) => t,
-            Err(()) => {
+        let oid = match oid_raw.parse::<Uuid>() {
+            Ok(u) => u,
+            Err(_) => {
                 return Ok(gen::OrderGrantRefundCreate {
                     order: None,
                     granted_refund: None,
-                    errors: vec![grant_err("bad transaction id".into())],
-                })
+                    errors: vec![grant_create_err(
+                        Some("id"),
+                        format!("Invalid ID: {}.", id.0),
+                        "GRAPHQL_ERROR",
+                        vec![],
+                    )],
+                });
             }
         };
-        let amount = input
-            .amount
-            .as_ref()
-            .and_then(|a| a.0.parse::<rust_decimal::Decimal>().ok());
+        let Some(order_row) = saleor_rustify_db::entities::order_order::Entity::find_by_id(oid)
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+        else {
+            return Ok(gen::OrderGrantRefundCreate {
+                order: None,
+                granted_refund: None,
+                errors: vec![grant_create_err(
+                    Some("id"),
+                    format!("Couldn't resolve to a node: {}", id.0),
+                    "NOT_FOUND",
+                    vec![],
+                )],
+            });
+        };
+        crate::account::require_channel_access(ctx, db, order_row.channel_id).await?;
+
+        // 2. Saleor validate_input: at least one of amount, lines, grantRefundForShipping.
+        let input_lines = input.lines.clone().unwrap_or_default();
+        let grant_shipping = input.grant_refund_for_shipping.unwrap_or(false);
+        if input.amount.is_none() && input_lines.is_empty() && !grant_shipping {
+            let msg = "You must provide at least one of `amount`, `lines`, `grantRefundForShipping`.";
+            return Ok(gen::OrderGrantRefundCreate {
+                order: None,
+                granted_refund: None,
+                errors: vec![
+                    grant_create_err(Some("amount"), msg, "REQUIRED", vec![]),
+                    grant_create_err(Some("lines"), msg, "REQUIRED", vec![]),
+                    grant_create_err(Some("grantRefundForShipping"), msg, "REQUIRED", vec![]),
+                ],
+            });
+        }
+
+        // 3. Validate grant-level reasonReference against site settings.
+        let refund_ref_type_pk = refund_reason_reference_type_pk(db)
+            .await
+            .map_err(Error::new)?;
+        let reason_ref_gid = input.reason_reference.as_ref().map(|r| r.0.as_str());
+        let mut reason_reference_id: Option<i32> = None;
+        if refund_ref_type_pk.is_none() && reason_ref_gid.map(|s| !s.is_empty()).unwrap_or(false) {
+            return Ok(gen::OrderGrantRefundCreate {
+                order: None,
+                granted_refund: None,
+                errors: vec![grant_create_err(
+                    Some("reasonReference"),
+                    "Reason reference type is not configured.",
+                    "INVALID",
+                    vec![],
+                )],
+            });
+        }
+        if refund_ref_type_pk.is_some() && reason_ref_gid.is_none() && is_user {
+            return Ok(gen::OrderGrantRefundCreate {
+                order: None,
+                granted_refund: None,
+                errors: vec![grant_create_err(
+                    Some("reasonReference"),
+                    "Reason reference is required when reason reference type is configured.",
+                    "REQUIRED",
+                    vec![],
+                )],
+            });
+        }
+        if let (Some(type_pk), Some(ref_gid)) = (refund_ref_type_pk, reason_ref_gid) {
+            match resolve_reason_reference_page_id(db, ref_gid, type_pk).await {
+                Ok(pid) => reason_reference_id = Some(pid),
+                Err((msg, code)) => {
+                    return Ok(gen::OrderGrantRefundCreate {
+                        order: None,
+                        granted_refund: None,
+                        errors: vec![grant_create_err(Some("reasonReference"), msg, code, vec![])],
+                    });
+                }
+            }
+        }
+
+        // 4. Validate lines (reasonReference, ID, order membership, available qty).
+        let mut line_errors: Vec<gen::OrderGrantRefundCreateLineError> = vec![];
+        let mut lines: Vec<saleor_rustify_db::granted_refunds::GrantLineReasonInput> = vec![];
+        if !input_lines.is_empty() {
+            let existing_qty =
+                saleor_rustify_db::granted_refunds::granted_qty_for_lines(db, oid, &[])
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?;
+            let mut seen_qty: std::collections::HashMap<Uuid, i32> =
+                std::collections::HashMap::new();
+            for l in &input_lines {
+                let mut line_ref_id: Option<i32> = None;
+                if let Some(ref lr) = l.reason_reference {
+                    if !lr.0.is_empty() {
+                        match refund_ref_type_pk {
+                            None => {
+                                line_errors.push(gen::OrderGrantRefundCreateLineError {
+                                    field: Some("reasonReference".into()),
+                                    message: Some("Reason reference type is not configured.".into()),
+                                    code: Some("NOT_CONFIGURED".into()),
+                                    line_id: Some(l.id.clone()),
+                                });
+                                continue;
+                            }
+                            Some(type_pk) => {
+                                match resolve_reason_reference_page_id(db, &lr.0, type_pk).await {
+                                    Ok(pid) => line_ref_id = Some(pid),
+                                    Err((msg, code)) => {
+                                        line_errors.push(gen::OrderGrantRefundCreateLineError {
+                                            field: Some("reasonReference".into()),
+                                            message: Some(msg),
+                                            code: Some(code.into()),
+                                            line_id: Some(l.id.clone()),
+                                        });
+                                        continue;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                let Some((ltyp, lraw)) = crate::common::split_gid(&l.id.0) else {
+                    line_errors.push(gen::OrderGrantRefundCreateLineError {
+                        field: Some("id".into()),
+                        message: Some(format!("Invalid ID: {}.", l.id.0)),
+                        code: Some("GRAPHQL_ERROR".into()),
+                        line_id: Some(l.id.clone()),
+                    });
+                    continue;
+                };
+                if ltyp != "OrderLine" {
+                    line_errors.push(gen::OrderGrantRefundCreateLineError {
+                        field: Some("id".into()),
+                        message: Some(format!(
+                            "Invalid ID: {}. Expected: OrderLine, received: {ltyp}.",
+                            l.id.0
+                        )),
+                        code: Some("GRAPHQL_ERROR".into()),
+                        line_id: Some(l.id.clone()),
+                    });
+                    continue;
+                }
+                let Ok(lid) = lraw.parse::<Uuid>() else {
+                    line_errors.push(gen::OrderGrantRefundCreateLineError {
+                        field: Some("id".into()),
+                        message: Some(format!("Invalid ID: {}.", l.id.0)),
+                        code: Some("GRAPHQL_ERROR".into()),
+                        line_id: Some(l.id.clone()),
+                    });
+                    continue;
+                };
+                let ol = saleor_rustify_db::entities::order_orderline::Entity::find_by_id(lid)
+                    .one(db)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?;
+                let Some(ol) = ol.filter(|o| o.order_id == oid) else {
+                    line_errors.push(gen::OrderGrantRefundCreateLineError {
+                        field: Some("id".into()),
+                        message: Some("Could not resolve to a line.".into()),
+                        code: Some("NOT_FOUND".into()),
+                        line_id: Some(l.id.clone()),
+                    });
+                    continue;
+                };
+                let already = existing_qty.get(&lid).copied().unwrap_or(0)
+                    + seen_qty.get(&lid).copied().unwrap_or(0);
+                let avail = ol.quantity - already;
+                if l.quantity <= 0 {
+                    line_errors.push(gen::OrderGrantRefundCreateLineError {
+                        field: Some("quantity".into()),
+                        message: Some("Quantity must be positive.".into()),
+                        code: Some("INVALID".into()),
+                        line_id: Some(l.id.clone()),
+                    });
+                    continue;
+                }
+                if l.quantity > avail {
+                    line_errors.push(gen::OrderGrantRefundCreateLineError {
+                        field: Some("quantity".into()),
+                        message: Some(format!(
+                            "Cannot grant refund for more than the available quantity of the line ({avail})."
+                        )),
+                        code: Some("QUANTITY_GREATER_THAN_AVAILABLE".into()),
+                        line_id: Some(l.id.clone()),
+                    });
+                    continue;
+                }
+                *seen_qty.entry(lid).or_insert(0) += l.quantity;
+                lines.push(saleor_rustify_db::granted_refunds::GrantLineReasonInput {
+                    order_line_id: lid,
+                    quantity: l.quantity,
+                    reason: l.reason.clone(),
+                    reason_reference_id: line_ref_id,
+                });
+            }
+            if !line_errors.is_empty() {
+                return Ok(gen::OrderGrantRefundCreate {
+                    order: None,
+                    granted_refund: None,
+                    errors: vec![grant_create_err(
+                        Some("lines"),
+                        "Provided input for lines is invalid.",
+                        "INVALID",
+                        line_errors,
+                    )],
+                });
+            }
+        }
+
+        // 5. Shipping already granted check.
+        if grant_shipping
+            && saleor_rustify_db::granted_refunds::shipping_costs_already_granted(db, oid, None)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+        {
+            return Ok(gen::OrderGrantRefundCreate {
+                order: None,
+                granted_refund: None,
+                errors: vec![grant_create_err(
+                    Some("grantRefundForShipping"),
+                    "Shipping costs have already been granted.",
+                    "SHIPPING_COSTS_ALREADY_GRANTED",
+                    vec![],
+                )],
+            });
+        }
+
+        // 6. Validate TransactionItem ID (supports UUID token & legacy int ID).
+        let txn_row = match resolve_transaction_item_gid(db, &input.transaction_id.0).await {
+            Ok(t) => t,
+            Err((msg, code)) => {
+                return Ok(gen::OrderGrantRefundCreate {
+                    order: None,
+                    granted_refund: None,
+                    errors: vec![grant_create_err(Some("transactionId"), msg, code, vec![])],
+                });
+            }
+        };
+        if txn_row.order_id != Some(oid) {
+            return Ok(gen::OrderGrantRefundCreate {
+                order: None,
+                granted_refund: None,
+                errors: vec![grant_create_err(
+                    Some("transactionId"),
+                    format!("Couldn't resolve to a node: {}", input.transaction_id.0),
+                    "NOT_FOUND",
+                    vec![],
+                )],
+            });
+        }
+
+        // 7. Parse & validate amount vs transaction charged_value.
+        let amount = match input.amount.as_ref() {
+            Some(a) => match a.0.parse::<rust_decimal::Decimal>() {
+                Ok(d) => {
+                    if d <= rust_decimal::Decimal::ZERO {
+                        return Ok(gen::OrderGrantRefundCreate {
+                            order: None,
+                            granted_refund: None,
+                            errors: vec![grant_create_err(
+                                Some("amount"),
+                                "Amount must be positive.",
+                                "INVALID",
+                                vec![],
+                            )],
+                        });
+                    }
+                    if d > txn_row.charged_value {
+                        return Ok(gen::OrderGrantRefundCreate {
+                            order: None,
+                            granted_refund: None,
+                            errors: vec![grant_create_err(
+                                Some("amount"),
+                                "Amount cannot be greater than the charged amount of provided transaction.",
+                                "AMOUNT_GREATER_THAN_AVAILABLE",
+                                vec![],
+                            )],
+                        });
+                    }
+                    Some(d)
+                }
+                Err(_) => {
+                    return Ok(gen::OrderGrantRefundCreate {
+                        order: None,
+                        granted_refund: None,
+                        errors: vec![grant_create_err(
+                            Some("amount"),
+                            "Invalid decimal amount.",
+                            "INVALID",
+                            vec![],
+                        )],
+                    });
+                }
+            },
+            None => None,
+        };
+
         let reason = input.reason.clone().unwrap_or_default();
-        match saleor_rustify_db::granted_refunds::create_granted_refund(
+        match saleor_rustify_db::granted_refunds::create_granted_refund_detailed(
             db,
-            &saleor_rustify_db::granted_refunds::NewGrant {
+            &saleor_rustify_db::granted_refunds::NewGrantDetailed {
                 order_id: oid,
-                transaction_item_id: Some(tid),
+                transaction_item_id: Some(txn_row.id),
                 amount,
                 lines,
                 reason,
-                shipping_costs_included: input.grant_refund_for_shipping.unwrap_or(false),
-                user_id: Some(uid),
-                app_id: None,
+                reason_reference_id,
+                shipping_costs_included: grant_shipping,
+                user_id: req_uid,
+                app_id: req_app_id,
             },
         )
         .await
         {
             Ok(v) => {
-                let cur = order_currency(db, oid).await?;
+                let (rv_uid, rv_all) = can_view_granted_refund_user(ctx, db).await;
+                let gr_row = saleor_rustify_db::entities::order_ordergrantedrefund::Entity::find_by_id(v.id)
+                    .one(db)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?;
+                let granted_refund = match gr_row {
+                    Some(ref r) => Some(
+                        build_granted_refund_gen(db, r, &order_row.currency, rv_uid, rv_all)
+                            .await?,
+                    ),
+                    None => Some(
+                        granted_refund_view(db, &v, &order_row.currency, rv_uid, rv_all).await?,
+                    ),
+                };
+                let mut ord = order_view(db, oid).await?;
+                if let Some(ref mut o) = ord {
+                    apply_order_field_privacy(ctx, db, o, false).await?;
+                }
                 Ok(gen::OrderGrantRefundCreate {
-                    order: order_view(db, oid).await?,
-                    granted_refund: Some(granted_refund_view(db, &v, &cur).await?),
+                    order: ord,
+                    granted_refund,
                     errors: vec![],
                 })
             }
@@ -2363,55 +3947,585 @@ impl OrderMutation {
         id: ID,
         input: gen::OrderGrantRefundUpdateInput,
     ) -> Result<gen::OrderGrantRefundUpdate> {
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         authorize(ctx, crate::context::MANAGE_ORDERS).await?;
-        let gid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
-        let mut add_lines = vec![];
-        for l in input.add_lines.clone().unwrap_or_default() {
-            let lid = parse_id(&l.id.0);
-            if lid.is_nil() {
+        let (_req_uid, _req_app_id, is_user) = requester_actor(ctx, db).await;
+
+        // 1. Validate OrderGrantedRefund ID.
+        let (gtyp, graw) = match crate::common::split_gid(&id.0) {
+            Some(p) => p,
+            None => {
                 return Ok(gen::OrderGrantRefundUpdate {
+                    granted_refund: None,
                     order: None,
-                    errors: vec![grant_upd_err("bad order line id".into())],
+                    errors: vec![grant_update_err(
+                        Some("id"),
+                        format!("Invalid ID: {}.", id.0),
+                        "GRAPHQL_ERROR",
+                        vec![],
+                        vec![],
+                    )],
                 });
             }
-            add_lines.push(saleor_rustify_db::granted_refunds::GrantLineInput {
-                order_line_id: lid,
-                quantity: l.quantity,
+        };
+        if gtyp != "OrderGrantedRefund" {
+            return Ok(gen::OrderGrantRefundUpdate {
+                granted_refund: None,
+                order: None,
+                errors: vec![grant_update_err(
+                    Some("id"),
+                    format!(
+                        "Invalid ID: {}. Expected: OrderGrantedRefund, received: {gtyp}.",
+                        id.0
+                    ),
+                    "GRAPHQL_ERROR",
+                    vec![],
+                    vec![],
+                )],
             });
         }
-        let mut remove_line_ids = vec![];
-        for r in input.remove_lines.clone().unwrap_or_default() {
-            remove_line_ids.push(saleor_rustify_db::catalog::parse_gid(&r.0).unwrap_or(-1));
+        let Ok(gid) = graw.parse::<i32>() else {
+            return Ok(gen::OrderGrantRefundUpdate {
+                granted_refund: None,
+                order: None,
+                errors: vec![grant_update_err(
+                    Some("id"),
+                    format!("Invalid ID: {}.", id.0),
+                    "GRAPHQL_ERROR",
+                    vec![],
+                    vec![],
+                )],
+            });
+        };
+        let Some(gr_row) =
+            saleor_rustify_db::entities::order_ordergrantedrefund::Entity::find_by_id(gid)
+                .one(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+        else {
+            return Ok(gen::OrderGrantRefundUpdate {
+                granted_refund: None,
+                order: None,
+                errors: vec![grant_update_err(
+                    Some("id"),
+                    format!("Couldn't resolve to a node: {}", id.0),
+                    "NOT_FOUND",
+                    vec![],
+                    vec![],
+                )],
+            });
+        };
+        let order_row =
+            saleor_rustify_db::entities::order_order::Entity::find_by_id(gr_row.order_id)
+                .one(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+                .ok_or_else(|| Error::new("order not found"))?;
+        crate::account::require_channel_access(ctx, db, order_row.channel_id).await?;
+
+        // 2. Validate at least one field provided.
+        let add_input = input.add_lines.clone().unwrap_or_default();
+        let remove_input = input.remove_lines.clone().unwrap_or_default();
+        let any_field = input.amount.is_some()
+            || input.reason.is_some()
+            || input.reason_reference.is_some()
+            || !add_input.is_empty()
+            || !remove_input.is_empty()
+            || input.grant_refund_for_shipping.is_some()
+            || input.transaction_id.is_some();
+        if !any_field {
+            return Ok(gen::OrderGrantRefundUpdate {
+                granted_refund: None,
+                order: None,
+                errors: vec![grant_update_err(
+                    Some("input"),
+                    "At least one field needs to be provided to process update.",
+                    "REQUIRED",
+                    vec![],
+                    vec![],
+                )],
+            });
         }
-        let amount = input
-            .amount
-            .as_ref()
-            .and_then(|a| a.0.parse::<rust_decimal::Decimal>().ok());
-        let tid_opt = input
-            .transaction_id
-            .as_ref()
-            .map(|t| saleor_rustify_db::catalog::parse_gid(&t.0));
-        match saleor_rustify_db::granted_refunds::update_granted_refund(
+
+        // 3. Pending/success locks all fields except reason.
+        let is_locked = gr_row.status == "pending" || gr_row.status == "success";
+        if is_locked {
+            let mut lock_errs = vec![];
+            let msg = "Only reason can be updated when `OrderGrantedRefund.status` is PENDING or SUCCESS.";
+            if input.amount.is_some() {
+                lock_errs.push(grant_update_err(Some("amount"), msg, "INVALID", vec![], vec![]));
+            }
+            if input.reason_reference.is_some() {
+                lock_errs.push(grant_update_err(
+                    Some("reasonReference"),
+                    msg,
+                    "INVALID",
+                    vec![],
+                    vec![],
+                ));
+            }
+            if !add_input.is_empty() {
+                lock_errs.push(grant_update_err(Some("addLines"), msg, "INVALID", vec![], vec![]));
+            }
+            if !remove_input.is_empty() {
+                lock_errs.push(grant_update_err(
+                    Some("removeLines"),
+                    msg,
+                    "INVALID",
+                    vec![],
+                    vec![],
+                ));
+            }
+            if input.grant_refund_for_shipping.is_some() {
+                lock_errs.push(grant_update_err(
+                    Some("grantRefundForShipping"),
+                    msg,
+                    "INVALID",
+                    vec![],
+                    vec![],
+                ));
+            }
+            if input.transaction_id.is_some() {
+                lock_errs.push(grant_update_err(
+                    Some("transactionId"),
+                    msg,
+                    "INVALID",
+                    vec![],
+                    vec![],
+                ));
+            }
+            if !lock_errs.is_empty() {
+                return Ok(gen::OrderGrantRefundUpdate {
+                    granted_refund: None,
+                    order: None,
+                    errors: lock_errs,
+                });
+            }
+        }
+
+        // 4. Validate reasonReference against site settings.
+        let refund_ref_type_pk = refund_reason_reference_type_pk(db)
+            .await
+            .map_err(Error::new)?;
+        let reason_ref_gid = input.reason_reference.as_ref().map(|r| r.0.as_str());
+        let mut reason_reference_id: Option<i32> = None;
+        if refund_ref_type_pk.is_none() && reason_ref_gid.map(|s| !s.is_empty()).unwrap_or(false) {
+            return Ok(gen::OrderGrantRefundUpdate {
+                granted_refund: None,
+                order: None,
+                errors: vec![grant_update_err(
+                    Some("reasonReference"),
+                    "Reason reference type is not configured.",
+                    "INVALID",
+                    vec![],
+                    vec![],
+                )],
+            });
+        }
+        if refund_ref_type_pk.is_some() && reason_ref_gid.is_none() && is_user {
+            return Ok(gen::OrderGrantRefundUpdate {
+                granted_refund: None,
+                order: None,
+                errors: vec![grant_update_err(
+                    Some("reasonReference"),
+                    "Reason reference is required when reason reference type is configured.",
+                    "REQUIRED",
+                    vec![],
+                    vec![],
+                )],
+            });
+        }
+        if let (Some(type_pk), Some(ref_gid)) = (refund_ref_type_pk, reason_ref_gid) {
+            match resolve_reason_reference_page_id(db, ref_gid, type_pk).await {
+                Ok(pid) => reason_reference_id = Some(pid),
+                Err((msg, code)) => {
+                    return Ok(gen::OrderGrantRefundUpdate {
+                        granted_refund: None,
+                        order: None,
+                        errors: vec![grant_update_err(
+                            Some("reasonReference"),
+                            msg,
+                            code,
+                            vec![],
+                            vec![],
+                        )],
+                    });
+                }
+            }
+        }
+
+        let mut errs: Vec<gen::OrderGrantRefundUpdateError> = vec![];
+
+        // 5. Validate removeLines (OrderGrantedRefundLine PKs of this grant).
+        let mut remove_line_ids: Vec<i32> = vec![];
+        let mut remove_errors: Vec<gen::OrderGrantRefundUpdateLineError> = vec![];
+        if !remove_input.is_empty() {
+            let owned_ids: std::collections::HashSet<i32> =
+                saleor_rustify_db::entities::order_ordergrantedrefundline::Entity::find()
+                    .filter(
+                        saleor_rustify_db::entities::order_ordergrantedrefundline::Column::GrantedRefundId
+                            .eq(gid),
+                    )
+                    .all(db)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?
+                    .into_iter()
+                    .map(|l| l.id)
+                    .collect();
+            for r in &remove_input {
+                let Some((rtyp, rraw)) = crate::common::split_gid(&r.0) else {
+                    remove_errors.push(gen::OrderGrantRefundUpdateLineError {
+                        field: Some("id".into()),
+                        message: Some(format!("Invalid ID: {}.", r.0)),
+                        code: Some("GRAPHQL_ERROR".into()),
+                        line_id: Some(r.clone()),
+                    });
+                    continue;
+                };
+                if rtyp != "OrderGrantedRefundLine" {
+                    remove_errors.push(gen::OrderGrantRefundUpdateLineError {
+                        field: Some("id".into()),
+                        message: Some(format!(
+                            "Invalid ID: {}. Expected: OrderGrantedRefundLine, received: {rtyp}.",
+                            r.0
+                        )),
+                        code: Some("GRAPHQL_ERROR".into()),
+                        line_id: Some(r.clone()),
+                    });
+                    continue;
+                }
+                let Ok(rid) = rraw.parse::<i32>() else {
+                    remove_errors.push(gen::OrderGrantRefundUpdateLineError {
+                        field: Some("id".into()),
+                        message: Some(format!("Invalid ID: {}.", r.0)),
+                        code: Some("GRAPHQL_ERROR".into()),
+                        line_id: Some(r.clone()),
+                    });
+                    continue;
+                };
+                if !owned_ids.contains(&rid) {
+                    remove_errors.push(gen::OrderGrantRefundUpdateLineError {
+                        field: Some("id".into()),
+                        message: Some("Could not resolve to a line.".into()),
+                        code: Some("NOT_FOUND".into()),
+                        line_id: Some(r.clone()),
+                    });
+                    continue;
+                }
+                remove_line_ids.push(rid);
+            }
+            if !remove_errors.is_empty() {
+                errs.push(grant_update_err(
+                    Some("removeLines"),
+                    "Provided input for lines is invalid.",
+                    "INVALID",
+                    vec![],
+                    remove_errors,
+                ));
+            }
+        }
+
+        // 6. Validate addLines (exclude remove_line_ids from already-granted check).
+        let mut add_lines: Vec<saleor_rustify_db::granted_refunds::GrantLineReasonInput> = vec![];
+        let mut add_errors: Vec<gen::OrderGrantRefundUpdateLineError> = vec![];
+        if !add_input.is_empty() {
+            let existing_qty = saleor_rustify_db::granted_refunds::granted_qty_for_lines(
+                db,
+                order_row.id,
+                &remove_line_ids,
+            )
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+            let mut seen_qty: std::collections::HashMap<Uuid, i32> =
+                std::collections::HashMap::new();
+            for l in &add_input {
+                let mut line_ref_id: Option<i32> = None;
+                if let Some(ref lr) = l.reason_reference {
+                    if !lr.0.is_empty() {
+                        match refund_ref_type_pk {
+                            None => {
+                                add_errors.push(gen::OrderGrantRefundUpdateLineError {
+                                    field: Some("reasonReference".into()),
+                                    message: Some("Reason reference type is not configured.".into()),
+                                    code: Some("NOT_CONFIGURED".into()),
+                                    line_id: Some(l.id.clone()),
+                                });
+                                continue;
+                            }
+                            Some(type_pk) => {
+                                match resolve_reason_reference_page_id(db, &lr.0, type_pk).await {
+                                    Ok(pid) => line_ref_id = Some(pid),
+                                    Err((msg, code)) => {
+                                        add_errors.push(gen::OrderGrantRefundUpdateLineError {
+                                            field: Some("reasonReference".into()),
+                                            message: Some(msg),
+                                            code: Some(code.into()),
+                                            line_id: Some(l.id.clone()),
+                                        });
+                                        continue;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                let Some((ltyp, lraw)) = crate::common::split_gid(&l.id.0) else {
+                    add_errors.push(gen::OrderGrantRefundUpdateLineError {
+                        field: Some("id".into()),
+                        message: Some(format!("Invalid ID: {}.", l.id.0)),
+                        code: Some("GRAPHQL_ERROR".into()),
+                        line_id: Some(l.id.clone()),
+                    });
+                    continue;
+                };
+                if ltyp != "OrderLine" {
+                    add_errors.push(gen::OrderGrantRefundUpdateLineError {
+                        field: Some("id".into()),
+                        message: Some(format!(
+                            "Invalid ID: {}. Expected: OrderLine, received: {ltyp}.",
+                            l.id.0
+                        )),
+                        code: Some("GRAPHQL_ERROR".into()),
+                        line_id: Some(l.id.clone()),
+                    });
+                    continue;
+                }
+                let Ok(lid) = lraw.parse::<Uuid>() else {
+                    add_errors.push(gen::OrderGrantRefundUpdateLineError {
+                        field: Some("id".into()),
+                        message: Some(format!("Invalid ID: {}.", l.id.0)),
+                        code: Some("GRAPHQL_ERROR".into()),
+                        line_id: Some(l.id.clone()),
+                    });
+                    continue;
+                };
+                let ol = saleor_rustify_db::entities::order_orderline::Entity::find_by_id(lid)
+                    .one(db)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?;
+                let Some(ol) = ol.filter(|o| o.order_id == order_row.id) else {
+                    add_errors.push(gen::OrderGrantRefundUpdateLineError {
+                        field: Some("id".into()),
+                        message: Some("Could not resolve to a line.".into()),
+                        code: Some("NOT_FOUND".into()),
+                        line_id: Some(l.id.clone()),
+                    });
+                    continue;
+                };
+                if l.quantity <= 0 {
+                    add_errors.push(gen::OrderGrantRefundUpdateLineError {
+                        field: Some("quantity".into()),
+                        message: Some("Quantity must be positive.".into()),
+                        code: Some("INVALID".into()),
+                        line_id: Some(l.id.clone()),
+                    });
+                    continue;
+                }
+                let already = existing_qty.get(&lid).copied().unwrap_or(0)
+                    + seen_qty.get(&lid).copied().unwrap_or(0);
+                let avail = ol.quantity - already;
+                if l.quantity > avail {
+                    add_errors.push(gen::OrderGrantRefundUpdateLineError {
+                        field: Some("quantity".into()),
+                        message: Some(format!(
+                            "Cannot grant refund for more than the available quantity of the line ({avail})."
+                        )),
+                        code: Some("QUANTITY_GREATER_THAN_AVAILABLE".into()),
+                        line_id: Some(l.id.clone()),
+                    });
+                    continue;
+                }
+                *seen_qty.entry(lid).or_insert(0) += l.quantity;
+                add_lines.push(saleor_rustify_db::granted_refunds::GrantLineReasonInput {
+                    order_line_id: lid,
+                    quantity: l.quantity,
+                    reason: l.reason.clone(),
+                    reason_reference_id: line_ref_id,
+                });
+            }
+            if !add_errors.is_empty() {
+                errs.push(grant_update_err(
+                    Some("addLines"),
+                    "Provided input for lines is invalid.",
+                    "INVALID",
+                    add_errors,
+                    vec![],
+                ));
+            }
+        }
+
+        // 7. Shipping already granted on another grant of this order.
+        if input.grant_refund_for_shipping == Some(true)
+            && saleor_rustify_db::granted_refunds::shipping_costs_already_granted(
+                db,
+                order_row.id,
+                Some(gid),
+            )
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+        {
+            errs.push(grant_update_err(
+                Some("grantRefundForShipping"),
+                "Shipping costs have already been granted.",
+                "SHIPPING_COSTS_ALREADY_GRANTED",
+                vec![],
+                vec![],
+            ));
+        }
+
+        // 8. TransactionItem resolution and coverage validation.
+        let mut tid_opt: Option<Option<i32>> = None;
+        let mut effective_charged: Option<rust_decimal::Decimal> = None;
+        if let Some(ref tid_gid) = input.transaction_id {
+            match resolve_transaction_item_gid(db, &tid_gid.0).await {
+                Ok(t) => {
+                    if t.order_id != Some(order_row.id) {
+                        errs.push(grant_update_err(
+                            Some("transactionId"),
+                            format!("Couldn't resolve to a node: {}", tid_gid.0),
+                            "NOT_FOUND",
+                            vec![],
+                            vec![],
+                        ));
+                    } else {
+                        effective_charged = Some(t.charged_value);
+                        tid_opt = Some(Some(t.id));
+                    }
+                }
+                Err((msg, code)) => {
+                    errs.push(grant_update_err(
+                        Some("transactionId"),
+                        msg,
+                        code,
+                        vec![],
+                        vec![],
+                    ));
+                }
+            }
+        } else if let Some(existing_tid) = gr_row.transaction_item_id {
+            if let Some(t) =
+                saleor_rustify_db::entities::payment_transactionitem::Entity::find_by_id(
+                    existing_tid,
+                )
+                .one(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+            {
+                effective_charged = Some(t.charged_value);
+            }
+        }
+
+        let amount = match input.amount.as_ref() {
+            Some(a) => match a.0.parse::<rust_decimal::Decimal>() {
+                Ok(d) => {
+                    if d <= rust_decimal::Decimal::ZERO {
+                        errs.push(grant_update_err(
+                            Some("amount"),
+                            "Amount must be positive.",
+                            "INVALID",
+                            vec![],
+                            vec![],
+                        ));
+                        None
+                    } else {
+                        Some(d)
+                    }
+                }
+                Err(_) => {
+                    errs.push(grant_update_err(
+                        Some("amount"),
+                        "Invalid decimal amount.",
+                        "INVALID",
+                        vec![],
+                        vec![],
+                    ));
+                    None
+                }
+            },
+            None => None,
+        };
+
+        let amount_not_changed = add_input.is_empty()
+            && remove_input.is_empty()
+            && input.amount.is_none()
+            && input.grant_refund_for_shipping.is_none();
+        if let (Some(charged), Some(a)) = (effective_charged, amount) {
+            if a > charged {
+                errs.push(grant_update_err(
+                    Some("amount"),
+                    "Amount cannot be greater than the charged amount of provided transaction.",
+                    "AMOUNT_GREATER_THAN_AVAILABLE",
+                    vec![],
+                    vec![],
+                ));
+            }
+        } else if input.transaction_id.is_some() && amount_not_changed {
+            if let Some(charged) = effective_charged {
+                if gr_row.amount_value > charged {
+                    errs.push(grant_update_err(
+                        Some("transactionId"),
+                        "Provided transaction does not have enough charged amount to cover the granted refund.",
+                        "AMOUNT_GREATER_THAN_AVAILABLE",
+                        vec![],
+                        vec![],
+                    ));
+                }
+            }
+        }
+
+        if !errs.is_empty() {
+            return Ok(gen::OrderGrantRefundUpdate {
+                granted_refund: None,
+                order: None,
+                errors: errs,
+            });
+        }
+
+        match saleor_rustify_db::granted_refunds::update_granted_refund_detailed(
             db,
             gid,
-            &saleor_rustify_db::granted_refunds::UpdateGrant {
+            &saleor_rustify_db::granted_refunds::UpdateGrantDetailed {
                 amount,
                 reason: input.reason.clone(),
+                reason_reference_id,
                 transaction_item_id: tid_opt,
-                grant_refund_for_shipping: input.grant_refund_for_shipping.unwrap_or(false),
+                grant_refund_for_shipping: input.grant_refund_for_shipping,
                 add_lines,
                 remove_line_ids,
             },
         )
         .await
         {
-            Ok(v) => Ok(gen::OrderGrantRefundUpdate {
-                order: order_view(db, v.order_id).await?,
-                errors: vec![],
-            }),
+            Ok(v) => {
+                let (rv_uid, rv_all) = can_view_granted_refund_user(ctx, db).await;
+                let updated_row =
+                    saleor_rustify_db::entities::order_ordergrantedrefund::Entity::find_by_id(gid)
+                        .one(db)
+                        .await
+                        .map_err(|e| Error::new(e.to_string()))?;
+                let granted_refund = match updated_row {
+                    Some(ref r) => Some(
+                        build_granted_refund_gen(db, r, &order_row.currency, rv_uid, rv_all)
+                            .await?,
+                    ),
+                    None => Some(
+                        granted_refund_view(db, &v, &order_row.currency, rv_uid, rv_all).await?,
+                    ),
+                };
+                let mut ord = order_view(db, v.order_id).await?;
+                if let Some(ref mut o) = ord {
+                    apply_order_field_privacy(ctx, db, o, false).await?;
+                }
+                Ok(gen::OrderGrantRefundUpdate {
+                    granted_refund,
+                    order: ord,
+                    errors: vec![],
+                })
+            }
             Err(e) => Ok(gen::OrderGrantRefundUpdate {
+                granted_refund: None,
                 order: None,
                 errors: vec![grant_upd_err(e.to_string())],
             }),
@@ -2433,27 +4547,40 @@ impl OrderMutation {
             .await
             .unwrap_or((0, String::new()));
         let oid = parse_id(&order.0);
+        if let Some(ch_id) = order_channel_id(db, oid).await {
+            crate::account::require_channel_access(ctx, db, ch_id).await?;
+        }
         if input.message.trim().is_empty() {
             return Ok(GqlOrderAddNoteLegacy {
                 order: None,
+                event: None,
                 errors: vec![oerr("message is required".into())],
             });
         }
-        if let Err(e) =
-            saleor_rustify_db::order_store::add_order_note(db, oid, Some(uid), input.message.trim())
-                .await
+        let eid = match saleor_rustify_db::order_store::add_order_note(
+            db,
+            oid,
+            opt_uid(uid),
+            input.message.trim(),
+        )
+        .await
         {
-            return Ok(GqlOrderAddNoteLegacy {
-                order: None,
-                errors: vec![oerr(e.to_string())],
-            });
-        }
+            Ok(eid) => eid,
+            Err(e) => {
+                return Ok(GqlOrderAddNoteLegacy {
+                    order: None,
+                    event: None,
+                    errors: vec![oerr(e.to_string())],
+                });
+            }
+        };
         let (h, ls) = saleor_rustify_db::order_store::get_order_rows(db, oid)
             .await
             .map_err(|e| Error::new(e.to_string()))?
             .ok_or_else(|| Error::new("order vanished"))?;
         Ok(GqlOrderAddNoteLegacy {
             order: Some(to_gen_order(db, &h, ls).await),
+            event: Some(build_note_event(eid, "NOTE_ADDED", Some(input.message.trim().to_string()))),
             errors: vec![],
         })
     }
@@ -2466,6 +4593,7 @@ impl OrderMutation {
         number: Option<String>,
         #[graphql(name = "orderId")] order_id: ID,
     ) -> Result<gen::InvoiceRequest> {
+        use sea_orm::EntityTrait;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         authorize(ctx, crate::context::MANAGE_ORDERS).await?;
@@ -2473,15 +4601,69 @@ impl OrderMutation {
             .await
             .unwrap_or((0, String::new()));
         let oid = parse_id(&order_id.0);
-        match saleor_rustify_db::invoices::request_invoice(db, oid, number, Some(uid)).await {
-            Ok(row) => Ok(gen::InvoiceRequest {
-                order: order_view(db, oid).await?,
-                errors: vec![],
-                invoice: Some(assemble_invoice(&row)),
-            }),
+        if oid.is_nil() {
+            return Ok(gen::InvoiceRequest {
+                order: None,
+                errors: vec![inv_err(
+                    Some("orderId"),
+                    format!("Couldn't resolve to a node: {}", order_id.0),
+                    "NOT_FOUND",
+                )],
+                invoice: None,
+            });
+        }
+        let Some(order_row) = saleor_rustify_db::entities::order_order::Entity::find_by_id(oid)
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+        else {
+            return Ok(gen::InvoiceRequest {
+                order: None,
+                errors: vec![inv_err(
+                    Some("orderId"),
+                    format!("Couldn't resolve to a node: {}", order_id.0),
+                    "NOT_FOUND",
+                )],
+                invoice: None,
+            });
+        };
+        crate::account::require_channel_access(ctx, db, order_row.channel_id).await?;
+        if matches!(order_row.status.as_str(), "draft" | "unconfirmed" | "expired") {
+            return Ok(gen::InvoiceRequest {
+                order: None,
+                errors: vec![inv_err(
+                    Some("orderId"),
+                    format!("Cannot request an invoice for order in {} status.", order_row.status),
+                    "INVALID_STATUS",
+                )],
+                invoice: None,
+            });
+        }
+        if order_row.billing_address_id.is_none() {
+            return Ok(gen::InvoiceRequest {
+                order: None,
+                errors: vec![inv_err(
+                    Some("orderId"),
+                    "Cannot request an invoice for order without billing address.",
+                    "NOT_READY",
+                )],
+                invoice: None,
+            });
+        }
+        match saleor_rustify_db::invoices::request_invoice(db, oid, number, opt_uid(uid)).await {
+            Ok(row) => {
+                let ord = order_view(db, oid).await?;
+                let mut inv = assemble_invoice(&row);
+                inv.order = ord.clone().map(Box::new);
+                Ok(gen::InvoiceRequest {
+                    order: ord,
+                    errors: vec![],
+                    invoice: Some(inv),
+                })
+            }
             Err(e) => Ok(gen::InvoiceRequest {
                 order: None,
-                errors: vec![invoice_err(e.to_string())],
+                errors: vec![invoice_err(clean_db_err_msg(e.to_string()))],
                 invoice: None,
             }),
         }
@@ -2502,6 +4684,17 @@ impl OrderMutation {
             .await
             .unwrap_or((0, String::new()));
         let iid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
+        let Some((_oid, ch_id)) = invoice_order_channel(db, iid).await? else {
+            return Ok(gen::InvoiceSendNotification {
+                errors: vec![inv_err(
+                    Some("id"),
+                    format!("Couldn't resolve to a node: {}", id.0),
+                    "NOT_FOUND",
+                )],
+                invoice: None,
+            });
+        };
+        crate::account::require_channel_access(ctx, db, ch_id).await?;
         let email = match invoice_order_email(db, iid).await {
             Ok(e) => e,
             Err(e) => {
@@ -2511,13 +4704,13 @@ impl OrderMutation {
                 })
             }
         };
-        match saleor_rustify_db::invoices::send_invoice(db, iid, &email, Some(uid)).await {
+        match saleor_rustify_db::invoices::send_invoice(db, iid, &email, opt_uid(uid)).await {
             Ok(row) => Ok(gen::InvoiceSendNotification {
                 errors: vec![],
                 invoice: Some(assemble_invoice(&row)),
             }),
             Err(e) => Ok(gen::InvoiceSendNotification {
-                errors: vec![invoice_err(e.to_string())],
+                errors: vec![invoice_err(clean_db_err_msg(e.to_string()))],
                 invoice: None,
             }),
         }
@@ -2531,6 +4724,7 @@ impl OrderMutation {
         input: gen::InvoiceCreateInput,
         #[graphql(name = "orderId")] order_id: ID,
     ) -> Result<GqlInvoiceCreate> {
+        use sea_orm::{ActiveModelTrait, Set};
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         authorize(ctx, crate::context::MANAGE_ORDERS).await?;
@@ -2538,8 +4732,67 @@ impl OrderMutation {
             .await
             .unwrap_or((0, String::new()));
         let oid = parse_id(&order_id.0);
-        let number = input.number.clone();
-        let url = input.url.clone();
+        if oid.is_nil() {
+            return Ok(GqlInvoiceCreate {
+                errors: vec![inv_err(
+                    Some("orderId"),
+                    format!("Couldn't resolve to a node: {}", order_id.0),
+                    "NOT_FOUND",
+                )],
+                invoice: None,
+            });
+        }
+        use sea_orm::EntityTrait;
+        let Some(order_row) = saleor_rustify_db::entities::order_order::Entity::find_by_id(oid)
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+        else {
+            return Ok(GqlInvoiceCreate {
+                errors: vec![inv_err(
+                    Some("orderId"),
+                    format!("Couldn't resolve to a node: {}", order_id.0),
+                    "NOT_FOUND",
+                )],
+                invoice: None,
+            });
+        };
+        crate::account::require_channel_access(ctx, db, order_row.channel_id).await?;
+        if matches!(order_row.status.as_str(), "draft" | "unconfirmed" | "expired") {
+            return Ok(GqlInvoiceCreate {
+                errors: vec![inv_err(
+                    Some("orderId"),
+                    format!("Cannot create an invoice for order in {} status.", order_row.status),
+                    "INVALID_STATUS",
+                )],
+                invoice: None,
+            });
+        }
+        if order_row.billing_address_id.is_none() {
+            return Ok(GqlInvoiceCreate {
+                errors: vec![inv_err(
+                    Some("orderId"),
+                    "Cannot create an invoice for order without billing address.",
+                    "NOT_READY",
+                )],
+                invoice: None,
+            });
+        }
+        let number = input.number.trim().to_string();
+        let url = input.url.trim().to_string();
+        let mut errs = vec![];
+        if number.is_empty() {
+            errs.push(inv_err(Some("number"), "This field is required.", "REQUIRED"));
+        }
+        if url.is_empty() {
+            errs.push(inv_err(Some("url"), "This field is required.", "REQUIRED"));
+        }
+        if !errs.is_empty() {
+            return Ok(GqlInvoiceCreate {
+                errors: errs,
+                invoice: None,
+            });
+        }
         let meta = input
             .metadata
             .as_ref()
@@ -2554,24 +4807,22 @@ impl OrderMutation {
             db,
             oid,
             Some(number.clone()),
-            Some(uid),
+            opt_uid(uid),
         )
         .await
         {
             Ok(r) => r,
             Err(e) => {
                 return Ok(GqlInvoiceCreate {
-                    errors: vec![invoice_err(e.to_string())],
+                    errors: vec![invoice_err(clean_db_err_msg(e.to_string()))],
                     invoice: None,
                 })
             }
         };
-        match saleor_rustify_db::invoices::fulfill_invoice(db, row.id, &number, &url, Some(uid))
+        match saleor_rustify_db::invoices::fulfill_invoice(db, row.id, &number, &url, opt_uid(uid))
             .await
         {
             Ok(mut full) => {
-                // Attach metadata (fulfill path doesn't take it).
-                use sea_orm::{ActiveModelTrait, EntityTrait, Set};
                 if let Some(r) =
                     saleor_rustify_db::entities::invoice_invoice::Entity::find_by_id(full.id)
                         .one(db)
@@ -2584,13 +4835,15 @@ impl OrderMutation {
                     am.private_metadata = Set(pmeta);
                     full = am.update(db).await.map_err(|e| Error::new(e.to_string()))?;
                 }
+                let mut inv = assemble_invoice(&full);
+                inv.order = order_view(db, oid).await?.map(Box::new);
                 Ok(GqlInvoiceCreate {
                     errors: vec![],
-                    invoice: Some(assemble_invoice(&full)),
+                    invoice: Some(inv),
                 })
             }
             Err(e) => Ok(GqlInvoiceCreate {
-                errors: vec![invoice_err(e.to_string())],
+                errors: vec![invoice_err(clean_db_err_msg(e.to_string()))],
                 invoice: None,
             }),
         }
@@ -2603,10 +4856,34 @@ impl OrderMutation {
         id: ID,
         input: gen::UpdateInvoiceInput,
     ) -> Result<GqlInvoiceUpdate> {
+        use sea_orm::{ActiveModelTrait, Set};
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         authorize(ctx, crate::context::MANAGE_ORDERS).await?;
         let iid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
+        let Some((oid, ch_id)) = invoice_order_channel(db, iid).await? else {
+            return Ok(GqlInvoiceUpdate {
+                errors: vec![inv_err(
+                    Some("id"),
+                    format!("Couldn't resolve to a node: {}", id.0),
+                    "NOT_FOUND",
+                )],
+                invoice: None,
+            });
+        };
+        crate::account::require_channel_access(ctx, db, ch_id).await?;
+        if let Some(ref num) = input.number {
+            if num.trim().is_empty() {
+                return Ok(GqlInvoiceUpdate {
+                    errors: vec![inv_err(
+                        Some("number"),
+                        "This field cannot be blank.",
+                        "REQUIRED",
+                    )],
+                    invoice: None,
+                });
+            }
+        }
         let meta = input.metadata.as_ref().map(meta_value);
         let pmeta = input.private_metadata.as_ref().map(meta_value);
         match saleor_rustify_db::invoices::update_invoice(
@@ -2619,12 +4896,27 @@ impl OrderMutation {
         )
         .await
         {
-            Ok(row) => Ok(GqlInvoiceUpdate {
-                errors: vec![],
-                invoice: Some(assemble_invoice(&row)),
-            }),
+            Ok(mut row) => {
+                // Saleor marks invoice SUCCESS once both number and url are present.
+                if row.status == "pending"
+                    && row.number.as_ref().is_some_and(|s| !s.trim().is_empty())
+                    && row.external_url.as_ref().is_some_and(|s| !s.trim().is_empty())
+                {
+                    let mut am: saleor_rustify_db::entities::invoice_invoice::ActiveModel =
+                        row.clone().into();
+                    am.status = Set("success".to_string());
+                    am.updated_at = Set(chrono::Utc::now().into());
+                    row = am.update(db).await.map_err(|e| Error::new(e.to_string()))?;
+                }
+                let mut inv = assemble_invoice(&row);
+                inv.order = order_view(db, oid).await?.map(Box::new);
+                Ok(GqlInvoiceUpdate {
+                    errors: vec![],
+                    invoice: Some(inv),
+                })
+            }
             Err(e) => Ok(GqlInvoiceUpdate {
-                errors: vec![invoice_err(e.to_string())],
+                errors: vec![invoice_err(clean_db_err_msg(e.to_string()))],
                 invoice: None,
             }),
         }
@@ -2632,6 +4924,7 @@ impl OrderMutation {
 
     /// Delete an invoice (Django `invoiceDelete`).
     async fn invoice_delete(&self, ctx: &Context<'_>, id: ID) -> Result<GqlInvoiceDelete> {
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, TransactionTrait};
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         authorize(ctx, crate::context::MANAGE_ORDERS).await?;
@@ -2639,13 +4932,50 @@ impl OrderMutation {
             .await
             .unwrap_or((0, String::new()));
         let iid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
-        match saleor_rustify_db::invoices::delete_invoice(db, iid, Some(uid)).await {
-            Ok(_) => Ok(GqlInvoiceDelete {
-                errors: vec![],
+        let Some((_oid, ch_id)) = invoice_order_channel(db, iid).await? else {
+            return Ok(GqlInvoiceDelete {
+                errors: vec![inv_err(
+                    Some("id"),
+                    format!("Couldn't resolve to a node: {}", id.0),
+                    "NOT_FOUND",
+                )],
                 invoice: None,
-            }),
+            });
+        };
+        crate::account::require_channel_access(ctx, db, ch_id).await?;
+        let inv_row = saleor_rustify_db::entities::invoice_invoice::Entity::find_by_id(iid)
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        match saleor_rustify_db::invoices::delete_invoice(db, iid, opt_uid(uid)).await {
+            Ok(_) => {
+                // Hard-delete invoice row (Saleor `invoice.delete()` parity) inside a txn
+                // after nulling FK `invoice_invoiceevent.invoice_id` so audit events survive.
+                let txn = db.begin().await.map_err(|e| Error::new(e.to_string()))?;
+                saleor_rustify_db::entities::invoice_invoiceevent::Entity::update_many()
+                    .col_expr(
+                        saleor_rustify_db::entities::invoice_invoiceevent::Column::InvoiceId,
+                        sea_orm::sea_query::Expr::value(Option::<i32>::None),
+                    )
+                    .filter(
+                        saleor_rustify_db::entities::invoice_invoiceevent::Column::InvoiceId
+                            .eq(Some(iid)),
+                    )
+                    .exec(&txn)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?;
+                saleor_rustify_db::entities::invoice_invoice::Entity::delete_by_id(iid)
+                    .exec(&txn)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?;
+                txn.commit().await.map_err(|e| Error::new(e.to_string()))?;
+                Ok(GqlInvoiceDelete {
+                    errors: vec![],
+                    invoice: inv_row.as_ref().map(assemble_invoice),
+                })
+            }
             Err(e) => Ok(GqlInvoiceDelete {
-                errors: vec![invoice_err(e.to_string())],
+                errors: vec![invoice_err(clean_db_err_msg(e.to_string()))],
                 invoice: None,
             }),
         }
@@ -2665,13 +4995,24 @@ impl OrderMutation {
             .await
             .unwrap_or((0, String::new()));
         let iid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
-        match saleor_rustify_db::invoices::request_deletion(db, iid, Some(uid)).await {
+        let Some((_oid, ch_id)) = invoice_order_channel(db, iid).await? else {
+            return Ok(GqlInvoiceRequestDelete {
+                errors: vec![inv_err(
+                    Some("id"),
+                    format!("Couldn't resolve to a node: {}", id.0),
+                    "NOT_FOUND",
+                )],
+                invoice: None,
+            });
+        };
+        crate::account::require_channel_access(ctx, db, ch_id).await?;
+        match saleor_rustify_db::invoices::request_deletion(db, iid, opt_uid(uid)).await {
             Ok(row) => Ok(GqlInvoiceRequestDelete {
                 errors: vec![],
                 invoice: Some(assemble_invoice(&row)),
             }),
             Err(e) => Ok(GqlInvoiceRequestDelete {
-                errors: vec![invoice_err(e.to_string())],
+                errors: vec![invoice_err(clean_db_err_msg(e.to_string()))],
                 invoice: None,
             }),
         }
@@ -2759,9 +5100,18 @@ impl OrderMutation {
         }
         let mut results = vec![];
         for o in &orders {
+            if let Ok((ch_id, _)) = saleor_rustify_db::catalog::channel_info(db, &o.channel).await {
+                if let Err(err) = crate::account::require_channel_access(ctx, db, ch_id).await {
+                    results.push(GqlOrderBulkCreateResult {
+                        order: None,
+                        errors: vec![oerr(err.message)],
+                    });
+                    continue;
+                }
+            }
             match bulk_order_from(db, o).await {
                 Ok(import) => {
-                    match saleor_rustify_db::order_import::import_order(db, &import, Some(uid))
+                    match saleor_rustify_db::order_import::import_order(db, &import, opt_uid(uid))
                         .await
                     {
                         Ok(oid) => {
@@ -2772,7 +5122,7 @@ impl OrderMutation {
                         }
                         Err(e) => results.push(GqlOrderBulkCreateResult {
                             order: None,
-                            errors: vec![oerr(e.to_string())],
+                            errors: vec![oerr(clean_db_err_msg(e.to_string()))],
                         }),
                     }
                 }
@@ -2800,10 +5150,17 @@ impl OrderMutation {
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         authorize(ctx, crate::context::MANAGE_ORDERS).await?;
+        if let Some(ch_id) = input
+            .channel_id
+            .as_ref()
+            .and_then(|c| saleor_rustify_db::catalog::parse_gid(&c.0))
+        {
+            crate::account::require_channel_access(ctx, db, ch_id).await?;
+        }
         let (uid, _) = crate::account::requester(ctx, db)
             .await
             .unwrap_or((0, String::new()));
-        match draft_create_from(db, &input, Some(uid)).await {
+        match draft_create_from(db, &input, opt_uid(uid)).await {
             Ok(oid) => Ok(gen::DraftOrderCreate {
                 errors: vec![],
                 order: order_view(db, oid).await?,
@@ -2835,6 +5192,9 @@ impl OrderMutation {
                 })
             }
         };
+        if let Some(ch_id) = order_channel_id(db, oid).await {
+            crate::account::require_channel_access(ctx, db, ch_id).await?;
+        }
         let user_id = match input.user.as_ref() {
             Some(u) => Some(Some(user_id_of(&u.0)?)),
             None => None,
@@ -2861,7 +5221,7 @@ impl OrderMutation {
             input.metadata.as_ref().map(meta_value),
             input.private_metadata.as_ref().map(meta_value),
             input.language_code.as_ref().map(|c| format!("{c:?}")),
-            Some(staff_uid),
+            opt_uid(staff_uid),
         )
         .await;
         match out {
@@ -2891,15 +5251,31 @@ impl OrderMutation {
             Err(e) => {
                 return Ok(gen::DraftOrderDelete {
                     order: None,
-                    errors: vec![oerr(e)],
+                    errors: vec![gen::OrderError {
+                        field: Some("id".into()),
+                        message: Some(e),
+                        code: Some("GRAPHQL_ERROR".into()),
+                        warehouse: None,
+                        order_lines: vec![],
+                        address_type: None,
+                        promo_code_details: None,
+                        variants: vec![],
+                    }],
                 })
             }
         };
+        if let Some(ch_id) = order_channel_id(db, oid).await {
+            crate::account::require_channel_access(ctx, db, ch_id).await?;
+        }
+        let deleted_order = order_view(db, oid).await?;
         match saleor_rustify_db::drafts::delete_draft(db, oid).await {
-            Ok(()) => Ok(gen::DraftOrderDelete { order: None, errors: vec![] }),
+            Ok(()) => Ok(gen::DraftOrderDelete {
+                order: deleted_order,
+                errors: vec![],
+            }),
             Err(e) => Ok(gen::DraftOrderDelete {
                 order: None,
-                errors: vec![oerr(e.to_string())],
+                errors: vec![oerr(clean_db_err_msg(e.to_string()))],
             }),
         }
     }
@@ -2918,7 +5294,7 @@ impl OrderMutation {
             .await
             .unwrap_or((0, String::new()));
         let oid = parse_id(&id.0);
-        match saleor_rustify_db::drafts::complete_draft(db, oid, Some(uid)).await {
+        match saleor_rustify_db::drafts::complete_draft(db, oid, opt_uid(uid)).await {
             Ok(_) => Ok(gen::DraftOrderComplete {
                 order: order_view(db, oid).await?,
                 errors: vec![],
@@ -2955,14 +5331,19 @@ async fn resolve_order_id(
     id: Option<&ID>,
     external_reference: Option<&str>,
 ) -> std::result::Result<Uuid, String> {
+    let has_id = id.is_some();
+    let ext = external_reference.filter(|s| !s.trim().is_empty());
+    if has_id && ext.is_some() {
+        return Err("Argument 'id' cannot be combined with 'external_reference'".to_string());
+    }
     if let Some(i) = id {
         let oid = parse_id(&i.0);
         if oid.is_nil() {
-            return Err("bad order id".to_string());
+            return Err(format!("Invalid ID: {}.", i.0));
         }
         return Ok(oid);
     }
-    if let Some(r) = external_reference.filter(|s| !s.trim().is_empty()) {
+    if let Some(r) = ext {
         use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
         return saleor_rustify_db::entities::order_order::Entity::find()
             .select_only()
@@ -2972,9 +5353,9 @@ async fn resolve_order_id(
             .one(db)
             .await
             .map_err(|e| e.to_string())?
-            .ok_or_else(|| "order not found".to_string());
+            .ok_or_else(|| format!("Couldn't resolve to a node: {r}"));
     }
-    Err("provide id or externalReference".to_string())
+    Err("At least one of arguments is required: 'id', 'external_reference'.".to_string())
 }
 
 fn user_id_of(gid: &str) -> std::result::Result<i32, Error> {
@@ -3189,8 +5570,8 @@ pub(crate) fn assemble_invoice(
     row: &saleor_rustify_db::entities::invoice_invoice::Model,
 ) -> gen::Invoice {
     gen::Invoice {
-        private_metadata: vec![],
-        metadata: vec![],
+        private_metadata: crate::common::json_to_metadata_items(&row.private_metadata),
+        metadata: crate::common::json_to_metadata_items(&row.metadata),
         status: Some(row.status.to_uppercase()),
         created_at: Some(row.created_at.into()),
         id: Some(ID(crate::common::gid("Invoice", row.id))),
@@ -3213,11 +5594,54 @@ async fn order_invoices(db: &sea_orm::DatabaseConnection, oid: Uuid) -> Vec<gen:
         .collect()
 }
 
+async fn order_channel_id(db: &sea_orm::DatabaseConnection, oid: Uuid) -> Option<i32> {
+    use sea_orm::{EntityTrait, QuerySelect};
+    saleor_rustify_db::entities::order_order::Entity::find_by_id(oid)
+        .select_only()
+        .column(saleor_rustify_db::entities::order_order::Column::ChannelId)
+        .into_tuple::<i32>()
+        .one(db)
+        .await
+        .ok()
+        .flatten()
+}
+
 fn invoice_err(message: String) -> gen::InvoiceError {
+    let code = crate::common::infer_error_code(&message).to_string();
+    let field = crate::common::infer_error_field(&message);
     gen::InvoiceError {
-        field: None,
+        field,
         message: Some(message),
-        code: None,
+        code: Some(code),
+    }
+}
+
+fn build_note_event(eid: i32, etype: &str, message: Option<String>) -> gen::OrderEvent {
+    gen::OrderEvent {
+        id: Some(ID(crate::common::gid("OrderEvent", eid))),
+        date: Some(chrono::Utc::now()),
+        r#type: Some(etype.to_string()),
+        user: None,
+        app: None,
+        message,
+        email: None,
+        email_type: None,
+        amount: None,
+        quantity: None,
+        composed_id: None,
+        order_number: None,
+        invoice_number: None,
+        lines: vec![],
+        warehouse: None,
+        transaction_reference: None,
+        shipping_costs_included: None,
+        related_order: None,
+        related: None,
+        discount: None,
+        payment_id: None,
+        payment_gateway: None,
+        oversold_items: vec![],
+        fulfilled_items: vec![],
     }
 }
 
@@ -3225,6 +5649,7 @@ fn invoice_err(message: String) -> gen::InvoiceError {
 #[graphql(name = "OrderAddNote")]
 pub struct GqlOrderAddNoteLegacy {
     pub order: Option<gen::Order>,
+    pub event: Option<gen::OrderEvent>,
     pub errors: Vec<gen::OrderError>,
 }
 
@@ -3314,69 +5739,552 @@ async fn invoice_order_email(
         .ok_or_else(|| "order not found".to_string())
 }
 
+async fn order_events(db: &sea_orm::DatabaseConnection, oid: Uuid) -> Vec<gen::OrderEvent> {
+    match order_events_res(db, oid).await {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("order_events({oid}) failed: {e:?}");
+            vec![]
+        }
+    }
+}
+
+fn map_email_type(raw: &str) -> String {
+    match raw.to_lowercase().as_str() {
+        "payment" => "PAYMENT_CONFIRMATION".to_string(),
+        "order_confirmation" => "ORDER_CONFIRMATION".to_string(),
+        "fulfillment" => "FULFILLMENT_CONFIRMATION".to_string(),
+        "digital_links" => "DIGITAL_LINKS".to_string(),
+        "shipping_confirmation" => "SHIPPING_CONFIRMATION".to_string(),
+        "order_cancel" => "ORDER_CANCEL".to_string(),
+        "order_refund" => "ORDER_REFUND".to_string(),
+        "tracking_updated" => "TRACKING_UPDATED".to_string(),
+        "confirmed" => "CONFIRMED".to_string(),
+        other => other.to_uppercase(),
+    }
+}
+
+async fn order_events_res(
+    db: &sea_orm::DatabaseConnection,
+    oid: Uuid,
+) -> Result<Vec<gen::OrderEvent>> {
+    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
+    let rows = saleor_rustify_db::entities::order_orderevent::Entity::find()
+        .filter(saleor_rustify_db::entities::order_orderevent::Column::OrderId.eq(oid))
+        .order_by_asc(saleor_rustify_db::entities::order_orderevent::Column::Date)
+        .order_by_asc(saleor_rustify_db::entities::order_orderevent::Column::Id)
+        .all(db)
+        .await
+        .map_err(|e| Error::new(e.to_string()))?;
+    let mut out = Vec::with_capacity(rows.len());
+    for r in rows {
+        let p = &r.parameters;
+        let s = |k: &str| p.get(k).and_then(|v| v.as_str()).map(|x| x.to_string());
+        let f = |k: &str| {
+            p.get(k).and_then(|v| {
+                v.as_f64()
+                    .or_else(|| v.as_str().and_then(|x| x.parse::<f64>().ok()))
+            })
+        };
+        let qty = p.get("quantity").and_then(|v| {
+            v.as_i64()
+                .or_else(|| v.as_str().and_then(|x| x.parse::<i64>().ok()))
+        });
+        let user = match r.user_id {
+            Some(uid) => crate::account::assemble_user(db, uid, "").await.ok(),
+            None => None,
+        };
+        let app = match r.app_id {
+            Some(aid) => crate::apps::mini_app(db, aid).await.ok().flatten(),
+            None => None,
+        };
+        let warehouse = match s("warehouse").and_then(|w| w.parse::<Uuid>().ok()) {
+            Some(wid) => saleor_rustify_db::entities::warehouse_warehouse::Entity::find_by_id(wid)
+                .one(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+                .map(|w| gen::Warehouse {
+                    id: Some(ID(crate::common::gid("Warehouse", w.id))),
+                    private_metadata: vec![],
+                    metadata: crate::common::json_to_metadata_items(&w.metadata),
+                    name: Some(w.name),
+                    slug: Some(w.slug),
+                    email: Some(w.email),
+                    is_private: Some(w.is_private),
+                    address: None,
+                    click_and_collect_option: Some(
+                        w.click_and_collect_option.to_uppercase(),
+                    ),
+                    company_name: None,
+                    external_reference: w.external_reference,
+                }),
+            None => None,
+        };
+        let related_order = match p.get("order_id").or_else(|| p.get("related_order_pk")) {
+            Some(v) => {
+                let target_oid: Option<Uuid> = v
+                    .as_str()
+                    .and_then(|st| st.parse::<Uuid>().ok())
+                    .or_else(|| None);
+                let found_oid = match target_oid {
+                    Some(u) => Some(u),
+                    None => match v
+                        .as_i64()
+                        .or_else(|| v.as_str().and_then(|st| st.parse::<i64>().ok()))
+                    {
+                        Some(old_num) => {
+                            saleor_rustify_db::entities::order_order::Entity::find()
+                                .filter(
+                                    saleor_rustify_db::entities::order_order::Column::Number
+                                        .eq(old_num as i32),
+                                )
+                                .one(db)
+                                .await
+                                .map_err(|e| Error::new(e.to_string()))?
+                                .map(|o| o.id)
+                        }
+                        None => None,
+                    },
+                };
+                match found_oid {
+                    Some(rel_oid) => {
+                        match saleor_rustify_db::order_store::get_order_rows(db, rel_oid)
+                            .await
+                            .map_err(|e| Error::new(e.to_string()))?
+                        {
+                            Some((rh, _)) => Some(Box::new(gen::Order {
+                                id: Some(ID(crate::common::gid("Order", rh.id))),
+                                private_metadata: vec![],
+                                metadata: vec![],
+                                created: Some(rh.created_at.into()),
+                                updated_at: None,
+                                status: Some(rh.status.replace(' ', "_").to_uppercase()),
+                                user: None,
+                                billing_address: None,
+                                shipping_address: None,
+                                shipping_method_name: None,
+                                collection_point_name: None,
+                                channel: None,
+                                fulfillments: vec![],
+                                lines: vec![],
+                                actions: vec![],
+                                shipping_methods: vec![],
+                                invoices: vec![],
+                                number: Some(rh.number.to_string()),
+                                is_paid: None,
+                                payment_status: None,
+                                authorize_status: None,
+                                charge_status: None,
+                                transactions: vec![],
+                                payments: vec![],
+                                total: None,
+                                undiscounted_total: None,
+                                shipping_method: None,
+                                shipping_price: None,
+                                voucher: None,
+                                voucher_code: None,
+                                gift_cards: vec![],
+                                customer_note: None,
+                                subtotal: None,
+                                total_authorized: None,
+                                total_charged: None,
+                                total_canceled: None,
+                                events: vec![],
+                                external_reference: None,
+                                origin: None,
+                                redirect_url: None,
+                                shipping_tax_class: None,
+                                shipping_tax_class_name: None,
+                                shipping_tax_class_metadata: vec![],
+                                shipping_tax_class_private_metadata: vec![],
+                                total_captured: None,
+                                weight: None,
+                                tracking_client_id: None,
+                                language_code: None,
+                                tax_exemption: None,
+                                total_balance: None,
+                                user_email: None,
+                                is_shipping_required: None,
+                                delivery_method: None,
+                                discounts: vec![],
+                                display_gross_prices: None,
+                                granted_refunds: vec![],
+                                total_granted_refund: None,
+                                total_refunded: None,
+                                total_refund_pending: None,
+                                total_authorize_pending: None,
+                                total_charge_pending: None,
+                                total_cancel_pending: None,
+                                total_remaining_grant: None,
+                                available_shipping_methods: vec![],
+                                can_finalize: None,
+                                original: None,
+                                errors: vec![],
+                                status_display: None,
+                                payment_status_display: None,
+                            })),
+                            None => None,
+                        }
+                    }
+                    None => None,
+                }
+            }
+            None => None,
+        };
+        let related = match r.related_id {
+            Some(rid) => saleor_rustify_db::entities::order_orderevent::Entity::find_by_id(rid)
+                .one(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+                .map(|re| {
+                    let rp = &re.parameters;
+                    let rs = |k: &str| rp.get(k).and_then(|v| v.as_str()).map(|x| x.to_string());
+                    Box::new(gen::OrderEvent {
+                        id: Some(ID(crate::common::gid("OrderEvent", re.id))),
+                        date: Some(re.date.with_timezone(&chrono::Utc)),
+                        r#type: Some(re.r#type.to_uppercase()),
+                        user: None,
+                        app: None,
+                        message: rs("message"),
+                        email: rs("email"),
+                        email_type: rs("email_type").map(|x| map_email_type(&x)),
+                        amount: None,
+                        quantity: rp.get("quantity").and_then(|v| {
+                            v.as_i64()
+                                .or_else(|| v.as_str().and_then(|x| x.parse::<i64>().ok()))
+                        }).map(|x| x as i32),
+                        composed_id: rs("composed_id"),
+                        order_number: rs("order_number"),
+                        invoice_number: rs("invoice_number"),
+                        lines: vec![],
+                        warehouse: None,
+                        transaction_reference: rs("transaction_reference"),
+                        shipping_costs_included: None,
+                        related_order: None,
+                        related: None,
+                        discount: None,
+                        payment_id: rs("payment_id"),
+                        payment_gateway: rs("payment_gateway"),
+                        oversold_items: vec![],
+                        fulfilled_items: vec![],
+                    })
+                }),
+            None => None,
+        };
+        let mut lines = vec![];
+        let mut fulfilled_items = vec![];
+        if let Some(arr) = p.get("lines").and_then(|v| v.as_array()) {
+            for entry in arr {
+                let lqty = entry
+                    .get("quantity")
+                    .and_then(|v| {
+                        v.as_i64()
+                            .or_else(|| v.as_str().and_then(|x| x.parse::<i64>().ok()))
+                    })
+                    .map(|x| x as i32);
+                let item_name = entry
+                    .get("item")
+                    .and_then(|v| v.as_str())
+                    .map(|x| x.to_string());
+                let line_pk = entry
+                    .get("line_pk")
+                    .and_then(|v| v.as_str())
+                    .and_then(|st| st.parse::<Uuid>().ok());
+                let ol_opt = match line_pk {
+                    Some(lid) => {
+                        match saleor_rustify_db::entities::order_orderline::Entity::find_by_id(lid)
+                            .one(db)
+                            .await
+                            .map_err(|e| Error::new(e.to_string()))?
+                        {
+                            Some(ref ol) => Some(to_gen_order_line(db, ol).await),
+                            None => None,
+                        }
+                    }
+                    None => None,
+                };
+                lines.push(gen::OrderEventOrderLineObject {
+                    quantity: lqty,
+                    order_line: ol_opt.clone(),
+                    item_name,
+                    discount: None,
+                });
+                if r.r#type == "fulfillment_fulfilled_items" {
+                    fulfilled_items.push(gen::FulfillmentLine {
+                        id: None,
+                        quantity: lqty,
+                        order_line: ol_opt,
+                        reason: None,
+                        reason_reference: None,
+                    });
+                }
+            }
+        }
+        out.push(gen::OrderEvent {
+            id: Some(ID(crate::common::gid("OrderEvent", r.id))),
+            date: Some(r.date.with_timezone(&chrono::Utc)),
+            r#type: Some(r.r#type.to_uppercase()),
+            user,
+            app,
+            message: s("message"),
+            email: s("email"),
+            email_type: s("email_type").map(|x| map_email_type(&x)),
+            amount: f("amount"),
+            quantity: qty.map(|x| x as i32),
+            composed_id: s("composed_id"),
+            order_number: s("order_number"),
+            invoice_number: s("invoice_number"),
+            lines,
+            warehouse,
+            transaction_reference: s("transaction_reference"),
+            shipping_costs_included: p.get("shipping_costs_included").and_then(|v| v.as_bool()),
+            related_order,
+            related,
+            discount: None,
+            payment_id: s("payment_id"),
+            payment_gateway: s("payment_gateway"),
+            oversold_items: p
+                .get("oversold_items")
+                .and_then(|v| v.as_array())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                        .collect()
+                })
+                .unwrap_or_default(),
+            fulfilled_items,
+        });
+    }
+    Ok(out)
+}
+
+async fn order_granted_refunds_for_order(
+    db: &sea_orm::DatabaseConnection,
+    oid: Uuid,
+    currency: &str,
+) -> Vec<gen::OrderGrantedRefund> {
+    match order_granted_refunds_res(db, oid, currency, None, false).await {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("order_granted_refunds_for_order({oid}) failed: {e:?}");
+            vec![]
+        }
+    }
+}
+
+async fn order_granted_refunds_res(
+    db: &sea_orm::DatabaseConnection,
+    oid: Uuid,
+    currency: &str,
+    requester_uid: Option<i32>,
+    can_see_users: bool,
+) -> Result<Vec<gen::OrderGrantedRefund>> {
+    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
+    let rows = saleor_rustify_db::entities::order_ordergrantedrefund::Entity::find()
+        .filter(saleor_rustify_db::entities::order_ordergrantedrefund::Column::OrderId.eq(oid))
+        .order_by_asc(saleor_rustify_db::entities::order_ordergrantedrefund::Column::Id)
+        .all(db)
+        .await
+        .map_err(|e| Error::new(e.to_string()))?;
+    let mut out = Vec::with_capacity(rows.len());
+    for r in &rows {
+        out.push(build_granted_refund_gen(db, r, currency, requester_uid, can_see_users).await?);
+    }
+    Ok(out)
+}
+
+async fn build_granted_refund_gen(
+    db: &sea_orm::DatabaseConnection,
+    r: &saleor_rustify_db::entities::order_ordergrantedrefund::Model,
+    currency: &str,
+    requester_uid: Option<i32>,
+    can_see_users: bool,
+) -> Result<gen::OrderGrantedRefund> {
+    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
+    let line_rows = saleor_rustify_db::entities::order_ordergrantedrefundline::Entity::find()
+        .filter(
+            saleor_rustify_db::entities::order_ordergrantedrefundline::Column::GrantedRefundId
+                .eq(r.id),
+        )
+        .order_by_asc(saleor_rustify_db::entities::order_ordergrantedrefundline::Column::Id)
+        .all(db)
+        .await
+        .map_err(|e| Error::new(e.to_string()))?;
+    let mut lines = Vec::with_capacity(line_rows.len());
+    for lr in line_rows {
+        let ol = saleor_rustify_db::entities::order_orderline::Entity::find_by_id(lr.order_line_id)
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        let line_reason_ref = match lr.reason_reference_id {
+            Some(pid) => saleor_rustify_db::entities::page_page::Entity::find_by_id(pid)
+                .one(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+                .as_ref()
+                .map(mini_page_from),
+            None => None,
+        };
+        lines.push(gen::OrderGrantedRefundLine {
+            id: Some(ID(crate::common::gid("OrderGrantedRefundLine", lr.id))),
+            quantity: Some(lr.quantity),
+            order_line: match ol {
+                Some(ref l) => Some(to_gen_order_line(db, l).await),
+                None => None,
+            },
+            reason: lr.reason.clone(),
+            reason_reference: line_reason_ref,
+        });
+    }
+    let reason_reference = match r.reason_reference_id {
+        Some(pid) => saleor_rustify_db::entities::page_page::Entity::find_by_id(pid)
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+            .as_ref()
+            .map(mini_page_from),
+        None => None,
+    };
+    let user = match r.user_id {
+        Some(uid) if can_see_users || requester_uid == Some(uid) => {
+            crate::account::assemble_user(db, uid, "").await.ok()
+        }
+        _ => None,
+    };
+    let app = match r.app_id {
+        Some(aid) => crate::apps::mini_app(db, aid).await.ok().flatten(),
+        None => None,
+    };
+    let transaction = match r.transaction_item_id {
+        Some(tid) => {
+            let t_row =
+                saleor_rustify_db::entities::payment_transactionitem::Entity::find_by_id(tid)
+                    .one(db)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?;
+            match (t_row, crate::payment::assemble_item(db, tid).await) {
+                (Some(tr), Ok(mut ti)) => {
+                    // Saleor 3.20+ uses UUID token as TransactionItem global ID unless use_old_id.
+                    ti.id = Some(ID(if tr.use_old_id {
+                        crate::common::gid("TransactionItem", tr.id)
+                    } else {
+                        crate::common::gid("TransactionItem", tr.token)
+                    }));
+                    Some(ti)
+                }
+                _ => None,
+            }
+        }
+        None => None,
+    };
+    let ev_rows = saleor_rustify_db::entities::payment_transactionevent::Entity::find()
+        .filter(
+            saleor_rustify_db::entities::payment_transactionevent::Column::RelatedGrantedRefundId
+                .eq(Some(r.id)),
+        )
+        .order_by_asc(saleor_rustify_db::entities::payment_transactionevent::Column::Id)
+        .all(db)
+        .await
+        .map_err(|e| Error::new(e.to_string()))?;
+    let transaction_events = ev_rows
+        .into_iter()
+        .map(|ev| gen::TransactionEvent {
+            id: Some(ID(crate::common::gid("TransactionEvent", ev.id))),
+            created_at: Some(ev.created_at.with_timezone(&chrono::Utc)),
+            psp_reference: ev.psp_reference,
+            message: ev.message,
+            reason_reference: None,
+            external_url: ev.external_url,
+            amount: Some(to_gql_money(ev.amount_value, ev.currency)),
+            r#type: Some(ev.r#type.to_uppercase()),
+            created_by: None,
+        })
+        .collect();
+    Ok(gen::OrderGrantedRefund {
+        id: Some(ID(crate::common::gid("OrderGrantedRefund", r.id))),
+        created_at: Some(r.created_at.with_timezone(&chrono::Utc)),
+        updated_at: Some(r.updated_at.with_timezone(&chrono::Utc)),
+        amount: Some(to_gql_money(r.amount_value, currency.to_string())),
+        reason: Some(r.reason.clone()),
+        reason_reference,
+        user,
+        app,
+        shipping_costs_included: Some(r.shipping_costs_included),
+        lines,
+        status: Some(r.status.to_uppercase()),
+        transaction_events,
+        transaction,
+    })
+}
+
 /// Granted-refund decision → dashboard payload (lines embed full order lines).
 async fn granted_refund_view(
     db: &sea_orm::DatabaseConnection,
     v: &saleor_rustify_db::granted_refunds::GrantView,
     currency: &str,
+    requester_uid: Option<i32>,
+    can_see_users: bool,
 ) -> Result<gen::OrderGrantedRefund> {
-    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
-    let rows = saleor_rustify_db::entities::order_ordergrantedrefundline::Entity::find()
-        .filter(
-            saleor_rustify_db::entities::order_ordergrantedrefundline::Column::GrantedRefundId
-                .eq(v.id),
-        )
-        .all(db)
-        .await
-        .map_err(|e| Error::new(e.to_string()))?;
-    let mut lines = Vec::with_capacity(rows.len());
-    for r in rows {
-        let ol = saleor_rustify_db::entities::order_orderline::Entity::find_by_id(r.order_line_id)
+    use sea_orm::EntityTrait;
+    if let Some(r) =
+        saleor_rustify_db::entities::order_ordergrantedrefund::Entity::find_by_id(v.id)
             .one(db)
             .await
-            .map_err(|e| Error::new(e.to_string()))?;
-        lines.push(gen::OrderGrantedRefundLine {
-            id: Some(ID(crate::common::gid("OrderGrantedRefundLine", r.id))),
-            quantity: Some(r.quantity),
-            order_line: match ol {
-                Some(ref l) => Some(to_gen_order_line(db, l).await),
-                None => None,
-            },
-            reason: r.reason.clone(),
-            reason_reference: None,
-        });
+            .map_err(|e| Error::new(e.to_string()))?
+    {
+        return build_granted_refund_gen(db, &r, currency, requester_uid, can_see_users).await;
     }
-    Ok(gen::OrderGrantedRefund {
-        id: Some(ID(crate::common::gid("OrderGrantedRefund", v.id))),
-        created_at: None,
-        updated_at: None,
-        amount: Some(to_gql_money(v.amount, currency.to_string())),
-        reason: Some(v.reason.clone()),
-        reason_reference: None,
-        user: None,
-        app: None,
-        shipping_costs_included: Some(false),
+    Err(Error::new(format!("granted refund {} not found", v.id)))
+}
+
+fn grant_create_err(
+    field: Option<&str>,
+    message: impl Into<String>,
+    code: &str,
+    lines: Vec<gen::OrderGrantRefundCreateLineError>,
+) -> gen::OrderGrantRefundCreateError {
+    gen::OrderGrantRefundCreateError {
+        field: field.map(|s| s.to_string()),
+        message: Some(message.into()),
+        code: Some(code.to_string()),
         lines,
-        status: Some(v.status.to_uppercase()),
-        transaction_events: vec![],
-        transaction: None,
-    })
+    }
+}
+
+fn grant_update_err(
+    field: Option<&str>,
+    message: impl Into<String>,
+    code: &str,
+    add_lines: Vec<gen::OrderGrantRefundUpdateLineError>,
+    remove_lines: Vec<gen::OrderGrantRefundUpdateLineError>,
+) -> gen::OrderGrantRefundUpdateError {
+    gen::OrderGrantRefundUpdateError {
+        field: field.map(|s| s.to_string()),
+        message: Some(message.into()),
+        code: Some(code.to_string()),
+        add_lines,
+        remove_lines,
+    }
 }
 
 fn grant_err(message: String) -> gen::OrderGrantRefundCreateError {
+    let code = crate::common::infer_error_code(&message).to_string();
+    let field = crate::common::infer_error_field(&message);
     gen::OrderGrantRefundCreateError {
-        field: None,
+        field,
         message: Some(message),
-        code: None,
+        code: Some(code),
         lines: vec![],
     }
 }
 
 fn grant_upd_err(message: String) -> gen::OrderGrantRefundUpdateError {
+    let code = crate::common::infer_error_code(&message).to_string();
+    let field = crate::common::infer_error_field(&message);
     gen::OrderGrantRefundUpdateError {
-        field: None,
+        field,
         message: Some(message),
-        code: None,
+        code: Some(code),
         add_lines: vec![],
         remove_lines: vec![],
     }
@@ -3508,14 +6416,15 @@ async fn bulk_order_from(
         });
     }
     let status = match o.status.as_ref() {
-        Some(gen::OrderStatus::DRAFT) => "draft",
+        Some(gen::OrderStatus::DRAFT) | Some(gen::OrderStatus::EXPIRED) => {
+            return Err("Invalid order status.".to_string());
+        }
         Some(gen::OrderStatus::UNCONFIRMED) => "unconfirmed",
         Some(gen::OrderStatus::PARTIALLYFULFILLED) => "partially_fulfilled",
         Some(gen::OrderStatus::PARTIALLYRETURNED) => "partially_returned",
         Some(gen::OrderStatus::RETURNED) => "returned",
         Some(gen::OrderStatus::FULFILLED) => "fulfilled",
         Some(gen::OrderStatus::CANCELED) => "canceled",
-        Some(gen::OrderStatus::EXPIRED) => "expired",
         _ => "unfulfilled",
     }
     .to_string();
@@ -3680,6 +6589,7 @@ fn addr_input(a: &gen::AddressInput) -> saleor_rustify_db::order_ops::OrderAddre
         country_area: a.country_area.clone().unwrap_or_default(),
         phone: a.phone.clone().unwrap_or_default(),
         company_name: a.company_name.clone().unwrap_or_default(),
+        validation_skipped: a.skip_validation.unwrap_or(false),
     }
 }
 

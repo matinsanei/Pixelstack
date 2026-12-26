@@ -1,0 +1,16 @@
+saleor/graphql/translations/tests/deprecated/test_translations.py
+saleor/graphql/translations/tests/mutations/test_attribute_bulk_translate.py
+saleor/graphql/translations/tests/mutations/test_attribute_value_bulk_transalte.py
+saleor/graphql/translations/tests/mutations/test_category_translate.py
+saleor/graphql/translations/tests/mutations/test_collection_translate.py
+saleor/graphql/translations/tests/mutations/test_page_translate.py
+saleor/graphql/translations/tests/mutations/test_product_bulk_translate.py
+saleor/graphql/translations/tests/mutations/test_product_full_description.py
+saleor/graphql/translations/tests/mutations/test_product_media_translate.py
+saleor/graphql/translations/tests/mutations/test_product_translate.py
+saleor/graphql/translations/tests/mutations/test_product_variant_bulk_translate.py
+saleor/graphql/translations/tests/mutations/test_promotion_rule_translate.py
+saleor/graphql/translations/tests/mutations/test_promotion_translate.py
+saleor/graphql/translations/tests/mutations/test_sale_translate.py
+saleor/graphql/translations/tests/test_product_media_translation.py
+saleor/graphql/translations/tests/test_translations.py

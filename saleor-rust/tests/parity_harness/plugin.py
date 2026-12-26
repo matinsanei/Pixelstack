@@ -207,7 +207,14 @@ def _install_http_shim() -> None:
             return send()
         if check_no_permissions:
             response = send()
-            assert_no_permission(response)
+            try:
+                assert_no_permission(response)
+            except KeyError:
+                import json as _json
+                body = _json.loads(response.content.decode("utf8"))
+                raise AssertionError(
+                    f"Expected PermissionDenied extensions, got: {body}"
+                ) from None
         if client.app:
             client.app.permissions.add(*permissions)
         else:

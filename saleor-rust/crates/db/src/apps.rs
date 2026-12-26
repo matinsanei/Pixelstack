@@ -101,6 +101,22 @@ pub async fn delete_app(db: &impl sea_orm::ConnectionTrait, app_id: i32) -> Resu
     Ok(())
 }
 
+/// Soft-delete an app (Saleor `appDelete`): sets `removed_at = NOW()` and
+/// `is_active = false`. Returns `Ok(false)` if missing or already removed.
+pub async fn soft_delete_app(db: &impl sea_orm::ConnectionTrait, app_id: i32) -> Result<bool> {
+    let Some(app) = app_app::Entity::find_by_id(app_id).one(db).await? else {
+        return Ok(false);
+    };
+    if app.removed_at.is_some() {
+        return Ok(false);
+    }
+    let mut am: app_app::ActiveModel = app.into();
+    am.removed_at = Set(Some(chrono::Utc::now().into()));
+    am.is_active = Set(false);
+    am.update(db).await?;
+    Ok(true)
+}
+
 /// Mint an app token. Returns `(token_id, raw_token)` — the raw value is
 /// never stored (only its hash + last 4), so it must be shown once.
 pub async fn create_app_token(
@@ -112,7 +128,10 @@ pub async fn create_app_token(
         .one(db)
         .await?
         .ok_or_else(|| DbError::App(format!("app {app_id} not found")))?;
-    if !app.is_active || app.removed_at.is_some() {
+    if app.removed_at.is_some() {
+        return Err(DbError::App(format!("app {app_id} not found")));
+    }
+    if !app.is_active {
         return Err(DbError::App(format!("app {app_id} is not active")));
     }
     let raw = generate_token();
@@ -288,6 +307,9 @@ pub async fn set_app_active(db: &impl sea_orm::ConnectionTrait, app_id: i32, act
         .one(db)
         .await?
         .ok_or_else(|| DbError::App(format!("app {app_id} not found")))?;
+    if app.removed_at.is_some() {
+        return Err(DbError::App(format!("app {app_id} not found")));
+    }
     let mut am: app_app::ActiveModel = app.into();
     am.is_active = Set(active);
     am.update(db).await?;
@@ -368,81 +390,137 @@ pub async fn delete_failed_installation(db: &impl sea_orm::ConnectionTrait, id: 
 }
 
 /// Dismiss problems (Django `appProblemDismiss`): by ids, by keys, or all
-/// of an app's. Staff identity recorded where known.
+/// of an app's. When `app_id` is `Some`, ALL id/key filters are strictly
+/// scoped to that app so callers cannot dismiss another app's problems.
+/// Staff identity is recorded when `dismissed_by` is provided.
 pub async fn dismiss_problems(
     db: &impl sea_orm::ConnectionTrait,
     ids: &[i32],
     keys: &[String],
     app_id: Option<i32>,
+    dismissed_by: Option<(i32, String)>,
 ) -> Result<i32> {
     use chrono::Utc;
+    let now = Utc::now();
+    let mut seen = std::collections::HashSet::new();
+    let mut mark_ids = Vec::new();
+    for id in ids {
+        let mut q = app_appproblem::Entity::find().filter(app_appproblem::Column::Id.eq(*id));
+        if let Some(aid) = app_id {
+            q = q.filter(app_appproblem::Column::AppId.eq(aid));
+        }
+        if let Some(row) = q.one(db).await? {
+            if seen.insert(row.id) {
+                mark_ids.push(row);
+            }
+        }
+    }
+    if !keys.is_empty() {
+        let mut q = app_appproblem::Entity::find()
+            .filter(app_appproblem::Column::Key.is_in(keys.to_vec()));
+        if let Some(aid) = app_id {
+            q = q.filter(app_appproblem::Column::AppId.eq(aid));
+        }
+        for row in q.all(db).await? {
+            if seen.insert(row.id) {
+                mark_ids.push(row);
+            }
+        }
+    }
     let mut n = 0;
-    let mark = |row: app_appproblem::Model| async move {
+    for row in mark_ids {
+        if row.dismissed {
+            continue;
+        }
         let mut am: app_appproblem::ActiveModel = row.into();
         am.dismissed = Set(true);
-        am.updated_at = Set(Utc::now().into());
+        am.updated_at = Set(now.into());
+        if let Some((uid, ref email)) = dismissed_by {
+            am.dismissed_by_user_id = Set(Some(uid));
+            am.dismissed_by_user_email = Set(Some(email.clone()));
+        }
         am.update(db).await?;
-        Ok::<(), sea_orm::DbErr>(())
-    };
-    for id in ids {
-        if let Some(row) = app_appproblem::Entity::find_by_id(*id).one(db).await? {
-            mark(row).await?;
-            n += 1;
-        }
-    }
-    for key in keys {
-        let rows = app_appproblem::Entity::find()
-            .filter(app_appproblem::Column::Key.eq(key.clone()))
-            .all(db)
-            .await?;
-        for row in rows {
-            mark(row).await?;
-            n += 1;
-        }
-    }
-    if let Some(aid) = app_id {
-        let rows = app_appproblem::Entity::find()
-            .filter(app_appproblem::Column::AppId.eq(aid))
-            .all(db)
-            .await?;
-        for row in rows {
-            mark(row).await?;
-            n += 1;
-        }
+        n += 1;
     }
     Ok(n)
 }
 
-/// Record an app problem (Django `appProblemCreate`).
+/// Record an app problem (Django `appProblemCreate`): locks the parent app row
+/// in a transaction and aggregates non-dismissed problems sharing `(app_id, key)`
+/// within `aggregation_period` minutes (default 60; 0 disables aggregation).
 pub async fn create_problem(
-    db: &impl sea_orm::ConnectionTrait,
+    db: &(impl sea_orm::ConnectionTrait + sea_orm::TransactionTrait),
     app_id: i32,
     message: &str,
     key: &str,
     critical_threshold: Option<i32>,
     aggregation_period: Option<i32>,
 ) -> Result<i32> {
-    use chrono::Utc;
-    if app_app::Entity::find_by_id(app_id).one(db).await?.is_none() {
+    use chrono::{Duration, Utc};
+    use sea_orm::{ConnectionTrait, QueryOrder, Statement};
+    let txn = db.begin().await?;
+    // Serialize all problem writes for this app (Saleor `app_qs_select_for_update`).
+    let exists = txn
+        .query_one(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT id FROM app_app WHERE id = $1 FOR UPDATE",
+            [app_id.into()],
+        ))
+        .await?;
+    if exists.is_none() {
         return Err(DbError::App(format!("app {app_id} not found")));
     }
-    let _ = (critical_threshold, aggregation_period);
-    let t = Utc::now();
+    let msg = if message.chars().count() > 2048 {
+        let mut s: String = message.chars().take(2045).collect();
+        s.push_str("...");
+        s
+    } else {
+        message.to_string()
+    };
+    let now = Utc::now();
+    let period = aggregation_period.unwrap_or(60);
+    if period > 0 {
+        let cutoff = now - Duration::minutes(i64::from(period));
+        if let Some(existing) = app_appproblem::Entity::find()
+            .filter(app_appproblem::Column::AppId.eq(app_id))
+            .filter(app_appproblem::Column::Key.eq(key))
+            .filter(app_appproblem::Column::Dismissed.eq(false))
+            .order_by_desc(app_appproblem::Column::UpdatedAt)
+            .one(&txn)
+            .await?
+        {
+            if existing.updated_at >= cutoff.fixed_offset() {
+                let new_count = existing.count + 1;
+                let is_critical = critical_threshold.is_some_and(|t| new_count >= t);
+                let pid = existing.id;
+                let mut am: app_appproblem::ActiveModel = existing.into();
+                am.count = Set(new_count);
+                am.message = Set(msg);
+                am.is_critical = Set(is_critical);
+                am.updated_at = Set(now.into());
+                am.update(&txn).await?;
+                txn.commit().await?;
+                return Ok(pid);
+            }
+        }
+    }
+    let is_critical = critical_threshold.is_some_and(|t| 1 >= t);
     let row = app_appproblem::ActiveModel {
-        created_at: Set(t.into()),
-        updated_at: Set(t.into()),
-        message: Set(message.to_string()),
+        created_at: Set(now.into()),
+        updated_at: Set(now.into()),
+        message: Set(msg),
         key: Set(key.to_string()),
         count: Set(1),
-        is_critical: Set(false),
+        is_critical: Set(is_critical),
         dismissed: Set(false),
         dismissed_by_user_email: Set(None),
         app_id: Set(app_id),
         dismissed_by_user_id: Set(None),
         ..Default::default()
     }
-    .insert(db)
+    .insert(&txn)
     .await?;
+    txn.commit().await?;
     Ok(row.id)
 }
 

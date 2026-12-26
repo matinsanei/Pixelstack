@@ -88,8 +88,130 @@ pub struct PageInfo {
 }
 
 #[derive(SimpleObject, Clone)]
-#[graphql(name = "CountryDisplay")]
+#[graphql(name = "ReducedRate")]
+pub struct GqlReducedRate {
+    pub rate: f64,
+    #[graphql(name = "rateType")]
+    pub rate_type: String,
+}
+
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "VAT")]
+pub struct GqlVat {
+    #[graphql(name = "countryCode")]
+    pub country_code: String,
+    #[graphql(name = "standardRate")]
+    pub standard_rate: Option<f64>,
+    #[graphql(name = "reducedRates")]
+    pub reduced_rates: Vec<GqlReducedRate>,
+}
+
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "CountryDisplay", complex)]
 pub struct GqlCountryDisplay { pub code: String, pub country: String }
+
+#[ComplexObject]
+impl GqlCountryDisplay {
+    /// Deprecated in Saleor 3.x: always returns `null`.
+    #[graphql(name = "vat")]
+    async fn vat(&self) -> Option<GqlVat> {
+        None
+    }
+}
+
+/// Resolve an ISO 3166-1 alpha-2 country code to its English display name.
+/// Falls back to the uppercased code for unknown codes.
+pub fn country_name(code: &str) -> String {
+    let upper = code.trim().to_ascii_uppercase();
+    match upper.as_str() {
+        "AD" => "Andorra", "AE" => "United Arab Emirates", "AF" => "Afghanistan",
+        "AG" => "Antigua and Barbuda", "AI" => "Anguilla", "AL" => "Albania",
+        "AM" => "Armenia", "AO" => "Angola", "AQ" => "Antarctica",
+        "AR" => "Argentina", "AS" => "American Samoa", "AT" => "Austria",
+        "AU" => "Australia", "AW" => "Aruba", "AX" => "Åland Islands",
+        "AZ" => "Azerbaijan", "BA" => "Bosnia and Herzegovina", "BB" => "Barbados",
+        "BD" => "Bangladesh", "BE" => "Belgium", "BF" => "Burkina Faso",
+        "BG" => "Bulgaria", "BH" => "Bahrain", "BI" => "Burundi",
+        "BJ" => "Benin", "BL" => "Saint Barthélemy", "BM" => "Bermuda",
+        "BN" => "Brunei", "BO" => "Bolivia", "BQ" => "Caribbean Netherlands",
+        "BR" => "Brazil", "BS" => "Bahamas", "BT" => "Bhutan",
+        "BV" => "Bouvet Island", "BW" => "Botswana", "BY" => "Belarus",
+        "BZ" => "Belize", "CA" => "Canada", "CC" => "Cocos (Keeling) Islands",
+        "CD" => "Congo (the Democratic Republic of the)", "CF" => "Central African Republic",
+        "CG" => "Congo", "CH" => "Switzerland", "CI" => "Côte d'Ivoire",
+        "CK" => "Cook Islands", "CL" => "Chile", "CM" => "Cameroon",
+        "CN" => "China", "CO" => "Colombia", "CR" => "Costa Rica",
+        "CU" => "Cuba", "CV" => "Cabo Verde", "CW" => "Curaçao",
+        "CX" => "Christmas Island", "CY" => "Cyprus", "CZ" => "Czechia",
+        "DE" => "Germany", "DJ" => "Djibouti", "DK" => "Denmark",
+        "DM" => "Dominica", "DO" => "Dominican Republic", "DZ" => "Algeria",
+        "EC" => "Ecuador", "EE" => "Estonia", "EG" => "Egypt",
+        "EH" => "Western Sahara", "ER" => "Eritrea", "ES" => "Spain",
+        "ET" => "Ethiopia", "FI" => "Finland", "FJ" => "Fiji",
+        "FK" => "Falkland Islands (Malvinas)", "FM" => "Micronesia", "FO" => "Faroe Islands",
+        "FR" => "France", "GA" => "Gabon", "GB" => "United Kingdom",
+        "GD" => "Grenada", "GE" => "Georgia", "GF" => "French Guiana",
+        "GG" => "Guernsey", "GH" => "Ghana", "GI" => "Gibraltar",
+        "GL" => "Greenland", "GM" => "Gambia", "GN" => "Guinea",
+        "GP" => "Guadeloupe", "GQ" => "Equatorial Guinea", "GR" => "Greece",
+        "GS" => "South Georgia and the South Sandwich Islands", "GT" => "Guatemala",
+        "GU" => "Guam", "GW" => "Guinea-Bissau", "GY" => "Guyana",
+        "HK" => "Hong Kong", "HM" => "Heard Island and McDonald Islands", "HN" => "Honduras",
+        "HR" => "Croatia", "HT" => "Haiti", "HU" => "Hungary",
+        "ID" => "Indonesia", "IE" => "Ireland", "IL" => "Israel",
+        "IM" => "Isle of Man", "IN" => "India", "IO" => "British Indian Ocean Territory",
+        "IQ" => "Iraq", "IR" => "Iran", "IS" => "Iceland",
+        "IT" => "Italy", "JE" => "Jersey", "JM" => "Jamaica",
+        "JO" => "Jordan", "JP" => "Japan", "KE" => "Kenya",
+        "KG" => "Kyrgyzstan", "KH" => "Cambodia", "KI" => "Kiribati",
+        "KM" => "Comoros", "KN" => "Saint Kitts and Nevis", "KP" => "North Korea",
+        "KR" => "South Korea", "KW" => "Kuwait", "KY" => "Cayman Islands",
+        "KZ" => "Kazakhstan", "LA" => "Laos", "LB" => "Lebanon",
+        "LC" => "Saint Lucia", "LI" => "Liechtenstein", "LK" => "Sri Lanka",
+        "LR" => "Liberia", "LS" => "Lesotho", "LT" => "Lithuania",
+        "LU" => "Luxembourg", "LV" => "Latvia", "LY" => "Libya",
+        "MA" => "Morocco", "MC" => "Monaco", "MD" => "Moldova",
+        "ME" => "Montenegro", "MF" => "Saint Martin (French part)", "MG" => "Madagascar",
+        "MH" => "Marshall Islands", "MK" => "North Macedonia", "ML" => "Mali",
+        "MM" => "Myanmar", "MN" => "Mongolia", "MO" => "Macao",
+        "MP" => "Northern Mariana Islands", "MQ" => "Martinique", "MR" => "Mauritania",
+        "MS" => "Montserrat", "MT" => "Malta", "MU" => "Mauritius",
+        "MV" => "Maldives", "MW" => "Malawi", "MX" => "Mexico",
+        "MY" => "Malaysia", "MZ" => "Mozambique", "NA" => "Namibia",
+        "NC" => "New Caledonia", "NE" => "Niger", "NF" => "Norfolk Island",
+        "NG" => "Nigeria", "NI" => "Nicaragua", "NL" => "Netherlands",
+        "NO" => "Norway", "NP" => "Nepal", "NR" => "Nauru",
+        "NU" => "Niue", "NZ" => "New Zealand", "OM" => "Oman",
+        "PA" => "Panama", "PE" => "Peru", "PF" => "French Polynesia",
+        "PG" => "Papua New Guinea", "PH" => "Philippines", "PK" => "Pakistan",
+        "PL" => "Poland", "PM" => "Saint Pierre and Miquelon", "PN" => "Pitcairn",
+        "PR" => "Puerto Rico", "PS" => "Palestine, State of", "PT" => "Portugal",
+        "PW" => "Palau", "PY" => "Paraguay", "QA" => "Qatar",
+        "RE" => "Réunion", "RO" => "Romania", "RS" => "Serbia",
+        "RU" => "Russia", "RW" => "Rwanda", "SA" => "Saudi Arabia",
+        "SB" => "Solomon Islands", "SC" => "Seychelles", "SD" => "Sudan",
+        "SE" => "Sweden", "SG" => "Singapore", "SH" => "Saint Helena, Ascension and Tristan da Cunha",
+        "SI" => "Slovenia", "SJ" => "Svalbard and Jan Mayen", "SK" => "Slovakia",
+        "SL" => "Sierra Leone", "SM" => "San Marino", "SN" => "Senegal",
+        "SO" => "Somalia", "SR" => "Suriname", "SS" => "South Sudan",
+        "ST" => "Sao Tome and Principe", "SV" => "El Salvador", "SX" => "Sint Maarten (Dutch part)",
+        "SY" => "Syria", "SZ" => "Eswatini", "TC" => "Turks and Caicos Islands",
+        "TD" => "Chad", "TF" => "French Southern Territories", "TG" => "Togo",
+        "TH" => "Thailand", "TJ" => "Tajikistan", "TK" => "Tokelau",
+        "TL" => "Timor-Leste", "TM" => "Turkmenistan", "TN" => "Tunisia",
+        "TO" => "Tonga", "TR" => "Turkey", "TT" => "Trinidad and Tobago",
+        "TV" => "Tuvalu", "TW" => "Taiwan", "TZ" => "Tanzania",
+        "UA" => "Ukraine", "UG" => "Uganda", "UM" => "United States Minor Outlying Islands",
+        "US" => "United States", "UY" => "Uruguay", "UZ" => "Uzbekistan",
+        "VA" => "Holy See", "VC" => "Saint Vincent and the Grenadines", "VE" => "Venezuela",
+        "VG" => "Virgin Islands (British)", "VI" => "Virgin Islands (U.S.)", "VN" => "Vietnam",
+        "VU" => "Vanuatu", "WF" => "Wallis and Futuna", "WS" => "Samoa",
+        "YE" => "Yemen", "YT" => "Mayotte", "ZA" => "South Africa",
+        "ZM" => "Zambia", "ZW" => "Zimbabwe",
+        _ => return upper,
+    }
+    .to_string()
+}
 
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "StockSettings")]
@@ -131,36 +253,159 @@ pub fn json_to_metadata_items(v: &serde_json::Value) -> Vec<MetadataItem> {
     }).collect()).unwrap_or_default()
 }
 
-/// Transliterate unicode to ASCII using the system Python `text_unidecode`
-/// (Saleor uses the same library). Falls back to the input on failure.
+const UNIDECODE_LATIN: [&str; 432] = [
+    " ", "!", "C/", "PS", "$?", "Y=", "|", "SS", "\"", "(c)", "a", "<<", "!", "", "(r)", "-",
+    "deg", "+-", "2", "3", "'", "u", "P", "*", ",", "1", "o", ">>", "1/4", "1/2", "3/4", "?",
+    "A", "A", "A", "A", "A", "A", "AE", "C", "E", "E", "E", "E", "I", "I", "I", "I",
+    "D", "N", "O", "O", "O", "O", "O", "x", "O", "U", "U", "U", "U", "Y", "Th", "ss",
+    "a", "a", "a", "a", "a", "a", "ae", "c", "e", "e", "e", "e", "i", "i", "i", "i",
+    "d", "n", "o", "o", "o", "o", "o", "/", "o", "u", "u", "u", "u", "y", "th", "y",
+    "A", "a", "A", "a", "A", "a", "C", "c", "C", "c", "C", "c", "C", "c", "D", "d",
+    "D", "d", "E", "e", "E", "e", "E", "e", "E", "e", "E", "e", "G", "g", "G", "g",
+    "G", "g", "G", "g", "H", "h", "H", "h", "I", "i", "I", "i", "I", "i", "I", "i",
+    "I", "i", "IJ", "ij", "J", "j", "K", "k", "k", "L", "l", "L", "l", "L", "l", "L",
+    "l", "L", "l", "N", "n", "N", "n", "N", "n", "'n", "ng", "NG", "O", "o", "O", "o",
+    "O", "o", "OE", "oe", "R", "r", "R", "r", "R", "r", "S", "s", "S", "s", "S", "s",
+    "S", "s", "T", "t", "T", "t", "T", "t", "U", "u", "U", "u", "U", "u", "U", "u",
+    "U", "u", "U", "u", "W", "w", "Y", "y", "Y", "Z", "z", "Z", "z", "Z", "z", "s",
+    "b", "B", "B", "b", "6", "6", "O", "C", "c", "D", "D", "D", "d", "d", "3", "@",
+    "E", "F", "f", "G", "G", "hv", "I", "I", "K", "k", "l", "l", "W", "N", "n", "O",
+    "O", "o", "OI", "oi", "P", "p", "YR", "2", "2", "SH", "sh", "t", "T", "t", "T", "U",
+    "u", "Y", "V", "Y", "y", "Z", "z", "ZH", "ZH", "zh", "zh", "2", "5", "5", "ts", "w",
+    "|", "||", "|=", "!", "DZ", "Dz", "dz", "LJ", "Lj", "lj", "NJ", "Nj", "nj", "A", "a", "I",
+    "i", "O", "o", "U", "u", "U", "u", "U", "u", "U", "u", "U", "u", "@", "A", "a",
+    "A", "a", "AE", "ae", "G", "g", "G", "g", "K", "k", "O", "o", "O", "o", "ZH", "zh",
+    "j", "DZ", "Dz", "dz", "G", "g", "HV", "W", "N", "n", "A", "a", "AE", "ae", "O", "o",
+    "A", "a", "A", "a", "E", "e", "E", "e", "I", "i", "I", "i", "O", "o", "O", "o",
+    "R", "r", "R", "r", "U", "u", "U", "u", "S", "s", "T", "t", "Y", "y", "H", "h",
+    "N", "d", "OU", "ou", "Z", "z", "A", "a", "E", "e", "O", "o", "O", "o", "O", "o",
+    "O", "o", "Y", "y", "l", "n", "t", "j", "db", "qp", "A", "C", "c", "L", "T", "s",
+    "z", "", "", "B", "U", "^", "E", "e", "J", "j", "q", "q", "R", "r", "Y", "y",
+];
+
+const UNIDECODE_GREEK: [&str; 144] = [
+    "", "", "", "", "'", ",", "", "", "", "", "", "", "", "", "?", "",
+    "", "", "", "", "", "", "A", ";", "E", "E", "I", "", "O", "", "U", "O",
+    "I", "A", "B", "G", "D", "E", "Z", "E", "Th", "I", "K", "L", "M", "N", "Ks", "O",
+    "P", "R", "", "S", "T", "U", "Ph", "Kh", "Ps", "O", "I", "U", "a", "e", "e", "i",
+    "u", "a", "b", "g", "d", "e", "z", "e", "th", "i", "k", "l", "m", "n", "x", "o",
+    "p", "r", "s", "s", "t", "u", "ph", "kh", "ps", "o", "i", "u", "o", "u", "o", "",
+    "b", "th", "U", "U", "U", "ph", "p", "&", "", "", "St", "st", "W", "w", "Q", "q",
+    "Sp", "sp", "Sh", "sh", "F", "f", "Kh", "kh", "H", "h", "G", "g", "CH", "ch", "Ti", "ti",
+    "k", "r", "c", "j", "", "", "", "", "", "", "", "", "", "", "", "[?] ",
+];
+
+const UNIDECODE_CYRILLIC: [&str; 256] = [
+    "Ie", "Io", "Dj", "Gj", "E", "Dz", "I", "Yi", "J", "Lj", "Nj", "Tsh", "Kj", "I", "U", "Dzh",
+    "A", "B", "V", "G", "D", "E", "Zh", "Z", "I", "I", "K", "L", "M", "N", "O", "P",
+    "R", "S", "T", "U", "F", "Kh", "Ts", "Ch", "Sh", "Shch", "", "Y", "'", "E", "Iu", "Ia",
+    "a", "b", "v", "g", "d", "e", "zh", "z", "i", "i", "k", "l", "m", "n", "o", "p",
+    "r", "s", "t", "u", "f", "kh", "ts", "ch", "sh", "shch", "", "y", "'", "e", "iu", "ia",
+    "ie", "io", "dj", "gj", "ie", "dz", "i", "yi", "j", "lj", "nj", "tsh", "kj", "i", "u", "dzh",
+    "O", "o", "E", "e", "Ie", "ie", "E", "e", "Ie", "ie", "O", "o", "Io", "io", "Ks", "ks",
+    "Ps", "ps", "F", "f", "Y", "y", "Y", "y", "u", "u", "O", "o", "O", "o", "Ot", "ot",
+    "Q", "q", "*1000*", "", "", "", "", "", "*100.000*", "*1.000.000*", "", "", "\"", "\"", "R'", "r'",
+    "G'", "g'", "G'", "g'", "G'", "g'", "Zh'", "zh'", "Z'", "z'", "K'", "k'", "K'", "k'", "K'", "k'",
+    "K'", "k'", "N'", "n'", "Ng", "ng", "P'", "p'", "Kh", "kh", "S'", "s'", "T'", "t'", "U", "u",
+    "U'", "u'", "Kh'", "kh'", "Tts", "tts", "Ch'", "ch'", "Ch'", "ch'", "H", "h", "Ch", "ch", "Ch'", "ch'",
+    "`", "Zh", "zh", "K'", "k'", "", "", "N'", "n'", "", "", "Ch", "ch", "", "", "",
+    "a", "a", "A", "a", "Ae", "ae", "Ie", "ie", "@", "@", "@", "@", "Zh", "zh", "Z", "z",
+    "Dz", "dz", "I", "i", "I", "i", "O", "o", "O", "o", "O", "o", "E", "e", "U", "u",
+    "U", "u", "U", "u", "Ch", "ch", "", "", "Y", "y", "", "", "", "", "", "[?] ",
+];
+
+const UNIDECODE_LATIN_EXT: [&str; 256] = [
+    "A", "a", "B", "b", "B", "b", "B", "b", "C", "c", "D", "d", "D", "d", "D", "d",
+    "D", "d", "D", "d", "E", "e", "E", "e", "E", "e", "E", "e", "E", "e", "F", "f",
+    "G", "g", "H", "h", "H", "h", "H", "h", "H", "h", "H", "h", "I", "i", "I", "i",
+    "K", "k", "K", "k", "K", "k", "L", "l", "L", "l", "L", "l", "L", "l", "M", "m",
+    "M", "m", "M", "m", "N", "n", "N", "n", "N", "n", "N", "n", "O", "o", "O", "o",
+    "O", "o", "O", "o", "P", "p", "P", "p", "R", "r", "R", "r", "R", "r", "R", "r",
+    "S", "s", "S", "s", "S", "s", "S", "s", "S", "s", "T", "t", "T", "t", "T", "t",
+    "T", "t", "U", "u", "U", "u", "U", "u", "U", "u", "U", "u", "V", "v", "V", "v",
+    "W", "w", "W", "w", "W", "w", "W", "w", "W", "w", "X", "x", "X", "x", "Y", "y",
+    "Z", "z", "Z", "z", "Z", "z", "h", "t", "w", "y", "a", "s", "s", "s", "Ss", "d",
+    "A", "a", "A", "a", "A", "a", "A", "a", "A", "a", "A", "a", "A", "a", "A", "a",
+    "A", "a", "A", "a", "A", "a", "A", "a", "E", "e", "E", "e", "E", "e", "E", "e",
+    "E", "e", "E", "e", "E", "e", "E", "e", "I", "i", "I", "i", "O", "o", "O", "o",
+    "O", "o", "O", "o", "O", "o", "O", "o", "O", "o", "O", "o", "O", "o", "O", "o",
+    "O", "o", "O", "o", "U", "u", "U", "u", "U", "u", "U", "u", "U", "u", "U", "u",
+    "U", "u", "Y", "y", "Y", "y", "Y", "y", "Y", "y", "", "", "", "", "", "[?] ",
+];
+
+const UNIDECODE_HIRAGANA: [&str; 96] = [
+    "", "a", "a", "i", "i", "u", "u", "e", "e", "o", "o", "ka", "ga", "ki", "gi", "ku",
+    "gu", "ke", "ge", "ko", "go", "sa", "za", "si", "zi", "su", "zu", "se", "ze", "so", "zo", "ta",
+    "da", "ti", "di", "tu", "tu", "du", "te", "de", "to", "do", "na", "ni", "nu", "ne", "no", "ha",
+    "ba", "pa", "hi", "bi", "pi", "hu", "bu", "pu", "he", "be", "pe", "ho", "bo", "po", "ma", "mi",
+    "mu", "me", "mo", "ya", "ya", "yu", "yu", "yo", "yo", "ra", "ri", "ru", "re", "ro", "wa", "wa",
+    "wi", "we", "wo", "n", "vu", "", "", "", "", "", "", "", "", "\"", "\"", "",
+];
+
+const UNIDECODE_KATAKANA: [&str; 96] = [
+    "", "a", "a", "i", "i", "u", "u", "e", "e", "o", "o", "ka", "ga", "ki", "gi", "ku",
+    "gu", "ke", "ge", "ko", "go", "sa", "za", "si", "zi", "su", "zu", "se", "ze", "so", "zo", "ta",
+    "da", "ti", "di", "tu", "tu", "du", "te", "de", "to", "do", "na", "ni", "nu", "ne", "no", "ha",
+    "ba", "pa", "hi", "bi", "pi", "hu", "bu", "pu", "he", "be", "pe", "ho", "bo", "po", "ma", "mi",
+    "mu", "me", "mo", "ya", "ya", "yu", "yu", "yo", "yo", "ra", "ri", "ru", "re", "ro", "wa", "wa",
+    "wi", "we", "wo", "n", "vu", "ka", "ke", "va", "vi", "ve", "vo", "", "", "\"", "\"", "[?] ",
+];
+
+const UNIDECODE_FULLWIDTH: [&str; 96] = [
+    "", "!", "\"", "#", "$", "%", "&", "'", "(", ")", "*", "+", ",", "-", ".", "/",
+    "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ":", ";", "<", "=", ">", "?",
+    "@", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O",
+    "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "[", "\\", "]", "^", "_",
+    "`", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o",
+    "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "{", "|", "}", "~", "",
+];
+
+/// Pure-Rust Unicode-to-ASCII transliteration matching `text_unidecode`
+/// (Saleor uses the same library). Runs without spawning `python3` so it
+/// works identically in minimal runtime images (`busybox:glibc`).
 pub fn unidecode(s: &str) -> String {
-    use std::io::Write;
-    use std::process::{Command, Stdio};
-    let mut child = match Command::new("python3")
-        .args(["-c", "import sys; from text_unidecode import unidecode; sys.stdout.write(unidecode(sys.stdin.read()))"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-    {
-        Ok(c) => c,
-        Err(_) => return s.to_string(),
-    };
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(s.as_bytes());
+    if s.is_ascii() {
+        return s.to_string();
     }
-    match child.wait_with_output() {
-        Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout).to_string(),
-        _ => s.to_string(),
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        if c.is_ascii() {
+            out.push(c);
+            continue;
+        }
+        let cp = c as u32;
+        let mapped: Option<&str> = match cp {
+            0x00A0..=0x024F => Some(UNIDECODE_LATIN[(cp - 0x00A0) as usize]),
+            0x0370..=0x03FF => Some(UNIDECODE_GREEK[(cp - 0x0370) as usize]),
+            0x0400..=0x04FF => Some(UNIDECODE_CYRILLIC[(cp - 0x0400) as usize]),
+            0x1E00..=0x1EFF => Some(UNIDECODE_LATIN_EXT[(cp - 0x1E00) as usize]),
+            0x2010..=0x2015 => Some("-"),
+            0x2018 | 0x2019 => Some("'"),
+            0x201C | 0x201D => Some("\""),
+            0x2026 => Some("..."),
+            0x3000 => Some(" "),
+            0x3001 => Some(","),
+            0x3002 => Some("."),
+            0x3040..=0x309F => Some(UNIDECODE_HIRAGANA[(cp - 0x3040) as usize]),
+            0x30A0..=0x30FF => Some(UNIDECODE_KATAKANA[(cp - 0x30A0) as usize]),
+            0xFF00..=0xFF5F => Some(UNIDECODE_FULLWIDTH[(cp - 0xFF00) as usize]),
+            _ => None,
+        };
+        if let Some(m) = mapped {
+            out.push_str(m);
+        } else {
+            out.push(c);
+        }
     }
+    out
 }
 
-/// Saleor-style slugify (unidecode + Django slugify).
+/// Saleor-style slugify (unidecode + Django slugify with `allow_unicode=False`).
 pub fn slugify(s: &str) -> String {
     let s = unidecode(s).to_lowercase();
     let mut filtered = String::new();
     for c in s.chars() {
-        if c.is_alphanumeric() || c == '_' || c == '-' || c.is_whitespace() {
+        if c.is_ascii_alphanumeric() || c == '_' || c == '-' || c.is_ascii_whitespace() {
             filtered.push(c);
         }
     }
@@ -338,4 +583,167 @@ pub fn parse_uuid_gid(s: &str) -> Option<uuid::Uuid> {
     }
     let (_, pk) = split_gid(s)?;
     pk.parse::<uuid::Uuid>().ok()
+}
+
+/// GraphQL `Date` scalar matching Saleor upstream SDL (`YYYY-MM-DD` or RFC3339).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GqlDate(pub String);
+
+impl GqlDate {
+    pub fn as_str(&self) -> &str {
+        self.0.as_str()
+    }
+
+    pub fn to_start_utc(&self) -> Option<chrono::DateTime<chrono::Utc>> {
+        chrono::NaiveDate::parse_from_str(self.0.trim(), "%Y-%m-%d")
+            .ok()
+            .and_then(|d| d.and_hms_opt(0, 0, 0))
+            .map(|n| chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(n, chrono::Utc))
+            .or_else(|| {
+                chrono::DateTime::parse_from_rfc3339(self.0.trim())
+                    .ok()
+                    .map(|d| d.with_timezone(&chrono::Utc))
+            })
+    }
+
+    pub fn to_end_utc(&self) -> Option<chrono::DateTime<chrono::Utc>> {
+        chrono::NaiveDate::parse_from_str(self.0.trim(), "%Y-%m-%d")
+            .ok()
+            .and_then(|d| d.and_hms_micro_opt(23, 59, 59, 999_999))
+            .map(|n| chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(n, chrono::Utc))
+            .or_else(|| {
+                chrono::DateTime::parse_from_rfc3339(self.0.trim())
+                    .ok()
+                    .map(|d| d.with_timezone(&chrono::Utc))
+            })
+    }
+}
+
+#[async_graphql::Scalar(name = "Date")]
+impl async_graphql::ScalarType for GqlDate {
+    fn parse(value: async_graphql::Value) -> async_graphql::InputValueResult<Self> {
+        match value {
+            async_graphql::Value::String(s) => Ok(GqlDate(s)),
+            _ => Err(async_graphql::InputValueError::expected_type(value)),
+        }
+    }
+
+    fn to_value(&self) -> async_graphql::Value {
+        async_graphql::Value::String(self.0.clone())
+    }
+}
+
+/// GraphQL `Metadata` scalar (`Map<String, String>` matching Saleor upstream SDL).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct GqlMetadata(pub std::collections::BTreeMap<String, String>);
+
+#[async_graphql::Scalar(name = "Metadata")]
+impl async_graphql::ScalarType for GqlMetadata {
+    fn parse(value: async_graphql::Value) -> async_graphql::InputValueResult<Self> {
+        match value {
+            async_graphql::Value::Object(map) => {
+                let mut out = std::collections::BTreeMap::new();
+                for (k, v) in map {
+                    let s = match v {
+                        async_graphql::Value::String(s) => s,
+                        other => other.to_string(),
+                    };
+                    out.insert(k.to_string(), s);
+                }
+                Ok(GqlMetadata(out))
+            }
+            _ => Err(async_graphql::InputValueError::expected_type(value)),
+        }
+    }
+
+    fn to_value(&self) -> async_graphql::Value {
+        let mut map = async_graphql::indexmap::IndexMap::new();
+        for (k, v) in &self.0 {
+            map.insert(async_graphql::Name::new(k), async_graphql::Value::String(v.clone()));
+        }
+        async_graphql::Value::Object(map)
+    }
+}
+
+pub fn meta_get(items: &[MetadataItem], key: &str) -> Option<String> {
+    items.iter().find(|m| m.key == key).map(|m| m.value.clone())
+}
+
+pub fn meta_map(items: &[MetadataItem], keys: Option<Vec<String>>) -> Option<GqlMetadata> {
+    let mut out = std::collections::BTreeMap::new();
+    match keys {
+        Some(ks) => {
+            for k in ks {
+                if let Some(v) = items.iter().find(|m| m.key == k) {
+                    out.insert(k, v.value.clone());
+                }
+            }
+        }
+        None => {
+            for m in items {
+                out.insert(m.key.clone(), m.value.clone());
+            }
+        }
+    }
+    Some(GqlMetadata(out))
+}
+
+/// Infer a canonical Saleor error code from a DB/resolver error message.
+/// Keeps error payloads structured instead of returning `code: None`.
+pub fn infer_error_code(message: &str) -> &'static str {
+    let m = message.to_lowercase();
+    if m.contains("not found")
+        || m.contains("does not exist")
+        || m.contains("vanished")
+        || m.contains("couldn't resolve")
+    {
+        "NOT_FOUND"
+    } else if m.contains("insufficient stock") {
+        "INSUFFICIENT_STOCK"
+    } else if m.contains("already exists") || m.contains("duplicate") || m.contains("unique") {
+        "UNIQUE"
+    } else if m.contains("cannot refund") {
+        "CANNOT_REFUND"
+    } else if m.contains("cannot cancel") {
+        "CANNOT_CANCEL"
+    } else if m.contains("cannot fulfill") {
+        "CANNOT_FULFILL"
+    } else if m.contains("is required") {
+        "REQUIRED"
+    } else {
+        "INVALID"
+    }
+}
+
+pub fn infer_error_field(message: &str) -> Option<String> {
+    let m = message.to_lowercase();
+    if m.contains("slug") && (m.contains("already exists") || m.contains("duplicate") || m.contains("unique")) {
+        Some("slug".to_string())
+    } else if m.contains("sku") && (m.contains("already exists") || m.contains("duplicate") || m.contains("unique")) {
+        Some("sku".to_string())
+    } else if m.contains("email") && (m.contains("already exists") || m.contains("invalid") || m.contains("required")) {
+        Some("email".to_string())
+    } else if m.contains("insufficient stock") {
+        Some("quantity".to_string())
+    } else if m.contains("not found") || m.contains("does not exist") || m.contains("couldn't resolve") {
+        Some("id".to_string())
+    } else {
+        None
+    }
+}
+
+pub fn infer_product_error_code(message: &str) -> crate::gen::ProductErrorCode {
+    use crate::gen::ProductErrorCode;
+    let m = message.to_lowercase();
+    if m.contains("not found") || m.contains("does not exist") || m.contains("vanished") {
+        ProductErrorCode::NOTFOUND
+    } else if m.contains("preorder") {
+        ProductErrorCode::PREORDERVARIANTCANNOTBEDEACTIVATED
+    } else if m.contains("already exists") || m.contains("duplicate") || m.contains("unique") {
+        ProductErrorCode::UNIQUE
+    } else if m.contains("is required") {
+        ProductErrorCode::REQUIRED
+    } else {
+        ProductErrorCode::INVALID
+    }
 }

@@ -145,6 +145,18 @@ pub async fn create_fulfillment(
     items: &[FulfillItem],
     tracking_number: &str,
 ) -> Result<FulfillmentView> {
+    create_fulfillment_ext(db, order_id, items, tracking_number, false).await
+}
+
+/// Extended [`create_fulfillment`] supporting `allow_stock_to_be_exceeded`
+/// (Saleor `OrderFulfillInput.allowStockToBeExceeded`).
+pub async fn create_fulfillment_ext(
+    db: &DatabaseConnection,
+    order_id: Uuid,
+    items: &[FulfillItem],
+    tracking_number: &str,
+    allow_stock_to_be_exceeded: bool,
+) -> Result<FulfillmentView> {
     use sea_orm::{sea_query::LockType, TransactionTrait};
     if items.is_empty() {
         return Err(fail("fulfillment needs at least one line"));
@@ -233,18 +245,30 @@ pub async fn create_fulfillment(
         let stock_id = if !is_tracked {
             None
         } else {
-            Some(match explicit_stock {
+            match explicit_stock {
                 Some((sid, s)) => {
-                    if s.quantity - s.quantity_allocated < item.quantity {
-                        return Err(fail("insufficient stock in warehouse"));
+                    if !allow_stock_to_be_exceeded && s.quantity - s.quantity_allocated < item.quantity {
+                        return Err(fail("Insufficient product stock."));
                     }
-                    sid
+                    Some(sid)
                 }
-                None => {
-                    let vid = line.variant_id.ok_or_else(|| fail("line has no variant"))?;
-                    pick_stock(&txn, vid, item.quantity).await?
-                }
-            })
+                None => match line.variant_id {
+                    None if allow_stock_to_be_exceeded => None,
+                    None => return Err(fail("line has no variant")),
+                    Some(vid) => match pick_stock(&txn, vid, item.quantity).await {
+                        Ok(sid) => Some(sid),
+                        Err(_) if allow_stock_to_be_exceeded => {
+                            warehouse_stock::Entity::find()
+                                .filter(warehouse_stock::Column::ProductVariantId.eq(vid))
+                                .order_by_asc(warehouse_stock::Column::Id)
+                                .one(&txn)
+                                .await?
+                                .map(|s| s.id)
+                        }
+                        Err(_) => return Err(fail("Insufficient product stock.")),
+                    },
+                },
+            }
         };
         order_fulfillmentline::ActiveModel {
             order_line_id: Set(item.order_line_id),
@@ -263,7 +287,18 @@ pub async fn create_fulfillment(
         let updated_line = lam.update(&txn).await?;
         line_by_id.insert(item.order_line_id, updated_line);
         if let Some(sid) = stock_id {
-            decrease_stock_qty(&txn, sid, item.quantity).await?;
+            if allow_stock_to_be_exceeded {
+                let s = warehouse_stock::Entity::find_by_id(sid)
+                    .lock(LockType::Update)
+                    .one(&txn)
+                    .await?
+                    .ok_or_else(|| fail("stock not found"))?;
+                let mut am: warehouse_stock::ActiveModel = s.into();
+                am.quantity = Set(am.quantity.clone().unwrap() - item.quantity);
+                am.update(&txn).await?;
+            } else {
+                decrease_stock_qty(&txn, sid, item.quantity).await?;
+            }
         }
     }
     refresh_order_status(&txn, order_id).await?;
@@ -650,6 +685,34 @@ pub async fn return_and_refund_full(
     include_shipping: bool,
     amount_override: Option<rust_decimal::Decimal>,
 ) -> Result<ReturnRefundView> {
+    return_and_refund_ext(
+        db,
+        order_id,
+        items,
+        reason,
+        restock,
+        transaction_item_id,
+        include_shipping,
+        amount_override,
+        false,
+    )
+    .await
+}
+
+/// Extended variant of [`return_and_refund_full`] allowing empty `reason`
+/// (used by `orderFulfillmentRefundProducts`, which has no reason argument).
+#[allow(clippy::too_many_arguments)]
+pub async fn return_and_refund_ext(
+    db: &DatabaseConnection,
+    order_id: Uuid,
+    items: &[FulfillItem],
+    reason: &str,
+    restock: bool,
+    transaction_item_id: Option<i32>,
+    include_shipping: bool,
+    amount_override: Option<rust_decimal::Decimal>,
+    allow_empty_reason: bool,
+) -> Result<ReturnRefundView> {
     use sea_orm::{sea_query::LockType, TransactionTrait};
     let txn = db.begin().await?;
     // Shared lock contract: the order row first.
@@ -664,7 +727,7 @@ pub async fn return_and_refund_full(
         }
         _ => {}
     }
-    if reason.is_empty() {
+    if !allow_empty_reason && reason.is_empty() {
         return Err(fail("reason is required"));
     }
     let fulfillment_id = refund_fulfillment_in(&txn, order_id, items, reason, restock).await?;
@@ -777,11 +840,8 @@ pub async fn approve_fulfillment(
         .one(&txn)
         .await?
         .ok_or_else(|| fail("fulfillment not found"))?;
-    order_order::Entity::find_by_id(order_id)
-        .select_only()
-        .column(order_order::Column::Id)
+    let order = order_order::Entity::find_by_id(order_id)
         .lock(LockType::Update)
-        .into_tuple::<Uuid>()
         .one(&txn)
         .await?
         .ok_or_else(|| fail("order not found"))?;
@@ -797,6 +857,56 @@ pub async fn approve_fulfillment(
         .filter(order_fulfillmentline::Column::FulfillmentId.eq(fulfillment_id))
         .all(&txn)
         .await?;
+    // Preorder check (Saleor `FulfillmentApprove.clean_input` runs BEFORE unpaid & stock).
+    let now = Utc::now();
+    for fl in &lines {
+        if let Some(l) = order_orderline::Entity::find_by_id(fl.order_line_id).one(&txn).await? {
+            if let Some(vid) = l.variant_id {
+                if let Some(v) = product_productvariant::Entity::find_by_id(vid)
+                    .one(&txn)
+                    .await?
+                {
+                    let preorder_active = v.is_preorder
+                        && v.preorder_end_date
+                            .map(|d| d.with_timezone(&Utc) > now)
+                            .unwrap_or(true);
+                    if preorder_active {
+                        return Err(fail(format!(
+                            "Can not fulfill preorder variant. order_line_id={}",
+                            l.id
+                        )));
+                    }
+                }
+            }
+        }
+    }
+    // Unpaid check (Saleor `FulfillmentApprove.clean_input` checks site settings BEFORE stock).
+    let allow_unpaid: bool = crate::entities::site_sitesettings::Entity::find()
+        .order_by_asc(crate::entities::site_sitesettings::Column::Id)
+        .select_only()
+        .column(crate::entities::site_sitesettings::Column::FulfillmentAllowUnpaid)
+        .into_tuple::<bool>()
+        .one(&txn)
+        .await?
+        .unwrap_or(true);
+    if !allow_unpaid && order.total_gross_amount > rust_decimal::Decimal::ZERO {
+        let txn_charged: rust_decimal::Decimal =
+            crate::entities::payment_transactionitem::Entity::find()
+                .select_only()
+                .column(crate::entities::payment_transactionitem::Column::ChargedValue)
+                .filter(crate::entities::payment_transactionitem::Column::OrderId.eq(order.id))
+                .into_tuple::<rust_decimal::Decimal>()
+                .all(&txn)
+                .await?
+                .into_iter()
+                .sum();
+        let paid = order.total_charged_amount.max(txn_charged);
+        let fully_paid = paid >= order.total_gross_amount
+            || matches!(order.charge_status.as_str(), "full" | "overcharged");
+        if !fully_paid {
+            return Err(fail("Cannot fulfill unpaid order."));
+        }
+    }
     let vids: Vec<i32> = {
         let mut v = vec![];
         for fl in &lines {
@@ -823,6 +933,7 @@ pub async fn approve_fulfillment(
         };
         if allow_exceeded {
             let s = warehouse_stock::Entity::find_by_id(sid)
+                .lock(LockType::Update)
                 .one(&txn)
                 .await?
                 .ok_or_else(|| fail("stock not found"))?;
@@ -911,13 +1022,27 @@ pub async fn cancel_fulfillment_to(
             .one(&txn)
             .await?
             .ok_or_else(|| fail("order line not found"))?;
+        let vid = line.variant_id;
+        let is_gift_card = line.is_gift_card;
         let mut lam: order_orderline::ActiveModel = line.into();
         lam.quantity_fulfilled = Set((lam.quantity_fulfilled.clone().unwrap() - fl.quantity).max(0));
         lam.update(&txn).await?;
-        let vid: Option<i32> = order_orderline::Entity::find_by_id(fl.order_line_id)
-            .one(&txn)
-            .await?
-            .and_then(|l| l.variant_id);
+        if is_gift_card {
+            continue;
+        }
+        let is_tracked = match vid {
+            Some(v) => product_productvariant::Entity::find_by_id(v)
+                .select_only()
+                .column(product_productvariant::Column::TrackInventory)
+                .into_tuple::<bool>()
+                .one(&txn)
+                .await?
+                .unwrap_or(true),
+            None => false,
+        };
+        if !is_tracked {
+            continue;
+        }
         let sid = match (warehouse_id, vid) {
             (Some(wid), Some(vid)) => stock_for_variant_warehouse(&txn, vid, wid)
                 .await?

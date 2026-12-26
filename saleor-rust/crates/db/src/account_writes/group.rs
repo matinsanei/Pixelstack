@@ -96,10 +96,13 @@ async fn apply_group_members(
     add: bool,
 ) -> Result<()> {
     for uid in user_ids {
-        if identity(db, *uid).await?.is_none() {
+        let Some(ident) = identity(db, *uid).await? else {
             return Err(fail(format!("user {uid} not found")));
-        }
+        };
         if add {
+            if !ident.is_staff {
+                return Err(fail("Cannot assign non-staff user to permission group."));
+            }
             account_user_groups::ActiveModel {
                 user_id: Set(*uid),
                 group_id: Set(gid),
