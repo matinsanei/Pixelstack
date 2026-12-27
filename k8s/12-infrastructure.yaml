@@ -268,7 +268,9 @@ metadata:
   namespace: pixelstack
 spec:
   serviceName: clickhouse
-  replicas: 2
+  # Single-node until ClickHouse Keeper + remote_servers/macros ConfigMap
+  # are provisioned; scaling >1 without Keeper creates split-brain nodes.
+  replicas: 1
   selector:
     matchLabels:
       app: clickhouse
