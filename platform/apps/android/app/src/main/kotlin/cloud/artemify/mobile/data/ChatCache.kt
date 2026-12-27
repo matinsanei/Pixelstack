@@ -8,6 +8,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * ChatCache provides an instant 0ms local message cache (Memory + Persistent Disk).
@@ -22,6 +23,8 @@ object ChatCache {
 
     private val mem = ConcurrentHashMap<String, List<SocialMessage>>()
     private val scope = CoroutineScope(Dispatchers.IO)
+    private val writeLock = Any()
+    private val sessionGeneration = AtomicLong(0L)
 
     /**
      * Get cached messages synchronously (memory first, then disk).
@@ -52,18 +55,22 @@ object ChatCache {
     fun put(context: Context, username: String, messages: List<SocialMessage>) {
         if (messages.isEmpty()) return
         val key = sanitize(username)
+        val gen = sessionGeneration.get()
         // Store up to the latest 100 messages for quick loading
         val trimmed = if (messages.size > 100) messages.takeLast(100) else messages
         mem[key] = trimmed
 
         scope.launch {
-            try {
-                val dir = cacheDir(context)
-                if (!dir.exists()) dir.mkdirs()
-                val file = File(dir, "$key.json")
-                val text = json.encodeToString(ListSerializer(SocialMessage.serializer()), trimmed)
-                file.writeText(text)
-            } catch (_: Throwable) {
+            synchronized(writeLock) {
+                if (sessionGeneration.get() != gen) return@launch
+                try {
+                    val dir = cacheDir(context)
+                    if (!dir.exists()) dir.mkdirs()
+                    val file = File(dir, "$key.json")
+                    val text = json.encodeToString(ListSerializer(SocialMessage.serializer()), trimmed)
+                    file.writeText(text)
+                } catch (_: Throwable) {
+                }
             }
         }
     }
@@ -75,14 +82,19 @@ object ChatCache {
         if (username != null) {
             val key = sanitize(username)
             mem.remove(key)
-            try {
-                File(cacheDir(context), "$key.json").delete()
-            } catch (_: Throwable) {}
+            synchronized(writeLock) {
+                try {
+                    File(cacheDir(context), "$key.json").delete()
+                } catch (_: Throwable) {}
+            }
         } else {
+            sessionGeneration.incrementAndGet()
             mem.clear()
-            try {
-                cacheDir(context).deleteRecursively()
-            } catch (_: Throwable) {}
+            synchronized(writeLock) {
+                try {
+                    cacheDir(context).deleteRecursively()
+                } catch (_: Throwable) {}
+            }
         }
     }
 
