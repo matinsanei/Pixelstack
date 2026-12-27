@@ -2555,6 +2555,7 @@ impl CommerceQuery {
 
     /// Saleor `shippingZone(id)`.
     async fn shipping_zone(&self, ctx: &Context<'_>, id: ID, channel: Option<String>) -> Result<Option<gen::ShippingZone>> {
+        crate::account::require_any_perm(ctx, &["manage_shipping"]).await?;
         let _ = channel;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         use base64::Engine as _;

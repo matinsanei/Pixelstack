@@ -6227,7 +6227,7 @@ impl CatalogWriteMutation {
         };
         let mut seen_wids = std::collections::HashSet::new();
         let mut parsed_stocks = Vec::with_capacity(stocks.len());
-        for s in &stocks {
+        for (idx, s) in stocks.iter().enumerate() {
             let Some(wid) = crate::common::parse_uuid_gid(&s.warehouse.0) else {
                 return Ok(gen::ProductVariantStocksUpdate {
                     product_variant: None,
@@ -6241,7 +6241,7 @@ impl CatalogWriteMutation {
                         field: Some("warehouse".into()),
                         message: Some("Duplicated warehouse id.".into()),
                         code: Some("UNIQUE".into()),
-                        index: None,
+                        index: Some(idx as i32),
                     }],
                 });
             }

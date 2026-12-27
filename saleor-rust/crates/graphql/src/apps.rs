@@ -1254,11 +1254,14 @@ impl AppsMutation {
                 return Ok(err(e.to_string()));
             }
         };
-        if let Some(ident) = input.identifier.clone().filter(|s| !s.trim().is_empty()) {
-            if let Err(e) = saleor_rustify_db::apps::update_app(&txn, aid, None, Some(ident), None).await {
-                let _ = txn.rollback().await;
-                return Ok(err(e.to_string()));
-            }
+        let target_ident = input
+            .identifier
+            .clone()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| crate::common::gid("App", aid));
+        if let Err(e) = saleor_rustify_db::apps::update_app(&txn, aid, None, Some(target_ident), None).await {
+            let _ = txn.rollback().await;
+            return Ok(err(e.to_string()));
         }
         let raw = match saleor_rustify_db::apps::create_app_token(&txn, aid, "default").await {
             Ok((_, r)) => r,
@@ -1809,7 +1812,10 @@ impl AppsMutation {
     ) -> Result<GqlAppSelfUpdate> {
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
-        let aid = crate::account::app_caller(ctx, db).await?;
+        let aid = match crate::account::app_caller(ctx, db).await {
+            Ok(a) => a,
+            Err(_) => return Err(crate::common::permission_denied(&[])),
+        };
         use sea_orm::{ActiveModelTrait, EntityTrait, Set};
         let row = saleor_rustify_db::entities::app_app::Entity::find_by_id(aid)
             .one(db)

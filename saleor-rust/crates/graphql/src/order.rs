@@ -1334,7 +1334,8 @@ impl OrderQuery {
                 .column(CCol::OrderMarkAsPaidStrategy)
                 .column(CCol::AllowUnpaidOrders)
                 .column(CCol::DraftOrderLinePriceFreezePeriod)
-                .order_by_asc(CCol::Id)
+                .filter(CCol::IsActive.eq(true))
+                .order_by_asc(CCol::Slug)
                 .into_tuple::<(String, Option<bool>, Option<bool>, Option<i32>, String, bool, Option<i32>)>()
                 .one(db)
                 .await
@@ -2439,7 +2440,12 @@ impl OrderMutation {
         if let Err(e) =
             saleor_rustify_db::order_ops::capture_order(db, oid, amt, opt_uid(uid)).await
         {
-            let mut err = oerr(e.to_string());
+            let msg = e.to_string();
+            let mut err = oerr(if msg.contains("no transactions") || msg.contains("no payment") {
+                "There's no payment associated with the order.".to_string()
+            } else {
+                msg
+            });
             if err.field.is_none() {
                 err.field = Some("payment".into());
             }
@@ -2475,7 +2481,12 @@ impl OrderMutation {
             .parse::<rust_decimal::Decimal>()
             .unwrap_or(rust_decimal::Decimal::ZERO);
         if let Err(e) = saleor_rustify_db::order_ops::refund_order(db, oid, amt, if uid > 0 { Some(uid) } else { None }).await {
-            let mut err = oerr(e.to_string());
+            let msg = e.to_string();
+            let mut err = oerr(if msg.contains("nothing available to refund") || msg.contains("no payment") {
+                "There's no payment associated with the order.".to_string()
+            } else {
+                msg
+            });
             if err.field.is_none() {
                 err.field = Some("payment".into());
             } else if err.code.as_deref() == Some("CANNOT_REFUND") {
@@ -2505,7 +2516,12 @@ impl OrderMutation {
             crate::account::require_channel_access(ctx, db, ch_id).await?;
         }
         if let Err(e) = saleor_rustify_db::order_ops::void_order(db, oid, opt_uid(uid)).await {
-            let mut err = oerr(e.to_string());
+            let msg = e.to_string();
+            let mut err = oerr(if msg.contains("nothing available to void") || msg.contains("no payment") {
+                "There's no payment associated with the order.".to_string()
+            } else {
+                msg
+            });
             if err.field.is_none() {
                 err.field = Some("payment".into());
             }
@@ -4870,9 +4886,6 @@ impl OrderMutation {
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         authorize(ctx, crate::context::MANAGE_ORDERS).await?;
-        let (uid, _) = crate::account::requester(ctx, db)
-            .await
-            .unwrap_or((0, String::new()));
         let oid = parse_id(&order_id.0);
         if oid.is_nil() {
             return Ok(GqlInvoiceCreate {
@@ -4945,11 +4958,12 @@ impl OrderMutation {
             .as_ref()
             .map(meta_value)
             .unwrap_or(serde_json::Value::Object(Default::default()));
+        let (req_uid, req_app_id, _is_user) = requester_actor(ctx, db).await;
         let row = match saleor_rustify_db::invoices::request_invoice(
             db,
             oid,
             Some(number.clone()),
-            opt_uid(uid),
+            req_uid,
         )
         .await
         {
@@ -4961,7 +4975,7 @@ impl OrderMutation {
                 })
             }
         };
-        match saleor_rustify_db::invoices::fulfill_invoice(db, row.id, &number, &url, opt_uid(uid))
+        match saleor_rustify_db::invoices::fulfill_invoice(db, row.id, &number, &url, req_uid)
             .await
         {
             Ok(mut full) => {
@@ -4977,6 +4991,29 @@ impl OrderMutation {
                     am.private_metadata = Set(pmeta);
                     full = am.update(db).await.map_err(|e| Error::new(e.to_string()))?;
                 }
+                let _ = saleor_rustify_db::entities::order_orderevent::ActiveModel {
+                    date: Set(chrono::Utc::now().into()),
+                    r#type: Set("invoice_generated".to_string()),
+                    parameters: Set(serde_json::json!({"invoice_number": number})),
+                    order_id: Set(oid),
+                    user_id: Set(req_uid),
+                    app_id: Set(req_app_id),
+                    ..Default::default()
+                }
+                .insert(db)
+                .await;
+                let _ = saleor_rustify_db::entities::invoice_invoiceevent::ActiveModel {
+                    date: Set(chrono::Utc::now().into()),
+                    r#type: Set("created".to_string()),
+                    parameters: Set(serde_json::json!({"number": number, "url": url})),
+                    invoice_id: Set(Some(full.id)),
+                    order_id: Set(Some(oid)),
+                    user_id: Set(req_uid),
+                    app_id: Set(req_app_id),
+                    ..Default::default()
+                }
+                .insert(db)
+                .await;
                 let mut inv = assemble_invoice(&full);
                 inv.order = order_view(db, oid).await?.map(Box::new);
                 Ok(GqlInvoiceCreate {

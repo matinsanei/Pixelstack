@@ -2497,6 +2497,15 @@ impl AccountMutation {
         require_perm(ctx, "manage_customer_types_and_attributes").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::CustomerTypeCreate { customer_type: None, errors: vec![cterr(None, m)] };
+        let name_missing = input.name.as_deref().map(str::trim).unwrap_or("").is_empty();
+        let slug_missing = input.slug.as_deref().map(str::trim).unwrap_or("").is_empty();
+        if name_missing {
+            let mut errors = vec![cterr(Some("name".into()), "This field is required.".into())];
+            if slug_missing {
+                errors.push(cterr(Some("slug".into()), "This field is required.".into()));
+            }
+            return Ok(gen::CustomerTypeCreate { customer_type: None, errors });
+        }
         let c = saleor_rustify_db::customer_types::CustomerTypeCreate {
             name: input.name.clone(), slug: input.slug.clone(), is_default: input.is_default.unwrap_or(false),
         };
@@ -2512,7 +2521,10 @@ impl AccountMutation {
     async fn customer_type_update(&self, ctx: &Context<'_>, id: ID, input: gen::CustomerTypeUpdateInput) -> Result<gen::CustomerTypeUpdate> {
         require_perm(ctx, "manage_customer_types_and_attributes").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let err = |m: String| gen::CustomerTypeUpdate { customer_type: None, errors: vec![cterr_u(None, m)] };
+        let err = |m: String| {
+            let f = if m.contains("unset default") { Some("isDefault".into()) } else { None };
+            gen::CustomerTypeUpdate { customer_type: None, errors: vec![cterr_u(f, m)] }
+        };
         let Some(ct) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
             return Ok(err("bad customer type id".into()));
         };
@@ -2531,12 +2543,20 @@ impl AccountMutation {
     async fn customer_type_delete(&self, ctx: &Context<'_>, id: ID) -> Result<gen::CustomerTypeDelete> {
         require_perm(ctx, "manage_customer_types_and_attributes").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let err = |m: String| gen::CustomerTypeDelete { customer_type: None, errors: vec![cterr_d(None, m)] };
+        let err = |m: String| {
+            let f = if m.contains("default customer type") || m.contains("not found") || m.contains("bad customer type id") {
+                Some("id".into())
+            } else {
+                None
+            };
+            gen::CustomerTypeDelete { customer_type: None, errors: vec![cterr_d(f, m)] }
+        };
         let Some(ct) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
             return Ok(err("bad customer type id".into()));
         };
+        let existing = assemble_customer_type(db, ct).await.ok().flatten();
         match saleor_rustify_db::customer_types::delete_customer_type(db, ct).await {
-            Ok(()) => Ok(gen::CustomerTypeDelete { customer_type: None, errors: vec![] }),
+            Ok(()) => Ok(gen::CustomerTypeDelete { customer_type: existing, errors: vec![] }),
             Err(e) => Ok(err(e.to_string())),
         }
     }
