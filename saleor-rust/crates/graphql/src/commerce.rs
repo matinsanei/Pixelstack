@@ -4053,8 +4053,22 @@ impl CommerceQuery {
                 .filter(saleor_rustify_db::entities::menu_menu::Column::Name.eq(n))
                 .one(db).await.map_err(|e| Error::new(e.to_string()))?.map(|m| m.slug)
         } else if let Some(i) = id {
+            use base64::Engine as _;
             use sea_orm::EntityTrait;
-            let pk: i32 = saleor_rustify_db::catalog::parse_gid(&i.0).unwrap_or(-1);
+            let decoded = base64::engine::general_purpose::STANDARD
+                .decode(i.0.as_bytes())
+                .ok()
+                .and_then(|b| String::from_utf8(b).ok())
+                .ok_or_else(|| Error::new(format!("Invalid ID: {}. Expected: Menu.", i.0)))?;
+            let Some((kind, pk_s)) = decoded.split_once(':') else {
+                return Err(Error::new(format!("Invalid ID: {}. Expected: Menu.", i.0)));
+            };
+            if kind != "Menu" {
+                return Ok(None);
+            }
+            let Ok(pk) = pk_s.parse::<i32>() else {
+                return Err(Error::new(format!("Invalid ID: {}. Expected: Menu.", i.0)));
+            };
             saleor_rustify_db::entities::menu_menu::Entity::find_by_id(pk).one(db).await.map_err(|e| Error::new(e.to_string()))?.map(|m| m.slug)
         } else { None };
         let m = match resolved_slug {
@@ -7891,7 +7905,7 @@ pub(crate) async fn assemble_gift_card(
         let bal = params.get("balance");
         let bal_cur = bal.and_then(|b| b.get("currency")).and_then(|c| c.as_str()).unwrap_or(&cur).to_string();
         let get_bal = |k: &str| bal.and_then(|b| b.get(k)).and_then(|v| mnode(v, &bal_cur));
-        let asg = if etype == "ASSIGNED_TO_USER" || etype == "UNASSIGNED_FROM_USER" {
+        let asg = if etype.eq_ignore_ascii_case("ASSIGNED_TO_USER") || etype.eq_ignore_ascii_case("UNASSIGNED_FROM_USER") {
             Some(gen::GiftCardEventAssignment {
                 old_assigned_to: params.get("previous_assigned_to_id").and_then(|v| v.as_i64()).map(|v| v as i32)
                     .and_then(|u| users.get(&u)).map(|u| Box::new(u.clone())),
@@ -7909,7 +7923,7 @@ pub(crate) async fn assemble_gift_card(
         events.push(gen::GiftCardEvent {
             id: Some(ID(crate::common::gid("GiftCardEvent", eid))),
             date: None,
-            r#type: Some(etype.clone()),
+            r#type: Some(etype.to_uppercase()),
             user: euid.and_then(|u| users.get(&u)).map(|u| Box::new(u.clone())),
             app: eaid.and_then(|a| apps.get(&a)).cloned(),
             message: params.get("message").and_then(|v| v.as_str()).map(|s| s.to_string()),

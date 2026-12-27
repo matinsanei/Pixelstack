@@ -1227,7 +1227,7 @@ impl AppsMutation {
     /// Register an app manually (Django `appCreate`): row + first token.
     async fn app_create(&self, ctx: &Context<'_>, input: gen::AppInput) -> Result<gen::AppCreate> {
         use sea_orm::TransactionTrait;
-        let req_id = crate::account::require_perm(ctx, "manage_apps").await?;
+        let req_id = crate::account::require_user_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::AppCreate {
             auth_token: None,
@@ -1278,7 +1278,7 @@ impl AppsMutation {
     /// Update an app (Django `appUpdate`).
     async fn app_update(&self, ctx: &Context<'_>, id: ID, input: gen::AppInput) -> Result<gen::AppUpdate> {
         use sea_orm::{ConnectionTrait, DatabaseBackend, EntityTrait, Statement, TransactionTrait};
-        let req_id = crate::account::require_perm(ctx, "manage_apps").await?;
+        let req_id = crate::account::require_user_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let Some(aid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
             return Ok(gen::AppUpdate {
@@ -1556,7 +1556,7 @@ impl AppsMutation {
     /// the app row + permissions, close the installation job.
     async fn app_install(&self, ctx: &Context<'_>, input: gen::AppInstallInput) -> Result<gen::AppInstall> {
         use sea_orm::TransactionTrait;
-        let req_id = crate::account::require_perm(ctx, "manage_apps").await?;
+        let req_id = crate::account::require_user_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::AppInstall { errors: vec![apperr(None, m)], app_installation: None };
         let want: Vec<String> = input.permissions.clone().unwrap_or_default().iter().map(|p| crate::common::permission_enum_codename(*p).to_string()).collect();
