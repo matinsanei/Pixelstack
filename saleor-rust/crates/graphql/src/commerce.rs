@@ -1940,10 +1940,21 @@ impl CommerceQuery {
             .select_only()
             .column(saleor_rustify_db::entities::page_pagetype::Column::Id)
             .filter(cond);
-        q = if asc {
-            q.order_by_asc(saleor_rustify_db::entities::page_pagetype::Column::Id)
-        } else {
-            q.order_by_desc(saleor_rustify_db::entities::page_pagetype::Column::Id)
+        q = match sort_by.as_ref().map(|s| s.field) {
+            Some(gen::PageTypeSortField::SLUG) if asc => q
+                .order_by_asc(saleor_rustify_db::entities::page_pagetype::Column::Slug)
+                .order_by_asc(saleor_rustify_db::entities::page_pagetype::Column::Id),
+            Some(gen::PageTypeSortField::SLUG) => q
+                .order_by_desc(saleor_rustify_db::entities::page_pagetype::Column::Slug)
+                .order_by_desc(saleor_rustify_db::entities::page_pagetype::Column::Id),
+            Some(gen::PageTypeSortField::NAME) if asc => q
+                .order_by_asc(saleor_rustify_db::entities::page_pagetype::Column::Name)
+                .order_by_asc(saleor_rustify_db::entities::page_pagetype::Column::Id),
+            Some(gen::PageTypeSortField::NAME) => q
+                .order_by_desc(saleor_rustify_db::entities::page_pagetype::Column::Name)
+                .order_by_desc(saleor_rustify_db::entities::page_pagetype::Column::Id),
+            None if asc => q.order_by_asc(saleor_rustify_db::entities::page_pagetype::Column::Id),
+            None => q.order_by_desc(saleor_rustify_db::entities::page_pagetype::Column::Id),
         };
         let ids: Vec<i32> = q.into_tuple().all(db).await.map_err(|e| Error::new(e.to_string()))?;
         let off = after.and_then(|c| crate::common::decode_cursor(&c)).unwrap_or(0);
@@ -3229,7 +3240,21 @@ impl CommerceQuery {
     async fn menu_item(&self, ctx: &Context<'_>, id: ID, channel: Option<String>) -> Result<Option<gen::MenuItem>> {
         let _ = channel;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let Some(mid) = saleor_rustify_db::catalog::parse_gid(&id.0) else { return Ok(None) };
+        use base64::Engine as _;
+        let decoded = base64::engine::general_purpose::STANDARD
+            .decode(id.0.as_bytes())
+            .ok()
+            .and_then(|b| String::from_utf8(b).ok())
+            .ok_or_else(|| Error::new(format!("Invalid ID: {}. Expected: MenuItem.", id.0)))?;
+        let Some((kind, pk_s)) = decoded.split_once(':') else {
+            return Err(Error::new(format!("Invalid ID: {}. Expected: MenuItem.", id.0)));
+        };
+        if kind != "MenuItem" {
+            return Ok(None);
+        }
+        let Ok(mid) = pk_s.parse::<i32>() else {
+            return Err(Error::new(format!("Invalid ID: {}. Expected: MenuItem.", id.0)));
+        };
         menu_item_node(db, mid).await.map_err(Error::new)
     }
 

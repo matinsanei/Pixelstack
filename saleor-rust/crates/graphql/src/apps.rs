@@ -1829,8 +1829,12 @@ impl AppsMutation {
             let trimmed = reason.trim();
             let new_val = if trimmed.is_empty() {
                 None
+            } else if trimmed.chars().count() > 2048 {
+                let mut s: String = trimmed.chars().take(2047).collect();
+                s.push('…');
+                Some(s)
             } else {
-                Some(trimmed.chars().take(2048).collect::<String>())
+                Some(trimmed.to_string())
             };
             let mut am: saleor_rustify_db::entities::app_app::ActiveModel = row.into();
             am.deprecation_reason = Set(new_val);
