@@ -795,7 +795,7 @@ impl AccountQuery {
         match uid {
             None => Ok(None),
             Some(uid) => {
-                let claims_id = uid.to_string();
+                let claims_id = crate::common::gid("User", uid);
                 assemble_user(db, uid, &claims_id).await.map(Some).map_err(Error::new)
             }
         }
@@ -1086,6 +1086,10 @@ impl GqlAccountError {
     /// Saleor `AccountError.permissions` (empty when no specific permissions
     /// are attached; exposed via `#[ComplexObject]` to keep struct literals stable).
     async fn permissions(&self) -> Vec<gen::PermissionEnum> {
+        vec![]
+    }
+
+    async fn users(&self) -> Vec<ID> {
         vec![]
     }
 }
@@ -1567,11 +1571,12 @@ impl AccountMutation {
         let req = require_user_perm(ctx, "manage_staff").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let Some(uid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
-            return Ok(gen::StaffDelete { errors: vec![serr(Some("id".into()), "bad user id".into())] });
+            return Ok(gen::StaffDelete { user: None, errors: vec![serr(Some("id".into()), "bad user id".into())] });
         };
+        let existing = assemble_user(db, uid, &crate::common::gid("User", uid)).await.ok();
         match saleor_rustify_db::account_writes::delete_user(db, req, uid, true).await {
-            Ok(()) => Ok(gen::StaffDelete { errors: vec![] }),
-            Err(e) => Ok(gen::StaffDelete { errors: vec![serr(None, e.to_string())] }),
+            Ok(()) => Ok(gen::StaffDelete { user: existing, errors: vec![] }),
+            Err(e) => Ok(gen::StaffDelete { user: None, errors: vec![serr(None, e.to_string())] }),
         }
     }
 
@@ -2211,11 +2216,12 @@ impl AccountMutation {
         let req = require_user_perm(ctx, "manage_staff").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let Some(gid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
-            return Ok(gen::PermissionGroupDelete { errors: vec![gerr(Some("id".into()), "bad group id".into())] });
+            return Ok(gen::PermissionGroupDelete { group: None, errors: vec![gerr(Some("id".into()), "bad group id".into())] });
         };
+        let existing = assemble_group(db, gid, true).await.ok().flatten();
         match saleor_rustify_db::account_writes::delete_group_full(db, req, gid).await {
-            Ok(()) => Ok(gen::PermissionGroupDelete { errors: vec![] }),
-            Err(e) => Ok(gen::PermissionGroupDelete { errors: vec![gerr(None, e.to_string())] }),
+            Ok(()) => Ok(gen::PermissionGroupDelete { group: existing, errors: vec![] }),
+            Err(e) => Ok(gen::PermissionGroupDelete { group: None, errors: vec![gerr(None, e.to_string())] }),
         }
     }
 

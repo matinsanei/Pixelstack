@@ -2820,13 +2820,22 @@ pub(crate) async fn assemble_list_products(
             Option<chrono::DateTime<chrono::Utc>>,
         ),
     > = HashMap::new();
+    let mut prod_meta: HashMap<i32, (serde_json::Value, serde_json::Value)> = HashMap::new();
     if !pids.is_empty() {
-        let rows = qall(format!("SELECT id, description::text, seo_title, seo_description, rating, tax_class_id, external_reference, updated_at FROM product_product WHERE id IN ({})", in_list(pids.len())),
+        let rows = qall(format!("SELECT id, description::text, seo_title, seo_description, rating, tax_class_id, external_reference, updated_at, metadata, private_metadata FROM product_product WHERE id IN ({})", in_list(pids.len())),
                 pids.iter().map(|i| (*i).into()).collect()).await.map_err(|e| Error::new(e.to_string()))?;
         for r in rows {
+            let rid = r.try_get::<i32>("", "id")
+                .map_err(|e| Error::new(e.to_string()))?;
+            prod_meta.insert(
+                rid,
+                (
+                    r.try_get::<serde_json::Value>("", "metadata").unwrap_or_else(|_| serde_json::json!({})),
+                    r.try_get::<serde_json::Value>("", "private_metadata").unwrap_or_else(|_| serde_json::json!({})),
+                ),
+            );
             extras.insert(
-                r.try_get::<i32>("", "id")
-                    .map_err(|e| Error::new(e.to_string()))?,
+                rid,
                 (
                     r.try_get::<Option<String>>("", "description")
                         .ok()
@@ -3158,14 +3167,18 @@ pub(crate) async fn assemble_list_products(
                     })
                 })
                 .collect();
+            let (p_meta, p_priv_meta) = prod_meta
+                .get(&pid)
+                .map(|(m, pm)| (crate::common::json_to_metadata_items(m), crate::common::json_to_metadata_items(pm)))
+                .unwrap_or_default();
             gen::Product {
                 id: Some(ID(crate::common::gid("Product", &p.id))),
                 available_for_purchase_at: avail_at,
                 name: Some(p.name),
                 slug: Some(p.slug),
                 default_variant,
-                private_metadata: vec![],
-                metadata: vec![],
+                private_metadata: p_priv_meta,
+                metadata: p_meta,
                 seo_title: seo_t,
                 seo_description: seo_d,
                 description: desc.map(gen::GenJSONString),
@@ -4323,10 +4336,23 @@ async fn assemble_product_type(
             });
         }
     }
+    let (pt_meta, pt_priv_meta): (serde_json::Value, serde_json::Value) = {
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::product_producttype::Entity::find_by_id(tid)
+            .select_only()
+            .column(saleor_rustify_db::entities::product_producttype::Column::Metadata)
+            .column(saleor_rustify_db::entities::product_producttype::Column::PrivateMetadata)
+            .into_tuple::<(serde_json::Value, serde_json::Value)>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| (serde_json::json!({}), serde_json::json!({})))
+    };
     Ok(Some(gen::ProductType {
         id: Some(ID(crate::common::gid("ProductType", tid))),
-        private_metadata: vec![],
-        metadata: vec![],
+        private_metadata: crate::common::json_to_metadata_items(&pt_priv_meta),
+        metadata: crate::common::json_to_metadata_items(&pt_meta),
         name: Some(name),
         slug: Some(slug),
         has_variants: Some(has_variants),
@@ -4355,8 +4381,8 @@ async fn assemble_media(
     let Some(m) = m else { return Ok(None) };
     Ok(Some(gen::ProductMedia {
         id: Some(ID(crate::common::gid("ProductMedia", mid))),
-        private_metadata: vec![],
-        metadata: vec![],
+        private_metadata: crate::common::json_to_metadata_items(&m.private_metadata),
+        metadata: crate::common::json_to_metadata_items(&m.metadata),
         sort_order: m.sort_order,
         alt: Some(m.alt.clone()),
         r#type: Some(m.r#type.clone()),

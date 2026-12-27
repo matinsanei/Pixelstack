@@ -84,13 +84,16 @@ pub async fn has_permission(
     user_id: i32,
     codename: &str,
 ) -> Result<bool> {
-    let Some(perm) = permission_permission::Entity::find()
+    let perm_ids: Vec<i32> = permission_permission::Entity::find()
+        .select_only()
+        .column(permission_permission::Column::Id)
         .filter(permission_permission::Column::Codename.eq(codename))
-        .one(db)
-        .await?
-    else {
+        .into_tuple::<i32>()
+        .all(db)
+        .await?;
+    if perm_ids.is_empty() {
         return Ok(false);
-    };
+    }
     let Some((is_active, is_staff, is_superuser)) = account_user::Entity::find_by_id(user_id)
         .select_only()
         .column(account_user::Column::IsActive)
@@ -110,7 +113,7 @@ pub async fn has_permission(
     }
     if account_user_user_permissions::Entity::find()
         .filter(account_user_user_permissions::Column::UserId.eq(user_id))
-        .filter(account_user_user_permissions::Column::PermissionId.eq(perm.id))
+        .filter(account_user_user_permissions::Column::PermissionId.is_in(perm_ids.clone()))
         .one(db)
         .await?
         .is_some()
@@ -129,7 +132,7 @@ pub async fn has_permission(
     }
     Ok(account_group_permissions::Entity::find()
         .filter(account_group_permissions::Column::GroupId.is_in(group_ids))
-        .filter(account_group_permissions::Column::PermissionId.eq(perm.id))
+        .filter(account_group_permissions::Column::PermissionId.is_in(perm_ids))
         .one(db)
         .await?
         .is_some())

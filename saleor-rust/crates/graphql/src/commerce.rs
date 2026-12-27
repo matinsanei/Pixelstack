@@ -442,6 +442,34 @@ fn promo_rule_from(r: gen::PromotionRuleInput) -> Result<saleor_rustify_db::prom
 }
 
 /// Rule's promotion id (for update/delete payloads).
+async fn record_promo_event(
+    ctx: &Context<'_>,
+    db: &sea_orm::DatabaseConnection,
+    promotion_id: uuid::Uuid,
+    event_type: &str,
+    parameters: serde_json::Value,
+) {
+    use sea_orm::{ActiveModelTrait, Set};
+    let (user_id, app_id) = match crate::account::requester(ctx, db).await {
+        Ok((uid, _)) if uid > 0 => (Some(uid), None),
+        _ => match crate::account::app_caller(ctx, db).await {
+            Ok(aid) if aid > 0 => (None, Some(aid)),
+            _ => (None, None),
+        },
+    };
+    let _ = saleor_rustify_db::entities::discount_promotionevent::ActiveModel {
+        id: Set(uuid::Uuid::new_v4()),
+        date: Set(chrono::Utc::now().into()),
+        r#type: Set(event_type.to_string()),
+        parameters: Set(parameters),
+        promotion_id: Set(promotion_id),
+        user_id: Set(user_id),
+        app_id: Set(app_id),
+    }
+    .insert(db)
+    .await;
+}
+
 async fn rule_promotion(db: &sea_orm::DatabaseConnection, rid: uuid::Uuid) -> Result<uuid::Uuid, Error> {
     use sea_orm::{EntityTrait, QuerySelect};
     saleor_rustify_db::entities::discount_promotionrule::Entity::find_by_id(rid)
@@ -3025,7 +3053,7 @@ impl CommerceQuery {
             if let Some(s) = f.search.as_ref().filter(|s| !s.trim().is_empty()) {
                 params.push(format!("%{}%", s.trim()).into());
                 let p = params.len();
-                conds.push(format!("(v.sku ILIKE ${p} OR p.name ILIKE ${p} OR w.name ILIKE ${p} OR w.slug ILIKE ${p})"));
+                conds.push(format!("(v.sku ILIKE ${p} OR v.name ILIKE ${p} OR p.name ILIKE ${p} OR w.name ILIKE ${p} OR w.slug ILIKE ${p} OR w.email ILIKE ${p})"));
             }
         }
         let where_sql = if conds.is_empty() { String::new() } else { format!("WHERE {}", conds.join(" AND ")) };
@@ -4889,6 +4917,28 @@ impl CommerceMutation {
             Ok(id) => id,
             Err(e) => return Ok(err(e.to_string())),
         };
+        record_promo_event(ctx, db, pid, "promotion_created", serde_json::json!({})).await;
+        {
+            use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+            if let Ok(rids) = saleor_rustify_db::entities::discount_promotionrule::Entity::find()
+                .select_only()
+                .column(saleor_rustify_db::entities::discount_promotionrule::Column::Id)
+                .filter(saleor_rustify_db::entities::discount_promotionrule::Column::PromotionId.eq(pid))
+                .into_tuple::<uuid::Uuid>()
+                .all(db)
+                .await
+            {
+                for rid in rids {
+                    record_promo_event(
+                        ctx,
+                        db,
+                        pid,
+                        "rule_created",
+                        serde_json::json!({"rule_id": crate::common::gid("PromotionRule", rid)}),
+                    ).await;
+                }
+            }
+        }
         Ok(gen::PromotionCreate {
             errors: vec![],
             promotion: assemble_promotion(db, pid).await.map_err(Error::new)?,
@@ -4916,6 +4966,7 @@ impl CommerceMutation {
             // dashboard sends new ranges, never clears — documented).
             return Ok(err(e.to_string()));
         }
+        record_promo_event(ctx, db, pid, "promotion_updated", serde_json::json!({})).await;
         Ok(gen::PromotionUpdate {
             errors: vec![],
             promotion: assemble_promotion(db, pid).await.map_err(Error::new)?,
@@ -4976,6 +5027,13 @@ impl CommerceMutation {
             Ok(id) => id,
             Err(e) => return Ok(err(e.to_string())),
         };
+        record_promo_event(
+            ctx,
+            db,
+            pid,
+            "rule_created",
+            serde_json::json!({"rule_id": crate::common::gid("PromotionRule", rid)}),
+        ).await;
         Ok(gen::PromotionRuleCreate {
             errors: vec![],
             promotion_rule: promotion_rule_view(db, pid, rid).await?,
@@ -5008,6 +5066,13 @@ impl CommerceMutation {
             return Ok(err(e.to_string()));
         }
         let pid = rule_promotion(db, rid).await?;
+        record_promo_event(
+            ctx,
+            db,
+            pid,
+            "rule_updated",
+            serde_json::json!({"rule_id": crate::common::gid("PromotionRule", rid)}),
+        ).await;
         Ok(gen::PromotionRuleUpdate {
             errors: vec![],
             promotion_rule: promotion_rule_view(db, pid, rid).await?,
@@ -5019,11 +5084,23 @@ impl CommerceMutation {
         let _ = crate::account::require_perm(ctx, "manage_discounts").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let rid = crate::common::parse_uuid_gid(&id.0).ok_or_else(|| Error::new("bad rule id"))?;
+        let pid_opt = rule_promotion(db, rid).await.ok();
         match saleor_rustify_db::promo_writes::delete_rule(db, rid).await {
-            Ok(()) => Ok(gen::PromotionRuleDelete {
-                errors: vec![],
-                promotion_rule: None,
-            }),
+            Ok(()) => {
+                if let Some(pid) = pid_opt {
+                    record_promo_event(
+                        ctx,
+                        db,
+                        pid,
+                        "rule_deleted",
+                        serde_json::json!({"rule_id": crate::common::gid("PromotionRule", rid)}),
+                    ).await;
+                }
+                Ok(gen::PromotionRuleDelete {
+                    errors: vec![],
+                    promotion_rule: None,
+                })
+            }
             Err(e) => {
                 let m = e.to_string();
                 Ok(gen::PromotionRuleDelete {
@@ -5767,11 +5844,64 @@ impl CommerceMutation {
         let mut rates = vec![];
         for r in update_tax_class_rates {
             let cid = r.tax_class_id.as_ref().and_then(|t| saleor_rustify_db::catalog::parse_gid(&t.0));
-            let rate = r.rate.map(|x| rust_decimal::Decimal::from_f64_retain(x).unwrap_or(rust_decimal::Decimal::ZERO));
+            let rate = match r.rate {
+                Some(x) if x.is_finite() => match x.to_string().parse::<rust_decimal::Decimal>() {
+                    Ok(d) => Some(d),
+                    Err(_) => {
+                        return Ok(gen::TaxCountryConfigurationUpdate {
+                            tax_country_configuration: None,
+                            errors: vec![gen::TaxCountryConfigurationUpdateError {
+                                field: Some("rate".into()),
+                                code: Some("INVALID".into()),
+                                message: Some("Invalid tax rate.".into()),
+                                tax_class_ids: vec![],
+                            }],
+                        });
+                    }
+                },
+                Some(_) => {
+                    return Ok(gen::TaxCountryConfigurationUpdate {
+                        tax_country_configuration: None,
+                        errors: vec![gen::TaxCountryConfigurationUpdateError {
+                            field: Some("rate".into()),
+                            code: Some("INVALID".into()),
+                            message: Some("Invalid tax rate.".into()),
+                            tax_class_ids: vec![],
+                        }],
+                    });
+                }
+                None => None,
+            };
             rates.push((cid, rate));
         }
         match saleor_rustify_db::ship_tax_writes::update_country_rates(db, &cc, &rates).await {
-            Ok(()) => Ok(gen::TaxCountryConfigurationUpdate { tax_country_configuration: None, errors: vec![] }),
+            Ok(()) => {
+                use sea_orm::{ConnectionTrait, Statement};
+                let rows = db.query_all(Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "SELECT r.tax_class_id, c.name AS class_name, r.rate FROM tax_taxclasscountryrate r LEFT JOIN tax_taxclass c ON c.id = r.tax_class_id WHERE r.country = $1 ORDER BY r.id",
+                    [cc.clone().into()],
+                )).await.map_err(|e| Error::new(e.to_string()))?;
+                let mut list = vec![];
+                for r in rows {
+                    list.push(gen::TaxClassCountryRate {
+                        country: Some(crate::common::GqlCountryDisplay { code: cc.clone(), country: crate::common::country_name(&cc) }),
+                        tax_class: r.try_get::<Option<i32>>("", "tax_class_id").ok().flatten().map(|tc| {
+                            let mut t = crate::metadata::lit_tax_class(crate::common::gid("TaxClass", tc), vec![], vec![]);
+                            t.name = r.try_get::<Option<String>>("", "class_name").ok().flatten();
+                            Box::new(t)
+                        }),
+                        rate: r.try_get::<rust_decimal::Decimal>("", "rate").ok().and_then(|d| d.to_string().parse::<f64>().ok()),
+                    });
+                }
+                Ok(gen::TaxCountryConfigurationUpdate {
+                    tax_country_configuration: Some(gen::TaxCountryConfiguration {
+                        country: Some(crate::common::GqlCountryDisplay { code: cc.clone(), country: crate::common::country_name(&cc) }),
+                        tax_class_country_rates: list,
+                    }),
+                    errors: vec![],
+                })
+            }
             Err(e) => {
                 let m = e.to_string();
                 Ok(gen::TaxCountryConfigurationUpdate {

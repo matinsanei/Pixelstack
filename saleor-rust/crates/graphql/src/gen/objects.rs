@@ -7620,6 +7620,9 @@ pub struct PermissionGroupCreate {
 #[graphql(name = "PermissionGroupDelete")]
 pub struct PermissionGroupDelete {
 
+    #[graphql(name = "group")]
+    pub group: Option<Group>,
+
     #[graphql(name = "errors")]
     pub errors: Vec<PermissionGroupError>,
 
@@ -11326,6 +11329,9 @@ pub struct StaffCreate {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "StaffDelete")]
 pub struct StaffDelete {
+
+    #[graphql(name = "user")]
+    pub user: Option<User>,
 
     #[graphql(name = "errors")]
     pub errors: Vec<StaffError>,

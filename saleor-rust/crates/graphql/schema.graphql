@@ -26,6 +26,7 @@ type AccountError {
 	are attached; exposed via `#[ComplexObject]` to keep struct literals stable).
 	"""
 	permissions: [PermissionEnum!]!
+	users: [ID!]!
 }
 
 input AccountInput {
@@ -5336,7 +5337,8 @@ type Mutation {
 	draftOrderLinesBulkDelete(ids: [ID!]!): GqlDraftLinesBulkDelete!
 	"""
 	Create an order from a checkout (Django `orderCreateFromCheckout`:
-	same atomic path as `checkoutComplete`, optional metadata carry).
+	same atomic path as `checkoutComplete`, without requiring payment,
+	with optional metadata carry and structured `OrderError` payloads).
 	"""
 	orderCreateFromCheckout(id: ID!, metadata: [MetadataInput!], privateMetadata: [MetadataInput!], removeCheckout: Boolean): GqlOrderCreateFromCheckout!
 	orderConfirm(id: ID!): OrderConfirm!
@@ -7720,6 +7722,7 @@ input PermissionGroupCreateInput {
 }
 
 type PermissionGroupDelete {
+	group: Group
 	errors: [PermissionGroupError!]!
 }
 
@@ -10231,6 +10234,7 @@ input StaffCreateInput {
 }
 
 type StaffDelete {
+	user: User
 	errors: [StaffError!]!
 }
 

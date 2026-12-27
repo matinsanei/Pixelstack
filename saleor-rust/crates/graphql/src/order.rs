@@ -540,8 +540,8 @@ pub(crate) async fn to_gen_order_line(
     }
     gen::OrderLine {
         id: Some(ID(crate::common::gid("OrderLine", l.id))),
-        private_metadata: vec![],
-        metadata: vec![],
+        private_metadata: crate::common::json_to_metadata_items(&l.private_metadata),
+        metadata: crate::common::json_to_metadata_items(&l.metadata),
         product_name: product_stub.as_ref().and_then(|p| p.name.clone()),
         variant_name: variant_name.clone(),
         product_sku: variant_sku.clone(),
@@ -636,8 +636,8 @@ pub(crate) async fn to_gen_fulfillment(
     }
     gen::Fulfillment {
         id: Some(ID(crate::common::gid("Fulfillment", f.id))),
-        private_metadata: vec![],
-        metadata: vec![],
+        private_metadata: crate::common::json_to_metadata_items(&f.private_metadata),
+        metadata: crate::common::json_to_metadata_items(&f.metadata),
         fulfillment_order: Some(f.fulfillment_order),
         status: Some(f.status.to_uppercase()),
         tracking_number: Some(f.tracking_number.clone()),
@@ -884,10 +884,23 @@ pub(crate) async fn to_gen_order(
             .map(|vals| vals.into_iter().sum())
             .unwrap_or(total_granted_amount)
     };
+    let (ord_meta, ord_priv_meta): (serde_json::Value, serde_json::Value) = {
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::order_order::Entity::find_by_id(h.id)
+            .select_only()
+            .column(saleor_rustify_db::entities::order_order::Column::Metadata)
+            .column(saleor_rustify_db::entities::order_order::Column::PrivateMetadata)
+            .into_tuple::<(serde_json::Value, serde_json::Value)>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| (serde_json::json!({}), serde_json::json!({})))
+    };
     gen::Order {
         id: Some(ID(crate::common::gid("Order", &h.id))),
-        private_metadata: vec![],
-        metadata: vec![],
+        private_metadata: crate::common::json_to_metadata_items(&ord_priv_meta),
+        metadata: crate::common::json_to_metadata_items(&ord_meta),
         created: Some(h.created_at.into()),
         updated_at: Some(updated_at.into()),
         status: Some(h.status.replace(' ', "_").to_uppercase()),
@@ -2174,7 +2187,8 @@ impl OrderMutation {
     }
 
     /// Create an order from a checkout (Django `orderCreateFromCheckout`:
-    /// same atomic path as `checkoutComplete`, optional metadata carry).
+    /// same atomic path as `checkoutComplete`, without requiring payment,
+    /// with optional metadata carry and structured `OrderError` payloads).
     async fn order_create_from_checkout(
         &self,
         ctx: &Context<'_>,
@@ -2188,6 +2202,16 @@ impl OrderMutation {
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         authorize(ctx, "handle_checkouts").await?;
+        let mk_err = |field: Option<&str>, code: &str, message: String| gen::OrderError {
+            field: field.map(|s| s.to_string()),
+            message: Some(message),
+            code: Some(code.to_string()),
+            warehouse: None,
+            order_lines: vec![],
+            address_type: None,
+            promo_code_details: None,
+            variants: vec![],
+        };
         if remove_checkout == Some(false) {
             // Our completion always consumes the checkout (same end state as
             // the default); keeping it usable is not supported honestly.
@@ -2196,11 +2220,86 @@ impl OrderMutation {
                 errors: vec![oerr("removeCheckout=false is not supported".into())],
             });
         }
-        let token =
-            crate::common::parse_uuid_gid(&id.0).ok_or_else(|| Error::new("bad checkout id"))?;
-        let out = saleor_rustify_db::complete::complete_checkout(db, token)
-            .await
-            .map_err(|e| Error::new(e.to_string()))?;
+        let Some(token) = crate::common::parse_uuid_gid(&id.0) else {
+            return Ok(GqlOrderCreateFromCheckout {
+                order: None,
+                errors: vec![mk_err(
+                    Some("id"),
+                    "CHECKOUT_NOT_FOUND",
+                    format!("Couldn't resolve to a node: {}", id.0),
+                )],
+            });
+        };
+        {
+            use sea_orm::{EntityTrait, QuerySelect};
+            let co_ch: Option<i32> =
+                saleor_rustify_db::entities::checkout_checkout::Entity::find_by_id(token)
+                    .select_only()
+                    .column(saleor_rustify_db::entities::checkout_checkout::Column::ChannelId)
+                    .into_tuple::<i32>()
+                    .one(db)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?;
+            if let Some(ch_id) = co_ch {
+                let is_active: Option<bool> =
+                    saleor_rustify_db::entities::channel_channel::Entity::find_by_id(ch_id)
+                        .select_only()
+                        .column(saleor_rustify_db::entities::channel_channel::Column::IsActive)
+                        .into_tuple::<bool>()
+                        .one(db)
+                        .await
+                        .map_err(|e| Error::new(e.to_string()))?;
+                if is_active == Some(false) {
+                    return Ok(GqlOrderCreateFromCheckout {
+                        order: None,
+                        errors: vec![mk_err(
+                            Some("channel"),
+                            "CHANNEL_INACTIVE",
+                            "Cannot complete checkout with inactive channel.".into(),
+                        )],
+                    });
+                }
+            }
+        }
+        let out = match saleor_rustify_db::complete::complete_checkout_opts(db, token, false).await
+        {
+            Ok(o) => o,
+            Err(e) => {
+                let msg = clean_db_err_msg(e.to_string());
+                let lower = msg.to_lowercase();
+                let (field, code) = if lower.contains("checkout not found") {
+                    (Some("id"), "CHECKOUT_NOT_FOUND")
+                } else if lower.contains("inactive channel") || lower.contains("channel is inactive") {
+                    (Some("channel"), "CHANNEL_INACTIVE")
+                } else if lower.contains("no lines") {
+                    (Some("lines"), "NO_LINES")
+                } else if lower.contains("insufficient stock") || lower.contains("out of stock") {
+                    (Some("lines"), "INSUFFICIENT_STOCK")
+                } else if lower.contains("billing address") {
+                    (Some("billingAddress"), "BILLING_ADDRESS_NOT_SET")
+                } else if lower.contains("shipping address") {
+                    (Some("shippingAddress"), "SHIPPING_ADDRESS_NOT_SET")
+                } else if lower.contains("shipping method") && lower.contains("invalid") {
+                    (Some("shippingMethod"), "INVALID_SHIPPING_METHOD")
+                } else if lower.contains("shipping method") {
+                    (Some("shippingMethod"), "SHIPPING_METHOD_NOT_SET")
+                } else if lower.contains("voucher") {
+                    (Some("promoCode"), "VOUCHER_NOT_APPLICABLE")
+                } else if lower.contains("gift card") {
+                    (Some("promoCode"), "GIFT_CARD_NOT_APPLICABLE")
+                } else if lower.contains("email") {
+                    (Some("email"), "EMAIL_NOT_SET")
+                } else if lower.contains("tax") {
+                    (Some("lines"), "TAX_ERROR")
+                } else {
+                    (None, "GRAPHQL_ERROR")
+                };
+                return Ok(GqlOrderCreateFromCheckout {
+                    order: None,
+                    errors: vec![mk_err(field, code, msg)],
+                });
+            }
+        };
         if metadata.is_some() || private_metadata.is_some() {
             use sea_orm::{ActiveModelTrait, EntityTrait, Set};
             if let Some(row) =
@@ -5791,7 +5890,10 @@ async fn order_events_res(
                 .or_else(|| v.as_str().and_then(|x| x.parse::<i64>().ok()))
         });
         let user = match r.user_id {
-            Some(uid) => crate::account::assemble_user(db, uid, "").await.ok(),
+            Some(uid) => {
+                let ugid = crate::common::gid("User", uid);
+                crate::account::assemble_user(db, uid, &ugid).await.ok()
+            }
             None => None,
         };
         let app = match r.app_id {
@@ -6147,7 +6249,8 @@ async fn build_granted_refund_gen(
     };
     let user = match r.user_id {
         Some(uid) if can_see_users || requester_uid == Some(uid) => {
-            crate::account::assemble_user(db, uid, "").await.ok()
+            let ugid = crate::common::gid("User", uid);
+            crate::account::assemble_user(db, uid, &ugid).await.ok()
         }
         _ => None,
     };

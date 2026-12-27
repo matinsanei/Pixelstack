@@ -128,6 +128,17 @@ pub async fn complete_checkout(
     db: &DatabaseConnection,
     token: Uuid,
 ) -> Result<CompleteOutcome> {
+    complete_checkout_opts(db, token, true).await
+}
+
+/// Complete a checkout atomically with configurable payment enforcement
+/// (`orderCreateFromCheckout` passes `require_payment = false`, matching
+/// Saleor's unpaid order creation from checkout).
+pub async fn complete_checkout_opts(
+    db: &DatabaseConnection,
+    token: Uuid,
+    require_payment: bool,
+) -> Result<CompleteOutcome> {
     // Idempotent replay first (no locks needed for the read).
     if let Some(done) = existing_order(db, token).await? {
         return Ok(done);
@@ -199,7 +210,7 @@ pub async fn complete_checkout(
     let payable_total = order_store::checkout_payable_total(&txn, &domain, &pricing).await?;
 
     // Enforce payment / gift-card coverage before minting an order when payable total > 0.
-    if payable_total > Decimal::ZERO {
+    if require_payment && payable_total > Decimal::ZERO {
         let allow_unpaid = channel_channel::Entity::find_by_id(co.channel_id)
             .select_only()
             .column(channel_channel::Column::AllowUnpaidOrders)

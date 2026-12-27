@@ -3,7 +3,7 @@
 use rust_decimal::Decimal;
 use saleor_rustify_core::psp::PspAction;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, EntityTrait, QueryFilter, Set,
+    ActiveModelTrait, ColumnTrait, EntityTrait, QueryFilter, QuerySelect, Set,
 };
 use uuid::Uuid;
 
@@ -85,12 +85,36 @@ pub async fn refresh_order_statuses(
     let Some(order) = order_order::Entity::find_by_id(oid).one(db).await? else {
         return Ok(());
     };
+    let granted_refund_amount: Decimal = crate::entities::order_ordergrantedrefund::Entity::find()
+        .select_only()
+        .column(crate::entities::order_ordergrantedrefund::Column::AmountValue)
+        .filter(crate::entities::order_ordergrantedrefund::Column::OrderId.eq(oid))
+        .into_tuple::<Decimal>()
+        .all(db)
+        .await?
+        .into_iter()
+        .sum();
     let total = order.total_gross_amount;
+    let current_total_gross = (total - granted_refund_amount).max(Decimal::ZERO);
+    // Exact port of Django `saleor/order/utils.py::update_order_charge_status`
+    // (keeps zero-total orders without grants as "none").
+    let charge_status = if charge_covered <= Decimal::ZERO {
+        if current_total_gross == Decimal::ZERO && granted_refund_amount > Decimal::ZERO {
+            "full"
+        } else {
+            "none"
+        }
+    } else if charge_covered == current_total_gross {
+        "full"
+    } else if charge_covered < current_total_gross {
+        "partial"
+    } else {
+        "overcharged"
+    };
     let mut am: order_order::ActiveModel = order.into();
     am.authorize_status =
-        Set(saleor_rustify_core::payments::coverage_status(auth_covered, total).to_string());
-    am.charge_status =
-        Set(saleor_rustify_core::payments::coverage_status(charge_covered, total).to_string());
+        Set(saleor_rustify_core::payments::coverage_status(auth_covered, current_total_gross).to_string());
+    am.charge_status = Set(charge_status.to_string());
     am.update(db).await?;
     Ok(())
 }

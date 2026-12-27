@@ -425,41 +425,105 @@ impl AppsQuery {
         filter: Option<gen::ExportFileFilterInput>,
         #[graphql(name = "sortBy")] sort_by: Option<gen::ExportFileSortingInput>,
     ) -> Result<GqlExportFileConnection> {
-        let _ = (before, last, filter, sort_by);
+        crate::account::require_any_perm(ctx, &["manage_products", "manage_gift_card", "manage_discounts", "manage_orders"]).await?;
+        let _ = (before, last);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        use sea_orm::{EntityTrait, QueryOrder};
-        let rows = saleor_rustify_db::entities::csv_exportfile::Entity::find()
-            .order_by_desc(saleor_rustify_db::entities::csv_exportfile::Column::Id)
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
+        let mut q = saleor_rustify_db::entities::csv_exportfile::Entity::find();
+        if let Some(f) = filter.as_ref() {
+            if let Some(st) = f.status {
+                let s = format!("{st:?}").to_lowercase();
+                q = q.filter(saleor_rustify_db::entities::csv_exportfile::Column::Status.eq(s));
+            }
+            if let Some(ca) = f.created_at.as_ref() {
+                if let Some(gte) = ca.gte {
+                    q = q.filter(saleor_rustify_db::entities::csv_exportfile::Column::CreatedAt.gte(gte.fixed_offset()));
+                }
+                if let Some(lte) = ca.lte {
+                    q = q.filter(saleor_rustify_db::entities::csv_exportfile::Column::CreatedAt.lte(lte.fixed_offset()));
+                }
+            }
+            if let Some(ua) = f.updated_at.as_ref() {
+                if let Some(gte) = ua.gte {
+                    q = q.filter(saleor_rustify_db::entities::csv_exportfile::Column::UpdatedAt.gte(gte.fixed_offset()));
+                }
+                if let Some(lte) = ua.lte {
+                    q = q.filter(saleor_rustify_db::entities::csv_exportfile::Column::UpdatedAt.lte(lte.fixed_offset()));
+                }
+            }
+        }
+        let desc = matches!(sort_by.as_ref().map(|s| s.direction), Some(gen::OrderDirection::DESC));
+        q = match sort_by.as_ref().map(|s| s.field) {
+            Some(gen::ExportFileSortField::STATUS) if desc => {
+                q.order_by_desc(saleor_rustify_db::entities::csv_exportfile::Column::Status)
+                    .order_by_desc(saleor_rustify_db::entities::csv_exportfile::Column::Id)
+            }
+            Some(gen::ExportFileSortField::STATUS) => {
+                q.order_by_asc(saleor_rustify_db::entities::csv_exportfile::Column::Status)
+                    .order_by_asc(saleor_rustify_db::entities::csv_exportfile::Column::Id)
+            }
+            Some(gen::ExportFileSortField::CREATEDAT) if desc => {
+                q.order_by_desc(saleor_rustify_db::entities::csv_exportfile::Column::CreatedAt)
+                    .order_by_desc(saleor_rustify_db::entities::csv_exportfile::Column::Id)
+            }
+            Some(gen::ExportFileSortField::CREATEDAT) => {
+                q.order_by_asc(saleor_rustify_db::entities::csv_exportfile::Column::CreatedAt)
+                    .order_by_asc(saleor_rustify_db::entities::csv_exportfile::Column::Id)
+            }
+            Some(gen::ExportFileSortField::UPDATEDAT | gen::ExportFileSortField::LASTMODIFIEDAT) if desc => {
+                q.order_by_desc(saleor_rustify_db::entities::csv_exportfile::Column::UpdatedAt)
+                    .order_by_desc(saleor_rustify_db::entities::csv_exportfile::Column::Id)
+            }
+            Some(gen::ExportFileSortField::UPDATEDAT | gen::ExportFileSortField::LASTMODIFIEDAT) => {
+                q.order_by_asc(saleor_rustify_db::entities::csv_exportfile::Column::UpdatedAt)
+                    .order_by_asc(saleor_rustify_db::entities::csv_exportfile::Column::Id)
+            }
+            None => q.order_by_desc(saleor_rustify_db::entities::csv_exportfile::Column::Id),
+        };
+        let rows = q
             .all(db)
             .await
             .map_err(|e| Error::new(e.to_string()))?;
         let total = rows.len() as i32;
         let off = after.and_then(|c| decode_cursor(&c)).unwrap_or(0);
         let lim = first.unwrap_or(20).clamp(1, 100) as usize;
+        let slice: Vec<_> = rows.into_iter().skip(off).take(lim).collect();
+        let has_next_page = off + slice.len() < total as usize;
         let mut edges = vec![];
-        for (i, r) in rows.into_iter().skip(off).take(lim).enumerate() {
+        for r in slice {
+            let user = match r.user_id {
+                Some(uid) => {
+                    let ugid = crate::common::gid("User", uid);
+                    crate::account::assemble_user(db, uid, &ugid).await.ok()
+                }
+                None => None,
+            };
+            let app = match r.app_id {
+                Some(aid) => mini_app(db, aid).await.ok().flatten(),
+                None => None,
+            };
             let node = gen::ExportFile {
                 id: Some(ID(crate::common::gid("ExportFile", r.id))),
                 status: Some(r.status.to_uppercase()),
                 url: r.content_file.map(|p| crate::common::media_url(&p)),
                 created_at: Some(r.created_at.into()),
                 updated_at: Some(r.updated_at.into()),
-                user: None,
-                app: None,
+                user,
+                app,
                 events: vec![],
             };
             edges.push(GqlExportFileEdge { node: Some(node) });
-            let _ = i;
         }
         Ok(GqlExportFileConnection {
             total_count: Some(total),
             edges,
-            page_info: PageInfo { has_next_page: off + lim < total as usize, has_previous_page: off > 0, start_cursor: None, end_cursor: None },
+            page_info: PageInfo { has_next_page, has_previous_page: off > 0, start_cursor: None, end_cursor: None },
         })
     }
 
     /// One export file (Django `exportFile`).
     async fn export_file(&self, ctx: &Context<'_>, id: ID) -> Result<Option<gen::ExportFile>> {
+        crate::account::require_any_perm(ctx, &["manage_products", "manage_gift_card", "manage_discounts", "manage_orders"]).await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let jid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
         export_file_view(db, jid).await
@@ -1011,7 +1075,7 @@ impl AppsMutation {
             }
             _ => None,
         };
-        match saleor_rustify_db::exports::export_products(db, Some(uid), ids, format).await {
+        match saleor_rustify_db::exports::export_products(db, (uid > 0).then_some(uid), ids, format).await {
             Ok(job) => Ok(GqlExportProducts { export_file: export_file_view(db, job).await?, errors: vec![] }),
             Err(e) => Ok(err(e.to_string())),
         }
@@ -1061,7 +1125,7 @@ impl AppsMutation {
             }
             _ => None,
         };
-        match saleor_rustify_db::exports::export_gift_cards(db, Some(uid), ids, format).await {
+        match saleor_rustify_db::exports::export_gift_cards(db, (uid > 0).then_some(uid), ids, format).await {
             Ok(job) => Ok(GqlExportGiftCards { export_file: export_file_view(db, job).await?, errors: vec![] }),
             Err(e) => Ok(err(e.to_string())),
         }
@@ -1083,7 +1147,7 @@ impl AppsMutation {
         let cids = input.ids.clone().map(|ids| {
             ids.iter().filter_map(|i| crate::common::parse_uuid_gid(&i.0)).collect::<Vec<_>>()
         });
-        match saleor_rustify_db::exports::export_voucher_codes(db, Some(uid), vid, cids, format).await {
+        match saleor_rustify_db::exports::export_voucher_codes(db, (uid > 0).then_some(uid), vid, cids, format).await {
             Ok(job) => Ok(GqlExportVoucherCodes { export_file: export_file_view(db, job).await?, errors: vec![] }),
             Err(e) => Ok(err(e.to_string())),
         }
