@@ -31,6 +31,9 @@ jobs:
         with:
           workspaces: "saleor-rust -> target"
 
+      - name: Verify GraphQL schema SDL contract
+        run: cargo test --manifest-path saleor-rust/Cargo.toml -p saleor-rustify-graphql --test schema_sdl
+
       - name: Build saleor-rustify binary
         run: cargo build --manifest-path saleor-rust/Cargo.toml --bin saleor-rustify
 
@@ -41,44 +44,79 @@ jobs:
           path: saleor-rust/target/debug/saleor-rustify
           retention-days: 3
 
+  prep-python:
+    name: Prepare cached Saleor Python venv
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Clone pinned upstream Saleor ${{ env.SALEOR_VERSION }}
+        run: |
+          git clone --depth 1 --branch "${SALEOR_VERSION}" \
+            https://github.com/saleor/saleor.git /tmp/saleor-upstream
+
+      - name: Compute venv cache key
+        id: key
+        run: echo "hash=$(sha256sum /tmp/saleor-upstream/requirements_dev.txt | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache upstream Saleor venv
+        id: venv-cache
+        uses: actions/cache@v4
+        with:
+          path: /tmp/saleor-upstream/.venv
+          key: saleor-venv-${{ env.SALEOR_VERSION }}-${{ steps.key.outputs.hash }}
+
+      - name: Install system deps and build venv (on cache miss)
+        if: steps.venv-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            libmagic1 libpq-dev libcairo2 libpango-1.0-0 libpangocairo-1.0-0 \
+            libgdk-pixbuf-2.0-0 libffi-dev shared-mime-info xmlsec1 libxmlsec1t64-openssl || \
+          sudo apt-get install -y --no-install-recommends \
+            libmagic1 libpq-dev libcairo2 libpango-1.0-0 libpangocairo-1.0-0 \
+            libgdk-pixbuf-2.0-0 libffi-dev shared-mime-info xmlsec1 libxmlsec1-openssl
+          python3 -m venv /tmp/saleor-upstream/.venv
+          /tmp/saleor-upstream/.venv/bin/pip install --upgrade pip
+          /tmp/saleor-upstream/.venv/bin/pip install -r /tmp/saleor-upstream/requirements_dev.txt
+
   parity:
-    name: "Parity: ${{ matrix.module.name }}"
-    needs: build-rust
+    name: "Parity: ${{ matrix.shard.name }}"
+    needs: [build-rust, prep-python]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
-        module:
-          - name: order
-            path: saleor/graphql/order/tests/
-          - name: checkout
-            path: saleor/graphql/checkout/tests/
-          - name: product-mutations
-            path: saleor/graphql/product/tests/mutations/
-          - name: product-queries
-            path: saleor/graphql/product/tests/queries/
-          - name: channel
-            path: saleor/graphql/channel/tests/
-          - name: warehouse
-            path: saleor/graphql/warehouse/tests/
-          - name: shipping
-            path: saleor/graphql/shipping/tests/
-          - name: discount
-            path: saleor/graphql/discount/tests/
-          - name: tax
-            path: saleor/graphql/tax/tests/
-          - name: shop
-            path: saleor/graphql/shop/tests/
-          - name: page
-            path: saleor/graphql/page/tests/
-          - name: giftcard
-            path: saleor/graphql/giftcard/tests/
-          - name: app
-            path: saleor/graphql/app/tests/
-          - name: invoice-csv
-            path: saleor/graphql/invoice/tests/ saleor/graphql/csv/tests/
+        shard:
+          - { name: order-1, paths: "saleor/graphql/order/tests/", idx: 0, total: 2 }
+          - { name: order-2, paths: "saleor/graphql/order/tests/", idx: 1, total: 2 }
+          - { name: checkout, paths: "saleor/graphql/checkout/tests/", idx: 0, total: 1 }
+          - { name: product-1, paths: "saleor/graphql/product/tests/", idx: 0, total: 3 }
+          - { name: product-2, paths: "saleor/graphql/product/tests/", idx: 1, total: 3 }
+          - { name: product-3, paths: "saleor/graphql/product/tests/", idx: 2, total: 3 }
+          - { name: account-non-auth, paths: "saleor/graphql/account/tests/", idx: 0, total: 1 }
+          - { name: app, paths: "saleor/graphql/app/tests/", idx: 0, total: 1 }
+          - { name: attribute, paths: "saleor/graphql/attribute/tests/", idx: 0, total: 1 }
+          - { name: channel, paths: "saleor/graphql/channel/tests/", idx: 0, total: 1 }
+          - { name: warehouse, paths: "saleor/graphql/warehouse/tests/", idx: 0, total: 1 }
+          - { name: shipping, paths: "saleor/graphql/shipping/tests/", idx: 0, total: 1 }
+          - { name: discount, paths: "saleor/graphql/discount/tests/", idx: 0, total: 1 }
+          - { name: tax, paths: "saleor/graphql/tax/tests/", idx: 0, total: 1 }
+          - { name: shop, paths: "saleor/graphql/shop/tests/", idx: 0, total: 1 }
+          - { name: page, paths: "saleor/graphql/page/tests/", idx: 0, total: 1 }
+          - { name: menu, paths: "saleor/graphql/menu/tests/", idx: 0, total: 1 }
+          - { name: giftcard, paths: "saleor/graphql/giftcard/tests/", idx: 0, total: 1 }
+          - { name: meta, paths: "saleor/graphql/meta/tests/", idx: 0, total: 1 }
+          - { name: translations, paths: "saleor/graphql/translations/tests/", idx: 0, total: 1 }
+          - { name: invoice-csv-core-misc, paths: "saleor/graphql/invoice/tests/ saleor/graphql/csv/tests/ saleor/graphql/core/tests/ saleor/graphql/webhook/tests/ saleor/graphql/notifications/tests/ saleor/graphql/plugins/tests/ saleor/graphql/tests/ saleor/thumbnail/tests/test_views.py", idx: 0, total: 1 }
+          - { name: e2e-1, paths: "saleor/tests/e2e/", idx: 0, total: 3 }
+          - { name: e2e-2, paths: "saleor/tests/e2e/", idx: 1, total: 3 }
+          - { name: e2e-3, paths: "saleor/tests/e2e/", idx: 2, total: 3 }
 
     services:
       postgres:
@@ -113,32 +151,60 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install system deps for Saleor Python packages
+      - name: Install runtime system libs for Saleor Python packages
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
-            libmagic1 libpq-dev libcairo2 libpango-1.0-0 libpangocairo-1.0-0 \
-            libgdk-pixbuf-2.0-0 libffi-dev shared-mime-info xmlsec1 libxmlsec1t64-openssl || \
+            libmagic1 libpq5 libcairo2 libpango-1.0-0 libpangocairo-1.0-0 \
+            libgdk-pixbuf-2.0-0 libffi8 shared-mime-info xmlsec1 libxmlsec1t64-openssl || \
           sudo apt-get install -y --no-install-recommends \
-            libmagic1 libpq-dev libcairo2 libpango-1.0-0 libpangocairo-1.0-0 \
-            libgdk-pixbuf-2.0-0 libffi-dev shared-mime-info xmlsec1 libxmlsec1-openssl
+            libmagic1 libpq5 libcairo2 libpango-1.0-0 libpangocairo-1.0-0 \
+            libgdk-pixbuf-2.0-0 libffi8 shared-mime-info xmlsec1 libxmlsec1-openssl
 
       - name: Clone pinned upstream Saleor ${{ env.SALEOR_VERSION }}
         run: |
           git clone --depth 1 --branch "${SALEOR_VERSION}" \
             https://github.com/saleor/saleor.git /tmp/saleor-upstream
 
-      - name: Set up upstream Saleor venv
-        run: |
-          python3 -m venv /tmp/saleor-upstream/.venv
-          /tmp/saleor-upstream/.venv/bin/pip install --upgrade pip
-          /tmp/saleor-upstream/.venv/bin/pip install -r /tmp/saleor-upstream/requirements_dev.txt
+      - name: Restore cached Saleor venv
+        uses: actions/cache/restore@v4
+        id: venv-restore
+        with:
+          path: /tmp/saleor-upstream/.venv
+          key: saleor-venv-${{ env.SALEOR_VERSION }}-exact-none
+          restore-keys: |
+            saleor-venv-${{ env.SALEOR_VERSION }}-
 
-      - name: Generate ephemeral RS256 JWT keypair
+      - name: Fallback venv install (if cache restore missed)
         run: |
-          openssl genrsa -out /tmp/test_jwt_key.pem 2048
-          openssl pkcs8 -topk8 -nocrypt -in /tmp/test_jwt_key.pem -out /tmp/test_jwt_key_pkcs8.pem
-          openssl rsa -in /tmp/test_jwt_key.pem -pubout -out /tmp/test_jwt_pub.pem
+          if [ ! -x /tmp/saleor-upstream/.venv/bin/pytest ]; then
+            sudo apt-get install -y --no-install-recommends libpq-dev libffi-dev
+            python3 -m venv /tmp/saleor-upstream/.venv
+            /tmp/saleor-upstream/.venv/bin/pip install --upgrade pip
+            /tmp/saleor-upstream/.venv/bin/pip install -r /tmp/saleor-upstream/requirements_dev.txt
+          else
+            echo "Restored cached Saleor venv successfully."
+          fi
+
+      - name: Extract exact Django RSA JWT keypair from upstream settings.py
+        run: |
+          python3 - <<'PY'
+          import re, subprocess
+          txt = open("/tmp/saleor-upstream/saleor/tests/settings.py").read()
+          m = re.search(r'RSA_PRIVATE_KEY\s*=\s*"""(.*?)"""', txt, re.S)
+          assert m, "RSA_PRIVATE_KEY not found in saleor/tests/settings.py"
+          open("/tmp/test_jwt_key.pem", "w").write(m.group(1).strip() + "\n")
+          subprocess.check_call([
+              "openssl", "pkcs8", "-topk8", "-nocrypt",
+              "-in", "/tmp/test_jwt_key.pem",
+              "-out", "/tmp/test_jwt_key_pkcs8.pem",
+          ])
+          subprocess.check_call([
+              "openssl", "rsa", "-in", "/tmp/test_jwt_key.pem",
+              "-pubout", "-out", "/tmp/test_jwt_pub.pem",
+          ])
+          PY
+          sha256sum /tmp/test_jwt_pub.pem
 
       - name: Migrate template database
         env:
@@ -149,7 +215,7 @@ jobs:
           cd /tmp/saleor-upstream
           .venv/bin/python manage.py migrate --noinput
 
-      - name: Run parallel parity sweep (${{ matrix.module.name }})
+      - name: Run parallel parity sweep (${{ matrix.shard.name }})
         env:
           PARITY_REPO_ROOT: "${{ github.workspace }}"
           PARITY_UPSTREAM_DIR: "/tmp/saleor-upstream"
@@ -163,15 +229,192 @@ jobs:
           PARITY_RSA_PRIV: "/tmp/test_jwt_key_pkcs8.pem"
           PARITY_RSA_PUB: "/tmp/test_jwt_pub.pem"
           WORKERS: "${{ github.event.inputs.workers || '4' }}"
+          SHARD_PATHS: "${{ matrix.shard.paths }}"
+          SHARD_IDX: "${{ matrix.shard.idx }}"
+          SHARD_TOTAL: "${{ matrix.shard.total }}"
         run: |
+          TARGETS=$(python3 - <<'PY'
+          import os
+          UPSTREAM = "/tmp/saleor-upstream"
+          OOS_ACCOUNT_SUBSTRS = (
+              "/mutations/authentication/",
+              "/mutations/account/test_account_register",
+              "/mutations/account/test_confirm_account",
+              "/mutations/account/test_request_email_change",
+              "/mutations/account/test_confirm_email_change",
+              "/mutations/account/test_account_delete",
+              "/mutations/account/test_account_request_deletion",
+              "/mutations/account/test_password_change",
+              "/mutations/account/test_request_password_reset",
+              "/mutations/account/test_set_password",
+              "/mutations/account/test_external_",
+              "/mutations/account/test_send_confirmation_email",
+              "/mutations/staff/test_staff_set_password",
+              "/queries/test_me.py",
+          )
+          files = []
+          for p in os.environ["SHARD_PATHS"].split():
+              full = os.path.join(UPSTREAM, p)
+              if os.path.isfile(full):
+                  files.append(p)
+              elif os.path.isdir(full):
+                  for root, _, fnames in os.walk(full):
+                      for fn in fnames:
+                          if fn.startswith("test_") and fn.endswith(".py"):
+                              rel = os.path.relpath(os.path.join(root, fn), UPSTREAM).replace("\\", "/")
+                              if rel.startswith("saleor/graphql/account/") and any(s in rel for s in OOS_ACCOUNT_SUBSTRS):
+                                  continue
+                              files.append(rel)
+          files = sorted(set(files))
+          idx = int(os.environ["SHARD_IDX"])
+          total = int(os.environ["SHARD_TOTAL"])
+          shard = [f for i, f in enumerate(files) if i % total == idx]
+          print(" ".join(shard))
+          PY
+          )
+          echo "Running shard ${{ matrix.shard.name }}..."
           python3 saleor-rust/tests/parity_harness/run_parallel.py \
             --workers "$WORKERS" \
-            ${{ matrix.module.path }}
+            --truncate-per-file \
+            --file-timeout 900 \
+            $TARGETS
 
-      - name: Upload parity summary & JUnit XMLs
+      - name: Upload shard parity XMLs & summary
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: "parity-${{ matrix.module.name }}"
+          name: "parity-${{ matrix.shard.name }}"
           path: /tmp/parity_runs/
-          retention-days: 14
+          retention-days: 30
+
+  summarize:
+    name: Build Full Parity Report Artifact
+    needs: parity
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all shard artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: parity-*
+          path: /tmp/all_parity
+          merge-multiple: false
+
+      - name: Aggregate honest deduplicated parity report
+        run: |
+          mkdir -p /tmp/parity_full_report
+          python3 - <<'PY'
+          import glob, os, shutil, xml.etree.ElementTree as ET
+          from collections import defaultdict
+          from datetime import datetime, timezone
+
+          raw_dir = "/tmp/parity_full_report/xmls"
+          os.makedirs(raw_dir, exist_ok=True)
+          results = {}
+          for xf in sorted(glob.glob("/tmp/all_parity/**/*.xml", recursive=True)):
+              bn = os.path.basename(xf)
+              shutil.copy2(xf, os.path.join(raw_dir, bn))
+              try:
+                  root = ET.parse(xf).getroot()
+              except Exception:
+                  continue
+              cases = list(root.iter("testcase"))
+              fc = sum(1 for c in cases if c.find("failure") is not None or c.find("error") is not None)
+              sc = sum(1 for c in cases if c.find("skipped") is not None)
+              pc = len(cases) - fc - sc
+              shard = os.path.relpath(xf, "/tmp/all_parity").split(os.sep)[0]
+              results[bn] = (pc, fc, sc, shard)
+
+          def rel_of(bn):
+              return bn.replace("__", "/")[:-4] + ".py"
+
+          def mod_of(rel):
+              parts = rel.split("/")
+              if len(parts) >= 3 and parts[1] == "graphql":
+                  return f"graphql/{parts[2]}"
+              if len(parts) >= 3 and parts[1] == "tests" and parts[2] == "e2e":
+                  return "tests/e2e"
+              return parts[1] if len(parts) >= 2 else rel
+
+          def pct(a, b):
+              return f"{(a / b * 100):.1f}%" if b else "—"
+
+          tp = tf = ts = 0
+          green, fail, all_skip = [], [], []
+          mods = defaultdict(lambda: {"green": 0, "fail": 0, "skip_only": 0, "p": 0, "f": 0, "s": 0})
+          for bn, (p, f, s, shard) in sorted(results.items()):
+              rel = rel_of(bn)
+              m = mod_of(rel)
+              tp += p; tf += f; ts += s
+              mods[m]["p"] += p; mods[m]["f"] += f; mods[m]["s"] += s
+              if p > 0 and f == 0:
+                  mods[m]["green"] += 1
+                  green.append((rel, p, f, s, shard))
+              elif f > 0:
+                  mods[m]["fail"] += 1
+                  fail.append((rel, p, f, s, shard))
+              elif p == 0 and f == 0 and s > 0:
+                  mods[m]["skip_only"] += 1
+                  all_skip.append((rel, s, shard))
+
+          now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+          lines = [
+              "# Saleor 3.23.56 Full CI Parity Report",
+              "",
+              f"- **Generated**: `{now}`",
+              f"- **Commit**: `{os.environ.get('GITHUB_SHA', 'unknown')}`",
+              "- **Honesty rule**: Skips are never counted as passes; `0p/0f/Ns` all-skip files are never counted as GREEN.",
+              "",
+              "## Overall Summary",
+              "",
+              "| Metric | Value |",
+              "|---|---:|",
+              f"| Unique test files executed | **{len(results)}** |",
+              f"| **GREEN** files (`p > 0, f == 0`) | **{len(green)}** ({pct(len(green), len(results))}) |",
+              f"| **FAIL** files (`f > 0`) | **{len(fail)}** ({pct(len(fail), len(results))}) |",
+              f"| **ALL_SKIP** files (`0p/0f/Ns`, NOT green) | **{len(all_skip)}** |",
+              f"| **Passed** test cases | **{tp}** (**{pct(tp, tp + tf)}** excl. skips) |",
+              f"| **Failed** test cases | **{tf}** ({pct(tf, tp + tf)} excl. skips) |",
+              f"| **Skipped** test cases | **{ts}** ({pct(ts, tp + tf + ts)} of collected) |",
+              "",
+              "## Breakdown by Module",
+              "",
+              "| Module | Green | Fail | All-Skip | Pass | Fail | Skip | Pass % (excl. skip) |",
+              "|---|---:|---:|---:|---:|---:|---:|---:|",
+          ]
+          for m in sorted(mods):
+              x = mods[m]
+              lines.append(f"| `{m}` | **{x['green']}** | {x['fail']} | {x['skip_only']} | {x['p']} | {x['f']} | {x['s']} | {pct(x['p'], x['p'] + x['f'])} |")
+
+          lines += [
+              "",
+              f"## Top Failing Files (sorted by failure count, {len(fail)} total)",
+              "",
+              "| File | Pass | Fail | Skip | Shard |",
+              "|---|---:|---:|---:|---|",
+          ]
+          for rel, p, f, s, shard in sorted(fail, key=lambda x: (-x[2], x[0]))[:100]:
+              lines.append(f"| `{rel}` | {p} | {f} | {s} | `{shard}` |")
+
+          lines += [
+              "",
+              f"## GREEN Files ({len(green)} total)",
+              "",
+          ]
+          for rel, p, f, s, shard in green:
+              lines.append(f"- `{rel}` (`{p}p / 0f / {s}s`, `{shard}`)")
+
+          summary = "\n".join(lines) + "\n"
+          open("/tmp/parity_full_report/SUMMARY.md", "w").write(summary)
+          gh_sum = os.environ.get("GITHUB_STEP_SUMMARY")
+          if gh_sum:
+              open(gh_sum, "a").write("\n".join(lines[:120]) + "\n")
+          print(f"REPORT: {len(results)} files | {len(green)} GREEN | {len(fail)} FAIL | {len(all_skip)} ALL_SKIP | {tp}p/{tf}f/{ts}s ({pct(tp, tp+tf)} excl. skips)")
+          PY
+
+      - name: Upload combined full parity report artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: saleor-parity-full-report
+          path: /tmp/parity_full_report/
+          retention-days: 30
