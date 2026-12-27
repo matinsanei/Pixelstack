@@ -19,7 +19,7 @@ const requests = new Counter('requests');
 const BASE_URL = __ENV.API_URL || 'http://localhost:3000';
 
 function safeJson(r, selector) {
-  if (r.status !== 200) return undefined;
+  if (!r || r.status !== 200 || !r.body) return undefined;
   try {
     return r.json(selector);
   } catch (_) {

@@ -6,7 +6,7 @@ import { orders, orderItems, orderStatusHistory } from '../../db/schema.js';
 import { sql } from 'drizzle-orm';
 import { logger } from '../../utils/logger.js';
 import { randomUUID } from 'crypto';
-import { trackOrder, trackRevenue } from '../../services/metrics.service.js';
+import { trackOrder, trackOrderCreated, trackRevenue } from '../../services/metrics.service.js';
 import type { CreateOrderDto } from './dto/create-order.dto.js';
 import type { UpdateOrderDto, UpdateStatusDto } from './dto/update-order.dto.js';
 import type { OrderQueryDto } from './dto/order-query.dto.js';
@@ -108,6 +108,7 @@ const order = await db.transaction(async (tx) => {
 
     // Emit business metrics
     trackOrder('pending');
+    trackOrderCreated();
     trackRevenue(Math.round(totalAmount * 100), dto.currency ?? 'IRR');
 
     return order;
@@ -201,8 +202,23 @@ const order = await db.transaction(async (tx) => {
       throw err;
     }
 
-    const updated = await ordersRepository.update(id, { status: dto.status });
-    await ordersRepository.addStatusHistory(id, dto.status, userId, dto.comment);
+    const updated = await ordersRepository.updateStatusWithHistory(
+      id,
+      dto.status,
+      userId,
+      dto.comment,
+      currentStatus,
+    );
+    if (!updated) {
+      const err: any = new Error(
+        `Order status changed concurrently; cannot transition from '${currentStatus}' to '${dto.status}'.`,
+      );
+      err.statusCode = 409;
+      throw err;
+    }
+    if (dto.status === 'delivered') {
+      trackOrder('delivered');
+    }
     return updated;
   }
 

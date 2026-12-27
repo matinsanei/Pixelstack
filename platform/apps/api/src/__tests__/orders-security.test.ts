@@ -6,6 +6,7 @@ const mockFindById = vi.fn();
 const mockFindByIdAndUserId = vi.fn();
 const mockUpdate = vi.fn();
 const mockAddStatusHistory = vi.fn();
+const mockUpdateStatusWithHistory = vi.fn();
 
 vi.mock('../modules/orders/orders.repository.js', () => ({
   ordersRepository: {
@@ -17,6 +18,7 @@ vi.mock('../modules/orders/orders.repository.js', () => ({
     update: mockUpdate,
     findItemsByOrderId: vi.fn(),
     addStatusHistory: mockAddStatusHistory,
+    updateStatusWithHistory: mockUpdateStatusWithHistory,
     findStatusHistory: vi.fn(),
   },
 }));
@@ -29,6 +31,7 @@ vi.mock('../config/drizzle.js', () => ({
 
 vi.mock('../services/metrics.service.js', () => ({
   trackOrder: vi.fn(),
+  trackOrderCreated: vi.fn(),
   trackRevenue: vi.fn(),
   trackError: vi.fn(),
   updateRedisConnectionStatus: vi.fn(),
@@ -149,14 +152,13 @@ describe('Orders security (Issue #102)', () => {
           ordersService.updateStatus('ord-1', 'admin-1', { status: 'confirmed' }, { isPlatformAdmin: false }),
         ),
       ).rejects.toMatchObject({ statusCode: 404 });
-      expect(mockUpdate).not.toHaveBeenCalled();
+      expect(mockUpdateStatusWithHistory).not.toHaveBeenCalled();
     });
 
     it('updateStatus allows platform admins across shops', async () => {
       const { ordersService } = await import('../modules/orders/orders.service.js');
       mockFindById.mockResolvedValue({ id: 'ord-1', shopId: 'shop-b', status: 'pending' });
-      mockUpdate.mockResolvedValue({ id: 'ord-1', status: 'confirmed' });
-      mockAddStatusHistory.mockResolvedValue({ id: 'hist-1' });
+      mockUpdateStatusWithHistory.mockResolvedValue({ id: 'ord-1', status: 'confirmed' });
 
       const res = await RequestContextStore.run(
         { channelSlug: 'default-channel', locale: 'en', shopId: 'shop-a' },
@@ -164,7 +166,7 @@ describe('Orders security (Issue #102)', () => {
       );
 
       expect(res).toEqual({ id: 'ord-1', status: 'confirmed' });
-      expect(mockUpdate).toHaveBeenCalledWith('ord-1', { status: 'confirmed' });
+      expect(mockUpdateStatusWithHistory).toHaveBeenCalledWith('ord-1', 'confirmed', 'admin-1', undefined, 'pending');
     });
   });
 
