@@ -2302,7 +2302,7 @@ impl OrderMutation {
                 });
             }
         };
-        {
+        if metadata.is_some() || private_metadata.is_some() {
             use sea_orm::{ActiveModelTrait, EntityTrait, Set};
             if let Some(row) =
                 saleor_rustify_db::entities::order_order::Entity::find_by_id(out.order_id)
@@ -2314,8 +2314,6 @@ impl OrderMutation {
                 let cur_pmd =
                     serde_json::to_value(&row.private_metadata).unwrap_or(serde_json::Value::Null);
                 let mut am: saleor_rustify_db::entities::order_order::ActiveModel = row.into();
-                // Saleor `orderCreateFromCheckout` always creates orders in UNCONFIRMED status.
-                am.status = Set("unconfirmed".to_string());
                 if let Some(m) = metadata.as_ref() {
                     am.metadata = Set(crate::common::merge_metadata(&cur_md, m));
                 }

@@ -5844,6 +5844,8 @@ impl CommerceMutation {
         let mut rates = vec![];
         let mut default_count = 0usize;
         let mut bad_tax_ids: Vec<ID> = vec![];
+        let mut neg_tax_ids: Vec<ID> = vec![];
+        let mut saw_negative = false;
         for r in update_tax_class_rates {
             let cid = match r.tax_class_id.as_ref() {
                 Some(t) => match saleor_rustify_db::catalog::parse_gid(&t.0) {
@@ -5861,15 +5863,11 @@ impl CommerceMutation {
             let rate = match r.rate {
                 Some(x) if x.is_finite() => match x.to_string().parse::<rust_decimal::Decimal>() {
                     Ok(d) if d < rust_decimal::Decimal::ZERO => {
-                        return Ok(gen::TaxCountryConfigurationUpdate {
-                            tax_country_configuration: None,
-                            errors: vec![gen::TaxCountryConfigurationUpdateError {
-                                field: Some("rate".into()),
-                                code: Some("CANNOT_CREATE_NEGATIVE_RATE".into()),
-                                message: Some("Cannot create negative tax rate.".into()),
-                                tax_class_ids: r.tax_class_id.into_iter().collect(),
-                            }],
-                        });
+                        saw_negative = true;
+                        if let Some(tid) = r.tax_class_id.clone() {
+                            neg_tax_ids.push(tid);
+                        }
+                        continue;
                     }
                     Ok(d) => Some(d),
                     Err(_) => {
@@ -5898,6 +5896,17 @@ impl CommerceMutation {
                 None => None,
             };
             rates.push((cid, rate));
+        }
+        if saw_negative {
+            return Ok(gen::TaxCountryConfigurationUpdate {
+                tax_country_configuration: None,
+                errors: vec![gen::TaxCountryConfigurationUpdateError {
+                    field: Some("rate".into()),
+                    code: Some("CANNOT_CREATE_NEGATIVE_RATE".into()),
+                    message: Some("Cannot create negative tax rate.".into()),
+                    tax_class_ids: neg_tax_ids,
+                }],
+            });
         }
         if !bad_tax_ids.is_empty() {
             return Ok(gen::TaxCountryConfigurationUpdate {

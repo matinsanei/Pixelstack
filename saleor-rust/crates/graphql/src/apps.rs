@@ -558,15 +558,15 @@ impl AppsQuery {
             .decode(id.0.as_bytes())
             .ok()
             .and_then(|b| String::from_utf8(b).ok())
-            .ok_or_else(|| Error::new(format!("Invalid ID: {}", id.0)))?;
+            .ok_or_else(|| Error::new(format!("Invalid ID: {}. Expected: ExportFile.", id.0)))?;
         let Some((kind, pk)) = decoded.split_once(':') else {
-            return Err(Error::new(format!("Invalid ID: {}", id.0)));
+            return Err(Error::new(format!("Invalid ID: {}. Expected: ExportFile.", id.0)));
         };
         if kind != "ExportFile" {
             return Ok(None);
         }
         let Ok(jid) = pk.parse::<i32>() else {
-            return Err(Error::new(format!("Invalid ID: {}", id.0)));
+            return Err(Error::new(format!("Invalid ID: {}. Expected: ExportFile.", id.0)));
         };
         export_file_view(ctx, db, jid).await
     }
@@ -1956,8 +1956,9 @@ async fn export_file_view(ctx: &Context<'_>, db: &sea_orm::DatabaseConnection, j
     else {
         return Ok(None);
     };
-    let is_user = crate::account::requester(ctx, db).await.map(|(uid, _)| uid > 0).unwrap_or(false);
-    let can_see_user = is_user && crate::account::require_perm(ctx, "manage_staff").await.is_ok();
+    let req_uid = crate::account::requester(ctx, db).await.ok().map(|(uid, _)| uid).filter(|&u| u > 0);
+    let can_see_user = req_uid.is_some()
+        && (r.user_id == req_uid || crate::account::require_perm(ctx, "manage_staff").await.is_ok());
     let user = if can_see_user {
         match r.user_id {
             Some(uid) => crate::account::assemble_user(db, uid, &uid.to_string()).await.ok(),

@@ -3609,7 +3609,7 @@ pub(crate) async fn media_by_id(
         .map(|v| crate::common::json_to_metadata_items(&v))
         .unwrap_or_default();
     let mut m =
-        metadata::lit_product_media(crate::common::gid("ProductMedia", mid), pmd, md);
+        metadata::lit_product_media(crate::common::gid("ProductMedia", mid), md, pmd);
     m.alt = Some(r.try_get::<String>("", "alt").unwrap_or_default());
     m.sort_order = r.try_get::<Option<i32>>("", "sort_order").ok().flatten();
     m.r#type = r.try_get::<String>("", "type").ok();

@@ -8379,13 +8379,13 @@ impl ProductMedia {
 
     #[graphql(name = "privateMetafield")]
     pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
-        crate::account::require_staff_or_app(ctx).await?;
+        crate::account::require_perm(ctx, "manage_products").await?;
         Ok(crate::common::meta_get(&self.private_metadata, &key))
     }
 
     #[graphql(name = "privateMetafields")]
     pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
-        crate::account::require_staff_or_app(ctx).await?;
+        crate::account::require_perm(ctx, "manage_products").await?;
         Ok(crate::common::meta_map(&self.private_metadata, keys))
     }
 
@@ -8397,7 +8397,7 @@ impl ProductMedia {
 
     #[graphql(name = "privateMetadata")]
     pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
-        crate::account::require_staff_or_app(ctx).await?;
+        crate::account::require_perm(ctx, "manage_products").await?;
         Ok(self.private_metadata.clone())
     }
 
