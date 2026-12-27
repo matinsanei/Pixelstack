@@ -3045,7 +3045,7 @@ impl CommerceQuery {
                 .query_all(Statement::from_sql_and_values(
                     sea_orm::DatabaseBackend::Postgres,
                     format!("SELECT DISTINCT tax_class_id FROM tax_taxclasscountryrate WHERE tax_class_id IS NOT NULL AND country IN ({ph})"),
-                    codes.into_iter().map(Into::into).collect(),
+                    codes.into_iter().map(Into::into).collect::<Vec<sea_orm::Value>>(),
                 ))
                 .await
                 .map_err(|e| Error::new(e.to_string()))?;
