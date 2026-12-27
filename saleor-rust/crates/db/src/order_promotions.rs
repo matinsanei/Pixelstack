@@ -24,8 +24,8 @@
 use chrono::Utc;
 use rust_decimal::Decimal;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, QuerySelect,
-    Set, TransactionTrait, sea_query::LockType,
+    ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, QueryOrder,
+    QuerySelect, Set, Statement, TransactionTrait, sea_query::LockType,
 };
 use serde_json::json;
 use uuid::Uuid;
@@ -55,6 +55,7 @@ pub struct OrderRule {
     pub reward_value_type: Option<String>,
     pub reward_value: Option<Decimal>,
     pub order_predicate: serde_json::Value,
+    pub promotion_end: Option<chrono::DateTime<Utc>>,
 }
 
 /// Active order-promotion rules for a channel: promotion live now,
@@ -73,6 +74,7 @@ pub async fn active_order_rules(
                 .is_null()
                 .or(discount_promotion::Column::EndDate.gt(now)),
         )
+        .order_by_asc(discount_promotion::Column::Id)
         .all(db)
         .await?;
     let mut out = Vec::new();
@@ -90,10 +92,11 @@ pub async fn active_order_rules(
                         .to_owned(),
                 ),
             )
+            .order_by_asc(discount_promotionrule::Column::Id)
             .all(db)
             .await?;
         for r in rules {
-            if r.order_predicate == json!({}) {
+            if r.order_predicate.is_null() || r.order_predicate == json!({}) {
                 continue;
             }
             out.push(OrderRule {
@@ -105,6 +108,7 @@ pub async fn active_order_rules(
                 reward_value_type: r.reward_value_type.clone(),
                 reward_value: r.reward_value,
                 order_predicate: r.order_predicate.clone(),
+                promotion_end: p.end_date.map(|d| d.with_timezone(&Utc)),
             });
         }
     }
@@ -148,8 +152,9 @@ async fn best_gift(
     let mut vid_to_rule: std::collections::HashMap<i32, Uuid> = Default::default();
     let mut gift_vids: Vec<i32> = Vec::with_capacity(gift_rows.len());
     for (rid, vid) in gift_rows {
-        vid_to_rule.entry(vid).or_insert(rid);
-        gift_vids.push(vid);
+        if vid_to_rule.entry(vid).or_insert(rid) == &rid && !gift_vids.contains(&vid) {
+            gift_vids.push(vid);
+        }
     }
     // Free stock per variant across channel warehouses (SUM allocations from
     // `warehouse_allocation` rather than stale `stock.quantity_allocated`).
@@ -199,19 +204,26 @@ async fn best_gift(
         .filter(product_productvariantchannellisting::Column::ChannelId.eq(channel_id))
         .all(db)
         .await?;
-    let mut best: Option<(Uuid, GiftOffer)> = None;
+    let mut best: Option<(Uuid, Decimal, GiftOffer)> = None;
     for l in listings {
         let (Some(price), vid) = (l.price_amount, l.variant_id) else { continue };
         if free.get(&vid).copied().unwrap_or(0) < 1 {
             continue;
         }
         let Some(&rule_id) = vid_to_rule.get(&vid) else { continue };
-        let wins = best.as_ref().map(|(_, o)| price > o.price).unwrap_or(true);
+        let rank_price = l
+            .discounted_price_amount
+            .filter(|d| *d > Decimal::ZERO)
+            .unwrap_or(price);
+        let wins = best
+            .as_ref()
+            .map(|(_, bp, _)| rank_price > *bp)
+            .unwrap_or(true);
         if wins {
-            best = Some((rule_id, GiftOffer { variant_id: vid, price }));
+            best = Some((rule_id, rank_price, GiftOffer { variant_id: vid, price }));
         }
     }
-    Ok(best)
+    Ok(best.map(|(rid, _, offer)| (rid, offer)))
 }
 
 fn order_money_cond_matches(cond: &serde_json::Value, actual: Decimal) -> bool {
@@ -257,35 +269,68 @@ fn order_predicate_matches_amounts(
     subtotal: Decimal,
     total: Decimal,
 ) -> bool {
-    let Some(obj) = predicate
-        .get("discountedObjectPredicate")
-        .and_then(|v| v.as_object())
-    else {
+    let Some(root) = predicate.as_object() else {
         return false;
     };
-    // Empty `discountedObjectPredicate: {}` matches all orders (Saleor parity).
-    if obj.is_empty() {
-        return true;
+    if root.is_empty() {
+        return false;
     }
-    let mut matched_any = false;
-    for (key, cond) in obj {
-        match key.as_str() {
-            "baseSubtotalPrice" => {
-                if !order_money_cond_matches(cond, subtotal) {
-                    return false;
-                }
-                matched_any = true;
-            }
-            "baseTotalPrice" => {
-                if !order_money_cond_matches(cond, total) {
-                    return false;
-                }
-                matched_any = true;
-            }
-            _ => return false,
+    let mut has_clause = false;
+    if let Some(and_arr) = root.get("AND").and_then(|v| v.as_array()) {
+        if and_arr.is_empty() {
+            return false;
+        }
+        has_clause = true;
+        if !and_arr
+            .iter()
+            .all(|sub| order_predicate_matches_amounts(sub, subtotal, total))
+        {
+            return false;
         }
     }
-    matched_any
+    if let Some(or_arr) = root.get("OR").and_then(|v| v.as_array()) {
+        if or_arr.is_empty() {
+            return false;
+        }
+        has_clause = true;
+        if !or_arr
+            .iter()
+            .any(|sub| order_predicate_matches_amounts(sub, subtotal, total))
+        {
+            return false;
+        }
+    }
+    if let Some(obj) = root
+        .get("discountedObjectPredicate")
+        .and_then(|v| v.as_object())
+    {
+        has_clause = true;
+        // Empty `discountedObjectPredicate: {}` matches all orders (Saleor parity).
+        if !obj.is_empty() {
+            let mut matched_any = false;
+            for (key, cond) in obj {
+                match key.as_str() {
+                    "baseSubtotalPrice" => {
+                        if !order_money_cond_matches(cond, subtotal) {
+                            return false;
+                        }
+                        matched_any = true;
+                    }
+                    "baseTotalPrice" => {
+                        if !order_money_cond_matches(cond, total) {
+                            return false;
+                        }
+                        matched_any = true;
+                    }
+                    _ => return false,
+                }
+            }
+            if !matched_any {
+                return false;
+            }
+        }
+    }
+    has_clause
 }
 
 #[derive(Debug)]
@@ -317,7 +362,6 @@ pub async fn refresh_order_promotion_in(
     // Fast lock-free pre-check: use L1 hot_cache when enabled; if no active
     // promotions exist, only check per-checkout discount/gift rows.
     {
-        use sea_orm::Statement;
         let has_promos = crate::hot_cache::promo_flags(txn)
             .await
             .map(|f| f.has_any_active)
@@ -424,10 +468,32 @@ pub async fn refresh_order_promotion_in(
     // stable sort + last-max... note: max_by returns the LAST max; Django's
     // max() also returns the last maximal element. Identical semantics).
     let winner = cands.into_iter().max_by(|a, b| a.saving.cmp(&b.saving));
+    let now_dt = Utc::now();
+    let default_exp = now_dt + chrono::Duration::minutes(10);
     let Some(w) = winner else {
         clear_all(txn, checkout_token).await?;
+        if co.discount_expiration.with_timezone(&Utc) <= now_dt {
+            txn.execute(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "UPDATE checkout_checkout SET discount_expiration = $1 WHERE token = $2",
+                vec![default_exp.into(), checkout_token.into()],
+            ))
+            .await?;
+        }
         return Ok(RefreshOutcome::Cleared);
     };
+    let next_exp = match w.rule.promotion_end {
+        Some(end) if end > now_dt && end < default_exp => end,
+        _ => default_exp,
+    };
+    if co.discount_expiration.with_timezone(&Utc) <= now_dt || next_exp < co.discount_expiration.with_timezone(&Utc) {
+        txn.execute(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "UPDATE checkout_checkout SET discount_expiration = $1 WHERE token = $2",
+            vec![next_exp.into(), checkout_token.into()],
+        ))
+        .await?;
+    }
     if let Some(offer) = w.gift {
         clear_discount_row(txn, checkout_token).await?;
         let line_id = ensure_gift_line(txn, checkout_token, &co.currency, w.rule.rule_id, offer.variant_id, offer.price).await?;
@@ -513,13 +579,20 @@ async fn upsert_discount_row(
     amount: Decimal,
 ) -> Result<()> {
     let reason = format!("Promotion: {}", rule.promotion_name);
-    if let Some(row) = discount_checkoutdiscount::Entity::find()
+    let existing = discount_checkoutdiscount::Entity::find()
         .filter(discount_checkoutdiscount::Column::CheckoutId.eq(checkout_token))
         .filter(discount_checkoutdiscount::Column::Type.eq(ORDER_PROMOTION))
-        .one(db)
-        .await?
-    {
-        let mut am: discount_checkoutdiscount::ActiveModel = row.into();
+        .all(db)
+        .await?;
+    if let Some(first) = existing.first() {
+        let extra_ids: Vec<Uuid> = existing.iter().skip(1).map(|r| r.id).collect();
+        if !extra_ids.is_empty() {
+            discount_checkoutdiscount::Entity::delete_many()
+                .filter(discount_checkoutdiscount::Column::Id.is_in(extra_ids))
+                .exec(db)
+                .await?;
+        }
+        let mut am: discount_checkoutdiscount::ActiveModel = first.clone().into();
         am.value_type = Set(rule.reward_value_type.clone().unwrap_or_else(|| "fixed".into()));
         am.value = Set(rule.reward_value.unwrap_or(amount));
         am.amount_value = Set(amount);
@@ -567,10 +640,13 @@ async fn ensure_gift_line(
         .filter(checkout_checkoutline::Column::IsGift.eq(true))
         .all(db)
         .await?;
-    // One gift at a time: drop rows for other variants (Django deletes +
-    // recreates; update-in-place when identical).
-    for row in &existing {
-        if row.variant_id != variant_id {
+    let mut kept_id: Option<Uuid> = None;
+    let mut kept_row: Option<checkout_checkoutline::Model> = None;
+    for row in existing {
+        if row.variant_id == variant_id && kept_id.is_none() {
+            kept_id = Some(row.id);
+            kept_row = Some(row);
+        } else {
             discount_checkoutlinediscount::Entity::delete_many()
                 .filter(discount_checkoutlinediscount::Column::LineId.eq(row.id))
                 .exec(db)
@@ -578,7 +654,8 @@ async fn ensure_gift_line(
             checkout_checkoutline::Entity::delete_by_id(row.id).exec(db).await?;
         }
     }
-    if let Some(row) = existing.into_iter().find(|r| r.variant_id == variant_id) {
+    if let Some(row) = kept_row {
+        let row_id = row.id;
         if row.quantity != 1 || row.undiscounted_unit_price_amount != price {
             let mut am: checkout_checkoutline::ActiveModel = row.into();
             am.quantity = Set(1);
@@ -587,14 +664,8 @@ async fn ensure_gift_line(
             am.total_price_gross_amount = Set(Decimal::ZERO);
             am.update(db).await?;
         }
-        let row = checkout_checkoutline::Entity::find()
-            .filter(checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
-            .filter(checkout_checkoutline::Column::IsGift.eq(true))
-            .one(db)
-            .await?
-            .ok_or_else(|| fail("gift line vanished"))?;
-        ensure_gift_discount(db, row.id, currency, rule_id, price).await?;
-        return Ok(row.id);
+        ensure_gift_discount(db, row_id, currency, rule_id, price).await?;
+        return Ok(row_id);
     }
     let id = Uuid::new_v4();
     checkout_checkoutline::ActiveModel {
@@ -750,11 +821,23 @@ pub async fn carry_to_order(
                 use crate::entities::{
                     discount_voucher, discount_voucherchannellisting, discount_vouchercode,
                 };
-                if let Some(code_row) = discount_vouchercode::Entity::find()
+                let code_row = match discount_vouchercode::Entity::find()
                     .filter(discount_vouchercode::Column::Code.eq(code))
                     .one(txn)
                     .await?
                 {
+                    Some(r) => Some(r),
+                    None => discount_vouchercode::Entity::find()
+                        .filter(
+                            sea_orm::sea_query::Expr::expr(sea_orm::sea_query::Func::lower(
+                                sea_orm::sea_query::Expr::col(discount_vouchercode::Column::Code),
+                            ))
+                            .eq(code.to_lowercase()),
+                        )
+                        .one(txn)
+                        .await?,
+                };
+                if let Some(code_row) = code_row {
                     if let Some(v) = discount_voucher::Entity::find_by_id(code_row.voucher_id)
                         .one(txn)
                         .await?

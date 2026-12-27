@@ -16,11 +16,12 @@ use chrono::Utc;
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter,
     QueryOrder, QuerySelect, Set, TransactionTrait,
+    sea_query::LockType,
 };
 use serde_json::{json, Value};
 
 use crate::{
-    attribute_writes::slugify,
+    attribute_writes::{normalize_slug, slugify},
     entities::{
         attribute_assignedpageattributevalue, attribute_attribute, attribute_attributepage,
         attribute_attributevalue, menu_menu, menu_menuitem, page_page, page_pagetype,
@@ -35,9 +36,9 @@ fn fail(msg: impl Into<String>) -> DbError {
 // ------------------------------------------------------------------ menus --
 
 /// Rebuild one menu's MPTT columns from parent adjacency (DFS by
-/// sort_order, then id — deterministic, matches Django's ordering).
+/// sort_order ASC NULLS LAST, then id — deterministic, matches Django's ordering).
 pub async fn rebuild_menu_mptt(txn: &impl ConnectionTrait, menu_id: i32) -> Result<()> {
-    let rows: Vec<(i32, Option<i32>, i32)> = menu_menuitem::Entity::find()
+    let rows: Vec<(i32, Option<i32>, Option<i32>)> = menu_menuitem::Entity::find()
         .select_only()
         .column(menu_menuitem::Column::Id)
         .column(menu_menuitem::Column::ParentId)
@@ -46,10 +47,12 @@ pub async fn rebuild_menu_mptt(txn: &impl ConnectionTrait, menu_id: i32) -> Resu
         .into_tuple()
         .all(txn)
         .await?;
-    let mut kids: std::collections::HashMap<Option<i32>, Vec<(i32, i32)>> =
+    let mut kids: std::collections::HashMap<Option<i32>, Vec<(bool, i32, i32)>> =
         std::collections::HashMap::new();
     for (id, parent, sort) in rows {
-        kids.entry(parent).or_default().push((sort, id));
+        kids.entry(parent)
+            .or_default()
+            .push((sort.is_none(), sort.unwrap_or(0), id));
     }
     for v in kids.values_mut() {
         v.sort();
@@ -61,7 +64,7 @@ pub async fn rebuild_menu_mptt(txn: &impl ConnectionTrait, menu_id: i32) -> Resu
         .unwrap_or_default()
         .into_iter()
         .rev()
-        .map(|(_, id)| (id, 0, false))
+        .map(|(_, _, id)| (id, 0, false))
         .collect();
     // Iterative DFS assigning lft on entry, rght on exit.
     let mut pos: std::collections::HashMap<i32, (i32, i32, i32)> = std::collections::HashMap::new();
@@ -76,7 +79,7 @@ pub async fn rebuild_menu_mptt(txn: &impl ConnectionTrait, menu_id: i32) -> Resu
         counter += 1;
         stack.push((id, level, true));
         if let Some(children) = kids.get(&Some(id)) {
-            for (_, kid) in children.iter().rev() {
+            for (_, _, kid) in children.iter().rev() {
                 stack.push((*kid, level + 1, false));
             }
         }
@@ -94,11 +97,30 @@ pub async fn rebuild_menu_mptt(txn: &impl ConnectionTrait, menu_id: i32) -> Resu
     Ok(())
 }
 
+/// Apply Saleor's relative reordering semantics (`perform_reordering`):
+/// shifts `item_id` within `ordered` by `delta`, clamped to bounds.
+fn apply_relative_move(ordered: &mut Vec<i32>, item_id: i32, delta: i32) {
+    if delta == 0 || ordered.len() <= 1 {
+        return;
+    }
+    let Some(pos) = ordered.iter().position(|x| *x == item_id) else {
+        return;
+    };
+    let max_idx = (ordered.len() - 1) as i64;
+    let target = (pos as i64 + delta as i64).clamp(0, max_idx) as usize;
+    if target == pos {
+        return;
+    }
+    let pk = ordered.remove(pos);
+    ordered.insert(target, pk);
+}
+
 async fn next_sort(txn: &impl ConnectionTrait, menu_id: i32, parent: Option<i32>) -> Result<i32> {
     let max: Option<i32> = menu_menuitem::Entity::find()
         .select_only()
         .column(menu_menuitem::Column::SortOrder)
         .filter(menu_menuitem::Column::MenuId.eq(menu_id))
+        .filter(menu_menuitem::Column::SortOrder.is_not_null())
         .filter(
             match parent {
                 Some(p) => menu_menuitem::Column::ParentId.eq(p),
@@ -106,9 +128,10 @@ async fn next_sort(txn: &impl ConnectionTrait, menu_id: i32, parent: Option<i32>
             },
         )
         .order_by_desc(menu_menuitem::Column::SortOrder)
-        .into_tuple()
+        .into_tuple::<Option<i32>>()
         .one(txn)
-        .await?;
+        .await?
+        .flatten();
     Ok(max.unwrap_or(-1) + 1)
 }
 
@@ -130,18 +153,61 @@ fn check_target(t: &MenuItemTarget) -> Result<()> {
     Ok(())
 }
 
+async fn check_target_exists(txn: &impl ConnectionTrait, t: &MenuItemTarget) -> Result<()> {
+    if let Some(cid) = t.category_id {
+        let ok = txn
+            .query_one(sea_orm::Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "SELECT id FROM product_category WHERE id = $1",
+                [cid.into()],
+            ))
+            .await?
+            .is_some();
+        if !ok {
+            return Err(fail(format!("category {cid} not found")));
+        }
+    }
+    if let Some(cid) = t.collection_id {
+        let ok = txn
+            .query_one(sea_orm::Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "SELECT id FROM product_collection WHERE id = $1",
+                [cid.into()],
+            ))
+            .await?
+            .is_some();
+        if !ok {
+            return Err(fail(format!("collection {cid} not found")));
+        }
+    }
+    if let Some(pid) = t.page_id {
+        let ok = page_page::Entity::find_by_id(pid)
+            .select_only()
+            .column(page_page::Column::Id)
+            .into_tuple::<i32>()
+            .one(txn)
+            .await?
+            .is_some();
+        if !ok {
+            return Err(fail(format!("page {pid} not found")));
+        }
+    }
+    Ok(())
+}
+
 /// Create a menu (Django `menuCreate`); nested `items` (one level, like the
 /// dashboard form) are created as roots.
 pub async fn create_menu(db: &sea_orm::DatabaseConnection, name: &str, slug: Option<String>) -> Result<i32> {
     if name.trim().is_empty() {
         return Err(fail("name is required"));
     }
-    let explicit_slug = slug.map(|s| slugify(&s)).filter(|s| !s.is_empty());
+    let txn = db.begin().await?;
+    let explicit_slug = slug.map(|s| normalize_slug(&s)).filter(|s| !s.is_empty());
     let slug = match explicit_slug {
         Some(s) => {
             if menu_menu::Entity::find()
                 .filter(menu_menu::Column::Slug.eq(&s))
-                .one(db)
+                .one(&txn)
                 .await?
                 .is_some()
             {
@@ -155,7 +221,7 @@ pub async fn create_menu(db: &sea_orm::DatabaseConnection, name: &str, slug: Opt
             let mut n = 2i32;
             while menu_menu::Entity::find()
                 .filter(menu_menu::Column::Slug.eq(&candidate))
-                .one(db)
+                .one(&txn)
                 .await?
                 .is_some()
             {
@@ -172,8 +238,9 @@ pub async fn create_menu(db: &sea_orm::DatabaseConnection, name: &str, slug: Opt
         private_metadata: Set(json!({})),
         ..Default::default()
     }
-    .insert(db)
+    .insert(&txn)
     .await?;
+    txn.commit().await?;
     Ok(row.id)
 }
 
@@ -184,8 +251,10 @@ pub async fn update_menu(
     name: Option<String>,
     slug: Option<String>,
 ) -> Result<()> {
+    let txn = db.begin().await?;
     let m = menu_menu::Entity::find_by_id(id)
-        .one(db)
+        .lock(LockType::Update)
+        .one(&txn)
         .await?
         .ok_or_else(|| fail(format!("menu {id} not found")))?;
     let mut am: menu_menu::ActiveModel = m.into();
@@ -196,30 +265,64 @@ pub async fn update_menu(
         am.name = Set(n.trim().to_string());
     }
     if let Some(s) = slug {
-        let s = slugify(&s);
+        let s = normalize_slug(&s);
         if s.is_empty() {
-            return Err(fail("slug cannot be empty"));
+            return Err(fail("slug is required"));
+        }
+        let clash = menu_menu::Entity::find()
+            .select_only()
+            .column(menu_menu::Column::Id)
+            .filter(menu_menu::Column::Slug.eq(&s))
+            .filter(menu_menu::Column::Id.ne(id))
+            .into_tuple::<i32>()
+            .one(&txn)
+            .await?
+            .is_some();
+        if clash {
+            return Err(fail("menu with this slug already exists"));
         }
         am.slug = Set(s);
     }
-    am.update(db).await?;
+    am.update(&txn).await?;
+    txn.commit().await?;
     Ok(())
 }
 
 /// Delete a menu with its whole tree (Django `menuDelete`).
 pub async fn delete_menu(db: &sea_orm::DatabaseConnection, id: i32) -> Result<()> {
     let txn = db.begin().await?;
-    if menu_menu::Entity::find_by_id(id).one(&txn).await?.is_none() {
+    let Some(m) = menu_menu::Entity::find_by_id(id)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+    else {
         return Err(fail(format!("menu {id} not found")));
-    }
+    };
+    txn.execute(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "UPDATE site_sitesettings SET top_menu_id = NULL WHERE top_menu_id = $1",
+        [id.into()],
+    ))
+    .await?;
+    txn.execute(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "UPDATE site_sitesettings SET bottom_menu_id = NULL WHERE bottom_menu_id = $1",
+        [id.into()],
+    ))
+    .await?;
+    txn.execute(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "DELETE FROM menu_menuitemtranslation WHERE menu_item_id IN \
+         (SELECT id FROM menu_menuitem WHERE menu_id = $1)",
+        [id.into()],
+    ))
+    .await?;
     menu_menuitem::Entity::delete_many()
         .filter(menu_menuitem::Column::MenuId.eq(id))
         .exec(&txn)
         .await?;
-    if let Some(m) = menu_menu::Entity::find_by_id(id).one(&txn).await? {
-        let am: menu_menu::ActiveModel = m.into();
-        am.delete(&txn).await?;
-    }
+    let am: menu_menu::ActiveModel = m.into();
+    am.delete(&txn).await?;
     txn.commit().await?;
     Ok(())
 }
@@ -237,9 +340,15 @@ pub async fn create_menu_item(
     }
     check_target(target)?;
     let txn = db.begin().await?;
-    if menu_menu::Entity::find_by_id(menu_id).one(&txn).await?.is_none() {
+    if menu_menu::Entity::find_by_id(menu_id)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+        .is_none()
+    {
         return Err(fail(format!("menu {menu_id} not found")));
     }
+    check_target_exists(&txn, target).await?;
     if let Some(pid) = parent_id {
         let p = menu_menuitem::Entity::find_by_id(pid)
             .one(&txn)
@@ -285,10 +394,11 @@ pub async fn update_menu_item(
     check_target(target)?;
     let txn = db.begin().await?;
     let m = menu_menuitem::Entity::find_by_id(id)
+        .lock(LockType::Update)
         .one(&txn)
         .await?
         .ok_or_else(|| fail(format!("menu item {id} not found")))?;
-    let menu_id = m.menu_id;
+    check_target_exists(&txn, target).await?;
     let mut am: menu_menuitem::ActiveModel = m.into();
     if let Some(n) = name {
         if n.trim().is_empty() {
@@ -321,12 +431,11 @@ pub async fn update_menu_item(
         am.collection_id = Set(None);
     }
     am.update(&txn).await?;
-    let _ = menu_id;
     txn.commit().await?;
     Ok(id)
 }
 
-/// Move items (Django `menuItemMove`): reparent + resort, then rebalance.
+/// Move items (Django `menuItemMove`): reparent + relative resort, then rebalance.
 pub struct MenuMove {
     pub item_id: i32,
     pub parent_id: Option<i32>,
@@ -342,35 +451,133 @@ pub async fn move_menu_items(
         return Err(fail("no moves provided"));
     }
     let txn = db.begin().await?;
-    if menu_menu::Entity::find_by_id(menu_id).one(&txn).await?.is_none() {
+    if menu_menu::Entity::find_by_id(menu_id)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+        .is_none()
+    {
         return Err(fail(format!("menu {menu_id} not found")));
     }
+    // Load and lock all items in this menu for deterministic adjacency + cycle detection.
+    let items: Vec<menu_menuitem::Model> = menu_menuitem::Entity::find()
+        .filter(menu_menuitem::Column::MenuId.eq(menu_id))
+        .order_by_asc(menu_menuitem::Column::Id)
+        .lock(LockType::Update)
+        .all(&txn)
+        .await?;
+    let mut parent_of: std::collections::HashMap<i32, Option<i32>> = items
+        .iter()
+        .map(|it| (it.id, it.parent_id))
+        .collect();
+    let mut raw_kids: std::collections::HashMap<Option<i32>, Vec<(bool, i32, i32)>> =
+        std::collections::HashMap::new();
+    for it in &items {
+        raw_kids
+            .entry(it.parent_id)
+            .or_default()
+            .push((it.sort_order.is_none(), it.sort_order.unwrap_or(0), it.id));
+    }
+    let mut kids: std::collections::HashMap<Option<i32>, Vec<i32>> =
+        std::collections::HashMap::new();
+    for (p, mut list) in raw_kids {
+        list.sort();
+        kids.insert(p, list.into_iter().map(|(_, _, id)| id).collect());
+    }
+
+    let mut dirty_groups: std::collections::HashSet<Option<i32>> =
+        std::collections::HashSet::new();
+    let mut reparented: std::collections::HashSet<i32> = std::collections::HashSet::new();
+
     for mv in &moves {
-        let m = menu_menuitem::Entity::find_by_id(mv.item_id)
-            .one(&txn)
-            .await?
-            .ok_or_else(|| fail(format!("menu item {} not found", mv.item_id)))?;
-        if m.menu_id != menu_id {
-            return Err(fail("item belongs to a different menu"));
+        if !parent_of.contains_key(&mv.item_id) {
+            let exists_elsewhere = menu_menuitem::Entity::find_by_id(mv.item_id)
+                .select_only()
+                .column(menu_menuitem::Column::Id)
+                .into_tuple::<i32>()
+                .one(&txn)
+                .await?
+                .is_some();
+            if exists_elsewhere {
+                return Err(fail("item belongs to a different menu"));
+            }
+            return Err(fail(format!("menu item {} not found", mv.item_id)));
         }
         if let Some(pid) = mv.parent_id {
             if pid == mv.item_id {
-                return Err(fail("an item cannot be its own parent"));
+                return Err(fail("Cannot assign a node to itself."));
             }
-            let p = menu_menuitem::Entity::find_by_id(pid)
-                .one(&txn)
-                .await?
-                .ok_or_else(|| fail(format!("parent item {pid} not found")))?;
-            if p.menu_id != menu_id {
-                return Err(fail("parent belongs to a different menu"));
+            if !parent_of.contains_key(&pid) {
+                let exists_elsewhere = menu_menuitem::Entity::find_by_id(pid)
+                    .select_only()
+                    .column(menu_menuitem::Column::Id)
+                    .into_tuple::<i32>()
+                    .one(&txn)
+                    .await?
+                    .is_some();
+                if exists_elsewhere {
+                    return Err(fail("parent belongs to a different menu"));
+                }
+                return Err(fail(format!("parent item {pid} not found")));
+            }
+            // Reject cycles (making an ancestor a child of one of its descendants).
+            let mut cursor = Some(pid);
+            let mut seen = std::collections::HashSet::new();
+            while let Some(cur) = cursor {
+                if cur == mv.item_id {
+                    return Err(fail(
+                        "Cannot assign a node as child of one of its descendants.",
+                    ));
+                }
+                if !seen.insert(cur) {
+                    break;
+                }
+                cursor = parent_of.get(&cur).copied().flatten();
             }
         }
-        let mut am: menu_menuitem::ActiveModel = m.into();
-        am.parent_id = Set(mv.parent_id);
-        if let Some(s) = mv.sort_order {
-            am.sort_order = Set(Some(s));
+        let old_parent = parent_of[&mv.item_id];
+        if mv.parent_id != old_parent {
+            if let Some(old_list) = kids.get_mut(&old_parent) {
+                old_list.retain(|x| *x != mv.item_id);
+            }
+            kids.entry(mv.parent_id).or_default().push(mv.item_id);
+            parent_of.insert(mv.item_id, mv.parent_id);
+            dirty_groups.insert(old_parent);
+            dirty_groups.insert(mv.parent_id);
+            reparented.insert(mv.item_id);
         }
-        am.update(&txn).await?;
+        if let Some(delta) = mv.sort_order {
+            if delta != 0 {
+                let list = kids.entry(mv.parent_id).or_default();
+                apply_relative_move(list, mv.item_id, delta);
+                dirty_groups.insert(mv.parent_id);
+            }
+        }
+    }
+
+    let by_id: std::collections::HashMap<i32, menu_menuitem::Model> =
+        items.into_iter().map(|it| (it.id, it)).collect();
+    let mut updated_rows: std::collections::HashMap<i32, (Option<i32>, Option<i32>)> =
+        std::collections::HashMap::new();
+    for id in &reparented {
+        let model = &by_id[id];
+        updated_rows.insert(*id, (parent_of[id], model.sort_order));
+    }
+    for group in &dirty_groups {
+        if let Some(list) = kids.get(group) {
+            for (idx, id) in list.iter().enumerate() {
+                updated_rows.insert(*id, (parent_of[id], Some(idx as i32)));
+            }
+        }
+    }
+    for (id, (new_parent, new_sort)) in updated_rows {
+        let model = by_id[&id].clone();
+        if model.parent_id != new_parent || model.sort_order != new_sort {
+            let mut am: menu_menuitem::ActiveModel = model.into();
+            am.parent_id = Set(new_parent);
+            am.sort_order = Set(new_sort);
+            am.update(&txn).await?;
+        }
     }
     rebuild_menu_mptt(&txn, menu_id).await?;
     txn.commit().await?;
@@ -469,22 +676,25 @@ pub async fn create_page(
     seo_description: Option<String>,
     attrs: Vec<PageAttrInput>,
 ) -> Result<i32> {
-    if page_pagetype::Entity::find_by_id(page_type_id).one(db).await?.is_none() {
+    let txn = db.begin().await?;
+    if page_pagetype::Entity::find_by_id(page_type_id).one(&txn).await?.is_none() {
         return Err(fail(format!("page type {page_type_id} not found")));
     }
-    let slug = slug.map(|s| slugify(&s)).filter(|s| !s.is_empty()).unwrap_or_else(|| slugify(&title.clone().unwrap_or_default()));
+    let slug = slug
+        .map(|s| normalize_slug(&s))
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| normalize_slug(&title.clone().unwrap_or_default()));
     if slug.is_empty() {
         return Err(fail("slug is required"));
     }
     if page_page::Entity::find()
         .filter(page_page::Column::Slug.eq(&slug))
-        .one(db)
+        .one(&txn)
         .await?
         .is_some()
     {
         return Err(fail("page with this slug already exists"));
     }
-    let txn = db.begin().await?;
     let t = Utc::now();
     let row = page_page::ActiveModel {
         slug: Set(slug),
@@ -524,22 +734,39 @@ pub async fn update_page(
 ) -> Result<()> {
     let txn = db.begin().await?;
     let p = page_page::Entity::find_by_id(id)
+        .lock(LockType::Update)
         .one(&txn)
         .await?
         .ok_or_else(|| fail(format!("page {id} not found")))?;
+    let mut dirty = false;
     let mut am: page_page::ActiveModel = p.into();
     if let Some(s) = slug {
-        let s = slugify(&s);
+        let s = normalize_slug(&s);
         if s.is_empty() {
-            return Err(fail("slug cannot be empty"));
+            return Err(fail("slug is required"));
+        }
+        let clash = page_page::Entity::find()
+            .select_only()
+            .column(page_page::Column::Id)
+            .filter(page_page::Column::Slug.eq(&s))
+            .filter(page_page::Column::Id.ne(id))
+            .into_tuple::<i32>()
+            .one(&txn)
+            .await?
+            .is_some();
+        if clash {
+            return Err(fail("page with this slug already exists"));
         }
         am.slug = Set(s);
+        dirty = true;
     }
     if let Some(t) = title {
         am.title = Set(t);
+        dirty = true;
     }
     if let Some(c) = content {
         am.content = Set(Some(c));
+        dirty = true;
     }
     if let Some(x) = is_published {
         am.is_published = Set(x);
@@ -552,6 +779,10 @@ pub async fn update_page(
     }
     if seo_description.is_some() {
         am.seo_description = Set(seo_description);
+    }
+    let has_attr_updates = attrs.as_ref().map(|a| !a.is_empty()).unwrap_or(false);
+    if dirty || has_attr_updates {
+        am.search_index_dirty = Set(true);
     }
     am.update(&txn).await?;
     if let Some(a) = attrs {
@@ -714,18 +945,24 @@ pub async fn delete_page(db: &sea_orm::DatabaseConnection, id: i32) -> Result<()
 
 /// Bulk publish toggle (Django `pageBulkPublish`).
 pub async fn bulk_publish_pages(db: &sea_orm::DatabaseConnection, ids: &[i32], published: bool) -> Result<i32> {
+    let txn = db.begin().await?;
     let mut n = 0;
     for id in ids {
-        if let Some(p) = page_page::Entity::find_by_id(*id).one(db).await? {
+        if let Some(p) = page_page::Entity::find_by_id(*id)
+            .lock(LockType::Update)
+            .one(&txn)
+            .await?
+        {
             let mut am: page_page::ActiveModel = p.into();
             am.is_published = Set(published);
             if published {
                 am.published_at = Set(Some(Utc::now().into()));
             }
-            am.update(db).await?;
+            am.update(&txn).await?;
             n += 1;
         }
     }
+    txn.commit().await?;
     Ok(n)
 }
 
@@ -739,12 +976,13 @@ pub async fn create_page_type(
     attributes: Vec<i32>,
 ) -> Result<i32> {
     let name = name.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).ok_or_else(|| fail("name is required"))?;
-    let explicit_slug = slug.map(|s| slugify(&s)).filter(|s| !s.is_empty());
+    let txn = db.begin().await?;
+    let explicit_slug = slug.map(|s| normalize_slug(&s)).filter(|s| !s.is_empty());
     let slug = match explicit_slug {
         Some(s) => {
             if page_pagetype::Entity::find()
                 .filter(page_pagetype::Column::Slug.eq(&s))
-                .one(db)
+                .one(&txn)
                 .await?
                 .is_some()
             {
@@ -758,7 +996,7 @@ pub async fn create_page_type(
             let mut n = 2i32;
             while page_pagetype::Entity::find()
                 .filter(page_pagetype::Column::Slug.eq(&candidate))
-                .one(db)
+                .one(&txn)
                 .await?
                 .is_some()
             {
@@ -768,8 +1006,11 @@ pub async fn create_page_type(
             candidate
         }
     };
-    let txn = db.begin().await?;
+    let mut seen_attrs = std::collections::HashSet::new();
     for aid in &attributes {
+        if !seen_attrs.insert(*aid) {
+            return Err(fail(format!("duplicate attribute {aid}")));
+        }
         let Some(attr) = attribute_attribute::Entity::find_by_id(*aid).one(&txn).await? else {
             return Err(fail(format!("attribute {aid} not found")));
         };
@@ -811,27 +1052,78 @@ pub async fn update_page_type(
 ) -> Result<()> {
     let txn = db.begin().await?;
     let pt = page_pagetype::Entity::find_by_id(id)
+        .lock(LockType::Update)
         .one(&txn)
         .await?
         .ok_or_else(|| fail(format!("page type {id} not found")))?;
+    if !add_attributes.is_empty() && !remove_attributes.is_empty() {
+        let remove_set: std::collections::HashSet<i32> =
+            remove_attributes.iter().copied().collect();
+        if add_attributes.iter().any(|a| remove_set.contains(a)) {
+            return Err(fail("Cannot add and remove the same attribute (duplicate input item)."));
+        }
+    }
+    let mut should_mark_dirty = !remove_attributes.is_empty();
     let mut am: page_pagetype::ActiveModel = pt.into();
     if let Some(n) = name {
         if n.trim().is_empty() {
-            return Err(fail("name cannot be empty"));
+            return Err(fail("name is required"));
         }
         am.name = Set(n.trim().to_string());
+        should_mark_dirty = true;
     }
     if let Some(s) = slug {
-        let s = slugify(&s);
+        let s = normalize_slug(&s);
         if s.is_empty() {
-            return Err(fail("slug cannot be empty"));
+            return Err(fail("slug is required"));
+        }
+        let clash = page_pagetype::Entity::find()
+            .select_only()
+            .column(page_pagetype::Column::Id)
+            .filter(page_pagetype::Column::Slug.eq(&s))
+            .filter(page_pagetype::Column::Id.ne(id))
+            .into_tuple::<i32>()
+            .one(&txn)
+            .await?
+            .is_some();
+        if clash {
+            return Err(fail("page type with this slug already exists"));
         }
         am.slug = Set(s);
+        should_mark_dirty = true;
+    }
+    for aid in &add_attributes {
+        let Some(attr) = attribute_attribute::Entity::find_by_id(*aid).one(&txn).await? else {
+            return Err(fail(format!("attribute {aid} not found")));
+        };
+        if attr.r#type != "page-type" {
+            return Err(fail("Only page attributes can be assigned to a page type."));
+        }
+    }
+    for aid in &remove_attributes {
+        let Some(attr) = attribute_attribute::Entity::find_by_id(*aid).one(&txn).await? else {
+            return Err(fail(format!("attribute {aid} not found")));
+        };
+        if attr.r#type != "page-type" {
+            return Err(fail("Only page attributes can be assigned to a page type."));
+        }
     }
     am.update(&txn).await?;
+    let mut max_sort: i32 = attribute_attributepage::Entity::find()
+        .select_only()
+        .column(attribute_attributepage::Column::SortOrder)
+        .filter(attribute_attributepage::Column::PageTypeId.eq(id))
+        .filter(attribute_attributepage::Column::SortOrder.is_not_null())
+        .order_by_desc(attribute_attributepage::Column::SortOrder)
+        .into_tuple::<Option<i32>>()
+        .one(&txn)
+        .await?
+        .flatten()
+        .unwrap_or(-1);
+    let mut seen_add = std::collections::HashSet::new();
     for aid in &add_attributes {
-        if attribute_attribute::Entity::find_by_id(*aid).one(&txn).await?.is_none() {
-            return Err(fail(format!("attribute {aid} not found")));
+        if !seen_add.insert(*aid) {
+            continue;
         }
         let exists = attribute_attributepage::Entity::find()
             .filter(attribute_attributepage::Column::PageTypeId.eq(id))
@@ -840,17 +1132,9 @@ pub async fn update_page_type(
             .await?
             .is_some();
         if !exists {
-            let max: Option<i32> = attribute_attributepage::Entity::find()
-                .select_only()
-                .column(attribute_attributepage::Column::SortOrder)
-                .filter(attribute_attributepage::Column::PageTypeId.eq(id))
-                .order_by_desc(attribute_attributepage::Column::SortOrder)
-                .into_tuple()
-                .one(&txn)
-                .await?
-                .flatten();
+            max_sort += 1;
             attribute_attributepage::ActiveModel {
-                sort_order: Set(Some(max.unwrap_or(-1) + 1)),
+                sort_order: Set(Some(max_sort)),
                 attribute_id: Set(*aid),
                 page_type_id: Set(id),
                 ..Default::default()
@@ -865,6 +1149,8 @@ pub async fn update_page_type(
             .filter(attribute_attributepage::Column::AttributeId.is_in(remove_attributes))
             .exec(&txn)
             .await?;
+    }
+    if should_mark_dirty {
         let st = sea_orm::Statement::from_sql_and_values(
             sea_orm::DatabaseBackend::Postgres,
             "UPDATE page_page SET search_index_dirty = TRUE WHERE page_type_id = $1",
@@ -879,9 +1165,13 @@ pub async fn update_page_type(
 /// Delete a page type and cascade-delete its pages (Django `pageTypeDelete`).
 pub async fn delete_page_type(db: &sea_orm::DatabaseConnection, id: i32) -> Result<()> {
     let txn = db.begin().await?;
-    if page_pagetype::Entity::find_by_id(id).one(&txn).await?.is_none() {
+    let Some(pt) = page_pagetype::Entity::find_by_id(id)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+    else {
         return Err(fail(format!("page type {id} not found")));
-    }
+    };
     let page_ids: Vec<i32> = page_page::Entity::find()
         .select_only()
         .column(page_page::Column::Id)
@@ -892,37 +1182,82 @@ pub async fn delete_page_type(db: &sea_orm::DatabaseConnection, id: i32) -> Resu
     for pid in page_ids {
         delete_page_tx(&txn, pid).await?;
     }
+    txn.execute(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "UPDATE site_sitesettings SET refund_reason_reference_type_id = NULL \
+         WHERE refund_reason_reference_type_id = $1",
+        [id.into()],
+    ))
+    .await?;
+    txn.execute(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "UPDATE site_sitesettings SET return_reason_reference_type_id = NULL \
+         WHERE return_reason_reference_type_id = $1",
+        [id.into()],
+    ))
+    .await?;
+    txn.execute(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "DELETE FROM attribute_attribute_reference_page_types WHERE pagetype_id = $1",
+        [id.into()],
+    ))
+    .await?;
     attribute_attributepage::Entity::delete_many()
         .filter(attribute_attributepage::Column::PageTypeId.eq(id))
         .exec(&txn)
         .await?;
-    if let Some(pt) = page_pagetype::Entity::find_by_id(id).one(&txn).await? {
-        let am: page_pagetype::ActiveModel = pt.into();
-        am.delete(&txn).await?;
-    }
+    let am: page_pagetype::ActiveModel = pt.into();
+    am.delete(&txn).await?;
     txn.commit().await?;
     Ok(())
 }
 
-/// Reorder a page type's attributes (Django `pageTypeReorderAttributes`).
+/// Reorder a page type's attributes (Django `pageTypeReorderAttributes`, relative delta).
 pub async fn reorder_page_type_attributes(
     db: &sea_orm::DatabaseConnection,
     page_type_id: i32,
     moves: Vec<(i32, i32)>,
 ) -> Result<()> {
     let txn = db.begin().await?;
-    if page_pagetype::Entity::find_by_id(page_type_id).one(&txn).await?.is_none() {
+    if page_pagetype::Entity::find_by_id(page_type_id)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+        .is_none()
+    {
         return Err(fail(format!("page type {page_type_id} not found")));
     }
-    for (attr_id, sort) in moves {
-        if let Some(link) = attribute_attributepage::Entity::find()
-            .filter(attribute_attributepage::Column::PageTypeId.eq(page_type_id))
-            .filter(attribute_attributepage::Column::AttributeId.eq(attr_id))
-            .one(&txn)
-            .await?
-        {
-            let mut am: attribute_attributepage::ActiveModel = link.into();
-            am.sort_order = Set(Some(sort));
+    let links: Vec<attribute_attributepage::Model> = attribute_attributepage::Entity::find()
+        .filter(attribute_attributepage::Column::PageTypeId.eq(page_type_id))
+        .order_by_asc(attribute_attributepage::Column::Id)
+        .lock(LockType::Update)
+        .all(&txn)
+        .await?;
+    let mut sortable: Vec<(bool, i32, i32)> = links
+        .iter()
+        .map(|l| (l.sort_order.is_none(), l.sort_order.unwrap_or(0), l.attribute_id))
+        .collect();
+    sortable.sort();
+    let mut ordered: Vec<i32> = sortable.into_iter().map(|(_, _, aid)| aid).collect();
+    let valid: std::collections::HashSet<i32> = ordered.iter().copied().collect();
+    for (attr_id, _) in &moves {
+        if !valid.contains(attr_id) {
+            return Err(fail(format!(
+                "attribute {attr_id} not found on page type {page_type_id}"
+            )));
+        }
+    }
+    for (attr_id, delta) in moves {
+        apply_relative_move(&mut ordered, attr_id, delta);
+    }
+    let by_attr: std::collections::HashMap<i32, attribute_attributepage::Model> =
+        links.into_iter().map(|l| (l.attribute_id, l)).collect();
+    for (idx, aid) in ordered.into_iter().enumerate() {
+        let model = by_attr[&aid].clone();
+        let new_sort = Some(idx as i32);
+        if model.sort_order != new_sort {
+            let mut am: attribute_attributepage::ActiveModel = model.into();
+            am.sort_order = Set(new_sort);
             am.update(&txn).await?;
         }
     }
@@ -930,7 +1265,7 @@ pub async fn reorder_page_type_attributes(
     Ok(())
 }
 
-/// Reorder one page's attribute values (Django `pageReorderAttributeValues`).
+/// Reorder one page's attribute values (Django `pageReorderAttributeValues`, relative delta).
 pub async fn reorder_page_attribute_values(
     db: &sea_orm::DatabaseConnection,
     page_id: i32,
@@ -938,25 +1273,66 @@ pub async fn reorder_page_attribute_values(
     moves: Vec<(i32, i32)>,
 ) -> Result<()> {
     let txn = db.begin().await?;
-    if page_page::Entity::find_by_id(page_id).one(&txn).await?.is_none() {
+    if page_page::Entity::find_by_id(page_id)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+        .is_none()
+    {
         return Err(fail(format!("page {page_id} not found")));
     }
-    for (value_id, sort) in moves {
-        if let Some(row) = attribute_assignedpageattributevalue::Entity::find()
-            .filter(attribute_assignedpageattributevalue::Column::PageId.eq(page_id))
-            .filter(attribute_assignedpageattributevalue::Column::ValueId.eq(value_id))
-            .one(&txn)
-            .await?
-        {
-            // Guard: the value must belong to the named attribute.
-            if let Some(v) = attribute_attributevalue::Entity::find_by_id(value_id).one(&txn).await? {
-                if v.attribute_id != attribute_id {
-                    continue;
-                }
-            }
-            let mut am: attribute_assignedpageattributevalue::ActiveModel = row.into();
-            am.sort_order = Set(Some(sort));
-            am.update(&txn).await?;
+    if attribute_attribute::Entity::find_by_id(attribute_id)
+        .select_only()
+        .column(attribute_attribute::Column::Id)
+        .into_tuple::<i32>()
+        .one(&txn)
+        .await?
+        .is_none()
+    {
+        return Err(fail(format!("attribute {attribute_id} not found")));
+    }
+    let assigned_rows = txn
+        .query_all(sea_orm::Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT ap.id, ap.value_id, ap.sort_order \
+             FROM attribute_assignedpageattributevalue ap \
+             JOIN attribute_attributevalue v ON v.id = ap.value_id \
+             WHERE ap.page_id = $1 AND v.attribute_id = $2 \
+             ORDER BY ap.sort_order ASC NULLS LAST, ap.id ASC \
+             FOR UPDATE OF ap",
+            [page_id.into(), attribute_id.into()],
+        ))
+        .await?;
+    let mut ordered: Vec<i32> = Vec::with_capacity(assigned_rows.len());
+    let mut row_by_value: std::collections::HashMap<i32, (i32, Option<i32>)> =
+        std::collections::HashMap::with_capacity(assigned_rows.len());
+    for r in assigned_rows {
+        let row_id: i32 = r.try_get("", "id")?;
+        let value_id: i32 = r.try_get("", "value_id")?;
+        let sort_order: Option<i32> = r.try_get("", "sort_order")?;
+        ordered.push(value_id);
+        row_by_value.insert(value_id, (row_id, sort_order));
+    }
+    for (value_id, _) in &moves {
+        if !row_by_value.contains_key(value_id) {
+            return Err(fail(format!(
+                "attribute value {value_id} not found for attribute {attribute_id} on page {page_id}"
+            )));
+        }
+    }
+    for (value_id, delta) in moves {
+        apply_relative_move(&mut ordered, value_id, delta);
+    }
+    for (idx, value_id) in ordered.into_iter().enumerate() {
+        let (row_id, old_sort) = row_by_value[&value_id];
+        let new_sort = Some(idx as i32);
+        if old_sort != new_sort {
+            txn.execute(sea_orm::Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "UPDATE attribute_assignedpageattributevalue SET sort_order = $1 WHERE id = $2",
+                [new_sort.into(), row_id.into()],
+            ))
+            .await?;
         }
     }
     txn.commit().await?;

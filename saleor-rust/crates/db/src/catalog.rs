@@ -565,14 +565,21 @@ async fn filtered_select(
         // match (WHERE-only, so no decode hazard). Superset of Saleor's
         // rank-based search — better recall for an admin box.
         let like = format!("%{s}%");
+        let ts_expr = sea_orm::sea_query::Expr::cust("product_product.search_vector").binary(
+            sea_orm::sea_query::BinOper::Custom("@@"),
+            sea_orm::sea_query::Expr::expr(
+                sea_orm::sea_query::Func::cust(sea_orm::sea_query::Alias::new("plainto_tsquery"))
+                    .args([
+                        sea_orm::sea_query::Expr::val("english").into(),
+                        sea_orm::sea_query::Expr::val(s.to_string()).into(),
+                    ]),
+            ),
+        );
         q = q.filter(
             Condition::any()
                 .add(P::Name.like(like.clone()))
                 .add(P::Slug.like(like))
-                .add(sea_orm::sea_query::Expr::cust_with_values(
-                    "product_product.search_vector @@ plainto_tsquery('english', $1)",
-                    [s.to_string()],
-                )),
+                .add(ts_expr),
         );
     }
     if let Some(asc) = f.order_name_asc {

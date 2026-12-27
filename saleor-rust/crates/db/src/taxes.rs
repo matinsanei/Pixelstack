@@ -176,6 +176,39 @@ pub struct TaxConfigPatch {
     pub remove_countries: Vec<String>,
 }
 
+fn valid_tax_strategy(s: &str) -> bool {
+    matches!(s, "FLAT_RATES" | "TAX_APP")
+}
+
+async fn verify_tax_app_id(db: &impl ConnectionTrait, app_id: &str) -> Result<()> {
+    let trimmed = app_id.trim();
+    if trimmed.is_empty() || trimmed.starts_with("plugin:") {
+        return Ok(());
+    }
+    let exists = db
+        .query_one(sea_orm::Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT a.id FROM app_app a \
+             JOIN webhook_webhook w ON w.app_id = a.id \
+             JOIN webhook_webhookevent e ON e.webhook_id = w.id \
+             WHERE a.identifier = $1 \
+               AND a.is_active = TRUE \
+               AND a.removed_at IS NULL \
+               AND w.is_active = TRUE \
+               AND e.event_type IN ('checkout_calculate_taxes', 'order_calculate_taxes') \
+             LIMIT 1",
+            [trimmed.into()],
+        ))
+        .await?
+        .is_some();
+    if !exists {
+        return Err(DbError::App(
+            "Did not found Tax App with provided taxAppId.".into(),
+        ));
+    }
+    Ok(())
+}
+
 /// Update a tax configuration + its per-country rows (Django
 /// `TaxConfigurationUpdate`: scalar patch plus country upserts/removals).
 pub async fn update_tax_configuration(
@@ -184,26 +217,128 @@ pub async fn update_tax_configuration(
     patch: &TaxConfigPatch,
 ) -> Result<()> {
     use crate::entities::tax_taxconfigurationpercountry;
-    use sea_orm::{ActiveModelTrait, Set};
-    let Some(m) = tax_taxconfiguration::Entity::find_by_id(config_id).one(db).await? else {
+    use sea_orm::{ActiveModelTrait, Set, sea_query::LockType};
+    let Some(m) = tax_taxconfiguration::Entity::find_by_id(config_id)
+        .lock(LockType::Update)
+        .one(db)
+        .await?
+    else {
         return Err(DbError::App("tax configuration not found".into()));
     };
-    // Per-country rows first (FK-safe: children before parent touch).
+
+    // Normalize + validate EVERYTHING before mutating any row.
+    if let Some(ref s) = patch.strategy {
+        if !valid_tax_strategy(s) {
+            return Err(DbError::App(format!(
+                "Invalid tax calculation strategy: {s}"
+            )));
+        }
+    }
+    let effective_weighted = patch
+        .use_weighted_tax_for_shipping
+        .unwrap_or(m.use_weighted_tax_for_shipping);
+    let effective_strategy = patch
+        .strategy
+        .as_deref()
+        .or(m.tax_calculation_strategy.as_deref());
+    if effective_weighted && effective_strategy != Some("FLAT_RATES") {
+        return Err(DbError::App(
+            "`useWeightedTaxForShipping` can be used only with `taxCalculationStrategy` set to `FLAT_RATES`."
+                .into(),
+        ));
+    }
+    if let Some(ref app_id) = patch.tax_app_id {
+        verify_tax_app_id(db, app_id).await?;
+    }
+
+    let mut upsert_codes = std::collections::HashSet::with_capacity(patch.upsert_countries.len());
+    let mut normalized_upserts = Vec::with_capacity(patch.upsert_countries.len());
     for c in &patch.upsert_countries {
-        let existing: Option<i32> = tax_taxconfigurationpercountry::Entity::find()
-            .select_only()
-            .column(tax_taxconfigurationpercountry::Column::Id)
+        let code = c.country_code.trim().to_ascii_uppercase();
+        if code.is_empty() {
+            return Err(DbError::App("country code is required".into()));
+        }
+        if !upsert_codes.insert(code.clone()) {
+            return Err(DbError::App(format!(
+                "Duplicate country code in updateCountriesConfiguration: {code}"
+            )));
+        }
+        if let Some(ref s) = c.strategy {
+            if !valid_tax_strategy(s) {
+                return Err(DbError::App(format!(
+                    "Invalid tax calculation strategy for {code}: {s}"
+                )));
+            }
+        }
+        if let Some(ref app_id) = c.tax_app_id {
+            verify_tax_app_id(db, app_id).await?;
+        }
+        normalized_upserts.push((code, c));
+    }
+
+    let mut remove_codes = std::collections::HashSet::with_capacity(patch.remove_countries.len());
+    let mut normalized_removes = Vec::with_capacity(patch.remove_countries.len());
+    let mut overlaps = Vec::new();
+    for raw in &patch.remove_countries {
+        let code = raw.trim().to_ascii_uppercase();
+        if code.is_empty() {
+            return Err(DbError::App("country code is required".into()));
+        }
+        if !remove_codes.insert(code.clone()) {
+            return Err(DbError::App(format!(
+                "Duplicate country code in removeCountriesConfiguration: {code}"
+            )));
+        }
+        if upsert_codes.contains(&code) {
+            overlaps.push(code.clone());
+        }
+        normalized_removes.push(code);
+    }
+    if !overlaps.is_empty() {
+        return Err(DbError::App(format!(
+            "The same country code cannot be in both lists for updating and removing items (duplicate input item): {}",
+            overlaps.join(", ")
+        )));
+    }
+
+    // Pre-fetch existing country exception rows once for validation + update.
+    let mut existing_by_country: std::collections::HashMap<String, tax_taxconfigurationpercountry::Model> =
+        std::collections::HashMap::new();
+    if !normalized_upserts.is_empty() {
+        let codes: Vec<String> = normalized_upserts.iter().map(|(c, _)| c.clone()).collect();
+        let existing_rows = tax_taxconfigurationpercountry::Entity::find()
             .filter(tax_taxconfigurationpercountry::Column::TaxConfigurationId.eq(config_id))
-            .filter(tax_taxconfigurationpercountry::Column::Country.eq(&c.country_code))
-            .into_tuple::<i32>()
-            .one(db)
+            .filter(tax_taxconfigurationpercountry::Column::Country.is_in(codes))
+            .lock(LockType::Update)
+            .all(db)
             .await?;
-        match existing {
-            Some(id) => {
-                let row = tax_taxconfigurationpercountry::Entity::find_by_id(id)
-                    .one(db)
-                    .await?
-                    .ok_or_else(|| DbError::App("country row vanished".into()))?;
+        for row in existing_rows {
+            existing_by_country.insert(row.country.clone(), row);
+        }
+        let mut bad_weighted_countries = Vec::new();
+        for (code, c) in &normalized_upserts {
+            if c.use_weighted_tax_for_shipping {
+                let existing_strategy = existing_by_country
+                    .get(code)
+                    .and_then(|r| r.tax_calculation_strategy.as_deref());
+                let country_strategy = c.strategy.as_deref().or(existing_strategy);
+                if country_strategy != Some("FLAT_RATES") {
+                    bad_weighted_countries.push(code.clone());
+                }
+            }
+        }
+        if !bad_weighted_countries.is_empty() {
+            return Err(DbError::App(format!(
+                "`useWeightedTaxForShipping` can be used only with `taxCalculationStrategy` set to `FLAT_RATES` for country codes: {}",
+                bad_weighted_countries.join(", ")
+            )));
+        }
+    }
+
+    // Per-country rows first (FK-safe: children before parent touch).
+    for (code, c) in normalized_upserts {
+        match existing_by_country.remove(&code) {
+            Some(row) => {
                 let mut am: tax_taxconfigurationpercountry::ActiveModel = row.into();
                 am.charge_taxes = Set(c.charge_taxes);
                 am.tax_calculation_strategy = Set(c.strategy.clone());
@@ -214,7 +349,7 @@ pub async fn update_tax_configuration(
             }
             None => {
                 tax_taxconfigurationpercountry::ActiveModel {
-                    country: Set(c.country_code.clone()),
+                    country: Set(code),
                     charge_taxes: Set(c.charge_taxes),
                     tax_calculation_strategy: Set(c.strategy.clone()),
                     display_gross_prices: Set(c.display_gross),
@@ -228,10 +363,10 @@ pub async fn update_tax_configuration(
             }
         }
     }
-    if !patch.remove_countries.is_empty() {
+    if !normalized_removes.is_empty() {
         tax_taxconfigurationpercountry::Entity::delete_many()
             .filter(tax_taxconfigurationpercountry::Column::TaxConfigurationId.eq(config_id))
-            .filter(tax_taxconfigurationpercountry::Column::Country.is_in(patch.remove_countries.clone()))
+            .filter(tax_taxconfigurationpercountry::Column::Country.is_in(normalized_removes))
             .exec(db)
             .await?;
     }

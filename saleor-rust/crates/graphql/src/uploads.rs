@@ -264,19 +264,29 @@ async fn staff_user(ctx: &Context<'_>, db: &sea_orm::DatabaseConnection) -> Resu
     }
 }
 
-fn aerr(message: String) -> Vec<crate::account::GqlAccountError> {
+fn aerr(field: Option<&str>, code: &str, message: String) -> Vec<crate::account::GqlAccountError> {
     vec![crate::account::GqlAccountError {
-        field: None,
+        field: field.map(|f| f.to_string()),
         message,
-        code: "INVALID".to_string(),
+        code: code.to_string(),
         address_type: None,
         attributes: None,
     }]
 }
 
 fn uerr(message: String) -> Vec<gen::UploadError> {
-    let code = crate::common::infer_error_code(&message).to_string();
-    let field = crate::common::infer_error_field(&message);
+    let (field, code) = if message.contains("File type not permitted") {
+        (Some("file".to_string()), "UNSUPPORTED_MIME_TYPE".to_string())
+    } else if message.contains("File extension") {
+        (Some("file".to_string()), "INVALID_FILE_TYPE".to_string())
+    } else if message.contains("Received an empty file") {
+        (Some("file".to_string()), "GRAPHQL_ERROR".to_string())
+    } else {
+        (
+            crate::common::infer_error_field(&message).or_else(|| Some("file".to_string())),
+            crate::common::infer_error_code(&message).to_string(),
+        )
+    };
     vec![gen::UploadError {
         field,
         message: Some(message),
@@ -320,15 +330,29 @@ pub async fn user_avatar(
     db: &sea_orm::DatabaseConnection,
     user_gid: &str,
 ) -> Option<crate::account::GqlImage> {
-    let uid = saleor_rustify_db::catalog::parse_gid(user_gid.trim())?;
+    use sea_orm::ColumnTrait;
     use saleor_rustify_db::entities::account_user::{Column as UCol, Entity as UEnt};
-    let rel: Option<String> = UEnt::find_by_id(uid)
-        .select_only()
-        .column(UCol::Avatar)
-        .into_tuple()
-        .one(db)
-        .await
-        .ok()??;
+    let rel: Option<String> = if let Some(uid) = saleor_rustify_db::catalog::parse_gid(user_gid.trim()) {
+        UEnt::find_by_id(uid)
+            .select_only()
+            .column(UCol::Avatar)
+            .into_tuple()
+            .one(db)
+            .await
+            .ok()??
+    } else if let Some(uuid) = crate::common::parse_uuid_gid(user_gid.trim()) {
+        use sea_orm::QueryFilter;
+        UEnt::find()
+            .filter(UCol::Uuid.eq(uuid))
+            .select_only()
+            .column(UCol::Avatar)
+            .into_tuple()
+            .one(db)
+            .await
+            .ok()??
+    } else {
+        return None;
+    };
     rel.filter(|s| !s.trim().is_empty())
         .map(|p| crate::account::GqlImage {
             url: crate::common::media_url(&p),
@@ -378,13 +402,26 @@ impl UploadsMutation {
         let g = ctx.data::<crate::context::GqlContext>()?;
         let db = g.db()?;
         let uid = staff_user(ctx, db).await?;
-        let up = read_upload(ctx, &image).await.map_err(Error::new)?;
+        let up = match read_upload(ctx, &image).await {
+            Ok(u) => u,
+            Err(e) if e.contains("exceeds the") => {
+                return Ok(gen::UserAvatarUpdate {
+                    user: None,
+                    errors: aerr(
+                        Some("image"),
+                        "FILE_SIZE_LIMIT_EXCEEDED",
+                        format!("File size exceeds the maximum allowed size ({e})."),
+                    ),
+                });
+            }
+            Err(e) => return Err(Error::new(e)),
+        };
         let mime = match check_file(&up.filename, &up.bytes, true) {
             Ok(m) => m,
             Err(e) => {
                 return Ok(gen::UserAvatarUpdate {
                     user: None,
-                    errors: aerr(e),
+                    errors: aerr(Some("image"), "INVALID", e),
                 })
             }
         };
@@ -425,7 +462,9 @@ impl UploadsMutation {
             return Err(Error::new(e.to_string()));
         }
         // Best-effort cleanup of the previous avatar + thumbnails after commit.
-        clear_avatar(db, uid, current).await?;
+        if let Err(e) = clear_avatar(db, uid, current).await {
+            tracing::warn!(user_id = uid, error = %e.message, "userAvatarUpdate: old avatar cleanup failed");
+        }
         let user = crate::account::assemble_user(db, uid, &uid.to_string())
             .await
             .map_err(Error::new)?;
@@ -446,10 +485,15 @@ impl UploadsMutation {
             .await
             .map_err(|e| Error::new(e.to_string()))?
             .ok_or_else(|| Error::new("user not found"))?;
-        clear_avatar(db, uid, row.avatar.clone()).await?;
+        let previous = row.avatar.clone();
+        // Clear the DB pointer BEFORE deleting the stored file so a DB failure
+        // never leaves the user pointing at a missing avatar.
         let mut am: saleor_rustify_db::entities::account_user::ActiveModel = row.into();
         am.avatar = Set(None);
         am.update(db).await.map_err(|e| Error::new(e.to_string()))?;
+        if let Err(e) = clear_avatar(db, uid, previous).await {
+            tracing::warn!(user_id = uid, error = %e.message, "userAvatarDelete: old avatar cleanup failed");
+        }
         let user = crate::account::assemble_user(db, uid, &uid.to_string())
             .await
             .map_err(Error::new)?;

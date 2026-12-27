@@ -34,8 +34,11 @@ use uuid::Uuid;
 use crate::{
     catalog, checkout_store,
     entities::{
-        account_user, channel_channel, checkout_checkout, order_order, order_orderevent,
-        payment_payment, payment_transactionitem, warehouse_reservation,
+        account_address, account_user, account_user_addresses, channel_channel, checkout_checkout,
+        checkout_checkoutdelivery, checkout_checkoutmetadata, order_order, order_orderevent,
+        order_orderline, payment_payment, payment_transactionitem, product_product,
+        product_producttranslation, product_productvariant, product_productvarianttranslation,
+        warehouse_channelwarehouse, warehouse_reservation, warehouse_warehouse,
     },
     giftcards, order_store, promotions, warehouses, webhooks,
     DbError, Result,
@@ -43,6 +46,96 @@ use crate::{
 
 fn fail(msg: impl Into<String>) -> DbError {
     DbError::Complete(msg.into())
+}
+
+fn encode_gid(kind: &str, pk: impl std::fmt::Display) -> String {
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD.encode(format!("{kind}:{pk}"))
+}
+
+fn address_matches(a: &account_address::Model, b: &account_address::Model) -> bool {
+    a.first_name == b.first_name
+        && a.last_name == b.last_name
+        && a.company_name == b.company_name
+        && a.street_address_1 == b.street_address_1
+        && a.street_address_2 == b.street_address_2
+        && a.city == b.city
+        && a.city_area == b.city_area
+        && a.postal_code == b.postal_code
+        && a.country == b.country
+        && a.country_area == b.country_area
+        && a.phone == b.phone
+}
+
+/// Clone an address into a user's address book (`account_user_addresses`),
+/// never sharing the order's address PK (Saleor parity). Deduplicates against
+/// existing saved addresses for that user.
+async fn save_user_address_copy(
+    txn: &impl ConnectionTrait,
+    user_id: i32,
+    address_id: i32,
+) -> Result<()> {
+    let Some(src) = account_address::Entity::find_by_id(address_id)
+        .one(txn)
+        .await?
+    else {
+        return Ok(());
+    };
+    let linked_ids: Vec<i32> = account_user_addresses::Entity::find()
+        .select_only()
+        .column(account_user_addresses::Column::AddressId)
+        .filter(account_user_addresses::Column::UserId.eq(user_id))
+        .into_tuple::<i32>()
+        .all(txn)
+        .await?;
+    if !linked_ids.is_empty() {
+        let existing = account_address::Entity::find()
+            .filter(account_address::Column::Id.is_in(linked_ids))
+            .all(txn)
+            .await?;
+        if existing.iter().any(|e| address_matches(e, &src)) {
+            return Ok(());
+        }
+    }
+    let copy_id = account_address::ActiveModel {
+        first_name: Set(src.first_name),
+        last_name: Set(src.last_name),
+        company_name: Set(src.company_name),
+        street_address_1: Set(src.street_address_1),
+        street_address_2: Set(src.street_address_2),
+        city: Set(src.city),
+        postal_code: Set(src.postal_code),
+        country: Set(src.country),
+        country_area: Set(src.country_area),
+        phone: Set(src.phone),
+        city_area: Set(src.city_area),
+        metadata: Set(src.metadata),
+        private_metadata: Set(src.private_metadata),
+        validation_skipped: Set(src.validation_skipped),
+        ..Default::default()
+    }
+    .insert(txn)
+    .await?
+    .id;
+    account_user_addresses::ActiveModel {
+        user_id: Set(user_id),
+        address_id: Set(copy_id),
+        ..Default::default()
+    }
+    .insert(txn)
+    .await?;
+    Ok(())
+}
+
+async fn variant_sku(txn: &impl ConnectionTrait, variant_id: i32) -> Result<String> {
+    Ok(product_productvariant::Entity::find_by_id(variant_id)
+        .select_only()
+        .column(product_productvariant::Column::Sku)
+        .into_tuple::<Option<String>>()
+        .one(txn)
+        .await?
+        .flatten()
+        .unwrap_or_default())
 }
 
 #[derive(Debug)]
@@ -196,6 +289,22 @@ pub async fn complete_checkout_opts(
         .ok_or_else(|| fail("checkout not found"))?;
     let ch_slug = catalog::channel_slug_for_id(&txn, co.channel_id).await?;
 
+    // Required completion preconditions (enforced here so both checkoutComplete
+    // and orderCreateFromCheckout share identical validation).
+    if co.email.as_deref().map(str::trim).unwrap_or("").is_empty() {
+        return Err(fail("email is required to complete checkout"));
+    }
+    let ch_active: bool = channel_channel::Entity::find_by_id(co.channel_id)
+        .select_only()
+        .column(channel_channel::Column::IsActive)
+        .into_tuple::<bool>()
+        .one(&txn)
+        .await?
+        .unwrap_or(false);
+    if !ch_active {
+        return Err(fail("Cannot complete checkout with inactive channel."));
+    }
+
     // Lock attached gift cards once before any coverage check or voucher
     // increment so every completion path (including zero-total / unpaid /
     // status-covered) acquires gift-card locks before the voucher row lock.
@@ -203,6 +312,146 @@ pub async fn complete_checkout_opts(
     // Read the UTC date once so the coverage gate and redemption agree on
     // which gift cards are active even across a UTC midnight boundary.
     let utc_today = Utc::now().date_naive();
+
+    // Validate attached gift cards are active/unexpired and eligible for this user.
+    if !cards.is_empty() {
+        let expired = cards.iter().any(|c| {
+            !saleor_rustify_core::giftcard::is_active_card(
+                c.is_active,
+                c.expiry_date,
+                utc_today,
+            )
+        });
+        if expired {
+            return Err(fail("Gift card has expired. Order placement cancelled."));
+        }
+        let restricted = cards.iter().any(|c| {
+            c.assigned_to_email
+                .as_deref()
+                .map(|e| !e.trim().is_empty())
+                .unwrap_or(false)
+                && match co.user_id {
+                    Some(uid) => c.assigned_to_id != Some(uid),
+                    None => true,
+                }
+        });
+        if restricted {
+            return Err(fail("Gift card cannot be used. Order placement cancelled."));
+        }
+    }
+
+    // Validate line availability, channel listings, prices, publish dates, and
+    // stock (excluding this checkout's own reservations).
+    {
+        let mut totals_by_var: std::collections::HashMap<i32, i32> =
+            std::collections::HashMap::new();
+        let own_line_ids: Vec<Uuid> = lines.iter().map(|l| l.id).collect();
+        for l in &lines {
+            if !l.is_gift {
+                *totals_by_var.entry(l.variant_id).or_insert(0) += l.quantity;
+            }
+        }
+        if !totals_by_var.is_empty() {
+            let items: Vec<(i32, i32)> = totals_by_var.into_iter().collect();
+            let allow_cc =
+                co.assigned_delivery_id.is_none() && co.shipping_method_id.is_none();
+            let ship_country: Option<String> = match co.shipping_address_id {
+                Some(aid) => account_address::Entity::find_by_id(aid)
+                    .select_only()
+                    .column(account_address::Column::Country)
+                    .into_tuple::<String>()
+                    .one(&txn)
+                    .await?
+                    .filter(|c| !c.is_empty()),
+                None => None,
+            };
+            if let Err(inv) = checkout_store::validate_lines_ext_for_checkout(
+                &txn,
+                co.channel_id,
+                &items,
+                allow_cc,
+                ship_country.as_deref(),
+                Some(&own_line_ids),
+            )
+            .await
+            {
+                return match inv.code {
+                    "INSUFFICIENT_STOCK" => {
+                        let sku = match inv.variants.first().copied() {
+                            Some(vid) => variant_sku(&txn, vid).await?,
+                            None => String::new(),
+                        };
+                        Err(fail(format!("Insufficient product stock: {sku}")))
+                    }
+                    "UNAVAILABLE_VARIANT_IN_CHANNEL"
+                    | "PRODUCT_UNAVAILABLE_FOR_PURCHASE"
+                    | "PRODUCT_NOT_PUBLISHED" => {
+                        Err(fail(format!("variant channel listing unavailable: {}", inv.message)))
+                    }
+                    _ => Err(fail(inv.message)),
+                };
+            }
+        }
+    }
+
+    // Address & delivery preconditions (click-and-collect skips shipping_address
+    // requirement but verifies the collection warehouse is still enabled/linked).
+    if co.billing_address_id.is_none() {
+        return Err(fail("billing address is required to complete checkout"));
+    }
+    let needs_shipping = checkout_store::checkout_requires_shipping(&txn, token).await?;
+    if needs_shipping {
+        if let Some(cp_id) = co.collection_point_id {
+            let opt: Option<String> = warehouse_warehouse::Entity::find_by_id(cp_id)
+                .select_only()
+                .column(warehouse_warehouse::Column::ClickAndCollectOption)
+                .into_tuple::<String>()
+                .one(&txn)
+                .await?;
+            let linked = warehouse_channelwarehouse::Entity::find()
+                .filter(warehouse_channelwarehouse::Column::WarehouseId.eq(cp_id))
+                .filter(warehouse_channelwarehouse::Column::ChannelId.eq(co.channel_id))
+                .one(&txn)
+                .await?
+                .is_some();
+            let valid_cp = opt
+                .map(|o| !o.eq_ignore_ascii_case("disabled"))
+                .unwrap_or(false)
+                && linked;
+            if !valid_cp {
+                return Err(fail(
+                    "Invalid shipping method: collection point is disabled or unavailable",
+                ));
+            }
+        } else {
+            if co.shipping_address_id.is_none() {
+                return Err(fail("shipping address is required to complete checkout"));
+            }
+            let delivery: Option<bool> = if let Some(did) = co.assigned_delivery_id {
+                checkout_checkoutdelivery::Entity::find_by_id(did)
+                    .select_only()
+                    .column(checkout_checkoutdelivery::Column::Active)
+                    .column(checkout_checkoutdelivery::Column::IsValid)
+                    .into_tuple::<(bool, bool)>()
+                    .one(&txn)
+                    .await?
+                    .map(|(active, valid)| active && valid)
+            } else if co.shipping_method_id.is_some() {
+                Some(true)
+            } else {
+                None
+            };
+            match delivery {
+                None => return Err(fail("shipping method is required to complete checkout")),
+                Some(false) => {
+                    return Err(fail(
+                        "Invalid shipping method: delivery method is not valid for your shipping address",
+                    ));
+                }
+                Some(true) => {}
+            }
+        }
+    }
 
     let domain = checkout_store::to_domain(&co, &lines, &ch_slug);
     let vids: Vec<i32> = lines.iter().map(|l| l.variant_id).collect();
@@ -315,6 +564,7 @@ pub async fn complete_checkout_opts(
     // otherwise the email is matched for a conversion (guest buys with an
     // existing email → order links). Billing/shipping addresses are carried
     // as-is (reused ids — checkout deletion never cascades to addresses).
+    let mut final_status = order.status.as_str().to_string();
     {
         let mut order_user_id = co.user_id;
         if order_user_id.is_none() {
@@ -328,19 +578,182 @@ pub async fn complete_checkout_opts(
                 }
             }
         }
-        if order_user_id.is_some() || co.billing_address_id.is_some() || co.shipping_address_id.is_some() {
-            if let Some(order_row) = order_order::Entity::find_by_id(order_id).one(&txn).await? {
-                let mut am: order_order::ActiveModel = order_row.into();
-                if let Some(uid) = order_user_id {
-                    am.user_id = Set(Some(uid));
-                }
+        let collection_point_name: Option<String> = match co.collection_point_id {
+            Some(cp_id) => warehouse_warehouse::Entity::find_by_id(cp_id)
+                .select_only()
+                .column(warehouse_warehouse::Column::Name)
+                .into_tuple::<String>()
+                .one(&txn)
+                .await?,
+            None => None,
+        };
+        let shipping_method_name: Option<String> = if co.shipping_method_name.is_some() {
+            co.shipping_method_name.clone()
+        } else if let Some(did) = co.assigned_delivery_id {
+            checkout_checkoutdelivery::Entity::find_by_id(did)
+                .select_only()
+                .column(checkout_checkoutdelivery::Column::Name)
+                .into_tuple::<String>()
+                .one(&txn)
+                .await?
+        } else {
+            None
+        };
+        let meta_row = checkout_checkoutmetadata::Entity::find()
+            .filter(checkout_checkoutmetadata::Column::CheckoutId.eq(token))
+            .one(&txn)
+            .await?;
+        let merged_meta = {
+            let base = co.metadata.clone().unwrap_or_else(|| json!({}));
+            match meta_row.as_ref() {
+                Some(m) => checkout_store::merge_metadata_values(&base, &m.metadata),
+                None => base,
+            }
+        };
+        let merged_private_meta = {
+            let base = co.private_metadata.clone().unwrap_or_else(|| json!({}));
+            match meta_row.as_ref() {
+                Some(m) => checkout_store::merge_metadata_values(&base, &m.private_metadata),
+                None => base,
+            }
+        };
+        if let Some(order_row) = order_order::Entity::find_by_id(order_id).one(&txn).await? {
+            let mut am: order_order::ActiveModel = order_row.into();
+            if let Some(uid) = order_user_id {
+                am.user_id = Set(Some(uid));
+            }
+            if let Some(bid) = co.billing_address_id {
+                am.billing_address_id = Set(Some(bid));
+            }
+            if let Some(sid) = co.shipping_address_id {
+                am.shipping_address_id = Set(Some(sid));
+            }
+            if let Some(cp_id) = co.collection_point_id {
+                am.collection_point_id = Set(Some(cp_id));
+                am.collection_point_name = Set(collection_point_name);
+            }
+            if let Some(mid) = co.shipping_method_id {
+                am.shipping_method_id = Set(Some(mid));
+            }
+            if shipping_method_name.is_some() {
+                am.shipping_method_name = Set(shipping_method_name);
+            }
+            am.customer_note = Set(co.note.clone());
+            am.language_code = Set(co.language_code.clone());
+            am.tax_exemption = Set(co.tax_exemption);
+            if co.redirect_url.is_some() {
+                am.redirect_url = Set(co.redirect_url.clone());
+            }
+            if merged_meta != json!({}) {
+                am.metadata = Set(merged_meta);
+            }
+            if merged_private_meta != json!({}) {
+                am.private_metadata = Set(merged_private_meta);
+            }
+            // Saleor `orderCreateFromCheckout` always creates orders as UNCONFIRMED
+            // regardless of `channel.automatically_confirm_all_new_orders`.
+            if !require_payment {
+                am.status = Set("unconfirmed".to_string());
+                final_status = "unconfirmed".to_string();
+            }
+            am.updated_at = Set(Utc::now().into());
+            am.update(&txn).await?;
+        }
+        // Save customer address copies into their address book when requested
+        // (never save click-and-collect warehouse addresses).
+        if let Some(uid) = order_user_id {
+            if co.save_billing_address {
                 if let Some(bid) = co.billing_address_id {
-                    am.billing_address_id = Set(Some(bid));
+                    save_user_address_copy(&txn, uid, bid).await?;
                 }
+            }
+            if co.save_shipping_address && co.collection_point_id.is_none() {
                 if let Some(sid) = co.shipping_address_id {
-                    am.shipping_address_id = Set(Some(sid));
+                    save_user_address_copy(&txn, uid, sid).await?;
                 }
-                am.updated_at = Set(Utc::now().into());
+            }
+        }
+    }
+
+    // 2d. Backfill order line parity fields (`product_variant_id`,
+    // `product_type_id`, `product_sku`, translated product/variant names).
+    {
+        let ol_rows = order_orderline::Entity::find()
+            .filter(order_orderline::Column::OrderId.eq(order_id))
+            .all(&txn)
+            .await?;
+        for ol in ol_rows {
+            let Some(vid) = ol.variant_id else {
+                continue;
+            };
+            let var_info: Option<(i32, Option<String>)> =
+                product_productvariant::Entity::find_by_id(vid)
+                    .select_only()
+                    .column(product_productvariant::Column::ProductId)
+                    .column(product_productvariant::Column::Sku)
+                    .into_tuple::<(i32, Option<String>)>()
+                    .one(&txn)
+                    .await?;
+            let Some((pid, sku)) = var_info else {
+                continue;
+            };
+            let prod_type_id: Option<i32> = product_product::Entity::find_by_id(pid)
+                .select_only()
+                .column(product_product::Column::ProductTypeId)
+                .into_tuple::<i32>()
+                .one(&txn)
+                .await?;
+            let pt_name: Option<String> = product_producttranslation::Entity::find()
+                .select_only()
+                .column(product_producttranslation::Column::Name)
+                .filter(product_producttranslation::Column::ProductId.eq(pid))
+                .filter(product_producttranslation::Column::LanguageCode.eq(&co.language_code))
+                .into_tuple::<Option<String>>()
+                .one(&txn)
+                .await?
+                .flatten()
+                .filter(|s| !s.is_empty());
+            let vt_name: Option<String> = product_productvarianttranslation::Entity::find()
+                .select_only()
+                .column(product_productvarianttranslation::Column::Name)
+                .filter(product_productvarianttranslation::Column::ProductVariantId.eq(vid))
+                .filter(
+                    product_productvarianttranslation::Column::LanguageCode.eq(&co.language_code),
+                )
+                .into_tuple::<String>()
+                .one(&txn)
+                .await?
+                .filter(|s| !s.is_empty());
+            let need_pvid = ol
+                .product_variant_id
+                .as_deref()
+                .map(str::is_empty)
+                .unwrap_or(true);
+            let need_ptid = ol.product_type_id.is_none() && prod_type_id.is_some();
+            let need_pt = pt_name.is_some() && ol.translated_product_name.is_empty();
+            let need_vt = vt_name.is_some() && ol.translated_variant_name.is_empty();
+            let need_sku = ol.product_sku != sku;
+            if need_pvid || need_ptid || need_pt || need_vt || need_sku {
+                let mut am: order_orderline::ActiveModel = ol.into();
+                if need_pvid {
+                    am.product_variant_id = Set(Some(encode_gid("ProductVariant", vid)));
+                }
+                if need_ptid {
+                    am.product_type_id = Set(prod_type_id);
+                }
+                if need_pt {
+                    if let Some(n) = pt_name {
+                        am.translated_product_name = Set(n);
+                    }
+                }
+                if need_vt {
+                    if let Some(n) = vt_name {
+                        am.translated_variant_name = Set(n);
+                    }
+                }
+                if need_sku {
+                    am.product_sku = Set(sku);
+                }
                 am.update(&txn).await?;
             }
         }
@@ -432,7 +845,17 @@ pub async fn complete_checkout_opts(
         .filter_map(|l| l.variant_id.map(|v| (l.id, v, l.quantity)))
         .collect();
     let own_lines: Vec<Uuid> = lines.iter().map(|l| l.id).collect();
-    warehouses::allocate_order_lines(&txn, &alloc_items, &own_lines).await?;
+    if let Err(e) = warehouses::allocate_order_lines(&txn, &alloc_items, &own_lines).await {
+        let msg = e.to_string();
+        if let Some(rest) = msg.split("insufficient stock for variant ").nth(1) {
+            let vid_str: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+            if let Ok(vid) = vid_str.parse::<i32>() {
+                let sku = variant_sku(&txn, vid).await.unwrap_or_default();
+                return Err(fail(format!("Insufficient product stock: {sku}")));
+            }
+        }
+        return Err(e);
+    }
 
     // 6. Consume this checkout's reservations (now allocations).
     if !own_lines.is_empty() {
@@ -477,6 +900,28 @@ pub async fn complete_checkout_opts(
         .exec(&txn)
         .await?;
     crate::payments::refresh_order_statuses(&txn, Some(order_id)).await?;
+    // Zero-total completed checkouts are fully authorized and charged in Saleor 3.23.
+    let minted_total_after: Decimal = order_order::Entity::find_by_id(order_id)
+        .select_only()
+        .column(order_order::Column::TotalGrossAmount)
+        .into_tuple::<Decimal>()
+        .one(&txn)
+        .await?
+        .unwrap_or(payable_total);
+    if minted_total_after <= Decimal::ZERO {
+        order_order::Entity::update_many()
+            .col_expr(
+                order_order::Column::AuthorizeStatus,
+                sea_orm::sea_query::Expr::value("full"),
+            )
+            .col_expr(
+                order_order::Column::ChargeStatus,
+                sea_orm::sea_query::Expr::value("full"),
+            )
+            .filter(order_order::Column::Id.eq(order_id))
+            .exec(&txn)
+            .await?;
+    }
 
     // 9. Delete the checkout (same end state as Django).
     checkout_store::delete_checkout_row(&txn, token).await?;
@@ -487,7 +932,7 @@ pub async fn complete_checkout_opts(
     let payload = json!({
         "id": order_id.to_string(),
         "number": order.number,
-        "status": order.status.as_str(),
+        "status": final_status.as_str(),
         "checkout_token": token.to_string(),
     })
     .to_string();
@@ -502,7 +947,7 @@ pub async fn complete_checkout_opts(
     Ok(CompleteOutcome {
         order_id,
         number: order.number.parse().unwrap_or(0),
-        status: order.status.as_str().to_string(),
+        status: final_status,
         replayed: false,
         delivery_ids,
     })

@@ -600,7 +600,14 @@ struct AppRow {
     deprecation_reason: Option<String>,
 }
 
-fn to_gql(a: &AppRow, metadata: Vec<crate::common::MetadataItem>, private_metadata: Vec<crate::common::MetadataItem>, permissions: Vec<crate::commerce::GqlPermission>) -> gen::App {
+fn to_gql(
+    a: &AppRow,
+    metadata: Vec<crate::common::MetadataItem>,
+    private_metadata: Vec<crate::common::MetadataItem>,
+    permissions: Vec<crate::commerce::GqlPermission>,
+    tokens: Vec<gen::AppToken>,
+    webhooks: Vec<gen::Webhook>,
+) -> gen::App {
     gen::App {
         id: Some(ID(crate::common::gid("App", a.id))),
         private_metadata,
@@ -611,8 +618,8 @@ fn to_gql(a: &AppRow, metadata: Vec<crate::common::MetadataItem>, private_metada
         is_active: Some(a.is_active),
         name: Some(a.name.clone()),
         r#type: Some(a.app_type.clone()),
-        tokens: vec![],
-        webhooks: vec![],
+        tokens,
+        webhooks,
         about_app: a.about_app.clone(),
         data_privacy_url: a.data_privacy_url.clone(),
         homepage_url: a.homepage_url.clone(),
@@ -710,11 +717,48 @@ async fn load_apps(
                 crate::commerce::GqlPermission { code: code.clone(), name: code }
             })
             .collect();
+        let tokens = saleor_rustify_db::entities::app_apptoken::Entity::find()
+            .filter(saleor_rustify_db::entities::app_apptoken::Column::AppId.eq(m.id))
+            .order_by_asc(saleor_rustify_db::entities::app_apptoken::Column::Id)
+            .all(db)
+            .await?
+            .into_iter()
+            .map(|t| gen::AppToken {
+                id: Some(ID(crate::common::gid("AppToken", t.id))),
+                name: Some(t.name),
+                auth_token: Some(t.token_last_4),
+            })
+            .collect();
+        let webhooks = saleor_rustify_db::entities::webhook_webhook::Entity::find()
+            .filter(saleor_rustify_db::entities::webhook_webhook::Column::AppId.eq(m.id))
+            .order_by_asc(saleor_rustify_db::entities::webhook_webhook::Column::Id)
+            .all(db)
+            .await?
+            .into_iter()
+            .map(|w| gen::Webhook {
+                id: Some(ID(crate::common::gid("Webhook", w.id))),
+                name: w.name,
+                sync_events: vec![],
+                async_events: vec![],
+                app: None,
+                target_url: Some(w.target_url),
+                is_active: Some(w.is_active),
+                secret_key: w.secret_key,
+                subscription_query: w.subscription_query,
+                custom_headers: w.custom_headers.and_then(|v| v.as_str().map(|s| gen::GenJSONString(s.to_string()))),
+                payload_generation: match w.payload_generation.to_uppercase().as_str() {
+                    "IMMEDIATE" => Some(gen::WebhookPayloadGenerationEnum::IMMEDIATE),
+                    _ => Some(gen::WebhookPayloadGenerationEnum::DEFERRED),
+                },
+            })
+            .collect();
         out.push(to_gql(
             &to_row(m),
             crate::common::json_to_metadata_items(&m.metadata),
             crate::common::json_to_metadata_items(&m.private_metadata),
             perms,
+            tokens,
+            webhooks,
         ));
     }
     Ok(out)
@@ -744,7 +788,7 @@ async fn load_extensions(
 ) -> Result<Vec<GqlAppExtension>, sea_orm::DbErr> {
     use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
     use saleor_rustify_db::entities::{app_app, app_appextension, app_appextension_permissions, permission_permission};
-    let exts: Vec<(i32, String, String, i32, String, String, serde_json::Value, Option<String>)> =
+    let exts: Vec<(i32, String, String, i32, String, String, serde_json::Value, Option<String>, Option<String>)> =
         app_appextension::Entity::find()
             .select_only()
             .column(app_appextension::Column::Id)
@@ -755,16 +799,19 @@ async fn load_extensions(
             .column(app_appextension::Column::Target)
             .column(app_appextension::Column::Settings)
             .column(app_appextension::Column::Identifier)
+            .column(app_appextension::Column::HttpTargetMethod)
             .order_by_asc(app_appextension::Column::Id)
             .into_tuple()
             .all(db)
             .await?;
-    // Parent apps in one pass.
+    // Parent apps in one pass: exclude inactive or soft-deleted apps (upstream parity).
     let app_ids: Vec<i32> = exts.iter().map(|e| e.3).collect();
     let mut app_map: std::collections::HashMap<i32, gen::App> = std::collections::HashMap::new();
     if !app_ids.is_empty() {
         let apps = app_app::Entity::find()
             .filter(app_app::Column::Id.is_in(app_ids))
+            .filter(app_app::Column::RemovedAt.is_null())
+            .filter(app_app::Column::IsActive.eq(true))
             .all(db)
             .await?;
         for m in &apps {
@@ -776,12 +823,24 @@ async fn load_extensions(
                     crate::common::json_to_metadata_items(&m.metadata),
                     crate::common::json_to_metadata_items(&m.private_metadata),
                     vec![],
+                    vec![],
+                    vec![],
                 ),
             );
         }
     }
     let mut out = Vec::with_capacity(exts.len());
-    for (id, label, url, app_id, mount, target, settings, identifier) in exts {
+    for (id, label, url, app_id, mount, target, mut settings, identifier, http_target_method) in exts {
+        let Some(app) = app_map.get(&app_id).cloned() else {
+            continue;
+        };
+        if target.eq_ignore_ascii_case("widget")
+            && settings.as_object().is_some_and(|o| o.is_empty())
+        {
+            if let Some(method) = http_target_method.filter(|m| !m.trim().is_empty()) {
+                settings = serde_json::json!({ "widgetTarget": { "method": method } });
+            }
+        }
         let perm_ids: Vec<i32> = app_appextension_permissions::Entity::find()
             .select_only()
             .column(app_appextension_permissions::Column::PermissionId)
@@ -792,23 +851,24 @@ async fn load_extensions(
         let mut permissions = Vec::new();
         for pid in perm_ids {
             if let Some(p) = permission_permission::Entity::find_by_id(pid).one(db).await? {
-                permissions.push(crate::commerce::GqlPermission { code: p.codename, name: p.name });
+                permissions.push(crate::commerce::GqlPermission {
+                    code: crate::common::permission_enum_code(&p.codename),
+                    name: p.name,
+                });
             }
         }
-        if let Some(app) = app_map.get(&app_id).cloned() {
-            out.push(GqlAppExtension {
-                id: ID(crate::common::gid("AppExtension", id)),
-                label,
-                identifier,
-                url,
-                mount_name: mount,
-                target_name: target,
-                settings,
-                access_token: None,
-                permissions,
-                app,
-            });
-        }
+        out.push(GqlAppExtension {
+            id: ID(crate::common::gid("AppExtension", id)),
+            label,
+            identifier,
+            url,
+            mount_name: mount.to_uppercase(),
+            target_name: target.to_uppercase(),
+            settings,
+            access_token: None,
+            permissions,
+            app,
+        });
     }
     Ok(out)
 }

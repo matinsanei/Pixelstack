@@ -408,30 +408,68 @@ async fn apply(
                 }
             }
         }
+        "Attribute" => {
+            let target_aid: i32 = raw.parse().unwrap_or(-1);
+            let row = db
+                .query_one(Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "SELECT type FROM attribute_attribute WHERE id = $1::int LIMIT 1",
+                    [target_aid.into()],
+                ))
+                .await
+                .map_err(|e| Error::new(e.to_string()))?;
+            let Some(ar) = row else {
+                return Ok((
+                    vec![err_field("id", "NOT_FOUND", "Couldn't resolve attribute.".into())],
+                    None,
+                ));
+            };
+            let atype = ar.try_get::<String>("", "type").unwrap_or_default();
+            let needed = match atype.as_str() {
+                "page-type" => "manage_page_types_and_attributes",
+                "customer-type" => "manage_customer_types_and_attributes",
+                _ => "manage_product_types_and_attributes",
+            };
+            crate::account::require_perm(ctx, needed).await?;
+        }
         "Payment" if !private => {
             let target_pid: i32 = raw.parse().unwrap_or(-1);
-            let req_uid = crate::account::requester(ctx, db)
-                .await
-                .ok()
-                .map(|(uid, _)| uid)
-                .filter(|&u| u > 0);
-            let is_owner = match req_uid {
-                Some(uid) => db
+            let is_app = crate::account::app_caller(ctx, db).await.is_ok();
+            let req_user = crate::account::requester(ctx, db).await.ok();
+            let is_staff = match &req_user {
+                Some((uid, _)) => db
                     .query_one(Statement::from_sql_and_values(
                         sea_orm::DatabaseBackend::Postgres,
-                        "SELECT 1 FROM payment_payment p JOIN order_order o ON o.id = p.order_id WHERE p.id = $1::int AND o.user_id = $2::int LIMIT 1",
-                        [target_pid.into(), uid.into()],
+                        "SELECT is_staff FROM account_user WHERE id = $1::int LIMIT 1",
+                        [(*uid).into()],
                     ))
                     .await
-                    .ok()
-                    .flatten()
-                    .is_some(),
+                    .map_err(|e| Error::new(e.to_string()))?
+                    .and_then(|r| r.try_get::<bool>("", "is_staff").ok())
+                    .unwrap_or(false),
                 None => false,
             };
-            if is_owner {
-                allow_private_read = false;
-            } else {
+            if is_app || is_staff {
                 crate::account::require_perm(ctx, "handle_payments").await?;
+            } else {
+                let req_uid = req_user.map(|(uid, _)| uid).filter(|&u| u > 0);
+                let is_owner = match req_uid {
+                    Some(uid) => db
+                        .query_one(Statement::from_sql_and_values(
+                            sea_orm::DatabaseBackend::Postgres,
+                            "SELECT 1 FROM payment_payment p JOIN order_order o ON o.id = p.order_id WHERE p.id = $1::int AND o.user_id = $2::int LIMIT 1",
+                            [target_pid.into(), uid.into()],
+                        ))
+                        .await
+                        .map_err(|e| Error::new(e.to_string()))?
+                        .is_some(),
+                    None => false,
+                };
+                if is_owner {
+                    allow_private_read = false;
+                } else {
+                    crate::account::require_perm(ctx, "handle_payments").await?;
+                }
             }
         }
         _ => {

@@ -607,6 +607,18 @@ pub async fn add_lines_rich(
         .filter(checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
         .all(&txn)
         .await?;
+    let own_line_ids: Vec<Uuid> = existing_lines.iter().map(|l| l.id).collect();
+    let allow_cc = _co.assigned_delivery_id.is_none() && _co.shipping_method_id.is_none();
+    let ship_country: Option<String> = match _co.shipping_address_id {
+        Some(aid) => crate::entities::account_address::Entity::find_by_id(aid)
+            .select_only()
+            .column(crate::entities::account_address::Column::Country)
+            .into_tuple::<String>()
+            .one(&txn)
+            .await?
+            .filter(|c| !c.is_empty()),
+        None => None,
+    };
     let mut totals: std::collections::HashMap<i32, i32> = std::collections::HashMap::new();
     for item in items {
         let entry = totals.entry(item.variant_id).or_insert_with(|| {
@@ -619,7 +631,20 @@ pub async fn add_lines_rich(
         *entry += item.quantity;
     }
     let checks: Vec<(i32, i32)> = totals.into_iter().collect();
-    if let Err(inv) = validate_lines(&txn, channel_id, &checks).await {
+    if let Err(inv) = validate_lines_ext_for_checkout(
+        &txn,
+        channel_id,
+        &checks,
+        allow_cc,
+        ship_country.as_deref(),
+        if own_line_ids.is_empty() {
+            None
+        } else {
+            Some(&own_line_ids)
+        },
+    )
+    .await
+    {
         return Err(DbError::SeaOrm(sea_orm::DbErr::Custom(inv.to_string())));
     }
     add_lines_rich_in(&txn, checkout_token, channel_id, currency, items, false, true).await?;
@@ -1170,7 +1195,7 @@ pub async fn refresh_totals(
     let discount_amt = order_promo + order_vouchers + line_vouchers;
     let now_ts: sea_orm::prelude::DateTimeWithTimeZone = now().into();
     let exp_stale = co.discount_expiration <= now_ts;
-    let bump_exp = has_any_discounts && exp_stale;
+    let bump_exp = exp_stale;
     if !bump_exp
         && co.total_net_amount == total
         && co.total_gross_amount == total
@@ -1221,16 +1246,18 @@ pub async fn refresh_checkout_discounts_and_totals(
         None => return Ok(()),
     };
 
-    // Check once whether any catalogue promotions (L1 cached) or existing line discounts exist.
-    let need_line_promos = if lines.is_empty() {
-        false
-    } else {
-        let has_cat = crate::hot_cache::promo_flags(db)
-            .await
-            .map(|f| f.has_catalogue_active)
-            .unwrap_or(true);
-        if has_cat {
-            true
+    // Check once whether any promotions (catalogue OR order/gift, L1 cached),
+    // existing line/checkout discounts, gift lines, or stale discount expiration
+    // require a full recalculation.
+    let now_ts: sea_orm::prelude::DateTimeWithTimeZone = now().into();
+    let has_gift_line = lines.iter().any(|l| l.is_gift);
+    let discount_expired = co.discount_expiration <= now_ts;
+    let (need_line_promos, need_order_refresh) = {
+        let flags = crate::hot_cache::promo_flags(db).await.ok();
+        let has_cat = flags.as_ref().map(|f| f.has_catalogue_active).unwrap_or(true);
+        let has_any = flags.as_ref().map(|f| f.has_any_active).unwrap_or(true);
+        let has_line_disc = if lines.is_empty() || has_cat {
+            false
         } else {
             use sea_orm::Statement;
             match db
@@ -1244,7 +1271,11 @@ pub async fn refresh_checkout_discounts_and_totals(
                 Some(r) => r.try_get::<bool>("", "has_ld").unwrap_or(true),
                 None => true,
             }
-        }
+        };
+        (
+            !lines.is_empty() && (has_cat || has_line_disc),
+            has_any || has_gift_line || discount_expired,
+        )
     };
 
     // Stale price prevention (e.g. cart opened after 1 month):
@@ -1288,10 +1319,10 @@ pub async fn refresh_checkout_discounts_and_totals(
             }
         }
         if need_line_promos {
-            let _ = evaluate_line_promotion(db, co.channel_id, line.id, &co.currency).await;
+            evaluate_line_promotion(db, co.channel_id, line.id, &co.currency).await?;
         }
     }
-    if any_price_changed || need_line_promos {
+    if any_price_changed || need_line_promos || need_order_refresh {
         refresh_totals(db, checkout_token).await?;
     } else {
         // Still verify checkout header matches lines + shipping if a caller
@@ -1453,23 +1484,6 @@ pub async fn delete_checkout_row(db: &impl sea_orm::ConnectionTrait, token: Uuid
         .filter(crate::entities::checkout_checkout_gift_cards::Column::CheckoutId.eq(token))
         .exec(db)
         .await?;
-    let line_ids: Vec<Uuid> = checkout_checkoutline::Entity::find()
-        .select_only()
-        .column(checkout_checkoutline::Column::Id)
-        .filter(checkout_checkoutline::Column::CheckoutId.eq(token))
-        .into_tuple::<Uuid>()
-        .all(db)
-        .await?;
-    if !line_ids.is_empty() {
-        crate::entities::warehouse_reservation::Entity::delete_many()
-            .filter(crate::entities::warehouse_reservation::Column::CheckoutLineId.is_in(line_ids.clone()))
-            .exec(db)
-            .await?;
-        crate::entities::discount_checkoutlinediscount::Entity::delete_many()
-            .filter(crate::entities::discount_checkoutlinediscount::Column::LineId.is_in(line_ids))
-            .exec(db)
-            .await?;
-    }
     checkout_checkoutline::Entity::delete_many()
         .filter(checkout_checkoutline::Column::CheckoutId.eq(token))
         .exec(db)
@@ -1703,6 +1717,12 @@ pub async fn update_line_quantity(
     if updated.is_none() {
         return Err(DbError::CheckoutNotFound(format!("line {line_id}")));
     }
+    db.execute(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "UPDATE checkout_checkout SET last_change = $1 WHERE token = $2",
+        [now().into(), checkout_token.into()],
+    ))
+    .await?;
     Ok(())
 }
 
@@ -1754,11 +1774,13 @@ pub async fn update_line_quantity_by_variant(
     }
 
     validate_quantity(quantity)?;
-    if let Err(inv) = validate_lines(db, channel_id, &[(variant_id, quantity)]).await {
-        return Err(DbError::SeaOrm(sea_orm::DbErr::Custom(inv.to_string())));
-    }
 
     let txn = db.begin().await?;
+    let co = checkout_checkout::Entity::find_by_id(checkout_token)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| DbError::CheckoutNotFound(checkout_token.to_string()))?;
     let Some(line) = checkout_checkoutline::Entity::find()
         .filter(checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
         .filter(checkout_checkoutline::Column::VariantId.eq(variant_id))
@@ -1768,13 +1790,46 @@ pub async fn update_line_quantity_by_variant(
     else {
         return Err(DbError::CheckoutNotFound(format!("variant {variant_id}")));
     };
+    let allow_cc = co.assigned_delivery_id.is_none() && co.shipping_method_id.is_none();
+    let ship_country: Option<String> = match co.shipping_address_id {
+        Some(aid) => crate::entities::account_address::Entity::find_by_id(aid)
+            .select_only()
+            .column(crate::entities::account_address::Column::Country)
+            .into_tuple::<String>()
+            .one(&txn)
+            .await?
+            .filter(|c| !c.is_empty()),
+        None => None,
+    };
+    if let Err(inv) = validate_lines_ext_for_checkout(
+        &txn,
+        channel_id,
+        &[(variant_id, quantity)],
+        allow_cc,
+        ship_country.as_deref(),
+        Some(&[line.id]),
+    )
+    .await
+    {
+        return Err(DbError::SeaOrm(sea_orm::DbErr::Custom(inv.to_string())));
+    }
 
-    let total = line.undiscounted_unit_price_amount * Decimal::from(quantity);
+    let unit = line
+        .price_override
+        .unwrap_or(line.undiscounted_unit_price_amount);
+    let total = unit * Decimal::from(quantity);
     let mut am: checkout_checkoutline::ActiveModel = line.into();
     am.quantity = Set(quantity);
     am.total_price_net_amount = Set(total);
     am.total_price_gross_amount = Set(total);
     am.update(&txn).await?;
+
+    txn.execute(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "UPDATE checkout_checkout SET last_change = $1 WHERE token = $2",
+        [now().into(), checkout_token.into()],
+    ))
+    .await?;
 
     refresh_checkout_discounts_and_totals(&txn, checkout_token).await?;
     txn.commit().await?;

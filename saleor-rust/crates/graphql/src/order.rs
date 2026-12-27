@@ -144,9 +144,6 @@ fn to_gql_money(amount: rust_decimal::Decimal, currency: String) -> Money {
         fraction_digits: None,
     }
 }
-fn to_taxed(amount: rust_decimal::Decimal, currency: String) -> GqlTaxedMoney {
-    to_taxed2(amount, amount, currency)
-}
 
 /// Strip SeaORM/DbError wrapper prefixes so GraphQL error messages match Saleor.
 fn clean_db_err_msg(msg: String) -> String {
@@ -429,8 +426,16 @@ async fn apply_order_field_privacy(
     order: &mut gen::Order,
     strip_events_if_unauth: bool,
 ) -> Result<()> {
-    if strip_events_if_unauth && !order_has_manage_orders(ctx, db).await {
+    let has_manage_orders = order_has_manage_orders(ctx, db).await;
+    if strip_events_if_unauth && !has_manage_orders {
         order.events = vec![];
+    }
+    if !has_manage_orders {
+        for line in &mut order.lines {
+            if let Some(ref mut v) = line.variant {
+                v.stocks.clear();
+            }
+        }
     }
     if !order.granted_refunds.is_empty() {
         let Some(oid_str) = order.id.as_ref().map(|i| i.0.as_str()) else {
@@ -568,6 +573,50 @@ pub(crate) async fn to_gen_order_line(
             })
             .collect()
     };
+    let variant_stocks: Vec<gen::Stock> = match l.variant_id {
+        Some(vid) => {
+            use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
+            let srows = saleor_rustify_db::entities::warehouse_stock::Entity::find()
+                .filter(saleor_rustify_db::entities::warehouse_stock::Column::ProductVariantId.eq(vid))
+                .order_by_asc(saleor_rustify_db::entities::warehouse_stock::Column::Id)
+                .all(db)
+                .await
+                .unwrap_or_default();
+            let mut out = Vec::with_capacity(srows.len());
+            for s in srows {
+                let wh = saleor_rustify_db::entities::warehouse_warehouse::Entity::find_by_id(
+                    s.warehouse_id,
+                )
+                .one(db)
+                .await
+                .ok()
+                .flatten()
+                .map(|w| gen::Warehouse {
+                    id: Some(ID(crate::common::gid("Warehouse", w.id))),
+                    private_metadata: vec![],
+                    metadata: vec![],
+                    name: Some(w.name),
+                    slug: Some(w.slug),
+                    email: Some(w.email),
+                    is_private: Some(w.is_private),
+                    address: None,
+                    click_and_collect_option: Some(w.click_and_collect_option.to_uppercase()),
+                    company_name: None,
+                    external_reference: w.external_reference,
+                });
+                out.push(gen::Stock {
+                    id: Some(ID(crate::common::gid("Stock", s.id))),
+                    warehouse: wh,
+                    quantity: Some(s.quantity),
+                    quantity_allocated: Some(s.quantity_allocated),
+                    quantity_reserved: None,
+                    product_variant: None,
+                });
+            }
+            out
+        }
+        None => vec![],
+    };
     gen::OrderLine {
         id: Some(ID(crate::common::gid("OrderLine", l.id))),
         private_metadata: crate::common::json_to_metadata_items(&l.private_metadata),
@@ -579,7 +628,11 @@ pub(crate) async fn to_gen_order_line(
         quantity: Some(l.quantity),
         quantity_fulfilled: Some(l.quantity_fulfilled),
         tax_rate: None,
-        unit_price: Some(to_taxed(l.unit_price_gross_amount, l.currency.clone())),
+        unit_price: Some(to_taxed2(
+            l.unit_price_net_amount,
+            l.unit_price_gross_amount,
+            l.currency.clone(),
+        )),
         undiscounted_unit_price: Some(to_taxed2(
             l.undiscounted_unit_price_net_amount,
             l.undiscounted_unit_price_gross_amount,
@@ -589,7 +642,11 @@ pub(crate) async fn to_gen_order_line(
         unit_discount_reason: l.unit_discount_reason.clone(),
         unit_discount_value: Some(gen::GenPositiveDecimal(l.unit_discount_value.to_string())),
         unit_discount_type: l.unit_discount_type.as_deref().map(|s| s.to_uppercase()),
-        total_price: Some(to_taxed(l.total_price_gross_amount, l.currency.clone())),
+        total_price: Some(to_taxed2(
+            l.total_price_net_amount,
+            l.total_price_gross_amount,
+            l.currency.clone(),
+        )),
         undiscounted_total_price: Some(to_taxed2(
             l.undiscounted_total_price_net_amount,
             l.undiscounted_total_price_gross_amount,
@@ -609,7 +666,7 @@ pub(crate) async fn to_gen_order_line(
             weight: None,
             channel_listings: vec![],
             media: vec![],
-            stocks: vec![],
+            stocks: variant_stocks,
             quantity_available: None,
             updated_at: None,
         }),
@@ -835,26 +892,47 @@ pub(crate) async fn to_gen_order(
     // this, so the per-order cost lands only where it's rendered).
     let mut transactions = vec![];
     let mut txn_charged_sum = rust_decimal::Decimal::ZERO;
+    let mut txn_charge_pending_sum = rust_decimal::Decimal::ZERO;
+    let mut txn_refunded_sum = rust_decimal::Decimal::ZERO;
+    let mut txn_refund_pending_sum = rust_decimal::Decimal::ZERO;
+    let mut txn_auth_pending_sum = rust_decimal::Decimal::ZERO;
+    let mut txn_cancel_pending_sum = rust_decimal::Decimal::ZERO;
     let mut has_txns = false;
     {
+        use saleor_rustify_db::entities::payment_transactionitem::Column as TCol;
         use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
-        let trows: Vec<(i32, rust_decimal::Decimal)> =
-            saleor_rustify_db::entities::payment_transactionitem::Entity::find()
-                .select_only()
-                .column(saleor_rustify_db::entities::payment_transactionitem::Column::Id)
-                .column(saleor_rustify_db::entities::payment_transactionitem::Column::ChargedValue)
-                .filter(
-                    saleor_rustify_db::entities::payment_transactionitem::Column::OrderId.eq(h.id),
-                )
-                .into_tuple()
-                .all(db)
-                .await
-                .unwrap_or_default();
+        let trows: Vec<(
+            i32,
+            rust_decimal::Decimal,
+            rust_decimal::Decimal,
+            rust_decimal::Decimal,
+            rust_decimal::Decimal,
+            rust_decimal::Decimal,
+            rust_decimal::Decimal,
+        )> = saleor_rustify_db::entities::payment_transactionitem::Entity::find()
+            .select_only()
+            .column(TCol::Id)
+            .column(TCol::ChargedValue)
+            .column(TCol::ChargePendingValue)
+            .column(TCol::RefundedValue)
+            .column(TCol::RefundPendingValue)
+            .column(TCol::AuthorizePendingValue)
+            .column(TCol::CancelPendingValue)
+            .filter(TCol::OrderId.eq(h.id))
+            .into_tuple()
+            .all(db)
+            .await
+            .unwrap_or_default();
         if !trows.is_empty() {
             has_txns = true;
         }
-        for (tid, ch) in trows {
+        for (tid, ch, chp, rf, rfp, aup, cnp) in trows {
             txn_charged_sum += ch;
+            txn_charge_pending_sum += chp;
+            txn_refunded_sum += rf;
+            txn_refund_pending_sum += rfp;
+            txn_auth_pending_sum += aup;
+            txn_cancel_pending_sum += cnp;
             if let Ok(t) = crate::payment::assemble_item(db, tid).await {
                 transactions.push(t);
             }
@@ -862,6 +940,11 @@ pub(crate) async fn to_gen_order(
     }
     let effective_charged = if has_txns {
         txn_charged_sum
+    } else {
+        total_charged_amount
+    };
+    let balance_charged = if has_txns {
+        txn_charged_sum + txn_charge_pending_sum
     } else {
         total_charged_amount
     };
@@ -1095,6 +1178,333 @@ pub(crate) async fn to_gen_order(
     let delivery_method_obj = shipping_method_obj
         .clone()
         .map(gen::DeliveryMethod::ShippingMethod);
+    let (total_net_amt, subtotal_net_amt, und_total_net_amt, und_total_gross_amt): (
+        rust_decimal::Decimal,
+        rust_decimal::Decimal,
+        rust_decimal::Decimal,
+        rust_decimal::Decimal,
+    ) = {
+        use saleor_rustify_db::entities::order_order::{Column as OCol, Entity as OEnt};
+        use sea_orm::{EntityTrait, QuerySelect};
+        OEnt::find_by_id(h.id)
+            .select_only()
+            .column(OCol::TotalNetAmount)
+            .column(OCol::SubtotalNetAmount)
+            .column(OCol::UndiscountedTotalNetAmount)
+            .column(OCol::UndiscountedTotalGrossAmount)
+            .into_tuple()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or((h.total_gross_amount, sub_net, und_net, und_gross))
+    };
+    // Read-only draft finalization checks (`Order.canFinalize` / `Order.errors`).
+    let finalize_errors: Vec<gen::OrderError> = if h.status == "draft" {
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
+        let mut ferrs: Vec<gen::OrderError> = vec![];
+        if lines.is_empty() {
+            ferrs.push(gen::OrderError {
+                field: Some("lines".into()),
+                message: Some("Could not create order without any products.".into()),
+                code: Some("REQUIRED".into()),
+                warehouse: None,
+                order_lines: vec![],
+                address_type: None,
+                promo_code_details: None,
+                variants: vec![],
+            });
+        } else {
+            if !channel_active {
+                ferrs.push(gen::OrderError {
+                    field: Some("channel".into()),
+                    message: Some("Cannot complete order with inactive channel.".into()),
+                    code: Some("CHANNEL_INACTIVE".into()),
+                    warehouse: None,
+                    order_lines: vec![],
+                    address_type: None,
+                    promo_code_details: None,
+                    variants: vec![],
+                });
+            }
+            if let Some(vid) = voucher_id {
+                let in_ch =
+                    saleor_rustify_db::entities::discount_voucherchannellisting::Entity::find()
+                        .filter(
+                            saleor_rustify_db::entities::discount_voucherchannellisting::Column::VoucherId
+                                .eq(vid),
+                        )
+                        .filter(
+                            saleor_rustify_db::entities::discount_voucherchannellisting::Column::ChannelId
+                                .eq(h.channel_id),
+                        )
+                        .one(db)
+                        .await
+                        .ok()
+                        .flatten()
+                        .is_some();
+                if !in_ch {
+                    ferrs.push(gen::OrderError {
+                        field: Some("voucher".into()),
+                        message: Some("This offer cannot be applied.".into()),
+                        code: Some("INVALID_VOUCHER".into()),
+                        warehouse: None,
+                        order_lines: vec![],
+                        address_type: None,
+                        promo_code_details: Some(gen::PromoCodeRejectionDetails {
+                            reason: Some("NOT_APPLICABLE".into()),
+                            min_spent: None,
+                            min_checkout_items_quantity: None,
+                        }),
+                        variants: vec![],
+                    });
+                }
+            }
+            let now_dt: chrono::DateTime<chrono::FixedOffset> = chrono::Utc::now().into();
+            let raw_lines = saleor_rustify_db::entities::order_orderline::Entity::find()
+                .filter(saleor_rustify_db::entities::order_orderline::Column::OrderId.eq(h.id))
+                .all(db)
+                .await
+                .unwrap_or_default();
+            let vids: Vec<i32> = raw_lines.iter().filter_map(|l| l.variant_id).collect();
+            let mut unlisted: Vec<i32> = vec![];
+            if !vids.is_empty() {
+                let listed: std::collections::HashSet<i32> =
+                    saleor_rustify_db::entities::product_productvariantchannellisting::Entity::find()
+                        .filter(
+                            saleor_rustify_db::entities::product_productvariantchannellisting::Column::ChannelId
+                                .eq(h.channel_id),
+                        )
+                        .filter(
+                            saleor_rustify_db::entities::product_productvariantchannellisting::Column::VariantId
+                                .is_in(vids.clone()),
+                        )
+                        .select_only()
+                        .column(
+                            saleor_rustify_db::entities::product_productvariantchannellisting::Column::VariantId,
+                        )
+                        .into_tuple::<i32>()
+                        .all(db)
+                        .await
+                        .unwrap_or_default()
+                        .into_iter()
+                        .collect();
+                for v in &vids {
+                    if !listed.contains(v) {
+                        unlisted.push(*v);
+                    }
+                }
+            }
+            if !unlisted.is_empty() {
+                ferrs.push(gen::OrderError {
+                    field: Some("lines".into()),
+                    message: Some("Variant is not available in channel.".into()),
+                    code: Some("NOT_AVAILABLE_IN_CHANNEL".into()),
+                    warehouse: None,
+                    order_lines: vec![],
+                    address_type: None,
+                    promo_code_details: None,
+                    variants: unlisted
+                        .into_iter()
+                        .map(|v| ID(crate::common::gid("ProductVariant", v)))
+                        .collect(),
+                });
+            }
+            let mut unavailable_lines: Vec<ID> = vec![];
+            for rl in &raw_lines {
+                if let Some(vid) = rl.variant_id {
+                    let pid: Option<i32> =
+                        saleor_rustify_db::entities::product_productvariant::Entity::find_by_id(vid)
+                            .select_only()
+                            .column(
+                                saleor_rustify_db::entities::product_productvariant::Column::ProductId,
+                            )
+                            .into_tuple::<i32>()
+                            .one(db)
+                            .await
+                            .ok()
+                            .flatten();
+                    if let Some(pid) = pid {
+                        let avail: Option<Option<chrono::DateTime<chrono::FixedOffset>>> =
+                            saleor_rustify_db::entities::product_productchannellisting::Entity::find()
+                                .filter(
+                                    saleor_rustify_db::entities::product_productchannellisting::Column::ProductId
+                                        .eq(pid),
+                                )
+                                .filter(
+                                    saleor_rustify_db::entities::product_productchannellisting::Column::ChannelId
+                                        .eq(h.channel_id),
+                                )
+                                .select_only()
+                                .column(
+                                    saleor_rustify_db::entities::product_productchannellisting::Column::AvailableForPurchaseAt,
+                                )
+                                .into_tuple()
+                                .one(db)
+                                .await
+                                .ok()
+                                .flatten();
+                        if matches!(avail, Some(Some(dt)) if dt > now_dt)
+                            || matches!(avail, Some(None))
+                        {
+                            unavailable_lines.push(ID(crate::common::gid("OrderLine", rl.id)));
+                        }
+                    }
+                }
+            }
+            if !unavailable_lines.is_empty() {
+                ferrs.push(gen::OrderError {
+                    field: Some("lines".into()),
+                    message: Some("Product is unavailable for purchase.".into()),
+                    code: Some("PRODUCT_UNAVAILABLE_FOR_PURCHASE".into()),
+                    warehouse: None,
+                    order_lines: unavailable_lines,
+                    address_type: None,
+                    promo_code_details: None,
+                    variants: vec![],
+                });
+            }
+            if is_shipping_required {
+                if let Some(smid) = shipping_method_id {
+                    let zone_id: Option<i32> =
+                        saleor_rustify_db::entities::shipping_shippingmethod::Entity::find_by_id(smid)
+                            .select_only()
+                            .column(
+                                saleor_rustify_db::entities::shipping_shippingmethod::Column::ShippingZoneId,
+                            )
+                            .into_tuple::<i32>()
+                            .one(db)
+                            .await
+                            .ok()
+                            .flatten();
+                    let in_zone = match zone_id {
+                        Some(zid) => {
+                            saleor_rustify_db::entities::shipping_shippingzone_channels::Entity::find()
+                                .filter(
+                                    saleor_rustify_db::entities::shipping_shippingzone_channels::Column::ShippingzoneId
+                                        .eq(zid),
+                                )
+                                .filter(
+                                    saleor_rustify_db::entities::shipping_shippingzone_channels::Column::ChannelId
+                                        .eq(h.channel_id),
+                                )
+                                .one(db)
+                                .await
+                                .ok()
+                                .flatten()
+                                .is_some()
+                        }
+                        None => false,
+                    };
+                    if !in_zone {
+                        ferrs.push(gen::OrderError {
+                            field: Some("shipping".into()),
+                            message: Some("Shipping method is not applicable.".into()),
+                            code: Some("SHIPPING_METHOD_NOT_APPLICABLE".into()),
+                            warehouse: None,
+                            order_lines: vec![],
+                            address_type: None,
+                            promo_code_details: None,
+                            variants: vec![],
+                        });
+                    }
+                }
+            }
+            let use_legacy_sz: bool =
+                saleor_rustify_db::entities::site_sitesettings::Entity::find()
+                    .order_by_asc(saleor_rustify_db::entities::site_sitesettings::Column::Id)
+                    .select_only()
+                    .column(
+                        saleor_rustify_db::entities::site_sitesettings::Column::UseLegacyShippingZoneStockAvailability,
+                    )
+                    .into_tuple::<bool>()
+                    .one(db)
+                    .await
+                    .ok()
+                    .flatten()
+                    .unwrap_or(true);
+            if use_legacy_sz {
+                let zids: Vec<i32> =
+                    saleor_rustify_db::entities::shipping_shippingzone_channels::Entity::find()
+                        .filter(
+                            saleor_rustify_db::entities::shipping_shippingzone_channels::Column::ChannelId
+                                .eq(h.channel_id),
+                        )
+                        .select_only()
+                        .column(
+                            saleor_rustify_db::entities::shipping_shippingzone_channels::Column::ShippingzoneId,
+                        )
+                        .into_tuple::<i32>()
+                        .all(db)
+                        .await
+                        .unwrap_or_default();
+                let allowed_wh: std::collections::HashSet<Uuid> = if zids.is_empty() {
+                    Default::default()
+                } else {
+                    saleor_rustify_db::entities::warehouse_warehouse_shipping_zones::Entity::find()
+                        .filter(
+                            saleor_rustify_db::entities::warehouse_warehouse_shipping_zones::Column::ShippingzoneId
+                                .is_in(zids),
+                        )
+                        .select_only()
+                        .column(
+                            saleor_rustify_db::entities::warehouse_warehouse_shipping_zones::Column::WarehouseId,
+                        )
+                        .into_tuple::<Uuid>()
+                        .all(db)
+                        .await
+                        .unwrap_or_default()
+                        .into_iter()
+                        .collect()
+                };
+                for rl in &raw_lines {
+                    if let Some(vid) = rl.variant_id {
+                        let tracked = saleor_rustify_db::entities::product_productvariant::Entity::find_by_id(vid)
+                            .select_only()
+                            .column(saleor_rustify_db::entities::product_productvariant::Column::TrackInventory)
+                            .into_tuple::<bool>()
+                            .one(db)
+                            .await
+                            .ok()
+                            .flatten()
+                            .unwrap_or(true);
+                        if !tracked {
+                            continue;
+                        }
+                        let free: i32 =
+                            saleor_rustify_db::entities::warehouse_stock::Entity::find()
+                                .filter(
+                                    saleor_rustify_db::entities::warehouse_stock::Column::ProductVariantId
+                                        .eq(vid),
+                                )
+                                .all(db)
+                                .await
+                                .unwrap_or_default()
+                                .into_iter()
+                                .filter(|s| allowed_wh.contains(&s.warehouse_id))
+                                .map(|s| (s.quantity - s.quantity_allocated).max(0))
+                                .sum();
+                        if free < rl.quantity {
+                            ferrs.push(gen::OrderError {
+                                field: Some("lines".into()),
+                                message: Some("Insufficient product stock.".into()),
+                                code: Some("INSUFFICIENT_STOCK".into()),
+                                warehouse: None,
+                                order_lines: vec![ID(crate::common::gid("OrderLine", rl.id))],
+                                address_type: None,
+                                promo_code_details: None,
+                                variants: vec![],
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        ferrs
+    } else {
+        vec![]
+    };
+    let can_finalize = finalize_errors.is_empty();
     let order_discounts: Vec<gen::OrderDiscount> = {
         use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
         saleor_rustify_db::entities::discount_orderdiscount::Entity::find()
@@ -1175,8 +1585,16 @@ pub(crate) async fn to_gen_order(
         charge_status: Some(h.charge_status.to_uppercase()),
         transactions,
         payments: vec![],
-        total: Some(to_taxed(h.total_gross_amount, h.currency.clone())),
-        undiscounted_total: Some(to_taxed2(und_net, und_gross, h.currency.clone())),
+        total: Some(to_taxed2(
+            total_net_amt,
+            h.total_gross_amount,
+            h.currency.clone(),
+        )),
+        undiscounted_total: Some(to_taxed2(
+            und_total_net_amt,
+            und_total_gross_amt,
+            h.currency.clone(),
+        )),
         shipping_method: shipping_method_obj,
         shipping_price: Some(to_taxed2(
             h.shipping_price_net_amount,
@@ -1187,7 +1605,7 @@ pub(crate) async fn to_gen_order(
         voucher_code,
         gift_cards: vec![],
         customer_note: Some(h.customer_note.clone()),
-        subtotal: Some(to_taxed2(sub_net, sub_gross, h.currency.clone())),
+        subtotal: Some(to_taxed2(subtotal_net_amt, sub_gross, h.currency.clone())),
         total_authorized: Some(to_gql_money(total_authorized_amount, h.currency.clone())),
         total_charged: Some(to_gql_money(effective_charged, h.currency.clone())),
         total_canceled: None,
@@ -1205,7 +1623,7 @@ pub(crate) async fn to_gen_order(
         language_code: Some(language_code.to_uppercase()),
         tax_exemption: Some(tax_exemption),
         total_balance: Some(to_gql_money(
-            effective_charged - h.total_gross_amount,
+            balance_charged - (h.total_gross_amount - total_granted_exact),
             h.currency.clone(),
         )),
         user_email: Some(h.user_email.clone()),
@@ -1215,16 +1633,16 @@ pub(crate) async fn to_gen_order(
         display_gross_prices: Some(display_gross_prices),
         granted_refunds,
         total_granted_refund: Some(to_gql_money(total_granted_exact, h.currency.clone())),
-        total_refunded: None,
-        total_refund_pending: None,
-        total_authorize_pending: None,
-        total_charge_pending: None,
-        total_cancel_pending: None,
+        total_refunded: Some(to_gql_money(txn_refunded_sum, h.currency.clone())),
+        total_refund_pending: Some(to_gql_money(txn_refund_pending_sum, h.currency.clone())),
+        total_authorize_pending: Some(to_gql_money(txn_auth_pending_sum, h.currency.clone())),
+        total_charge_pending: Some(to_gql_money(txn_charge_pending_sum, h.currency.clone())),
+        total_cancel_pending: Some(to_gql_money(txn_cancel_pending_sum, h.currency.clone())),
         total_remaining_grant: None,
         available_shipping_methods: vec![],
-        can_finalize: Some(true),
+        can_finalize: Some(can_finalize),
         original: None,
-        errors: vec![],
+        errors: finalize_errors,
         status_display: Some(h.status.replace('_', " ")),
         payment_status_display: Some(payment_status_display.into()),
     }
@@ -1391,9 +1809,15 @@ fn inv_err(field: Option<&str>, message: impl Into<String>, code: &str) -> gen::
 
 /// Tokenized, parameterized search across order number, email, external_reference,
 /// line SKU/names, discount names, and billing/shipping address names.
+/// Uses pure sea-query expressions (no raw `?` / `$1` placeholders that collide on Postgres).
 fn search_condition(s: &str) -> sea_orm::Condition {
-    use saleor_rustify_db::entities::order_order::Column as OCol;
-    use sea_orm::sea_query::Expr;
+    use saleor_rustify_db::entities::{
+        account_address::{Column as ACol, Entity as AEnt},
+        discount_orderdiscount::{Column as ODCol, Entity as ODEnt},
+        order_order::Column as OCol,
+        order_orderline::{Column as OLCol, Entity as OLEnt},
+    };
+    use sea_orm::sea_query::{Expr, Func, Query};
     use sea_orm::{ColumnTrait, Condition};
     let s = s.trim();
     if s.is_empty() {
@@ -1401,30 +1825,53 @@ fn search_condition(s: &str) -> sea_orm::Condition {
     }
     let mut all = Condition::all();
     for token in s.split_whitespace() {
-        let like = format!("%{token}%");
+        let like = format!("%{}%", token.to_lowercase());
+        let line_subq = Query::select()
+            .column(OLCol::OrderId)
+            .from(OLEnt)
+            .and_where(
+                Condition::any()
+                    .add(Expr::expr(Func::lower(Expr::col(OLCol::ProductSku))).like(like.clone()))
+                    .add(Expr::expr(Func::lower(Expr::col(OLCol::ProductName))).like(like.clone()))
+                    .add(
+                        Expr::expr(Func::lower(Expr::col(OLCol::TranslatedProductName)))
+                            .like(like.clone()),
+                    )
+                    .add(Expr::expr(Func::lower(Expr::col(OLCol::VariantName))).like(like.clone()))
+                    .into(),
+            )
+            .to_owned();
+        let disc_subq = Query::select()
+            .column(ODCol::OrderId)
+            .from(ODEnt)
+            .and_where(ODCol::OrderId.is_not_null())
+            .and_where(
+                Condition::any()
+                    .add(Expr::expr(Func::lower(Expr::col(ODCol::Name))).like(like.clone()))
+                    .add(
+                        Expr::expr(Func::lower(Expr::col(ODCol::TranslatedName)))
+                            .like(like.clone()),
+                    )
+                    .into(),
+            )
+            .to_owned();
+        let addr_subq = Query::select()
+            .column(ACol::Id)
+            .from(AEnt)
+            .and_where(
+                Condition::any()
+                    .add(Expr::expr(Func::lower(Expr::col(ACol::FirstName))).like(like.clone()))
+                    .add(Expr::expr(Func::lower(Expr::col(ACol::LastName))).like(like.clone()))
+                    .into(),
+            )
+            .to_owned();
         let mut any = Condition::any()
-            .add(Expr::cust_with_values("order_order.user_email ILIKE ?", [like.clone()]))
-            .add(Expr::cust_with_values(
-                "COALESCE(order_order.external_reference, '') ILIKE ?",
-                [like.clone()],
-            ))
-            .add(Expr::cust_with_values(
-                "EXISTS (SELECT 1 FROM order_orderline ol WHERE ol.order_id = order_order.id \
-                 AND (COALESCE(ol.product_sku, '') ILIKE ? OR ol.product_name ILIKE ? \
-                 OR ol.translated_product_name ILIKE ? OR ol.variant_name ILIKE ?))",
-                [like.clone(), like.clone(), like.clone(), like.clone()],
-            ))
-            .add(Expr::cust_with_values(
-                "EXISTS (SELECT 1 FROM discount_orderdiscount od WHERE od.order_id = order_order.id \
-                 AND (COALESCE(od.name, '') ILIKE ? OR COALESCE(od.translated_name, '') ILIKE ?))",
-                [like.clone(), like.clone()],
-            ))
-            .add(Expr::cust_with_values(
-                "EXISTS (SELECT 1 FROM account_address aa \
-                 WHERE (aa.id = order_order.billing_address_id OR aa.id = order_order.shipping_address_id) \
-                 AND (aa.first_name ILIKE ? OR aa.last_name ILIKE ?))",
-                [like.clone(), like.clone()],
-            ));
+            .add(Expr::expr(Func::lower(Expr::col(OCol::UserEmail))).like(like.clone()))
+            .add(Expr::expr(Func::lower(Expr::col(OCol::ExternalReference))).like(like))
+            .add(OCol::Id.in_subquery(line_subq))
+            .add(OCol::Id.in_subquery(disc_subq))
+            .add(OCol::BillingAddressId.in_subquery(addr_subq.clone()))
+            .add(OCol::ShippingAddressId.in_subquery(addr_subq));
         if let Ok(n) = token.parse::<i32>() {
             any = any.add(OCol::Number.eq(n));
         }
@@ -1449,6 +1896,7 @@ impl OrderQuery {
         let oid = if let Some(i) = id {
             parse_id(&i.0)
         } else if let Some(ref ext) = external_reference {
+            authorize(ctx, crate::context::MANAGE_ORDERS).await?;
             use saleor_rustify_db::entities::order_order::{Column as OCol, Entity as OEnt};
             use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
             match OEnt::find()
@@ -1472,6 +1920,32 @@ impl OrderQuery {
         else {
             return Ok(None);
         };
+        // Enforce Saleor 3.23 `resolve_order` authorization:
+        // staff/app with `MANAGE_ORDERS` (and channel access) OR the owning customer.
+        let has_manage = order_has_manage_orders(ctx, db).await;
+        if has_manage {
+            crate::account::require_channel_access(ctx, db, h.channel_id).await?;
+        } else {
+            use sea_orm::{EntityTrait, QuerySelect};
+            let order_uid: Option<i32> =
+                saleor_rustify_db::entities::order_order::Entity::find_by_id(oid)
+                    .select_only()
+                    .column(saleor_rustify_db::entities::order_order::Column::UserId)
+                    .into_tuple::<Option<i32>>()
+                    .one(db)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?
+                    .flatten();
+            let is_owner = match (crate::account::requester(ctx, db).await.ok(), order_uid) {
+                (Some((caller_uid, _)), Some(ouid)) => caller_uid == ouid,
+                _ => false,
+            };
+            if !is_owner {
+                return Err(crate::common::permission_denied(&[
+                    crate::context::MANAGE_ORDERS,
+                ]));
+            }
+        }
         let mut ord = to_gen_order(db, &h, ls).await;
         apply_order_field_privacy(ctx, db, &mut ord, true).await?;
         Ok(Some(ord))

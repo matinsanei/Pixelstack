@@ -13,8 +13,8 @@
 
 use chrono::Utc;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait,
-    PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Set,
+    sea_query::LockType, ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection,
+    EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Set,
 };
 
 use crate::{
@@ -73,26 +73,36 @@ pub async fn trigger_event_tx(
             "event_type is required".into(),
         )));
     }
-    let webhook_ids: Vec<i32> = webhook_webhookevent::Entity::find()
+    let lower = event_type.to_ascii_lowercase();
+    let event_variants = if lower == event_type {
+        vec![event_type.to_string()]
+    } else {
+        vec![event_type.to_string(), lower]
+    };
+    let webhook_ids: std::collections::BTreeSet<i32> = webhook_webhookevent::Entity::find()
         .select_only()
         .column(webhook_webhookevent::Column::WebhookId)
-        .filter(webhook_webhookevent::Column::EventType.eq(event_type))
+        .filter(webhook_webhookevent::Column::EventType.is_in(event_variants))
         .into_tuple::<i32>()
         .all(txn)
-        .await?;
-    let payload = core_eventpayload::ActiveModel {
-        payload: Set(payload_json.to_string()),
-        created_at: Set(Utc::now().into()),
-        ..Default::default()
-    }
-    .insert(txn)
-    .await?;
-    let mut out = Vec::new();
+        .await?
+        .into_iter()
+        .collect();
+    // Filter matching webhooks BEFORE inserting core_eventpayload so we never
+    // leave orphaned payload rows when zero active webhooks match.
+    let mut matched = Vec::new();
     for wid in webhook_ids {
         let Some(wh) = webhook_webhook::Entity::find_by_id(wid).one(txn).await? else {
             continue;
         };
         if !wh.is_active {
+            continue;
+        }
+        // Skip webhooks belonging to inactive or removed apps.
+        let Some(app) = app_app::Entity::find_by_id(wh.app_id).one(txn).await? else {
+            continue;
+        };
+        if !app.is_active || app.removed_at.is_some() {
             continue;
         }
         // Channel filter: empty list = all channels (Django semantics).
@@ -106,6 +116,20 @@ pub async fn trigger_event_tx(
         if wh.secret_key.as_deref().unwrap_or("").is_empty() {
             continue;
         }
+        matched.push(wid);
+    }
+    if matched.is_empty() {
+        return Ok(vec![]);
+    }
+    let payload = core_eventpayload::ActiveModel {
+        payload: Set(payload_json.to_string()),
+        created_at: Set(Utc::now().into()),
+        ..Default::default()
+    }
+    .insert(txn)
+    .await?;
+    let mut out = Vec::with_capacity(matched.len());
+    for wid in matched {
         let d = core_eventdelivery::ActiveModel {
             created_at: Set(Utc::now().into()),
             status: Set("pending".to_string()),
@@ -157,6 +181,10 @@ pub async fn record_attempt(
 ) -> Result<DeliveryView> {
     use sea_orm::TransactionTrait;
     let txn = db.begin().await?;
+    let delivery = core_eventdelivery::Entity::find_by_id(delivery_id)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?;
     let ok = matches!(status_code, Some(200..=299));
     core_eventdeliveryattempt::ActiveModel {
         created_at: Set(Utc::now().into()),
@@ -175,20 +203,21 @@ pub async fn record_attempt(
         .filter(core_eventdeliveryattempt::Column::DeliveryId.eq(delivery_id))
         .count(&txn)
         .await?;
-    let status = if ok {
-        "success"
-    } else if attempts >= saleor_rustify_core::webhooks::MAX_DELIVERY_RETRIES as u64 {
-        "failed"
-    } else {
-        "pending"
-    };
-    if let Some(d) = core_eventdelivery::Entity::find_by_id(delivery_id)
-        .one(&txn)
-        .await?
-    {
-        let mut am: core_eventdelivery::ActiveModel = d.into();
-        am.status = Set(status.to_string());
-        am.update(&txn).await?;
+    if let Some(d) = delivery {
+        // Never downgrade a delivery that has already succeeded on an
+        // out-of-order retry attempt.
+        if d.status != "success" {
+            let status = if ok {
+                "success"
+            } else if attempts >= saleor_rustify_core::webhooks::MAX_DELIVERY_RETRIES as u64 {
+                "failed"
+            } else {
+                "pending"
+            };
+            let mut am: core_eventdelivery::ActiveModel = d.into();
+            am.status = Set(status.to_string());
+            am.update(&txn).await?;
+        }
     }
     txn.commit().await?;
     view(db, delivery_id).await
@@ -249,11 +278,16 @@ pub async fn list_attempts(
 /// attempt is older than `backoff * 2^attempts` (or never attempted).
 /// Mirrors the celery beat/retry selection.
 pub async fn due_deliveries(db: &DatabaseConnection, limit: u64) -> Result<Vec<i32>> {
+    if limit == 0 {
+        return Ok(vec![]);
+    }
     let pending: Vec<(i32, sea_orm::prelude::DateTimeWithTimeZone)> = core_eventdelivery::Entity::find()
         .select_only()
         .column(core_eventdelivery::Column::Id)
         .column(core_eventdelivery::Column::CreatedAt)
         .filter(core_eventdelivery::Column::Status.eq("pending"))
+        .order_by_asc(core_eventdelivery::Column::CreatedAt)
+        .order_by_asc(core_eventdelivery::Column::Id)
         .into_tuple()
         .all(db)
         .await?;
@@ -359,7 +393,11 @@ pub async fn create_hook(db: &DatabaseConnection, h: &NewHook) -> Result<i32> {
         return Err(hook_fail("target_url is required"));
     }
     let txn = db.begin().await?;
-    if app_app::Entity::find_by_id(h.app_id).one(&txn).await?.is_none() {
+    let app = app_app::Entity::find_by_id(h.app_id)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| hook_fail(format!("app {} not found", h.app_id)))?;
+    if app.removed_at.is_some() {
         return Err(hook_fail(format!("app {} not found", h.app_id)));
     }
     let row = webhook_webhook::ActiveModel {
@@ -377,14 +415,17 @@ pub async fn create_hook(db: &DatabaseConnection, h: &NewHook) -> Result<i32> {
     }
     .insert(&txn)
     .await?;
+    let mut seen_events = std::collections::HashSet::new();
     for ev in &h.events {
-        webhook_webhookevent::ActiveModel {
-            event_type: Set(ev.clone()),
-            webhook_id: Set(row.id),
-            ..Default::default()
+        if seen_events.insert(ev.as_str()) {
+            webhook_webhookevent::ActiveModel {
+                event_type: Set(ev.clone()),
+                webhook_id: Set(row.id),
+                ..Default::default()
+            }
+            .insert(&txn)
+            .await?;
         }
-        .insert(&txn)
-        .await?;
     }
     txn.commit().await?;
     Ok(row.id)
@@ -407,6 +448,7 @@ pub async fn update_hook(db: &DatabaseConnection, id: i32, p: &HookPatch) -> Res
     use sea_orm::TransactionTrait;
     let txn = db.begin().await?;
     let w = webhook_webhook::Entity::find_by_id(id)
+        .lock(LockType::Update)
         .one(&txn)
         .await?
         .ok_or_else(|| hook_fail(format!("webhook {id} not found")))?;
@@ -441,14 +483,17 @@ pub async fn update_hook(db: &DatabaseConnection, id: i32, p: &HookPatch) -> Res
             .filter(webhook_webhookevent::Column::WebhookId.eq(id))
             .exec(&txn)
             .await?;
+        let mut seen_events = std::collections::HashSet::new();
         for ev in &events {
-            webhook_webhookevent::ActiveModel {
-                event_type: Set(ev.clone()),
-                webhook_id: Set(id),
-                ..Default::default()
+            if seen_events.insert(ev.as_str()) {
+                webhook_webhookevent::ActiveModel {
+                    event_type: Set(ev.clone()),
+                    webhook_id: Set(id),
+                    ..Default::default()
+                }
+                .insert(&txn)
+                .await?;
             }
-            .insert(&txn)
-            .await?;
         }
     }
     txn.commit().await?;
@@ -461,9 +506,11 @@ pub async fn update_hook(db: &DatabaseConnection, id: i32, p: &HookPatch) -> Res
 pub async fn delete_hook(db: &DatabaseConnection, id: i32) -> Result<()> {
     use sea_orm::TransactionTrait;
     let txn = db.begin().await?;
-    if webhook_webhook::Entity::find_by_id(id).one(&txn).await?.is_none() {
-        return Err(hook_fail(format!("webhook {id} not found")));
-    }
+    let w = webhook_webhook::Entity::find_by_id(id)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| hook_fail(format!("webhook {id} not found")))?;
     webhook_webhookevent::Entity::delete_many()
         .filter(webhook_webhookevent::Column::WebhookId.eq(id))
         .exec(&txn)
@@ -487,10 +534,8 @@ pub async fn delete_hook(db: &DatabaseConnection, id: i32) -> Result<()> {
             .exec(&txn)
             .await?;
     }
-    if let Some(w) = webhook_webhook::Entity::find_by_id(id).one(&txn).await? {
-        let am: webhook_webhook::ActiveModel = w.into();
-        am.delete(&txn).await?;
-    }
+    let am: webhook_webhook::ActiveModel = w.into();
+    am.delete(&txn).await?;
     txn.commit().await?;
     Ok(())
 }
@@ -512,9 +557,23 @@ pub async fn retry_delivery(db: &DatabaseConnection, delivery_id: i32) -> Result
     use sea_orm::TransactionTrait;
     let txn = db.begin().await?;
     let d = core_eventdelivery::Entity::find_by_id(delivery_id)
+        .lock(LockType::Update)
         .one(&txn)
         .await?
         .ok_or_else(|| hook_fail(format!("delivery {delivery_id} not found")))?;
+    // Match upstream `EventDeliveryRetry`: deliveries belonging to removed apps
+    // are invisible / NOT_FOUND.
+    let wh = webhook_webhook::Entity::find_by_id(d.webhook_id)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| hook_fail(format!("delivery {delivery_id} not found")))?;
+    let app = app_app::Entity::find_by_id(wh.app_id)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| hook_fail(format!("delivery {delivery_id} not found")))?;
+    if app.removed_at.is_some() {
+        return Err(hook_fail(format!("delivery {delivery_id} not found")));
+    }
     if d.status == "success" {
         return Err(hook_fail("succeeded deliveries cannot be retried"));
     }
@@ -532,10 +591,19 @@ pub async fn trigger_manual(
     webhook_id: i32,
     object_gid: &str,
 ) -> Result<DeliveryView> {
+    use sea_orm::TransactionTrait;
+    let txn = db.begin().await?;
     let wh = webhook_webhook::Entity::find_by_id(webhook_id)
-        .one(db)
+        .one(&txn)
         .await?
         .ok_or_else(|| hook_fail(format!("webhook {webhook_id} not found")))?;
+    let app = app_app::Entity::find_by_id(wh.app_id)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| hook_fail(format!("webhook {webhook_id} not found")))?;
+    if app.removed_at.is_some() {
+        return Err(hook_fail(format!("webhook {webhook_id} not found")));
+    }
     if !wh.is_active {
         return Err(hook_fail("webhook is not active"));
     }
@@ -545,7 +613,7 @@ pub async fn trigger_manual(
         created_at: Set(Utc::now().into()),
         ..Default::default()
     }
-    .insert(db)
+    .insert(&txn)
     .await?;
     let row = core_eventdelivery::ActiveModel {
         created_at: Set(Utc::now().into()),
@@ -555,7 +623,8 @@ pub async fn trigger_manual(
         webhook_id: Set(webhook_id),
         ..Default::default()
     }
-    .insert(db)
+    .insert(&txn)
     .await?;
+    txn.commit().await?;
     view(db, row.id).await
 }

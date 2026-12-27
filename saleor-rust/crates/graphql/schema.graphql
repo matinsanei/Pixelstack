@@ -5924,9 +5924,9 @@ type Mutation {
 	"""
 	pluginUpdate(id: ID!, input: PluginUpdateInput!, channelId: ID): PluginUpdate!
 	"""
-	Shop order settings (Django `orderSettingsUpdate`, 3.23 root): the
-	dashboard drives these through `shopSettingsUpdate`; this root
-	applies the same two flags to the default channel for schema callers.
+	Shop order settings (Django `orderSettingsUpdate`, 3.23 root): updates
+	accessible active channels (or the specified `channel`) and returns the
+	resulting `OrderSettings`.
 	"""
 	orderSettingsUpdate(input: OrderSettingsUpdateInput!, channel: String): OrderSettingsUpdate!
 	"""
@@ -8561,10 +8561,10 @@ type ProductVariant implements Node & ObjectWithMetadata {
 	trackInventory: Boolean
 	quantityLimitPerCustomer: Int
 	weight: Weight
-	channelListings: [ProductVariantChannelListing!]!
 	media: [ProductMedia!]!
 	stocks: [Stock!]!
 	updatedAt: DateTime
+	channelListings: [ProductVariantChannelListing!]!
 	quantityAvailable(countryCode: CountryCode): Int
 	images: [ProductMedia!]!
 	externalReference: String
@@ -8999,8 +8999,8 @@ type PromotionRule implements Node {
 	rewardValueType: String
 	cataloguePredicate: JSON
 	orderPredicate: JSON
-	rewardType: String
 	giftIds: [ID!]!
+	rewardType: String
 	translation(languageCode: LanguageCodeEnum!): PromotionRuleTranslation
 	promotion: Promotion
 	predicateType: String

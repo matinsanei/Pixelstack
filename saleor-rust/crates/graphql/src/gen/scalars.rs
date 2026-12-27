@@ -1,23 +1,86 @@
 //! GraphQL custom scalar types.
 
+use std::str::FromStr;
+
 use async_graphql::*;
 
-macro_rules! gen_string_scalar {
-    ($rust:ident, $gql:literal) => {
-        #[derive(Clone, Debug)]
-        pub struct $rust(pub String);
-        #[Scalar(name = $gql)]
-        impl ScalarType for $rust {
-            fn parse(value: Value) -> InputValueResult<Self> {
-                match &value { Value::String(s) => Ok($rust(s.clone())), Value::Number(n) => Ok($rust(n.to_string())), Value::Null => Ok($rust(String::new())), _ => Err(InputValueError::expected_type(value)), }
-            }
-            fn to_value(&self) -> Value { Value::String(self.0.clone()) }
-        }
-    };
+fn parse_decimal_str(raw: &str) -> Option<rust_decimal::Decimal> {
+    let t = raw.trim();
+    if t.is_empty() {
+        return None;
+    }
+    rust_decimal::Decimal::from_str(t)
+        .or_else(|_| rust_decimal::Decimal::from_scientific(t))
+        .ok()
 }
 
-gen_string_scalar!(GenDecimal, "Decimal");
-gen_string_scalar!(GenPositiveDecimal, "PositiveDecimal");
+fn decimal_to_value(raw: &str) -> Value {
+    let s = raw.trim();
+    if let Ok(n) = s.parse::<f64>() {
+        if n.is_finite() {
+            let n = if n == 0.0 { 0.0 } else { n };
+            if let Some(num) = serde_json::Number::from_f64(n) {
+                return Value::Number(num);
+            }
+        }
+    }
+    Value::String(raw.to_string())
+}
+
+fn decimal_input_error<T: InputType>(scalar_name: &str, value: &Value) -> InputValueError<T> {
+    InputValueError::custom(format!("Expected type \"{scalar_name}\", found {value}."))
+        .with_extension(
+            "exception",
+            Value::Object({
+                let mut m = async_graphql::indexmap::IndexMap::new();
+                m.insert(
+                    async_graphql::Name::new("code"),
+                    Value::String("GraphQLError".to_string()),
+                );
+                m
+            }),
+        )
+}
+
+#[derive(Clone, Debug)]
+pub struct GenDecimal(pub String);
+#[Scalar(name = "Decimal")]
+impl ScalarType for GenDecimal {
+    fn parse(value: Value) -> InputValueResult<Self> {
+        let raw = match &value {
+            Value::String(s) => s.trim().to_string(),
+            Value::Number(n) => n.to_string(),
+            _ => return Err(decimal_input_error("Decimal", &value)),
+        };
+        if parse_decimal_str(&raw).is_none() {
+            return Err(decimal_input_error("Decimal", &value));
+        }
+        Ok(GenDecimal(raw))
+    }
+    fn to_value(&self) -> Value {
+        decimal_to_value(&self.0)
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct GenPositiveDecimal(pub String);
+#[Scalar(name = "PositiveDecimal")]
+impl ScalarType for GenPositiveDecimal {
+    fn parse(value: Value) -> InputValueResult<Self> {
+        let raw = match &value {
+            Value::String(s) => s.trim().to_string(),
+            Value::Number(n) => n.to_string(),
+            _ => return Err(decimal_input_error("PositiveDecimal", &value)),
+        };
+        match parse_decimal_str(&raw) {
+            Some(d) if d >= rust_decimal::Decimal::ZERO => Ok(GenPositiveDecimal(raw)),
+            _ => Err(decimal_input_error("PositiveDecimal", &value)),
+        }
+    }
+    fn to_value(&self) -> Value {
+        decimal_to_value(&self.0)
+    }
+}
 // GenJSONString validates that the input is valid JSON (Saleor JSONString).
 #[derive(Clone, Debug)]
 pub struct GenJSONString(pub String);
@@ -66,6 +129,7 @@ impl ScalarType for GenWeightScalar {
                 };
                 let unit = match map.get("unit") {
                     Some(Value::String(u)) => u.to_uppercase(),
+                    Some(Value::Enum(u)) => u.as_str().to_uppercase(),
                     _ => "KG".to_string(),
                 };
                 Ok(GenWeightScalar(format!("{v} {unit}")))

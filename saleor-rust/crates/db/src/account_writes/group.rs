@@ -6,8 +6,8 @@ use sea_orm::{
 };
 
 use super::common::{
-    can_manage_group_channels, fail, identity, in_scope, manageable_after_removal,
-    not_manageable_permissions_after_group_delete, perm_id,
+    can_manage_group_channels, check_group_create_channels, fail, identity, in_scope,
+    manageable_after_removal, not_manageable_permissions_after_group_delete, perm_id,
 };
 use crate::{
     auth,
@@ -70,6 +70,16 @@ pub async fn create_group_full(
     if !scope_perms_ok(db, req_id, &input.permission_codenames).await? {
         return Err(fail("you cannot grant out-of-scope permissions"));
     }
+    if let Err((field, msg)) = check_group_create_channels(
+        db,
+        req_id,
+        input.restricted_access_to_channels,
+        &input.channel_ids,
+    )
+    .await?
+    {
+        return Err(fail(format!("out-of-scope channel:{field}:{msg}")));
+    }
     for uid in &input.user_ids {
         if !in_scope(db, req_id, *uid).await? {
             return Err(fail("you cannot manage out-of-scope users"));
@@ -87,7 +97,10 @@ pub async fn create_group_full(
     .id;
     apply_group_members(&txn, gid, &input.user_ids, true).await?;
     apply_group_perms(&txn, gid, &input.permission_codenames, true).await?;
-    apply_group_channels(&txn, gid, &input.channel_ids, true).await?;
+    // When restricted_access_to_channels is false, Saleor does not attach individual channels.
+    if input.restricted_access_to_channels {
+        apply_group_channels(&txn, gid, &input.channel_ids, true).await?;
+    }
     txn.commit().await?;
     Ok(gid)
 }

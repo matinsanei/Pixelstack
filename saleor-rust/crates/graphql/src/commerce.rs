@@ -75,17 +75,51 @@ async fn warehouse_gen(db: &sea_orm::DatabaseConnection, wid: uuid::Uuid) -> Res
 }
 
 async fn stock_node(db: &sea_orm::DatabaseConnection, sid: i32) -> Result<Option<gen::Stock>, String> {
-    use sea_orm::EntityTrait;
+    use sea_orm::{ConnectionTrait, EntityTrait, Statement};
     let row = saleor_rustify_db::entities::warehouse_stock::Entity::find_by_id(sid)
         .one(db).await.map_err(|e| e.to_string())?;
     let Some(s) = row else { return Ok(None) };
+    let reserved: i64 = db
+        .query_one(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT COALESCE(SUM(quantity_reserved), 0)::bigint AS qty \
+             FROM warehouse_reservation \
+             WHERE stock_id = $1 AND reserved_until > NOW()",
+            [sid.into()],
+        ))
+        .await
+        .map_err(|e| e.to_string())?
+        .and_then(|r| r.try_get::<i64>("", "qty").ok())
+        .unwrap_or(0);
+    let pv_row = db
+        .query_one(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT v.id, v.name, v.sku, p.id AS pid, p.name AS pname \
+             FROM product_productvariant v \
+             JOIN product_product p ON p.id = v.product_id \
+             WHERE v.id = $1",
+            [s.product_variant_id.into()],
+        ))
+        .await
+        .map_err(|e| e.to_string())?;
+    let product_variant = pv_row.and_then(|r| {
+        let vid = r.try_get::<i32>("", "id").ok()?;
+        let pid = r.try_get::<i32>("", "pid").ok()?;
+        let mut prod = crate::metadata::lit_product(crate::common::gid("Product", pid), vec![], vec![]);
+        prod.name = r.try_get::<String>("", "pname").ok();
+        let mut pv = crate::metadata::lit_product_variant(crate::common::gid("ProductVariant", vid), vec![], vec![]);
+        pv.name = r.try_get::<String>("", "name").ok();
+        pv.sku = r.try_get::<Option<String>>("", "sku").ok().flatten();
+        pv.product = Some(Box::new(prod));
+        Some(Box::new(pv))
+    });
     Ok(Some(gen::Stock {
         id: Some(ID(crate::common::gid("Stock", sid))),
         warehouse: warehouse_gen(db, s.warehouse_id).await?,
         quantity: Some(s.quantity),
         quantity_allocated: Some(s.quantity_allocated),
-        quantity_reserved: Some(0),
-        product_variant: None,
+        quantity_reserved: Some(reserved as i32),
+        product_variant,
     }))
 }
 
@@ -93,13 +127,13 @@ async fn tax_config_node(db: &sea_orm::DatabaseConnection, tid: i32) -> Result<O
     use sea_orm::{ConnectionTrait, Statement};
     let row = db.query_one(Statement::from_sql_and_values(
         sea_orm::DatabaseBackend::Postgres,
-        "SELECT t.id, t.channel_id, c.name AS channel_name, t.charge_taxes, t.tax_calculation_strategy, t.display_gross_prices, t.prices_entered_with_tax, t.tax_app_id, t.metadata, t.private_metadata FROM tax_taxconfiguration t JOIN channel_channel c ON c.id = t.channel_id WHERE t.id = $1",
+        "SELECT t.id, t.channel_id, c.name AS channel_name, t.charge_taxes, t.tax_calculation_strategy, t.display_gross_prices, t.prices_entered_with_tax, t.tax_app_id, t.use_weighted_tax_for_shipping, t.metadata, t.private_metadata FROM tax_taxconfiguration t JOIN channel_channel c ON c.id = t.channel_id WHERE t.id = $1",
         [tid.into()],
     )).await.map_err(|e| e.to_string())?;
     let Some(r) = row else { return Ok(None) };
     let countries = db.query_all(Statement::from_sql_and_values(
         sea_orm::DatabaseBackend::Postgres,
-        "SELECT country, charge_taxes, tax_calculation_strategy, display_gross_prices, tax_app_id FROM tax_taxconfigurationpercountry WHERE tax_configuration_id = $1 ORDER BY country",
+        "SELECT country, charge_taxes, tax_calculation_strategy, display_gross_prices, tax_app_id, use_weighted_tax_for_shipping FROM tax_taxconfigurationpercountry WHERE tax_configuration_id = $1 ORDER BY country",
         [tid.into()],
     )).await.map_err(|e| e.to_string())?
     .into_iter().filter_map(|c| {
@@ -110,7 +144,7 @@ async fn tax_config_node(db: &sea_orm::DatabaseConnection, tid: i32) -> Result<O
             tax_calculation_strategy: c.try_get::<Option<String>>("", "tax_calculation_strategy").ok().flatten(),
             display_gross_prices: c.try_get::<bool>("", "display_gross_prices").ok(),
             tax_app_id: c.try_get::<Option<String>>("", "tax_app_id").ok().flatten(),
-            use_weighted_tax_for_shipping: None,
+            use_weighted_tax_for_shipping: c.try_get::<bool>("", "use_weighted_tax_for_shipping").ok(),
         })
     }).collect();
     let meta = |c: &str| {
@@ -130,7 +164,7 @@ async fn tax_config_node(db: &sea_orm::DatabaseConnection, tid: i32) -> Result<O
         display_gross_prices: r.try_get::<bool>("", "display_gross_prices").ok(),
         prices_entered_with_tax: r.try_get::<bool>("", "prices_entered_with_tax").ok(),
         tax_app_id: r.try_get::<Option<String>>("", "tax_app_id").ok().flatten(),
-        use_weighted_tax_for_shipping: None,
+        use_weighted_tax_for_shipping: r.try_get::<bool>("", "use_weighted_tax_for_shipping").ok(),
         countries,
     }))
 }
@@ -266,7 +300,9 @@ fn werr(field: Option<String>, message: String) -> gen::WarehouseError {
 
 fn gcerr(field: Option<String>, message: String) -> gen::GiftCardError {
     let low = message.to_lowercase();
-    let (inferred_field, inferred_code) = if low.contains("cannot activate expired gift card") {
+    let (inferred_field, inferred_code) = if low.contains("cannot activate expired gift card")
+        || low.contains("cannot resend expired gift card")
+    {
         (Some("id".to_string()), "EXPIRED_GIFT_CARD".to_string())
     } else if low.contains("message is required") {
         (Some("message".to_string()), "REQUIRED".to_string())
@@ -1444,7 +1480,7 @@ async fn resolve_stock_variant(
     ext: Option<&String>,
 ) -> Result<i32, String> {
     if let Some(i) = id {
-        return saleor_rustify_db::catalog::parse_gid(&i.0).ok_or_else(|| "bad variant id".to_string());
+        return saleor_rustify_db::catalog::parse_gid(&i.0).ok_or_else(|| "Invalid variantId.".to_string());
     }
     if let Some(x) = ext {
         use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
@@ -1454,7 +1490,7 @@ async fn resolve_stock_variant(
             .into_tuple::<i32>().one(db).await.map_err(|e| e.to_string())?
             .ok_or_else(|| "variant not found".to_string());
     }
-    Err("variant id or external reference required".to_string())
+    Err("At least one of arguments is required: 'variantId', 'variantExternalReference'.".to_string())
 }
 
 async fn resolve_stock_warehouse(
@@ -1463,7 +1499,7 @@ async fn resolve_stock_warehouse(
     ext: Option<&String>,
 ) -> Result<uuid::Uuid, String> {
     if let Some(i) = id {
-        return crate::common::parse_uuid_gid(&i.0).ok_or_else(|| "bad warehouse id".to_string());
+        return crate::common::parse_uuid_gid(&i.0).ok_or_else(|| "Invalid warehouseId.".to_string());
     }
     if let Some(x) = ext {
         use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
@@ -1473,7 +1509,7 @@ async fn resolve_stock_warehouse(
             .into_tuple::<uuid::Uuid>().one(db).await.map_err(|e| e.to_string())?
             .ok_or_else(|| "warehouse not found".to_string());
     }
-    Err("warehouse id or external reference required".to_string())
+    Err("At least one of arguments is required: 'warehouseId', 'warehouseExternalReference'.".to_string())
 }
 
 async fn stock_id_for(db: &sea_orm::DatabaseConnection, vid: i32, wid: uuid::Uuid) -> Option<i32> {
@@ -1663,8 +1699,9 @@ pub struct CommerceQuery;
 
 /// Refund settings (page-type FK on the site row, Django `refundSettings`).
 async fn refund_settings_view(db: &sea_orm::DatabaseConnection) -> Result<gen::RefundSettings, Error> {
-    use sea_orm::{EntityTrait, QuerySelect};
-    let ptid: Option<i32> = saleor_rustify_db::entities::site_sitesettings::Entity::find_by_id(1)
+    use sea_orm::{EntityTrait, QueryOrder, QuerySelect};
+    let ptid: Option<i32> = saleor_rustify_db::entities::site_sitesettings::Entity::find()
+        .order_by_asc(saleor_rustify_db::entities::site_sitesettings::Column::Id)
         .select_only()
         .column(saleor_rustify_db::entities::site_sitesettings::Column::RefundReasonReferenceTypeId)
         .into_tuple()
@@ -1673,10 +1710,7 @@ async fn refund_settings_view(db: &sea_orm::DatabaseConnection) -> Result<gen::R
         .map_err(|e| Error::new(e.to_string()))?
         .flatten();
     let pt = match ptid {
-        Some(id) => assemble_page_type(db, id).await?.map(|p| {
-            // PageType → gen shape shared with the content assembler.
-            p
-        }),
+        Some(id) => assemble_page_type(db, id).await?,
         None => None,
     };
     // gen::RefundSettings.reason_reference_type is Option<PageType>; reuse.
@@ -1690,7 +1724,7 @@ async fn set_reason_reference_type(
     refund_side: bool,
     page_type_id: i32,
 ) -> std::result::Result<(), String> {
-    use sea_orm::{ActiveModelTrait, EntityTrait, Set};
+    use sea_orm::{ActiveModelTrait, EntityTrait, QueryOrder, Set};
     if saleor_rustify_db::entities::page_pagetype::Entity::find_by_id(page_type_id)
         .one(db)
         .await
@@ -1699,7 +1733,8 @@ async fn set_reason_reference_type(
     {
         return Err("page type not found".to_string());
     }
-    let row = saleor_rustify_db::entities::site_sitesettings::Entity::find_by_id(1)
+    let row = saleor_rustify_db::entities::site_sitesettings::Entity::find()
+        .order_by_asc(saleor_rustify_db::entities::site_sitesettings::Column::Id)
         .one(db)
         .await
         .map_err(|e| e.to_string())?
@@ -1737,8 +1772,9 @@ async fn clear_reason_reference_type(
 
 /// Return settings (Django `returnSettings`).
 async fn return_settings_view(db: &sea_orm::DatabaseConnection) -> Result<gen::ReturnSettings, Error> {
-    use sea_orm::{EntityTrait, QuerySelect};
-    let ptid: Option<i32> = saleor_rustify_db::entities::site_sitesettings::Entity::find_by_id(1)
+    use sea_orm::{EntityTrait, QueryOrder, QuerySelect};
+    let ptid: Option<i32> = saleor_rustify_db::entities::site_sitesettings::Entity::find()
+        .order_by_asc(saleor_rustify_db::entities::site_sitesettings::Column::Id)
         .select_only()
         .column(saleor_rustify_db::entities::site_sitesettings::Column::ReturnReasonReferenceTypeId)
         .into_tuple()
@@ -2163,6 +2199,7 @@ impl CommerceQuery {
         #[graphql(name = "externalReference")] external_reference: Option<String>,
         channel: Option<String>,
     ) -> Result<Option<gen::Voucher>> {
+        crate::account::require_perm(ctx, "manage_discounts").await?;
         let _ = channel;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let resolved_id = if let Some(i) = id {
@@ -2476,7 +2513,7 @@ impl CommerceQuery {
         let where_sql = if conds.is_empty() { String::new() } else { format!("WHERE {}", conds.join(" AND ")) };
         let rows = db.query_all(Statement::from_sql_and_values(
             sea_orm::DatabaseBackend::Postgres,
-            format!("SELECT t.id, t.channel_id, c.slug AS channel_slug, c.name AS channel_name, t.charge_taxes, t.tax_calculation_strategy, t.display_gross_prices, t.prices_entered_with_tax, t.tax_app_id, t.metadata, t.private_metadata FROM tax_taxconfiguration t JOIN channel_channel c ON c.id = t.channel_id {where_sql} ORDER BY t.id"),
+            format!("SELECT t.id, t.channel_id, c.slug AS channel_slug, c.name AS channel_name, t.charge_taxes, t.tax_calculation_strategy, t.display_gross_prices, t.prices_entered_with_tax, t.tax_app_id, t.use_weighted_tax_for_shipping, t.metadata, t.private_metadata FROM tax_taxconfiguration t JOIN channel_channel c ON c.id = t.channel_id {where_sql} ORDER BY t.id"),
             params,
         )).await.map_err(|e| Error::new(e.to_string()))?;
         let off = after.and_then(|c| crate::common::decode_cursor(&c)).unwrap_or(0);
@@ -2487,7 +2524,7 @@ impl CommerceQuery {
             let list = (1..=tids.len()).map(|i| format!("${i}")).collect::<Vec<_>>().join(", ");
             for r in db.query_all(Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Postgres,
-                format!("SELECT tax_configuration_id, country, charge_taxes, tax_calculation_strategy, display_gross_prices, tax_app_id FROM tax_taxconfigurationpercountry WHERE tax_configuration_id IN ({list}) ORDER BY country"),
+                format!("SELECT tax_configuration_id, country, charge_taxes, tax_calculation_strategy, display_gross_prices, tax_app_id, use_weighted_tax_for_shipping FROM tax_taxconfigurationpercountry WHERE tax_configuration_id IN ({list}) ORDER BY country"),
                 tids.iter().map(|i| (*i).into()).collect::<Vec<sea_orm::Value>>(),
             )).await.map_err(|e| Error::new(e.to_string()))? {
                 if let (Ok(tid), Ok(code)) = (r.try_get::<i32>("", "tax_configuration_id"), r.try_get::<String>("", "country")) {
@@ -2497,7 +2534,7 @@ impl CommerceQuery {
                         tax_calculation_strategy: r.try_get::<Option<String>>("", "tax_calculation_strategy").ok().flatten(),
                         display_gross_prices: r.try_get::<bool>("", "display_gross_prices").ok(),
                         tax_app_id: r.try_get::<Option<String>>("", "tax_app_id").ok().flatten(),
-                        use_weighted_tax_for_shipping: None,
+                        use_weighted_tax_for_shipping: r.try_get::<bool>("", "use_weighted_tax_for_shipping").ok(),
                     });
                 }
             }
@@ -2522,7 +2559,7 @@ impl CommerceQuery {
                 prices_entered_with_tax: r.try_get::<bool>("", "prices_entered_with_tax").ok(),
                 countries: per_country.get(&tid).cloned().unwrap_or_default(),
                 tax_app_id: r.try_get::<Option<String>>("", "tax_app_id").ok().flatten(),
-                use_weighted_tax_for_shipping: None,
+                use_weighted_tax_for_shipping: r.try_get::<bool>("", "use_weighted_tax_for_shipping").ok(),
             })})
         }).collect();
         let has_next_page = off + edges.len() < total as usize;
@@ -2538,6 +2575,7 @@ impl CommerceQuery {
         filter: Option<gen::ShippingZoneFilterInput>, channel: Option<String>,
         before: Option<String>, after: Option<String>, first: Option<i32>, last: Option<i32>,
     ) -> Result<Option<gen::ShippingZoneCountableConnection>> {
+        let _ = crate::account::require_perm(ctx, "manage_shipping").await?;
         let _ = (filter, before, last);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         use sea_orm::{ConnectionTrait, Statement};
@@ -3105,7 +3143,23 @@ impl CommerceQuery {
     async fn stock(&self, ctx: &Context<'_>, id: ID) -> Result<Option<gen::Stock>> {
         let _ = crate::account::require_perm(ctx, "manage_products").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let Some(sid) = saleor_rustify_db::catalog::parse_gid(&id.0) else { return Ok(None) };
+        let invalid_err = || {
+            let mut se = Error::new(format!("Invalid ID: {}. Expected: Stock.", id.0))
+                .into_server_error(ctx.item.pos);
+            se.path.push(async_graphql::PathSegment::Field("stock".to_string()));
+            se
+        };
+        let Some((kind, pk_s)) = crate::common::split_gid(&id.0) else {
+            ctx.add_error(invalid_err());
+            return Ok(None);
+        };
+        if kind != "Stock" {
+            return Ok(None);
+        }
+        let Ok(sid) = pk_s.parse::<i32>() else {
+            ctx.add_error(invalid_err());
+            return Ok(None);
+        };
         stock_node(db, sid).await.map_err(Error::new)
     }
 
@@ -3156,6 +3210,7 @@ impl CommerceQuery {
     }
 
     async fn tax_class(&self, ctx: &Context<'_>, id: ID) -> Result<Option<gen::TaxClass>> {
+        crate::account::require_staff_or_app(ctx).await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let Some(tid) = saleor_rustify_db::catalog::parse_gid(&id.0) else { return Ok(None) };
         let rows = saleor_rustify_db::commerce::list_tax_classes(db).await.map_err(|e| Error::new(e.to_string()))?;
@@ -3167,6 +3222,7 @@ impl CommerceQuery {
     }
 
     async fn tax_configuration(&self, ctx: &Context<'_>, id: ID) -> Result<Option<gen::TaxConfiguration>> {
+        crate::account::require_staff_or_app(ctx).await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let Some(tid) = saleor_rustify_db::catalog::parse_gid(&id.0) else { return Ok(None) };
         tax_config_node(db, tid).await.map_err(Error::new)
@@ -4346,9 +4402,17 @@ impl CommerceMutation {
                 use_weighted_tax_for_shipping: c.use_weighted_tax_for_shipping.unwrap_or(false),
             });
         }
-        match saleor_rustify_db::taxes::update_tax_configuration(db, tid, &patch).await {
-            Ok(()) => Ok(gen::TaxConfigurationUpdate { tax_configuration: tax_config_node(db, tid).await.ok().flatten(), errors: vec![] }),
-            Err(e) => Ok(gen::TaxConfigurationUpdate { tax_configuration: None, errors: vec![terr(e.to_string())] }),
+        use sea_orm::TransactionTrait;
+        let txn = db.begin().await.map_err(|e| Error::new(e.to_string()))?;
+        match saleor_rustify_db::taxes::update_tax_configuration(&txn, tid, &patch).await {
+            Ok(()) => {
+                txn.commit().await.map_err(|e| Error::new(e.to_string()))?;
+                Ok(gen::TaxConfigurationUpdate { tax_configuration: tax_config_node(db, tid).await.ok().flatten(), errors: vec![] })
+            }
+            Err(e) => {
+                let _ = txn.rollback().await;
+                Ok(gen::TaxConfigurationUpdate { tax_configuration: None, errors: vec![terr(e.to_string())] })
+            }
         }
     }
 
@@ -4518,14 +4582,23 @@ impl CommerceMutation {
                 Ok(v) => v,
                 Err(e) => { results.push(GqlStockBulkResult { stock: None, errors: vec![werr(None, e)] }); continue; }
             };
+            let Some(existing_sid) = stock_id_for(db, vid, wid).await else {
+                results.push(GqlStockBulkResult {
+                    stock: None,
+                    errors: vec![gen::WarehouseError {
+                        field: None,
+                        message: Some("Stock was not found.".to_string()),
+                        code: Some("NOT_FOUND".to_string()),
+                        shipping_zones: vec![],
+                    }],
+                });
+                continue;
+            };
             match saleor_rustify_db::catalog_writes::set_variant_stock(db, vid, wid, s.quantity).await {
                 Ok(()) => {
                     n += 1;
-                    let node = stock_id_for(db, vid, wid).await.and_then(|sid| Some(sid));
                     let mut r = GqlStockBulkResult { stock: None, errors: vec![] };
-                    if let Some(sid) = node {
-                        r.stock = stock_node(db, sid).await.unwrap_or(None);
-                    }
+                    r.stock = stock_node(db, existing_sid).await.unwrap_or(None);
                     results.push(r);
                 }
                 Err(e) => results.push(GqlStockBulkResult { stock: None, errors: vec![werr(None, e.to_string())] }),
@@ -4540,7 +4613,87 @@ impl CommerceMutation {
         let Some(wid) = crate::common::parse_uuid_gid(&id.0) else {
             return Ok(GqlWarehouseZoneAssign { warehouse: None, errors: vec![werr(Some("id".into()), "bad warehouse id".into())] });
         };
+        if shipping_zone_ids.is_empty() {
+            return Ok(GqlWarehouseZoneAssign {
+                warehouse: None,
+                errors: vec![gen::WarehouseError {
+                    field: Some("shippingZoneId".into()),
+                    message: Some("Shipping zone IDs cannot be empty.".into()),
+                    code: Some("GRAPHQL_ERROR".into()),
+                    shipping_zones: vec![],
+                }],
+            });
+        }
         let zids: Vec<i32> = shipping_zone_ids.iter().filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0)).collect();
+        {
+            use sea_orm::{ConnectionTrait, Statement};
+            use std::collections::HashSet;
+            let wh_ch_rows = db
+                .query_all(Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "SELECT channel_id FROM warehouse_channelwarehouse WHERE warehouse_id = $1::uuid",
+                    [wid.to_string().into()],
+                ))
+                .await
+                .map_err(|e| Error::new(e.to_string()))?;
+            let wh_channels: HashSet<i32> = wh_ch_rows
+                .into_iter()
+                .filter_map(|r| r.try_get::<i32>("", "channel_id").ok())
+                .collect();
+            let mut already_assigned: Vec<ID> = vec![];
+            let mut no_common_channel: Vec<ID> = vec![];
+            for zid in &zids {
+                let other = db
+                    .query_one(Statement::from_sql_and_values(
+                        sea_orm::DatabaseBackend::Postgres,
+                        "SELECT 1 FROM warehouse_warehouse_shipping_zones WHERE shippingzone_id = $1 AND warehouse_id != $2::uuid LIMIT 1",
+                        [(*zid).into(), wid.to_string().into()],
+                    ))
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?;
+                if other.is_some() {
+                    already_assigned.push(ID(crate::common::gid("ShippingZone", *zid)));
+                    continue;
+                }
+                let z_ch_rows = db
+                    .query_all(Statement::from_sql_and_values(
+                        sea_orm::DatabaseBackend::Postgres,
+                        "SELECT channel_id FROM shipping_shippingzone_channels WHERE shippingzone_id = $1",
+                        [(*zid).into()],
+                    ))
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?;
+                let z_channels: HashSet<i32> = z_ch_rows
+                    .into_iter()
+                    .filter_map(|r| r.try_get::<i32>("", "channel_id").ok())
+                    .collect();
+                if z_channels.is_empty() || z_channels.is_disjoint(&wh_channels) {
+                    no_common_channel.push(ID(crate::common::gid("ShippingZone", *zid)));
+                }
+            }
+            if !already_assigned.is_empty() {
+                return Ok(GqlWarehouseZoneAssign {
+                    warehouse: None,
+                    errors: vec![gen::WarehouseError {
+                        field: Some("shippingZones".into()),
+                        message: Some("Shipping zone can be assigned only to one warehouse.".into()),
+                        code: Some("INVALID".into()),
+                        shipping_zones: already_assigned,
+                    }],
+                });
+            }
+            if !no_common_channel.is_empty() {
+                return Ok(GqlWarehouseZoneAssign {
+                    warehouse: None,
+                    errors: vec![gen::WarehouseError {
+                        field: Some("shippingZones".into()),
+                        message: Some("Shipping zone has no common channel with warehouse.".into()),
+                        code: Some("INVALID".into()),
+                        shipping_zones: no_common_channel,
+                    }],
+                });
+            }
+        }
         if let Err(e) = zone_links(db, wid, &zids, true).await {
             return Ok(GqlWarehouseZoneAssign { warehouse: None, errors: vec![werr(None, e)] });
         }
@@ -6750,13 +6903,36 @@ impl CommerceMutation {
     async fn refund_settings_update(&self, ctx: &Context<'_>, input: gen::RefundSettingsUpdateInput) -> Result<gen::RefundSettingsUpdate> {
         let _ = crate::account::require_perm(ctx, "manage_settings").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let err = |m: String| gen::RefundSettingsUpdate {
+        let raw_id = input.refund_reason_reference_type.0.trim();
+        let mk_err = |code: &str, message: String| gen::RefundSettingsUpdate {
             refund_settings: None,
-            errors: vec![gen::RefundSettingsUpdateError { field: Some("refundReasonReferenceType".into()), message: Some(m), code: Some("INVALID".into()) }],
+            errors: vec![gen::RefundSettingsUpdateError {
+                field: Some("refundReasonReferenceType".into()),
+                message: Some(message),
+                code: Some(code.into()),
+            }],
         };
-        let ptid = saleor_rustify_db::catalog::parse_gid(&input.refund_reason_reference_type.0).unwrap_or(-1);
+        if raw_id.is_empty() {
+            return Ok(mk_err("REQUIRED", "This field is required.".into()));
+        }
+        let Some((kind, pk_s)) = crate::common::split_gid(raw_id) else {
+            return Ok(mk_err("GRAPHQL_ERROR", format!("Invalid ID: {raw_id}. Expected: PageType.")));
+        };
+        if kind != "PageType" {
+            return Ok(mk_err("GRAPHQL_ERROR", format!("Invalid ID: {raw_id}. Expected: PageType, received: {kind}.")));
+        }
+        let Ok(ptid) = pk_s.parse::<i32>() else {
+            return Ok(mk_err("GRAPHQL_ERROR", format!("Invalid ID: {raw_id}. Expected: PageType.")));
+        };
         if let Err(e) = set_reason_reference_type(db, true, ptid).await {
-            return Ok(err(e));
+            if e == "page type not found" {
+                let mut se = Error::new(format!("Couldn't resolve to a node: {raw_id}"))
+                    .into_server_error(ctx.item.pos);
+                se.path.push(async_graphql::PathSegment::Field("refundSettingsUpdate".into()));
+                ctx.add_error(se);
+                return Ok(gen::RefundSettingsUpdate { refund_settings: None, errors: vec![] });
+            }
+            return Ok(mk_err("INVALID", e));
         }
         Ok(gen::RefundSettingsUpdate { refund_settings: Some(refund_settings_view(db).await?), errors: vec![] })
     }
@@ -6778,13 +6954,30 @@ impl CommerceMutation {
     async fn return_settings_update(&self, ctx: &Context<'_>, input: gen::ReturnSettingsUpdateInput) -> Result<gen::ReturnSettingsUpdate> {
         let _ = crate::account::require_perm(ctx, "manage_settings").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let err = |m: String| gen::ReturnSettingsUpdate {
+        let raw_id = input.return_reason_reference_type.0.trim();
+        let mk_err = |code: &str, message: String| gen::ReturnSettingsUpdate {
             return_settings: None,
-            errors: vec![gen::ReturnSettingsUpdateError { field: Some("returnReasonReferenceType".into()), message: Some(m), code: Some("INVALID".into()) }],
+            errors: vec![gen::ReturnSettingsUpdateError {
+                field: Some("returnReasonReferenceType".into()),
+                message: Some(message),
+                code: Some(code.into()),
+            }],
         };
-        let ptid = saleor_rustify_db::catalog::parse_gid(&input.return_reason_reference_type.0).unwrap_or(-1);
+        if raw_id.is_empty() {
+            return Ok(mk_err("REQUIRED", "This field is required.".into()));
+        }
+        let Some((kind, pk_s)) = crate::common::split_gid(raw_id) else {
+            return Ok(mk_err("GRAPHQL_ERROR", format!("Invalid ID: {raw_id}. Expected: PageType.")));
+        };
+        if kind != "PageType" {
+            return Ok(mk_err("GRAPHQL_ERROR", format!("Invalid ID: {raw_id}. Expected: PageType, received: {kind}.")));
+        }
+        let Ok(ptid) = pk_s.parse::<i32>() else {
+            return Ok(mk_err("GRAPHQL_ERROR", format!("Invalid ID: {raw_id}. Expected: PageType.")));
+        };
         if let Err(e) = set_reason_reference_type(db, false, ptid).await {
-            return Ok(err(e));
+            let code = if e == "page type not found" { "NOT_FOUND" } else { "INVALID" };
+            return Ok(mk_err(code, e));
         }
         Ok(gen::ReturnSettingsUpdate { return_settings: Some(return_settings_view(db).await?), errors: vec![] })
     }
@@ -6807,6 +7000,20 @@ impl CommerceMutation {
         let _ = crate::account::require_perm(ctx, "manage_discounts").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| GqlSaleCreate { errors: vec![discount_err(None, m)], sale: None };
+        if let (Some(start), Some(end)) = (input.start_date, input.end_date) {
+            if end < start {
+                return Ok(GqlSaleCreate {
+                    errors: vec![gen::DiscountError {
+                        field: Some("endDate".into()),
+                        message: Some("End date cannot be before start date.".into()),
+                        code: Some("INVALID".into()),
+                        channels: vec![],
+                        voucher_codes: vec![],
+                    }],
+                    sale: None,
+                });
+            }
+        }
         let dtype = match input.r#type.as_ref() {
             Some(gen::DiscountValueTypeEnum::PERCENTAGE) => "percentage",
             _ => "fixed",
@@ -6843,7 +7050,30 @@ impl CommerceMutation {
         let _ = crate::account::require_perm(ctx, "manage_discounts").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| GqlSaleUpdate { errors: vec![discount_err(None, m)], sale: None };
-        let pid = crate::common::parse_uuid_gid(&id.0).unwrap_or(uuid::Uuid::nil());
+        if matches!(crate::common::split_gid(&id.0).as_ref().map(|(t, _)| t.as_str()), Some("Promotion")) {
+            return Ok(GqlSaleUpdate {
+                errors: vec![gen::DiscountError {
+                    field: Some("id".into()),
+                    message: Some("Provided ID refers to Promotion model. Please use 'promotionUpdate' mutation instead.".into()),
+                    code: Some("INVALID".into()),
+                    channels: vec![],
+                    voucher_codes: vec![],
+                }],
+                sale: None,
+            });
+        }
+        let Some(pid) = resolve_sale_uuid(db, &id.0).await? else {
+            return Ok(GqlSaleUpdate {
+                errors: vec![gen::DiscountError {
+                    field: Some("id".into()),
+                    message: Some(format!("Couldn't resolve to a node: {}", id.0)),
+                    code: Some("NOT_FOUND".into()),
+                    channels: vec![],
+                    voucher_codes: vec![],
+                }],
+                sale: None,
+            });
+        };
         if let Some(n) = input.name.clone() {
             if let Err(e) = saleor_rustify_db::promo_writes::update_promotion(
                 db, pid, Some(n), None,
@@ -6908,8 +7138,55 @@ impl CommerceMutation {
     async fn sale_catalogues_add(&self, ctx: &Context<'_>, id: ID, input: gen::CatalogueInput) -> Result<GqlSaleAddCatalogues> {
         let _ = crate::account::require_perm(ctx, "manage_discounts").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let pid = crate::common::parse_uuid_gid(&id.0).unwrap_or(uuid::Uuid::nil());
+        if matches!(crate::common::split_gid(&id.0).as_ref().map(|(t, _)| t.as_str()), Some("Promotion")) {
+            return Ok(GqlSaleAddCatalogues {
+                sale: None,
+                errors: vec![gen::DiscountError {
+                    field: Some("id".into()),
+                    message: Some("Provided ID refers to Promotion model. Please use 'promotionRuleCreate' mutation instead.".into()),
+                    code: Some("INVALID".into()),
+                    channels: vec![],
+                    voucher_codes: vec![],
+                }],
+            });
+        }
+        let Some(pid) = resolve_sale_uuid(db, &id.0).await? else {
+            return Ok(GqlSaleAddCatalogues {
+                sale: None,
+                errors: vec![gen::DiscountError {
+                    field: Some("id".into()),
+                    message: Some(format!("Couldn't resolve to a node: {}", id.0)),
+                    code: Some("NOT_FOUND".into()),
+                    channels: vec![],
+                    voucher_codes: vec![],
+                }],
+            });
+        };
         let (p, v, c, co) = catalogue_ids(&input);
+        if !p.is_empty() {
+            use sea_orm::{ConnectionTrait, Statement};
+            let ph = (1..=p.len()).map(|i| format!("${i}")).collect::<Vec<_>>().join(", ");
+            let missing_var = db
+                .query_one(Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    format!("SELECT p.id FROM product_product p WHERE p.id IN ({ph}) AND NOT EXISTS (SELECT 1 FROM product_productvariant v WHERE v.product_id = p.id) LIMIT 1"),
+                    p.iter().map(|id| (*id).into()).collect::<Vec<sea_orm::Value>>(),
+                ))
+                .await
+                .map_err(|e| Error::new(e.to_string()))?;
+            if missing_var.is_some() {
+                return Ok(GqlSaleAddCatalogues {
+                    sale: None,
+                    errors: vec![gen::DiscountError {
+                        field: Some("products".into()),
+                        message: Some("Cannot manage products without variants.".into()),
+                        code: Some("CANNOT_MANAGE_PRODUCT_WITHOUT_VARIANT".into()),
+                        channels: vec![],
+                        voucher_codes: vec![],
+                    }],
+                });
+            }
+        }
         match saleor_rustify_db::promo_writes::sale_catalogues(db, pid, true, &p, &v, &c, &co).await {
             Ok(()) => Ok(GqlSaleAddCatalogues { sale: assemble_sale(db, pid).await?, errors: vec![] }),
             Err(e) => Ok(GqlSaleAddCatalogues { sale: None, errors: vec![discount_err(None, e.to_string())] }),
@@ -6920,7 +7197,30 @@ impl CommerceMutation {
     async fn sale_catalogues_remove(&self, ctx: &Context<'_>, id: ID, input: gen::CatalogueInput) -> Result<GqlSaleRemoveCatalogues> {
         let _ = crate::account::require_perm(ctx, "manage_discounts").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let pid = crate::common::parse_uuid_gid(&id.0).unwrap_or(uuid::Uuid::nil());
+        if matches!(crate::common::split_gid(&id.0).as_ref().map(|(t, _)| t.as_str()), Some("Promotion")) {
+            return Ok(GqlSaleRemoveCatalogues {
+                sale: None,
+                errors: vec![gen::DiscountError {
+                    field: Some("id".into()),
+                    message: Some("Provided ID refers to Promotion model. Please use `promotionRuleUpdate` or `promotionRuleDelete` mutation instead.".into()),
+                    code: Some("INVALID".into()),
+                    channels: vec![],
+                    voucher_codes: vec![],
+                }],
+            });
+        }
+        let Some(pid) = resolve_sale_uuid(db, &id.0).await? else {
+            return Ok(GqlSaleRemoveCatalogues {
+                sale: None,
+                errors: vec![gen::DiscountError {
+                    field: Some("id".into()),
+                    message: Some(format!("Couldn't resolve to a node: {}", id.0)),
+                    code: Some("NOT_FOUND".into()),
+                    channels: vec![],
+                    voucher_codes: vec![],
+                }],
+            });
+        };
         let (p, v, c, co) = catalogue_ids(&input);
         match saleor_rustify_db::promo_writes::sale_catalogues(db, pid, false, &p, &v, &c, &co).await {
             Ok(()) => Ok(GqlSaleRemoveCatalogues { sale: assemble_sale(db, pid).await?, errors: vec![] }),
@@ -7056,11 +7356,31 @@ impl CommerceMutation {
         let _ = crate::account::require_perm(ctx, "manage_discounts").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let Some(pid) = resolve_sale_uuid(db, &id.0).await? else {
-            return Ok(GqlSaleDelete { errors: vec![discount_err(Some("id".into()), format!("Invalid Sale ID: {}.", id.0))], sale: None });
+            return Ok(GqlSaleDelete {
+                errors: vec![gen::DiscountError {
+                    field: Some("id".into()),
+                    message: Some(format!("Couldn't resolve to a node: {}", id.0)),
+                    code: Some("NOT_FOUND".into()),
+                    channels: vec![],
+                    voucher_codes: vec![],
+                }],
+                sale: None,
+            });
         };
-        let existing = assemble_sale(db, pid).await?;
+        let Some(existing) = assemble_sale(db, pid).await? else {
+            return Ok(GqlSaleDelete {
+                errors: vec![gen::DiscountError {
+                    field: Some("id".into()),
+                    message: Some(format!("Couldn't resolve to a node: {}", id.0)),
+                    code: Some("NOT_FOUND".into()),
+                    channels: vec![],
+                    voucher_codes: vec![],
+                }],
+                sale: None,
+            });
+        };
         match saleor_rustify_db::promo_writes::delete_promotion(db, pid).await {
-            Ok(()) => Ok(GqlSaleDelete { errors: vec![], sale: existing }),
+            Ok(()) => Ok(GqlSaleDelete { errors: vec![], sale: Some(existing) }),
             Err(e) => Ok(GqlSaleDelete { errors: vec![discount_err(None, e.to_string())], sale: None }),
         }
     }
@@ -7109,9 +7429,9 @@ impl CommerceMutation {
         })
     }
 
-    /// Shop order settings (Django `orderSettingsUpdate`, 3.23 root): the
-    /// dashboard drives these through `shopSettingsUpdate`; this root
-    /// applies the same two flags to the default channel for schema callers.
+    /// Shop order settings (Django `orderSettingsUpdate`, 3.23 root): updates
+    /// accessible active channels (or the specified `channel`) and returns the
+    /// resulting `OrderSettings`.
     async fn order_settings_update(
         &self,
         ctx: &Context<'_>,
@@ -7120,21 +7440,69 @@ impl CommerceMutation {
     ) -> Result<GqlOrderSettingsUpdate> {
         let _ = crate::account::require_perm(ctx, "manage_orders").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
+        use sea_orm::{ConnectionTrait, Statement};
         let err = |m: String| GqlOrderSettingsUpdate { order_settings: None, errors: vec![orerr(m)] };
-        let slug = channel
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(saleor_rustify_db::catalog::fallback_channel_slug);
-        let mut patch = saleor_rustify_db::channels::ChannelSettingsPatch::default();
-        patch.auto_confirm = input.automatically_confirm_all_new_orders;
-        patch.auto_fulfill_gift = input.automatically_fulfill_non_shippable_gift_card;
-        if patch.auto_confirm.is_none() && patch.auto_fulfill_gift.is_none() {
-            return Ok(err("nothing to update".into()));
+        let ch_rows = db
+            .query_all(Statement::from_string(
+                sea_orm::DatabaseBackend::Postgres,
+                "SELECT id, slug FROM channel_channel WHERE is_active = true ORDER BY id".to_string(),
+            ))
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        let mut target_slugs: Vec<String> = vec![];
+        let requested_slug = channel.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+        for r in ch_rows {
+            let (Ok(cid), Ok(slug)) = (r.try_get::<i32>("", "id"), r.try_get::<String>("", "slug")) else {
+                continue;
+            };
+            if let Some(ref req) = requested_slug {
+                if &slug != req {
+                    continue;
+                }
+            }
+            if crate::account::require_channel_access(ctx, db, cid).await.is_ok() {
+                target_slugs.push(slug);
+            }
         }
-        if let Err(e) = saleor_rustify_db::channels::update_channel_settings(db, &slug, patch).await {
-            return Ok(err(e.to_string()));
+        if target_slugs.is_empty() {
+            return Err(crate::common::permission_denied(&["manage_orders"]));
         }
-        Ok(GqlOrderSettingsUpdate { order_settings: None, errors: vec![] })
+        if input.automatically_confirm_all_new_orders.is_some()
+            || input.automatically_fulfill_non_shippable_gift_card.is_some()
+        {
+            for slug in &target_slugs {
+                let mut patch = saleor_rustify_db::channels::ChannelSettingsPatch::default();
+                patch.auto_confirm = input.automatically_confirm_all_new_orders;
+                patch.auto_fulfill_gift = input.automatically_fulfill_non_shippable_gift_card;
+                if let Err(e) = saleor_rustify_db::channels::update_channel_settings(db, slug, patch).await {
+                    return Ok(err(e.to_string()));
+                }
+            }
+        }
+        let first_slug = &target_slugs[0];
+        let row = db
+            .query_one(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "SELECT automatically_confirm_all_new_orders, automatically_fulfill_non_shippable_gift_card, \
+                 mark_as_paid_strategy, allow_unpaid_orders, include_draft_order_in_voucher_usage, \
+                 draft_order_line_price_freeze_period, use_legacy_line_discount_propagation \
+                 FROM channel_channel WHERE slug = $1",
+                [first_slug.clone().into()],
+            ))
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        let order_settings = row.map(|r| gen::OrderSettings {
+            automatically_confirm_all_new_orders: r.try_get::<bool>("", "automatically_confirm_all_new_orders").ok(),
+            automatically_fulfill_non_shippable_gift_card: r.try_get::<bool>("", "automatically_fulfill_non_shippable_gift_card").ok(),
+            expire_orders_after: None,
+            mark_as_paid_strategy: r.try_get::<String>("", "mark_as_paid_strategy").ok().map(|s| s.to_uppercase()),
+            delete_expired_orders_after: None,
+            allow_unpaid_orders: r.try_get::<bool>("", "allow_unpaid_orders").ok(),
+            include_draft_order_in_voucher_usage: r.try_get::<bool>("", "include_draft_order_in_voucher_usage").ok(),
+            draft_order_line_price_freeze_period: r.try_get::<Option<i32>>("", "draft_order_line_price_freeze_period").ok().flatten(),
+            use_legacy_line_discount_propagation: r.try_get::<bool>("", "use_legacy_line_discount_propagation").ok(),
+        });
+        Ok(GqlOrderSettingsUpdate { order_settings, errors: vec![] })
     }
 
     /// Create a menu (Django `menuCreate`).
@@ -7664,7 +8032,7 @@ async fn assemble_promotion(
             reward_value_type: r.try_get::<Option<String>>("", "reward_value_type").ok().flatten(),
             catalogue_predicate: r.try_get::<Option<serde_json::Value>>("", "catalogue_predicate").ok().flatten(),
             order_predicate: r.try_get::<Option<serde_json::Value>>("", "order_predicate").ok().flatten(),
-            reward_type: r.try_get::<Option<String>>("", "reward_type").ok().flatten(),
+            reward_type: r.try_get::<Option<String>>("", "reward_type").ok().flatten().map(|s| s.to_uppercase()),
             gift_ids: rgifts.get(&rid).cloned().unwrap_or_default(),
         })
     }).collect();

@@ -18,14 +18,75 @@
 
 use chrono::Utc;
 use sea_orm::{
-    ConnectionTrait, DatabaseBackend, EntityTrait, Set, Statement,
-    TransactionTrait,
+    sea_query::LockType, ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseBackend,
+    EntityTrait, QueryFilter, QuerySelect, Set, Statement, TransactionTrait,
 };
 use uuid::Uuid;
 
-use crate::{DbError, Result};
+use crate::{
+    entities::{
+        order_order, order_orderevent, order_orderline, warehouse_allocation, warehouse_stock,
+    },
+    DbError, Result,
+};
 
 const BATCH: u64 = 100;
+
+/// Release all warehouse allocations for `order_id`, decrementing
+/// `warehouse_stock.quantity_allocated` under ascending `FOR UPDATE` row locks
+/// (shared lock contract with `complete.rs` and `cancel.rs`).
+async fn release_order_allocations(
+    txn: &impl ConnectionTrait,
+    order_id: Uuid,
+) -> Result<()> {
+    let line_ids: Vec<Uuid> = order_orderline::Entity::find()
+        .select_only()
+        .column(order_orderline::Column::Id)
+        .filter(order_orderline::Column::OrderId.eq(order_id))
+        .into_tuple()
+        .all(txn)
+        .await
+        .map_err(DbError::SeaOrm)?;
+    if line_ids.is_empty() {
+        return Ok(());
+    }
+    let allocs = warehouse_allocation::Entity::find()
+        .filter(warehouse_allocation::Column::OrderLineId.is_in(line_ids))
+        .all(txn)
+        .await
+        .map_err(DbError::SeaOrm)?;
+    if allocs.is_empty() {
+        return Ok(());
+    }
+    let mut stock_ids: Vec<i32> = allocs.iter().map(|a| a.stock_id).collect();
+    stock_ids.sort_unstable();
+    stock_ids.dedup();
+    let mut locked = std::collections::HashMap::new();
+    for sid in stock_ids {
+        if let Some(s) = warehouse_stock::Entity::find_by_id(sid)
+            .lock(LockType::Update)
+            .one(txn)
+            .await
+            .map_err(DbError::SeaOrm)?
+        {
+            locked.insert(sid, s);
+        }
+    }
+    for a in &allocs {
+        if let Some(s) = locked.get_mut(&a.stock_id) {
+            let new_alloc = (s.quantity_allocated - a.quantity_allocated).max(0);
+            let mut sam: warehouse_stock::ActiveModel = s.clone().into();
+            sam.quantity_allocated = Set(new_alloc);
+            sam.update(txn).await.map_err(DbError::SeaOrm)?;
+            s.quantity_allocated = new_alloc;
+        }
+        warehouse_allocation::Entity::delete_by_id(a.id)
+            .exec(txn)
+            .await
+            .map_err(DbError::SeaOrm)?;
+    }
+    Ok(())
+}
 
 /// Expire stale UNCONFIRMED orders; returns orders expired.
 pub async fn expire_unconfirmed_orders(db: &sea_orm::DatabaseConnection) -> Result<usize> {
@@ -51,18 +112,42 @@ pub async fn expire_unconfirmed_orders(db: &sea_orm::DatabaseConnection) -> Resu
     let mut done = 0;
     for id in ids {
         let txn = db.begin().await.map_err(DbError::SeaOrm)?;
-        use crate::entities::order_order::Entity as OEnt;
-        let Some(o) = OEnt::find_by_id(id).one(&txn).await.map_err(DbError::SeaOrm)? else {
+        // Lock order row FOR UPDATE so concurrent expiry/payment cannot race.
+        let Some(o) = order_order::Entity::find_by_id(id)
+            .lock(LockType::Update)
+            .one(&txn)
+            .await
+            .map_err(DbError::SeaOrm)?
+        else {
+            txn.rollback().await.map_err(DbError::SeaOrm)?;
             continue;
         };
         if o.status != "unconfirmed" {
+            txn.rollback().await.map_err(DbError::SeaOrm)?;
+            continue; // raced a status change; leave it.
+        }
+        // Re-verify no payment/transaction attached while we waited for the lock.
+        let has_payment = txn
+            .query_one(Statement::from_sql_and_values(
+                DatabaseBackend::Postgres,
+                "SELECT 1 FROM payment_transactionitem WHERE order_id = $1 \
+                 UNION ALL \
+                 SELECT 1 FROM payment_payment WHERE order_id = $1 \
+                 LIMIT 1",
+                vec![id.into()],
+            ))
+            .await
+            .map_err(DbError::SeaOrm)?
+            .is_some();
+        if has_payment {
+            txn.rollback().await.map_err(DbError::SeaOrm)?;
             continue; // raced a payment; leave it.
         }
         // 1. Status flip (Django's bulk update, per-order here for the
-        //    status re-check above).
+        //    locked status + payment re-check above).
         txn.execute(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
-            "UPDATE order_order SET status = 'expired', expired_at = now() WHERE id = $1",
+            "UPDATE order_order SET status = 'expired', expired_at = now(), updated_at = now() WHERE id = $1",
             vec![id.into()],
         ))
         .await
@@ -80,7 +165,7 @@ pub async fn expire_unconfirmed_orders(db: &sea_orm::DatabaseConnection) -> Resu
             ))
             .await
             .map_err(DbError::SeaOrm)?;
-            // Guest orders only (Django keeps rows tied to a user account).
+            // Guest orders (email on order) and registered-user orders (user.email).
             if o.user_id.is_none() {
                 txn.execute(Statement::from_sql_and_values(
                     DatabaseBackend::Postgres,
@@ -90,21 +175,24 @@ pub async fn expire_unconfirmed_orders(db: &sea_orm::DatabaseConnection) -> Resu
                 ))
                 .await
                 .map_err(DbError::SeaOrm)?;
+            } else if let Some(uid) = o.user_id {
+                txn.execute(Statement::from_sql_and_values(
+                    DatabaseBackend::Postgres,
+                    "DELETE FROM discount_vouchercustomer vc \
+                     USING discount_vouchercode c, account_user u \
+                     WHERE vc.voucher_code_id = c.id AND c.code = $1 \
+                       AND u.id = $2 AND vc.customer_email = u.email",
+                    vec![code.into(), uid.into()],
+                ))
+                .await
+                .map_err(DbError::SeaOrm)?;
             }
         }
-        // 3. Stock deallocate (Django `deallocate_stock_for_orders`).
-        txn.execute(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
-            "DELETE FROM warehouse_allocation WHERE order_line_id IN \
-             (SELECT id FROM order_orderline WHERE order_id = $1)",
-            vec![id.into()],
-        ))
-        .await
-        .map_err(DbError::SeaOrm)?;
+        // 3. Stock deallocate (Django `deallocate_stock_for_orders`):
+        //    decrements `warehouse_stock.quantity_allocated` under lock!
+        release_order_allocations(&txn, id).await?;
         // 4. Audit event (Django `_order_expired_events`, type "expired").
-        use crate::entities::order_orderevent::ActiveModel as EvAm;
-        use sea_orm::ActiveModelTrait;
-        EvAm {
+        order_orderevent::ActiveModel {
             date: Set(Utc::now().into()),
             r#type: Set("expired".to_string()),
             user_id: Set(None),
@@ -145,9 +233,62 @@ pub async fn delete_expired_orders(db: &sea_orm::DatabaseConnection) -> Result<u
     let mut done = 0;
     for id in ids {
         let txn = db.begin().await.map_err(DbError::SeaOrm)?;
+        // Lock order row FOR UPDATE and re-verify it is still expired and payment-free.
+        let Some(o) = order_order::Entity::find_by_id(id)
+            .lock(LockType::Update)
+            .one(&txn)
+            .await
+            .map_err(DbError::SeaOrm)?
+        else {
+            txn.rollback().await.map_err(DbError::SeaOrm)?;
+            continue;
+        };
+        if o.status != "expired" || o.expired_at.is_none() {
+            txn.rollback().await.map_err(DbError::SeaOrm)?;
+            continue;
+        }
+        let has_payment = txn
+            .query_one(Statement::from_sql_and_values(
+                DatabaseBackend::Postgres,
+                "SELECT 1 FROM payment_transactionitem WHERE order_id = $1 \
+                 UNION ALL \
+                 SELECT 1 FROM payment_payment WHERE order_id = $1 \
+                 LIMIT 1",
+                vec![id.into()],
+            ))
+            .await
+            .map_err(DbError::SeaOrm)?
+            .is_some();
+        if has_payment {
+            txn.rollback().await.map_err(DbError::SeaOrm)?;
+            continue;
+        }
+        // Release any leftover allocations (decrementing stock.quantity_allocated).
+        release_order_allocations(&txn, id).await?;
         // NoAction FKs → children first (Django collector order).
         for (table, col) in [
-            ("warehouse_allocation", "order_line_id IN (SELECT id FROM order_orderline WHERE order_id = $1)"),
+            (
+                "warehouse_preorderallocation",
+                "order_line_id IN (SELECT id FROM order_orderline WHERE order_id = $1)",
+            ),
+            (
+                "discount_orderlinediscount",
+                "line_id IN (SELECT id FROM order_orderline WHERE order_id = $1)",
+            ),
+            (
+                "order_ordergrantedrefundline",
+                "granted_refund_id IN (SELECT id FROM order_ordergrantedrefund WHERE order_id = $1)",
+            ),
+            (
+                "order_fulfillmentline",
+                "fulfillment_id IN (SELECT id FROM order_fulfillment WHERE order_id = $1)",
+            ),
+            ("order_ordergrantedrefund", "order_id = $1"),
+            ("order_fulfillment", "order_id = $1"),
+            ("invoice_invoiceevent", "order_id = $1"),
+            ("invoice_invoice", "order_id = $1"),
+            ("discount_orderdiscount", "order_id = $1"),
+            ("order_order_gift_cards", "order_id = $1"),
             ("order_orderline", "order_id = $1"),
             ("order_orderevent", "order_id = $1"),
         ] {
@@ -168,6 +309,19 @@ pub async fn delete_expired_orders(db: &sea_orm::DatabaseConnection) -> Result<u
             .await
             .map_err(DbError::SeaOrm)?
             .rows_affected();
+        // Match upstream `reduce_user_number_of_orders` atomically inside txn.
+        if n > 0 {
+            if let Some(uid) = o.user_id {
+                txn.execute(Statement::from_sql_and_values(
+                    DatabaseBackend::Postgres,
+                    "UPDATE account_user SET number_of_orders = GREATEST(number_of_orders - 1, 0) \
+                     WHERE id = $1",
+                    vec![uid.into()],
+                ))
+                .await
+                .map_err(DbError::SeaOrm)?;
+            }
+        }
         txn.commit().await.map_err(DbError::SeaOrm)?;
         if n > 0 {
             done += 1;

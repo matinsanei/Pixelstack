@@ -363,7 +363,7 @@ async fn entity_rows(
     }
     sql.push_str(&format!(
         " ORDER BY id LIMIT {} OFFSET {}",
-        limit.max(1).min(100),
+        limit.max(1).min(101),
         offset.max(0)
     ));
     let st = Statement::from_sql_and_values(sea_orm::DatabaseBackend::Postgres, sql, params);
@@ -384,7 +384,7 @@ async fn content_for(
             let rows = entity_rows(
                 db,
                 "product_product",
-                ", name, slug",
+                ", name, slug, seo_title, seo_description, description",
                 Some(vec![entity_id]),
                 1,
                 0,
@@ -394,6 +394,9 @@ async fn content_for(
             let mut p = metadata::lit_product(common::gid("Product", entity_id), vec![], vec![]);
             p.name = get_str(&r, "name");
             p.slug = get_str(&r, "slug");
+            p.seo_title = get_str(&r, "seo_title");
+            p.seo_description = get_str(&r, "seo_description");
+            p.description = js(get_json_text(&r, "description"));
             Some(gen::TranslatableItem::ProductTranslatableContent(
                 gen::ProductTranslatableContent {
                     id: Some(ID(common::gid("Product", entity_id))),
@@ -429,38 +432,74 @@ async fn content_for(
             ))
         }
         gen::TranslatableKinds::CATEGORY => {
-            let rows = entity_rows(db, "product_category", "", Some(vec![entity_id]), 1, 0).await;
-            rows.into_iter().next()?;
+            let rows = entity_rows(
+                db,
+                "product_category",
+                ", name, slug, seo_title, seo_description, description, full_description",
+                Some(vec![entity_id]),
+                1,
+                0,
+            )
+            .await;
+            let r = rows.into_iter().next()?;
+            let mut c =
+                metadata::lit_category(common::gid("Category", entity_id), vec![], vec![]);
+            c.name = get_str(&r, "name");
+            c.slug = get_str(&r, "slug");
+            c.seo_title = get_str(&r, "seo_title");
+            c.seo_description = get_str(&r, "seo_description");
+            c.description = js(get_json_text(&r, "description"));
+            c.full_description = js(get_json_text(&r, "full_description"));
             Some(gen::TranslatableItem::CategoryTranslatableContent(
                 gen::CategoryTranslatableContent {
                     id: Some(ID(common::gid("Category", entity_id))),
-                    category: Some(metadata::lit_category(
-                        common::gid("Category", entity_id),
-                        vec![],
-                        vec![],
-                    )),
+                    category: Some(c),
                 },
             ))
         }
         gen::TranslatableKinds::COLLECTION => {
-            let rows = entity_rows(db, "product_collection", "", Some(vec![entity_id]), 1, 0).await;
-            rows.into_iter().next()?;
+            let rows = entity_rows(
+                db,
+                "product_collection",
+                ", name, slug, seo_title, seo_description, description, full_description",
+                Some(vec![entity_id]),
+                1,
+                0,
+            )
+            .await;
+            let r = rows.into_iter().next()?;
+            let mut c =
+                metadata::lit_collection(common::gid("Collection", entity_id), vec![], vec![]);
+            c.name = get_str(&r, "name");
+            c.slug = get_str(&r, "slug");
+            c.seo_title = get_str(&r, "seo_title");
+            c.seo_description = get_str(&r, "seo_description");
+            c.description = js(get_json_text(&r, "description"));
+            c.full_description = js(get_json_text(&r, "full_description"));
             Some(gen::TranslatableItem::CollectionTranslatableContent(
                 gen::CollectionTranslatableContent {
                     id: Some(ID(common::gid("Collection", entity_id))),
-                    collection: Some(metadata::lit_collection(
-                        common::gid("Collection", entity_id),
-                        vec![],
-                        vec![],
-                    )),
+                    collection: Some(c),
                 },
             ))
         }
         gen::TranslatableKinds::PAGE => {
-            let rows = entity_rows(db, "page_page", ", title", Some(vec![entity_id]), 1, 0).await;
+            let rows = entity_rows(
+                db,
+                "page_page",
+                ", title, slug, seo_title, seo_description, content",
+                Some(vec![entity_id]),
+                1,
+                0,
+            )
+            .await;
             let r = rows.into_iter().next()?;
             let mut p = metadata::lit_page(common::gid("Page", entity_id), vec![], vec![]);
             p.title = get_str(&r, "title");
+            p.slug = get_str(&r, "slug");
+            p.seo_title = get_str(&r, "seo_title");
+            p.seo_description = get_str(&r, "seo_description");
+            p.content = js(get_json_text(&r, "content"));
             Some(gen::TranslatableItem::PageTranslatableContent(
                 gen::PageTranslatableContent {
                     id: Some(ID(common::gid("Page", entity_id))),
@@ -494,25 +533,27 @@ async fn content_for(
             let rows = entity_rows(
                 db,
                 "shipping_shippingmethod",
-                ", name",
+                ", name, description",
                 Some(vec![entity_id]),
                 1,
                 0,
             )
             .await;
             let r = rows.into_iter().next()?;
+            let desc = js(get_json_text(&r, "description"));
             let mut s = metadata::lit_shipping_method_type(
                 common::gid("ShippingMethod", entity_id),
                 vec![],
                 vec![],
             );
             s.name = get_str(&r, "name");
+            s.description = desc.clone();
             Some(gen::TranslatableItem::ShippingMethodTranslatableContent(
                 gen::ShippingMethodTranslatableContent {
                     id: Some(ID(common::gid("ShippingMethod", entity_id))),
                     shipping_method_id: Some(ID(common::gid("ShippingMethod", entity_id))),
                     name: get_str(&r, "name"),
-                    description: None,
+                    description: desc,
                     shipping_method: Some(s),
                 },
             ))
@@ -556,38 +597,65 @@ async fn content_for(
             let rows = entity_rows(
                 db,
                 "attribute_attributevalue",
-                ", name",
+                ", name, rich_text, plain_text",
                 Some(vec![entity_id]),
                 1,
                 0,
             )
             .await;
             let r = rows.into_iter().next()?;
+            let rich_text = js(get_json_text(&r, "rich_text"));
+            let plain_text = get_str(&r, "plain_text");
             let mut a = metadata::lit_attribute_value(
                 common::gid("AttributeValue", entity_id),
                 vec![],
                 vec![],
             );
             a.name = get_str(&r, "name");
+            a.rich_text = rich_text.clone();
+            a.plain_text = plain_text.clone();
             Some(gen::TranslatableItem::AttributeValueTranslatableContent(
                 gen::AttributeValueTranslatableContent {
                     id: Some(ID(common::gid("AttributeValue", entity_id))),
                     name: get_str(&r, "name"),
-                    rich_text: None,
-                    plain_text: None,
+                    rich_text,
+                    plain_text,
                     attribute_value: Some(a),
                     attribute: None,
                 },
             ))
         }
-        // No Django tables behind these in 3.24 (Sale dropped legacy Sale).
+        gen::TranslatableKinds::SALE => {
+            let r = db
+                .query_one(Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "SELECT old_sale_id, name FROM discount_promotion WHERE old_sale_id = $1::int LIMIT 1",
+                    [entity_id.into()],
+                ))
+                .await
+                .ok()
+                .flatten()?;
+            let name = get_str(&r, "name");
+            Some(gen::TranslatableItem::SaleTranslatableContent(
+                gen::SaleTranslatableContent {
+                    id: Some(ID(common::gid("Sale", entity_id))),
+                    sale: Some(gen::Sale {
+                        id: Some(ID(common::gid("Sale", entity_id))),
+                        private_metadata: vec![],
+                        metadata: vec![],
+                        name,
+                        r#type: None,
+                        start_date: None,
+                        end_date: None,
+                        channel_listings: vec![],
+                    }),
+                },
+            ))
+        }
+        // Not part of the `TranslatableItem` GraphQL union in `gen/objects.rs`.
         gen::TranslatableKinds::PROMOTION
         | gen::TranslatableKinds::PROMOTIONRULE
-        | gen::TranslatableKinds::SALE => None,
-        // PRODUCTMEDIA kind exists in the enum but the dashboard selects no
-        // ProductMediaTranslatableContent type, so there is nothing to
-        // return (media alt translation is a documented gap).
-        gen::TranslatableKinds::PRODUCTMEDIA => None,
+        | gen::TranslatableKinds::PRODUCTMEDIA => None,
     }
 }
 
@@ -627,6 +695,50 @@ impl TranslationQuery {
         let _ = crate::account::require_perm(ctx, "manage_translations").await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
+        let off = after.and_then(|c| common::decode_cursor(&c)).unwrap_or(0);
+        let lim = first.unwrap_or(20).clamp(1, 100) as i64;
+        if matches!(kind, gen::TranslatableKinds::SALE) {
+            let total_count: i32 = db
+                .query_one(Statement::from_string(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "SELECT COUNT(*)::int AS cnt FROM discount_promotion WHERE old_sale_id IS NOT NULL",
+                ))
+                .await
+                .ok()
+                .flatten()
+                .and_then(|r| r.try_get::<i32>("", "cnt").ok())
+                .unwrap_or(0);
+            let rows = db
+                .query_all(Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "SELECT old_sale_id AS id FROM discount_promotion WHERE old_sale_id IS NOT NULL ORDER BY old_sale_id LIMIT $1 OFFSET $2",
+                    [(lim + 1).into(), (off as i64).into()],
+                ))
+                .await
+                .unwrap_or_default();
+            let has_next = rows.len() as i64 > lim;
+            let mut edges = vec![];
+            for (idx, r) in rows.into_iter().take(lim as usize).enumerate() {
+                if let Some(id) = row_id(&r) {
+                    if let Some(node) = content_for(db, &kind, id).await {
+                        edges.push(gen::TranslatableItemEdge {
+                            cursor: Some(common::encode_cursor(off + idx)),
+                            node: Some(node),
+                        });
+                    }
+                }
+            }
+            return Ok(Some(gen::TranslatableItemConnection {
+                total_count: Some(total_count),
+                page_info: Some(common::PageInfo {
+                    has_next_page: has_next,
+                    has_previous_page: off > 0,
+                    start_cursor: edges.first().and_then(|e| e.cursor.clone()),
+                    end_cursor: edges.last().and_then(|e| e.cursor.clone()),
+                }),
+                edges,
+            }));
+        }
         let Some(table) = kind_table(&kind) else {
             return Ok(Some(gen::TranslatableItemConnection {
                 total_count: Some(0),
@@ -639,11 +751,17 @@ impl TranslationQuery {
                 edges: vec![],
             }));
         };
-        let off = after.and_then(|c| common::decode_cursor(&c)).unwrap_or(0);
-        let lim = first.unwrap_or(20).clamp(1, 100) as i64;
-        let all_rows = entity_rows(db, table, "", None, 10_000, 0).await;
-        let total_count = all_rows.len() as i32;
-        let rows: Vec<_> = all_rows.into_iter().skip(off).take((lim + 1) as usize).collect();
+        let total_count: i32 = db
+            .query_one(Statement::from_string(
+                sea_orm::DatabaseBackend::Postgres,
+                format!("SELECT COUNT(*)::int AS cnt FROM {table}"),
+            ))
+            .await
+            .ok()
+            .flatten()
+            .and_then(|r| r.try_get::<i32>("", "cnt").ok())
+            .unwrap_or(0);
+        let rows = entity_rows(db, table, "", None, lim + 1, off as i64).await;
         let has_next = rows.len() as i64 > lim;
         let mut edges = vec![];
         for (idx, r) in rows.into_iter().take(lim as usize).enumerate() {
@@ -661,8 +779,8 @@ impl TranslationQuery {
             page_info: Some(common::PageInfo {
                 has_next_page: has_next,
                 has_previous_page: off > 0,
-                start_cursor: None,
-                end_cursor: None,
+                start_cursor: edges.first().and_then(|e| e.cursor.clone()),
+                end_cursor: edges.last().and_then(|e| e.cursor.clone()),
             }),
             edges,
         }))
@@ -790,6 +908,62 @@ async fn upsert_tr(
 
 fn gid_of(id: &ID) -> Option<i32> {
     saleor_rustify_db::catalog::parse_gid(&id.0)
+}
+
+fn parse_tr_gid(
+    id: &ID,
+    allowed: &[&str],
+) -> std::result::Result<i32, gen::TranslationError> {
+    let Some((ty, raw)) = common::split_gid(&id.0) else {
+        return Err(gen::TranslationError {
+            field: Some("id".into()),
+            message: Some(format!("Invalid ID: {}.", id.0)),
+            code: Some("INVALID".into()),
+        });
+    };
+    if !allowed.iter().any(|&a| a == ty) {
+        return Err(gen::TranslationError {
+            field: Some("id".into()),
+            message: Some(format!(
+                "Invalid ID: {}. Expected: {}, received: {}.",
+                id.0, allowed[0], ty
+            )),
+            code: Some("INVALID".into()),
+        });
+    }
+    raw.trim().parse::<i32>().map_err(|_| gen::TranslationError {
+        field: Some("id".into()),
+        message: Some(format!("Invalid ID: {}.", id.0)),
+        code: Some("INVALID".into()),
+    })
+}
+
+fn check_max_len(field: &str, val: &Option<String>, max: usize) -> Option<gen::TranslationError> {
+    let s = val.as_deref()?;
+    let len = s.chars().count();
+    if len > max {
+        Some(gen::TranslationError {
+            field: Some(field.into()),
+            message: Some(format!(
+                "Ensure this value has at most {max} characters (it has {len})."
+            )),
+            code: Some("INVALID".into()),
+        })
+    } else {
+        None
+    }
+}
+
+fn tr_upsert_err(e: String, id: &ID) -> gen::TranslationError {
+    if e == "object not found" {
+        gen::TranslationError {
+            field: Some("id".into()),
+            message: Some(format!("Couldn't resolve to a node: {}", id.0)),
+            code: Some("NOT_FOUND".into()),
+        }
+    } else {
+        terr(e)
+    }
 }
 
 /// Bulk payloads (schema shapes; codegen missed these roots).
@@ -1413,12 +1587,25 @@ impl TranslationMutation {
                 product: None,
             });
         }
-        let Some(eid) = gid_of(&id) else {
+        let eid = match parse_tr_gid(&id, &["Product", "ProductTranslatableContent"]) {
+            Ok(e) => e,
+            Err(err) => {
+                return Ok(gen::ProductTranslate {
+                    errors: vec![err],
+                    product: None,
+                });
+            }
+        };
+        if let Some(err) = check_max_len("name", &input.name, 250)
+            .or_else(|| check_max_len("slug", &input.slug, 255))
+            .or_else(|| check_max_len("seoTitle", &input.seo_title, 70))
+            .or_else(|| check_max_len("seoDescription", &input.seo_description, 300))
+        {
             return Ok(gen::ProductTranslate {
-                errors: vec![terr("bad id".into())],
+                errors: vec![err],
                 product: None,
             });
-        };
+        }
         let r = upsert_tr(
             db,
             "product_product",
@@ -1448,7 +1635,7 @@ impl TranslationMutation {
                 )),
             }),
             Err(e) => Ok(gen::ProductTranslate {
-                errors: vec![terr(e)],
+                errors: vec![tr_upsert_err(e, &id)],
                 product: None,
             }),
         }
@@ -1465,12 +1652,24 @@ impl TranslationMutation {
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let lang = gen::language_code_value(&language_code);
-        let Some(eid) = gid_of(&id) else {
+        let eid = match parse_tr_gid(
+            &id,
+            &["ProductVariant", "ProductVariantTranslatableContent"],
+        ) {
+            Ok(e) => e,
+            Err(err) => {
+                return Ok(gen::ProductVariantTranslate {
+                    errors: vec![err],
+                    product_variant: None,
+                });
+            }
+        };
+        if let Some(err) = check_max_len("name", &input.name, 255) {
             return Ok(gen::ProductVariantTranslate {
-                errors: vec![terr("bad id".into())],
+                errors: vec![err],
                 product_variant: None,
             });
-        };
+        }
         match upsert_tr(
             db,
             "product_productvariant",
@@ -1492,7 +1691,7 @@ impl TranslationMutation {
                 )),
             }),
             Err(e) => Ok(gen::ProductVariantTranslate {
-                errors: vec![terr(e)],
+                errors: vec![tr_upsert_err(e, &id)],
                 product_variant: None,
             }),
         }
@@ -1509,12 +1708,25 @@ impl TranslationMutation {
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let lang = gen::language_code_value(&language_code);
-        let Some(eid) = gid_of(&id) else {
+        let eid = match parse_tr_gid(&id, &["Category", "CategoryTranslatableContent"]) {
+            Ok(e) => e,
+            Err(err) => {
+                return Ok(gen::CategoryTranslate {
+                    errors: vec![err],
+                    category: None,
+                });
+            }
+        };
+        if let Some(err) = check_max_len("name", &input.name, 128)
+            .or_else(|| check_max_len("slug", &input.slug, 255))
+            .or_else(|| check_max_len("seoTitle", &input.seo_title, 70))
+            .or_else(|| check_max_len("seoDescription", &input.seo_description, 300))
+        {
             return Ok(gen::CategoryTranslate {
-                errors: vec![terr("bad id".into())],
+                errors: vec![err],
                 category: None,
             });
-        };
+        }
         let r = upsert_tr(
             db,
             "product_category",
@@ -1550,7 +1762,7 @@ impl TranslationMutation {
                 )),
             }),
             Err(e) => Ok(gen::CategoryTranslate {
-                errors: vec![terr(e)],
+                errors: vec![tr_upsert_err(e, &id)],
                 category: None,
             }),
         }
@@ -1567,12 +1779,25 @@ impl TranslationMutation {
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let lang = gen::language_code_value(&language_code);
-        let Some(eid) = gid_of(&id) else {
+        let eid = match parse_tr_gid(&id, &["Collection", "CollectionTranslatableContent"]) {
+            Ok(e) => e,
+            Err(err) => {
+                return Ok(gen::CollectionTranslate {
+                    errors: vec![err],
+                    collection: None,
+                });
+            }
+        };
+        if let Some(err) = check_max_len("name", &input.name, 128)
+            .or_else(|| check_max_len("slug", &input.slug, 255))
+            .or_else(|| check_max_len("seoTitle", &input.seo_title, 70))
+            .or_else(|| check_max_len("seoDescription", &input.seo_description, 300))
+        {
             return Ok(gen::CollectionTranslate {
-                errors: vec![terr("bad id".into())],
+                errors: vec![err],
                 collection: None,
             });
-        };
+        }
         let r = upsert_tr(
             db,
             "product_collection",
@@ -1608,7 +1833,7 @@ impl TranslationMutation {
                 )),
             }),
             Err(e) => Ok(gen::CollectionTranslate {
-                errors: vec![terr(e)],
+                errors: vec![tr_upsert_err(e, &id)],
                 collection: None,
             }),
         }
@@ -1625,12 +1850,25 @@ impl TranslationMutation {
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let lang = gen::language_code_value(&language_code);
-        let Some(eid) = gid_of(&id) else {
+        let eid = match parse_tr_gid(&id, &["Page", "PageTranslatableContent"]) {
+            Ok(e) => e,
+            Err(err) => {
+                return Ok(gen::PageTranslate {
+                    errors: vec![err],
+                    page: None,
+                });
+            }
+        };
+        if let Some(err) = check_max_len("title", &input.title, 255)
+            .or_else(|| check_max_len("slug", &input.slug, 255))
+            .or_else(|| check_max_len("seoTitle", &input.seo_title, 70))
+            .or_else(|| check_max_len("seoDescription", &input.seo_description, 300))
+        {
             return Ok(gen::PageTranslate {
-                errors: vec![terr("bad id".into())],
+                errors: vec![err],
                 page: None,
             });
-        };
+        }
         let r = upsert_tr(
             db,
             "page_page",
@@ -1658,7 +1896,7 @@ impl TranslationMutation {
                     }),
             }),
             Err(e) => Ok(gen::PageTranslate {
-                errors: vec![terr(e)],
+                errors: vec![tr_upsert_err(e, &id)],
                 page: None,
             }),
         }
@@ -1675,12 +1913,21 @@ impl TranslationMutation {
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let lang = gen::language_code_value(&language_code);
-        let Some(eid) = gid_of(&id) else {
+        let eid = match parse_tr_gid(&id, &["Voucher", "VoucherTranslatableContent"]) {
+            Ok(e) => e,
+            Err(err) => {
+                return Ok(gen::VoucherTranslate {
+                    errors: vec![err],
+                    voucher: None,
+                });
+            }
+        };
+        if let Some(err) = check_max_len("name", &input.name, 255) {
             return Ok(gen::VoucherTranslate {
-                errors: vec![terr("bad id".into())],
+                errors: vec![err],
                 voucher: None,
             });
-        };
+        }
         match upsert_tr(
             db,
             "discount_voucher",
@@ -1702,7 +1949,7 @@ impl TranslationMutation {
                 )),
             }),
             Err(e) => Ok(gen::VoucherTranslate {
-                errors: vec![terr(e)],
+                errors: vec![tr_upsert_err(e, &id)],
                 voucher: None,
             }),
         }
@@ -1719,12 +1966,28 @@ impl TranslationMutation {
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let lang = gen::language_code_value(&language_code);
-        let Some(eid) = gid_of(&id) else {
+        let eid = match parse_tr_gid(
+            &id,
+            &[
+                "ShippingMethodType",
+                "ShippingMethod",
+                "ShippingMethodTranslatableContent",
+            ],
+        ) {
+            Ok(e) => e,
+            Err(err) => {
+                return Ok(gen::ShippingPriceTranslate {
+                    errors: vec![err],
+                    shipping_method: None,
+                });
+            }
+        };
+        if let Some(err) = check_max_len("name", &input.name, 255) {
             return Ok(gen::ShippingPriceTranslate {
-                errors: vec![terr("bad id".into())],
+                errors: vec![err],
                 shipping_method: None,
             });
-        };
+        }
         let r = upsert_tr(
             db,
             "shipping_shippingmethod",
@@ -1749,7 +2012,7 @@ impl TranslationMutation {
                 )),
             }),
             Err(e) => Ok(gen::ShippingPriceTranslate {
-                errors: vec![terr(e)],
+                errors: vec![tr_upsert_err(e, &id)],
                 shipping_method: None,
             }),
         }
@@ -1766,12 +2029,21 @@ impl TranslationMutation {
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let lang = gen::language_code_value(&language_code);
-        let Some(eid) = gid_of(&id) else {
+        let eid = match parse_tr_gid(&id, &["MenuItem", "MenuItemTranslatableContent"]) {
+            Ok(e) => e,
+            Err(err) => {
+                return Ok(gen::MenuItemTranslate {
+                    errors: vec![err],
+                    menu_item: None,
+                });
+            }
+        };
+        if let Some(err) = check_max_len("name", &input.name, 128) {
             return Ok(gen::MenuItemTranslate {
-                errors: vec![terr("bad id".into())],
+                errors: vec![err],
                 menu_item: None,
             });
-        };
+        }
         match upsert_tr(
             db,
             "menu_menuitem",
@@ -1793,7 +2065,7 @@ impl TranslationMutation {
                 )),
             }),
             Err(e) => Ok(gen::MenuItemTranslate {
-                errors: vec![terr(e)],
+                errors: vec![tr_upsert_err(e, &id)],
                 menu_item: None,
             }),
         }
@@ -1810,12 +2082,21 @@ impl TranslationMutation {
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let lang = gen::language_code_value(&language_code);
-        let Some(eid) = gid_of(&id) else {
+        let eid = match parse_tr_gid(&id, &["Attribute", "AttributeTranslatableContent"]) {
+            Ok(e) => e,
+            Err(err) => {
+                return Ok(gen::AttributeTranslate {
+                    errors: vec![err],
+                    attribute: None,
+                });
+            }
+        };
+        if let Some(err) = check_max_len("name", &input.name, 255) {
             return Ok(gen::AttributeTranslate {
-                errors: vec![terr("bad id".into())],
+                errors: vec![err],
                 attribute: None,
             });
-        };
+        }
         match upsert_tr(
             db,
             "attribute_attribute",
@@ -1837,7 +2118,7 @@ impl TranslationMutation {
                 )),
             }),
             Err(e) => Ok(gen::AttributeTranslate {
-                errors: vec![terr(e)],
+                errors: vec![tr_upsert_err(e, &id)],
                 attribute: None,
             }),
         }
@@ -1854,12 +2135,24 @@ impl TranslationMutation {
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let lang = gen::language_code_value(&language_code);
-        let Some(eid) = gid_of(&id) else {
+        let eid = match parse_tr_gid(
+            &id,
+            &["AttributeValue", "AttributeValueTranslatableContent"],
+        ) {
+            Ok(e) => e,
+            Err(err) => {
+                return Ok(gen::AttributeValueTranslate {
+                    errors: vec![err],
+                    attribute_value: None,
+                });
+            }
+        };
+        if let Some(err) = check_max_len("name", &input.name, 250) {
             return Ok(gen::AttributeValueTranslate {
-                errors: vec![terr("bad id".into())],
+                errors: vec![err],
                 attribute_value: None,
             });
-        };
+        }
         let r = upsert_tr(
             db,
             "attribute_attributevalue",
@@ -1884,7 +2177,7 @@ impl TranslationMutation {
                 )),
             }),
             Err(e) => Ok(gen::AttributeValueTranslate {
-                errors: vec![terr(e)],
+                errors: vec![tr_upsert_err(e, &id)],
                 attribute_value: None,
             }),
         }
@@ -2555,13 +2848,29 @@ impl TranslationMutation {
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let lang = gen::language_code_value(&language_code);
-        // Site row id is 1 in this schema (Django's singleton).
+        if let Some(err) = check_max_len("headerText", &input.header_text, 200)
+            .or_else(|| check_max_len("description", &input.description, 500))
+        {
+            return Ok(GqlShopSettingsTranslate {
+                shop: None,
+                errors: vec![err],
+            });
+        }
+        let site_id: i32 = db
+            .query_one(Statement::from_string(
+                sea_orm::DatabaseBackend::Postgres,
+                "SELECT id FROM site_sitesettings ORDER BY id LIMIT 1",
+            ))
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+            .and_then(|r| r.try_get::<i32>("", "id").ok())
+            .unwrap_or(1);
         match upsert_tr(
             db,
             "site_sitesettings",
             "site_sitesettingstranslation",
             "site_settings_id",
-            1,
+            site_id,
             &lang,
             &[
                 ("header_text", input.header_text.clone()),

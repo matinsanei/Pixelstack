@@ -64,7 +64,7 @@ async fn dirty_rules(
             .await
             .map_err(DbError::SeaOrm)?
             .is_some();
-        if active {
+        if active && r.reward_type.as_deref() != Some("gift") {
             out.push(r);
         } else {
             let mut am: crate::entities::discount_promotionrule::ActiveModel = r.clone().into();
@@ -144,14 +144,16 @@ pub async fn refresh_rule_variant_links(db: &sea_orm::DatabaseConnection) -> Res
             .collect();
         let txn = db.begin().await.map_err(DbError::SeaOrm)?;
         for vid in wanted.difference(&existing) {
-            let am = crate::entities::discount_promotionrule_variants::ActiveModel {
-                promotionrule_id: Set(r.id),
-                productvariant_id: Set(*vid),
-                ..Default::default()
-            };
-            // Concurrent beat ticks may race; ignore conflicts (Django uses
-            // `ignore_conflicts` on the same insert path).
-            let _ = am.insert(&txn).await;
+            // Concurrent beat ticks may race; use ON CONFLICT DO NOTHING so a
+            // unique conflict never aborts the PostgreSQL transaction.
+            txn.execute(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "INSERT INTO discount_promotionrule_variants (promotionrule_id, productvariant_id) \
+                 VALUES ($1, $2) ON CONFLICT DO NOTHING",
+                vec![r.id.into(), (*vid).into()],
+            ))
+            .await
+            .map_err(DbError::SeaOrm)?;
         }
         for vid in existing.difference(&wanted) {
             MVEnt::delete_many()
@@ -230,12 +232,13 @@ pub async fn recalculate_dirty_listings(db: &sea_orm::DatabaseConnection) -> Res
             .all(db)
             .await
             .map_err(DbError::SeaOrm)?;
-        let vlistings: Vec<(i32, Option<Decimal>, String)> = if vids.is_empty() {
+        let vlistings: Vec<(i32, i32, Option<Decimal>, String)> = if vids.is_empty() {
             Vec::new()
         } else {
             VEnt::find()
                 .select_only()
                 .column(VCol::Id)
+                .column(VCol::VariantId)
                 .column(VCol::PriceAmount)
                 .column(VCol::Currency)
                 .filter(VCol::VariantId.is_in(vids))
@@ -263,12 +266,31 @@ pub async fn recalculate_dirty_listings(db: &sea_orm::DatabaseConnection) -> Res
         };
         let txn = db.begin().await.map_err(DbError::SeaOrm)?;
         let mut min_price: Option<Decimal> = None;
-        for (vlid, price_opt, currency) in vlistings {
-            let price = price_opt.unwrap_or(Decimal::ZERO);
+        for (vlid, variant_id, price_opt, currency) in vlistings {
+            let Some(price) = price_opt else {
+                // Variant has no channel price — clear stale discounted price
+                // without polluting the product's min_price with 0.
+                txn.execute(Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "UPDATE product_productvariantchannellisting SET discounted_price_amount = NULL WHERE id = $1",
+                    vec![vlid.into()],
+                ))
+                .await
+                .map_err(DbError::SeaOrm)?;
+                use crate::entities::product_variantchannellistingpromotionrule::{
+                    Column as LCol, Entity as LEnt,
+                };
+                LEnt::delete_many()
+                    .filter(LCol::VariantChannelListingId.eq(vlid))
+                    .exec(&txn)
+                    .await
+                    .map_err(DbError::SeaOrm)?;
+                continue;
+            };
             // Best applicable rule, same math as the checkout line path.
             let mut best: Option<(uuid::Uuid, Decimal)> = None;
             for rule in &rules {
-                if !promotions::rule_matches_variant(&txn, rule, variant_of(&txn, vlid).await?, &ctx).await? {
+                if !promotions::rule_matches_variant(&txn, rule, variant_id, &ctx).await? {
                     continue;
                 }
                 let saving = saleor_rustify_core::discount::saving_for_rule(
@@ -305,15 +327,15 @@ pub async fn recalculate_dirty_listings(db: &sea_orm::DatabaseConnection) -> Res
                 .await
                 .map_err(DbError::SeaOrm)?;
             if let Some((rid, saving)) = link {
-                let am =
-                    crate::entities::product_variantchannellistingpromotionrule::ActiveModel {
-                        discount_amount: Set(saving),
-                        currency: Set(currency.clone()),
-                        promotion_rule_id: Set(rid),
-                        variant_channel_listing_id: Set(vlid),
-                        ..Default::default()
-                    };
-                let _ = am.insert(&txn).await;
+                txn.execute(Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "INSERT INTO product_variantchannellistingpromotionrule \
+                     (discount_amount, currency, promotion_rule_id, variant_channel_listing_id) \
+                     VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
+                    vec![saving.into(), currency.clone().into(), rid.into(), vlid.into()],
+                ))
+                .await
+                .map_err(DbError::SeaOrm)?;
             }
             min_price = Some(min_price.map(|m: Decimal| m.min(discounted)).unwrap_or(discounted));
         }
@@ -329,17 +351,6 @@ pub async fn recalculate_dirty_listings(db: &sea_orm::DatabaseConnection) -> Res
         done += 1;
     }
     Ok(done)
-}
-
-async fn variant_of(txn: &sea_orm::DatabaseTransaction, vlid: i32) -> Result<i32> {    use crate::entities::product_productvariantchannellisting::{Column as VCol, Entity as VEnt};
-    VEnt::find_by_id(vlid)
-        .select_only()
-        .column(VCol::VariantId)
-        .into_tuple::<i32>()
-        .one(txn)
-        .await
-        .map_err(DbError::SeaOrm)?
-        .ok_or_else(|| DbError::Catalog("variant listing vanished".into()))
 }
 
 // ---------------------------------------------------------------------------

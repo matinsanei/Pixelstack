@@ -1,12 +1,118 @@
 //! Common utilities, errors and predicate converters for discount writes.
 
 use rust_decimal::Decimal;
+use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QuerySelect};
 use serde_json::{json, Value};
 
-use crate::DbError;
+use crate::{entities::channel_channel, DbError, Result};
 
 pub(crate) fn fail(msg: impl Into<String>) -> DbError {
     DbError::App(format!("promotion error: {}", msg.into()))
+}
+
+pub(crate) fn is_empty_predicate(v: &Value) -> bool {
+    match v {
+        Value::Null => true,
+        Value::Object(map) => map.is_empty(),
+        _ => true,
+    }
+}
+
+pub(crate) fn is_percentage_valid(val: Decimal) -> bool {
+    val > Decimal::ZERO && val <= Decimal::from(100)
+}
+
+pub(crate) fn has_valid_precision(amount: Decimal, currency: &str) -> bool {
+    let max_dp = saleor_rustify_core::discount::currency_precision(currency);
+    amount.normalize().scale() <= max_dp
+}
+
+pub(crate) fn is_unique_violation(err: &sea_orm::DbErr) -> bool {
+    let msg = err.to_string().to_lowercase();
+    msg.contains("duplicate key") || msg.contains("unique constraint")
+}
+
+/// Fetch `(id, currency_code)` for channels without decoding full `channel_channel`
+/// (avoids INTERVAL `delete_expired_orders_after`).
+pub(crate) async fn channel_currencies(
+    txn: &impl ConnectionTrait,
+    channel_ids: &[i32],
+) -> Result<Vec<(i32, String)>> {
+    if channel_ids.is_empty() {
+        return Ok(vec![]);
+    }
+    let rows = channel_channel::Entity::find()
+        .select_only()
+        .column(channel_channel::Column::Id)
+        .column(channel_channel::Column::CurrencyCode)
+        .filter(channel_channel::Column::Id.is_in(channel_ids.to_vec()))
+        .into_tuple::<(i32, String)>()
+        .all(txn)
+        .await
+        .map_err(DbError::SeaOrm)?;
+    Ok(rows)
+}
+
+pub(crate) fn order_predicate_has_price_condition(v: &Value) -> bool {
+    let Some(obj) = v.as_object() else {
+        return false;
+    };
+    if let Some(d) = obj.get("discountedObjectPredicate").and_then(|x| x.as_object()) {
+        if d.contains_key("baseSubtotalPrice") || d.contains_key("baseTotalPrice") {
+            return true;
+        }
+    }
+    for key in ["AND", "OR"] {
+        if let Some(arr) = obj.get(key).and_then(|x| x.as_array()) {
+            if arr.iter().any(order_predicate_has_price_condition) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Reject order predicates that mix logical combinators (`AND`/`OR`) with
+/// leaf `discountedObjectPredicate` keys in the same object, or contain
+/// non-object nodes.
+pub(crate) fn validate_order_predicate(v: &Value) -> Result<()> {
+    if v.is_null() {
+        return Ok(());
+    }
+    let Some(obj) = v.as_object() else {
+        return Err(fail("Invalid orderPredicate format."));
+    };
+    if obj.is_empty() {
+        return Ok(());
+    }
+    let has_combinator = obj.contains_key("AND") || obj.contains_key("OR");
+    let has_leaf = obj.contains_key("discountedObjectPredicate");
+    if has_combinator && has_leaf {
+        return Err(fail(
+            "Invalid orderPredicate: cannot combine logical operators with discountedObjectPredicate.",
+        ));
+    }
+    for (k, val) in obj {
+        match k.as_str() {
+            "AND" | "OR" => {
+                let Some(arr) = val.as_array() else {
+                    return Err(fail("Invalid orderPredicate: logical operator must be a list."));
+                };
+                for item in arr {
+                    validate_order_predicate(item)?;
+                }
+            }
+            "discountedObjectPredicate" => {
+                if !val.is_object() {
+                    return Err(fail("Invalid orderPredicate: discountedObjectPredicate must be an object."));
+                }
+            }
+            _ => {
+                return Err(fail(format!("Invalid orderPredicate field: {k}")));
+            }
+        }
+    }
+    Ok(())
 }
 
 #[derive(Default, Clone)]

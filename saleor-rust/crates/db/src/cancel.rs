@@ -30,9 +30,8 @@
 use chrono::Utc;
 use rust_decimal::Decimal;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait,
-    QueryFilter, QuerySelect, Set, TransactionTrait,
-    sea_query::LockType,
+    sea_query::LockType, ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait,
+    QueryFilter, QueryOrder, QuerySelect, Set, TransactionTrait,
 };
 use serde_json::json;
 use uuid::Uuid;
@@ -42,7 +41,7 @@ use crate::{
         order_fulfillment, order_order, order_orderline, order_orderevent,
         payment_transactionitem, warehouse_allocation, warehouse_stock,
     },
-    granted_refunds, payments, webhooks,
+    granted_refunds, order_ops, webhooks,
     DbError, Result,
 };
 
@@ -71,6 +70,15 @@ fn blocks_cancel(status: &str) -> bool {
 pub async fn cancel_order(
     db: &DatabaseConnection,
     order_id: Uuid,
+) -> Result<CancelOutcome> {
+    cancel_order_by_actor(db, order_id, None, None).await
+}
+
+pub async fn cancel_order_by_actor(
+    db: &DatabaseConnection,
+    order_id: Uuid,
+    user_id: Option<i32>,
+    app_id: Option<i32>,
 ) -> Result<CancelOutcome> {
     let txn = db.begin().await?;
     // 1. Lock the order row (shared contract: order first).
@@ -102,10 +110,14 @@ pub async fn cancel_order(
         ));
     }
 
-    // 2. Paid path: refund every unrefunded remainder, one grant per
-    // charged transaction, inside THIS transaction (atomic with the rest).
+    // 2. Paid path: lock transactions in ascending id order (prevents
+    // deadlock + concurrent capture/refund races), then refund every
+    // unrefunded remainder, one grant per charged transaction, inside THIS
+    // transaction (atomic with the rest).
     let txns = payment_transactionitem::Entity::find()
         .filter(payment_transactionitem::Column::OrderId.eq(order_id))
+        .order_by_asc(payment_transactionitem::Column::Id)
+        .lock(LockType::Update)
         .all(&txn)
         .await?;
     // Net buckets: `charged_value` is already net of refunds.
@@ -125,7 +137,7 @@ pub async fn cancel_order(
             refunded += p.amount;
             grant_ids.push(p.grant_id);
         }
-        payments::refresh_order_statuses(&txn, Some(order_id)).await?;
+        order_ops::refresh_order_money(&txn, order_id).await?;
     }
 
     // 3. Release allocations, stock rows locked ascending (shared contract).
@@ -175,6 +187,8 @@ pub async fn cancel_order(
     order_orderevent::ActiveModel {
         date: Set(Utc::now().into()),
         r#type: Set("canceled".to_string()),
+        user_id: Set(user_id),
+        app_id: Set(app_id),
         parameters: Set(json!({})),
         order_id: Set(order_id),
         ..Default::default()
@@ -189,15 +203,15 @@ pub async fn cancel_order(
         "refunded": refunded.to_string(),
     })
     .to_string();
-    let ch_slug = crate::catalog::channel_slug_for_id(&txn, channel_id).await.ok();
+    let ch_slug = match crate::catalog::channel_slug_for_id(&txn, channel_id).await {
+        Ok(s) => Some(s),
+        Err(DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(_))) => None,
+        Err(e) => return Err(e),
+    };
     let mut delivery_ids =
-        webhooks::trigger_event_tx(&txn, "order_cancelled", ch_slug.as_deref(), &payload)
-            .await
-            .unwrap_or_default();
+        webhooks::trigger_event_tx(&txn, "order_cancelled", ch_slug.as_deref(), &payload).await?;
     delivery_ids.extend(
-        webhooks::trigger_event_tx(&txn, "order_updated", ch_slug.as_deref(), &payload)
-            .await
-            .unwrap_or_default(),
+        webhooks::trigger_event_tx(&txn, "order_updated", ch_slug.as_deref(), &payload).await?,
     );
 
     txn.commit().await?;

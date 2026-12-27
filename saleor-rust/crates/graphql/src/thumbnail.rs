@@ -112,8 +112,9 @@ fn normalize_format(kind: InstanceKind, raw: Option<&str>) -> Result<Option<Stri
 /// `encoded_ext` is the extension matching the bytes we actually encoded
 /// (usually the source ext; `png` for converted sources like TIFF).
 pub fn rendition_key(src: &str, size: i32, format: Option<&str>, encoded_ext: &str) -> String {
-    let stem = match src.rfind('.') {
-        Some(i) if i > 0 => &src[..i],
+    let stem = match (src.rfind('.'), src.rfind('/')) {
+        (Some(dot), Some(slash)) if dot > slash + 1 => &src[..dot],
+        (Some(dot), None) if dot > 0 => &src[..dot],
         _ => src,
     };
     let ext = format.unwrap_or(encoded_ext);
@@ -251,7 +252,10 @@ async fn load_source(
             // carry lowercase `image`.
             let pending = m.image.as_ref().map(|s| s.trim().is_empty()).unwrap_or(true)
                 && m.r#type.eq_ignore_ascii_case("image")
-                && m.external_url.is_some();
+                && m.external_url
+                    .as_deref()
+                    .map(|s| !s.trim().is_empty())
+                    .unwrap_or(false);
             Ok(Source {
                 rel: m.image.filter(|s| !s.trim().is_empty()),
                 pending,
@@ -404,9 +408,11 @@ fn plain(status: StatusCode, body: &str) -> (StatusCode, HeaderMap, String) {
 
 fn decode_kind(gid: &str) -> Result<(InstanceKind, String), StatusCode> {
     // Dashboard round-trips sometimes double-encode; unwrap one layer first.
-    let (ty, pk) = crate::common::unsplit_double(gid)
-        .or_else(|| crate::common::split_gid(gid))
-        .ok_or(StatusCode::NOT_FOUND)?;
+    let (mut ty, mut pk) = crate::common::split_gid(gid).ok_or(StatusCode::NOT_FOUND)?;
+    if let Some((inner_ty, inner_pk)) = crate::common::unsplit_double(&pk) {
+        ty = inner_ty;
+        pk = inner_pk;
+    }
     let kind = InstanceKind::parse(&ty).ok_or(StatusCode::NOT_FOUND)?;
     if kind.is_uuid() {
         pk.parse::<uuid::Uuid>().map_err(|_| StatusCode::NOT_FOUND)?;
@@ -443,6 +449,10 @@ pub async fn serve_thumbnail(
         Ok(s) => s,
         Err(s) => return plain(s, "Instance with the given id cannot be found."),
     };
+    if let Some(key) = find_cached(db, src.fk, size, format.as_deref()).await {
+        return redirect(crate::common::media_url(&key));
+    }
+
     let Some(rel) = src.rel else {
         if src.pending {
             let mut h = HeaderMap::new();
@@ -451,10 +461,6 @@ pub async fn serve_thumbnail(
         }
         return plain(StatusCode::NOT_FOUND, "There is no image for provided instance.");
     };
-
-    if let Some(key) = find_cached(db, src.fk, size, format.as_deref()).await {
-        return redirect(crate::storage::public_base() + "/" + key.trim_start_matches('/'));
-    }
 
     let bytes = match crate::storage::read_object(&rel).await {
         Ok(b) => b,
@@ -478,7 +484,7 @@ pub async fn serve_thumbnail(
     insert_row(db, src.fk, size, format.as_deref(), &key).await;
     // Upstream fires `thumbnail_created` here; our outbox covers domain
     // events and the subscription has no local consumer — documented.
-    redirect(crate::storage::public_base() + "/" + key.trim_start_matches('/'))
+    redirect(crate::common::media_url(&key))
 }
 
 /// Core of `handle_original_image`: 302 to the source image URL.

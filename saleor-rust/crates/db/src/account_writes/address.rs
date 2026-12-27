@@ -5,7 +5,7 @@ use sea_orm::{
 };
 use serde_json::json;
 
-use super::common::fail;
+use super::common::{fail, update_user_search_vector};
 use crate::{
     entities::{account_address, account_user, account_user_addresses},
     Result,
@@ -124,7 +124,37 @@ pub async fn create_address(
     }
     .insert(db)
     .await?;
+    update_user_search_vector(db, user_id).await?;
     Ok(id)
+}
+
+/// Apply optional metadata merge and `validation_skipped` flag to an address
+/// without changing the backwards-compatible `AddressInput`/`AddressPatch` shapes.
+pub async fn apply_address_extras(
+    db: &impl ConnectionTrait,
+    addr_id: i32,
+    metadata: Option<&serde_json::Value>,
+    skip_validation: Option<bool>,
+) -> Result<()> {
+    if metadata.is_none() && skip_validation.is_none() {
+        return Ok(());
+    }
+    let Some(m) = account_address::Entity::find_by_id(addr_id).one(db).await? else {
+        return Err(fail("address not found"));
+    };
+    let mut base = m.metadata.as_object().cloned().unwrap_or_default();
+    let mut am: account_address::ActiveModel = m.into();
+    if let Some(serde_json::Value::Object(upd)) = metadata {
+        for (k, v) in upd {
+            base.insert(k.clone(), v.clone());
+        }
+        am.metadata = Set(serde_json::Value::Object(base));
+    }
+    if let Some(skip) = skip_validation {
+        am.validation_skipped = Set(skip);
+    }
+    am.update(db).await?;
+    Ok(())
 }
 
 async fn user_owns(db: &impl ConnectionTrait, user_id: i32, addr_id: i32) -> Result<bool> {
@@ -186,6 +216,7 @@ pub async fn update_address(
     opt!(city_area, patch.city_area.as_ref());
     opt!(phone, patch.phone.as_ref());
     am.update(db).await?;
+    update_user_search_vector(db, user_id).await?;
     Ok(())
 }
 
@@ -224,6 +255,7 @@ pub async fn delete_address(db: &impl ConnectionTrait, user_id: i32, addr_id: i3
     if others.is_none() {
         account_address::Entity::delete_by_id(addr_id).exec(db).await?;
     }
+    update_user_search_vector(db, user_id).await?;
     Ok(())
 }
 

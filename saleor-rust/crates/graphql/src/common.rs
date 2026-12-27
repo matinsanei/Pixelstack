@@ -459,7 +459,7 @@ pub fn media_url(path: &str) -> String {
         return path.to_string();
     }
     let base = crate::storage::public_base();
-    format!("{}/{}", base.trim_end_matches('/'), encode_url_path(path))
+    format!("{}/{}", base.trim_end_matches('/'), encode_url_path(path.trim_start_matches('/')))
 }
 
 /// Percent-encode the characters that would change the meaning of a URL path
@@ -575,14 +575,19 @@ pub fn graphql_error(message: &str) -> Error {
     })
 }
 
-/// Parse a UUID-typed ID: plain UUID or global (`T3JkZXI6...`).
+/// Parse a UUID-typed ID: plain UUID or global (`T3JkZXI6...`, including one
+/// layer of accidental double-encoding).
 pub fn parse_uuid_gid(s: &str) -> Option<uuid::Uuid> {
     let s = s.trim();
     if let Ok(u) = s.parse::<uuid::Uuid>() {
         return Some(u);
     }
     let (_, pk) = split_gid(s)?;
-    pk.parse::<uuid::Uuid>().ok()
+    if let Ok(u) = pk.parse::<uuid::Uuid>() {
+        return Some(u);
+    }
+    let (_, inner_pk) = unsplit_double(&pk)?;
+    inner_pk.parse::<uuid::Uuid>().ok()
 }
 
 /// GraphQL `Date` scalar matching Saleor upstream SDL (`YYYY-MM-DD` or RFC3339).
@@ -693,6 +698,7 @@ pub fn meta_map(items: &[MetadataItem], keys: Option<Vec<String>>) -> Option<Gql
 pub fn infer_error_code(message: &str) -> &'static str {
     let m = message.to_lowercase();
     if m.contains("not found")
+        || m.contains("did not found")
         || m.contains("does not exist")
         || m.contains("vanished")
         || m.contains("couldn't resolve")

@@ -214,10 +214,66 @@ impl App {
     }
 
     #[graphql(name = "problems")]
-    async fn problems(&self, #[graphql(name = "limit")] _arg_limit: Option<i32>) -> Vec<AppProblem> {
-
-        vec![]
-
+    async fn problems(&self, ctx: &Context<'_>, #[graphql(name = "limit")] limit: Option<i32>) -> Result<Vec<AppProblem>> {
+        crate::account::require_any_perm(ctx, &["manage_apps"]).await?;
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else {
+            return Ok(vec![]);
+        };
+        let Some(aid) = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)) else {
+            return Ok(vec![]);
+        };
+        let lim = limit.unwrap_or(100).clamp(1, 100) as i64;
+        use sea_orm::{ConnectionTrait, Statement};
+        let rows = db
+            .query_all(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "SELECT id, created_at, updated_at, count, is_critical, dismissed, dismissed_by_user_id, dismissed_by_user_email, message, key \
+                 FROM app_appproblem \
+                 WHERE app_id = $1::int \
+                 ORDER BY created_at DESC, id DESC \
+                 LIMIT $2::bigint",
+                [aid.into(), lim.into()],
+            ))
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|r| {
+                let pid = r.try_get::<i32>("", "id").ok()?;
+                let dismissed_flag = r.try_get::<bool>("", "dismissed").unwrap_or(false);
+                let dismissed_uid = r.try_get::<Option<i32>>("", "dismissed_by_user_id").ok().flatten();
+                let dismissed_email = r.try_get::<Option<String>>("", "dismissed_by_user_email").ok().flatten();
+                let dismissed = if dismissed_flag {
+                    let by = if dismissed_uid.is_some() || dismissed_email.is_some() {
+                        "USER"
+                    } else {
+                        "APP"
+                    };
+                    Some(AppProblemDismissed {
+                        by: Some(by.to_string()),
+                        user_email: dismissed_email,
+                    })
+                } else {
+                    None
+                };
+                Some(AppProblem {
+                    id: Some(ID(crate::common::gid("AppProblem", pid))),
+                    created_at: r
+                        .try_get::<chrono::DateTime<chrono::FixedOffset>>("", "created_at")
+                        .ok()
+                        .map(|d| d.with_timezone(&Utc)),
+                    updated_at: r
+                        .try_get::<chrono::DateTime<chrono::FixedOffset>>("", "updated_at")
+                        .ok()
+                        .map(|d| d.with_timezone(&Utc)),
+                    count: r.try_get::<i32>("", "count").ok(),
+                    is_critical: r.try_get::<bool>("", "is_critical").ok(),
+                    dismissed,
+                    message: r.try_get::<String>("", "message").ok(),
+                    key: r.try_get::<String>("", "key").ok(),
+                })
+            })
+            .collect())
     }
 
     #[graphql(name = "requiredSaleorVersion")]
@@ -576,7 +632,28 @@ pub struct AppProblemDismissed {
 #[ComplexObject]
 impl AppProblemDismissed {
     #[graphql(name = "user")]
-    async fn user(&self) -> Option<User> { None }
+    async fn user(&self, ctx: &Context<'_>) -> Result<Option<User>> {
+        crate::account::require_perm(ctx, "manage_staff").await?;
+        let Some(email) = self.user_email.as_deref().filter(|s| !s.is_empty()) else {
+            return Ok(None);
+        };
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else {
+            return Ok(None);
+        };
+        use sea_orm::{ConnectionTrait, Statement};
+        let row = db
+            .query_one(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "SELECT id FROM account_user WHERE LOWER(email) = LOWER($1) LIMIT 1",
+                [email.into()],
+            ))
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        let Some(uid) = row.and_then(|r| r.try_get::<i32>("", "id").ok()) else {
+            return Ok(None);
+        };
+        Ok(crate::account::assemble_user(db, uid, &uid.to_string()).await.ok())
+    }
 }
 
 
@@ -1273,8 +1350,18 @@ pub struct Attribute {
 impl Attribute {
 
     #[graphql(name = "filterableInDashboard")]
-    async fn filterable_in_dashboard(&self) -> Option<bool> {
-        Some(false)
+    async fn filterable_in_dashboard(&self, ctx: &Context<'_>) -> Option<bool> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let aid = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::attribute_attribute::Entity::find_by_id(aid)
+            .select_only()
+            .column(saleor_rustify_db::entities::attribute_attribute::Column::FilterableInDashboard)
+            .into_tuple::<bool>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
     }
 
     #[graphql(name = "externalReference")]
@@ -2164,8 +2251,26 @@ pub struct CategoryTranslatableContent {
 impl CategoryTranslatableContent {
 
     #[graphql(name = "name")]
-    async fn name(&self) -> Option<String> {
-        self.category.as_ref().and_then(|e| e.name.clone())
+    async fn name(&self, ctx: &Context<'_>) -> Option<String> {
+        if let Some(n) = self.category.as_ref().and_then(|e| e.name.clone()) {
+            return Some(n);
+        }
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let cid = self
+            .category
+            .as_ref()
+            .and_then(|e| e.id.as_ref())
+            .or(self.id.as_ref())
+            .and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::product_category::Entity::find_by_id(cid)
+            .select_only()
+            .column(saleor_rustify_db::entities::product_category::Column::Name)
+            .into_tuple::<String>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
     }
 
     #[graphql(name = "translation")]
@@ -2963,8 +3068,26 @@ pub struct CollectionTranslatableContent {
 impl CollectionTranslatableContent {
 
     #[graphql(name = "name")]
-    async fn name(&self) -> Option<String> {
-        self.collection.as_ref().and_then(|e| e.name.clone())
+    async fn name(&self, ctx: &Context<'_>) -> Option<String> {
+        if let Some(n) = self.collection.as_ref().and_then(|e| e.name.clone()) {
+            return Some(n);
+        }
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let cid = self
+            .collection
+            .as_ref()
+            .and_then(|e| e.id.as_ref())
+            .or(self.id.as_ref())
+            .and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::product_collection::Entity::find_by_id(cid)
+            .select_only()
+            .column(saleor_rustify_db::entities::product_collection::Column::Name)
+            .into_tuple::<String>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
     }
 
     #[graphql(name = "translation")]
@@ -3138,10 +3261,165 @@ impl CustomerType {
     }
 
     #[graphql(name = "availableAttributes")]
-    async fn available_attributes(&self, #[graphql(name = "where")] _arg_where: Option<AttributeWhereInput>, #[graphql(name = "search")] _arg_search: Option<String>, #[graphql(name = "before")] _arg_before: Option<String>, #[graphql(name = "after")] _arg_after: Option<String>, #[graphql(name = "first")] _arg_first: Option<i32>, #[graphql(name = "last")] _arg_last: Option<i32>) -> Option<AttributeCountableConnection> {
+    async fn available_attributes(
+        &self,
+        ctx: &Context<'_>,
+        #[graphql(name = "where")] arg_where: Option<AttributeWhereInput>,
+        #[graphql(name = "search")] search: Option<String>,
+        #[graphql(name = "before")] _arg_before: Option<String>,
+        #[graphql(name = "after")] after: Option<String>,
+        #[graphql(name = "first")] first: Option<i32>,
+        #[graphql(name = "last")] _arg_last: Option<i32>,
+    ) -> Result<Option<AttributeCountableConnection>> {
+        crate::account::require_any_perm(ctx, &["manage_users", "manage_customer_types_and_attributes"]).await?;
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else {
+            return Ok(None);
+        };
+        let Some(ct_id) = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)) else {
+            return Ok(None);
+        };
+        use saleor_rustify_db::entities::{attribute_attribute, attribute_attributecustomertype};
+        use sea_orm::sea_query::{Condition, Expr, Func};
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
 
-        None
+        let assigned: Vec<i32> = attribute_attributecustomertype::Entity::find()
+            .select_only()
+            .column(attribute_attributecustomertype::Column::AttributeId)
+            .filter(attribute_attributecustomertype::Column::CustomerTypeId.eq(ct_id))
+            .into_tuple::<i32>()
+            .all(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
 
+        let mut cond = Condition::all().add(attribute_attribute::Column::Type.eq("customer-type"));
+        if !assigned.is_empty() {
+            cond = cond.add(attribute_attribute::Column::Id.is_not_in(assigned));
+        }
+        if let Some(ref s) = search {
+            let q = format!("%{}%", s.trim().to_lowercase());
+            if !s.trim().is_empty() {
+                cond = cond.add(
+                    Condition::any()
+                        .add(Expr::expr(Func::lower(Expr::col(attribute_attribute::Column::Name))).like(q.clone()))
+                        .add(Expr::expr(Func::lower(Expr::col(attribute_attribute::Column::Slug))).like(q)),
+                );
+            }
+        }
+        if let Some(ref w) = arg_where {
+            if let Some(ref ids) = w.ids {
+                let parsed: Vec<i32> = ids
+                    .iter()
+                    .filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0))
+                    .collect();
+                if parsed.is_empty() {
+                    return Ok(Some(AttributeCountableConnection {
+                        page_info: Some(crate::common::PageInfo {
+                            has_next_page: false,
+                            has_previous_page: false,
+                            start_cursor: None,
+                            end_cursor: None,
+                        }),
+                        edges: vec![],
+                        total_count: Some(0),
+                    }));
+                }
+                cond = cond.add(attribute_attribute::Column::Id.is_in(parsed));
+            }
+            if let Some(ref slug_f) = w.slug {
+                if let Some(ref eq) = slug_f.eq {
+                    cond = cond.add(attribute_attribute::Column::Slug.eq(eq.clone()));
+                }
+                if let Some(ref one_of) = slug_f.one_of {
+                    if one_of.is_empty() {
+                        return Ok(Some(AttributeCountableConnection {
+                            page_info: Some(crate::common::PageInfo {
+                                has_next_page: false,
+                                has_previous_page: false,
+                                start_cursor: None,
+                                end_cursor: None,
+                            }),
+                            edges: vec![],
+                            total_count: Some(0),
+                        }));
+                    }
+                    cond = cond.add(attribute_attribute::Column::Slug.is_in(one_of.clone()));
+                }
+            }
+            if let Some(ref name_f) = w.name {
+                if let Some(ref eq) = name_f.eq {
+                    cond = cond.add(attribute_attribute::Column::Name.eq(eq.clone()));
+                }
+                if let Some(ref one_of) = name_f.one_of {
+                    if one_of.is_empty() {
+                        return Ok(Some(AttributeCountableConnection {
+                            page_info: Some(crate::common::PageInfo {
+                                has_next_page: false,
+                                has_previous_page: false,
+                                start_cursor: None,
+                                end_cursor: None,
+                            }),
+                            edges: vec![],
+                            total_count: Some(0),
+                        }));
+                    }
+                    cond = cond.add(attribute_attribute::Column::Name.is_in(one_of.clone()));
+                }
+            }
+        }
+
+        let rows = attribute_attribute::Entity::find()
+            .filter(cond)
+            .order_by_asc(attribute_attribute::Column::Slug)
+            .order_by_asc(attribute_attribute::Column::Id)
+            .all(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+
+        let total = rows.len();
+        let off = after.as_deref().and_then(crate::common::decode_cursor).unwrap_or(0);
+        let lim = first.unwrap_or(100).clamp(0, 100) as usize;
+        let slice: Vec<_> = rows.into_iter().skip(off).take(lim).collect();
+        let has_next_page = off + slice.len() < total;
+        let edges: Vec<AttributeCountableEdge> = slice
+            .into_iter()
+            .enumerate()
+            .map(|(idx, a)| {
+                let with_choices = matches!(a.input_type.as_str(), "dropdown" | "multiselect" | "swatch");
+                AttributeCountableEdge {
+                    cursor: Some(crate::common::encode_cursor(off + idx)),
+                    node: Some(Attribute {
+                        id: Some(ID(crate::common::gid("Attribute", a.id))),
+                        private_metadata: crate::common::json_to_metadata_items(&a.private_metadata),
+                        metadata: crate::common::json_to_metadata_items(&a.metadata),
+                        input_type: Some(a.input_type.to_uppercase().replace('-', "_")),
+                        entity_type: a.entity_type.map(|s| s.to_uppercase().replace('-', "_")),
+                        reference_types: vec![],
+                        name: Some(a.name),
+                        slug: Some(a.slug),
+                        r#type: Some(a.r#type.to_uppercase().replace('-', "_")),
+                        unit: a.unit,
+                        value_required: Some(a.value_required),
+                        visible_in_storefront: Some(a.visible_in_storefront),
+                        filterable_in_storefront: Some(a.filterable_in_storefront),
+                        available_in_grid: Some(a.available_in_grid),
+                        storefront_search_position: Some(a.storefront_search_position),
+                        with_choices: Some(with_choices),
+                    }),
+                }
+            })
+            .collect();
+        let start_cursor = edges.first().and_then(|e| e.cursor.clone());
+        let end_cursor = edges.last().and_then(|e| e.cursor.clone());
+        Ok(Some(AttributeCountableConnection {
+            page_info: Some(crate::common::PageInfo {
+                has_next_page,
+                has_previous_page: off > 0,
+                start_cursor,
+                end_cursor,
+            }),
+            edges,
+            total_count: Some(total as i32),
+        }))
     }
 
     pub async fn gen_iface_id(&self) -> Option<ID> {
@@ -3737,8 +4015,19 @@ pub struct ExportFile {
 impl ExportFile {
 
     #[graphql(name = "message")]
-    async fn message(&self) -> Option<String> {
-        None
+    async fn message(&self, ctx: &Context<'_>) -> Option<String> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let eid = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::csv_exportfile::Entity::find_by_id(eid)
+            .select_only()
+            .column(saleor_rustify_db::entities::csv_exportfile::Column::Message)
+            .into_tuple::<Option<String>>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+            .flatten()
     }
 
     pub async fn gen_iface_id(&self) -> Option<ID> {
@@ -4152,13 +4441,78 @@ impl GiftCard {
     }
 
     #[graphql(name = "usedBy")]
-    async fn used_by(&self) -> Option<User> {
-        None
+    async fn used_by(&self, ctx: &Context<'_>) -> Option<User> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let gid = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        let used_by_id = saleor_rustify_db::entities::giftcard_giftcard::Entity::find_by_id(gid)
+            .select_only()
+            .column(saleor_rustify_db::entities::giftcard_giftcard::Column::UsedById)
+            .into_tuple::<Option<i32>>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+            .flatten()?;
+        let is_owner = crate::account::requester(ctx, db)
+            .await
+            .map(|(uid, _)| uid == used_by_id)
+            .unwrap_or(false);
+        if !is_owner && crate::account::require_perm(ctx, "manage_users").await.is_err() {
+            return None;
+        }
+        crate::account::assemble_user(db, used_by_id, &used_by_id.to_string()).await.ok()
     }
 
     #[graphql(name = "usedByEmail")]
-    async fn used_by_email(&self) -> Option<String> {
-        None
+    async fn used_by_email(&self, ctx: &Context<'_>) -> Option<String> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let gid = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        let (used_by_id, used_by_email) = saleor_rustify_db::entities::giftcard_giftcard::Entity::find_by_id(gid)
+            .select_only()
+            .column(saleor_rustify_db::entities::giftcard_giftcard::Column::UsedById)
+            .column(saleor_rustify_db::entities::giftcard_giftcard::Column::UsedByEmail)
+            .into_tuple::<(Option<i32>, Option<String>)>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()?;
+        let email = if let Some(uid) = used_by_id {
+            saleor_rustify_db::entities::account_user::Entity::find_by_id(uid)
+                .select_only()
+                .column(saleor_rustify_db::entities::account_user::Column::Email)
+                .into_tuple::<String>()
+                .one(db)
+                .await
+                .ok()
+                .flatten()
+                .or(used_by_email)
+        } else {
+            used_by_email
+        }?;
+        let is_owner = used_by_id
+            .map(|target| async move {
+                crate::account::requester(ctx, db)
+                    .await
+                    .map(|(uid, _)| uid == target)
+                    .unwrap_or(false)
+            });
+        let owner_match = match is_owner {
+            Some(fut) => fut.await,
+            None => false,
+        };
+        if owner_match || crate::account::require_perm(ctx, "manage_gift_card").await.is_ok() {
+            Some(email)
+        } else {
+            Some(match email.split_once('@') {
+                Some((local, domain)) => {
+                    let first = local.chars().next().map(|c| c.to_string()).unwrap_or_default();
+                    format!("{first}...@{domain}")
+                }
+                None => "...".to_string(),
+            })
+        }
     }
 
     #[graphql(name = "startDate")]
@@ -4482,15 +4836,27 @@ pub struct GiftCardEventAssignment {
 #[ComplexObject]
 impl GiftCardEventAssignment {
     #[graphql(name = "oldAssignedTo")]
-    async fn old_assigned_to(&self, ctx: &Context<'_>) -> Result<Option<Box<User>>> {
-        check_assigned_to_user_access(ctx, self.old_assigned_to.as_deref()).await?;
-        Ok(self.old_assigned_to.clone())
+    async fn old_assigned_to(&self, ctx: &Context<'_>) -> Option<Box<User>> {
+        if let Err(e) = check_assigned_to_user_access(ctx, self.old_assigned_to.as_deref()).await {
+            // Use `ctx.add_error` + `None` so async-graphql emits explicit JSON
+            // `"oldAssignedTo": null` instead of omitting the key on error.
+            let mut se = e.into_server_error(ctx.item.pos);
+            se.path.push(async_graphql::PathSegment::Field("oldAssignedTo".to_string()));
+            ctx.add_error(se);
+            return None;
+        }
+        self.old_assigned_to.clone()
     }
 
     #[graphql(name = "currentAssignedTo")]
-    async fn current_assigned_to(&self, ctx: &Context<'_>) -> Result<Option<Box<User>>> {
-        check_assigned_to_user_access(ctx, self.current_assigned_to.as_deref()).await?;
-        Ok(self.current_assigned_to.clone())
+    async fn current_assigned_to(&self, ctx: &Context<'_>) -> Option<Box<User>> {
+        if let Err(e) = check_assigned_to_user_access(ctx, self.current_assigned_to.as_deref()).await {
+            let mut se = e.into_server_error(ctx.item.pos);
+            se.path.push(async_graphql::PathSegment::Field("currentAssignedTo".to_string()));
+            ctx.add_error(se);
+            return None;
+        }
+        self.current_assigned_to.clone()
     }
 }
 
@@ -5764,8 +6130,20 @@ impl Order {
     }
 
     #[graphql(name = "translatedDiscountName")]
-    async fn translated_discount_name(&self) -> Option<String> {
-        None
+    async fn translated_discount_name(&self, ctx: &Context<'_>) -> Option<String> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let oid = self.id.as_ref().and_then(|i| crate::common::parse_uuid_gid(&i.0))?;
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+        saleor_rustify_db::entities::discount_orderdiscount::Entity::find()
+            .select_only()
+            .column(saleor_rustify_db::entities::discount_orderdiscount::Column::TranslatedName)
+            .filter(saleor_rustify_db::entities::discount_orderdiscount::Column::OrderId.eq(oid))
+            .into_tuple::<Option<String>>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+            .flatten()
     }
 
     #[graphql(name = "availableCollectionPoints")]
@@ -8970,7 +9348,7 @@ pub struct ProductVariant {
     #[graphql(name = "weight")]
     pub weight: Option<Weight>,
 
-    #[graphql(name = "channelListings")]
+    #[graphql(skip)]
     pub channel_listings: Vec<ProductVariantChannelListing>,
 
     #[graphql(name = "media")]
@@ -8990,6 +9368,12 @@ pub struct ProductVariant {
 
 #[ComplexObject]
 impl ProductVariant {
+
+    #[graphql(name = "channelListings")]
+    async fn channel_listings(&self, ctx: &Context<'_>) -> Result<Vec<ProductVariantChannelListing>> {
+        crate::account::require_staff_or_app(ctx).await?;
+        Ok(self.channel_listings.clone())
+    }
 
     #[graphql(name = "quantityAvailable")]
     async fn quantity_available(&self, #[graphql(name = "countryCode")] _arg_country_code: Option<CountryCode>) -> Option<i32> {
@@ -9856,7 +10240,7 @@ pub struct PromotionRule {
     #[graphql(name = "orderPredicate")]
     pub order_predicate: Option<serde_json::Value>,
 
-    #[graphql(name = "rewardType")]
+    #[graphql(skip)]
     pub reward_type: Option<String>,
 
     #[graphql(name = "giftIds")]
@@ -9867,6 +10251,11 @@ pub struct PromotionRule {
 
 #[ComplexObject]
 impl PromotionRule {
+
+    #[graphql(name = "rewardType")]
+    async fn reward_type(&self) -> Option<String> {
+        self.reward_type.as_ref().map(|s| s.to_uppercase())
+    }
 
     #[graphql(name = "translation")]
     async fn translation(&self, ctx: &Context<'_>, #[graphql(name = "languageCode")] language_code: LanguageCodeEnum) -> Option<PromotionRuleTranslation> {
@@ -13223,24 +13612,190 @@ impl Voucher {
     }
 
     #[graphql(name = "codes")]
-    async fn codes(&self, #[graphql(name = "before")] _arg_before: Option<String>, #[graphql(name = "after")] _arg_after: Option<String>, #[graphql(name = "first")] _arg_first: Option<i32>, #[graphql(name = "last")] _arg_last: Option<i32>) -> Option<VoucherCodeCountableConnection> {
-
-        None
-
+    async fn codes(&self, ctx: &Context<'_>, #[graphql(name = "before")] _arg_before: Option<String>, #[graphql(name = "after")] after: Option<String>, #[graphql(name = "first")] first: Option<i32>, #[graphql(name = "last")] _arg_last: Option<i32>) -> Result<Option<VoucherCodeCountableConnection>> {
+        crate::account::require_perm(ctx, "manage_discounts").await?;
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else { return Ok(None); };
+        let Some(vid) = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)) else { return Ok(None); };
+        use sea_orm::{ConnectionTrait, Statement};
+        let Ok(rows) = db
+            .query_all(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "SELECT id::text AS id, code, used, is_active FROM discount_vouchercode WHERE voucher_id = $1::int ORDER BY created_at DESC, id ASC",
+                [vid.into()],
+            ))
+            .await
+        else {
+            return Ok(None);
+        };
+        let total = rows.len();
+        let off = after.as_deref().and_then(crate::common::decode_cursor).unwrap_or(0);
+        let lim = first.unwrap_or(100).clamp(0, 100) as usize;
+        let slice: Vec<_> = rows.into_iter().skip(off).take(lim).collect();
+        let has_next_page = off + slice.len() < total;
+        let edges: Vec<VoucherCodeCountableEdge> = slice
+            .into_iter()
+            .enumerate()
+            .filter_map(|(idx, r)| {
+                let cid = r.try_get::<String>("", "id").ok()?;
+                Some(VoucherCodeCountableEdge {
+                    cursor: Some(crate::common::encode_cursor(off + idx)),
+                    node: Some(VoucherCode {
+                        id: Some(ID(crate::common::gid("VoucherCode", cid))),
+                        code: r.try_get::<String>("", "code").ok(),
+                        used: r.try_get::<i32>("", "used").ok(),
+                        is_active: r.try_get::<bool>("", "is_active").ok(),
+                    }),
+                })
+            })
+            .collect();
+        let start_cursor = edges.first().and_then(|e| e.cursor.clone());
+        let end_cursor = edges.last().and_then(|e| e.cursor.clone());
+        Ok(Some(VoucherCodeCountableConnection {
+            page_info: Some(crate::common::PageInfo {
+                has_next_page,
+                has_previous_page: off > 0,
+                start_cursor,
+                end_cursor,
+            }),
+            edges,
+            total_count: Some(total as i32),
+        }))
     }
 
     #[graphql(name = "categories")]
-    async fn categories(&self, #[graphql(name = "before")] _arg_before: Option<String>, #[graphql(name = "after")] _arg_after: Option<String>, #[graphql(name = "first")] _arg_first: Option<i32>, #[graphql(name = "last")] _arg_last: Option<i32>) -> Option<CategoryCountableConnection> {
-
-        None
-
+    async fn categories(&self, ctx: &Context<'_>, #[graphql(name = "before")] _arg_before: Option<String>, #[graphql(name = "after")] after: Option<String>, #[graphql(name = "first")] first: Option<i32>, #[graphql(name = "last")] _arg_last: Option<i32>) -> Option<CategoryCountableConnection> {
+        let can_manage_discounts = crate::account::require_perm(ctx, "manage_discounts").await.is_ok();
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let vid = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{ConnectionTrait, Statement};
+        let rows = db
+            .query_all(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "SELECT c.id, c.name, c.slug, c.description, c.level, c.seo_title, c.seo_description, c.metadata, c.private_metadata, c.external_reference \
+                 FROM discount_voucher_categories vc \
+                 JOIN product_category c ON c.id = vc.category_id \
+                 WHERE vc.voucher_id = $1::int \
+                 ORDER BY c.slug ASC, c.id ASC",
+                [vid.into()],
+            ))
+            .await
+            .ok()?;
+        let total = rows.len();
+        let off = after.as_deref().and_then(crate::common::decode_cursor).unwrap_or(0);
+        let lim = first.unwrap_or(100).clamp(0, 100) as usize;
+        let slice: Vec<_> = rows.into_iter().skip(off).take(lim).collect();
+        let has_next_page = off + slice.len() < total;
+        let edges: Vec<CategoryCountableEdge> = slice
+            .into_iter()
+            .enumerate()
+            .filter_map(|(idx, r)| {
+                let cid = r.try_get::<i32>("", "id").ok()?;
+                let desc = r.try_get::<Option<serde_json::Value>>("", "description").ok().flatten().map(|v| GenJSONString(v.to_string()));
+                let metadata = r.try_get::<serde_json::Value>("", "metadata").ok().map(|v| crate::common::json_to_metadata_items(&v)).unwrap_or_default();
+                let private_metadata = if can_manage_discounts {
+                    r.try_get::<serde_json::Value>("", "private_metadata").ok().map(|v| crate::common::json_to_metadata_items(&v)).unwrap_or_default()
+                } else {
+                    vec![]
+                };
+                Some(CategoryCountableEdge {
+                    cursor: Some(crate::common::encode_cursor(off + idx)),
+                    node: Some(Box::new(Category {
+                        id: Some(ID(crate::common::gid("Category", cid))),
+                        private_metadata,
+                        metadata,
+                        seo_title: r.try_get::<Option<String>>("", "seo_title").ok().flatten(),
+                        seo_description: r.try_get::<Option<String>>("", "seo_description").ok().flatten(),
+                        name: r.try_get::<String>("", "name").ok(),
+                        description: desc,
+                        full_description: None,
+                        slug: r.try_get::<String>("", "slug").ok(),
+                        parent: None,
+                        level: r.try_get::<i32>("", "level").ok(),
+                        updated_at: None,
+                        external_reference: r.try_get::<Option<String>>("", "external_reference").ok().flatten(),
+                    })),
+                })
+            })
+            .collect();
+        let start_cursor = edges.first().and_then(|e| e.cursor.clone());
+        let end_cursor = edges.last().and_then(|e| e.cursor.clone());
+        Some(CategoryCountableConnection {
+            page_info: Some(crate::common::PageInfo {
+                has_next_page,
+                has_previous_page: off > 0,
+                start_cursor,
+                end_cursor,
+            }),
+            edges,
+            total_count: Some(total as i32),
+        })
     }
 
     #[graphql(name = "collections")]
-    async fn collections(&self, #[graphql(name = "before")] _arg_before: Option<String>, #[graphql(name = "after")] _arg_after: Option<String>, #[graphql(name = "first")] _arg_first: Option<i32>, #[graphql(name = "last")] _arg_last: Option<i32>) -> Option<CollectionCountableConnection> {
-
-        None
-
+    async fn collections(&self, ctx: &Context<'_>, #[graphql(name = "before")] _arg_before: Option<String>, #[graphql(name = "after")] after: Option<String>, #[graphql(name = "first")] first: Option<i32>, #[graphql(name = "last")] _arg_last: Option<i32>) -> Option<CollectionCountableConnection> {
+        let can_manage_discounts = crate::account::require_perm(ctx, "manage_discounts").await.is_ok();
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let vid = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{ConnectionTrait, Statement};
+        let rows = db
+            .query_all(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "SELECT c.id, c.name, c.slug, c.description, c.seo_title, c.seo_description, c.metadata, c.private_metadata, c.external_reference \
+                 FROM discount_voucher_collections vc \
+                 JOIN product_collection c ON c.id = vc.collection_id \
+                 WHERE vc.voucher_id = $1::int \
+                 ORDER BY c.slug ASC, c.id ASC",
+                [vid.into()],
+            ))
+            .await
+            .ok()?;
+        let total = rows.len();
+        let off = after.as_deref().and_then(crate::common::decode_cursor).unwrap_or(0);
+        let lim = first.unwrap_or(100).clamp(0, 100) as usize;
+        let slice: Vec<_> = rows.into_iter().skip(off).take(lim).collect();
+        let has_next_page = off + slice.len() < total;
+        let edges: Vec<CollectionCountableEdge> = slice
+            .into_iter()
+            .enumerate()
+            .filter_map(|(idx, r)| {
+                let cid = r.try_get::<i32>("", "id").ok()?;
+                let desc = r.try_get::<Option<serde_json::Value>>("", "description").ok().flatten().map(|v| GenJSONString(v.to_string()));
+                let metadata = r.try_get::<serde_json::Value>("", "metadata").ok().map(|v| crate::common::json_to_metadata_items(&v)).unwrap_or_default();
+                let private_metadata = if can_manage_discounts {
+                    r.try_get::<serde_json::Value>("", "private_metadata").ok().map(|v| crate::common::json_to_metadata_items(&v)).unwrap_or_default()
+                } else {
+                    vec![]
+                };
+                Some(CollectionCountableEdge {
+                    cursor: Some(crate::common::encode_cursor(off + idx)),
+                    node: Some(Collection {
+                        id: Some(ID(crate::common::gid("Collection", cid))),
+                        private_metadata,
+                        metadata,
+                        seo_title: r.try_get::<Option<String>>("", "seo_title").ok().flatten(),
+                        seo_description: r.try_get::<Option<String>>("", "seo_description").ok().flatten(),
+                        name: r.try_get::<String>("", "name").ok(),
+                        description: desc,
+                        full_description: None,
+                        slug: r.try_get::<String>("", "slug").ok(),
+                        channel_listings: vec![],
+                        external_reference: r.try_get::<Option<String>>("", "external_reference").ok().flatten(),
+                    }),
+                })
+            })
+            .collect();
+        let start_cursor = edges.first().and_then(|e| e.cursor.clone());
+        let end_cursor = edges.last().and_then(|e| e.cursor.clone());
+        Some(CollectionCountableConnection {
+            page_info: Some(crate::common::PageInfo {
+                has_next_page,
+                has_previous_page: off > 0,
+                start_cursor,
+                end_cursor,
+            }),
+            edges,
+            total_count: Some(total as i32),
+        })
     }
 
     #[graphql(name = "products")]

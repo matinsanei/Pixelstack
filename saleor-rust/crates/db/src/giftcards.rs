@@ -727,6 +727,13 @@ pub async fn resend_with_app(
         .one(&txn)
         .await?
         .ok_or_else(|| DbError::GiftCardNotFound(card_id.to_string()))?;
+    if let Some(exp) = card.expiry_date {
+        if exp < today() {
+            return Err(DbError::GiftCardNotApplicable(
+                "cannot resend expired gift card".into(),
+            ));
+        }
+    }
     if !card.is_active {
         return Err(DbError::GiftCardNotApplicable("inactive cards cannot be resent".into()));
     }

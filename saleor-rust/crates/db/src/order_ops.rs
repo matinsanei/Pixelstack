@@ -88,8 +88,13 @@ async fn recalc_totals(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<()>
         .filter(order_orderline::Column::OrderId.eq(order_id))
         .all(txn)
         .await?;
-    let lines_total: Decimal = lines.iter().map(|l| l.total_price_gross_amount).sum();
-    let undiscounted_subtotal: Decimal = lines
+    let lines_total_net: Decimal = lines.iter().map(|l| l.total_price_net_amount).sum();
+    let lines_total_gross: Decimal = lines.iter().map(|l| l.total_price_gross_amount).sum();
+    let undiscounted_subtotal_net: Decimal = lines
+        .iter()
+        .map(|l| l.undiscounted_total_price_net_amount)
+        .sum();
+    let undiscounted_subtotal_gross: Decimal = lines
         .iter()
         .map(|l| l.undiscounted_total_price_gross_amount)
         .sum();
@@ -147,7 +152,9 @@ async fn recalc_totals(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<()>
             }
         }
     }
-    let subtotal = (lines_total - line_discounts).max(Decimal::ZERO);
+    let subtotal_net = (lines_total_net - line_discounts).max(Decimal::ZERO);
+    let subtotal_gross = (lines_total_gross - line_discounts).max(Decimal::ZERO);
+    let subtotal = subtotal_gross;
 
     let order_discounts = discount_orderdiscount::Entity::find()
         .filter(discount_orderdiscount::Column::OrderId.eq(order_id))
@@ -207,20 +214,25 @@ async fn recalc_totals(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<()>
         }
     }
 
-    let total = ((subtotal - order_discount_total).max(Decimal::ZERO)
+    let total_net = ((subtotal_net - order_discount_total).max(Decimal::ZERO)
+        + order.shipping_price_net_amount)
+        .max(Decimal::ZERO);
+    let total_gross = ((subtotal_gross - order_discount_total).max(Decimal::ZERO)
         + order.shipping_price_gross_amount)
         .max(Decimal::ZERO);
-    let undiscounted_total =
-        (undiscounted_subtotal + order.shipping_price_gross_amount).max(Decimal::ZERO);
+    let undiscounted_total_net =
+        (undiscounted_subtotal_net + order.shipping_price_net_amount).max(Decimal::ZERO);
+    let undiscounted_total_gross =
+        (undiscounted_subtotal_gross + order.shipping_price_gross_amount).max(Decimal::ZERO);
     let mut am: order_order::ActiveModel = order.into();
-    am.total_net_amount = Set(total);
-    am.total_gross_amount = Set(total);
-    am.base_total_amount = Set(total);
-    am.undiscounted_total_net_amount = Set(undiscounted_total);
-    am.undiscounted_total_gross_amount = Set(undiscounted_total);
-    am.subtotal_net_amount = Set(subtotal);
-    am.subtotal_gross_amount = Set(subtotal);
-    am.base_subtotal_amount = Set(subtotal);
+    am.total_net_amount = Set(total_net);
+    am.total_gross_amount = Set(total_gross);
+    am.base_total_amount = Set(total_gross);
+    am.undiscounted_total_net_amount = Set(undiscounted_total_net);
+    am.undiscounted_total_gross_amount = Set(undiscounted_total_gross);
+    am.subtotal_net_amount = Set(subtotal_net);
+    am.subtotal_gross_amount = Set(subtotal_gross);
+    am.base_subtotal_amount = Set(subtotal_gross);
     am.lines_count = Set(count);
     am.updated_at = Set(Utc::now().into());
     am.update(txn).await?;
@@ -626,10 +638,12 @@ pub async fn update_order(
         let matched_uid: Option<i32> = crate::entities::account_user::Entity::find()
             .select_only()
             .column(crate::entities::account_user::Column::Id)
-            .filter(sea_orm::sea_query::Expr::cust_with_values(
-                "LOWER(email) = LOWER(?)",
-                [e.clone()],
-            ))
+            .filter(
+                sea_orm::sea_query::Expr::expr(sea_orm::sea_query::Func::lower(
+                    sea_orm::sea_query::Expr::col(crate::entities::account_user::Column::Email),
+                ))
+                .eq(e.to_lowercase()),
+            )
             .into_tuple::<i32>()
             .one(&txn)
             .await?;

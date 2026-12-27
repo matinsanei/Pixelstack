@@ -1401,20 +1401,25 @@ impl CatalogQuery {
             if let Some(s) = f.search.as_ref().filter(|s| !s.trim().is_empty()) {
                 params.push(format!("%{s}%").into());
                 let p = params.len();
-                conds.push(format!("(name ILIKE ${p} OR slug ILIKE ${p})"));
+                conds.push(format!("(c.name ILIKE ${p} OR c.slug ILIKE ${p})"));
             }
             if let Some(ids) = f.ids.as_ref() {
-                let list: Vec<i32> = ids
-                    .iter()
-                    .filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0))
-                    .collect();
-                if !list.is_empty() {
+                if !ids.is_empty() {
+                    let mut list = Vec::with_capacity(ids.len());
+                    for i in ids {
+                        let Some(id) = saleor_rustify_db::catalog::parse_gid(&i.0) else {
+                            return Err(Error::new(
+                                r#"{"ids":[{"message":"Invalid ID specified.","code":""}]}"#,
+                            ));
+                        };
+                        list.push(id);
+                    }
                     let base = params.len();
                     let ph = (1..=list.len())
                         .map(|i| format!("${}", base + i))
                         .collect::<Vec<_>>()
                         .join(", ");
-                    conds.push(format!("id IN ({ph})"));
+                    conds.push(format!("c.id IN ({ph})"));
                     params.extend(list.into_iter().map(|i| i.into()));
                 }
             }
@@ -1424,13 +1429,26 @@ impl CatalogQuery {
                     .map(|i| format!("${}", base + i))
                     .collect::<Vec<_>>()
                     .join(", ");
-                conds.push(format!("slug IN ({ph})"));
+                conds.push(format!("c.slug IN ({ph})"));
                 params.extend(slugs.iter().map(|s| s.clone().into()));
             }
         }
-        let order = match sort_by.as_ref().map(|s| (&s.field, &s.direction)) {
-            Some((gen::CategorySortField::NAME, gen::OrderDirection::DESC)) => "name DESC, id",
-            _ => "name ASC, id",
+        let dir = if matches!(
+            sort_by.as_ref().map(|s| &s.direction),
+            Some(gen::OrderDirection::DESC)
+        ) {
+            "DESC"
+        } else {
+            "ASC"
+        };
+        let order = match sort_by.as_ref().map(|s| &s.field) {
+            Some(gen::CategorySortField::SUBCATEGORYCOUNT) => format!(
+                "(SELECT COUNT(*) FROM product_category ch WHERE ch.parent_id = c.id) {dir}, c.name {dir}, c.slug {dir}, c.id ASC"
+            ),
+            Some(gen::CategorySortField::PRODUCTCOUNT) => format!(
+                "(SELECT COUNT(*) FROM product_product p JOIN product_category c2 ON c2.id = p.category_id WHERE c2.tree_id = c.tree_id AND c2.lft BETWEEN c.lft AND c.rght) {dir}, c.name {dir}, c.slug {dir}, c.id ASC"
+            ),
+            _ => format!("c.name {dir}, c.slug {dir}, c.id ASC"),
         };
         let where_sql = if conds.is_empty() {
             String::new()
@@ -1440,18 +1458,19 @@ impl CatalogQuery {
         let rows = db
             .query_all(Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Postgres,
-                format!("SELECT id, name, slug FROM product_category {where_sql} ORDER BY {order}"),
+                format!("SELECT c.id, c.name, c.slug, c.parent_id FROM product_category c {where_sql} ORDER BY {order}"),
                 params,
             ))
             .await
             .map_err(|e| Error::new(e.to_string()))?;
-        let all: Vec<(i32, String, String)> = rows
+        let all: Vec<(i32, String, String, Option<i32>)> = rows
             .into_iter()
             .filter_map(|r| {
                 Some((
                     r.try_get::<i32>("", "id").ok()?,
                     r.try_get::<String>("", "name").ok()?,
                     r.try_get::<String>("", "slug").ok()?,
+                    r.try_get::<Option<i32>>("", "parent_id").ok().flatten(),
                 ))
             })
             .collect();
@@ -1460,15 +1479,55 @@ impl CatalogQuery {
             .and_then(|c| crate::common::decode_cursor(&c))
             .unwrap_or(0);
         let lim = first.unwrap_or(20).clamp(1, 100) as usize;
-        let edges = all
+        let page: Vec<(i32, String, String, Option<i32>)> =
+            all.into_iter().skip(off).take(lim).collect();
+        let mut parent_ids: Vec<i32> = page.iter().filter_map(|t| t.3).collect();
+        parent_ids.sort_unstable();
+        parent_ids.dedup();
+        let mut parents: std::collections::HashMap<i32, (String, String)> =
+            std::collections::HashMap::with_capacity(parent_ids.len());
+        if !parent_ids.is_empty() {
+            let ph = (1..=parent_ids.len())
+                .map(|i| format!("${i}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let prows = db
+                .query_all(Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    format!("SELECT id, name, slug FROM product_category WHERE id IN ({ph})"),
+                    parent_ids.into_iter().map(|i| i.into()).collect::<Vec<sea_orm::Value>>(),
+                ))
+                .await
+                .map_err(|e| Error::new(e.to_string()))?;
+            for r in prows {
+                if let (Ok(pid), Ok(pname), Ok(pslug)) = (
+                    r.try_get::<i32>("", "id"),
+                    r.try_get::<String>("", "name"),
+                    r.try_get::<String>("", "slug"),
+                ) {
+                    parents.insert(pid, (pname, pslug));
+                }
+            }
+        }
+        let edges = page
             .into_iter()
-            .skip(off)
-            .take(lim)
-            .map(|(id, name, slug)| {
+            .map(|(id, name, slug, parent_id)| {
                 let mut c =
                     metadata::lit_category(crate::common::gid("Category", id), vec![], vec![]);
                 c.name = Some(name);
                 c.slug = Some(slug);
+                if let Some(pid) = parent_id {
+                    let mut p = metadata::lit_category(
+                        crate::common::gid("Category", pid),
+                        vec![],
+                        vec![],
+                    );
+                    if let Some((pname, pslug)) = parents.get(&pid) {
+                        p.name = Some(pname.clone());
+                        p.slug = Some(pslug.clone());
+                    }
+                    c.parent = Some(Box::new(p));
+                }
                 gen::CategoryCountableEdge {
                     cursor: None,
                     node: Some(Box::new(c)),
@@ -1512,10 +1571,23 @@ impl CatalogQuery {
         let mut conds: Vec<String> = vec![];
         let mut params: Vec<sea_orm::Value> = vec![];
         if !is_staff {
-            let eff_ch = channel
-                .clone()
-                .or_else(|| request_channel(ctx))
-                .unwrap_or_else(saleor_rustify_db::catalog::fallback_channel_slug);
+            let eff_ch = match channel.clone().or_else(|| request_channel(ctx)) {
+                Some(ch) if !ch.trim().is_empty() => ch,
+                _ => {
+                    let fb = saleor_rustify_db::catalog::fallback_channel_slug();
+                    db.query_one(Statement::from_sql_and_values(
+                        sea_orm::DatabaseBackend::Postgres,
+                        "SELECT slug FROM channel_channel \
+                         WHERE slug = $1 OR is_active = TRUE \
+                         ORDER BY (slug = $1) DESC, id ASC LIMIT 1",
+                        [fb.clone().into()],
+                    ))
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?
+                    .and_then(|r| r.try_get::<String>("", "slug").ok())
+                    .unwrap_or(fb)
+                }
+            };
             params.push(eff_ch.into());
             let p = params.len();
             conds.push(format!(
@@ -1950,10 +2022,22 @@ impl CatalogQuery {
         let mut cond = Condition::all();
         if let Some(f) = filter.as_ref() {
             if let Some(s) = f.search.as_ref().filter(|s| !s.trim().is_empty()) {
-                cond = cond.add(sea_orm::sea_query::Expr::cust_with_values(
-                    "(name ILIKE ? OR slug ILIKE ?)",
-                    [format!("%{s}%"), format!("%{s}%")],
-                ));
+                let lower = format!("%{}%", s.trim().to_lowercase());
+                cond = cond.add(
+                    Condition::any()
+                        .add(
+                            sea_orm::sea_query::Expr::expr(sea_orm::sea_query::Func::lower(
+                                sea_orm::sea_query::Expr::col(PTCol::Name),
+                            ))
+                            .like(lower.clone()),
+                        )
+                        .add(
+                            sea_orm::sea_query::Expr::expr(sea_orm::sea_query::Func::lower(
+                                sea_orm::sea_query::Expr::col(PTCol::Slug),
+                            ))
+                            .like(lower),
+                        ),
+                );
             }
             if let Some(cfg) = f.configurable.as_ref() {
                 let has_variants = matches!(cfg, gen::ProductTypeConfigurable::CONFIGURABLE);
@@ -1999,19 +2083,9 @@ impl CatalogQuery {
                 cond = cond.add(PTCol::Id.is_in(list));
             }
             if let Some(slugs) = f.slugs.as_ref() {
-                if slugs.is_empty() {
-                    return Ok(Some(gen::ProductTypeCountableConnection {
-                        page_info: Some(crate::common::PageInfo {
-                            has_next_page: false,
-                            has_previous_page: false,
-                            start_cursor: None,
-                            end_cursor: None,
-                        }),
-                        edges: vec![],
-                        total_count: Some(0),
-                    }));
+                if !slugs.is_empty() {
+                    cond = cond.add(PTCol::Slug.is_in(slugs.clone()));
                 }
-                cond = cond.add(PTCol::Slug.is_in(slugs.clone()));
             }
         }
         let asc = sort_by
@@ -6372,8 +6446,68 @@ impl CatalogWriteMutation {
             }],
         };
         let cid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
+        let add_list = input.add_channels.clone().unwrap_or_default();
+        let rem_list = input.remove_channels.clone().unwrap_or_default();
+        let mut seen_add: std::collections::HashSet<String> =
+            std::collections::HashSet::with_capacity(add_list.len());
+        let mut dup_add: Vec<ID> = vec![];
+        for l in &add_list {
+            if !seen_add.insert(l.channel_id.0.clone())
+                && !dup_add.iter().any(|d| d.0 == l.channel_id.0)
+            {
+                dup_add.push(l.channel_id.clone());
+            }
+        }
+        if !dup_add.is_empty() {
+            return Ok(gen::CollectionChannelListingUpdate {
+                collection: None,
+                errors: vec![gen::CollectionChannelListingError {
+                    field: Some("addChannels".into()),
+                    message: Some("Duplicated channel ID.".into()),
+                    code: Some("DUPLICATED_INPUT_ITEM".into()),
+                    channels: dup_add,
+                }],
+            });
+        }
+        let mut seen_rem: std::collections::HashSet<String> =
+            std::collections::HashSet::with_capacity(rem_list.len());
+        let mut dup_rem: Vec<ID> = vec![];
+        for c in &rem_list {
+            if !seen_rem.insert(c.0.clone()) && !dup_rem.iter().any(|d| d.0 == c.0) {
+                dup_rem.push(c.clone());
+            }
+        }
+        if !dup_rem.is_empty() {
+            return Ok(gen::CollectionChannelListingUpdate {
+                collection: None,
+                errors: vec![gen::CollectionChannelListingError {
+                    field: Some("removeChannels".into()),
+                    message: Some("Duplicated channel ID.".into()),
+                    code: Some("DUPLICATED_INPUT_ITEM".into()),
+                    channels: dup_rem,
+                }],
+            });
+        }
+        let overlap: Vec<ID> = rem_list
+            .iter()
+            .filter(|c| seen_add.contains(&c.0))
+            .cloned()
+            .collect();
+        if !overlap.is_empty() {
+            return Ok(gen::CollectionChannelListingUpdate {
+                collection: None,
+                errors: vec![gen::CollectionChannelListingError {
+                    field: Some("input".into()),
+                    message: Some(
+                        "A channel cannot be both added and removed at the same time.".into(),
+                    ),
+                    code: Some("DUPLICATED_INPUT_ITEM".into()),
+                    channels: overlap,
+                }],
+            });
+        }
         let mut publish: Vec<(i32, bool, Option<chrono::DateTime<chrono::Utc>>)> = vec![];
-        for l in input.add_channels.clone().unwrap_or_default() {
+        for l in add_list {
             if l.publication_date.is_some() && l.published_at.is_some() {
                 return Ok(gen::CollectionChannelListingUpdate {
                     collection: None,

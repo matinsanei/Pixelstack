@@ -1,18 +1,26 @@
 //! Promotion and legacy sale lifecycle operations.
 
+use std::collections::{HashMap, HashSet};
+
 use chrono::Utc;
 use rust_decimal::Decimal;
 use sea_orm::{
     sea_query::LockType, ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter,
-    QuerySelect, Set, TransactionTrait,
+    QueryOrder, QuerySelect, Set, TransactionTrait,
 };
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-use super::common::{catalogue_predicate_json, fail, predicate_ids};
+use super::common::{
+    catalogue_predicate_json, channel_currencies, fail, has_valid_precision, is_percentage_valid,
+    is_unique_violation, predicate_ids,
+};
 use super::rule::{delete_rule_in, insert_rule, NewRule};
 use crate::{
-    entities::{discount_promotion, discount_promotionrule, discount_promotionrule_channels},
+    entities::{
+        discount_promotion, discount_promotionevent, discount_promotionrule,
+        discount_promotionrule_channels, discount_promotiontranslation,
+    },
     DbError, Result,
 };
 
@@ -37,6 +45,16 @@ pub async fn create_promotion(
         }
     }
     let txn = db.begin().await?;
+    if let Some(ref ext) = external_reference {
+        let dup = discount_promotion::Entity::find()
+            .filter(discount_promotion::Column::ExternalReference.eq(ext))
+            .one(&txn)
+            .await?
+            .is_some();
+        if dup {
+            return Err(fail("Promotion with this External reference already exists."));
+        }
+    }
     let id = Uuid::new_v4();
     let t = Utc::now();
     discount_promotion::ActiveModel {
@@ -53,7 +71,13 @@ pub async fn create_promotion(
     }
     .insert(&txn)
     .await
-    .map_err(DbError::SeaOrm)?;
+    .map_err(|e| {
+        if is_unique_violation(&e) {
+            fail("Promotion with this External reference already exists.")
+        } else {
+            DbError::SeaOrm(e)
+        }
+    })?;
     for r in &rules {
         insert_rule(&txn, id, r).await?;
     }
@@ -73,6 +97,7 @@ pub async fn update_promotion(
 ) -> Result<()> {
     let txn = db.begin().await?;
     let p = discount_promotion::Entity::find_by_id(id)
+        .lock(LockType::Update)
         .one(&txn)
         .await?
         .ok_or_else(|| fail(format!("promotion {id} not found")))?;
@@ -84,6 +109,17 @@ pub async fn update_promotion(
     if let Some(e) = new_end {
         if e < new_start {
             return Err(fail("end date cannot precede start date"));
+        }
+    }
+    if let Some(Some(ref ext_val)) = external_reference {
+        let dup = discount_promotion::Entity::find()
+            .filter(discount_promotion::Column::ExternalReference.eq(ext_val))
+            .filter(discount_promotion::Column::Id.ne(id))
+            .one(&txn)
+            .await?
+            .is_some();
+        if dup {
+            return Err(fail("Promotion with this External reference already exists."));
         }
     }
     let mut am: discount_promotion::ActiveModel = p.into();
@@ -106,7 +142,13 @@ pub async fn update_promotion(
         am.external_reference = Set(ext);
     }
     am.updated_at = Set(Utc::now().into());
-    am.update(&txn).await?;
+    am.update(&txn).await.map_err(|e| {
+        if is_unique_violation(&e) {
+            fail("Promotion with this External reference already exists.")
+        } else {
+            DbError::SeaOrm(e)
+        }
+    })?;
     // Date/type edits change rule activity → re-scan links.
     crate::promo_recalc::mark_promotion_rules_dirty(&txn, id).await?;
     txn.commit().await?;
@@ -116,7 +158,12 @@ pub async fn update_promotion(
 /// Delete a promotion with rules + links (Django `promotionDelete`).
 pub async fn delete_promotion(db: &sea_orm::DatabaseConnection, id: Uuid) -> Result<()> {
     let txn = db.begin().await?;
-    if discount_promotion::Entity::find_by_id(id).one(&txn).await?.is_none() {
+    if discount_promotion::Entity::find_by_id(id)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+        .is_none()
+    {
         return Err(fail(format!("promotion {id} not found")));
     }
     let rules: Vec<Uuid> = discount_promotionrule::Entity::find()
@@ -131,6 +178,14 @@ pub async fn delete_promotion(db: &sea_orm::DatabaseConnection, id: Uuid) -> Res
     for r in rules {
         delete_rule_in(&txn, r).await?;
     }
+    discount_promotionevent::Entity::delete_many()
+        .filter(discount_promotionevent::Column::PromotionId.eq(id))
+        .exec(&txn)
+        .await?;
+    discount_promotiontranslation::Entity::delete_many()
+        .filter(discount_promotiontranslation::Column::PromotionId.eq(id))
+        .exec(&txn)
+        .await?;
     if let Some(p) = discount_promotion::Entity::find_by_id(id).one(&txn).await? {
         let am: discount_promotion::ActiveModel = p.into();
         am.delete(&txn).await?;
@@ -199,20 +254,20 @@ pub async fn create_sale_as_promotion(
     Ok(pid)
 }
 
-/// First rule id of a promotion (legacy sales own exactly one).
+/// First rule id of a promotion (legacy sales start with one rule).
 pub async fn sale_rule_id(db: &impl ConnectionTrait, promotion_id: Uuid) -> Result<Uuid> {
     let id: Option<Uuid> = discount_promotionrule::Entity::find()
         .select_only()
         .column(discount_promotionrule::Column::Id)
         .filter(discount_promotionrule::Column::PromotionId.eq(promotion_id))
-        .into_tuple()
+        .order_by_asc(discount_promotionrule::Column::Id)
+        .into_tuple::<Uuid>()
         .one(db)
-        .await?
-        .unwrap_or(None);
+        .await?;
     id.ok_or_else(|| fail("sale has no rule"))
 }
 
-/// Merge catalogue rows into/out of a sale's rule predicate (Django
+/// Merge catalogue rows into/out of a sale's rules' predicates (Django
 /// `saleCataloguesAdd/Remove`).
 #[allow(clippy::too_many_arguments)]
 pub async fn sale_catalogues(
@@ -225,13 +280,14 @@ pub async fn sale_catalogues(
     collections: &[i32],
 ) -> Result<()> {
     let txn = db.begin().await?;
-    let rid = sale_rule_id(&txn, promotion_id).await?;
-    let rule = discount_promotionrule::Entity::find_by_id(rid)
+    let rules = discount_promotionrule::Entity::find()
+        .filter(discount_promotionrule::Column::PromotionId.eq(promotion_id))
         .lock(LockType::Update)
-        .one(&txn)
-        .await?
-        .ok_or_else(|| fail("sale rule not found"))?;
-    let (mut p, mut v, mut c, mut co) = predicate_ids(&rule.catalogue_predicate);
+        .all(&txn)
+        .await?;
+    if rules.is_empty() {
+        return Err(fail("sale has no rule"));
+    }
     let merge = |cur: &mut Vec<i32>, delta: &[i32]| {
         if add {
             cur.extend(delta.iter().copied());
@@ -241,74 +297,204 @@ pub async fn sale_catalogues(
             cur.retain(|x| !delta.contains(x));
         }
     };
-    merge(&mut p, products);
-    merge(&mut v, variants);
-    merge(&mut c, categories);
-    merge(&mut co, collections);
-    let mut am: discount_promotionrule::ActiveModel = rule.into();
-    am.catalogue_predicate = Set(catalogue_predicate_json(&p, &v, &c, &co));
-    am.variants_dirty = Set(Some(true));
-    am.update(&txn).await?;
+    for rule in rules {
+        let (mut p, mut v, mut c, mut co) = predicate_ids(&rule.catalogue_predicate);
+        merge(&mut p, products);
+        merge(&mut v, variants);
+        merge(&mut c, categories);
+        merge(&mut co, collections);
+        let mut am: discount_promotionrule::ActiveModel = rule.into();
+        am.catalogue_predicate = Set(catalogue_predicate_json(&p, &v, &c, &co));
+        am.variants_dirty = Set(Some(true));
+        am.update(&txn).await?;
+    }
     txn.commit().await?;
     Ok(())
 }
 
-/// Sale channel listings (Django `saleChannelListingUpdate`): links are
-/// authoritative; the reward follows iff exactly one distinct value is
-/// given (the rule holds a single shared reward — documented boundary).
+/// Sale channel listings (Django `saleChannelListingUpdate`): supports
+/// multiple rules per sale (one per distinct reward value), validates
+/// duplicates/overlaps/percentage bounds/currency precision, and removes
+/// channels across all rules of the sale.
 pub async fn sale_channel_listing(
     db: &sea_orm::DatabaseConnection,
     promotion_id: Uuid,
     add: &[(i32, Decimal)],
     remove: &[i32],
 ) -> Result<()> {
-    for (_, val) in add {
+    let mut add_seen = HashSet::with_capacity(add.len());
+    for (ch, val) in add {
+        if !add_seen.insert(*ch) {
+            return Err(fail("Duplicated channel ID in addChannels."));
+        }
         if *val <= Decimal::ZERO {
             return Err(fail("reward value must be positive"));
         }
     }
-    let txn = db.begin().await?;
-    let rid = sale_rule_id(&txn, promotion_id).await?;
-    for (ch, _) in add {
-        let exists = discount_promotionrule_channels::Entity::find()
-            .filter(discount_promotionrule_channels::Column::PromotionruleId.eq(rid))
-            .filter(discount_promotionrule_channels::Column::ChannelId.eq(*ch))
-            .one(&txn)
-            .await?
-            .is_some();
-        if !exists {
-            discount_promotionrule_channels::ActiveModel {
-                promotionrule_id: Set(rid),
-                channel_id: Set(*ch),
-                ..Default::default()
-            }
-            .insert(&txn)
-            .await?;
+    let mut rem_seen = HashSet::with_capacity(remove.len());
+    for ch in remove {
+        if !rem_seen.insert(*ch) {
+            return Err(fail("Duplicated channel ID in removeChannels."));
+        }
+        if add_seen.contains(ch) {
+            return Err(fail("The same object cannot be in both lists."));
         }
     }
-    if !remove.is_empty() {
-        discount_promotionrule_channels::Entity::delete_many()
-            .filter(discount_promotionrule_channels::Column::PromotionruleId.eq(rid))
-            .filter(discount_promotionrule_channels::Column::ChannelId.is_in(remove.to_vec()))
-            .exec(&txn)
-            .await?;
-    }
-    let mut distinct: Vec<Decimal> = add.iter().map(|(_, v)| *v).collect();
-    distinct.sort();
-    distinct.dedup();
-    if let Some(rule) = discount_promotionrule::Entity::find_by_id(rid)
+
+    let txn = db.begin().await?;
+    if discount_promotion::Entity::find_by_id(promotion_id)
         .lock(LockType::Update)
         .one(&txn)
         .await?
+        .is_none()
     {
-        let mut am: discount_promotionrule::ActiveModel = rule.into();
-        if let [only] = distinct.as_slice() {
-            am.reward_value = Set(Some(*only));
-        }
-        am.variants_dirty = Set(Some(true));
-        am.update(&txn).await?;
+        return Err(fail(format!("promotion {promotion_id} not found")));
     }
-    crate::promo_recalc::mark_rule_products_dirty(&txn, rid).await?;
+    let rules = discount_promotionrule::Entity::find()
+        .filter(discount_promotionrule::Column::PromotionId.eq(promotion_id))
+        .order_by_asc(discount_promotionrule::Column::Id)
+        .lock(LockType::Update)
+        .all(&txn)
+        .await?;
+    if rules.is_empty() {
+        return Err(fail("sale has no rule"));
+    }
+
+    let template = rules[0].clone();
+    let is_pct = template.reward_value_type.as_deref() == Some("percentage");
+    let add_ch_ids: Vec<i32> = add.iter().map(|(c, _)| *c).collect();
+    let ch_curr: HashMap<i32, String> = channel_currencies(&txn, &add_ch_ids)
+        .await?
+        .into_iter()
+        .collect();
+    for (ch, val) in add {
+        if is_pct {
+            if !is_percentage_valid(*val) {
+                return Err(fail("Percentage reward value must be between 0 and 100."));
+            }
+        } else if let Some(curr) = ch_curr.get(ch) {
+            if !has_valid_precision(*val, curr) {
+                return Err(fail(format!(
+                    "Invalid price precision for currency {curr}."
+                )));
+            }
+        }
+    }
+
+    let mut rule_ids: Vec<Uuid> = rules.iter().map(|r| r.id).collect();
+    // Map each existing rule to its channel set.
+    let links = discount_promotionrule_channels::Entity::find()
+        .filter(discount_promotionrule_channels::Column::PromotionruleId.is_in(rule_ids.clone()))
+        .all(&txn)
+        .await?;
+    let mut rule_channels: HashMap<Uuid, HashSet<i32>> = HashMap::new();
+    let mut ch_to_rule: HashMap<i32, Uuid> = HashMap::new();
+    for l in links {
+        rule_channels
+            .entry(l.promotionrule_id)
+            .or_default()
+            .insert(l.channel_id);
+        ch_to_rule.insert(l.channel_id, l.promotionrule_id);
+    }
+
+    // Remove requested channels from ALL rules of the sale.
+    if !remove.is_empty() {
+        discount_promotionrule_channels::Entity::delete_many()
+            .filter(discount_promotionrule_channels::Column::PromotionruleId.is_in(rule_ids.clone()))
+            .filter(discount_promotionrule_channels::Column::ChannelId.is_in(remove.to_vec()))
+            .exec(&txn)
+            .await?;
+        for ch in remove {
+            if let Some(rid) = ch_to_rule.remove(ch) {
+                if let Some(set) = rule_channels.get_mut(&rid) {
+                    set.remove(ch);
+                }
+            }
+        }
+    }
+
+    let mut rule_map: HashMap<Uuid, discount_promotionrule::Model> =
+        rules.into_iter().map(|r| (r.id, r)).collect();
+
+    for (ch, val) in add {
+        if let Some(&existing_rid) = ch_to_rule.get(ch) {
+            // Channel already linked to a rule on this sale: update value in place.
+            if let Some(rm) = rule_map.get(&existing_rid).cloned() {
+                if rm.reward_value != Some(*val) {
+                    let mut am: discount_promotionrule::ActiveModel = rm.clone().into();
+                    am.reward_value = Set(Some(*val));
+                    am.variants_dirty = Set(Some(true));
+                    let updated = am.update(&txn).await?;
+                    rule_map.insert(existing_rid, updated);
+                }
+            }
+            continue;
+        }
+        // Prefer an existing rule with the same reward value, or an empty-channel rule.
+        let target_rid = rule_ids
+            .iter()
+            .copied()
+            .find(|rid| rule_map.get(rid).and_then(|r| r.reward_value) == Some(*val))
+            .or_else(|| {
+                rule_ids.iter().copied().find(|rid| {
+                    rule_channels.get(rid).map(|s| s.is_empty()).unwrap_or(true)
+                        && rule_map.get(rid).and_then(|r| r.reward_value).is_none()
+                })
+            });
+        let rid = match target_rid {
+            Some(rid) => {
+                if let Some(rm) = rule_map.get(&rid).cloned() {
+                    let mut am: discount_promotionrule::ActiveModel = rm.into();
+                    am.reward_value = Set(Some(*val));
+                    am.variants_dirty = Set(Some(true));
+                    let updated = am.update(&txn).await?;
+                    rule_map.insert(rid, updated);
+                }
+                rid
+            }
+            None => {
+                let new_id = Uuid::new_v4();
+                let inserted = discount_promotionrule::ActiveModel {
+                    id: Set(new_id),
+                    name: Set(template.name.clone()),
+                    description: Set(template.description.clone()),
+                    catalogue_predicate: Set(template.catalogue_predicate.clone()),
+                    order_predicate: Set(template.order_predicate.clone()),
+                    reward_value_type: Set(template.reward_value_type.clone()),
+                    reward_value: Set(Some(*val)),
+                    promotion_id: Set(promotion_id),
+                    reward_type: Set(template.reward_type.clone()),
+                    variants_dirty: Set(Some(true)),
+                    ..Default::default()
+                }
+                .insert(&txn)
+                .await?;
+                rule_ids.push(new_id);
+                rule_map.insert(new_id, inserted);
+                new_id
+            }
+        };
+        discount_promotionrule_channels::ActiveModel {
+            promotionrule_id: Set(rid),
+            channel_id: Set(*ch),
+            ..Default::default()
+        }
+        .insert(&txn)
+        .await?;
+        rule_channels.entry(rid).or_default().insert(*ch);
+        ch_to_rule.insert(*ch, rid);
+    }
+
+    for rid in &rule_ids {
+        if let Some(rm) = rule_map.get(rid).cloned() {
+            if rm.variants_dirty != Some(true) {
+                let mut am: discount_promotionrule::ActiveModel = rm.into();
+                am.variants_dirty = Set(Some(true));
+                am.update(&txn).await?;
+            }
+        }
+        crate::promo_recalc::mark_rule_products_dirty(&txn, *rid).await?;
+    }
     txn.commit().await?;
     Ok(())
 }

@@ -9,8 +9,9 @@ use serde_json::json;
 use uuid::Uuid;
 
 use super::common::{
-    email_taken, fail, identity, in_scope, manageable_after_removal, new_token_key,
-    not_manageable_permissions_after_user_removal, set_grants, user_perm_codes,
+    default_customer_type_id, email_taken, fail, identity, in_scope, manageable_after_removal,
+    new_token_key, not_manageable_permissions_after_user_removal, set_grants,
+    update_user_search_vector, user_perm_codes,
 };
 use super::event::log_event;
 use crate::{
@@ -75,6 +76,10 @@ pub async fn create_staff(
         }
     }
     let txn = db.begin().await?;
+    let resolved_ct = match input.customer_type_id {
+        Some(ct) => Some(ct),
+        None => default_customer_type_id(&txn).await?,
+    };
     // Unusable password marker (Django `set_unusable_password`): the hash
     // can never verify, so the account is login-dead until setPassword.
     let unusable = format!("!{}", Uuid::new_v4());
@@ -99,7 +104,7 @@ pub async fn create_staff(
         metadata: Set(input.metadata.clone().unwrap_or(json!({}))),
         private_metadata: Set(input.private_metadata.clone().unwrap_or(json!({}))),
         external_reference: Set(input.external_reference.clone()),
-        customer_type_id: Set(input.customer_type_id),
+        customer_type_id: Set(resolved_ct),
         ..Default::default()
     }
     .insert(&txn)
@@ -110,6 +115,7 @@ pub async fn create_staff(
         txn.rollback().await?;
         return Err(fail("you cannot manage users with out-of-scope permissions"));
     }
+    update_user_search_vector(&txn, id).await?;
     log_event(&txn, id, "account_created", None, json!({})).await?;
     txn.commit().await?;
     Ok(id)
@@ -139,6 +145,10 @@ pub async fn create_customer(
         }
     }
     let txn = db.begin().await?;
+    let resolved_ct = match input.customer_type_id {
+        Some(ct) => Some(ct),
+        None => default_customer_type_id(&txn).await?,
+    };
     let unusable = format!("!{}", Uuid::new_v4());
     let id = account_user::ActiveModel {
         email: Set(email),
@@ -161,13 +171,14 @@ pub async fn create_customer(
         metadata: Set(input.metadata.clone().unwrap_or(json!({}))),
         private_metadata: Set(input.private_metadata.clone().unwrap_or(json!({}))),
         external_reference: Set(input.external_reference.clone()),
-        customer_type_id: Set(input.customer_type_id),
+        customer_type_id: Set(resolved_ct),
         ..Default::default()
     }
     .insert(&txn)
     .await?
     .id;
     set_grants(&txn, id, Some(&input.group_ids), Some(&input.permissions)).await?;
+    update_user_search_vector(&txn, id).await?;
     log_event(&txn, id, "account_created", None, json!({})).await?;
     txn.commit().await?;
     Ok(id)
@@ -324,6 +335,7 @@ pub async fn update_user(
             return Err(fail("at least one active staff member with manage_staff must remain"));
         }
     }
+    update_user_search_vector(&txn, target_id).await?;
     txn.commit().await?;
     Ok(())
 }

@@ -47,9 +47,13 @@ fn export_dir() -> std::path::PathBuf {
 fn write_csv(name: &str, header: &[&str], rows: &[Vec<String>]) -> Result<String> {
     let dir = export_dir();
     std::fs::create_dir_all(&dir).map_err(|e| fail(e.to_string()))?;
-    let fname = format!("{name}-{}.csv", Utc::now().timestamp_millis());
+    let fname = format!(
+        "{name}-{}-{}.csv",
+        Utc::now().timestamp_millis(),
+        uuid::Uuid::new_v4().simple()
+    );
     let path = dir.join(&fname);
-    let mut w = csv_writer(&path)?;
+    let mut w = Vec::with_capacity(rows.len() + 1);
     w.push(header.join(","));
     for r in rows {
         w.push(r.iter().map(|s| escape(s)).collect::<Vec<_>>().join(","));
@@ -58,12 +62,8 @@ fn write_csv(name: &str, header: &[&str], rows: &[Vec<String>]) -> Result<String
     Ok(format!("exports/{fname}"))
 }
 
-fn csv_writer(_path: &std::path::Path) -> Result<Vec<String>> {
-    Ok(vec![])
-}
-
 fn escape(s: &str) -> String {
-    if s.contains([',', '"', '\n']) {
+    if s.contains([',', '"', '\n', '\r']) {
         format!("\"{}\"", s.replace('"', "\"\""))
     } else {
         s.to_string()
@@ -71,9 +71,19 @@ fn escape(s: &str) -> String {
 }
 
 fn xml_escape(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            c if (c as u32) < 0x20 && !matches!(c, '\t' | '\n' | '\r') => {}
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 /// Minimal XLSX workbook (inline strings, no shared-strings table or styles
@@ -117,7 +127,11 @@ fn write_xlsx(name: &str, header: &[&str], rows: &[Vec<String>]) -> Result<Strin
     ];
     let dir = export_dir();
     std::fs::create_dir_all(&dir).map_err(|e| fail(e.to_string()))?;
-    let fname = format!("{name}-{}.xlsx", Utc::now().timestamp_millis());
+    let fname = format!(
+        "{name}-{}-{}.xlsx",
+        Utc::now().timestamp_millis(),
+        uuid::Uuid::new_v4().simple()
+    );
     let path = dir.join(&fname);
     let file = std::fs::File::create(&path).map_err(|e| fail(e.to_string()))?;
     let mut zip = zip::ZipWriter::new(file);
@@ -153,22 +167,24 @@ fn write_table(
 
 /// Export event types — mirrors `ExportEvents` in `saleor/csv/__init__.py`.
 pub mod events {
-    pub const STARTED: &str = "export_started";
+    pub const STARTED: &str = "export_pending";
     pub const SUCCESS: &str = "export_success";
     pub const FAILED: &str = "export_failed";
+    pub const DELETED: &str = "export_deleted";
 }
 
-async fn record_event(
+async fn record_event_with_app(
     db: &impl ConnectionTrait,
     file_id: i32,
     event_type: &str,
     user_id: Option<i32>,
+    app_id: Option<i32>,
 ) -> Result<()> {
     csv_exportevent::ActiveModel {
         date: Set(Utc::now().into()),
         r#type: Set(event_type.to_string()),
         parameters: Set(serde_json::json!({})),
-        app_id: Set(None),
+        app_id: Set(app_id),
         export_file_id: Set(file_id),
         user_id: Set(user_id),
         ..Default::default()
@@ -182,6 +198,14 @@ async fn record_event(
 /// file row and its first event commit together so the prune beat can never
 /// observe a half-opened (eventless) job and delete it mid-export.
 pub async fn open_job(db: &sea_orm::DatabaseConnection, user_id: Option<i32>) -> Result<i32> {
+    open_job_by_actor(db, user_id, None).await
+}
+
+pub async fn open_job_by_actor(
+    db: &sea_orm::DatabaseConnection,
+    user_id: Option<i32>,
+    app_id: Option<i32>,
+) -> Result<i32> {
     use sea_orm::TransactionTrait;
     let txn = db.begin().await?;
     let t = Utc::now();
@@ -190,14 +214,14 @@ pub async fn open_job(db: &sea_orm::DatabaseConnection, user_id: Option<i32>) ->
         created_at: Set(t.into()),
         updated_at: Set(t.into()),
         content_file: Set(None),
-        app_id: Set(None),
+        app_id: Set(app_id),
         user_id: Set(user_id),
         message: Set(None),
         ..Default::default()
     }
     .insert(&txn)
     .await?;
-    record_event(&txn, row.id, events::STARTED, user_id).await?;
+    record_event_with_app(&txn, row.id, events::STARTED, user_id, app_id).await?;
     txn.commit().await?;
     Ok(row.id)
 }
@@ -208,26 +232,32 @@ async fn finish_job(
     path: &str,
     user_id: Option<i32>,
 ) -> Result<()> {
-    if let Some(row) = csv_exportfile::Entity::find_by_id(id).one(db).await? {
+    use sea_orm::TransactionTrait;
+    let txn = db.begin().await?;
+    if let Some(row) = csv_exportfile::Entity::find_by_id(id).one(&txn).await? {
         let mut am: csv_exportfile::ActiveModel = row.into();
         am.status = Set("success".to_string());
         am.content_file = Set(Some(path.to_string()));
         am.updated_at = Set(Utc::now().into());
-        am.update(db).await?;
+        am.update(&txn).await?;
     }
-    record_event(db, id, events::SUCCESS, user_id).await?;
+    record_event_with_app(&txn, id, events::SUCCESS, user_id, None).await?;
+    txn.commit().await?;
     Ok(())
 }
 
 async fn fail_job(db: &sea_orm::DatabaseConnection, id: i32, message: &str, user_id: Option<i32>) {
-    if let Ok(Some(row)) = csv_exportfile::Entity::find_by_id(id).one(db).await {
+    use sea_orm::TransactionTrait;
+    let Ok(txn) = db.begin().await else { return };
+    if let Ok(Some(row)) = csv_exportfile::Entity::find_by_id(id).one(&txn).await {
         let mut am: csv_exportfile::ActiveModel = row.into();
         am.status = Set("failed".to_string());
         am.message = Set(Some(message.to_string()));
         am.updated_at = Set(Utc::now().into());
-        let _ = am.update(db).await;
+        let _ = am.update(&txn).await;
     }
-    let _ = record_event(db, id, events::FAILED, user_id).await;
+    let _ = record_event_with_app(&txn, id, events::FAILED, user_id, None).await;
+    let _ = txn.commit().await;
 }
 
 /// Export gift cards (scope ALL or IDS).
@@ -237,11 +267,7 @@ pub async fn export_gift_cards(
     ids: Option<Vec<i32>>,
     format: ExportFormat,
 ) -> Result<i32> {
-    let job = open_job(db, user_id).await;
-    let job = match job {
-        Ok(j) => j,
-        Err(e) => return Err(e),
-    };
+    let job = open_job(db, user_id).await?;
     let out: Result<i32> = async {
         let mut q = giftcard_giftcard::Entity::find().order_by_asc(giftcard_giftcard::Column::Id);
         if let Some(list) = ids {
@@ -423,7 +449,7 @@ fn retention_cutoff() -> chrono::DateTime<Utc> {
         } else {
             return None;
         };
-        Some(n * mult)
+        Some(n.saturating_mul(mult))
     }
     let delta = std::env::var("EXPORT_FILES_TIMEDELTA")
         .ok()
@@ -487,18 +513,26 @@ pub async fn prune_old_export_files(db: &sea_orm::DatabaseConnection) -> Result<
             // already be gone). Rows are still deleted either way.
             let p = std::path::Path::new(&rel);
             if !p.is_absolute()
-                && !p
-                    .components()
-                    .any(|c| matches!(c, std::path::Component::ParentDir))
+                && !p.components().any(|c| {
+                    matches!(
+                        c,
+                        std::path::Component::ParentDir
+                            | std::path::Component::RootDir
+                            | std::path::Component::Prefix(_)
+                    )
+                })
             {
                 let _ = std::fs::remove_file(media_base.join(p));
             }
         }
+        use sea_orm::TransactionTrait;
+        let txn = db.begin().await?;
         csv_exportevent::Entity::delete_many()
             .filter(csv_exportevent::Column::ExportFileId.eq(id))
-            .exec(db)
+            .exec(&txn)
             .await?;
-        csv_exportfile::Entity::delete_by_id(id).exec(db).await?;
+        csv_exportfile::Entity::delete_by_id(id).exec(&txn).await?;
+        txn.commit().await?;
         removed += 1;
     }
     Ok(removed)

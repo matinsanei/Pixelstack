@@ -12,6 +12,7 @@ use rust_decimal::Decimal;
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait,
     QueryFilter, QuerySelect, Set, TransactionTrait,
+    sea_query::LockType,
 };
 use serde_json::json;
 
@@ -81,13 +82,17 @@ pub async fn create_channel(
     db: &DatabaseConnection,
     new: NewChannel,
 ) -> Result<ChannelView> {
-    if new.slug.is_empty() || new.name.is_empty() {
+    let name = new.name.trim().to_string();
+    let slug = new.slug.trim().to_string();
+    let currency_code = new.currency_code.trim().to_ascii_uppercase();
+    let default_country = new.default_country.trim().to_ascii_uppercase();
+    if slug.is_empty() || name.is_empty() {
         return Err(fail("channel needs a name and a slug"));
     }
-    if new.currency_code.len() != 3 {
+    if currency_code.len() != 3 || !currency_code.chars().all(|c| c.is_ascii_alphabetic()) {
         return Err(fail("currency_code must be a 3-letter ISO code"));
     }
-    if new.default_country.len() != 2 {
+    if default_country.len() != 2 || !default_country.chars().all(|c| c.is_ascii_alphabetic()) {
         return Err(fail("default_country must be a 2-letter ISO code"));
     }
     let strategy = if new.allocation_strategy.is_empty() {
@@ -102,21 +107,23 @@ pub async fn create_channel(
     let taken: bool = channel_channel::Entity::find()
         .select_only()
         .column(channel_channel::Column::Id)
-        .filter(channel_channel::Column::Slug.eq(&new.slug))
+        .filter(channel_channel::Column::Slug.eq(&slug))
         .into_tuple::<i32>()
         .one(&txn)
         .await?
         .is_some();
     if taken {
-        return Err(fail(format!("channel slug '{}' is taken", new.slug)));
+        return Err(fail(format!(
+            "channel with this slug already exists ('{}' is taken)",
+            slug
+        )));
     }
-    let slug = new.slug.clone();
     let row = channel_channel::ActiveModel {
-        name: Set(new.name),
+        name: Set(name),
         slug: Set(slug.clone()),
         is_active: Set(true),
-        currency_code: Set(new.currency_code.to_uppercase()),
-        default_country: Set(new.default_country.to_uppercase()),
+        currency_code: Set(currency_code),
+        default_country: Set(default_country),
         allocation_strategy: Set(strategy),
         automatically_confirm_all_new_orders: Set(Some(true)),
         automatically_fulfill_non_shippable_gift_card: Set(Some(true)),
@@ -180,27 +187,36 @@ pub struct ChannelPatch {
     pub auto_confirm: Option<bool>,
 }
 
+async fn lock_channel_id_by_slug(txn: &impl ConnectionTrait, slug: &str) -> Result<i32> {
+    // Raw SELECT id ... FOR UPDATE — never decode full channel_channel (INTERVAL column).
+    let row = txn
+        .query_one(sea_orm::Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT id FROM channel_channel WHERE slug = $1 FOR UPDATE",
+            [slug.into()],
+        ))
+        .await?;
+    match row {
+        Some(r) => Ok(r.try_get::<i32>("", "id")?),
+        None => Err(fail(format!("channel '{slug}' not found"))),
+    }
+}
+
 pub async fn update_channel(
     db: &DatabaseConnection,
     slug: &str,
     patch: ChannelPatch,
 ) -> Result<ChannelView> {
     let txn = db.begin().await?;
-    let row = channel_channel::Entity::find()
-        .filter(channel_channel::Column::Slug.eq(slug))
-        .select_only()
-        .column(channel_channel::Column::Id)
-        .into_tuple::<i32>()
-        .one(&txn)
-        .await?
-        .ok_or_else(|| fail(format!("channel '{slug}' not found")))?;
+    let row = lock_channel_id_by_slug(&txn, slug).await?;
     if let Some(s) = &patch.allocation_strategy {
         if !valid_allocation_strategy(s) {
             return Err(fail("unknown allocation strategy"));
         }
     }
     if let Some(c) = &patch.default_country {
-        if c.len() != 2 {
+        let trimmed = c.trim();
+        if trimmed.len() != 2 || !trimmed.chars().all(|ch| ch.is_ascii_alphabetic()) {
             return Err(fail("default_country must be a 2-letter ISO code"));
         }
     }
@@ -211,16 +227,17 @@ pub async fn update_channel(
         sets.push(format!("{col} = ${}", vals.len()));
     };
     if let Some(n) = patch.name {
-        if n.is_empty() {
+        let trimmed = n.trim().to_string();
+        if trimmed.is_empty() {
             return Err(fail("channel name cannot be empty"));
         }
-        push("name", n.into());
+        push("name", trimmed.into());
     }
     if let Some(a) = patch.is_active {
         push("is_active", a.into());
     }
     if let Some(c) = patch.default_country {
-        push("default_country", c.to_uppercase().into());
+        push("default_country", c.trim().to_ascii_uppercase().into());
     }
     if let Some(s) = patch.allocation_strategy {
         push("allocation_strategy", s.into());
@@ -251,14 +268,7 @@ pub async fn update_channel(
 /// financial history is never orphaned (Django blocks this too).
 pub async fn delete_channel(db: &DatabaseConnection, slug: &str) -> Result<()> {
     let txn = db.begin().await?;
-    let row: i32 = channel_channel::Entity::find()
-        .select_only()
-        .column(channel_channel::Column::Id)
-        .filter(channel_channel::Column::Slug.eq(slug))
-        .into_tuple()
-        .one(&txn)
-        .await?
-        .ok_or_else(|| fail(format!("channel '{slug}' not found")))?;
+    let row = lock_channel_id_by_slug(&txn, slug).await?;
     if order_order::Entity::find()
         .select_only()
         .column(order_order::Column::Id)
@@ -281,6 +291,49 @@ pub async fn delete_channel(db: &DatabaseConnection, slug: &str) -> Result<()> {
     {
         return Err(fail("cannot delete a channel with checkouts"));
     }
+    // Drop warehouse-to-shipping-zone links that would lose their last common
+    // channel when this channel is removed (Django channel_delete parity).
+    txn.execute(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "DELETE FROM warehouse_warehouse_shipping_zones wz \
+         WHERE wz.warehouse_id IN (SELECT warehouse_id FROM warehouse_channelwarehouse WHERE channel_id = $1) \
+           AND wz.shippingzone_id IN (SELECT shippingzone_id FROM shipping_shippingzone_channels WHERE channel_id = $1) \
+           AND NOT EXISTS ( \
+             SELECT 1 FROM warehouse_channelwarehouse cw \
+             JOIN shipping_shippingzone_channels szc ON szc.channel_id = cw.channel_id \
+             WHERE cw.warehouse_id = wz.warehouse_id \
+               AND szc.shippingzone_id = wz.shippingzone_id \
+               AND cw.channel_id <> $1 \
+           )",
+        [row.into()],
+    ))
+    .await?;
+    // Delete FK children before deleting channel_channel.
+    txn.execute(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "DELETE FROM tax_taxconfigurationpercountry WHERE tax_configuration_id IN \
+         (SELECT id FROM tax_taxconfiguration WHERE channel_id = $1)",
+        [row.into()],
+    ))
+    .await?;
+    for sql in [
+        "DELETE FROM tax_taxconfiguration WHERE channel_id = $1",
+        "DELETE FROM product_collectionchannellisting WHERE channel_id = $1",
+        "DELETE FROM shipping_shippingmethodchannellisting WHERE channel_id = $1",
+        "DELETE FROM shipping_shippingzone_channels WHERE channel_id = $1",
+        "DELETE FROM warehouse_channelwarehouse WHERE channel_id = $1",
+        "DELETE FROM discount_voucherchannellisting WHERE channel_id = $1",
+        "DELETE FROM discount_promotionrule_channels WHERE channel_id = $1",
+        "DELETE FROM account_group_channels WHERE channel_id = $1",
+        "DELETE FROM plugins_pluginconfiguration WHERE channel_id = $1",
+    ] {
+        txn.execute(sea_orm::Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            sql,
+            [row.into()],
+        ))
+        .await?;
+    }
     product_productchannellisting::Entity::delete_many()
         .filter(product_productchannellisting::Column::ChannelId.eq(row))
         .exec(&txn)
@@ -289,7 +342,12 @@ pub async fn delete_channel(db: &DatabaseConnection, slug: &str) -> Result<()> {
         .filter(product_productvariantchannellisting::Column::ChannelId.eq(row))
         .exec(&txn)
         .await?;
-    channel_channel::Entity::delete_by_id(row).exec(&txn).await?;
+    txn.execute(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "DELETE FROM channel_channel WHERE id = $1",
+        [row.into()],
+    ))
+    .await?;
     txn.commit().await?;
     Ok(())
 }
@@ -302,12 +360,13 @@ pub async fn set_product_listing(
     is_published: bool,
     visible_in_listings: bool,
 ) -> Result<()> {
-    let (ch_id, currency) = channel_info(db, channel_slug).await?;
+    let txn = db.begin().await?;
+    let (ch_id, currency) = channel_info(&txn, channel_slug).await?;
     let exists = product_product::Entity::find_by_id(product_id)
         .select_only()
         .column(product_product::Column::Id)
         .into_tuple::<i32>()
-        .one(db)
+        .one(&txn)
         .await?
         .is_some();
     if !exists {
@@ -316,7 +375,8 @@ pub async fn set_product_listing(
     let existing = product_productchannellisting::Entity::find()
         .filter(product_productchannellisting::Column::ChannelId.eq(ch_id))
         .filter(product_productchannellisting::Column::ProductId.eq(product_id))
-        .one(db)
+        .lock(LockType::Update)
+        .one(&txn)
         .await?;
     match existing {
         Some(row) => {
@@ -326,7 +386,7 @@ pub async fn set_product_listing(
             if is_published {
                 am.published_at = Set(Some(chrono::Utc::now().into()));
             }
-            am.update(db).await?;
+            am.update(&txn).await?;
         }
         None => {
             product_productchannellisting::ActiveModel {
@@ -338,10 +398,11 @@ pub async fn set_product_listing(
                 visible_in_listings: Set(visible_in_listings),
                 ..Default::default()
             }
-            .insert(db)
+            .insert(&txn)
             .await?;
         }
     }
+    txn.commit().await?;
     Ok(())
 }
 
@@ -358,12 +419,18 @@ pub async fn set_variant_price(
             return Err(fail("price cannot be negative"));
         }
     }
-    let (ch_id, currency) = channel_info(db, channel_slug).await?;
+    if let Some(cp) = cost_price {
+        if cp < Decimal::ZERO {
+            return Err(fail("cost price cannot be negative"));
+        }
+    }
+    let txn = db.begin().await?;
+    let (ch_id, currency) = channel_info(&txn, channel_slug).await?;
     let exists = product_productvariant::Entity::find_by_id(variant_id)
         .select_only()
         .column(product_productvariant::Column::Id)
         .into_tuple::<i32>()
-        .one(db)
+        .one(&txn)
         .await?
         .is_some();
     if !exists {
@@ -372,7 +439,8 @@ pub async fn set_variant_price(
     let existing = product_productvariantchannellisting::Entity::find()
         .filter(product_productvariantchannellisting::Column::ChannelId.eq(ch_id))
         .filter(product_productvariantchannellisting::Column::VariantId.eq(variant_id))
-        .one(db)
+        .lock(LockType::Update)
+        .one(&txn)
         .await?;
     match existing {
         Some(row) => {
@@ -384,7 +452,7 @@ pub async fn set_variant_price(
                 am.cost_price_amount = Set(cost_price);
             }
             am.currency = Set(currency);
-            am.update(db).await?;
+            am.update(&txn).await?;
         }
         None => {
             product_productvariantchannellisting::ActiveModel {
@@ -395,10 +463,11 @@ pub async fn set_variant_price(
                 cost_price_amount: Set(cost_price),
                 ..Default::default()
             }
-            .insert(db)
+            .insert(&txn)
             .await?;
         }
     }
+    txn.commit().await?;
     Ok(())
 }
 
@@ -433,16 +502,8 @@ pub async fn update_channel_settings(
     slug: &str,
     patch: ChannelSettingsPatch,
 ) -> Result<ChannelView> {
-    use sea_orm::TransactionTrait;
     let txn = db.begin().await?;
-    let row: i32 = channel_channel::Entity::find()
-        .filter(channel_channel::Column::Slug.eq(slug))
-        .select_only()
-        .column(channel_channel::Column::Id)
-        .into_tuple::<i32>()
-        .one(&txn)
-        .await?
-        .ok_or_else(|| fail(format!("channel '{slug}' not found")))?;
+    let row = lock_channel_id_by_slug(&txn, slug).await?;
     if let Some(s) = &patch.allocation_strategy {
         if !valid_allocation_strategy(s) {
             return Err(fail("unknown allocation strategy"));
@@ -481,13 +542,28 @@ pub async fn update_channel_settings(
         push("allow_unpaid_orders", x.into());
     }
     if let Some(x) = patch.expire_orders_after {
-        push("expire_orders_after", x.into());
+        match x {
+            Some(v) if v < 0 => {
+                return Err(fail("expireOrdersAfter cannot be negative"));
+            }
+            Some(0) | None => push("expire_orders_after", Option::<i32>::None.into()),
+            Some(v) => push("expire_orders_after", Some(v).into()),
+        }
     }
     if let Some(s) = patch.delete_expired_after {
-        let interval_str = if let Ok(days) = s.trim().parse::<i32>() {
+        let trimmed = s.trim();
+        let interval_str = if let Ok(days) = trimmed.parse::<i32>() {
+            if !(1..=120).contains(&days) {
+                return Err(fail(
+                    "deleteExpiredOrdersAfter must be between 1 and 120 days",
+                ));
+            }
             format!("{days} days")
         } else {
-            s
+            if trimmed.is_empty() {
+                return Err(fail("deleteExpiredOrdersAfter cannot be empty"));
+            }
+            trimmed.to_string()
         };
         push("delete_expired_orders_after", interval_str.into());
     }
@@ -535,7 +611,33 @@ pub async fn add_channel_zones(
     zone_ids: &[i32],
 ) -> Result<()> {
     let txn = db.begin().await?;
+    let ch_exists = txn
+        .query_one(sea_orm::Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT id FROM channel_channel WHERE id = $1 FOR UPDATE",
+            [channel_id.into()],
+        ))
+        .await?
+        .is_some();
+    if !ch_exists {
+        return Err(fail(format!("channel {channel_id} not found")));
+    }
+    let mut seen = std::collections::HashSet::new();
     for zid in zone_ids {
+        if !seen.insert(*zid) {
+            continue;
+        }
+        let z_exists = txn
+            .query_one(sea_orm::Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "SELECT id FROM shipping_shippingzone WHERE id = $1",
+                [(*zid).into()],
+            ))
+            .await?
+            .is_some();
+        if !z_exists {
+            return Err(fail(format!("shipping zone {zid} not found")));
+        }
         let exists = shipping_shippingzone_channels::Entity::find()
             .filter(shipping_shippingzone_channels::Column::ShippingzoneId.eq(*zid))
             .filter(shipping_shippingzone_channels::Column::ChannelId.eq(channel_id))

@@ -139,6 +139,14 @@ fn shop_err(message: String) -> gen::ShopError {
 
 /// Customer-type assembly with ordered attributes (modeling pages).
 async fn assemble_customer_type(db: &sea_orm::DatabaseConnection, ct: i32) -> Result<Option<gen::CustomerType>, String> {
+    assemble_customer_type_filtered(db, ct, true).await
+}
+
+async fn assemble_customer_type_filtered(
+    db: &sea_orm::DatabaseConnection,
+    ct: i32,
+    include_hidden: bool,
+) -> Result<Option<gen::CustomerType>, String> {
     use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
     let Some(m) = saleor_rustify_db::entities::account_customertype::Entity::find_by_id(ct)
         .one(db).await.map_err(|e| e.to_string())? else { return Ok(None) };
@@ -154,6 +162,18 @@ async fn assemble_customer_type(db: &sea_orm::DatabaseConnection, ct: i32) -> Re
         .into_tuple::<i32>().all(db).await.map_err(|e| e.to_string())?;
     let mut attributes = vec![];
     for aid in aids {
+        if !include_hidden {
+            let vis: Option<bool> = saleor_rustify_db::entities::attribute_attribute::Entity::find_by_id(aid)
+                .select_only()
+                .column(saleor_rustify_db::entities::attribute_attribute::Column::VisibleInStorefront)
+                .into_tuple::<bool>()
+                .one(db)
+                .await
+                .map_err(|e| e.to_string())?;
+            if vis != Some(true) {
+                continue;
+            }
+        }
         if let Some(attr) = crate::catalog::assemble_attribute(db, aid).await.map_err(|e| e.to_string())? {
             attributes.push(attr);
         }
@@ -643,15 +663,22 @@ async fn assemble_group(db: &sea_orm::DatabaseConnection, gid: i32, can_manage: 
         .filter(saleor_rustify_db::entities::account_group_channels::Column::GroupId.eq(gid))
         .into_tuple::<i32>().all(db).await.map_err(|e| e.to_string())?;
     let all_channels = saleor_rustify_db::commerce::list_channels(db).await.unwrap_or_default();
+    let accessible_channels = if g.restricted_access_to_channels {
+        all_channels
+            .iter()
+            .filter(|c| channel_ids.contains(&c.id))
+            .map(lite_channel)
+            .collect()
+    } else {
+        all_channels.iter().map(lite_channel).collect()
+    };
     Ok(Some(gen::Group {
         id: Some(ID(crate::common::gid("Group", gid))),
         name: Some(g.name),
         users,
         permissions,
         user_can_manage: Some(can_manage),
-        accessible_channels: all_channels.iter()
-            .filter(|c| channel_ids.contains(&c.id))
-            .map(lite_channel).collect(),
+        accessible_channels,
         restricted_access_to_channels: Some(g.restricted_access_to_channels),
     }))
 }
@@ -1038,10 +1065,13 @@ impl AccountQuery {
     // ------------------------------------------------------------------
 
     async fn customer_type(&self, ctx: &Context<'_>, id: ID) -> Result<Option<gen::CustomerType>> {
-        require_any_perm(ctx, &["manage_staff", "manage_users"]).await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let Some(ct) = saleor_rustify_db::catalog::parse_gid(&id.0) else { return Ok(None) };
-        assemble_customer_type(db, ct).await.map_err(Error::new)
+        let include_hidden =
+            require_any_perm(ctx, &["manage_customer_types_and_attributes", "manage_users"])
+                .await
+                .is_ok();
+        assemble_customer_type_filtered(db, ct, include_hidden).await.map_err(Error::new)
     }
 
     async fn customer_types(
@@ -1051,9 +1081,12 @@ impl AccountQuery {
         #[graphql(name = "sortBy")] sort_by: Option<gen::CustomerTypeSortingInput>,
         before: Option<String>, after: Option<String>, first: Option<i32>, last: Option<i32>,
     ) -> Result<Option<gen::CustomerTypeCountableConnection>> {
-        require_any_perm(ctx, &["manage_staff", "manage_users"]).await?;
         let _ = (before, last);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
+        let include_hidden =
+            require_any_perm(ctx, &["manage_customer_types_and_attributes", "manage_users"])
+                .await
+                .is_ok();
         let off = after.and_then(|c| crate::common::decode_cursor(&c)).unwrap_or(0);
         let lim = first.unwrap_or(20).clamp(1, 100) as usize;
         use saleor_rustify_db::entities::account_customertype::{Column as CCol, Entity as CEnt};
@@ -1082,8 +1115,13 @@ impl AccountQuery {
         let mut cond = Condition::all();
         if let Some(w) = where_input.as_ref() { cond = apply_where(cond, w); }
         if let Some(s) = search.as_ref().filter(|s| !s.trim().is_empty()) {
-            let like = format!("%{s}%");
-            cond = cond.add(Condition::any().add(CCol::Name.like(like.clone())).add(CCol::Slug.like(like)));
+            use sea_orm::sea_query::{Expr, Func};
+            let pat = format!("%{}%", s.trim().to_lowercase());
+            cond = cond.add(
+                Condition::any()
+                    .add(Expr::expr(Func::lower(Expr::col(CCol::Name))).like(pat.clone()))
+                    .add(Expr::expr(Func::lower(Expr::col(CCol::Slug))).like(pat)),
+            );
         }
         let mut q = CEnt::find().filter(cond);
         let desc = sort_by.as_ref().map(|s| s.direction == gen::OrderDirection::DESC).unwrap_or(false);
@@ -1095,7 +1133,7 @@ impl AccountQuery {
             .into_tuple::<i32>().all(db).await.map_err(|e| Error::new(e.to_string()))?;
         let mut edges = vec![];
         for (i, ct) in rows.iter().skip(off).take(lim).enumerate() {
-            if let Some(node) = assemble_customer_type(db, *ct).await.map_err(Error::new)? {
+            if let Some(node) = assemble_customer_type_filtered(db, *ct, include_hidden).await.map_err(Error::new)? {
                 edges.push(gen::CustomerTypeCountableEdge { cursor: Some(crate::common::encode_cursor(off + i)), node: Some(node) });
             }
         }
@@ -1899,6 +1937,12 @@ impl AccountMutation {
         let ai = address_input_of(&input);
         match saleor_rustify_db::account_writes::create_address(db, uid, &ai).await {
             Ok(aid) => {
+                let meta_val = input.metadata.as_ref().map(|v| crate::common::merge_metadata(&serde_json::Value::Null, v));
+                if let Err(e) = saleor_rustify_db::account_writes::apply_address_extras(
+                    db, aid, meta_val.as_ref(), input.skip_validation,
+                ).await {
+                    return Ok(err(e.to_string()));
+                }
                 let addr = saleor_rustify_db::entities::account_address::Entity::find_by_id(aid)
                     .one(db).await.map_err(|e| Error::new(e.to_string()))?
                     .ok_or_else(|| Error::new("address vanished"))?;
@@ -2043,6 +2087,16 @@ impl AccountMutation {
             phone: input.phone.clone(),
         };
         if let Err(e) = saleor_rustify_db::account_writes::update_address(db, uid, aid, &patch).await {
+            let msg = e.to_string();
+            if msg.contains("does not belong to this user") {
+                return Err(crate::common::permission_denied(&[]));
+            }
+            return Ok(err(msg));
+        }
+        let meta_val = input.metadata.as_ref().map(|v| crate::common::merge_metadata(&serde_json::Value::Null, v));
+        if let Err(e) = saleor_rustify_db::account_writes::apply_address_extras(
+            db, aid, meta_val.as_ref(), input.skip_validation,
+        ).await {
             return Ok(err(e.to_string()));
         }
         let addr = saleor_rustify_db::entities::account_address::Entity::find_by_id(aid)
@@ -2224,6 +2278,12 @@ impl AccountMutation {
         let ai = address_input_of(&input);
         match saleor_rustify_db::account_writes::create_address(db, uid, &ai).await {
             Ok(aid) => {
+                let meta_val = input.metadata.as_ref().map(|v| crate::common::merge_metadata(&serde_json::Value::Null, v));
+                if let Err(e) = saleor_rustify_db::account_writes::apply_address_extras(
+                    db, aid, meta_val.as_ref(), input.skip_validation,
+                ).await {
+                    return Ok(err(e.to_string()));
+                }
                 if let Some(t) = address_type.as_ref() {
                     let kind = match format!("{t:?}").as_str() {
                         "BILLING" => saleor_rustify_db::account_writes::DefaultKind::Billing,
@@ -2251,21 +2311,94 @@ impl AccountMutation {
     async fn permission_group_create(&self, ctx: &Context<'_>, input: gen::PermissionGroupCreateInput) -> Result<gen::PermissionGroupCreate> {
         let req = require_user_perm(ctx, "manage_staff").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let err = |m: String| gen::PermissionGroupCreate { group: None, errors: vec![gerr(None, m)] };
+        let perm_codes: Vec<String> = input
+            .add_permissions
+            .as_ref()
+            .map(|v| v.as_slice())
+            .unwrap_or(&[])
+            .iter()
+            .map(|p| crate::common::permission_enum_codename(*p).to_string())
+            .collect();
+        let user_ids = crate::catalog::gid_vec(input.add_users.clone());
+        let channel_ids = crate::catalog::gid_vec(input.add_channels.clone());
+        let restricted = input.restricted_access_to_channels.unwrap_or(false);
+
+        // Pre-validate permission scope and non-staff users together so both errors
+        // are reported when present (Django `test_permission_group_create_mutation_lack_of_permission_and_customer_user`).
+        let mut pre_errors = Vec::new();
+        let req_super = saleor_rustify_db::account_writes::identity(db, req)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+            .is_some_and(|i| i.is_superuser);
+        if !req_super {
+            let mut oos = false;
+            for c in &perm_codes {
+                if !saleor_rustify_db::auth::has_permission(db, req, c)
+                    .await
+                    .unwrap_or(false)
+                {
+                    oos = true;
+                    break;
+                }
+            }
+            if oos {
+                pre_errors.push(gen::PermissionGroupError {
+                    field: Some("addPermissions".into()),
+                    code: Some("OUT_OF_SCOPE_PERMISSION".into()),
+                    message: Some("you cannot grant out-of-scope permissions".into()),
+                });
+            }
+        }
+        let mut has_non_staff = false;
+        for uid in &user_ids {
+            if let Some(ident) = saleor_rustify_db::account_writes::identity(db, *uid)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+            {
+                if !ident.is_staff {
+                    has_non_staff = true;
+                    break;
+                }
+            }
+        }
+        if has_non_staff {
+            pre_errors.push(gen::PermissionGroupError {
+                field: Some("addUsers".into()),
+                code: Some("ASSIGN_NON_STAFF_MEMBER".into()),
+                message: Some("Cannot assign non-staff user to permission group.".into()),
+            });
+        }
+        if !pre_errors.is_empty() {
+            return Ok(gen::PermissionGroupCreate { group: None, errors: pre_errors });
+        }
+
         let gi = saleor_rustify_db::account_writes::GroupInput {
             name: input.name.clone(),
-            permission_codenames: input.add_permissions.as_ref().map(|v| v.as_slice()).unwrap_or(&[])
-                .iter().map(|p| crate::common::permission_enum_codename(*p).to_string()).collect(),
-            user_ids: crate::catalog::gid_vec(input.add_users.clone()),
-            channel_ids: crate::catalog::gid_vec(input.add_channels.clone()),
-            restricted_access_to_channels: input.restricted_access_to_channels.unwrap_or(false),
+            permission_codenames: perm_codes,
+            user_ids,
+            channel_ids,
+            restricted_access_to_channels: restricted,
         };
         match saleor_rustify_db::account_writes::create_group_full(db, req, &gi).await {
             Ok(gid) => Ok(gen::PermissionGroupCreate {
                 group: assemble_group(db, gid, true).await.map_err(Error::new)?,
                 errors: vec![],
             }),
-            Err(e) => Ok(err(e.to_string())),
+            Err(e) => {
+                let msg = e.to_string();
+                if let Some(rest) = msg.split_once("out-of-scope channel:").map(|(_, r)| r) {
+                    let (field, inner) = rest.split_once(':').unwrap_or(("addChannels", rest));
+                    return Ok(gen::PermissionGroupCreate {
+                        group: None,
+                        errors: vec![gen::PermissionGroupError {
+                            field: Some(field.to_string()),
+                            code: Some("OUT_OF_SCOPE_CHANNEL".into()),
+                            message: Some(inner.to_string()),
+                        }],
+                    });
+                }
+                Ok(gen::PermissionGroupCreate { group: None, errors: vec![gerr(None, msg)] })
+            }
         }
     }
 

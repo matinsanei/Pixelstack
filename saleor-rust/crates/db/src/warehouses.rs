@@ -19,7 +19,7 @@ use uuid::Uuid;
 use crate::{
     entities::{
         account_address, product_productvariant, shipping_shippingzone, warehouse_allocation,
-        warehouse_reservation, warehouse_stock, warehouse_warehouse,
+        warehouse_channelwarehouse, warehouse_reservation, warehouse_stock, warehouse_warehouse,
         warehouse_warehouse_shipping_zones,
     },
     DbError, Result,
@@ -65,7 +65,7 @@ pub async fn create_warehouse(
         .await?
         .is_some()
     {
-        return Err(fail(format!("warehouse slug '{}' is taken", slug)));
+        return Err(fail("Warehouse with this Slug already exists."));
     }
     let addr = account_address::ActiveModel {
         first_name: Set(String::new()),
@@ -75,7 +75,7 @@ pub async fn create_warehouse(
         street_address_2: Set(String::new()),
         city: Set(new.city),
         postal_code: Set(new.postal_code),
-        country: Set(new.country),
+        country: Set(new.country.trim().to_ascii_uppercase()),
         country_area: Set(String::new()),
         phone: Set(String::new()),
         city_area: Set(String::new()),
@@ -118,6 +118,7 @@ pub async fn update_warehouse(
 ) -> Result<warehouse_warehouse::Model> {
     let txn = db.begin().await?;
     let row = warehouse_warehouse::Entity::find_by_id(warehouse_id)
+        .lock(LockType::Update)
         .one(&txn)
         .await?
         .ok_or_else(|| fail(format!("warehouse {warehouse_id} not found")))?;
@@ -128,10 +129,11 @@ pub async fn update_warehouse(
     }
     let mut am: warehouse_warehouse::ActiveModel = row.into();
     if let Some(n) = patch.name {
-        if n.is_empty() {
+        let trimmed = n.trim().to_string();
+        if trimmed.is_empty() {
             return Err(fail("warehouse name cannot be empty"));
         }
-        am.name = Set(n);
+        am.name = Set(trimmed);
     }
     if let Some(e) = patch.email {
         am.email = Set(e);
@@ -165,10 +167,26 @@ pub async fn delete_warehouse(db: &DatabaseConnection, warehouse_id: Uuid) -> Re
     {
         return Err(fail("cannot delete a warehouse that holds stock"));
     }
+    warehouse_channelwarehouse::Entity::delete_many()
+        .filter(warehouse_channelwarehouse::Column::WarehouseId.eq(warehouse_id))
+        .exec(&txn)
+        .await?;
     warehouse_warehouse_shipping_zones::Entity::delete_many()
         .filter(warehouse_warehouse_shipping_zones::Column::WarehouseId.eq(warehouse_id))
         .exec(&txn)
         .await?;
+    txn.execute(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "UPDATE order_order SET collection_point_id = NULL WHERE collection_point_id = $1",
+        [warehouse_id.into()],
+    ))
+    .await?;
+    txn.execute(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "UPDATE checkout_checkout SET collection_point_id = NULL WHERE collection_point_id = $1",
+        [warehouse_id.into()],
+    ))
+    .await?;
     warehouse_warehouse::Entity::delete_by_id(warehouse_id)
         .exec(&txn)
         .await?;
@@ -195,6 +213,16 @@ pub async fn upsert_stock(
         .one(&txn)
         .await?
         .ok_or_else(|| fail(format!("warehouse {warehouse_id} not found")))?;
+    let variant_exists = product_productvariant::Entity::find_by_id(variant_id)
+        .select_only()
+        .column(product_productvariant::Column::Id)
+        .into_tuple::<i32>()
+        .one(&txn)
+        .await?
+        .is_some();
+    if !variant_exists {
+        return Err(fail(format!("product variant {variant_id} not found")));
+    }
     let existing = warehouse_stock::Entity::find()
         .filter(warehouse_stock::Column::WarehouseId.eq(warehouse_id))
         .filter(warehouse_stock::Column::ProductVariantId.eq(variant_id))
@@ -257,18 +285,23 @@ pub async fn assign_zone(
     warehouse_id: Uuid,
     zone_id: i32,
 ) -> Result<()> {
+    let txn = db.begin().await?;
     warehouse_warehouse::Entity::find_by_id(warehouse_id)
-        .one(db)
+        .lock(LockType::Update)
+        .one(&txn)
         .await?
         .ok_or_else(|| fail(format!("warehouse {warehouse_id} not found")))?;
     shipping_shippingzone::Entity::find_by_id(zone_id)
-        .one(db)
+        .select_only()
+        .column(shipping_shippingzone::Column::Id)
+        .into_tuple::<i32>()
+        .one(&txn)
         .await?
         .ok_or_else(|| fail(format!("shipping zone {zone_id} not found")))?;
     let linked = warehouse_warehouse_shipping_zones::Entity::find()
         .filter(warehouse_warehouse_shipping_zones::Column::WarehouseId.eq(warehouse_id))
         .filter(warehouse_warehouse_shipping_zones::Column::ShippingzoneId.eq(zone_id))
-        .one(db)
+        .one(&txn)
         .await?;
     if linked.is_none() {
         warehouse_warehouse_shipping_zones::ActiveModel {
@@ -276,9 +309,10 @@ pub async fn assign_zone(
             shippingzone_id: Set(zone_id),
             ..Default::default()
         }
-        .insert(db)
+        .insert(&txn)
         .await?;
     }
+    txn.commit().await?;
     Ok(())
 }
 
@@ -315,17 +349,58 @@ pub async fn warehouses_for_zone(
 pub async fn delete_warehouse_deep(db: &DatabaseConnection, warehouse_id: Uuid) -> Result<()> {
     let txn = db.begin().await?;
     let row = warehouse_warehouse::Entity::find_by_id(warehouse_id)
+        .lock(LockType::Update)
         .one(&txn)
         .await?
         .ok_or_else(|| fail(format!("warehouse {warehouse_id} not found")))?;
-    warehouse_stock::Entity::delete_many()
+    let stock_ids: Vec<i32> = warehouse_stock::Entity::find()
+        .select_only()
+        .column(warehouse_stock::Column::Id)
         .filter(warehouse_stock::Column::WarehouseId.eq(warehouse_id))
+        .lock(LockType::Update)
+        .into_tuple()
+        .all(&txn)
+        .await?;
+    if !stock_ids.is_empty() {
+        warehouse_allocation::Entity::delete_many()
+            .filter(warehouse_allocation::Column::StockId.is_in(stock_ids.clone()))
+            .exec(&txn)
+            .await?;
+        warehouse_reservation::Entity::delete_many()
+            .filter(warehouse_reservation::Column::StockId.is_in(stock_ids.clone()))
+            .exec(&txn)
+            .await?;
+        txn.execute(sea_orm::Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "UPDATE order_fulfillmentline SET stock_id = NULL WHERE stock_id = ANY($1)",
+            [stock_ids.into()],
+        ))
+        .await?;
+        warehouse_stock::Entity::delete_many()
+            .filter(warehouse_stock::Column::WarehouseId.eq(warehouse_id))
+            .exec(&txn)
+            .await?;
+    }
+    warehouse_channelwarehouse::Entity::delete_many()
+        .filter(warehouse_channelwarehouse::Column::WarehouseId.eq(warehouse_id))
         .exec(&txn)
         .await?;
     warehouse_warehouse_shipping_zones::Entity::delete_many()
         .filter(warehouse_warehouse_shipping_zones::Column::WarehouseId.eq(warehouse_id))
         .exec(&txn)
         .await?;
+    txn.execute(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "UPDATE order_order SET collection_point_id = NULL WHERE collection_point_id = $1",
+        [warehouse_id.into()],
+    ))
+    .await?;
+    txn.execute(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "UPDATE checkout_checkout SET collection_point_id = NULL WHERE collection_point_id = $1",
+        [warehouse_id.into()],
+    ))
+    .await?;
     warehouse_warehouse::Entity::delete_by_id(warehouse_id)
         .exec(&txn)
         .await?;
@@ -368,53 +443,73 @@ pub async fn allocate_order_lines(
         .into_iter()
         .collect();
 
+    // Lock all candidate stocks across all tracked variants up front in global
+    // ascending id order — prevents deadlocks across concurrent multi-variant orders.
+    let tracked_vids: Vec<i32> = items
+        .iter()
+        .map(|(_, vid, _)| *vid)
+        .filter(|vid| tracked.get(vid).copied().unwrap_or(true))
+        .collect();
+    if tracked_vids.is_empty() {
+        return Ok(());
+    }
+    let mut all_stocks = warehouse_stock::Entity::find()
+        .filter(warehouse_stock::Column::ProductVariantId.is_in(tracked_vids))
+        .order_by_asc(warehouse_stock::Column::Id)
+        .lock(LockType::Update)
+        .all(txn)
+        .await?;
+    // Active reservations of OTHER lines hold units back.
+    let now: sea_orm::prelude::DateTimeWithTimeZone = chrono::Utc::now().into();
+    let stock_ids: Vec<i32> = all_stocks.iter().map(|s| s.id).collect();
+    let held: std::collections::HashMap<i32, i32> = if stock_ids.is_empty() {
+        Default::default()
+    } else {
+        let mut q = warehouse_reservation::Entity::find()
+            .select_only()
+            .column(warehouse_reservation::Column::StockId)
+            .column(warehouse_reservation::Column::QuantityReserved)
+            .filter(warehouse_reservation::Column::StockId.is_in(stock_ids))
+            .filter(warehouse_reservation::Column::ReservedUntil.gt(now));
+        if !own_checkout_line_ids.is_empty() {
+            q = q.filter(
+                warehouse_reservation::Column::CheckoutLineId
+                    .is_not_in(own_checkout_line_ids.to_vec()),
+            );
+        }
+        let rows: Vec<(i32, i32)> = q.into_tuple().all(txn).await?;
+        let mut m = std::collections::HashMap::new();
+        for (sid, q) in rows {
+            *m.entry(sid).or_insert(0) += q;
+        }
+        m
+    };
+
     for (line_id, vid, qty) in items {
-        if !tracked.get(vid).copied().unwrap_or(true) {
+        if !tracked.get(vid).copied().unwrap_or(true) || *qty <= 0 {
             continue;
         }
-        // Lock all candidate stocks up front, ascending id (lock order).
-        let mut stocks = warehouse_stock::Entity::find()
-            .filter(warehouse_stock::Column::ProductVariantId.eq(*vid))
-            .order_by_asc(warehouse_stock::Column::Id)
-            .lock(LockType::Update)
-            .all(txn)
-            .await?;
-        // Active reservations of OTHER lines hold units back.
-        let now: sea_orm::prelude::DateTimeWithTimeZone = chrono::Utc::now().into();
-        let stock_ids: Vec<i32> = stocks.iter().map(|s| s.id).collect();
-        let held: std::collections::HashMap<i32, i32> = if stock_ids.is_empty() {
-            Default::default()
-        } else {
-            let mut q = warehouse_reservation::Entity::find()
-                .select_only()
-                .column(warehouse_reservation::Column::StockId)
-                .column(warehouse_reservation::Column::QuantityReserved)
-                .filter(warehouse_reservation::Column::StockId.is_in(stock_ids))
-                .filter(warehouse_reservation::Column::ReservedUntil.gt(now));
-            if !own_checkout_line_ids.is_empty() {
-                q = q.filter(
-                    warehouse_reservation::Column::CheckoutLineId
-                        .is_not_in(own_checkout_line_ids.to_vec()),
-                );
-            }
-            let rows: Vec<(i32, i32)> = q.into_tuple().all(txn).await?;
-            let mut m = std::collections::HashMap::new();
-            for (sid, q) in rows {
-                *m.entry(sid).or_insert(0) += q;
-            }
-            m
-        };
-        // Most-free first (stable: ties break by ascending id, already sorted).
-        stocks.sort_by(|a, b| {
+        // Indices of stocks for this variant, sorted most-free first
+        // (stable: ties break by ascending id, matching `all_stocks` order).
+        let mut idxs: Vec<usize> = all_stocks
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.product_variant_id == *vid)
+            .map(|(i, _)| i)
+            .collect();
+        idxs.sort_by(|&ia, &ib| {
+            let a = &all_stocks[ia];
+            let b = &all_stocks[ib];
             let fa = a.quantity - a.quantity_allocated - held.get(&a.id).copied().unwrap_or(0);
             let fb = b.quantity - b.quantity_allocated - held.get(&b.id).copied().unwrap_or(0);
             fb.cmp(&fa)
         });
         let mut need = *qty;
-        for s in &stocks {
+        for idx in idxs {
             if need <= 0 {
                 break;
             }
+            let s = &mut all_stocks[idx];
             let free =
                 s.quantity - s.quantity_allocated - held.get(&s.id).copied().unwrap_or(0);
             if free <= 0 {
@@ -431,7 +526,8 @@ pub async fn allocate_order_lines(
             .await?;
             let mut sam: warehouse_stock::ActiveModel = s.clone().into();
             sam.quantity_allocated = Set(s.quantity_allocated + take);
-            sam.update(txn).await?;
+            let updated = sam.update(txn).await?;
+            s.quantity_allocated = updated.quantity_allocated;
             need -= take;
         }
         if need > 0 {
@@ -553,7 +649,7 @@ pub async fn update_warehouse_full(
                 aam.postal_code = Set(p);
             }
             if let Some(c) = country {
-                aam.country = Set(c);
+                aam.country = Set(c.trim().to_ascii_uppercase());
             }
             aam.update(&txn).await?;
         }
@@ -575,16 +671,24 @@ pub async fn update_warehouse_full(
         am.is_private = Set(p);
     }
     if let Some(r) = external_reference {
-        am.external_reference = Set(Some(r));
+        let trimmed = r.trim();
+        am.external_reference = Set(if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed.to_string())
+        });
     }
     let updated = am.update(&txn).await?;
     if let Some(zones) = zone_ids {
-        use crate::entities::warehouse_warehouse_shipping_zones;
         warehouse_warehouse_shipping_zones::Entity::delete_many()
             .filter(warehouse_warehouse_shipping_zones::Column::WarehouseId.eq(warehouse_id))
             .exec(&txn)
             .await?;
+        let mut seen = std::collections::HashSet::new();
         for zid in zones {
+            if !seen.insert(zid) {
+                continue;
+            }
             warehouse_warehouse_shipping_zones::ActiveModel {
                 warehouse_id: Set(warehouse_id),
                 shippingzone_id: Set(zid),

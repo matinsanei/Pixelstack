@@ -15,8 +15,8 @@
 use chrono::Utc;
 use saleor_rustify_core::invoice as domain;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait,
-    QueryFilter, QueryOrder, QuerySelect, Set, TransactionTrait,
+    sea_query::LockType, ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection,
+    EntityTrait, QueryFilter, QueryOrder, QuerySelect, Set, TransactionTrait,
 };
 use serde_json::json;
 use uuid::Uuid;
@@ -28,17 +28,6 @@ use crate::{
 
 fn fail(msg: impl Into<String>) -> DbError {
     DbError::Invoice(msg.into())
-}
-
-async fn write_event(
-    txn: &impl ConnectionTrait,
-    event_type: &str,
-    invoice_id: Option<i32>,
-    order_id: Option<Uuid>,
-    parameters: serde_json::Value,
-    user_id: Option<i32>,
-) -> Result<()> {
-    write_event_with_app(txn, event_type, invoice_id, order_id, parameters, user_id, None).await
 }
 
 async fn write_event_with_app(
@@ -65,12 +54,13 @@ async fn write_event_with_app(
     Ok(())
 }
 
-async fn get_row(
-    db: &impl ConnectionTrait,
+async fn get_row_for_update(
+    txn: &impl ConnectionTrait,
     invoice_id: i32,
 ) -> Result<invoice_invoice::Model> {
     invoice_invoice::Entity::find_by_id(invoice_id)
-        .one(db)
+        .lock(LockType::Update)
+        .one(txn)
         .await?
         .ok_or_else(|| fail(format!("invoice {invoice_id} not found")))
 }
@@ -83,12 +73,24 @@ pub async fn request_invoice(
     number: Option<String>,
     user_id: Option<i32>,
 ) -> Result<invoice_invoice::Model> {
+    request_invoice_by_actor(db, order_id, number, user_id, None).await
+}
+
+pub async fn request_invoice_by_actor(
+    db: &DatabaseConnection,
+    order_id: Uuid,
+    number: Option<String>,
+    user_id: Option<i32>,
+    app_id: Option<i32>,
+) -> Result<invoice_invoice::Model> {
+    let txn = db.begin().await?;
     let order = order_order::Entity::find_by_id(order_id)
         .select_only()
         .column(order_order::Column::Status)
         .column(order_order::Column::BillingAddressId)
+        .lock(LockType::Share)
         .into_tuple::<(String, Option<i32>)>()
-        .one(db)
+        .one(&txn)
         .await?
         .ok_or_else(|| fail(format!("order {order_id} not found")))?;
     let (status, billing) = order;
@@ -97,7 +99,6 @@ pub async fn request_invoice(
         return Err(fail("Cannot request an invoice for order without billing address."));
     }
 
-    let txn = db.begin().await?;
     let t = Utc::now();
     let row = invoice_invoice::ActiveModel {
         private_metadata: Set(json!({})),
@@ -115,13 +116,14 @@ pub async fn request_invoice(
     }
     .insert(&txn)
     .await?;
-    write_event(
+    write_event_with_app(
         &txn,
         domain::events::REQUESTED,
         Some(row.id),
         Some(order_id),
         json!({"number": number}),
         user_id,
+        app_id,
     )
     .await?;
     txn.commit().await?;
@@ -137,8 +139,19 @@ pub async fn fulfill_invoice(
     url: &str,
     user_id: Option<i32>,
 ) -> Result<invoice_invoice::Model> {
+    fulfill_invoice_by_actor(db, invoice_id, number, url, user_id, None).await
+}
+
+pub async fn fulfill_invoice_by_actor(
+    db: &DatabaseConnection,
+    invoice_id: i32,
+    number: &str,
+    url: &str,
+    user_id: Option<i32>,
+    app_id: Option<i32>,
+) -> Result<invoice_invoice::Model> {
     let txn = db.begin().await?;
-    let row = get_row(&txn, invoice_id).await?;
+    let row = get_row_for_update(&txn, invoice_id).await?;
     if row.status != domain::status::PENDING {
         return Err(fail("only pending invoices can be fulfilled"));
     }
@@ -149,13 +162,14 @@ pub async fn fulfill_invoice(
     am.created = Set(Some(Utc::now().into()));
     am.updated_at = Set(Utc::now().into());
     let updated = am.update(&txn).await?;
-    write_event(
+    write_event_with_app(
         &txn,
         domain::events::CREATED,
         Some(invoice_id),
         row.order_id,
         json!({"number": number, "url": url}),
         user_id,
+        app_id,
     )
     .await?;
     txn.commit().await?;
@@ -169,7 +183,7 @@ pub async fn fail_invoice(
     message: &str,
 ) -> Result<invoice_invoice::Model> {
     let txn = db.begin().await?;
-    let row = get_row(&txn, invoice_id).await?;
+    let row = get_row_for_update(&txn, invoice_id).await?;
     if row.status != domain::status::PENDING {
         return Err(fail("only pending invoices can fail"));
     }
@@ -190,16 +204,27 @@ pub async fn send_invoice(
     email: &str,
     user_id: Option<i32>,
 ) -> Result<invoice_invoice::Model> {
+    send_invoice_by_actor(db, invoice_id, email, user_id, None).await
+}
+
+pub async fn send_invoice_by_actor(
+    db: &DatabaseConnection,
+    invoice_id: i32,
+    email: &str,
+    user_id: Option<i32>,
+    app_id: Option<i32>,
+) -> Result<invoice_invoice::Model> {
     let txn = db.begin().await?;
-    let row = get_row(&txn, invoice_id).await?;
+    let row = get_row_for_update(&txn, invoice_id).await?;
     domain::require_sendable(&row.status).map_err(|e| fail(e.to_string()))?;
-    write_event(
+    write_event_with_app(
         &txn,
         domain::events::SENT,
         Some(invoice_id),
         row.order_id,
         json!({"email": email}),
         user_id,
+        app_id,
     )
     .await?;
     txn.commit().await?;
@@ -213,19 +238,29 @@ pub async fn request_deletion(
     invoice_id: i32,
     user_id: Option<i32>,
 ) -> Result<invoice_invoice::Model> {
+    request_deletion_by_actor(db, invoice_id, user_id, None).await
+}
+
+pub async fn request_deletion_by_actor(
+    db: &DatabaseConnection,
+    invoice_id: i32,
+    user_id: Option<i32>,
+    app_id: Option<i32>,
+) -> Result<invoice_invoice::Model> {
     let txn = db.begin().await?;
-    let row = get_row(&txn, invoice_id).await?;
+    let row = get_row_for_update(&txn, invoice_id).await?;
     let mut am: invoice_invoice::ActiveModel = row.clone().into();
     am.status = Set(domain::status::PENDING.to_string());
     am.updated_at = Set(Utc::now().into());
     let updated = am.update(&txn).await?;
-    write_event(
+    write_event_with_app(
         &txn,
         domain::events::REQUESTED_DELETION,
         Some(invoice_id),
         row.order_id,
         json!({}),
         user_id,
+        app_id,
     )
     .await?;
     txn.commit().await?;
@@ -249,7 +284,7 @@ pub async fn delete_invoice_by_actor(
     app_id: Option<i32>,
 ) -> Result<invoice_invoice::Model> {
     let txn = db.begin().await?;
-    let row = get_row(&txn, invoice_id).await?;
+    let row = get_row_for_update(&txn, invoice_id).await?;
     let mut am: invoice_invoice::ActiveModel = row.into();
     am.status = Set(domain::status::DELETED.to_string());
     am.updated_at = Set(Utc::now().into());
@@ -302,7 +337,12 @@ pub async fn update_invoice(
     private_metadata: Option<serde_json::Value>,
 ) -> Result<invoice_invoice::Model> {
     let txn = db.begin().await?;
-    let row = get_row(&txn, invoice_id).await?;
+    let row = get_row_for_update(&txn, invoice_id).await?;
+    let next_num = number.clone().or_else(|| row.number.clone());
+    let next_url = url.clone().or_else(|| row.external_url.clone());
+    let promote_success = row.status == domain::status::PENDING
+        && next_num.as_ref().is_some_and(|s| !s.trim().is_empty())
+        && next_url.as_ref().is_some_and(|s| !s.trim().is_empty());
     let mut am: invoice_invoice::ActiveModel = row.into();
     if let Some(n) = number {
         am.number = Set(Some(n));
@@ -315,6 +355,10 @@ pub async fn update_invoice(
     }
     if let Some(m) = private_metadata {
         am.private_metadata = Set(m);
+    }
+    if promote_success {
+        am.status = Set(domain::status::SUCCESS.to_string());
+        am.created = Set(Some(Utc::now().into()));
     }
     am.updated_at = Set(Utc::now().into());
     let updated = am.update(&txn).await?;

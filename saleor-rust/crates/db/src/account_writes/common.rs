@@ -214,7 +214,7 @@ pub async fn can_manage_group_channels(
     if req_groups.is_empty()
         || req_groups
             .iter()
-            .any(|r| !r.try_get::<bool>("", "restricted_access_to_channels").unwrap_or(false))
+            .any(|r| !r.try_get::<bool>("", "restricted_access_to_channels").unwrap_or(true))
     {
         return Ok(true);
     }
@@ -268,6 +268,124 @@ pub async fn can_manage_group_channels(
             .collect()
     };
     Ok(group_channels.is_subset(&accessible))
+}
+
+/// Default customer type ID (`WHERE is_default = TRUE`), if seeded.
+pub async fn default_customer_type_id(db: &impl ConnectionTrait) -> Result<Option<i32>> {
+    Ok(crate::entities::account_customertype::Entity::find()
+        .select_only()
+        .column(crate::entities::account_customertype::Column::Id)
+        .filter(crate::entities::account_customertype::Column::IsDefault.eq(true))
+        .into_tuple::<i32>()
+        .one(db)
+        .await?)
+}
+
+/// Recompute `account_user.search_vector` from identity fields and all linked
+/// or default addresses (Django `update_user_search_vector` parity).
+pub async fn update_user_search_vector(db: &impl ConnectionTrait, uid: i32) -> Result<()> {
+    use sea_orm::{DatabaseBackend, Statement};
+    if db.get_database_backend() != DatabaseBackend::Postgres {
+        return Ok(());
+    }
+    db.execute(Statement::from_sql_and_values(
+        DatabaseBackend::Postgres,
+        "UPDATE account_user u \
+         SET search_vector = to_tsvector( \
+             'simple', \
+             COALESCE(u.email, '') || ' ' || \
+             COALESCE(u.first_name, '') || ' ' || \
+             COALESCE(u.last_name, '') || ' ' || \
+             COALESCE(( \
+                 SELECT string_agg( \
+                     COALESCE(a.first_name, '') || ' ' || \
+                     COALESCE(a.last_name, '') || ' ' || \
+                     COALESCE(a.city, '') || ' ' || \
+                     COALESCE(a.country, '') || ' ' || \
+                     COALESCE(a.street_address_1, '') || ' ' || \
+                     COALESCE(a.postal_code, '') || ' ' || \
+                     COALESCE(a.company_name, '') || ' ' || \
+                     COALESCE(a.phone, ''), \
+                     ' ' \
+                 ) \
+                 FROM account_address a \
+                 WHERE a.id = u.default_shipping_address_id \
+                    OR a.id = u.default_billing_address_id \
+                    OR EXISTS ( \
+                        SELECT 1 FROM account_user_addresses ua \
+                        WHERE ua.user_id = u.id AND ua.address_id = a.id \
+                    ) \
+             ), '') \
+         ) \
+         WHERE u.id = $1",
+        [uid.into()],
+    ))
+    .await?;
+    Ok(())
+}
+
+/// Check channel access when creating a permission group (Django `PermissionGroupCreate`).
+/// Returns `Ok(Ok(()))` if allowed, or `Ok(Err((field, message)))` if out of scope.
+pub async fn check_group_create_channels(
+    db: &impl ConnectionTrait,
+    req_id: i32,
+    restricted: bool,
+    channel_ids: &[i32],
+) -> Result<std::result::Result<(), (String, String)>> {
+    use sea_orm::{DatabaseBackend, Statement};
+    let req = identity(db, req_id).await?.ok_or_else(|| fail("requester not found"))?;
+    if req.is_superuser {
+        return Ok(Ok(()));
+    }
+    let req_groups = db
+        .query_all(Statement::from_sql_and_values(
+            DatabaseBackend::Postgres,
+            "SELECT g.id, g.restricted_access_to_channels \
+             FROM account_user_groups ug \
+             JOIN account_group g ON g.id = ug.group_id \
+             WHERE ug.user_id = $1",
+            [req_id.into()],
+        ))
+        .await?;
+    if req_groups.is_empty()
+        || req_groups
+            .iter()
+            .any(|r| !r.try_get::<bool>("", "restricted_access_to_channels").unwrap_or(true))
+    {
+        return Ok(Ok(()));
+    }
+    if !restricted {
+        return Ok(Err((
+            "restrictedAccessToChannels".to_string(),
+            "You can't create a group with unrestricted access to channels.".to_string(),
+        )));
+    }
+    let req_gids: Vec<i32> = req_groups
+        .iter()
+        .filter_map(|r| r.try_get::<i32>("", "id").ok())
+        .collect();
+    let ph = (1..=req_gids.len())
+        .map(|i| format!("${i}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let params: Vec<sea_orm::Value> = req_gids.into_iter().map(Into::into).collect();
+    let accessible: std::collections::HashSet<i32> = db
+        .query_all(Statement::from_sql_and_values(
+            DatabaseBackend::Postgres,
+            format!("SELECT DISTINCT channel_id FROM account_group_channels WHERE group_id IN ({ph})"),
+            params,
+        ))
+        .await?
+        .into_iter()
+        .filter_map(|r| r.try_get::<i32>("", "channel_id").ok())
+        .collect();
+    if channel_ids.iter().any(|cid| !accessible.contains(cid)) {
+        return Ok(Err((
+            "addChannels".to_string(),
+            "You can't add channel that is out of your scope.".to_string(),
+        )));
+    }
+    Ok(Ok(()))
 }
 
 /// Out-of-scope guard for non-superusers (Django `get_out_of_scope_users`):

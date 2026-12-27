@@ -252,6 +252,7 @@ pub async fn create_granted_refund_detailed_in(
     let mut max_grant_amount: Option<Decimal> = None;
     if let Some(txn_id) = new.transaction_item_id {
         let t = payment_transactionitem::Entity::find_by_id(txn_id)
+            .lock(LockType::Update)
             .one(txn)
             .await?
             .ok_or_else(|| fail(format!("transaction {txn_id} not found")))?;
@@ -360,6 +361,7 @@ pub async fn refresh_grant_status(
             ]),
         )
         .order_by_asc(payment_transactionevent::Column::CreatedAt)
+        .order_by_asc(payment_transactionevent::Column::Id)
         .all(db)
         .await?
         .pop();
@@ -401,19 +403,34 @@ pub async fn execute_granted_refund(
     let replayed = execute_granted_refund_in(&txn, grant_id, idempotency_key).await?;
     txn.commit().await?;
     let current = view(db, grant_id).await?;
-    payments::refresh_order_statuses(db, Some(current.order_id)).await?;
+    crate::order_ops::refresh_order_money(db, current.order_id).await?;
     if replayed {
         return Ok(ExecuteOutcome { view: current, replayed: true, delivery_ids: vec![] });
     }
 
     // Outbox, same contract as complete/cancel (post-commit send by caller).
+    let channel_id: Option<i32> = order_order::Entity::find_by_id(current.order_id)
+        .select_only()
+        .column(order_order::Column::ChannelId)
+        .into_tuple::<i32>()
+        .one(db)
+        .await?;
+    let ch_slug = match channel_id {
+        Some(cid) => match crate::catalog::channel_slug_for_id(db, cid).await {
+            Ok(s) => Some(s),
+            Err(DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(_))) => None,
+            Err(e) => return Err(e),
+        },
+        None => None,
+    };
     let payload = serde_json::json!({
         "id": current.order_id.to_string(),
         "granted_refund_id": grant_id,
         "status": "success",
     })
     .to_string();
-    let delivery_ids = webhooks::trigger_event(db, "order_updated", None, &payload).await?;
+    let delivery_ids =
+        webhooks::trigger_event(db, "order_updated", ch_slug.as_deref(), &payload).await?;
     Ok(ExecuteOutcome {
         view: view(db, grant_id).await?,
         replayed: false,
@@ -436,6 +453,9 @@ pub async fn execute_granted_refund_in(
         .ok_or_else(|| fail(format!("granted refund {grant_id} not found")))?;
     if row.status == "success" {
         return Ok(true);
+    }
+    if row.amount_value <= Decimal::ZERO {
+        return Err(fail("granted refund amount must be positive"));
     }
     let Some(txn_id) = row.transaction_item_id else {
         return Err(fail("granted refund has no transaction linked"));
@@ -502,6 +522,7 @@ pub async fn refund_across_charged_in(
     let txns = payment_transactionitem::Entity::find()
         .filter(payment_transactionitem::Column::OrderId.eq(order_id))
         .order_by_asc(payment_transactionitem::Column::Id)
+        .lock(LockType::Update)
         .all(txn)
         .await?;
     // Net buckets: `charged_value` is already net of refunds, so it alone
@@ -665,6 +686,7 @@ pub async fn update_granted_refund_detailed(
     if let Some(t) = upd.transaction_item_id {
         if let Some(tid) = t {
             let row = payment_transactionitem::Entity::find_by_id(tid)
+                .lock(LockType::Update)
                 .one(&txn)
                 .await?
                 .ok_or_else(|| fail(format!("transaction {tid} not found")))?;
@@ -682,6 +704,7 @@ pub async fn update_granted_refund_detailed(
         effective_txn_id = t;
     } else if let Some(tid) = effective_txn_id {
         if let Some(row) = payment_transactionitem::Entity::find_by_id(tid)
+            .lock(LockType::Update)
             .one(&txn)
             .await?
         {
@@ -715,10 +738,14 @@ pub async fn update_granted_refund_detailed(
         }
     }
 
-    // Validate and delete removed lines before checking add_lines so freed
-    // quantity is immediately available (matches upstream exclude logic).
-    for lid in &upd.remove_line_ids {
-        let l = order_ordergrantedrefundline::Entity::find_by_id(*lid)
+    // Validate all removed lines (deduplicated, deterministic order) before
+    // deleting so freed quantity is immediately available for add_lines
+    // (matches upstream exclude logic).
+    let unique_remove_ids: std::collections::BTreeSet<i32> =
+        upd.remove_line_ids.iter().copied().collect();
+    let mut lines_to_delete = Vec::with_capacity(unique_remove_ids.len());
+    for lid in unique_remove_ids {
+        let l = order_ordergrantedrefundline::Entity::find_by_id(lid)
             .one(&txn)
             .await?
             .ok_or_else(|| fail(format!("granted refund line {lid} not found")))?;
@@ -727,6 +754,9 @@ pub async fn update_granted_refund_detailed(
                 "line {lid} does not belong to this granted refund"
             )));
         }
+        lines_to_delete.push(l);
+    }
+    for l in lines_to_delete {
         let dam: order_ordergrantedrefundline::ActiveModel = l.into();
         dam.delete(&txn).await?;
     }
