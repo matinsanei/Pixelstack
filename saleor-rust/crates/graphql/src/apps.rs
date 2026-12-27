@@ -1239,10 +1239,23 @@ impl AppsMutation {
             return Ok(err("name is required".into()));
         }
         let perms: Vec<&'static str> = input.permissions.clone().unwrap_or_default().iter().map(|p| crate::common::permission_enum_codename(*p)).collect();
-        if let Err(m) = ensure_caller_holds_perms_checked(ctx, db, req_id, &perms.iter().map(|s| s.to_string()).collect::<Vec<_>>()).await? {
+        let mut missing_perms: Vec<String> = vec![];
+        let mut out_of_scope_msg: Option<String> = None;
+        for p in &perms {
+            let one = [(*p).to_string()];
+            if let Err(m) = ensure_caller_holds_perms_checked(ctx, db, req_id, &one).await? {
+                missing_perms.push(crate::common::permission_enum_code(p));
+                if out_of_scope_msg.is_none() {
+                    out_of_scope_msg = Some(m);
+                }
+            }
+        }
+        if let Some(m) = out_of_scope_msg {
+            let mut e = apperr_coded(Some("permissions".into()), "OUT_OF_SCOPE_PERMISSION", m);
+            e.permissions = missing_perms;
             return Ok(gen::AppCreate {
                 auth_token: None,
-                errors: vec![apperr_coded(Some("permissions".into()), "OUT_OF_SCOPE_PERMISSION", m)],
+                errors: vec![e],
                 app: None,
             });
         }

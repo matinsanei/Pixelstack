@@ -468,17 +468,17 @@ async fn allocate_line(
     Ok(())
 }
 
-/// Complete a draft: validate, allocate, flip status, clear draft price
-/// expiry. Mirrors `DraftOrderComplete.perform_mutation` (v1: no shipping
-/// address handling, no webhooks — the fulfillment/shipping milestones own
-/// those).
+/// Complete a draft: validate channel, voucher, variant availability,
+/// allocate stock, flip status, update search_vector, deactivate single-use
+/// voucher, and clear draft price expiry. Mirrors `DraftOrderComplete.perform_mutation`.
 pub async fn complete_draft(
     db: &DatabaseConnection,
     order_id: Uuid,
     actor_id: Option<i32>,
 ) -> Result<OrderHeader> {
+    use sea_orm::Statement;
     let txn = db.begin().await?;
-    let row = draft_row(&txn, order_id).await?;
+    let mut row = draft_row(&txn, order_id).await?;
     let lines = order_orderline::Entity::find()
         .filter(order_orderline::Column::OrderId.eq(order_id))
         .all(&txn)
@@ -486,7 +486,49 @@ pub async fn complete_draft(
     if lines.is_empty() {
         return Err(fail("cannot complete a draft order with no lines"));
     }
+    // Validate channel active BEFORE stock allocation (matches Django order).
+    let channel = channel_channel::Entity::find_by_id(row.channel_id)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("channel not found"))?;
+    if !channel.is_active {
+        return Err(fail("Cannot complete order with inactive channel."));
+    }
+    // Validate voucher BEFORE stock allocation.
+    if let Some(code) = row.voucher_code.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if let Err(e) = validate_voucher_code(&txn, code, row.channel_id).await {
+            return Err(fail(format!("invalid voucher: {e}")));
+        }
+    } else if let Some(vid) = row.voucher_id {
+        let in_ch = crate::entities::discount_voucherchannellisting::Entity::find()
+            .filter(crate::entities::discount_voucherchannellisting::Column::VoucherId.eq(vid))
+            .filter(crate::entities::discount_voucherchannellisting::Column::ChannelId.eq(row.channel_id))
+            .one(&txn)
+            .await?;
+        if in_ch.is_none() {
+            return Err(fail("invalid voucher: voucher not available on channel"));
+        }
+    }
     let vids: Vec<i32> = lines.iter().filter_map(|l| l.variant_id).collect();
+    // Validate every variant is listed in this channel BEFORE stock allocation.
+    if !vids.is_empty() {
+        let listed: std::collections::HashSet<i32> =
+            product_productvariantchannellisting::Entity::find()
+                .filter(product_productvariantchannellisting::Column::ChannelId.eq(row.channel_id))
+                .filter(product_productvariantchannellisting::Column::VariantId.is_in(vids.clone()))
+                .select_only()
+                .column(product_productvariantchannellisting::Column::VariantId)
+                .into_tuple::<i32>()
+                .all(&txn)
+                .await?
+                .into_iter()
+                .collect();
+        for v in &vids {
+            if !listed.contains(v) {
+                return Err(fail(format!("variant {v} is not available in channel")));
+            }
+        }
+    }
     let track: std::collections::HashMap<i32, bool> = if vids.is_empty() {
         Default::default()
     } else {
@@ -509,18 +551,60 @@ pub async fn complete_draft(
         lam.draft_base_price_expire_at = Set(None);
         lam.update(&txn).await?;
     }
-    let auto_confirm: Option<bool> = channel_channel::Entity::find_by_id(row.channel_id)
-        .select_only()
-        .column(channel_channel::Column::AutomaticallyConfirmAllNewOrders)
-        .into_tuple::<Option<bool>>()
-        .one(&txn)
-        .await?
-        .flatten();
-    let status = domain::complete_status(auto_confirm.unwrap_or(true));
+    // Sync user_id from user_email if user is not linked (Django `update_user_fields`).
+    if row.user_id.is_none() && !row.user_email.trim().is_empty() {
+        if let Some(uid) = crate::entities::account_user::Entity::find()
+            .filter(crate::entities::account_user::Column::Email.eq(row.user_email.trim()))
+            .select_only()
+            .column(crate::entities::account_user::Column::Id)
+            .into_tuple::<i32>()
+            .one(&txn)
+            .await?
+        {
+            row.user_id = Some(uid);
+        }
+    }
+    // Deactivate single-use voucher code when completing the draft.
+    if let (Some(vid), Some(code)) = (row.voucher_id, row.voucher_code.clone()) {
+        let is_single_use: bool = crate::entities::discount_voucher::Entity::find_by_id(vid)
+            .select_only()
+            .column(crate::entities::discount_voucher::Column::SingleUse)
+            .into_tuple::<bool>()
+            .one(&txn)
+            .await?
+            .unwrap_or(false);
+        if is_single_use {
+            if let Some(vc) = crate::entities::discount_vouchercode::Entity::find()
+                .filter(crate::entities::discount_vouchercode::Column::Code.eq(code))
+                .lock(LockType::Update)
+                .one(&txn)
+                .await?
+            {
+                if vc.is_active {
+                    let mut vcam: crate::entities::discount_vouchercode::ActiveModel = vc.into();
+                    vcam.is_active = Set(false);
+                    vcam.update(&txn).await?;
+                }
+            }
+        }
+    }
+    let linked_user_id = row.user_id;
+    let order_number = row.number;
+    let order_email = row.user_email.clone();
+    let status = domain::complete_status(channel.automatically_confirm_all_new_orders.unwrap_or(true));
     let mut am: order_order::ActiveModel = row.into();
     am.status = Set(status.to_string());
+    am.user_id = Set(linked_user_id);
     am.updated_at = Set(Utc::now().into());
     am.update(&txn).await?;
+    let search_text = format!("#{order_number} {order_email}");
+    let _ = txn
+        .execute(Statement::from_sql_and_values(
+            txn.get_database_backend(),
+            "UPDATE order_order SET search_vector = to_tsvector('simple', $1) WHERE id = $2",
+            [search_text.into(), order_id.into()],
+        ))
+        .await;
     write_event(&txn, order_id, events::PLACED_FROM_DRAFT, json!({}), actor_id).await?;
     txn.commit().await?;
     Ok(get_order_rows(db, order_id)
@@ -540,6 +624,22 @@ pub async fn delete_draft(db: &DatabaseConnection, order_id: Uuid) -> Result<()>
         .ok_or_else(|| fail("order not found"))?;
     if order.status != "draft" {
         return Err(fail("The order is not draft."));
+    }
+    // Reject drafts with payments or transaction items attached (avoid raw PG FK error).
+    let has_txns = crate::entities::payment_transactionitem::Entity::find()
+        .filter(crate::entities::payment_transactionitem::Column::OrderId.eq(order_id))
+        .count(&txn)
+        .await?
+        > 0;
+    let has_payments = crate::entities::payment_payment::Entity::find()
+        .filter(crate::entities::payment_payment::Column::OrderId.eq(order_id))
+        .count(&txn)
+        .await?
+        > 0;
+    if has_txns || has_payments {
+        return Err(fail(
+            "Cannot delete order with payments or transactions attached to it.",
+        ));
     }
     let voucher_code = order.voucher_code.clone();
     let lines = order_orderline::Entity::find()
@@ -581,7 +681,7 @@ pub async fn delete_draft(db: &DatabaseConnection, order_id: Uuid) -> Result<()>
         .exec(&txn)
         .await?;
     order_order::Entity::delete_by_id(order_id).exec(&txn).await?;
-    // Release voucher code usage if this draft had reserved one.
+    // Release voucher code usage (and re-activate single-use codes) if this draft reserved one.
     if let Some(code) = voucher_code.filter(|c| !c.trim().is_empty()) {
         if let Some(vc) = crate::entities::discount_vouchercode::Entity::find()
             .filter(crate::entities::discount_vouchercode::Column::Code.eq(code))
@@ -589,9 +689,19 @@ pub async fn delete_draft(db: &DatabaseConnection, order_id: Uuid) -> Result<()>
             .one(&txn)
             .await?
         {
+            let is_single_use = crate::entities::discount_voucher::Entity::find_by_id(vc.voucher_id)
+                .select_only()
+                .column(crate::entities::discount_voucher::Column::SingleUse)
+                .into_tuple::<bool>()
+                .one(&txn)
+                .await?
+                .unwrap_or(false);
             let next_used = (vc.used - 1).max(0);
             let mut vcam: crate::entities::discount_vouchercode::ActiveModel = vc.into();
             vcam.used = Set(next_used);
+            if is_single_use {
+                vcam.is_active = Set(true);
+            }
             vcam.update(&txn).await?;
         }
     }

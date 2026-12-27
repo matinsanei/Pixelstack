@@ -5448,7 +5448,7 @@ type Mutation {
 	"""
 	draftOrderComplete(id: ID!): DraftOrderComplete!
 	"""
-	Bulk draft delete (per-order guards; survivors always commit).
+	Bulk draft delete (channel-checked, per-order guards; survivors always commit).
 	"""
 	draftOrderBulkDelete(ids: [ID!]!): DraftOrderBulkDelete!
 	transactionAuthorize(transactionId: ID!, amount: String!, idempotencyKey: String!): GqlTransaction!

@@ -2522,8 +2522,14 @@ impl AccountMutation {
         require_perm(ctx, "manage_customer_types_and_attributes").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| {
-            let f = if m.contains("unset default") { Some("isDefault".into()) } else { None };
-            gen::CustomerTypeUpdate { customer_type: None, errors: vec![cterr_u(f, m)] }
+            let mut e = cterr_u(
+                if m.contains("unset default") { Some("isDefault".into()) } else { None },
+                m.clone(),
+            );
+            if m.contains("unset default") {
+                e.code = Some("CANNOT_UNSET_DEFAULT".into());
+            }
+            gen::CustomerTypeUpdate { customer_type: None, errors: vec![e] }
         };
         let Some(ct) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
             return Ok(err("bad customer type id".into()));
@@ -2549,7 +2555,11 @@ impl AccountMutation {
             } else {
                 None
             };
-            gen::CustomerTypeDelete { customer_type: None, errors: vec![cterr_d(f, m)] }
+            let mut e = cterr_d(f, m.clone());
+            if m.contains("default customer type") {
+                e.code = Some("CANNOT_DELETE_DEFAULT".into());
+            }
+            gen::CustomerTypeDelete { customer_type: None, errors: vec![e] }
         };
         let Some(ct) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
             return Ok(err("bad customer type id".into()));

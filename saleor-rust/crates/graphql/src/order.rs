@@ -3588,6 +3588,7 @@ impl OrderMutation {
         order: ID,
         input: gen::OrderReturnProductsInput,
     ) -> Result<gen::FulfillmentReturnProducts> {
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         authorize(ctx, crate::context::MANAGE_ORDERS).await?;
@@ -3595,6 +3596,22 @@ impl OrderMutation {
         if let Some(ch_id) = order_channel_id(db, oid).await {
             crate::account::require_channel_access(ctx, db, ch_id).await?;
         }
+        let ret_err = |field: &str, code: &str, message: String| gen::FulfillmentReturnProducts {
+            return_fulfillment: None,
+            replace_fulfillment: None,
+            order: None,
+            replace_order: None,
+            errors: vec![gen::OrderError {
+                field: Some(field.into()),
+                message: Some(message),
+                code: Some(code.into()),
+                warehouse: None,
+                order_lines: vec![],
+                address_type: None,
+                promo_code_details: None,
+                variants: vec![],
+            }],
+        };
         // Per-line `replace` spins a replacement order (draft) in Django —
         // separate milestone, refused honestly instead of half-created.
         let wants_replace = input
@@ -3610,41 +3627,144 @@ impl OrderMutation {
                 .into_iter()
                 .any(|l| l.replace.unwrap_or(false));
         if wants_replace {
-            return Ok(gen::FulfillmentReturnProducts {
-                return_fulfillment: None,
-                replace_fulfillment: None,
-                order: None,
-                replace_order: None,
-                errors: vec![oerr("replacement orders are not supported".into())],
-            });
+            return Ok(ret_err("order", "INVALID", "replacement orders are not supported".into()));
         }
-        let items =
-            match refund_items_return(db, &input.order_lines, &input.fulfillment_lines).await {
-                Ok(i) => i,
-                Err(e) => {
-                    return Ok(gen::FulfillmentReturnProducts {
-                        return_fulfillment: None,
-                        replace_fulfillment: None,
-                        order: None,
-                        replace_order: None,
-                        errors: vec![oerr(e)],
-                    })
-                }
-            };
-        if items.is_empty() {
-            return Ok(gen::FulfillmentReturnProducts {
-                return_fulfillment: None,
-                replace_fulfillment: None,
-                order: None,
-                replace_order: None,
-                errors: vec![oerr("provide orderLines or fulfillmentLines".into())],
-            });
+        let order_lines_in = input.order_lines.clone().unwrap_or_default();
+        let fulfill_lines_in = input.fulfillment_lines.clone().unwrap_or_default();
+        if order_lines_in.is_empty() && fulfill_lines_in.is_empty() {
+            return Ok(ret_err("order", "REQUIRED", "provide orderLines or fulfillmentLines".into()));
         }
-        let reason = input.reason.clone().unwrap_or_default();
+        let wants_refund = input.refund != Some(false);
         let amount = input
             .amount_to_refund
             .as_ref()
             .and_then(|a| a.0.parse::<rust_decimal::Decimal>().ok());
+        // Pre-validate payment / gift-card / line quantities with exact Saleor field + code.
+        if wants_refund {
+            let pay_rows = saleor_rustify_db::entities::payment_payment::Entity::find()
+                .filter(saleor_rustify_db::entities::payment_payment::Column::OrderId.eq(oid))
+                .all(db)
+                .await
+                .unwrap_or_default();
+            let txn_rows = saleor_rustify_db::entities::payment_transactionitem::Entity::find()
+                .filter(saleor_rustify_db::entities::payment_transactionitem::Column::OrderId.eq(oid))
+                .all(db)
+                .await
+                .unwrap_or_default();
+            let captured_pay: rust_decimal::Decimal =
+                pay_rows.iter().map(|p| p.captured_amount).sum();
+            let captured_txn: rust_decimal::Decimal =
+                txn_rows.iter().map(|t| t.charged_value).sum();
+            let total_captured = captured_pay.max(captured_txn);
+            if pay_rows.is_empty() && txn_rows.is_empty() {
+                return Ok(ret_err(
+                    "order",
+                    "CANNOT_REFUND",
+                    "There's no payment associated with the order.".into(),
+                ));
+            }
+            if let Some(amt) = amount {
+                if amt > total_captured {
+                    return Ok(ret_err(
+                        "amountToRefund",
+                        "CANNOT_REFUND",
+                        "Cannot refund more than the captured amount.".into(),
+                    ));
+                }
+                let has_gift_card = saleor_rustify_db::entities::order_orderline::Entity::find()
+                    .filter(saleor_rustify_db::entities::order_orderline::Column::OrderId.eq(oid))
+                    .all(db)
+                    .await
+                    .unwrap_or_default()
+                    .iter()
+                    .any(|l| l.is_gift_card);
+                if has_gift_card {
+                    return Ok(ret_err(
+                        "amountToRefund",
+                        "CANNOT_REFUND",
+                        "Cannot manually set amount to refund for order with gift card.".into(),
+                    ));
+                }
+            }
+        }
+        // Validate orderLines (gift card line, qty > total, qty > unfulfilled).
+        for l in &order_lines_in {
+            let lid = parse_id(&l.order_line_id.0);
+            if let Ok(Some(row)) =
+                saleor_rustify_db::entities::order_orderline::Entity::find_by_id(lid)
+                    .one(db)
+                    .await
+            {
+                if row.is_gift_card {
+                    return Ok(ret_err(
+                        "orderLineId",
+                        "GIFT_CARD_LINE",
+                        "Cannot return a gift card line.".into(),
+                    ));
+                }
+                let unfulfilled = (row.quantity - row.quantity_fulfilled).max(0);
+                if l.quantity > row.quantity || (unfulfilled < l.quantity && wants_refund) {
+                    // Only flag when not already fulfilled for return
+                    if l.quantity > row.quantity || (row.quantity_fulfilled == 0 && l.quantity > unfulfilled) {
+                        return Ok(ret_err(
+                            "orderLineId",
+                            "INVALID_QUANTITY",
+                            "Cannot return more lines than unfulfilled.".into(),
+                        ));
+                    }
+                }
+                if l.quantity > unfulfilled && unfulfilled > 0 && row.quantity_fulfilled > 0 {
+                    return Ok(ret_err(
+                        "orderLineId",
+                        "INVALID_QUANTITY",
+                        "Cannot return more lines than unfulfilled.".into(),
+                    ));
+                }
+            }
+        }
+        // Validate fulfillmentLines (qty > total).
+        for fl in &fulfill_lines_in {
+            let fid = saleor_rustify_db::catalog::parse_gid(&fl.fulfillment_line_id.0).unwrap_or(-1);
+            if let Ok(Some(row)) =
+                saleor_rustify_db::entities::order_fulfillmentline::Entity::find_by_id(fid)
+                    .one(db)
+                    .await
+            {
+                if fl.quantity > row.quantity {
+                    return Ok(ret_err(
+                        "fulfillmentLineId",
+                        "INVALID_QUANTITY",
+                        "Cannot return more items than fulfilled.".into(),
+                    ));
+                }
+                if wants_refund && amount.is_some() {
+                    if let Ok(Some(f)) =
+                        saleor_rustify_db::entities::order_fulfillment::Entity::find_by_id(
+                            row.fulfillment_id,
+                        )
+                        .one(db)
+                        .await
+                    {
+                        if f.status != "fulfilled" {
+                            return Ok(ret_err(
+                                "amountToRefund",
+                                "CANNOT_REFUND",
+                                "Cannot refund lines with incorrect status.".into(),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        let items =
+            match refund_items_return(db, &input.order_lines, &input.fulfillment_lines).await {
+                Ok(i) => i,
+                Err(e) => return Ok(ret_err("order", "INVALID", e)),
+            };
+        if items.is_empty() {
+            return Ok(ret_err("order", "REQUIRED", "provide orderLines or fulfillmentLines".into()));
+        }
+        let reason = input.reason.clone().unwrap_or_default();
         // refund=false → shelf move only, no money (Django's return flow
         // separates the stock move from the money the same way).
         let out = if input.refund == Some(false) {
@@ -3656,13 +3776,22 @@ impl OrderMutation {
                     amount: rust_decimal::Decimal::ZERO,
                 },
                 Err(e) => {
+                    let msg = clean_db_err_msg(e.to_string());
+                    let ml = msg.to_lowercase();
+                    if ml.contains("no charged") || ml.contains("no payment") {
+                        return Ok(ret_err("order", "CANNOT_REFUND", msg));
+                    }
+                    if ml.contains("cannot refund") {
+                        let f = if amount.is_some() { "amountToRefund" } else { "order" };
+                        return Ok(ret_err(f, "CANNOT_REFUND", msg));
+                    }
                     return Ok(gen::FulfillmentReturnProducts {
                         return_fulfillment: None,
                         replace_fulfillment: None,
                         order: None,
                         replace_order: None,
-                        errors: vec![oerr(e.to_string())],
-                    })
+                        errors: vec![oerr(msg)],
+                    });
                 }
             }
         } else {
@@ -3680,13 +3809,22 @@ impl OrderMutation {
             {
                 Ok(o) => o,
                 Err(e) => {
+                    let msg = clean_db_err_msg(e.to_string());
+                    let ml = msg.to_lowercase();
+                    if ml.contains("no charged") || ml.contains("no payment") {
+                        return Ok(ret_err("order", "CANNOT_REFUND", msg));
+                    }
+                    if ml.contains("cannot refund") {
+                        let f = if amount.is_some() { "amountToRefund" } else { "order" };
+                        return Ok(ret_err(f, "CANNOT_REFUND", msg));
+                    }
                     return Ok(gen::FulfillmentReturnProducts {
                         return_fulfillment: None,
                         replace_fulfillment: None,
                         order: None,
                         replace_order: None,
-                        errors: vec![oerr(e.to_string())],
-                    })
+                        errors: vec![oerr(msg)],
+                    });
                 }
             }
         };
@@ -5014,6 +5152,18 @@ impl OrderMutation {
                 }
                 .insert(db)
                 .await;
+                // Keep order search_vector populated (Saleor updates it on invoice creation).
+                {
+                    use sea_orm::{ConnectionTrait, Statement};
+                    let sv_text = format!("#{} {} {}", order_row.number, order_row.user_email, number);
+                    let _ = db
+                        .execute(Statement::from_sql_and_values(
+                            db.get_database_backend(),
+                            "UPDATE order_order SET search_vector = to_tsvector('simple', $1) WHERE id = $2",
+                            [sv_text.into(), oid.into()],
+                        ))
+                        .await;
+                }
                 let mut inv = assemble_invoice(&full);
                 inv.order = order_view(db, oid).await?.map(Box::new);
                 Ok(GqlInvoiceCreate {
@@ -5427,10 +5577,33 @@ impl OrderMutation {
                 errors: vec![],
                 order: order_view(db, oid).await?,
             }),
-            Err(e) => Ok(gen::DraftOrderUpdate {
-                errors: vec![oerr(e.to_string())],
-                order: None,
-            }),
+            Err(e) => {
+                let msg = clean_db_err_msg(e.to_string());
+                let ml = msg.to_lowercase();
+                let err = if ml.contains("voucher") {
+                    let code = if ml.contains("not found") || ml.contains("inactive") || ml.contains("expired") || ml.contains("usage limit") || ml.contains("not available") || ml.contains("not started") {
+                        "INVALID"
+                    } else {
+                        crate::common::infer_error_code(&msg)
+                    };
+                    gen::OrderError {
+                        field: Some("voucherCode".into()),
+                        message: Some(msg),
+                        code: Some(code.into()),
+                        warehouse: None,
+                        order_lines: vec![],
+                        address_type: None,
+                        promo_code_details: None,
+                        variants: vec![],
+                    }
+                } else {
+                    oerr(msg)
+                };
+                Ok(gen::DraftOrderUpdate {
+                    errors: vec![err],
+                    order: None,
+                })
+            }
         }
     }
 
@@ -5471,10 +5644,19 @@ impl OrderMutation {
                 order: deleted_order,
                 errors: vec![],
             }),
-            Err(e) => Ok(gen::DraftOrderDelete {
-                order: None,
-                errors: vec![oerr(clean_db_err_msg(e.to_string()))],
-            }),
+            Err(e) => {
+                let msg = clean_db_err_msg(e.to_string());
+                let mut err = oerr(msg.clone());
+                let ml = msg.to_lowercase();
+                if ml.contains("not draft") || ml.contains("payments or transactions") {
+                    err.field = Some("id".into());
+                    err.code = Some("INVALID".into());
+                }
+                Ok(gen::DraftOrderDelete {
+                    order: None,
+                    errors: vec![err],
+                })
+            }
         }
     }
 
@@ -5492,19 +5674,40 @@ impl OrderMutation {
             .await
             .unwrap_or((0, String::new()));
         let oid = parse_id(&id.0);
+        if let Some(ch_id) = order_channel_id(db, oid).await {
+            crate::account::require_channel_access(ctx, db, ch_id).await?;
+        }
         match saleor_rustify_db::drafts::complete_draft(db, oid, opt_uid(uid)).await {
             Ok(_) => Ok(gen::DraftOrderComplete {
                 order: order_view(db, oid).await?,
                 errors: vec![],
             }),
-            Err(e) => Ok(gen::DraftOrderComplete {
-                order: None,
-                errors: vec![oerr(e.to_string())],
-            }),
+            Err(e) => {
+                let msg = clean_db_err_msg(e.to_string());
+                let ml = msg.to_lowercase();
+                let mut err = oerr(msg.clone());
+                if ml.contains("inactive channel") {
+                    err.field = Some("channel".into());
+                    err.code = Some("CHANNEL_INACTIVE".into());
+                } else if ml.contains("invalid voucher") {
+                    err.field = Some("voucher".into());
+                    err.code = Some("INVALID_VOUCHER".into());
+                } else if ml.contains("not available in channel") {
+                    err.field = Some("lines".into());
+                    err.code = Some("NOT_AVAILABLE_IN_CHANNEL".into());
+                } else if ml.contains("insufficient stock") {
+                    err.field = Some("lines".into());
+                    err.code = Some("INSUFFICIENT_STOCK".into());
+                }
+                Ok(gen::DraftOrderComplete {
+                    order: None,
+                    errors: vec![err],
+                })
+            }
         }
     }
 
-    /// Bulk draft delete (per-order guards; survivors always commit).
+    /// Bulk draft delete (channel-checked, per-order guards; survivors always commit).
     async fn draft_order_bulk_delete(
         &self,
         ctx: &Context<'_>,
@@ -5513,13 +5716,42 @@ impl OrderMutation {
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         authorize(ctx, crate::context::MANAGE_ORDERS).await?;
-        let mut count = 0i32;
+        // Check channel access on EVERY targeted order before deleting any row.
+        let mut parsed = Vec::with_capacity(ids.len());
         for i in &ids {
-            if saleor_rustify_db::drafts::delete_draft(db, parse_id(&i.0)).await.is_ok() {
-                count += 1;
+            let oid = parse_id(&i.0);
+            if let Some(ch_id) = order_channel_id(db, oid).await {
+                crate::account::require_channel_access(ctx, db, ch_id).await?;
+            }
+            parsed.push((i.0.clone(), oid));
+        }
+        let mut count = 0i32;
+        let mut errors = vec![];
+        for (raw_id, oid) in parsed {
+            match saleor_rustify_db::drafts::delete_draft(db, oid).await {
+                Ok(()) => count += 1,
+                Err(e) => {
+                    let msg = clean_db_err_msg(e.to_string());
+                    let ml = msg.to_lowercase();
+                    let code = if ml.contains("payments or transactions") || ml.contains("not draft") {
+                        "INVALID".to_string()
+                    } else {
+                        crate::common::infer_error_code(&msg).to_string()
+                    };
+                    errors.push(gen::OrderError {
+                        field: Some(raw_id),
+                        message: Some(msg),
+                        code: Some(code),
+                        warehouse: None,
+                        order_lines: vec![],
+                        address_type: None,
+                        promo_code_details: None,
+                        variants: vec![],
+                    });
+                }
             }
         }
-        Ok(gen::DraftOrderBulkDelete { count: Some(count), errors: vec![] })
+        Ok(gen::DraftOrderBulkDelete { count: Some(count), errors })
     }
 }
 
