@@ -38,13 +38,25 @@ async fn write_event(
     parameters: serde_json::Value,
     user_id: Option<i32>,
 ) -> Result<()> {
+    write_event_with_app(txn, event_type, invoice_id, order_id, parameters, user_id, None).await
+}
+
+async fn write_event_with_app(
+    txn: &impl ConnectionTrait,
+    event_type: &str,
+    invoice_id: Option<i32>,
+    order_id: Option<Uuid>,
+    parameters: serde_json::Value,
+    user_id: Option<i32>,
+    app_id: Option<i32>,
+) -> Result<()> {
     invoice_invoiceevent::ActiveModel {
         date: Set(Utc::now().into()),
         r#type: Set(event_type.to_string()),
         parameters: Set(parameters),
         invoice_id: Set(invoice_id),
         user_id: Set(user_id),
-        app_id: Set(None),
+        app_id: Set(app_id),
         order_id: Set(order_id),
         ..Default::default()
     }
@@ -227,19 +239,29 @@ pub async fn delete_invoice(
     invoice_id: i32,
     user_id: Option<i32>,
 ) -> Result<invoice_invoice::Model> {
+    delete_invoice_by_actor(db, invoice_id, user_id, None).await
+}
+
+pub async fn delete_invoice_by_actor(
+    db: &DatabaseConnection,
+    invoice_id: i32,
+    user_id: Option<i32>,
+    app_id: Option<i32>,
+) -> Result<invoice_invoice::Model> {
     let txn = db.begin().await?;
     let row = get_row(&txn, invoice_id).await?;
     let mut am: invoice_invoice::ActiveModel = row.into();
     am.status = Set(domain::status::DELETED.to_string());
     am.updated_at = Set(Utc::now().into());
     let updated = am.update(&txn).await?;
-    write_event(
+    write_event_with_app(
         &txn,
         domain::events::DELETED,
         Some(invoice_id),
         updated.order_id,
         json!({"invoice_id": invoice_id}),
         user_id,
+        app_id,
     )
     .await?;
     txn.commit().await?;

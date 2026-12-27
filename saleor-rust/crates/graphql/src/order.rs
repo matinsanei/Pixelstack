@@ -5015,6 +5015,27 @@ impl OrderMutation {
                     invoice: None,
                 });
             }
+        } else {
+            use sea_orm::{EntityTrait, QuerySelect};
+            let existing_num: Option<String> =
+                saleor_rustify_db::entities::invoice_invoice::Entity::find_by_id(iid)
+                    .select_only()
+                    .column(saleor_rustify_db::entities::invoice_invoice::Column::Number)
+                    .into_tuple::<Option<String>>()
+                    .one(db)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?
+                    .flatten();
+            if existing_num.as_deref().map(str::trim).unwrap_or("").is_empty() {
+                return Ok(GqlInvoiceUpdate {
+                    errors: vec![inv_err(
+                        Some("number"),
+                        "Number need to be set after update operation.",
+                        "NUMBER_NOT_SET",
+                    )],
+                    invoice: None,
+                });
+            }
         }
         let meta = input.metadata.as_ref().map(meta_value);
         let pmeta = input.private_metadata.as_ref().map(meta_value);
@@ -5060,9 +5081,7 @@ impl OrderMutation {
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         authorize(ctx, crate::context::MANAGE_ORDERS).await?;
-        let (uid, _) = crate::account::requester(ctx, db)
-            .await
-            .unwrap_or((0, String::new()));
+        let (req_uid, req_app_id, _is_user) = requester_actor(ctx, db).await;
         let iid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
         let Some((_oid, ch_id)) = invoice_order_channel(db, iid).await? else {
             return Ok(GqlInvoiceDelete {
@@ -5079,7 +5098,7 @@ impl OrderMutation {
             .one(db)
             .await
             .map_err(|e| Error::new(e.to_string()))?;
-        match saleor_rustify_db::invoices::delete_invoice(db, iid, opt_uid(uid)).await {
+        match saleor_rustify_db::invoices::delete_invoice_by_actor(db, iid, req_uid, req_app_id).await {
             Ok(_) => {
                 // Hard-delete invoice row (Saleor `invoice.delete()` parity) inside a txn
                 // after nulling FK `invoice_invoiceevent.invoice_id` so audit events survive.
