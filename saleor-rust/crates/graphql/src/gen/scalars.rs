@@ -81,6 +81,22 @@ impl ScalarType for GenPositiveDecimal {
         decimal_to_value(&self.0)
     }
 }
+#[derive(Clone, Debug)]
+pub struct GenPositiveInt(pub i32);
+#[Scalar(name = "PositiveInt")]
+impl ScalarType for GenPositiveInt {
+    fn parse(value: Value) -> InputValueResult<Self> {
+        match &value {
+            Value::Number(n) => match n.as_i64() {
+                Some(v) if v > 0 && v <= i32::MAX as i64 => Ok(GenPositiveInt(v as i32)),
+                _ => Err(InputValueError::custom(format!("Expected type \"PositiveInt\", found {value}."))),
+            },
+            _ => Err(InputValueError::custom(format!("Expected type \"PositiveInt\", found {value}."))),
+        }
+    }
+    fn to_value(&self) -> Value { Value::Number(self.0.into()) }
+}
+
 // GenJSONString validates that the input is valid JSON (Saleor JSONString).
 #[derive(Clone, Debug)]
 pub struct GenJSONString(pub String);

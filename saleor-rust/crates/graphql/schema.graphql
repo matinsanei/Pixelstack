@@ -199,7 +199,7 @@ type App implements Node & ObjectWithMetadata {
 	deprecationReason: String
 	dataPrivacy: String
 	configurationUrl: String
-	problems(limit: Int): [AppProblem!]!
+	problems(limit: PositiveInt): [AppProblem!]!
 	requiredSaleorVersion: AppManifestRequiredSaleorVersion
 	extensions: [AppExtension!]!
 	genIfaceId: ID
@@ -7880,6 +7880,8 @@ input PluginUpdateInput {
 }
 
 scalar PositiveDecimal
+
+scalar PositiveInt
 
 enum PostalCodeRuleInclusionTypeEnum {
 	INCLUDE

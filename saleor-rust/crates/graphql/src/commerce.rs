@@ -955,6 +955,8 @@ fn wh_err(field: Option<String>, message: String) -> gen::WarehouseError {
         (Some("slug".to_string()), "REQUIRED".to_string())
     } else if low.contains("name") && (low.contains("blank") || low.contains("empty") || low.contains("required")) {
         (Some("name".to_string()), "REQUIRED".to_string())
+    } else if low.contains("cannot be blank") {
+        (field.clone(), "REQUIRED".to_string())
     } else {
         (crate::common::infer_error_field(&message), crate::common::infer_error_code(&message).to_string())
     };
@@ -1043,9 +1045,29 @@ pub(crate) async fn assemble_method(db: &sea_orm::DatabaseConnection, mid: i32) 
         let money = |a: Option<rust_decimal::Decimal>| {
             a.map(|x| crate::common::Money { amount: x.to_string().parse::<f64>().unwrap_or(0.0), currency: l.currency.clone(), fraction_digits: None })
         };
+        let ch_obj: Option<Box<gen::Channel>> = {
+            use sea_orm::QuerySelect;
+            saleor_rustify_db::entities::channel_channel::Entity::find_by_id(l.channel_id)
+                .select_only()
+                .column(saleor_rustify_db::entities::channel_channel::Column::Id)
+                .column(saleor_rustify_db::entities::channel_channel::Column::Slug)
+                .column(saleor_rustify_db::entities::channel_channel::Column::Name)
+                .column(saleor_rustify_db::entities::channel_channel::Column::CurrencyCode)
+                .column(saleor_rustify_db::entities::channel_channel::Column::IsActive)
+                .into_tuple::<(i32, String, String, String, bool)>()
+                .one(db).await.ok().flatten()
+                .map(|(cid, slug, name, cur, active)| {
+                    let mut c = crate::metadata::lit_channel(crate::common::gid("Channel", cid), vec![], vec![]);
+                    c.slug = Some(slug);
+                    c.name = Some(name);
+                    c.currency_code = Some(cur);
+                    c.is_active = Some(active);
+                    Box::new(c)
+                })
+        };
         channel_listings.push(gen::ShippingMethodChannelListing {
             id: Some(ID(crate::common::gid("ShippingMethodChannelListing", l.id))),
-            channel: None,
+            channel: ch_obj,
             maximum_order_price: money(l.maximum_order_price_amount),
             minimum_order_price: money(l.minimum_order_price_amount),
             price: Some(crate::common::Money { amount: l.price_amount.to_string().parse::<f64>().unwrap_or(0.0), currency: l.currency.clone(), fraction_digits: None }),
@@ -1124,7 +1146,7 @@ async fn assemble_tax_class(db: &sea_orm::DatabaseConnection, tid: i32) -> Resul
 
 /// Legacy sale assembly from its promotion row (Django `Sale` node).
 async fn assemble_sale(db: &sea_orm::DatabaseConnection, pid: uuid::Uuid) -> Result<Option<gen::Sale>, Error> {
-    use sea_orm::EntityTrait;
+    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
     let p = saleor_rustify_db::entities::discount_promotion::Entity::find_by_id(pid)
         .one(db)
         .await
@@ -1140,25 +1162,37 @@ async fn assemble_sale(db: &sea_orm::DatabaseConnection, pid: uuid::Uuid) -> Res
         .and_then(|r| r.reward_value_type.clone())
         .map(|t| t.to_uppercase())
         .unwrap_or_else(|| "FIXED".to_string());
-    use sea_orm::ColumnTrait;
-    use sea_orm::QueryFilter;
-    use sea_orm::QuerySelect;
     let mut channel_listings = vec![];
-    if let Some(r) = first {
-        let ch_ids: Vec<i32> = saleor_rustify_db::entities::discount_promotionrule_channels::Entity::find()
-            .select_only()
-            .column(saleor_rustify_db::entities::discount_promotionrule_channels::Column::ChannelId)
-            .filter(saleor_rustify_db::entities::discount_promotionrule_channels::Column::PromotionruleId.eq(r.id))
-            .into_tuple()
-            .all(db)
-            .await
-            .map_err(|e| Error::new(e.to_string()))?;
-        for ch in ch_ids {
+    {
+        use sea_orm::{ConnectionTrait, Statement};
+        let rows = db.query_all(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT r.old_channel_listing_id, r.reward_value, c.id, c.slug, c.name, c.currency_code, c.is_active \
+             FROM discount_promotionrule r \
+             JOIN discount_promotionrule_channels rc ON rc.promotionrule_id = r.id \
+             JOIN channel_channel c ON c.id = rc.channel_id \
+             WHERE r.promotion_id = $1::uuid ORDER BY r.name NULLS FIRST, r.id, rc.id",
+            [pid.to_string().into()],
+        )).await.map_err(|e| Error::new(e.to_string()))?;
+        for r in rows {
+            let cid: i32 = r.try_get::<i32>("", "id").unwrap_or(0);
+            let slug: String = r.try_get::<String>("", "slug").unwrap_or_default();
+            let name: String = r.try_get::<String>("", "name").unwrap_or_default();
+            let cur: String = r.try_get::<String>("", "currency_code").unwrap_or_default();
+            let active: bool = r.try_get::<bool>("", "is_active").unwrap_or(true);
+            let mut ch = crate::metadata::lit_channel(crate::common::gid("Channel", cid), vec![], vec![]);
+            ch.slug = Some(slug);
+            ch.name = Some(name);
+            ch.currency_code = Some(cur.clone());
+            ch.is_active = Some(active);
+            let old_id: Option<i32> = r.try_get::<Option<i32>>("", "old_channel_listing_id").ok().flatten();
+            let rv: Option<rust_decimal::Decimal> = r.try_get::<Option<rust_decimal::Decimal>>("", "reward_value").ok().flatten();
             channel_listings.push(gen::SaleChannelListing {
-                id: Some(ID(crate::common::gid("SaleChannelListing", ch))),
-                channel: None,
-                discount_value: r.reward_value.map(|v| v.to_string().parse::<f64>().unwrap_or(0.0)),
-                currency: None,
+                id: old_id.map(|id| ID(crate::common::gid("SaleChannelListing", id)))
+                    .or_else(|| Some(ID(crate::common::gid("SaleChannelListing", cid)))),
+                channel: Some(ch),
+                discount_value: rv.map(|v| v.to_string().parse::<f64>().unwrap_or(0.0)),
+                currency: Some(cur),
             });
         }
     }
@@ -1247,10 +1281,14 @@ async fn resolve_warehouse_id(
     id: Option<&ID>,
     external_reference: Option<&str>,
 ) -> std::result::Result<uuid::Uuid, String> {
+    let ext = external_reference.filter(|s| !s.trim().is_empty());
+    if id.is_some() && ext.is_some() {
+        return Err("Argument 'id' cannot be combined with 'external_reference'".to_string());
+    }
     if let Some(i) = id {
         return crate::common::parse_uuid_gid(&i.0).ok_or_else(|| "bad warehouse id".to_string());
     }
-    if let Some(r) = external_reference.filter(|s| !s.trim().is_empty()) {
+    if let Some(r) = ext {
         use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
         return saleor_rustify_db::entities::warehouse_warehouse::Entity::find()
             .select_only()
@@ -1260,7 +1298,7 @@ async fn resolve_warehouse_id(
             .one(db)
             .await
             .map_err(|e| e.to_string())?
-            .ok_or_else(|| "warehouse not found".to_string());
+            .ok_or_else(|| format!("Couldn't resolve to a node: {r}"));
     }
     Err("provide id or externalReference".to_string())
 }
@@ -6224,18 +6262,128 @@ impl CommerceMutation {
         let _ = crate::account::require_perm(ctx, "manage_shipping").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let mid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
+        let ship_err_full = |field: &str, message: &str, code: &str, channels: Vec<ID>| -> gen::ShippingError {
+            gen::ShippingError {
+                field: Some(field.to_string()),
+                message: Some(message.to_string()),
+                code: Some(code.to_string()),
+                channels,
+                warehouses: vec![],
+            }
+        };
+        let add_inputs = input.add_channels.clone().unwrap_or_default();
+        // zone check: all channels must belong to this method's shipping zone
+        {
+            use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+            let zone_id: Option<i32> = saleor_rustify_db::entities::shipping_shippingmethod::Entity::find_by_id(mid)
+                .select_only()
+                .column(saleor_rustify_db::entities::shipping_shippingmethod::Column::ShippingZoneId)
+                .into_tuple::<i32>()
+                .one(db).await.ok().flatten();
+            if let Some(zid) = zone_id {
+                for l in &add_inputs {
+                    let Some(ch) = saleor_rustify_db::catalog::parse_gid(&l.channel_id.0) else { continue };
+                    let exists = saleor_rustify_db::entities::shipping_shippingzone_channels::Entity::find()
+                        .select_only()
+                        .column(saleor_rustify_db::entities::shipping_shippingzone_channels::Column::ChannelId)
+                        .filter(saleor_rustify_db::entities::shipping_shippingzone_channels::Column::ShippingzoneId.eq(zid))
+                        .filter(saleor_rustify_db::entities::shipping_shippingzone_channels::Column::ChannelId.eq(ch))
+                        .into_tuple::<i32>()
+                        .one(db).await.ok().flatten().is_some();
+                    if !exists {
+                        return Ok(gen::ShippingMethodChannelListingUpdate {
+                            shipping_method: None,
+                            errors: vec![ship_err_full("addChannels", "Cannot add channels that are not assigned to the method's shipping zone.", "INVALID", vec![l.channel_id.clone()])],
+                        });
+                    }
+                }
+            }
+        }
+        let mut errors: Vec<gen::ShippingError> = vec![];
         let mut add = vec![];
-        for l in input.add_channels.clone().unwrap_or_default() {
-            let ch = saleor_rustify_db::catalog::parse_gid(&l.channel_id.0).unwrap_or(-1);
-            if ch < 0 {
+        for l in add_inputs {
+            let Some(ch) = saleor_rustify_db::catalog::parse_gid(&l.channel_id.0) else {
                 continue;
+            };
+            let currency: String = {
+                use sea_orm::{EntityTrait, QuerySelect};
+                saleor_rustify_db::entities::channel_channel::Entity::find_by_id(ch)
+                    .select_only()
+                    .column(saleor_rustify_db::entities::channel_channel::Column::CurrencyCode)
+                    .into_tuple::<String>()
+                    .one(db).await.ok().flatten().unwrap_or_else(|| "USD".to_string())
+            };
+            let precision = saleor_rustify_core::discount::currency_precision(&currency);
+            let max_val = rust_decimal::Decimal::from(1_000_000_000i64);
+            let check_amount = |name: &str, msg_field: &str, d: rust_decimal::Decimal, errs: &mut Vec<gen::ShippingError>| {
+                if d.normalize().scale() > precision {
+                    errs.push(ship_err_full(msg_field, &format!("Invalid price precision for currency {currency}."), "INVALID", vec![l.channel_id.clone()]));
+                } else if d >= max_val {
+                    errs.push(ship_err_full(msg_field, &format!("Value must be lower than 1000000000."), "INVALID", vec![l.channel_id.clone()]));
+                }
+                let _ = name;
+            };
+            let price = l.price.as_ref().and_then(|v| v.0.parse::<rust_decimal::Decimal>().ok());
+            match price {
+                Some(p) => check_amount("price", "price", p, &mut errors),
+                None => {
+                    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
+                    let exists = saleor_rustify_db::entities::shipping_shippingmethodchannellisting::Entity::find()
+                        .filter(saleor_rustify_db::entities::shipping_shippingmethodchannellisting::Column::ShippingMethodId.eq(mid))
+                        .filter(saleor_rustify_db::entities::shipping_shippingmethodchannellisting::Column::ChannelId.eq(ch))
+                        .one(db).await.ok().flatten().is_some();
+                    if !exists {
+                        errors.push(ship_err_full("price", "This field is required.", "REQUIRED", vec![l.channel_id.clone()]));
+                    }
+                }
+            }
+            let mut min_price: Option<Option<rust_decimal::Decimal>> = None;
+            let mut eff_min: Option<rust_decimal::Decimal> = None;
+            match &l.minimum_order_price {
+                async_graphql::MaybeUndefined::Undefined => {}
+                async_graphql::MaybeUndefined::Null => { min_price = Some(None); }
+                async_graphql::MaybeUndefined::Value(v) => {
+                    let d = v.0.parse::<rust_decimal::Decimal>().ok();
+                    if let Some(d) = d {
+                        check_amount("minimumOrderPrice", "minimumOrderPrice", d, &mut errors);
+                        eff_min = Some(d);
+                    }
+                    min_price = Some(d);
+                }
+            }
+            let mut max_price: Option<Option<rust_decimal::Decimal>> = None;
+            let mut eff_max: Option<rust_decimal::Decimal> = None;
+            match &l.maximum_order_price {
+                async_graphql::MaybeUndefined::Undefined => {}
+                async_graphql::MaybeUndefined::Null => { max_price = Some(None); }
+                async_graphql::MaybeUndefined::Value(v) => {
+                    let d = v.0.parse::<rust_decimal::Decimal>().ok();
+                    if let Some(d) = d {
+                        check_amount("maximumOrderPrice", "maximumOrderPrice", d, &mut errors);
+                        eff_max = Some(d);
+                    }
+                    max_price = Some(d);
+                }
+            }
+            if let (Some(min_p), Some(max_p)) = (eff_min, eff_max) {
+                if max_p <= min_p {
+                    errors.push(ship_err_full(
+                        "maximumOrderPrice",
+                        "Maximum order price should be larger than the minimum order price.",
+                        "MAX_LESS_THAN_MIN",
+                        vec![l.channel_id.clone()],
+                    ));
+                }
             }
             add.push(saleor_rustify_db::ship_tax_writes::ListingPatch {
                 channel_id: ch,
-                price: l.price.as_ref().and_then(|v| v.0.parse::<rust_decimal::Decimal>().ok()),
-                min_price: l.minimum_order_price.as_ref().map(|v| v.0.parse::<rust_decimal::Decimal>().ok()),
-                max_price: l.maximum_order_price.as_ref().map(|v| v.0.parse::<rust_decimal::Decimal>().ok()),
+                price,
+                min_price,
+                max_price,
             });
+        }
+        if !errors.is_empty() {
+            return Ok(gen::ShippingMethodChannelListingUpdate { shipping_method: None, errors });
         }
         let remove: Vec<i32> = input.remove_channels.clone().unwrap_or_default().iter().filter_map(|c| saleor_rustify_db::catalog::parse_gid(&c.0)).collect();
         let currency = method_currency(db, mid).await;
@@ -6649,38 +6797,78 @@ impl CommerceMutation {
     ) -> Result<gen::WarehouseUpdate> {
         let _ = crate::account::require_perm(ctx, "manage_products").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
+        let clean = |s: String| s.strip_prefix("warehouse error: ").unwrap_or(&s).to_string();
         let err = |m: String| gen::WarehouseUpdate { errors: vec![wh_err(None, m)], warehouse: None };
         let wid = match resolve_warehouse_id(db, id.as_ref(), external_reference.as_deref()).await {
             Ok(w) => w,
-            Err(e) => return Ok(err(e)),
+            Err(e) => return Ok(err(clean(e))),
         };
-        if let Some(ref s) = input.slug {
-            if s.trim().is_empty() {
+        let new_slug: Option<String> = match &input.slug {
+            async_graphql::MaybeUndefined::Undefined => None,
+            async_graphql::MaybeUndefined::Null => {
                 return Ok(gen::WarehouseUpdate {
                     errors: vec![wh_err(Some("slug".into()), "Slug value cannot be blank.".into())],
                     warehouse: None,
                 });
             }
-        }
-        if let Some(ref n) = input.name {
-            if n.trim().is_empty() {
+            async_graphql::MaybeUndefined::Value(s) => {
+                if s.trim().is_empty() {
+                    return Ok(gen::WarehouseUpdate {
+                        errors: vec![wh_err(Some("slug".into()), "Slug value cannot be blank.".into())],
+                        warehouse: None,
+                    });
+                }
+                Some(s.clone())
+            }
+        };
+        let new_name: Option<String> = match &input.name {
+            async_graphql::MaybeUndefined::Undefined => None,
+            async_graphql::MaybeUndefined::Null => {
                 return Ok(gen::WarehouseUpdate {
                     errors: vec![wh_err(Some("name".into()), "This field cannot be blank.".into())],
                     warehouse: None,
                 });
             }
-        }
+            async_graphql::MaybeUndefined::Value(n) => {
+                if n.trim().is_empty() {
+                    return Ok(gen::WarehouseUpdate {
+                        errors: vec![wh_err(Some("name".into()), "This field cannot be blank.".into())],
+                        warehouse: None,
+                    });
+                }
+                Some(n.trim().to_string())
+            }
+        };
         let cc = input.click_and_collect_option.as_ref().map(|c| match c {
             gen::WarehouseClickAndCollectOptionEnum::DISABLED => "disabled".to_string(),
             gen::WarehouseClickAndCollectOptionEnum::LOCAL => "local".to_string(),
             gen::WarehouseClickAndCollectOptionEnum::ALL => "all".to_string(),
         });
+        // click & collect vs is_private consistency (Django `WarehouseMixin`).
+        {
+            use sea_orm::EntityTrait;
+            if let Some(cur) = saleor_rustify_db::entities::warehouse_warehouse::Entity::find_by_id(wid)
+                .one(db).await.map_err(|e| Error::new(e.to_string()))?
+            {
+                let eff_cc = cc.clone().unwrap_or(cur.click_and_collect_option.clone());
+                let eff_private = input.is_private.unwrap_or(cur.is_private);
+                if eff_cc == "local" && eff_private {
+                    return Ok(gen::WarehouseUpdate {
+                        errors: vec![wh_err(
+                            Some("clickAndCollectOption".into()),
+                            "Local warehouse can be toggled only for non-private warehouse stocks".into(),
+                        )],
+                        warehouse: None,
+                    });
+                }
+            }
+        }
         let a = input.address.as_ref();
         let w = match saleor_rustify_db::warehouses::update_warehouse_full(
             db, wid,
-            input.slug.clone().map(|s| crate::common::slugify(&s)),
+            new_slug.clone().map(|s| crate::common::slugify(&s)),
             input.email.clone(),
-            input.name.clone().map(|n| n.trim().to_string()),
+            new_name.clone(),
             a.and_then(|x| x.street_address1.clone()),
             a.and_then(|x| x.city.clone()),
             a.and_then(|x| x.postal_code.clone()),
@@ -6691,17 +6879,17 @@ impl CommerceMutation {
             None,
         ).await {
             Ok(w) => w,
-            Err(e) => return Ok(err(e.to_string())),
+            Err(e) => return Ok(err(clean(e.to_string()))),
         };
         if let Some(addr_in) = a {
-            if addr_in.first_name.is_some()
+            let extra_fields = addr_in.first_name.is_some()
                 || addr_in.last_name.is_some()
                 || addr_in.company_name.is_some()
                 || addr_in.street_address2.is_some()
                 || addr_in.city_area.is_some()
                 || addr_in.country_area.is_some()
-                || addr_in.phone.is_some()
-            {
+                || addr_in.phone.is_some();
+            if extra_fields {
                 use sea_orm::{ActiveModelTrait, EntityTrait, Set};
                 if let Some(addr) = saleor_rustify_db::entities::account_address::Entity::find_by_id(w.address_id)
                     .one(db).await.map_err(|e| Error::new(e.to_string()))?
@@ -6716,6 +6904,23 @@ impl CommerceMutation {
                     if let Some(v) = addr_in.phone.clone() { aam.phone = Set(v); }
                     aam.update(db).await.map_err(|e| Error::new(e.to_string()))?;
                 }
+            }
+            let meta_json = addr_in.metadata.as_ref().map(|items| {
+                let mut m = serde_json::Map::new();
+                for i in items {
+                    m.insert(i.key.clone(), serde_json::Value::String(i.value.clone()));
+                }
+                serde_json::Value::Object(m)
+            });
+            if meta_json.is_some() || addr_in.skip_validation.is_some() {
+                saleor_rustify_db::account_writes::apply_address_extras(
+                    db,
+                    w.address_id,
+                    meta_json.as_ref(),
+                    addr_in.skip_validation,
+                )
+                .await
+                .map_err(|e| Error::new(e.to_string()))?;
             }
         }
         Ok(gen::WarehouseUpdate {
@@ -7488,10 +7693,17 @@ impl CommerceMutation {
         let Some(pid) = resolve_sale_uuid(db, &id.0).await? else {
             return Ok(GqlSaleChannelListingUpdate {
                 sale: None,
-                errors: vec![discount_err(Some("id".into()), format!("Invalid Sale ID: {}.", id.0))],
+                errors: vec![gen::DiscountError {
+                    field: Some("id".into()),
+                    message: Some("Sale with given ID can't be found.".into()),
+                    code: Some("NOT_FOUND".into()),
+                    channels: vec![],
+                    voucher_codes: vec![],
+                }],
             });
         };
         let mut add = vec![];
+        let mut add_gids: std::collections::HashMap<i32, ID> = std::collections::HashMap::new();
         let mut add_ids = std::collections::BTreeSet::new();
         let mut dup_add = vec![];
         for l in input.add_channels.clone().unwrap_or_default() {
@@ -7534,6 +7746,7 @@ impl CommerceMutation {
                     }],
                 });
             }
+            add_gids.insert(ch, l.channel_id.clone());
             add.push((ch, dv));
         }
         if !dup_add.is_empty() {
@@ -7596,6 +7809,53 @@ impl CommerceMutation {
                     voucher_codes: vec![],
                 }],
             });
+        }
+        // discount value validation per channel (precision for fixed, range for percentage)
+        if !add.is_empty() {
+            use sea_orm::{ConnectionTrait, EntityTrait, QuerySelect};
+            let rule_row = db.query_one(sea_orm::Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "SELECT reward_value_type FROM discount_promotionrule WHERE promotion_id = $1::uuid ORDER BY id LIMIT 1",
+                [pid.to_string().into()],
+            )).await.map_err(|e| Error::new(e.to_string()))?;
+            let rule_type: Option<String> = rule_row
+                .and_then(|r| r.try_get::<Option<String>>("", "reward_value_type").ok().flatten());
+            for (ch, dv) in &add {
+                let channel_id = add_gids.get(ch).cloned().unwrap_or_else(|| ID(crate::common::gid("Channel", *ch)));
+                if rule_type.as_deref() == Some("percentage") {
+                    if *dv > rust_decimal::Decimal::from(100) {
+                        return Ok(GqlSaleChannelListingUpdate {
+                            sale: None,
+                            errors: vec![gen::DiscountError {
+                                field: Some("input".into()),
+                                message: Some("Invalid percentage value.".into()),
+                                code: Some("INVALID".into()),
+                                channels: vec![channel_id],
+                                voucher_codes: vec![],
+                            }],
+                        });
+                    }
+                } else {
+                    let currency: String = saleor_rustify_db::entities::channel_channel::Entity::find_by_id(*ch)
+                        .select_only()
+                        .column(saleor_rustify_db::entities::channel_channel::Column::CurrencyCode)
+                        .into_tuple::<String>()
+                        .one(db).await.ok().flatten().unwrap_or_else(|| "USD".to_string());
+                    let precision = saleor_rustify_core::discount::currency_precision(&currency);
+                    if dv.normalize().scale() > precision {
+                        return Ok(GqlSaleChannelListingUpdate {
+                            sale: None,
+                            errors: vec![gen::DiscountError {
+                                field: Some("input".into()),
+                                message: Some("Invalid amount precision.".into()),
+                                code: Some("INVALID".into()),
+                                channels: vec![channel_id],
+                                voucher_codes: vec![],
+                            }],
+                        });
+                    }
+                }
+            }
         }
         match saleor_rustify_db::promo_writes::sale_channel_listing(db, pid, &add, &remove).await {
             Ok(()) => Ok(GqlSaleChannelListingUpdate { sale: assemble_sale(db, pid).await?, errors: vec![] }),
@@ -8669,7 +8929,7 @@ pub(crate) async fn assemble_gift_card(
         let list = (1..=eappids.len()).map(|i| format!("${i}")).collect::<Vec<_>>().join(", ");
         for a in db.query_all(Statement::from_sql_and_values(
             sea_orm::DatabaseBackend::Postgres,
-            format!("SELECT id, name FROM app_app WHERE id IN ({list})"),
+            format!("SELECT id, name FROM app_app WHERE removed_at IS NULL AND id IN ({list})"),
             eappids.iter().map(|i| (*i).into()).collect::<Vec<sea_orm::Value>>(),
         )).await.map_err(|e| e.to_string())? {
             if let (Ok(aid), Ok(aname)) = (a.try_get::<i32>("", "id"), a.try_get::<String>("", "name")) {
@@ -8745,7 +9005,7 @@ pub(crate) async fn assemble_gift_card(
         .map(|d| crate::common::GqlDate(d.format("%Y-%m-%d").to_string()));
     // bought-in channel: BOUGHT event -> order -> channel slug (Saleor parity)
     let bought_oid: Option<String> = evs.iter()
-        .find(|(_, _, t, _, _, _, _)| t == "BOUGHT")
+        .find(|(_, _, t, _, _, _, _)| t.eq_ignore_ascii_case("BOUGHT"))
         .and_then(|(_, _, _, _, _, _, o)| o.clone());
     let mut bought_in_channel = None;
     if let Some(oid) = bought_oid {

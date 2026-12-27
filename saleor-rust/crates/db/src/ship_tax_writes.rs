@@ -20,7 +20,7 @@ use serde_json::json;
 
 use crate::{
     entities::{
-        product_product, shipping_shippingmethod, shipping_shippingmethod_excluded_products,
+        channel_channel, product_product, shipping_shippingmethod, shipping_shippingmethod_excluded_products,
         shipping_shippingmethodchannellisting, shipping_shippingmethodpostalcoderule,
         shipping_shippingzone, shipping_shippingzone_channels, tax_taxclass,
         tax_taxclasscountryrate, warehouse_channelwarehouse, warehouse_warehouse_shipping_zones,
@@ -614,9 +614,19 @@ pub async fn update_method_listings(
                 return Err(fail("maximum order price cannot be lower than minimum order price"));
             }
         }
+        let ch_currency: Option<String> = channel_channel::Entity::find_by_id(l.channel_id)
+            .select_only()
+            .column(channel_channel::Column::CurrencyCode)
+            .into_tuple::<String>()
+            .one(&txn)
+            .await
+            .ok()
+            .flatten();
+        let listing_currency = ch_currency.unwrap_or_else(|| currency.to_string());
         match existing {
             Some(row) => {
                 let mut am: shipping_shippingmethodchannellisting::ActiveModel = row.into();
+                am.currency = Set(listing_currency);
                 if let Some(p) = l.price {
                     am.price_amount = Set(p);
                 }
@@ -631,7 +641,7 @@ pub async fn update_method_listings(
             None => {
                 shipping_shippingmethodchannellisting::ActiveModel {
                     price_amount: Set(l.price.unwrap_or(Decimal::ZERO)),
-                    currency: Set(currency.to_string()),
+                    currency: Set(listing_currency),
                     minimum_order_price_amount: Set(l.min_price.flatten()),
                     maximum_order_price_amount: Set(l.max_price.flatten()),
                     channel_id: Set(l.channel_id),

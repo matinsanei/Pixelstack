@@ -7,6 +7,24 @@ use super::enums::*;
 use super::inputs::*;
 use super::scalars::*;
 
+/// Emit a field-level error with its full GraphQL `path` while letting the
+/// nullable field return `None` (emits explicit JSON `null` instead of omitting
+/// the key).
+fn add_error_with_path(ctx: &Context<'_>, err: Error) {
+    let mut se = err.into_server_error(ctx.item.pos);
+    let mut path = Vec::new();
+    let mut cur = ctx.path_node.as_ref();
+    while let Some(node) = cur {
+        path.push(match node.segment {
+            QueryPathSegment::Name(name) => PathSegment::Field(name.to_string()),
+            QueryPathSegment::Index(idx) => PathSegment::Index(idx),
+        });
+        cur = node.parent;
+    }
+    path.reverse();
+    se.path = path;
+    ctx.add_error(se);
+}
 
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "AccountUpdate")]
@@ -214,15 +232,32 @@ impl App {
     }
 
     #[graphql(name = "problems")]
-    async fn problems(&self, ctx: &Context<'_>, #[graphql(name = "limit")] limit: Option<i32>) -> Result<Vec<AppProblem>> {
-        crate::account::require_any_perm(ctx, &["manage_apps"]).await?;
+    async fn problems(&self, ctx: &Context<'_>, #[graphql(name = "limit")] limit: Option<GenPositiveInt>) -> Result<Vec<AppProblem>> {
         let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else {
             return Ok(vec![]);
         };
         let Some(aid) = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)) else {
             return Ok(vec![]);
         };
-        let lim = limit.unwrap_or(100).clamp(1, 100) as i64;
+        let mut allowed = crate::account::require_any_perm(ctx, &["manage_apps"]).await.is_ok();
+        if !allowed {
+            if let Ok(token) = crate::account::bearer_token(ctx) {
+                if let Ok(Some(app)) = saleor_rustify_db::apps::verify_app_token(db, &token).await {
+                    if app.app_id == aid {
+                        allowed = true;
+                    }
+                }
+            }
+        }
+        if !allowed {
+            return Err(crate::common::permission_denied(&["manage_apps"]));
+        }
+        if let Some(l) = limit.as_ref() {
+            if l.0 > 100 {
+                return Err(crate::common::graphql_error("Limit must be between 1 and 100."));
+            }
+        }
+        let lim = limit.map(|l| l.0).unwrap_or(100) as i64;
         use sea_orm::{ConnectionTrait, Statement};
         let rows = db
             .query_all(Statement::from_sql_and_values(
@@ -252,6 +287,7 @@ impl App {
                     Some(AppProblemDismissed {
                         by: Some(by.to_string()),
                         user_email: dismissed_email,
+                        user_id: dismissed_uid,
                     })
                 } else {
                     None
@@ -624,32 +660,34 @@ pub struct AppProblemDismissed {
     #[graphql(name = "by")]
     pub by: Option<String>,
 
-    #[graphql(name = "userEmail")]
+    #[graphql(skip)]
     pub user_email: Option<String>,
+
+    #[graphql(skip)]
+    pub user_id: Option<i32>,
 
 }
 
 #[ComplexObject]
 impl AppProblemDismissed {
-    #[graphql(name = "user")]
-    async fn user(&self, ctx: &Context<'_>) -> Result<Option<User>> {
-        crate::account::require_perm(ctx, "manage_staff").await?;
-        let Some(email) = self.user_email.as_deref().filter(|s| !s.is_empty()) else {
-            return Ok(None);
-        };
+    #[graphql(name = "userEmail")]
+    async fn user_email(&self, ctx: &Context<'_>) -> Result<Option<String>> {
         let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else {
             return Ok(None);
         };
-        use sea_orm::{ConnectionTrait, Statement};
-        let row = db
-            .query_one(Statement::from_sql_and_values(
-                sea_orm::DatabaseBackend::Postgres,
-                "SELECT id FROM account_user WHERE LOWER(email) = LOWER($1) LIMIT 1",
-                [email.into()],
-            ))
-            .await
-            .map_err(|e| Error::new(e.to_string()))?;
-        let Some(uid) = row.and_then(|r| r.try_get::<i32>("", "id").ok()) else {
+        if crate::account::requester(ctx, db).await.is_err() {
+            return Err(crate::common::permission_denied(&[]));
+        }
+        Ok(self.user_email.clone())
+    }
+
+    #[graphql(name = "user")]
+    async fn user(&self, ctx: &Context<'_>) -> Result<Option<User>> {
+        crate::account::require_perm(ctx, "manage_staff").await?;
+        let Some(uid) = self.user_id else {
+            return Ok(None);
+        };
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else {
             return Ok(None);
         };
         Ok(crate::account::assemble_user(db, uid, &uid.to_string()).await.ok())
@@ -4535,9 +4573,7 @@ impl GiftCard {
         if allowed {
             return self.assigned_to.clone();
         }
-        let se = crate::common::permission_denied(&["manage_users", "owner"])
-            .into_server_error(ctx.item.pos);
-        ctx.add_error(se);
+        add_error_with_path(ctx, crate::common::permission_denied(&["manage_users", "owner"]));
         None
     }
 
@@ -4550,10 +4586,17 @@ impl GiftCard {
         let mut out = self.events.clone();
         let Some(f) = filter else { return out };
         if let Some(t) = f.r#type {
-            if let Value::String(want) = t.to_value() {
-                let want = want.to_string();
-                out.retain(|e| e.r#type.as_deref() == Some(want.as_str()));
-            }
+            let want = match t.to_value() {
+                Value::Enum(n) => n.to_string(),
+                Value::String(s) => s,
+                other => other.to_string(),
+            };
+            out.retain(|e| {
+                e.r#type
+                    .as_deref()
+                    .map(|x| x.eq_ignore_ascii_case(&want))
+                    .unwrap_or(false)
+            });
         }
         let _ = ctx;
         if let Some(orders) = f.orders.as_ref().filter(|o| !o.is_empty()) {
@@ -4862,16 +4905,18 @@ impl GiftCardEvent {
 
     #[graphql(name = "user")]
     async fn user(&self, ctx: &Context<'_>) -> Option<Box<User>> {
-        let target = self.user.as_deref()?;
-        if let Some(tid) = target
-            .id
-            .as_ref()
-            .and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))
-        {
-            if let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) {
-                if let Ok((uid, _)) = crate::account::requester(ctx, db).await {
-                    if uid == tid {
-                        return self.user.clone();
+        let target = self.user.as_deref();
+        if let Some(t) = target {
+            if let Some(tid) = t
+                .id
+                .as_ref()
+                .and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))
+            {
+                if let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) {
+                    if let Ok((uid, _)) = crate::account::requester(ctx, db).await {
+                        if uid == tid {
+                            return self.user.clone();
+                        }
                     }
                 }
             }
@@ -4896,9 +4941,7 @@ impl GiftCardEvent {
                 }
             }
         }
-        let se = crate::common::permission_denied(&["manage_users", "manage_staff", "owner"])
-            .into_server_error(ctx.item.pos);
-        ctx.add_error(se);
+        add_error_with_path(ctx, crate::common::permission_denied(&["manage_users", "manage_staff", "owner"]));
         None
     }
 

@@ -5965,10 +5965,10 @@ pub struct ShippingMethodChannelListingAddInput {
     pub price: Option<GenPositiveDecimal>,
 
     #[graphql(name = "minimumOrderPrice")]
-    pub minimum_order_price: Option<GenPositiveDecimal>,
+    pub minimum_order_price: async_graphql::MaybeUndefined<GenPositiveDecimal>,
 
     #[graphql(name = "maximumOrderPrice")]
-    pub maximum_order_price: Option<GenPositiveDecimal>,
+    pub maximum_order_price: async_graphql::MaybeUndefined<GenPositiveDecimal>,
 
 }
 
@@ -7113,7 +7113,7 @@ pub struct WarehouseSortingInput {
 pub struct WarehouseUpdateInput {
 
     #[graphql(name = "slug")]
-    pub slug: Option<String>,
+    pub slug: async_graphql::MaybeUndefined<String>,
 
     #[graphql(name = "email")]
     pub email: Option<String>,
@@ -7122,7 +7122,7 @@ pub struct WarehouseUpdateInput {
     pub external_reference: Option<String>,
 
     #[graphql(name = "name")]
-    pub name: Option<String>,
+    pub name: async_graphql::MaybeUndefined<String>,
 
     #[graphql(name = "address")]
     pub address: Option<AddressInput>,

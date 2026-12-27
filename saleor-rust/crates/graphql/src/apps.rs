@@ -2402,6 +2402,7 @@ async fn assemble_problem(db: &sea_orm::DatabaseConnection, pid: i32) -> Result<
         dismissed: Some(gen::AppProblemDismissed {
             by: None,
             user_email: p.dismissed_by_user_email.clone(),
+            user_id: None,
         }),
         message: Some(p.message.clone()),
         key: Some(p.key.clone()),
