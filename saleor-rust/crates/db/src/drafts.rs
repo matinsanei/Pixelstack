@@ -551,8 +551,63 @@ pub async fn complete_draft(
     }
     // Validate voucher BEFORE stock allocation.
     if let Some(code) = row.voucher_code.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        if let Err(e) = validate_voucher_code(&txn, code, row.channel_id).await {
-            return Err(fail(format!("invalid voucher: {e}")));
+        // Check channel listing first, then check apply_once_per_customer email requirement.
+        let code_row = crate::entities::discount_vouchercode::Entity::find()
+            .filter(crate::entities::discount_vouchercode::Column::Code.eq(code))
+            .one(&txn)
+            .await?;
+        let Some(code_row) = code_row else {
+            return Err(fail(format!("invalid voucher: voucher code {code} not found")));
+        };
+        let in_ch = crate::entities::discount_voucherchannellisting::Entity::find()
+            .filter(crate::entities::discount_voucherchannellisting::Column::VoucherId.eq(code_row.voucher_id))
+            .filter(crate::entities::discount_voucherchannellisting::Column::ChannelId.eq(row.channel_id))
+            .one(&txn)
+            .await?;
+        if in_ch.is_none() {
+            return Err(fail("invalid voucher: voucher not available on channel"));
+        }
+        let v_meta: Option<(bool, bool)> = crate::entities::discount_voucher::Entity::find_by_id(code_row.voucher_id)
+            .select_only()
+            .column(crate::entities::discount_voucher::Column::SingleUse)
+            .column(crate::entities::discount_voucher::Column::ApplyOncePerCustomer)
+            .into_tuple::<(bool, bool)>()
+            .one(&txn)
+            .await?;
+        let (is_single_use, once_per_customer) = v_meta.unwrap_or((false, false));
+        if once_per_customer && row.user_email.trim().is_empty() {
+            return Err(fail("invalid voucher: customer email required"));
+        }
+        // Single-use codes may already be deactivated when reserved by this draft.
+        if !code_row.is_active && !is_single_use {
+            return Err(fail("invalid voucher: voucher code inactive"));
+        }
+        let v_dates: Option<(chrono::DateTime<chrono::FixedOffset>, Option<chrono::DateTime<chrono::FixedOffset>>, Option<i32>)> =
+            crate::entities::discount_voucher::Entity::find_by_id(code_row.voucher_id)
+                .select_only()
+                .column(crate::entities::discount_voucher::Column::StartDate)
+                .column(crate::entities::discount_voucher::Column::EndDate)
+                .column(crate::entities::discount_voucher::Column::UsageLimit)
+                .into_tuple()
+                .one(&txn)
+                .await?;
+        if let Some((start, end, limit)) = v_dates {
+            let now: chrono::DateTime<chrono::FixedOffset> = Utc::now().into();
+            if start > now {
+                return Err(fail("invalid voucher: voucher not started"));
+            }
+            if let Some(end) = end {
+                if end < now {
+                    return Err(fail("invalid voucher: voucher expired"));
+                }
+            }
+            if !is_single_use {
+                if let Some(limit) = limit {
+                    if code_row.used >= limit {
+                        return Err(fail("invalid voucher: voucher usage limit reached"));
+                    }
+                }
+            }
         }
     } else if let Some(vid) = row.voucher_id {
         let in_ch = crate::entities::discount_voucherchannellisting::Entity::find()
@@ -646,10 +701,30 @@ pub async fn complete_draft(
     let linked_user_id = row.user_id;
     let order_number = row.number;
     let order_email = row.user_email.clone();
+    let order_channel_id = row.channel_id;
+    let shipping_required = lines.iter().any(|l| l.is_shipping_required);
+    let display_gross: Option<bool> = crate::entities::tax_taxconfiguration::Entity::find()
+        .filter(crate::entities::tax_taxconfiguration::Column::ChannelId.eq(order_channel_id))
+        .select_only()
+        .column(crate::entities::tax_taxconfiguration::Column::DisplayGrossPrices)
+        .into_tuple::<bool>()
+        .one(&txn)
+        .await?;
     let status = domain::complete_status(ch_auto_confirm.unwrap_or(true));
     let mut am: order_order::ActiveModel = row.into();
     am.status = Set(status.to_string());
     am.user_id = Set(linked_user_id);
+    if let Some(dg) = display_gross {
+        am.display_gross_prices = Set(dg);
+    }
+    if !shipping_required {
+        am.shipping_method_id = Set(None);
+        am.shipping_method_name = Set(None);
+        am.shipping_address_id = Set(None);
+        am.shipping_price_net_amount = Set(Decimal::ZERO);
+        am.shipping_price_gross_amount = Set(Decimal::ZERO);
+        am.base_shipping_price_amount = Set(Decimal::ZERO);
+    }
     am.updated_at = Set(Utc::now().into());
     am.update(&txn).await?;
     let search_text = format!("#{order_number} {order_email}");
@@ -798,10 +873,21 @@ pub async fn validate_voucher_code(
         .one(db)
         .await?
         .ok_or_else(|| fail(format!("voucher code {code} not found")))?;
+    // Channel listing check FIRST (matches Django: voucher not in channel is NOT_FOUND
+    // regardless of expiry/exhaustion/deactivation).
+    let v_id = code_row.voucher_id;
+    let in_ch = discount_voucherchannellisting::Entity::find()
+        .filter(discount_voucherchannellisting::Column::VoucherId.eq(v_id))
+        .filter(discount_voucherchannellisting::Column::ChannelId.eq(channel_id))
+        .one(db)
+        .await?;
+    if in_ch.is_none() {
+        return Err(fail("voucher not available on channel"));
+    }
     if !code_row.is_active {
         return Err(fail("voucher code inactive"));
     }
-    let v = discount_voucher::Entity::find_by_id(code_row.voucher_id)
+    let v = discount_voucher::Entity::find_by_id(v_id)
         .one(db)
         .await?
         .ok_or_else(|| fail(format!("voucher code {code} not found")))?;
@@ -819,12 +905,6 @@ pub async fn validate_voucher_code(
             return Err(fail("voucher usage limit reached"));
         }
     }
-    discount_voucherchannellisting::Entity::find()
-        .filter(discount_voucherchannellisting::Column::VoucherId.eq(v.id))
-        .filter(discount_voucherchannellisting::Column::ChannelId.eq(channel_id))
-        .one(db)
-        .await?
-        .ok_or_else(|| fail("voucher not available on channel"))?;
     Ok(v.id)
 }
 
