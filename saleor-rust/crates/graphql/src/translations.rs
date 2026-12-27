@@ -1883,8 +1883,9 @@ impl TranslationMutation {
                 Some(e) => e,
                 None => {
                     has_error = true;
+                    let fld = if t.external_reference.is_some() { "externalReference" } else { "id" };
                     results[idx].errors.push(gen::TranslationError {
-                        field: Some("id".into()),
+                        field: Some(fld.into()),
                         code: Some("NOT_FOUND".into()),
                         message: Some("Couldn't resolve to an object.".into()),
                     });
@@ -2055,10 +2056,11 @@ impl TranslationMutation {
             let eid = match t.id.as_ref().and_then(|i| gid_of(i)) {
                 Some(e) => e,
                 None => {
+                    let fld = if t.external_reference.is_some() { "externalReference" } else { "id" };
                     results.push(GqlAttributeBulkTranslateResult {
                         translation: None,
                         errors: vec![gen::TranslationError {
-                            field: Some("id".into()),
+                            field: Some(fld.into()),
                             code: Some("NOT_FOUND".into()),
                             message: Some("Couldn't resolve to an object.".into()),
                         }],
@@ -2130,10 +2132,11 @@ impl TranslationMutation {
             let eid = match t.id.as_ref().and_then(|i| gid_of(i)) {
                 Some(e) => e,
                 None => {
+                    let fld = if t.external_reference.is_some() { "externalReference" } else { "id" };
                     results.push(GqlAttributeValueBulkTranslateResult {
                         translation: None,
                         errors: vec![gen::TranslationError {
-                            field: Some("id".into()),
+                            field: Some(fld.into()),
                             code: Some("NOT_FOUND".into()),
                             message: Some("Couldn't resolve to an object.".into()),
                         }],

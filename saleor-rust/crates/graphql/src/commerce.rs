@@ -1697,8 +1697,9 @@ async fn clear_reason_reference_type(
     db: &sea_orm::DatabaseConnection,
     refund_side: bool,
 ) -> std::result::Result<(), String> {
-    use sea_orm::{ActiveModelTrait, EntityTrait, Set};
-    let row = saleor_rustify_db::entities::site_sitesettings::Entity::find_by_id(1)
+    use sea_orm::{ActiveModelTrait, EntityTrait, QueryOrder, Set};
+    let row = saleor_rustify_db::entities::site_sitesettings::Entity::find()
+        .order_by_asc(saleor_rustify_db::entities::site_sitesettings::Column::Id)
         .one(db)
         .await
         .map_err(|e| e.to_string())?
