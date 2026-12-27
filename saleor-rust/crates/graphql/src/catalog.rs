@@ -8960,7 +8960,8 @@ pub(crate) async fn assemble_attribute(
             sea_orm::DatabaseBackend::Postgres,
             "SELECT id, name, slug, type, visible_in_storefront, filterable_in_storefront, \
                 filterable_in_dashboard, available_in_grid, storefront_search_position, \
-                value_required, is_variant_only, unit, input_type, entity_type, external_reference \
+                value_required, is_variant_only, unit, input_type, entity_type, external_reference, \
+                metadata, private_metadata \
          FROM attribute_attribute WHERE id = $1",
             [aid.into()],
         ))
@@ -8970,7 +8971,15 @@ pub(crate) async fn assemble_attribute(
         return Ok(None);
     };
     let enum_name = |v: Option<String>| v.map(|s| s.to_uppercase().replace('-', "_"));
-    let mut a = metadata::lit_attribute(crate::common::gid("Attribute", aid), vec![], vec![]);
+    let md = r
+        .try_get::<serde_json::Value>("", "metadata")
+        .map(|v| crate::common::json_to_metadata_items(&v))
+        .unwrap_or_default();
+    let pmd = r
+        .try_get::<serde_json::Value>("", "private_metadata")
+        .map(|v| crate::common::json_to_metadata_items(&v))
+        .unwrap_or_default();
+    let mut a = metadata::lit_attribute(crate::common::gid("Attribute", aid), md, pmd);
     a.name = r.try_get::<String>("", "name").ok();
     a.slug = r.try_get::<String>("", "slug").ok();
     a.r#type = enum_name(r.try_get::<String>("", "type").ok());

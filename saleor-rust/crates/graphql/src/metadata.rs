@@ -54,6 +54,8 @@ fn target(ty: &str) -> Option<(&'static str, &'static str, bool)> {
         "Warehouse" => ("warehouse_warehouse", "id", true),
         "CustomerType" => ("account_customertype", "id", false),
         "Payment" => ("payment_payment", "id", false),
+        "TransactionItem" => ("payment_transactionitem", "token", true),
+        "Shop" => ("site_sitesettings", "site_id", false),
         _ => return None,
     })
 }
@@ -86,8 +88,9 @@ fn perm_for_type(ty: &str, private: bool) -> Option<&'static [&'static str]> {
         "App" => &["manage_apps"],
         "Warehouse" => &["manage_products"],
         "Shop" => &["manage_settings"],
-        "CustomerType" => &["manage_users"],
+        "CustomerType" => &["manage_customer_types_and_attributes"],
         "Payment" => &["handle_payments"],
+        "TransactionItem" => &["handle_payments", "manage_orders"],
         _ => return None,
     })
 }
@@ -189,7 +192,7 @@ async fn apply(
                 vec![err_field(
                     "id",
                     "GRAPHQL_ERROR",
-                    format!("Couldn't resolve to a node: {}", id.0),
+                    format!("Invalid type: {ty}"),
                 )],
                 None,
             ));
@@ -282,16 +285,28 @@ async fn apply(
     } else {
         None
     };
+    let touch_clause = |table: &str, ty: &str, col: &str, new_expr: &str| -> String {
+        if ty == "Checkout" {
+            format!(", last_change = CASE WHEN COALESCE({col}, '{{}}'::jsonb) IS DISTINCT FROM ({new_expr}) THEN NOW() ELSE last_change END")
+        } else if matches!(
+            table,
+            "discount_promotion"
+                | "order_order"
+                | "product_product"
+                | "product_productvariant"
+                | "product_category"
+        ) {
+            ", updated_at = NOW()".to_string()
+        } else if matches!(table, "payment_payment" | "payment_transactionitem") {
+            ", modified_at = NOW()".to_string()
+        } else {
+            String::new()
+        }
+    };
     let (sql, vals): (String, Vec<sea_orm::Value>) = match (merge_obj, drop_json) {
         (Some(m), None) => {
             let new_expr = format!("COALESCE({col}, '{{}}'::jsonb) || $1::jsonb");
-            let touch = if ty == "Checkout" {
-                format!(", last_change = CASE WHEN COALESCE({col}, '{{}}'::jsonb) IS DISTINCT FROM ({new_expr}) THEN NOW() ELSE last_change END")
-            } else if table == "discount_promotion" {
-                ", updated_at = NOW()".to_string()
-            } else {
-                String::new()
-            };
+            let touch = touch_clause(table, &ty, col, &new_expr);
             (
                 format!(
                     "UPDATE {table} SET {col} = {new_expr}{touch} \
@@ -305,13 +320,7 @@ async fn apply(
             let new_expr = format!(
                 "COALESCE({col}, '{{}}'::jsonb) - ARRAY(SELECT jsonb_array_elements_text($1::jsonb))"
             );
-            let touch = if ty == "Checkout" {
-                format!(", last_change = CASE WHEN COALESCE({col}, '{{}}'::jsonb) IS DISTINCT FROM ({new_expr}) THEN NOW() ELSE last_change END")
-            } else if table == "discount_promotion" {
-                ", updated_at = NOW()".to_string()
-            } else {
-                String::new()
-            };
+            let touch = touch_clause(table, &ty, col, &new_expr);
             (
                 format!(
                     "UPDATE {table} SET {col} = {new_expr}{touch} \
@@ -325,13 +334,7 @@ async fn apply(
             let new_expr = format!(
                 "(COALESCE({col}, '{{}}'::jsonb) || $1::jsonb) - ARRAY(SELECT jsonb_array_elements_text($2::jsonb))"
             );
-            let touch = if ty == "Checkout" {
-                format!(", last_change = CASE WHEN COALESCE({col}, '{{}}'::jsonb) IS DISTINCT FROM ({new_expr}) THEN NOW() ELSE last_change END")
-            } else if table == "discount_promotion" {
-                ", updated_at = NOW()".to_string()
-            } else {
-                String::new()
-            };
+            let touch = touch_clause(table, &ty, col, &new_expr);
             (
                 format!(
                     "UPDATE {table} SET {col} = {new_expr}{touch} \
@@ -401,7 +404,7 @@ async fn apply(
         let _ = db
             .execute(Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Postgres,
-                format!("UPDATE checkout_checkout SET {col} = $2::jsonb WHERE token = $1::uuid"),
+                format!("UPDATE checkout_checkout SET {col} = $2::jsonb, last_change = NOW() WHERE token = $1::uuid"),
                 vec![raw.clone().into(), val_json.into()],
             ))
             .await;
@@ -577,6 +580,63 @@ fn build_item(
             transactions: vec![],
             available_capture_amount: None,
             available_refund_amount: None,
+        }),
+        "TransactionItem" => gen::ObjectWithMetadata::TransactionItem(gen::TransactionItem {
+            id: Some(ID(gid)),
+            private_metadata,
+            metadata,
+            created_at: None,
+            actions: vec![],
+            authorized_amount: None,
+            authorize_pending_amount: None,
+            refunded_amount: None,
+            refund_pending_amount: None,
+            canceled_amount: None,
+            cancel_pending_amount: None,
+            charged_amount: None,
+            charge_pending_amount: None,
+            message: None,
+            name: None,
+            psp_reference: None,
+            events: vec![],
+            created_by: None,
+            external_url: None,
+            payment_method_details: None,
+        }),
+        "Shop" => gen::ObjectWithMetadata::Shop(gen::Shop {
+            id: Some(ID(gid)),
+            private_metadata,
+            metadata,
+            available_payment_gateways: vec![],
+            available_external_authentications: vec![],
+            channel_currencies: vec![],
+            default_country: None,
+            default_mail_sender_name: None,
+            default_mail_sender_address: None,
+            description: None,
+            domain: None,
+            languages: vec![],
+            name: None,
+            permissions: vec![],
+            fulfillment_auto_approve: None,
+            fulfillment_allow_unpaid: None,
+            allow_storefront_traffic: None,
+            default_weight_unit: None,
+            reserve_stock_duration_anonymous_user: None,
+            reserve_stock_duration_authenticated_user: None,
+            limit_quantity_per_checkout: None,
+            company_address: None,
+            customer_set_password_url: None,
+            staff_notification_recipients: vec![],
+            enable_account_confirmation_by_email: None,
+            limits: None,
+            announcements: vec![],
+            version: None,
+            available_tax_apps: vec![],
+            preserve_all_address_fields: None,
+            password_login_mode: None,
+            use_legacy_shipping_zone_stock_availability: None,
+            use_legacy_update_webhook_emission: None,
         }),
         _ => return None,
     })
