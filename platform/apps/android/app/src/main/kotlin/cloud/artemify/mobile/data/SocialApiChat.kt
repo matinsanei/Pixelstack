@@ -357,6 +357,11 @@ internal suspend fun SocialApi.chatSavedMessages(): List<SavedChatMessage>? = gr
     getJson<SavedListWire>(API_ROOT + "/messages/saved").saved.orEmpty()
 }
 
+/** Persist a personal note in Saved Messages (POST /messages/saved is not yet supported on backend). */
+internal suspend fun SocialApi.chatSavePersonalNote(body: String, clientId: String? = null): SocialMessage {
+    throw UnsupportedOperationException("Saved Messages sync endpoint is not available")
+}
+
 /** Mute / block per thread (Native parity, server-enforced lists). */
 internal suspend fun SocialApi.chatSetThreadMuted(username: String, muted: Boolean): Unit = withContext(io) {
     val builder = Request.Builder()

@@ -170,6 +170,12 @@ fun AppShell() {
         NotificationCenter.reset(context)
         AppPresence.activeChat = null
         cloud.artemify.mobile.ui.AuthLinkBus.reset() // Clear auth state
+        cloud.artemify.mobile.data.ChatCache.clearOutboxMemory()
+        InboxCache.conversations = null
+        InboxCache.rooms = emptyList()
+        InboxCache.muted = emptySet()
+        InboxCache.meName = null
+        InboxCache.voiceMembers = emptyMap()
         saveSessionToken(context, null)
         saveRefreshCookie(context, null)
         saveSelfUsername(context, null)
@@ -883,4 +889,3 @@ fun AppShell() {
         }
     }
 }
-
