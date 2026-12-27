@@ -2546,7 +2546,21 @@ impl CommerceQuery {
     async fn shipping_zone(&self, ctx: &Context<'_>, id: ID, channel: Option<String>) -> Result<Option<gen::ShippingZone>> {
         let _ = channel;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let Some(zid) = saleor_rustify_db::catalog::parse_gid(&id.0) else { return Ok(None) };
+        use base64::Engine as _;
+        let decoded = base64::engine::general_purpose::STANDARD
+            .decode(id.0.as_bytes())
+            .ok()
+            .and_then(|b| String::from_utf8(b).ok())
+            .ok_or_else(|| Error::new(format!("Invalid ID: {}. Expected: ShippingZone.", id.0)))?;
+        let Some((kind, pk_s)) = decoded.split_once(':') else {
+            return Err(Error::new(format!("Invalid ID: {}. Expected: ShippingZone.", id.0)));
+        };
+        if kind != "ShippingZone" {
+            return Ok(None);
+        }
+        let Ok(zid) = pk_s.parse::<i32>() else {
+            return Err(Error::new(format!("Invalid ID: {}. Expected: ShippingZone.", id.0)));
+        };
         Ok(assemble_zone(db, zid).await.map_err(Error::new)?)
     }
 

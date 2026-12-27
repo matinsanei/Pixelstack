@@ -40,6 +40,13 @@ pub async fn create_customer_type(db: &impl ConnectionTrait, input: &CustomerTyp
     if name_taken(db, name, None).await? {
         return Err(fail(format!("name {name} already exists")));
     }
+    if input.is_default {
+        db.execute(sea_orm::Statement::from_string(
+            sea_orm::DatabaseBackend::Postgres,
+            "UPDATE account_customertype SET is_default = FALSE WHERE is_default = TRUE",
+        ))
+        .await?;
+    }
     Ok(account_customertype::ActiveModel {
         name: Set(name.to_string()),
         slug: Set(slug),
@@ -114,6 +121,18 @@ pub async fn update_customer_type(
         }
         None => None,
     };
+    if let Some(v) = patch.is_default {
+        if !v && m.is_default {
+            return Err(fail("cannot unset default customer type"));
+        }
+        if v && !m.is_default {
+            db.execute(sea_orm::Statement::from_string(
+                sea_orm::DatabaseBackend::Postgres,
+                "UPDATE account_customertype SET is_default = FALSE WHERE is_default = TRUE",
+            ))
+            .await?;
+        }
+    }
     let mut am: account_customertype::ActiveModel = m.into();
     if let Some(n) = new_name {
         am.name = Set(n);
@@ -145,11 +164,18 @@ pub async fn delete_customer_type(db: &DatabaseConnection, ct_id: i32) -> Result
         .filter(attribute_attributecustomertype::Column::CustomerTypeId.eq(ct_id))
         .exec(&txn)
         .await?;
-    // Users referencing the type fall back to NULL (Django collector SET_NULL).
+    // Users referencing the deleted type are reassigned to the default customer type (if any).
+    let default_id: Option<i32> = account_customertype::Entity::find()
+        .select_only()
+        .column(account_customertype::Column::Id)
+        .filter(account_customertype::Column::IsDefault.eq(true))
+        .into_tuple::<i32>()
+        .one(&txn)
+        .await?;
     txn.execute(sea_orm::Statement::from_sql_and_values(
         sea_orm::DatabaseBackend::Postgres,
-        "UPDATE account_user SET customer_type_id = NULL WHERE customer_type_id = $1",
-        [ct_id.into()],
+        "UPDATE account_user SET customer_type_id = $1 WHERE customer_type_id = $2",
+        [default_id.into(), ct_id.into()],
     ))
     .await?;
     account_customertype::Entity::delete_by_id(ct_id).exec(&txn).await?;
