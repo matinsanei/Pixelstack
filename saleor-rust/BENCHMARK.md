@@ -92,17 +92,59 @@ Debug-build reference (same machine, pre-fix): ~400 rps @ p50 ~150ms.
 3. **DB pool 16 → 64** (+22% throughput before the batching fix).
 4. **Release profile** (~5x vs debug).
 
+## Full 4-Step ACID Purchase & Flash Sale Benchmarks (2026-12)
+
+Measured on the same dev host (`12th Gen Intel(R) Core(TM) i5-12450H`, 12 logical cores, Linux `7.0.0-48-generic`) with kernel-level telemetry (`bench/monitor.py`: `/proc/<pid>/stat` + `/proc/<pid>/status` + Docker Postgres cgroup v2 CPU/RAM). **No Redis, no Celery, no PgBouncer** in front of the Rust binary.
+
+Every purchase executes the full uncacheable 4-step ACID checkout flow:
+`checkoutCreate` → `shippingAddressUpdate` → `deliveryMethodUpdate` → `checkoutComplete` (with atomic stock deduction + order row creation).
+
+### Turbo run (`after_*`, 8-core Postgres, `L1 hot_cache` + single-txn `checkoutCreate` + `add_lines_rich_in`)
+
+Raw files: `bench/results/after_{gql200,grpc200,flash,gql3k,gql10k}_{k6,telemetry}.json`.
+
+| Scenario | Wall | Orders Completed | Throughput | HTTP Errors | Rust CPU | PG CPU (avg cores) | Rust Peak RSS | Swap | Normalized App Cost |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **GraphQL 200 VU** (`after_gql200`) | 48.71s | 6,448 | **141.27 orders/s** (`565.1 req/s`) | **0 / 25,792 (0%)** | 107.99s | 202.61s (4.16c) | **109.5 MB** | 0.0 MB | **16.7 CPU-ms / order** |
+| **gRPC 200 VU** (`after_grpc200`) | 48.20s | 13,525 | **296.92 orders/s** | **0** | 101.76s | 197.38s (4.09c) | **91.5 MB** | 0.0 MB | **7.5 CPU-ms / order** |
+| **Flash Sale 200 VU / 100 stock** (`after_flash`) | 5.56s | **100** (+100 rejected) | 40.37 orders/s | **0 / 800 (0%)** | 2.84s | 9.57s (1.72c) | **104.5 MB** | 0.0 MB | **0 oversell** |
+| **GraphQL 3,000 VU** (`after_gql3k`) | 98.62s | 12,737 | **133.05 orders/s** | **0 / 53,127 (0%)** | 243.76s | 417.87s (4.24c) | **370.6 MB** | 0.0 MB | **19.1 CPU-ms / order** |
+| **GraphQL 10,000 VU** (`after_gql10k`) | 113.79s | 10,112 | **92.05 orders/s** | **0 / 59,376 (0%)** | 280.53s | 450.39s (3.96c) | **984.0 MB** | 0.0 MB | **27.7 CPU-ms / order** |
+
+### Latency (k6, `after_*`)
+
+| Scenario | Req p50 | Req p90 | Req p95 | Full Purchase p50 | Full Purchase p95 |
+|---|---:|---:|---:|---:|---:|
+| `after_gql200` | 295.3ms | 622.8ms | 682.9ms | 1,319ms | 1,867ms |
+| `after_grpc200` | 153.8ms | 447.3ms | 476.9ms | 642ms | 821ms |
+| `after_flash` | 366.1ms | 1,606.9ms | 1,617.1ms | 1,601ms (complete) | 1,624ms (complete) |
+| `after_gql10k` | 8,224.9ms | 25,592.5ms | 26,089.4ms | 32,686ms | 65,626ms |
+
+### Earlier 1.5-core Postgres baseline (`bench_*`, pre-turbo)
+
+Raw files: `bench/results/bench_{200,10k}_{k6,telemetry}.json`.
+
+| Scenario | Wall | Orders Completed | Throughput | HTTP Errors | Rust CPU | PG CPU (avg cores) | Rust Peak RSS | Notes |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| `bench_200` (1.5c PG) | 60.23s | 400 | 7.00 orders/s | 0 / 1,600 (0%) | 37.06s | 86.56s (1.44c) | 110.3 MB | PG throttled at 100% of 1.5c cap |
+| `bench_10k` (1.5c PG) | 115.06s | 0 | — | 10,811 / 10,835 timeouts | 112.35s | 166.50s (1.45c) | 966.2 MB | PG 1.5c saturated on initial burst |
+
+**What this proves (honestly):**
+- On **4-step ACID writes**, PostgreSQL accounts for ~65–70% of total CPU time (`202.61s` PG vs `107.99s` Rust on `after_gql200`).
+- With the `after_*` optimizations (`L1 hot_cache`, single-txn `checkoutCreate`, `add_lines_rich_in`), **10,000 concurrent GraphQL VUs completed 10,112 full orders with `0 / 59,376` HTTP errors and `0.0 MB` swap**.
+- On **Flash Sale contention** (200 buyers racing for 100 stock), **exactly 100 orders minted, 100 cleanly rejected with insufficient stock, 0 HTTP errors, 0 oversell**.
+- No head-to-head Django Saleor write-path run is recorded here yet — only the Sept 2026 read-path head-to-head (`~20×` throughput / `~19×` latency) is a direct measured comparison.
+
+Repro scripts: `bench/run_after.sh`, `bench/run_10k.sh`, `bench/k6-purchase-3k.js`, `bench/k6-purchase-10k.js`, `bench/k6-flash-sale.js`, `bench/k6-grpc-purchase.js`, `bench/monitor.py`.
+
+---
+
 ## Honest limits
 
-- These are **catalog/search reads**; write-heavy flows (checkout complete,
-  promotions) are covered by contract tests, not yet by load tests.
-- No head-to-head Django benchmark is claimed here — running one fairly
-  (same data, same machine, warmed caches) is a Phase-2 milestone, and the
-  report will be published here either way.
-- The 2 spike errors (0.002%) are pool timeouts at 1000 concurrent
-  connections — next: per-query shaping + pool autosizing.
-- rps is currently DB-bound (~5.4k ceiling = Postgres doing the joins),
-  not Rust-bound. That is exactly where you want the bottleneck.
+- Write-path benchmarks above run **without** a Django Saleor container side-by-side in the same JSON run; only the Sept 2026 catalog read (`bench/h2h-graphql.js`) is a direct head-to-head comparison.
+- Single-machine measurements (k6, Rust server, and Postgres share one laptop CPU/RAM).
+- The 2 spike errors (0.002%) in the Sept 2026 gRPC read spike were pool timeouts at 1000 concurrent connections.
+- On writes, throughput is primarily **PostgreSQL-bound** (65–70% of CPU time), which is where you want the bottleneck.
 
 ## Targets (Phase 2)
 

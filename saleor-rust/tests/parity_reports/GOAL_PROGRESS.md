@@ -54,6 +54,12 @@
 | **Wave P (unblocked re-verify)** | 48 unblocked files + `app_activate`/`deactivate` (50 files, 480s cap) | done | **72** | **252** | **126** | **1/50** | **19.3m** |
 | **Wave Q (`infer_error_code` build)** | Global error codes across all 11 `*err()` helpers | building (`task-11085`) | — | — | — | — | — |
 
+## Latest Deduplicated Snapshot (2026-12-27, after `3a64f65`)
+- **Executed**: **`773 / 891` files (`86.8%`)**
+- **Results**: **`160` GREEN files** (`18.0%` of 891, `20.7%` of executed — up from `24–36`!) | **`2,056p / 3,321f / 1,699s`** (`38.2%` pass rate excl. skips; **+1,167 passed** over `889` baseline!)
+- **Note**: `saleor-rust/BENCHMARK.md` updated with all measured Dec 2026 4-step ACID purchase, Flash Sale, gRPC, 3k VU & 10k VU telemetry JSONs.
+- **Postgres limits**: restored to `1.5 CPU / 1536m / 2g swap`.
+
 ## Deduplicated Total After Wave P
 - **Executed**: **`771 / 891` files (`86.5%`)** | **`7,076 / 8,512` tests (`83.1%`)**
 - **Results**: **`146` GREEN files** (up from `24`, **6.1×**) | **`1,595p / 3,782f / 1,699s`** (`29.7%` pass rate excl. skips)
