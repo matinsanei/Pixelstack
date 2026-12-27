@@ -10811,7 +10811,6 @@ enum TransactionFlowStrategyEnum {
 
 type TransactionItem implements Node & ObjectWithMetadata {
 	id: ID
-	metadata: [MetadataItem!]!
 	createdAt: DateTime
 	actions: [String!]!
 	authorizedAmount: Money
@@ -10835,6 +10834,7 @@ type TransactionItem implements Node & ObjectWithMetadata {
 	metafields(keys: [String!]): Metadata
 	privateMetafield(key: String!): String
 	privateMetafields(keys: [String!]): Metadata
+	metadata: [MetadataItem!]!
 	genIfaceMetadata: [MetadataItem!]!
 	privateMetadata: [MetadataItem!]!
 }

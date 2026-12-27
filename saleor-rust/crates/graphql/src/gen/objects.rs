@@ -12085,7 +12085,7 @@ pub struct TransactionItem {
     #[graphql(skip)]
     pub private_metadata: Vec<crate::common::MetadataItem>,
 
-    #[graphql(name = "metadata")]
+    #[graphql(skip)]
     pub metadata: Vec<crate::common::MetadataItem>,
 
     #[graphql(name = "createdAt")]
@@ -12169,14 +12169,20 @@ impl TransactionItem {
 
     #[graphql(name = "privateMetafield")]
     pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
-        crate::account::require_staff_or_app(ctx).await?;
+        crate::account::require_any_perm(ctx, &["manage_orders", "handle_payments"]).await?;
         Ok(crate::common::meta_get(&self.private_metadata, &key))
     }
 
     #[graphql(name = "privateMetafields")]
     pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
-        crate::account::require_staff_or_app(ctx).await?;
+        crate::account::require_any_perm(ctx, &["manage_orders", "handle_payments"]).await?;
         Ok(crate::common::meta_map(&self.private_metadata, keys))
+    }
+
+    #[graphql(name = "metadata")]
+    pub async fn metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_any_perm(ctx, &["manage_orders", "handle_payments"]).await?;
+        Ok(self.metadata.clone())
     }
 
     pub async fn gen_iface_metadata(&self) -> Vec<crate::common::MetadataItem> {
@@ -12187,7 +12193,7 @@ impl TransactionItem {
 
     #[graphql(name = "privateMetadata")]
     pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
-        crate::account::require_staff_or_app(ctx).await?;
+        crate::account::require_any_perm(ctx, &["manage_orders", "handle_payments"]).await?;
         Ok(self.private_metadata.clone())
     }
 
@@ -12493,6 +12499,9 @@ impl User {
             } else {
                 None
             };
+            let order = r.order_id.map(|oid| {
+                crate::metadata::lit_order(crate::common::gid("Order", oid), vec![], vec![])
+            });
             out.push(CustomerEvent {
                 id: Some(ID(crate::common::gid("CustomerEvent", r.id))),
                 date: Some(r.date.with_timezone(&Utc)),
@@ -12501,7 +12510,7 @@ impl User {
                 app,
                 message,
                 count,
-                order: None,
+                order,
             });
         }
         out

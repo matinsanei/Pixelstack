@@ -790,7 +790,13 @@ pub async fn update_country_rates(
                     }
                 }
             }
-            (None, None) => {}
+            (None, None) => {
+                tax_taxclasscountryrate::Entity::delete_many()
+                    .filter(tax_taxclasscountryrate::Column::TaxClassId.is_null())
+                    .filter(tax_taxclasscountryrate::Column::Country.eq(country))
+                    .exec(&txn)
+                    .await?;
+            }
         }
     }
     txn.commit().await?;

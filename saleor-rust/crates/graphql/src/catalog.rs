@@ -2487,6 +2487,13 @@ pub(crate) struct VariantBatches {
     variant_media: std::collections::HashMap<i32, Vec<gen::ProductMedia>>,
     vattrs: std::collections::HashMap<i32, Vec<gen::SelectedAttribute>>,
     product_ids: std::collections::HashMap<i32, i32>,
+    vmeta: std::collections::HashMap<
+        i32,
+        (
+            Vec<crate::common::MetadataItem>,
+            Vec<crate::common::MetadataItem>,
+        ),
+    >,
 }
 
 fn money(amount: rust_decimal::Decimal, currency: String) -> crate::common::Money {
@@ -2511,6 +2518,7 @@ pub(crate) async fn load_variant_batches(
         variant_media: HashMap::new(),
         vattrs: HashMap::new(),
         product_ids: HashMap::new(),
+        vmeta: HashMap::new(),
     };
     if vids.is_empty() {
         return Ok(b);
@@ -2528,12 +2536,21 @@ pub(crate) async fn load_variant_batches(
         ))
         .await
     };
-    for r in q(format!("SELECT id, product_id, sku, name, track_inventory, quantity_limit_per_customer, updated_at FROM product_productvariant WHERE id IN ({in_list})"), params.clone())
+    for r in q(format!("SELECT id, product_id, sku, name, track_inventory, quantity_limit_per_customer, updated_at, metadata, private_metadata FROM product_productvariant WHERE id IN ({in_list})"), params.clone())
         .await.map_err(|e| Error::new(e.to_string()))? {
         if let Ok(vid) = r.try_get::<i32>("", "id") {
             if let Ok(pid) = r.try_get::<i32>("", "product_id") {
                 b.product_ids.insert(vid, pid);
             }
+            let md = r
+                .try_get::<serde_json::Value>("", "metadata")
+                .map(|v| crate::common::json_to_metadata_items(&v))
+                .unwrap_or_default();
+            let pmd = r
+                .try_get::<serde_json::Value>("", "private_metadata")
+                .map(|v| crate::common::json_to_metadata_items(&v))
+                .unwrap_or_default();
+            b.vmeta.insert(vid, (md, pmd));
             b.vbase.insert(vid, (
                 r.try_get::<Option<String>>("", "sku").ok().flatten(),
                 r.try_get::<String>("", "name").unwrap_or_default(),
@@ -2738,13 +2755,14 @@ pub(crate) fn build_variant(
         .sum::<i32>()
         .max(0);
     let qty_avail = if stocks.is_empty() { fb_qty } else { qty };
+    let (metadata, private_metadata) = m.vmeta.get(&vid).cloned().unwrap_or_default();
     gen::ProductVariant {
         id: Some(ID(crate::common::gid("ProductVariant", vid))),
         name: Some(name),
         sku,
         quantity_available: Some(qty_avail),
-        private_metadata: vec![],
-        metadata: vec![],
+        private_metadata,
+        metadata,
         track_inventory: Some(track),
         quantity_limit_per_customer: limit,
         weight: None,
@@ -3574,7 +3592,7 @@ pub(crate) async fn media_by_id(
     let rows = db
         .query_all(Statement::from_sql_and_values(
             sea_orm::DatabaseBackend::Postgres,
-            "SELECT id, alt, sort_order, \"type\" FROM product_productmedia WHERE id = $1",
+            "SELECT id, alt, sort_order, \"type\", metadata, private_metadata FROM product_productmedia WHERE id = $1",
             [mid.into()],
         ))
         .await
@@ -3582,8 +3600,16 @@ pub(crate) async fn media_by_id(
     let Some(r) = rows.into_iter().next() else {
         return Ok(None);
     };
+    let md = r
+        .try_get::<serde_json::Value>("", "metadata")
+        .map(|v| crate::common::json_to_metadata_items(&v))
+        .unwrap_or_default();
+    let pmd = r
+        .try_get::<serde_json::Value>("", "private_metadata")
+        .map(|v| crate::common::json_to_metadata_items(&v))
+        .unwrap_or_default();
     let mut m =
-        metadata::lit_product_media(crate::common::gid("ProductMedia", mid), vec![], vec![]);
+        metadata::lit_product_media(crate::common::gid("ProductMedia", mid), pmd, md);
     m.alt = Some(r.try_get::<String>("", "alt").unwrap_or_default());
     m.sort_order = r.try_get::<Option<i32>>("", "sort_order").ok().flatten();
     m.r#type = r.try_get::<String>("", "type").ok();

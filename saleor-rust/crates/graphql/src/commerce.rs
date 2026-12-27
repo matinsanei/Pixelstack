@@ -5842,10 +5842,35 @@ impl CommerceMutation {
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let cc = format!("{country_code:?}");
         let mut rates = vec![];
+        let mut default_count = 0usize;
+        let mut bad_tax_ids: Vec<ID> = vec![];
         for r in update_tax_class_rates {
-            let cid = r.tax_class_id.as_ref().and_then(|t| saleor_rustify_db::catalog::parse_gid(&t.0));
+            let cid = match r.tax_class_id.as_ref() {
+                Some(t) => match saleor_rustify_db::catalog::parse_gid(&t.0) {
+                    Some(id) => Some(id),
+                    None => {
+                        bad_tax_ids.push(t.clone());
+                        continue;
+                    }
+                },
+                None => {
+                    default_count += 1;
+                    None
+                }
+            };
             let rate = match r.rate {
                 Some(x) if x.is_finite() => match x.to_string().parse::<rust_decimal::Decimal>() {
+                    Ok(d) if d < rust_decimal::Decimal::ZERO => {
+                        return Ok(gen::TaxCountryConfigurationUpdate {
+                            tax_country_configuration: None,
+                            errors: vec![gen::TaxCountryConfigurationUpdateError {
+                                field: Some("rate".into()),
+                                code: Some("CANNOT_CREATE_NEGATIVE_RATE".into()),
+                                message: Some("Cannot create negative tax rate.".into()),
+                                tax_class_ids: r.tax_class_id.into_iter().collect(),
+                            }],
+                        });
+                    }
                     Ok(d) => Some(d),
                     Err(_) => {
                         return Ok(gen::TaxCountryConfigurationUpdate {
@@ -5873,6 +5898,28 @@ impl CommerceMutation {
                 None => None,
             };
             rates.push((cid, rate));
+        }
+        if !bad_tax_ids.is_empty() {
+            return Ok(gen::TaxCountryConfigurationUpdate {
+                tax_country_configuration: None,
+                errors: vec![gen::TaxCountryConfigurationUpdateError {
+                    field: Some("updateTaxClassRates".into()),
+                    code: Some("NOT_FOUND".into()),
+                    message: Some("Tax class not found.".into()),
+                    tax_class_ids: bad_tax_ids,
+                }],
+            });
+        }
+        if default_count > 1 {
+            return Ok(gen::TaxCountryConfigurationUpdate {
+                tax_country_configuration: None,
+                errors: vec![gen::TaxCountryConfigurationUpdateError {
+                    field: Some("updateTaxClassRates".into()),
+                    code: Some("ONLY_ONE_DEFAULT_COUNTRY_RATE_ALLOWED".into()),
+                    message: Some("Only one default country rate can be created for a country.".into()),
+                    tax_class_ids: vec![],
+                }],
+            });
         }
         match saleor_rustify_db::ship_tax_writes::update_country_rates(db, &cc, &rates).await {
             Ok(()) => {

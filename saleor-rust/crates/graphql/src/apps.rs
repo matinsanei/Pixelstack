@@ -533,7 +533,7 @@ impl AppsQuery {
             let node = gen::ExportFile {
                 id: Some(ID(crate::common::gid("ExportFile", r.id))),
                 status: Some(r.status.to_uppercase()),
-                url: r.content_file.map(|p| crate::common::media_url(&p)),
+                url: r.content_file.filter(|p| !p.is_empty()).map(|p| crate::common::media_url(&p)),
                 created_at: Some(r.created_at.into()),
                 updated_at: Some(r.updated_at.into()),
                 user,
@@ -553,7 +553,21 @@ impl AppsQuery {
     async fn export_file(&self, ctx: &Context<'_>, id: ID) -> Result<Option<gen::ExportFile>> {
         crate::account::require_any_perm(ctx, &["manage_products", "manage_gift_card", "manage_discounts", "manage_orders"]).await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let jid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
+        use base64::Engine as _;
+        let decoded = base64::engine::general_purpose::STANDARD
+            .decode(id.0.as_bytes())
+            .ok()
+            .and_then(|b| String::from_utf8(b).ok())
+            .ok_or_else(|| Error::new(format!("Invalid ID: {}", id.0)))?;
+        let Some((kind, pk)) = decoded.split_once(':') else {
+            return Err(Error::new(format!("Invalid ID: {}", id.0)));
+        };
+        if kind != "ExportFile" {
+            return Ok(None);
+        }
+        let Ok(jid) = pk.parse::<i32>() else {
+            return Err(Error::new(format!("Invalid ID: {}", id.0)));
+        };
         export_file_view(ctx, db, jid).await
     }
 }
@@ -886,6 +900,9 @@ pub(crate) async fn mini_app(db: &sea_orm::DatabaseConnection, aid: i32) -> Resu
         .await
         .map_err(|e| Error::new(e.to_string()))?;
     let Some(a) = a else { return Ok(None) };
+    if a.removed_at.is_some() {
+        return Ok(None);
+    }
     let permissions = saleor_rustify_db::apps::app_permissions(db, aid)
         .await
         .map_err(|e| Error::new(e.to_string()))?
@@ -1886,7 +1903,8 @@ async fn load_export_events(
         Ok(r) => r,
         Err(_) => return vec![],
     };
-    let can_see_user = crate::account::require_perm(ctx, "manage_staff").await.is_ok();
+    let is_user = crate::account::requester(ctx, db).await.map(|(uid, _)| uid > 0).unwrap_or(false);
+    let can_see_user = is_user && crate::account::require_perm(ctx, "manage_staff").await.is_ok();
     let can_see_app = crate::account::require_perm(ctx, "manage_apps").await.is_ok();
     let mut out = Vec::with_capacity(rows.len());
     for e in rows {
@@ -1938,9 +1956,15 @@ async fn export_file_view(ctx: &Context<'_>, db: &sea_orm::DatabaseConnection, j
     else {
         return Ok(None);
     };
-    let user = match r.user_id {
-        Some(uid) => crate::account::assemble_user(db, uid, &uid.to_string()).await.ok(),
-        None => None,
+    let is_user = crate::account::requester(ctx, db).await.map(|(uid, _)| uid > 0).unwrap_or(false);
+    let can_see_user = is_user && crate::account::require_perm(ctx, "manage_staff").await.is_ok();
+    let user = if can_see_user {
+        match r.user_id {
+            Some(uid) => crate::account::assemble_user(db, uid, &uid.to_string()).await.ok(),
+            None => None,
+        }
+    } else {
+        None
     };
     let app = match r.app_id {
         Some(aid) => mini_app(db, aid).await.ok().flatten(),
@@ -1950,7 +1974,7 @@ async fn export_file_view(ctx: &Context<'_>, db: &sea_orm::DatabaseConnection, j
     Ok(Some(gen::ExportFile {
         id: Some(ID(crate::common::gid("ExportFile", r.id))),
         status: Some(r.status.to_uppercase()),
-        url: r.content_file.map(|p| crate::common::media_url(&p)),
+        url: r.content_file.filter(|p| !p.is_empty()).map(|p| crate::common::media_url(&p)),
         created_at: Some(r.created_at.into()),
         updated_at: Some(r.updated_at.into()),
         user,
