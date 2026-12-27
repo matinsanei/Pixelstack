@@ -1740,7 +1740,17 @@ async fn assigned_attributes_for(
         );
         attr.name = aname;
         attr.slug = aslug;
-        attr.input_type = ainput;
+        attr.input_type = ainput.map(|s| s.to_uppercase().replace('-', "_"));
+        attr.entity_type = entity_type.as_deref().map(|raw| match raw.trim() {
+            "ProductVariant" | "Productvariant" | "product-variant" | "product_variant" => {
+                "PRODUCT_VARIANT".into()
+            }
+            "Page" | "page" => "PAGE".into(),
+            "Product" | "product" => "PRODUCT".into(),
+            "Category" | "category" => "CATEGORY".into(),
+            "Collection" | "collection" => "COLLECTION".into(),
+            other => other.to_uppercase().replace('-', "_"),
+        });
 
         let grp = groups.get(&aid);
         let first = grp.and_then(|g| g.first());

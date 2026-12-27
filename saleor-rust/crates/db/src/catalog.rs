@@ -192,6 +192,9 @@ async fn load_products_batch(
     use crate::entities::warehouse_stock;
     use std::collections::HashMap;
 
+    if rows.is_empty() {
+        return Ok(vec![]);
+    }
     let pids: Vec<i32> = rows.iter().map(|r| r.0).collect();
     let variants = product_productvariant::Entity::find()
         .filter(product_productvariant::Column::ProductId.is_in(pids))
@@ -357,6 +360,9 @@ pub async fn checkout_pricing(
 
     // Product names for order lines (mirrors order line `product_name`).
     let product_ids: Vec<i32> = variants.iter().map(|v| v.product_id).collect();
+    if product_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
     let products = product_select()
         .filter(product_product::Column::Id.is_in(product_ids))
         .into_tuple::<ProductRow>()

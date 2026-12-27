@@ -388,10 +388,7 @@ async fn resolve_reason_reference_page_id(
         .await
         .map_err(|e| (e.to_string(), "INVALID"))?;
     found.ok_or_else(|| {
-        (
-            "Invalid reason reference. Must be an ID of a Model (Page)".to_string(),
-            "INVALID",
-        )
+        ("Invalid reason reference.".to_string(), "INVALID")
     })
 }
 
@@ -1746,7 +1743,7 @@ async fn accessible_channel_ids(
     if rows.is_empty()
         || rows.iter().any(|r| {
             !r.try_get::<bool>("", "restricted_access_to_channels")
-                .unwrap_or(false)
+                .unwrap_or(true)
         })
     {
         return Ok(None);
@@ -3311,7 +3308,7 @@ impl OrderMutation {
             db,
             oid,
             input.user_email,
-            external_reference,
+            input.external_reference,
             input.language_code.as_ref().map(|c| format!("{c:?}")),
             input.billing_address.as_ref().map(addr_input),
             input.shipping_address.as_ref().map(addr_input),
@@ -3321,8 +3318,14 @@ impl OrderMutation {
         // 3.23 OrderUpdateInput carries no customerNote (notes go through
         // orderNoteAdd); metadata stays on the metadata mutations.
         if let Err(e) = out {
+            let msg = clean_db_err_msg(e.to_string());
+            let mut err = oerr(msg.clone());
+            if msg.to_lowercase().contains("external reference already exists") {
+                err.field = Some("externalReference".to_string());
+                err.code = Some("UNIQUE".to_string());
+            }
             return Ok(gen::OrderUpdate {
-                errors: vec![oerr(clean_db_err_msg(e.to_string()))],
+                errors: vec![err],
                 order: None,
             });
         }
@@ -3359,10 +3362,21 @@ impl OrderMutation {
             let lower = msg.to_lowercase();
             let (field, code) = if lower.contains("not applicable")
                 || lower.contains("not available in this channel")
+                || lower.contains("cannot be used with this order")
             {
                 (
                     Some("shippingMethod".to_string()),
                     Some("SHIPPING_METHOD_NOT_APPLICABLE".to_string()),
+                )
+            } else if lower.contains("required for this order") {
+                (
+                    Some("shippingMethod".to_string()),
+                    Some("SHIPPING_REQUIRED".to_string()),
+                )
+            } else if lower.contains("without the shipping address") {
+                (
+                    Some("order".to_string()),
+                    Some("ORDER_NO_SHIPPING_ADDRESS".to_string()),
                 )
             } else if lower.contains("not found") {
                 (
@@ -3372,7 +3386,7 @@ impl OrderMutation {
             } else if lower.contains("draft and unconfirmed") {
                 (
                     Some("id".to_string()),
-                    Some("ORDER_NO_SHIPPING_ADDRESS".to_string()),
+                    Some("NOT_EDITABLE".to_string()),
                 )
             } else {
                 (None, Some(crate::common::infer_error_code(&msg).to_string()))
@@ -3465,9 +3479,15 @@ impl OrderMutation {
                 )
                 .await
                 {
+                    let msg = clean_db_err_msg(e.to_string());
+                    let mut err = oerr(msg.clone());
+                    if msg.to_lowercase().contains("non_editable_gift_line") {
+                        err.field = Some("id".into());
+                        err.code = Some("NON_EDITABLE_GIFT_LINE".into());
+                    }
                     return Ok(gen::OrderLineUpdate {
                         order: None,
-                        errors: vec![oerr(clean_db_err_msg(e.to_string()))],
+                        errors: vec![err],
                         order_line: None,
                     });
                 }
@@ -3519,18 +3539,42 @@ impl OrderMutation {
                     errors: vec![oerr("bad variant id".into())],
                 });
             }
-            lines.push(saleor_rustify_db::order_ops::NewOrderLine {
+            let price = match l.price.as_ref() {
+                Some(p) => match p.0.parse::<rust_decimal::Decimal>() {
+                    Ok(d) if d >= rust_decimal::Decimal::ZERO => Some(d),
+                    _ => {
+                        return Ok(gen::OrderLinesCreate {
+                            order_lines: vec![],
+                            order: None,
+                            errors: vec![gen::OrderError {
+                                field: Some("price".into()),
+                                message: Some("Invalid price value.".into()),
+                                code: Some("INVALID".into()),
+                                warehouse: None,
+                                order_lines: vec![],
+                                address_type: None,
+                                promo_code_details: None,
+                                variants: vec![],
+                            }],
+                        });
+                    }
+                },
+                None => None,
+            };
+            lines.push(saleor_rustify_db::order_ops::NewOrderLineDetailed {
                 variant_id: vid,
                 quantity: l.quantity,
+                force_new_line: l.force_new_line.unwrap_or(false),
+                price,
             });
         }
         if let Err(e) =
-            saleor_rustify_db::order_ops::create_lines(db, oid, lines, opt_uid(uid)).await
+            saleor_rustify_db::order_ops::create_lines_detailed(db, oid, lines, opt_uid(uid)).await
         {
             return Ok(gen::OrderLinesCreate {
                 order_lines: vec![],
                 order: None,
-                errors: vec![oerr(e.to_string())],
+                errors: vec![oerr(clean_db_err_msg(e.to_string()))],
             });
         }
         let order = order_view(db, oid).await?;
@@ -3626,9 +3670,19 @@ impl OrderMutation {
         )
         .await
         {
+            let msg = clean_db_err_msg(e.to_string());
+            let lower = msg.to_lowercase();
+            let mut err = oerr(msg);
+            if lower.contains("positive") || lower.contains("exceed 100") {
+                err.field = Some("value".into());
+                err.code = Some("INVALID".into());
+            } else if lower.contains("draft and unconfirmed") {
+                err.field = Some("orderId".into());
+                err.code = Some("CANNOT_DISCOUNT".into());
+            }
             return Ok(gen::OrderDiscountAdd {
                 order: None,
-                errors: vec![oerr(e.to_string())],
+                errors: vec![err],
             });
         }
         Ok(gen::OrderDiscountAdd {
@@ -3649,7 +3703,10 @@ impl OrderMutation {
         let (uid, _) = crate::account::requester(ctx, db)
             .await
             .unwrap_or((0, String::new()));
-        let did = parse_id(&discount_id.0);
+        let did = resolve_order_discount_id(db, &discount_id.0).await;
+        if let Some(ch_id) = order_discount_channel_id(db, did).await {
+            crate::account::require_channel_access(ctx, db, ch_id).await?;
+        }
         let vt = if matches!(input.value_type, gen::DiscountValueTypeEnum::PERCENTAGE) {
             "percentage"
         } else {
@@ -3674,10 +3731,22 @@ impl OrderMutation {
                 order: order_view(db, oid).await?,
                 errors: vec![],
             }),
-            Err(e) => Ok(gen::OrderDiscountUpdate {
-                order: None,
-                errors: vec![oerr(e.to_string())],
-            }),
+            Err(e) => {
+                let msg = clean_db_err_msg(e.to_string());
+                let lower = msg.to_lowercase();
+                let mut err = oerr(msg);
+                if lower.contains("positive") || lower.contains("exceed 100") {
+                    err.field = Some("value".into());
+                    err.code = Some("INVALID".into());
+                } else if lower.contains("draft and unconfirmed") {
+                    err.field = Some("discountId".into());
+                    err.code = Some("CANNOT_DISCOUNT".into());
+                }
+                Ok(gen::OrderDiscountUpdate {
+                    order: None,
+                    errors: vec![err],
+                })
+            }
         }
     }
 
@@ -3692,16 +3761,28 @@ impl OrderMutation {
         let (uid, _) = crate::account::requester(ctx, db)
             .await
             .unwrap_or((0, String::new()));
-        let did = parse_id(&discount_id.0);
+        let did = resolve_order_discount_id(db, &discount_id.0).await;
+        if let Some(ch_id) = order_discount_channel_id(db, did).await {
+            crate::account::require_channel_access(ctx, db, ch_id).await?;
+        }
         match saleor_rustify_db::order_ops::discount_delete(db, did, opt_uid(uid)).await {
             Ok(oid) => Ok(gen::OrderDiscountDelete {
                 order: order_view(db, oid).await?,
                 errors: vec![],
             }),
-            Err(e) => Ok(gen::OrderDiscountDelete {
-                order: None,
-                errors: vec![oerr(e.to_string())],
-            }),
+            Err(e) => {
+                let msg = clean_db_err_msg(e.to_string());
+                let lower = msg.to_lowercase();
+                let mut err = oerr(msg);
+                if lower.contains("draft and unconfirmed") {
+                    err.field = Some("discountId".into());
+                    err.code = Some("CANNOT_DISCOUNT".into());
+                }
+                Ok(gen::OrderDiscountDelete {
+                    order: None,
+                    errors: vec![err],
+                })
+            }
         }
     }
 
@@ -3758,11 +3839,23 @@ impl OrderMutation {
                     errors: vec![],
                 })
             }
-            Err(e) => Ok(gen::OrderLineDiscountUpdate {
-                order_line: None,
-                order: None,
-                errors: vec![oerr(clean_db_err_msg(e.to_string()))],
-            }),
+            Err(e) => {
+                let msg = clean_db_err_msg(e.to_string());
+                let lower = msg.to_lowercase();
+                let mut err = oerr(msg);
+                if lower.contains("positive") || lower.contains("exceed 100") {
+                    err.field = Some("value".into());
+                    err.code = Some("INVALID".into());
+                } else if lower.contains("draft and unconfirmed") {
+                    err.field = Some("orderLineId".into());
+                    err.code = Some("CANNOT_DISCOUNT".into());
+                }
+                Ok(gen::OrderLineDiscountUpdate {
+                    order_line: None,
+                    order: None,
+                    errors: vec![err],
+                })
+            }
         }
     }
 
@@ -3778,6 +3871,11 @@ impl OrderMutation {
             .await
             .unwrap_or((0, String::new()));
         let lid = parse_id(&order_line_id.0);
+        if let Ok(oid) = line_order(db, lid).await {
+            if let Some(ch_id) = order_channel_id(db, oid).await {
+                crate::account::require_channel_access(ctx, db, ch_id).await?;
+            }
+        }
         match saleor_rustify_db::order_ops::line_discount_remove(db, lid, opt_uid(uid)).await {
             Ok(oid) => {
                 let order = order_view(db, oid).await?;
@@ -4775,7 +4873,7 @@ impl OrderMutation {
                         match refund_ref_type_pk {
                             None => {
                                 line_errors.push(gen::OrderGrantRefundCreateLineError {
-                                    field: Some("reasonReference".into()),
+                                    field: Some("reason_reference".into()),
                                     message: Some("Reason reference type is not configured.".into()),
                                     code: Some("NOT_CONFIGURED".into()),
                                     line_id: Some(l.id.clone()),
@@ -4787,7 +4885,7 @@ impl OrderMutation {
                                     Ok(pid) => line_ref_id = Some(pid),
                                     Err((msg, code)) => {
                                         line_errors.push(gen::OrderGrantRefundCreateLineError {
-                                            field: Some("reasonReference".into()),
+                                            field: Some("reason_reference".into()),
                                             message: Some(msg),
                                             code: Some(code.into()),
                                             line_id: Some(l.id.clone()),
@@ -5331,7 +5429,7 @@ impl OrderMutation {
                         match refund_ref_type_pk {
                             None => {
                                 add_errors.push(gen::OrderGrantRefundUpdateLineError {
-                                    field: Some("reasonReference".into()),
+                                    field: Some("reason_reference".into()),
                                     message: Some("Reason reference type is not configured.".into()),
                                     code: Some("NOT_CONFIGURED".into()),
                                     line_id: Some(l.id.clone()),
@@ -5343,7 +5441,7 @@ impl OrderMutation {
                                     Ok(pid) => line_ref_id = Some(pid),
                                     Err((msg, code)) => {
                                         add_errors.push(gen::OrderGrantRefundUpdateLineError {
-                                            field: Some("reasonReference".into()),
+                                            field: Some("reason_reference".into()),
                                             message: Some(msg),
                                             code: Some(code.into()),
                                             line_id: Some(l.id.clone()),
@@ -6187,7 +6285,76 @@ impl OrderMutation {
         let _ = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
-        let did = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
+        let (typ, raw) = match crate::common::split_gid(&id.0) {
+            Some(p) => p,
+            None => {
+                return Ok(GqlEventDeliveryRetry {
+                    delivery: None,
+                    errors: vec![gen::WebhookError {
+                        field: Some("id".into()),
+                        message: Some(format!("Invalid ID: {}. Expected: EventDelivery.", id.0)),
+                        code: Some("GRAPHQL_ERROR".into()),
+                    }],
+                });
+            }
+        };
+        if typ != "EventDelivery" {
+            return Ok(GqlEventDeliveryRetry {
+                delivery: None,
+                errors: vec![gen::WebhookError {
+                    field: Some("id".into()),
+                    message: Some(format!(
+                        "Invalid ID: {}. Expected: EventDelivery, received: {typ}.",
+                        id.0
+                    )),
+                    code: Some("GRAPHQL_ERROR".into()),
+                }],
+            });
+        }
+        let Ok(did) = raw.parse::<i32>() else {
+            return Ok(GqlEventDeliveryRetry {
+                delivery: None,
+                errors: vec![gen::WebhookError {
+                    field: Some("id".into()),
+                    message: Some(format!("Invalid ID: {}. Expected: EventDelivery.", id.0)),
+                    code: Some("GRAPHQL_ERROR".into()),
+                }],
+            });
+        };
+        if did <= 0 {
+            return Ok(GqlEventDeliveryRetry {
+                delivery: None,
+                errors: vec![gen::WebhookError {
+                    field: Some("id".into()),
+                    message: Some(format!("Invalid ID: {}. Expected: EventDelivery.", id.0)),
+                    code: Some("GRAPHQL_ERROR".into()),
+                }],
+            });
+        }
+        {
+            use sea_orm::{ConnectionTrait, Statement};
+            let active_row = db
+                .query_one(Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "SELECT 1 FROM core_eventdelivery d \
+                     JOIN webhook_webhook w ON w.id = d.webhook_id \
+                     JOIN app_app a ON a.id = w.app_id \
+                     WHERE d.id = $1 AND a.removed_at IS NULL",
+                    [did.into()],
+                ))
+                .await
+                .map_err(|e| Error::new(e.to_string()))?;
+            if active_row.is_none() {
+                return Ok(GqlEventDeliveryRetry {
+                    delivery: None,
+                    errors: vec![gen::WebhookError {
+                        field: Some("id".into()),
+                        message: Some(format!("Couldn't resolve to a node: {}", id.0)),
+                        code: Some("NOT_FOUND".into()),
+                    }],
+                });
+            }
+        }
         match saleor_rustify_db::webhooks::retry_delivery(db, did).await {
             Ok(v) => Ok(GqlEventDeliveryRetry {
                 delivery: Some(delivery_view(&v)),
@@ -6196,9 +6363,9 @@ impl OrderMutation {
             Err(e) => Ok(GqlEventDeliveryRetry {
                 delivery: None,
                 errors: vec![gen::WebhookError {
-                    field: None,
+                    field: Some("id".into()),
                     message: Some(e.to_string()),
-                    code: None,
+                    code: Some(crate::common::infer_error_code(&e.to_string()).to_string()),
                 }],
             }),
         }
@@ -6945,6 +7112,43 @@ async fn order_invoices(db: &sea_orm::DatabaseConnection, oid: Uuid) -> Vec<gen:
         .iter()
         .map(assemble_invoice)
         .collect()
+}
+
+async fn resolve_order_discount_id(db: &sea_orm::DatabaseConnection, gid: &str) -> Uuid {
+    let u = parse_id(gid);
+    if !u.is_nil() {
+        return u;
+    }
+    if let Some(old_id) = saleor_rustify_db::catalog::parse_gid(gid) {
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+        if let Ok(Some(found)) = saleor_rustify_db::entities::discount_orderdiscount::Entity::find()
+            .select_only()
+            .column(saleor_rustify_db::entities::discount_orderdiscount::Column::Id)
+            .filter(saleor_rustify_db::entities::discount_orderdiscount::Column::OldId.eq(old_id))
+            .into_tuple::<Uuid>()
+            .one(db)
+            .await
+        {
+            return found;
+        }
+    }
+    Uuid::nil()
+}
+
+async fn order_discount_channel_id(db: &sea_orm::DatabaseConnection, did: Uuid) -> Option<i32> {
+    if did.is_nil() {
+        return None;
+    }
+    use sea_orm::{EntityTrait, QuerySelect};
+    let oid: Uuid = saleor_rustify_db::entities::discount_orderdiscount::Entity::find_by_id(did)
+        .select_only()
+        .column(saleor_rustify_db::entities::discount_orderdiscount::Column::OrderId)
+        .into_tuple::<Option<Uuid>>()
+        .one(db)
+        .await
+        .ok()
+        .flatten()??;
+    order_channel_id(db, oid).await
 }
 
 async fn order_channel_id(db: &sea_orm::DatabaseConnection, oid: Uuid) -> Option<i32> {
@@ -7757,6 +7961,30 @@ async fn bulk_order_from(
         if l.quantity < 1 {
             return Err("line quantity must be positive".to_string());
         }
+        if vid.is_none()
+            && l.product_name
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .is_none()
+        {
+            return Err("The product name is required when no variant is provided.".to_string());
+        }
+        if l.unit_discount_type.is_some() != l.unit_discount_value.is_some() {
+            return Err("Both unit_discount_type and unit_discount_value must be provided.".to_string());
+        }
+        if matches!(
+            l.unit_discount_type,
+            Some(gen::DiscountValueTypeEnum::PERCENTAGE)
+        ) {
+            if let Some(ref dv) = l.unit_discount_value {
+                if let Ok(d) = dv.0.parse::<rust_decimal::Decimal>() {
+                    if d > rust_decimal::Decimal::from(100) {
+                        return Err("The discount value cannot be greater than 100%.".to_string());
+                    }
+                }
+            }
+        }
         lines.push(saleor_rustify_db::order_import::ImportLine {
             variant_id: vid,
             variant_sku: l.variant_sku.clone().or_else(|| l.product_sku.clone()),
@@ -7782,13 +8010,31 @@ async fn bulk_order_from(
     }
     .to_string();
     let mut fulfillments = vec![];
+    let mut fulfilled_by_line = vec![0i32; lines.len()];
     for f in o.fulfillments.clone().unwrap_or_default() {
         let mut flines = vec![];
         for fl in f.lines.clone().unwrap_or_default() {
+            if fl.order_line_index < 0 || (fl.order_line_index as usize) >= lines.len() {
+                return Err(format!(
+                    "Invalid order line index: {}.",
+                    fl.order_line_index
+                ));
+            }
+            if fl.quantity < 1 {
+                return Err("Fulfillment line quantity must be positive.".to_string());
+            }
+            let idx = fl.order_line_index as usize;
+            fulfilled_by_line[idx] += fl.quantity;
+            if fulfilled_by_line[idx] > lines[idx].quantity {
+                return Err(
+                    "The quantity of fulfillment lines exceeds the quantity of the order line."
+                        .to_string(),
+                );
+            }
             let wid = crate::common::parse_uuid_gid(&fl.warehouse.0)
                 .ok_or_else(|| "bad warehouse id".to_string())?;
             flines.push(saleor_rustify_db::order_import::ImportFulfillmentLine {
-                order_line_index: fl.order_line_index.max(0) as usize,
+                order_line_index: idx,
                 quantity: fl.quantity,
                 warehouse_id: wid,
             });

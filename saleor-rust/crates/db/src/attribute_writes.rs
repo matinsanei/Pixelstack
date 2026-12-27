@@ -238,6 +238,25 @@ pub async fn unassign_attributes(
         for aid in attr_ids {
             params.push((*aid).into());
         }
+        // Mark referencing products dirty before removing assignments.
+        txn.execute(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            format!(
+                "UPDATE product_product SET search_index_dirty = TRUE \
+                 WHERE id IN ( \
+                   SELECT product_id FROM attribute_assignedproductattributevalue \
+                   WHERE product_id IN (SELECT id FROM product_product WHERE product_type_id = $1) \
+                     AND value_id IN (SELECT id FROM attribute_attributevalue WHERE attribute_id IN ({ph})) \
+                 ) OR id IN ( \
+                   SELECT v.product_id FROM product_productvariant v \
+                   JOIN attribute_assignedvariantattribute ava ON ava.variant_id = v.id \
+                   JOIN attribute_attributevariant av ON av.id = ava.assignment_id \
+                   WHERE av.product_type_id = $1 AND av.attribute_id IN ({ph}) \
+                 )"
+            ),
+            params.clone(),
+        ))
+        .await?;
         // Delete assigned product attribute values for products of this type.
         txn.execute(Statement::from_sql_and_values(
             sea_orm::DatabaseBackend::Postgres,
@@ -400,6 +419,19 @@ pub async fn create_attribute(db: &sea_orm::DatabaseConnection, input: &Attribut
     if taken {
         return Err(fail(format!("slug {slug} already exists")));
     }
+    if let Some(ext) = input.external_reference.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let ext_taken = attribute_attribute::Entity::find()
+            .select_only()
+            .column(attribute_attribute::Column::Id)
+            .filter(attribute_attribute::Column::ExternalReference.eq(ext))
+            .into_tuple::<i32>()
+            .one(&txn)
+            .await?
+            .is_some();
+        if ext_taken {
+            return Err(fail("Attribute with this External reference already exists."));
+        }
+    }
     // Django field defaults (several are NOT NULL with no DB default).
     let id = attribute_attribute::ActiveModel {
         name: Set(name.to_string()),
@@ -475,6 +507,21 @@ pub async fn update_attribute(
         if clash {
             txn.rollback().await?;
             return Err(fail(format!("slug {slug} already exists")));
+        }
+    }
+    if let Some(ext) = patch.external_reference.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let ext_clash = attribute_attribute::Entity::find()
+            .select_only()
+            .column(attribute_attribute::Column::Id)
+            .filter(attribute_attribute::Column::ExternalReference.eq(ext))
+            .filter(attribute_attribute::Column::Id.ne(attr_id))
+            .into_tuple::<i32>()
+            .one(&txn)
+            .await?
+            .is_some();
+        if ext_clash {
+            txn.rollback().await?;
+            return Err(fail("Attribute with this External reference already exists."));
         }
     }
     {
@@ -576,6 +623,10 @@ pub async fn delete_attribute(db: &sea_orm::DatabaseConnection, attr_id: i32) ->
              WHERE id IN (SELECT product_id FROM attribute_assignedproductattributevalue WHERE value_id = ANY($1)) \
                 OR id IN (SELECT v.product_id FROM product_productvariant v \
                           JOIN attribute_assignedvariantattributevalue av ON av.variant_id = v.id \
+                          WHERE av.value_id = ANY($1)) \
+                OR id IN (SELECT v.product_id FROM product_productvariant v \
+                          JOIN attribute_assignedvariantattribute ava ON ava.variant_id = v.id \
+                          JOIN attribute_assignedvariantattributevalue av ON av.assignment_id = ava.id \
                           WHERE av.value_id = ANY($1))",
             [value_ids.clone().into()],
         ))
@@ -614,6 +665,26 @@ pub async fn delete_attribute(db: &sea_orm::DatabaseConnection, attr_id: i32) ->
     txn.execute(sea_orm::Statement::from_sql_and_values(
         sea_orm::DatabaseBackend::Postgres,
         "DELETE FROM attribute_attributetranslation WHERE attribute_id = $1",
+        [attr_id.into()],
+    ))
+    .await?;
+    txn.execute(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "DELETE FROM attribute_assignedvariantattributevalue \
+         WHERE assignment_id IN ( \
+           SELECT ava.id FROM attribute_assignedvariantattribute ava \
+           JOIN attribute_attributevariant av ON av.id = ava.assignment_id \
+           WHERE av.attribute_id = $1 \
+         )",
+        [attr_id.into()],
+    ))
+    .await?;
+    txn.execute(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "DELETE FROM attribute_assignedvariantattribute \
+         WHERE assignment_id IN ( \
+           SELECT id FROM attribute_attributevariant WHERE attribute_id = $1 \
+         )",
         [attr_id.into()],
     ))
     .await?;
@@ -702,6 +773,19 @@ pub async fn create_attribute_value(
     if name.is_empty() {
         return Err(fail("value name is required"));
     }
+    if let Some(ext) = v.external_reference.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let ext_taken = attribute_attributevalue::Entity::find()
+            .select_only()
+            .column(attribute_attributevalue::Column::Id)
+            .filter(attribute_attributevalue::Column::ExternalReference.eq(ext))
+            .into_tuple::<i32>()
+            .one(db)
+            .await?
+            .is_some();
+        if ext_taken {
+            return Err(fail("Attribute value with this External reference already exists."));
+        }
+    }
     let slug = unique_value_slug(db, attr_id, name).await?;
     let so = max_sort(db, "attribute_attributevalue", "attribute_id", attr_id).await? + 1;
     let id = attribute_attributevalue::ActiveModel {
@@ -743,6 +827,20 @@ pub async fn update_attribute_value(
     let Some(m) = attribute_attributevalue::Entity::find_by_id(value_id).one(db).await? else {
         return Err(fail("attribute value not found"));
     };
+    if let Some(ext) = patch.external_reference.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let ext_clash = attribute_attributevalue::Entity::find()
+            .select_only()
+            .column(attribute_attributevalue::Column::Id)
+            .filter(attribute_attributevalue::Column::ExternalReference.eq(ext))
+            .filter(attribute_attributevalue::Column::Id.ne(value_id))
+            .into_tuple::<i32>()
+            .one(db)
+            .await?
+            .is_some();
+        if ext_clash {
+            return Err(fail("Attribute value with this External reference already exists."));
+        }
+    }
     let mut am: attribute_attributevalue::ActiveModel = m.into();
     if let Some(n) = patch.name.as_ref() {
         let trimmed = n.trim();
@@ -775,6 +873,29 @@ pub async fn update_attribute_value(
 
 /// Delete one attribute value with its assignments.
 pub async fn delete_attribute_value(db: &impl ConnectionTrait, value_id: i32) -> Result<()> {
+    // Mark referencing products and pages dirty before removing assignments
+    // (Django `attribute_value_delete` updates `search_index_dirty`).
+    db.execute(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "UPDATE product_product SET search_index_dirty = TRUE \
+         WHERE id IN (SELECT product_id FROM attribute_assignedproductattributevalue WHERE value_id = $1) \
+            OR id IN (SELECT v.product_id FROM product_productvariant v \
+                      JOIN attribute_assignedvariantattributevalue av ON av.variant_id = v.id \
+                      WHERE av.value_id = $1) \
+            OR id IN (SELECT v.product_id FROM product_productvariant v \
+                      JOIN attribute_assignedvariantattribute ava ON ava.variant_id = v.id \
+                      JOIN attribute_assignedvariantattributevalue av ON av.assignment_id = ava.id \
+                      WHERE av.value_id = $1)",
+        [value_id.into()],
+    ))
+    .await?;
+    db.execute(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "UPDATE page_page SET search_index_dirty = TRUE \
+         WHERE id IN (SELECT page_id FROM attribute_assignedpageattributevalue WHERE value_id = $1)",
+        [value_id.into()],
+    ))
+    .await?;
     for (entity, col) in [
         ("attribute_assignedproductattributevalue", "value_id"),
         ("attribute_assignedvariantattributevalue", "value_id"),

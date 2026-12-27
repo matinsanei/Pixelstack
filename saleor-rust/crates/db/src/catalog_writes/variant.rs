@@ -18,12 +18,19 @@ pub async fn delete_variants_tx(db: &impl ConnectionTrait, vids: &[i32]) -> Resu
     let list = (1..=vids.len()).map(|i| format!("${i}")).collect::<Vec<_>>().join(", ");
     // Remove attribute values referencing these variants before deleting them.
     delete_ref_attribute_values_tx(db, "reference_variant_id", vids).await?;
+    // Detach default_variant_id on owning products before deleting variants.
+    exec(db, &format!("UPDATE product_product SET default_variant_id = NULL WHERE default_variant_id IN ({list})"), params.clone()).await?;
     // Order history survives, detached (Django SET_NULL).
     exec(db, &format!("UPDATE order_orderline SET variant_id = NULL WHERE variant_id IN ({list})"), params.clone()).await?;
     // Clean checkout line dependents before deleting checkout lines (FK-safe).
     exec(db, &format!("DELETE FROM warehouse_reservation WHERE checkout_line_id IN (SELECT id FROM checkout_checkoutline WHERE variant_id IN ({list}))"), params.clone()).await?;
     exec(db, &format!("DELETE FROM discount_checkoutlinediscount WHERE line_id IN (SELECT id FROM checkout_checkoutline WHERE variant_id IN ({list}))"), params.clone()).await?;
     exec(db, &format!("DELETE FROM warehouse_reservation WHERE stock_id IN (SELECT id FROM warehouse_stock WHERE product_variant_id IN ({list}))"), params.clone()).await?;
+    exec(db, &format!("DELETE FROM warehouse_allocation WHERE stock_id IN (SELECT id FROM warehouse_stock WHERE product_variant_id IN ({list}))"), params.clone()).await?;
+    exec(db, &format!("DELETE FROM warehouse_preorderallocation WHERE product_variant_channel_listing_id IN (SELECT id FROM product_productvariantchannellisting WHERE variant_id IN ({list}))"), params.clone()).await?;
+    exec(db, &format!("DELETE FROM warehouse_preorderreservation WHERE product_variant_channel_listing_id IN (SELECT id FROM product_productvariantchannellisting WHERE variant_id IN ({list}))"), params.clone()).await?;
+    exec(db, &format!("DELETE FROM product_variantchannellistingpromotionrule WHERE variant_channel_listing_id IN (SELECT id FROM product_productvariantchannellisting WHERE variant_id IN ({list}))"), params.clone()).await?;
+    exec(db, &format!("DELETE FROM attribute_assignedvariantattributevalue WHERE assignment_id IN (SELECT id FROM attribute_assignedvariantattribute WHERE variant_id IN ({list}))"), params.clone()).await?;
     for (table, col) in [
         ("checkout_checkoutline", "variant_id"),
         ("product_productvariantchannellisting", "variant_id"),
@@ -32,6 +39,7 @@ pub async fn delete_variants_tx(db: &impl ConnectionTrait, vids: &[i32]) -> Resu
         ("product_productvarianttranslation", "product_variant_id"),
         ("discount_promotionrule_gifts", "productvariant_id"),
         ("discount_promotionrule_variants", "productvariant_id"),
+        ("discount_voucher_variants", "productvariant_id"),
         ("attribute_assignedvariantattributevalue", "variant_id"),
         ("attribute_assignedvariantattribute", "variant_id"),
     ] {
@@ -63,6 +71,16 @@ pub async fn create_variant(
             if db.query_one(st).await.map_err(DbError::SeaOrm)?.is_some() {
                 return Err(DbError::Catalog("sku already exists".into()));
             }
+        }
+    }
+    if let Some(ext) = external_reference.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let st = Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT 1 FROM product_productvariant WHERE external_reference = $1 LIMIT 1",
+            [ext.to_string().into()],
+        );
+        if db.query_one(st).await.map_err(DbError::SeaOrm)?.is_some() {
+            return Err(DbError::Catalog("Variant with this External reference already exists.".into()));
         }
     }
     let t = now();
@@ -102,15 +120,27 @@ pub async fn update_variant(db: &DatabaseConnection, id: i32, p: &VariantPatch) 
     if p.quantity_limit_per_customer.flatten().is_some_and(|l| l <= 0) {
         return Err(DbError::Catalog("quantity limit must be positive".into()));
     }
-    if let Some(Some(s)) = p.sku.as_ref() {
-        if !s.is_empty() {
+    let normalized_sku = p.sku.as_ref().map(|opt| opt.clone().filter(|s| !s.trim().is_empty()));
+    if let Some(Some(s)) = normalized_sku.as_ref() {
+        let st = Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT 1 FROM product_productvariant WHERE sku = $1 AND id <> $2 LIMIT 1",
+            [s.clone().into(), id.into()],
+        );
+        if db.query_one(st).await.map_err(DbError::SeaOrm)?.is_some() {
+            return Err(DbError::Catalog("sku already exists".into()));
+        }
+    }
+    if let Some(Some(ext)) = p.external_reference.as_ref() {
+        let ext = ext.trim();
+        if !ext.is_empty() {
             let st = Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Postgres,
-                "SELECT 1 FROM product_productvariant WHERE sku = $1 AND id <> $2 LIMIT 1",
-                [s.clone().into(), id.into()],
+                "SELECT 1 FROM product_productvariant WHERE external_reference = $1 AND id <> $2 LIMIT 1",
+                [ext.to_string().into(), id.into()],
             );
             if db.query_one(st).await.map_err(DbError::SeaOrm)?.is_some() {
-                return Err(DbError::Catalog("sku already exists".into()));
+                return Err(DbError::Catalog("Variant with this External reference already exists.".into()));
             }
         }
     }
@@ -120,8 +150,8 @@ pub async fn update_variant(db: &DatabaseConnection, id: i32, p: &VariantPatch) 
         params.push(v);
         sets.push(format!("{col} = ${}", params.len()));
     };
-    if let Some(v) = p.sku.as_ref() {
-        push("sku", v.clone().into());
+    if let Some(v) = normalized_sku {
+        push("sku", v.into());
     }
     if let Some(v) = p.name.as_deref() {
         push("name", v.to_string().into());
@@ -241,6 +271,15 @@ pub async fn upsert_variant_listing(
             .await?;
         }
     }
+    // Mark product channel listing price dirty when a variant price is created/updated.
+    exec(
+        &txn,
+        "UPDATE product_productchannellisting SET discounted_price_dirty = TRUE \
+         WHERE channel_id = $2 \
+           AND product_id = (SELECT product_id FROM product_productvariant WHERE id = $1)",
+        vec![variant_id.into(), channel_id.into()],
+    )
+    .await?;
     txn.commit().await.map_err(DbError::SeaOrm)?;
     Ok(())
 }
@@ -342,21 +381,61 @@ pub async fn delete_variant_stock(db: &DatabaseConnection, variant_id: i32, ware
 }
 
 /// Reorder a product's variants (Django `productVariantReorder`).
+/// `sort_order` is a relative delta applied inside the ordered variant list
+/// (matching Saleor's `perform_reordering`).
 pub async fn reorder_variants(db: &DatabaseConnection, product_id: i32, moves: &[(i32, i32)]) -> Result<()> {
+    use sea_orm::{ColumnTrait, QueryFilter};
     use crate::entities::product_productvariant;
     let txn = db.begin().await?;
-    for (vid, sort) in moves {
-        let Some(v) = product_productvariant::Entity::find_by_id(*vid).one(&txn).await? else {
-            return Err(DbError::Catalog(format!("NOT_FOUND: variant {vid} not found")));
-        };
-        if v.product_id != product_id {
+    let exists = txn
+        .query_one(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT id FROM product_product WHERE id = $1",
+            [product_id.into()],
+        ))
+        .await
+        .map_err(DbError::SeaOrm)?
+        .is_some();
+    if !exists {
+        txn.rollback().await?;
+        return Err(DbError::Catalog(format!("NOT_FOUND: product {product_id} not found")));
+    }
+    let rows = txn
+        .query_all(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT id FROM product_productvariant \
+             WHERE product_id = $1 \
+             ORDER BY sort_order ASC NULLS LAST, id ASC \
+             FOR UPDATE",
+            [product_id.into()],
+        ))
+        .await
+        .map_err(DbError::SeaOrm)?;
+    let mut order: Vec<i32> = rows
+        .into_iter()
+        .filter_map(|r| r.try_get::<i32>("", "id").ok())
+        .collect();
+    for (vid, delta) in moves {
+        let Some(pos) = order.iter().position(|id| id == vid) else {
+            txn.rollback().await?;
             return Err(DbError::Catalog(format!(
                 "NOT_FOUND: variant {vid} does not belong to product {product_id}"
             )));
-        }
-        let mut am: product_productvariant::ActiveModel = v.into();
-        am.sort_order = Set(Some(*sort));
-        am.update(&txn).await?;
+        };
+        let item = order.remove(pos);
+        let new_pos = (pos as isize + *delta as isize).clamp(0, order.len() as isize) as usize;
+        order.insert(new_pos, item);
+    }
+    for (idx, vid) in order.into_iter().enumerate() {
+        product_productvariant::Entity::update_many()
+            .col_expr(
+                product_productvariant::Column::SortOrder,
+                sea_orm::sea_query::Expr::value(Some(idx as i32)),
+            )
+            .filter(product_productvariant::Column::Id.eq(vid))
+            .filter(product_productvariant::Column::ProductId.eq(product_id))
+            .exec(&txn)
+            .await?;
     }
     txn.commit().await?;
     Ok(())

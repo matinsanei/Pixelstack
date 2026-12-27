@@ -13005,10 +13005,49 @@ impl User {
     }
 
     #[graphql(name = "assignedAttributes")]
-    async fn assigned_attributes(&self, #[graphql(name = "limit")] _arg_limit: Option<i32>) -> Vec<AssignedAttribute> {
+    async fn assigned_attributes(
+        &self,
+        ctx: &Context<'_>,
+        #[graphql(name = "limit")] limit: Option<i32>,
+    ) -> Result<Vec<AssignedAttribute>> {
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else {
+            return Ok(vec![]);
+        };
+        let Some(uid) = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)) else {
+            return Ok(vec![]);
+        };
+        let is_owner = crate::account::requester(ctx, db)
+            .await
+            .map(|(cid, _)| cid > 0 && cid == uid)
+            .unwrap_or(false);
+        let has_manage_users = crate::account::require_perm(ctx, "manage_users").await.is_ok();
+        if !is_owner && !has_manage_users {
+            return Err(crate::common::permission_denied(&["manage_users"]));
+        }
+        user_assigned_attributes(db, uid, limit, has_manage_users, None).await
+    }
 
-        vec![]
-
+    #[graphql(name = "assignedAttribute")]
+    async fn assigned_attribute(
+        &self,
+        ctx: &Context<'_>,
+        #[graphql(name = "slug")] slug: String,
+    ) -> Result<Option<AssignedAttribute>> {
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else {
+            return Ok(None);
+        };
+        let Some(uid) = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)) else {
+            return Ok(None);
+        };
+        let is_owner = crate::account::requester(ctx, db)
+            .await
+            .map(|(cid, _)| cid > 0 && cid == uid)
+            .unwrap_or(false);
+        let has_manage_users = crate::account::require_perm(ctx, "manage_users").await.is_ok();
+        if !is_owner && !has_manage_users {
+            return Err(crate::common::permission_denied(&["manage_users"]));
+        }
+        Ok(user_assigned_attributes(db, uid, Some(1), has_manage_users, Some(slug.as_str())).await?.pop())
     }
 
     #[graphql(name = "giftCards")]
@@ -13433,7 +13472,7 @@ pub struct UserAvatarDelete {
 
 
 #[derive(SimpleObject, Clone)]
-#[graphql(name = "UserAvatarUpdate")]
+#[graphql(name = "UserAvatarUpdate", complex)]
 pub struct UserAvatarUpdate {
 
     #[graphql(name = "user")]
@@ -13442,6 +13481,384 @@ pub struct UserAvatarUpdate {
     #[graphql(name = "errors")]
     pub errors: Vec<crate::account::GqlAccountError>,
 
+}
+
+#[ComplexObject]
+impl UserAvatarUpdate {
+    #[graphql(name = "accountErrors")]
+    async fn account_errors(&self) -> Vec<crate::account::GqlAccountError> {
+        self.errors.clone()
+    }
+}
+
+async fn user_assigned_attributes(
+    db: &sea_orm::DatabaseConnection,
+    uid: i32,
+    limit: Option<i32>,
+    include_hidden: bool,
+    slug_filter: Option<&str>,
+) -> Result<Vec<AssignedAttribute>> {
+    use sea_orm::{ConnectionTrait, Statement};
+    let ct_row = db
+        .query_one(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT customer_type_id FROM account_user WHERE id = $1::int LIMIT 1",
+            [uid.into()],
+        ))
+        .await
+        .map_err(|e| Error::new(e.to_string()))?;
+    let Some(ct_id) = ct_row
+        .and_then(|r| r.try_get::<Option<i32>>("", "customer_type_id").ok().flatten())
+    else {
+        return Ok(vec![]);
+    };
+    let vis_sql = if include_hidden {
+        ""
+    } else {
+        " AND a.visible_in_storefront = TRUE"
+    };
+    let attr_rows = db
+        .query_all(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            format!(
+                "SELECT a.id, a.name, a.slug, a.input_type, a.entity_type \
+                 FROM attribute_attributecustomertype act \
+                 JOIN attribute_attribute a ON a.id = act.attribute_id \
+                 WHERE act.customer_type_id = $1::int{vis_sql} \
+                 ORDER BY act.sort_order NULLS LAST, act.id"
+            ),
+            [ct_id.into()],
+        ))
+        .await
+        .map_err(|e| Error::new(e.to_string()))?;
+    if attr_rows.is_empty() {
+        return Ok(vec![]);
+    }
+    let val_rows = db
+        .query_all(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT v.id AS vid, v.name AS vname, v.slug AS vslug, v.value AS vvalue, \
+                    v.rich_text::text AS vrich, v.plain_text AS vplain, v.boolean AS vbool, \
+                    v.date_time AS vdatetime, v.numeric AS vnumeric, v.file_url AS vfile, \
+                    v.content_type AS vctype, v.reference_product_id AS vprod, \
+                    v.reference_variant_id AS vvar, v.reference_page_id AS vpage, \
+                    v.reference_category_id AS vcat, v.reference_collection_id AS vcoll, \
+                    pp.slug AS vpage_slug, pr.slug AS vprod_slug, pv.sku AS vvar_sku, \
+                    pc.slug AS vcat_slug, pcol.slug AS vcoll_slug, a.id AS aid \
+             FROM attribute_assigneduserattributevalue au \
+             JOIN attribute_attributevalue v ON v.id = au.value_id \
+             JOIN attribute_attribute a ON a.id = v.attribute_id \
+             LEFT JOIN page_page pp ON pp.id = v.reference_page_id \
+             LEFT JOIN product_product pr ON pr.id = v.reference_product_id \
+             LEFT JOIN product_productvariant pv ON pv.id = v.reference_variant_id \
+             LEFT JOIN product_category pc ON pc.id = v.reference_category_id \
+             LEFT JOIN product_collection pcol ON pcol.id = v.reference_collection_id \
+             WHERE au.user_id = $1::int \
+             ORDER BY au.sort_order NULLS LAST, au.id",
+            [uid.into()],
+        ))
+        .await
+        .map_err(|e| Error::new(e.to_string()))?;
+    let mut groups: std::collections::HashMap<i32, Vec<sea_orm::QueryResult>> =
+        std::collections::HashMap::new();
+    for r in val_rows {
+        if let Ok(aid) = r.try_get::<i32>("", "aid") {
+            groups.entry(aid).or_default().push(r);
+        }
+    }
+    let lim = limit.unwrap_or(100).max(0) as usize;
+    let mut out = vec![];
+    for ar in attr_rows {
+        if out.len() >= lim {
+            break;
+        }
+        let Ok(aid) = ar.try_get::<i32>("", "id") else {
+            continue;
+        };
+        let aslug: Option<String> = ar.try_get("", "slug").ok();
+        if let Some(target_slug) = slug_filter {
+            if aslug.as_deref() != Some(target_slug) {
+                continue;
+            }
+        }
+        let aname: Option<String> = ar.try_get("", "name").ok();
+        let ainput: Option<String> = ar.try_get("", "input_type").ok();
+        let aentity: Option<String> = ar.try_get("", "entity_type").ok();
+        let input_type = ainput.clone().unwrap_or_default();
+
+        let mut attr = crate::metadata::lit_attribute(
+            crate::common::gid("Attribute", aid),
+            vec![],
+            vec![],
+        );
+        attr.name = aname;
+        attr.slug = aslug;
+        attr.input_type = ainput;
+
+        let grp = groups.get(&aid);
+        let first = grp.and_then(|g| g.first());
+        let node = match input_type.as_str() {
+            "swatch" => {
+                let hex: Option<String> = first
+                    .and_then(|x| x.try_get::<Option<String>>("", "vvalue").ok().flatten())
+                    .filter(|s| !s.is_empty());
+                let file_url: Option<String> = first.and_then(|x| x.try_get("", "vfile").ok().flatten());
+                let file = file_url.map(|f| File {
+                    url: Some(crate::common::media_url(&f)),
+                    content_type: first.and_then(|x| x.try_get("", "vctype").ok().flatten()),
+                });
+                AssignedAttribute::AssignedSwatchAttribute(AssignedSwatchAttribute {
+                    attribute: Some(attr),
+                    value: first.map(|x| AssignedSwatchAttributeValue {
+                        name: x.try_get("", "vname").ok().flatten(),
+                        slug: x.try_get("", "vslug").ok().flatten(),
+                        hex_color: hex,
+                        file,
+                    }),
+                })
+            }
+            "dropdown" => AssignedAttribute::AssignedSingleChoiceAttribute(AssignedSingleChoiceAttribute {
+                attribute: Some(attr),
+                value: first.map(|x| AssignedChoiceAttributeValue {
+                    name: x.try_get("", "vname").ok().flatten(),
+                    slug: x.try_get("", "vslug").ok().flatten(),
+                }),
+            }),
+            "multiselect" => {
+                let vals: Vec<AssignedChoiceAttributeValue> = grp
+                    .map(|g| {
+                        g.iter()
+                            .map(|x| AssignedChoiceAttributeValue {
+                                name: x.try_get("", "vname").ok().flatten(),
+                                slug: x.try_get("", "vslug").ok().flatten(),
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                AssignedAttribute::AssignedMultiChoiceAttribute(AssignedMultiChoiceAttribute {
+                    attribute: Some(attr),
+                    value: vals,
+                })
+            }
+            "numeric" => AssignedAttribute::AssignedNumericAttribute(AssignedNumericAttribute {
+                attribute: Some(attr),
+                value: first.and_then(|x| x.try_get::<Option<f64>>("", "vnumeric").ok().flatten()),
+            }),
+            "boolean" => AssignedAttribute::AssignedBooleanAttribute(AssignedBooleanAttribute {
+                attribute: Some(attr),
+                value: first.and_then(|x| x.try_get::<Option<bool>>("", "vbool").ok().flatten()),
+            }),
+            "date" => {
+                let dt = first
+                    .and_then(|x| {
+                        x.try_get::<Option<chrono::DateTime<chrono::FixedOffset>>>("", "vdatetime")
+                            .ok()
+                            .flatten()
+                    })
+                    .map(|d| d.with_timezone(&Utc));
+                AssignedAttribute::AssignedDateAttribute(AssignedDateAttribute {
+                    attribute: Some(attr),
+                    value: dt,
+                })
+            }
+            "date-time" => {
+                let dt = first
+                    .and_then(|x| {
+                        x.try_get::<Option<chrono::DateTime<chrono::FixedOffset>>>("", "vdatetime")
+                            .ok()
+                            .flatten()
+                    })
+                    .map(|d| d.with_timezone(&Utc));
+                AssignedAttribute::AssignedDateTimeAttribute(AssignedDateTimeAttribute {
+                    attribute: Some(attr),
+                    value: dt,
+                })
+            }
+            "file" => {
+                let file = first
+                    .and_then(|x| x.try_get::<Option<String>>("", "vfile").ok().flatten())
+                    .filter(|s| !s.is_empty())
+                    .map(|f| File {
+                        url: Some(crate::common::media_url(&f)),
+                        content_type: first.and_then(|x| x.try_get("", "vctype").ok().flatten()),
+                    });
+                AssignedAttribute::AssignedFileAttribute(AssignedFileAttribute {
+                    attribute: Some(attr),
+                    value: file,
+                })
+            }
+            "plain-text" => AssignedAttribute::AssignedPlainTextAttribute(AssignedPlainTextAttribute {
+                attribute: Some(attr),
+                value: first.and_then(|x| {
+                    x.try_get("", "vplain")
+                        .ok()
+                        .flatten()
+                        .or_else(|| x.try_get("", "vname").ok().flatten())
+                }),
+            }),
+            "rich-text" => {
+                let rich = first.and_then(|x| x.try_get::<Option<String>>("", "vrich").ok().flatten());
+                let val = rich
+                    .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+                    .unwrap_or(serde_json::Value::Null);
+                AssignedAttribute::AssignedTextAttribute(AssignedTextAttribute {
+                    attribute: Some(attr),
+                    value: Some(val),
+                })
+            }
+            "reference" => {
+                let et = aentity.unwrap_or_default();
+                match et.as_str() {
+                    "Category" => {
+                        let vals: Vec<_> = grp
+                            .map(|g| {
+                                g.iter()
+                                    .filter_map(|x| {
+                                        x.try_get::<Option<i32>>("", "vcat").ok().flatten().map(|id| {
+                                            let mut c = crate::metadata::lit_category(crate::common::gid("Category", id), vec![], vec![]);
+                                            c.slug = x.try_get::<Option<String>>("", "vcat_slug").ok().flatten();
+                                            c
+                                        })
+                                    })
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        AssignedAttribute::AssignedMultiCategoryReferenceAttribute(AssignedMultiCategoryReferenceAttribute { attribute: Some(attr), value: vals })
+                    }
+                    "Collection" => {
+                        let vals: Vec<_> = grp
+                            .map(|g| {
+                                g.iter()
+                                    .filter_map(|x| {
+                                        x.try_get::<Option<i32>>("", "vcoll").ok().flatten().map(|id| {
+                                            let mut c = crate::metadata::lit_collection(crate::common::gid("Collection", id), vec![], vec![]);
+                                            c.slug = x.try_get::<Option<String>>("", "vcoll_slug").ok().flatten();
+                                            c
+                                        })
+                                    })
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        AssignedAttribute::AssignedMultiCollectionReferenceAttribute(AssignedMultiCollectionReferenceAttribute { attribute: Some(attr), value: vals })
+                    }
+                    "Page" => {
+                        let vals: Vec<_> = grp
+                            .map(|g| {
+                                g.iter()
+                                    .filter_map(|x| {
+                                        x.try_get::<Option<i32>>("", "vpage").ok().flatten().map(|id| {
+                                            let mut p = crate::metadata::lit_page(crate::common::gid("Page", id), vec![], vec![]);
+                                            p.slug = x.try_get::<Option<String>>("", "vpage_slug").ok().flatten();
+                                            p
+                                        })
+                                    })
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        AssignedAttribute::AssignedMultiPageReferenceAttribute(AssignedMultiPageReferenceAttribute { attribute: Some(attr), value: vals })
+                    }
+                    "ProductVariant" => {
+                        let vals: Vec<_> = grp
+                            .map(|g| {
+                                g.iter()
+                                    .filter_map(|x| {
+                                        x.try_get::<Option<i32>>("", "vvar").ok().flatten().map(|id| {
+                                            let mut v = crate::metadata::lit_product_variant(crate::common::gid("ProductVariant", id), vec![], vec![]);
+                                            v.sku = x.try_get::<Option<String>>("", "vvar_sku").ok().flatten();
+                                            v
+                                        })
+                                    })
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        AssignedAttribute::AssignedMultiProductVariantReferenceAttribute(AssignedMultiProductVariantReferenceAttribute { attribute: Some(attr), value: vals })
+                    }
+                    _ => {
+                        let vals: Vec<_> = grp
+                            .map(|g| {
+                                g.iter()
+                                    .filter_map(|x| {
+                                        x.try_get::<Option<i32>>("", "vprod").ok().flatten().map(|id| {
+                                            let mut p = crate::metadata::lit_product(crate::common::gid("Product", id), vec![], vec![]);
+                                            p.slug = x.try_get::<Option<String>>("", "vprod_slug").ok().flatten();
+                                            p
+                                        })
+                                    })
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        AssignedAttribute::AssignedMultiProductReferenceAttribute(AssignedMultiProductReferenceAttribute { attribute: Some(attr), value: vals })
+                    }
+                }
+            }
+            "single-reference" => {
+                let et = aentity.unwrap_or_default();
+                match et.as_str() {
+                    "Category" => {
+                        let v = first.and_then(|x| {
+                            x.try_get::<Option<i32>>("", "vcat").ok().flatten().map(|id| {
+                                let mut c = crate::metadata::lit_category(crate::common::gid("Category", id), vec![], vec![]);
+                                c.slug = x.try_get::<Option<String>>("", "vcat_slug").ok().flatten();
+                                c
+                            })
+                        });
+                        AssignedAttribute::AssignedSingleCategoryReferenceAttribute(AssignedSingleCategoryReferenceAttribute { attribute: Some(attr), value: v })
+                    }
+                    "Collection" => {
+                        let v = first.and_then(|x| {
+                            x.try_get::<Option<i32>>("", "vcoll").ok().flatten().map(|id| {
+                                let mut c = crate::metadata::lit_collection(crate::common::gid("Collection", id), vec![], vec![]);
+                                c.slug = x.try_get::<Option<String>>("", "vcoll_slug").ok().flatten();
+                                c
+                            })
+                        });
+                        AssignedAttribute::AssignedSingleCollectionReferenceAttribute(AssignedSingleCollectionReferenceAttribute { attribute: Some(attr), value: v })
+                    }
+                    "Page" => {
+                        let v = first.and_then(|x| {
+                            x.try_get::<Option<i32>>("", "vpage").ok().flatten().map(|id| {
+                                let mut p = crate::metadata::lit_page(crate::common::gid("Page", id), vec![], vec![]);
+                                p.slug = x.try_get::<Option<String>>("", "vpage_slug").ok().flatten();
+                                p
+                            })
+                        });
+                        AssignedAttribute::AssignedSinglePageReferenceAttribute(AssignedSinglePageReferenceAttribute { attribute: Some(attr), value: v })
+                    }
+                    "ProductVariant" => {
+                        let v = first.and_then(|x| {
+                            x.try_get::<Option<i32>>("", "vvar").ok().flatten().map(|id| {
+                                let mut v = crate::metadata::lit_product_variant(crate::common::gid("ProductVariant", id), vec![], vec![]);
+                                v.sku = x.try_get::<Option<String>>("", "vvar_sku").ok().flatten();
+                                v
+                            })
+                        });
+                        AssignedAttribute::AssignedSingleProductVariantReferenceAttribute(AssignedSingleProductVariantReferenceAttribute { attribute: Some(attr), value: v })
+                    }
+                    _ => {
+                        let v = first.and_then(|x| {
+                            x.try_get::<Option<i32>>("", "vprod").ok().flatten().map(|id| {
+                                let mut p = crate::metadata::lit_product(crate::common::gid("Product", id), vec![], vec![]);
+                                p.slug = x.try_get::<Option<String>>("", "vprod_slug").ok().flatten();
+                                p
+                            })
+                        });
+                        AssignedAttribute::AssignedSingleProductReferenceAttribute(AssignedSingleProductReferenceAttribute { attribute: Some(attr), value: v })
+                    }
+                }
+            }
+            _ => AssignedAttribute::AssignedPlainTextAttribute(AssignedPlainTextAttribute {
+                attribute: Some(attr),
+                value: first.and_then(|x| {
+                    x.try_get("", "vplain")
+                        .ok()
+                        .flatten()
+                        .or_else(|| x.try_get("", "vname").ok().flatten())
+                }),
+            }),
+        };
+        out.push(node);
+    }
+    Ok(out)
 }
 
 
@@ -13799,17 +14216,124 @@ impl Voucher {
     }
 
     #[graphql(name = "products")]
-    async fn products(&self, #[graphql(name = "before")] _arg_before: Option<String>, #[graphql(name = "after")] _arg_after: Option<String>, #[graphql(name = "first")] _arg_first: Option<i32>, #[graphql(name = "last")] _arg_last: Option<i32>) -> Option<crate::catalog::GqlProductConnection> {
-
-        None
-
+    async fn products(&self, ctx: &Context<'_>, #[graphql(name = "before")] _arg_before: Option<String>, #[graphql(name = "after")] after: Option<String>, #[graphql(name = "first")] first: Option<i32>, #[graphql(name = "last")] _arg_last: Option<i32>) -> Option<crate::catalog::GqlProductConnection> {
+        let can_manage_discounts = crate::account::require_perm(ctx, "manage_discounts").await.is_ok();
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let vid = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{ConnectionTrait, Statement};
+        let rows = db
+            .query_all(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "SELECT p.id, p.name, p.slug, p.description, p.seo_title, p.seo_description, p.metadata, p.private_metadata, p.external_reference \
+                 FROM discount_voucher_products vp \
+                 JOIN product_product p ON p.id = vp.product_id \
+                 WHERE vp.voucher_id = $1::int \
+                 ORDER BY p.slug ASC, p.id ASC",
+                [vid.into()],
+            ))
+            .await
+            .ok()?;
+        let total = rows.len();
+        let off = after.as_deref().and_then(crate::common::decode_cursor).unwrap_or(0);
+        let lim = first.unwrap_or(100).clamp(0, 100) as usize;
+        let slice: Vec<_> = rows.into_iter().skip(off).take(lim).collect();
+        let has_next_page = off + slice.len() < total;
+        let edges: Vec<crate::catalog::GqlProductEdge> = slice
+            .into_iter()
+            .enumerate()
+            .filter_map(|(idx, r)| {
+                let pid = r.try_get::<i32>("", "id").ok()?;
+                let desc = r.try_get::<Option<serde_json::Value>>("", "description").ok().flatten().map(|v| GenJSONString(v.to_string()));
+                let metadata = r.try_get::<serde_json::Value>("", "metadata").ok().map(|v| crate::common::json_to_metadata_items(&v)).unwrap_or_default();
+                let private_metadata = if can_manage_discounts {
+                    r.try_get::<serde_json::Value>("", "private_metadata").ok().map(|v| crate::common::json_to_metadata_items(&v)).unwrap_or_default()
+                } else {
+                    vec![]
+                };
+                let mut node = crate::metadata::lit_product(crate::common::gid("Product", pid), metadata, private_metadata);
+                node.name = r.try_get::<String>("", "name").ok();
+                node.slug = r.try_get::<String>("", "slug").ok();
+                node.description = desc;
+                node.seo_title = r.try_get::<Option<String>>("", "seo_title").ok().flatten();
+                node.seo_description = r.try_get::<Option<String>>("", "seo_description").ok().flatten();
+                node.external_reference = r.try_get::<Option<String>>("", "external_reference").ok().flatten();
+                Some(crate::catalog::GqlProductEdge {
+                    cursor: crate::common::encode_cursor(off + idx),
+                    node,
+                })
+            })
+            .collect();
+        let start_cursor = edges.first().map(|e| e.cursor.clone());
+        let end_cursor = edges.last().map(|e| e.cursor.clone());
+        Some(crate::catalog::GqlProductConnection {
+            page_info: crate::common::PageInfo {
+                has_next_page,
+                has_previous_page: off > 0,
+                start_cursor,
+                end_cursor,
+            },
+            edges,
+            total_count: Some(total as i32),
+        })
     }
 
     #[graphql(name = "variants")]
-    async fn variants(&self, #[graphql(name = "before")] _arg_before: Option<String>, #[graphql(name = "after")] _arg_after: Option<String>, #[graphql(name = "first")] _arg_first: Option<i32>, #[graphql(name = "last")] _arg_last: Option<i32>) -> Option<ProductVariantCountableConnection> {
-
-        None
-
+    async fn variants(&self, ctx: &Context<'_>, #[graphql(name = "before")] _arg_before: Option<String>, #[graphql(name = "after")] after: Option<String>, #[graphql(name = "first")] first: Option<i32>, #[graphql(name = "last")] _arg_last: Option<i32>) -> Option<ProductVariantCountableConnection> {
+        let can_manage_discounts = crate::account::require_perm(ctx, "manage_discounts").await.is_ok();
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let vid = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{ConnectionTrait, Statement};
+        let rows = db
+            .query_all(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "SELECT pv.id, pv.name, pv.sku, pv.track_inventory, pv.quantity_limit_per_customer, pv.metadata, pv.private_metadata \
+                 FROM discount_voucher_variants vv \
+                 JOIN product_productvariant pv ON pv.id = vv.productvariant_id \
+                 WHERE vv.voucher_id = $1::int \
+                 ORDER BY pv.sku ASC NULLS LAST, pv.id ASC",
+                [vid.into()],
+            ))
+            .await
+            .ok()?;
+        let total = rows.len();
+        let off = after.as_deref().and_then(crate::common::decode_cursor).unwrap_or(0);
+        let lim = first.unwrap_or(100).clamp(0, 100) as usize;
+        let slice: Vec<_> = rows.into_iter().skip(off).take(lim).collect();
+        let has_next_page = off + slice.len() < total;
+        let edges: Vec<ProductVariantCountableEdge> = slice
+            .into_iter()
+            .enumerate()
+            .filter_map(|(idx, r)| {
+                let pvid = r.try_get::<i32>("", "id").ok()?;
+                let metadata = r.try_get::<serde_json::Value>("", "metadata").ok().map(|v| crate::common::json_to_metadata_items(&v)).unwrap_or_default();
+                let private_metadata = if can_manage_discounts {
+                    r.try_get::<serde_json::Value>("", "private_metadata").ok().map(|v| crate::common::json_to_metadata_items(&v)).unwrap_or_default()
+                } else {
+                    vec![]
+                };
+                let mut node = crate::metadata::lit_product_variant(crate::common::gid("ProductVariant", pvid), metadata, private_metadata);
+                node.name = r.try_get::<String>("", "name").ok();
+                node.sku = r.try_get::<Option<String>>("", "sku").ok().flatten();
+                node.track_inventory = r.try_get::<bool>("", "track_inventory").ok();
+                node.quantity_limit_per_customer = r.try_get::<Option<i32>>("", "quantity_limit_per_customer").ok().flatten();
+                Some(ProductVariantCountableEdge {
+                    cursor: Some(crate::common::encode_cursor(off + idx)),
+                    node: Some(node),
+                })
+            })
+            .collect();
+        let start_cursor = edges.first().and_then(|e| e.cursor.clone());
+        let end_cursor = edges.last().and_then(|e| e.cursor.clone());
+        Some(ProductVariantCountableConnection {
+            page_info: Some(crate::common::PageInfo {
+                has_next_page,
+                has_previous_page: off > 0,
+                start_cursor,
+                end_cursor,
+            }),
+            edges,
+            total_count: Some(total as i32),
+        })
     }
 
     #[graphql(name = "translation")]
@@ -14710,9 +15234,15 @@ pub enum TranslatableItem {
 
     PageTranslatableContent(PageTranslatableContent),
 
+    ProductMediaTranslatableContent(crate::translations::GqlProductMediaTranslatableContent),
+
     ProductTranslatableContent(ProductTranslatableContent),
 
     ProductVariantTranslatableContent(ProductVariantTranslatableContent),
+
+    PromotionRuleTranslatableContent(crate::translations::GqlPromotionRuleTranslatableContent),
+
+    PromotionTranslatableContent(crate::translations::GqlPromotionTranslatableContent),
 
     SaleTranslatableContent(SaleTranslatableContent),
 

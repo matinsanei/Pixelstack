@@ -246,6 +246,7 @@ pub async fn update_user(
     // Capture metadata BEFORE the move into ActiveModel (merge below).
     let cur_md = serde_json::to_value(&m.metadata).unwrap_or(json!({}));
     let cur_pmd = serde_json::to_value(&m.private_metadata).unwrap_or(json!({}));
+    let mut updated_email: Option<String> = None;
     {
         let mut am: account_user::ActiveModel = m.into();
         if let Some(e) = patch.email.as_ref() {
@@ -254,6 +255,7 @@ pub async fn update_user(
                 txn.rollback().await?;
                 return Err(fail("a user with this email already exists"));
             }
+            updated_email = Some(email.clone());
             am.email = Set(email);
         }
         if let Some(v) = patch.first_name.as_ref() {
@@ -333,6 +335,34 @@ pub async fn update_user(
         if !manageable_after_removal(&txn, None).await? {
             txn.rollback().await?;
             return Err(fail("at least one active staff member with manage_staff must remain"));
+        }
+    }
+    if let Some(ref email_lc) = updated_email {
+        if txn.get_database_backend() == sea_orm::DatabaseBackend::Postgres {
+            txn.execute(sea_orm::Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "UPDATE giftcard_giftcard \
+                 SET created_by_id = $1, created_by_email = $2 \
+                 WHERE created_by_id IS NULL AND lower(created_by_email) = $2",
+                [target_id.into(), email_lc.clone().into()],
+            ))
+            .await?;
+            txn.execute(sea_orm::Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "UPDATE order_order \
+                 SET user_id = $1 \
+                 WHERE user_id IS NULL AND lower(user_email) = $2",
+                [target_id.into(), email_lc.clone().into()],
+            ))
+            .await?;
+            txn.execute(sea_orm::Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "UPDATE giftcard_giftcard \
+                 SET search_index_dirty = TRUE \
+                 WHERE created_by_id = $1 OR used_by_id = $1 OR lower(created_by_email) = $2",
+                [target_id.into(), email_lc.clone().into()],
+            ))
+            .await?;
         }
     }
     update_user_search_vector(&txn, target_id).await?;

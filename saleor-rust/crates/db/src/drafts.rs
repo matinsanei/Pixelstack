@@ -97,29 +97,59 @@ async fn draft_row(
     Ok(row)
 }
 
-/// Recompute header totals from lines (pre-tax: net == gross).
+/// Recompute header totals from lines + shipping prices.
 async fn recalc_totals(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<Decimal> {
     let lines = order_orderline::Entity::find()
         .filter(order_orderline::Column::OrderId.eq(order_id))
         .all(txn)
         .await?;
-    let total: Decimal = lines.iter().map(|l| l.total_price_gross_amount).sum();
+    let subtotal_net: Decimal = lines.iter().map(|l| l.total_price_net_amount).sum();
+    let subtotal_gross: Decimal = lines.iter().map(|l| l.total_price_gross_amount).sum();
+    let undisc_sub_net: Decimal = lines
+        .iter()
+        .map(|l| l.undiscounted_total_price_net_amount)
+        .sum();
+    let undisc_sub_gross: Decimal = lines
+        .iter()
+        .map(|l| l.undiscounted_total_price_gross_amount)
+        .sum();
     let count = lines.len() as i32;
     let order = order_order::Entity::find_by_id(order_id)
+        .lock(LockType::Update)
         .one(txn)
         .await?
         .ok_or_else(|| fail(format!("order {order_id} not found")))?;
+    let ship_net = order.shipping_price_net_amount;
+    let ship_gross = order.shipping_price_gross_amount;
+    let undisc_ship_net = if order.undiscounted_base_shipping_price_amount == Decimal::ZERO
+        && ship_net > Decimal::ZERO
+    {
+        ship_net
+    } else {
+        order.undiscounted_base_shipping_price_amount
+    };
+    let undisc_ship_gross = if order.undiscounted_base_shipping_price_amount == Decimal::ZERO
+        && ship_gross > Decimal::ZERO
+    {
+        ship_gross
+    } else {
+        order.undiscounted_base_shipping_price_amount
+    };
+    let total_net = subtotal_net + ship_net;
+    let total_gross = subtotal_gross + ship_gross;
     let mut am: order_order::ActiveModel = order.into();
-    am.total_net_amount = Set(total);
-    am.total_gross_amount = Set(total);
-    am.undiscounted_total_net_amount = Set(total);
-    am.undiscounted_total_gross_amount = Set(total);
-    am.subtotal_net_amount = Set(total);
-    am.subtotal_gross_amount = Set(total);
+    am.total_net_amount = Set(total_net);
+    am.total_gross_amount = Set(total_gross);
+    am.undiscounted_total_net_amount = Set(undisc_sub_net + undisc_ship_net);
+    am.undiscounted_total_gross_amount = Set(undisc_sub_gross + undisc_ship_gross);
+    am.subtotal_net_amount = Set(subtotal_net);
+    am.subtotal_gross_amount = Set(subtotal_gross);
+    am.base_subtotal_amount = Set(subtotal_net);
+    am.base_total_amount = Set(total_net);
     am.lines_count = Set(count);
     am.updated_at = Set(Utc::now().into());
     am.update(txn).await?;
-    Ok(total)
+    Ok(total_gross)
 }
 
 /// Insert one draft line, resolving the unit price (custom staff price wins,
@@ -305,13 +335,17 @@ pub async fn add_lines(
                 .await?;
             if let Some(line) = existing {
                 let qty = line.quantity + input.quantity;
-                let unit = line.unit_price_gross_amount;
+                let qty_d = Decimal::from(qty);
+                let unit_net = line.unit_price_net_amount;
+                let unit_gross = line.unit_price_gross_amount;
+                let undisc_net = line.undiscounted_unit_price_net_amount;
+                let undisc_gross = line.undiscounted_unit_price_gross_amount;
                 let mut lam: order_orderline::ActiveModel = line.into();
                 lam.quantity = Set(qty);
-                lam.total_price_net_amount = Set(unit * Decimal::from(qty));
-                lam.total_price_gross_amount = Set(unit * Decimal::from(qty));
-                lam.undiscounted_total_price_net_amount = Set(unit * Decimal::from(qty));
-                lam.undiscounted_total_price_gross_amount = Set(unit * Decimal::from(qty));
+                lam.total_price_net_amount = Set(unit_net * qty_d);
+                lam.total_price_gross_amount = Set(unit_gross * qty_d);
+                lam.undiscounted_total_price_net_amount = Set(undisc_net * qty_d);
+                lam.undiscounted_total_price_gross_amount = Set(undisc_gross * qty_d);
                 lam.update(&txn).await?;
                 merged = true;
             }
@@ -352,13 +386,17 @@ pub async fn set_line_quantity(
     if line.order_id != order_id {
         return Err(fail("order line does not belong to this order"));
     }
-    let unit = line.unit_price_gross_amount;
+    let qty_d = Decimal::from(quantity);
+    let unit_net = line.unit_price_net_amount;
+    let unit_gross = line.unit_price_gross_amount;
+    let undisc_net = line.undiscounted_unit_price_net_amount;
+    let undisc_gross = line.undiscounted_unit_price_gross_amount;
     let mut lam: order_orderline::ActiveModel = line.into();
     lam.quantity = Set(quantity);
-    lam.total_price_net_amount = Set(unit * Decimal::from(quantity));
-    lam.total_price_gross_amount = Set(unit * Decimal::from(quantity));
-    lam.undiscounted_total_price_net_amount = Set(unit * Decimal::from(quantity));
-    lam.undiscounted_total_price_gross_amount = Set(unit * Decimal::from(quantity));
+    lam.total_price_net_amount = Set(unit_net * qty_d);
+    lam.total_price_gross_amount = Set(unit_gross * qty_d);
+    lam.undiscounted_total_price_net_amount = Set(undisc_net * qty_d);
+    lam.undiscounted_total_price_gross_amount = Set(undisc_gross * qty_d);
     lam.update(&txn).await?;
     let total = recalc_totals(&txn, order_id).await?;
     txn.commit().await?;
@@ -381,9 +419,13 @@ pub async fn remove_line(
     if line.order_id != order_id {
         return Err(fail("order line does not belong to this order"));
     }
-    // Delete line discounts and release allocations before deleting the line.
+    // Delete line discounts, preorder allocations, and release stock allocations before deleting the line.
     crate::entities::discount_orderlinediscount::Entity::delete_many()
         .filter(crate::entities::discount_orderlinediscount::Column::LineId.eq(line_id))
+        .exec(&txn)
+        .await?;
+    crate::entities::warehouse_preorderallocation::Entity::delete_many()
+        .filter(crate::entities::warehouse_preorderallocation::Column::OrderLineId.eq(line_id))
         .exec(&txn)
         .await?;
     let allocs = warehouse_allocation::Entity::find()
@@ -405,6 +447,31 @@ pub async fn remove_line(
             .await?;
     }
     order_orderline::Entity::delete_by_id(line_id).exec(&txn).await?;
+    // If no remaining line requires shipping, clear shipping method and prices before recalculating totals.
+    let still_needs_shipping = order_orderline::Entity::find()
+        .filter(order_orderline::Column::OrderId.eq(order_id))
+        .filter(order_orderline::Column::IsShippingRequired.eq(true))
+        .count(&txn)
+        .await?
+        > 0;
+    if !still_needs_shipping {
+        if let Some(order) = order_order::Entity::find_by_id(order_id)
+            .lock(LockType::Update)
+            .one(&txn)
+            .await?
+        {
+            let mut am: order_order::ActiveModel = order.into();
+            am.shipping_method_id = Set(None);
+            am.shipping_method_name = Set(None);
+            am.shipping_method_metadata = Set(None);
+            am.shipping_method_private_metadata = Set(None);
+            am.base_shipping_price_amount = Set(Decimal::ZERO);
+            am.shipping_price_net_amount = Set(Decimal::ZERO);
+            am.shipping_price_gross_amount = Set(Decimal::ZERO);
+            am.undiscounted_base_shipping_price_amount = Set(Decimal::ZERO);
+            am.update(&txn).await?;
+        }
+    }
     let total = recalc_totals(&txn, order_id).await?;
     write_event(&txn, order_id, events::REMOVED_PRODUCTS, json!({}), actor_id).await?;
     txn.commit().await?;
@@ -633,6 +700,7 @@ pub async fn complete_draft(
         // Check channel listing first, then check apply_once_per_customer email requirement.
         let code_row = crate::entities::discount_vouchercode::Entity::find()
             .filter(crate::entities::discount_vouchercode::Column::Code.eq(code))
+            .lock(LockType::Update)
             .one(&txn)
             .await?;
         let Some(code_row) = code_row else {
@@ -699,6 +767,32 @@ pub async fn complete_draft(
             .await?;
         if in_ch.is_none() {
             return Err(fail("invalid voucher: voucher not available on channel"));
+        }
+        let v_meta: Option<(
+            bool,
+            chrono::DateTime<chrono::FixedOffset>,
+            Option<chrono::DateTime<chrono::FixedOffset>>,
+        )> = crate::entities::discount_voucher::Entity::find_by_id(vid)
+            .select_only()
+            .column(crate::entities::discount_voucher::Column::ApplyOncePerCustomer)
+            .column(crate::entities::discount_voucher::Column::StartDate)
+            .column(crate::entities::discount_voucher::Column::EndDate)
+            .into_tuple()
+            .one(&txn)
+            .await?;
+        if let Some((once_per_customer, start, end)) = v_meta {
+            if once_per_customer && customer_email.is_empty() {
+                return Err(fail("invalid voucher: customer email required"));
+            }
+            let now: chrono::DateTime<chrono::FixedOffset> = Utc::now().into();
+            if start > now {
+                return Err(fail("invalid voucher: voucher not started"));
+            }
+            if let Some(end) = end {
+                if end < now {
+                    return Err(fail("invalid voucher: voucher expired"));
+                }
+            }
         }
     }
     let vids: Vec<i32> = lines.iter().filter_map(|l| l.variant_id).collect();
@@ -895,6 +989,23 @@ pub async fn complete_draft(
         if is_active_preorder {
             if let Some(vid) = line.variant_id {
                 if let Some(&(vcl_id, ch_threshold)) = listing_info_by_variant.get(&vid) {
+                    // Serialize concurrent preorder allocations (lock order: variant -> channel listing).
+                    if vm.and_then(|m| m.preorder_global_threshold).is_some() {
+                        let _ = product_productvariant::Entity::find_by_id(vid)
+                            .select_only()
+                            .column(product_productvariant::Column::Id)
+                            .lock(LockType::Update)
+                            .into_tuple::<i32>()
+                            .one(&txn)
+                            .await?;
+                    }
+                    let _ = product_productvariantchannellisting::Entity::find_by_id(vcl_id)
+                        .select_only()
+                        .column(product_productvariantchannellisting::Column::Id)
+                        .lock(LockType::Update)
+                        .into_tuple::<i32>()
+                        .one(&txn)
+                        .await?;
                     if let Some(limit) = ch_threshold {
                         let used_ch: i32 =
                             crate::entities::warehouse_preorderallocation::Entity::find()
@@ -1014,26 +1125,25 @@ pub async fn complete_draft(
         }
     }
     // Deactivate single-use voucher code when completing the draft.
-    if let (Some(vid), Some(code)) = (row.voucher_id, row.voucher_code.clone()) {
-        let is_single_use: bool = crate::entities::discount_voucher::Entity::find_by_id(vid)
-            .select_only()
-            .column(crate::entities::discount_voucher::Column::SingleUse)
-            .into_tuple::<bool>()
+    if let Some(code) = row.voucher_code.clone().filter(|c| !c.trim().is_empty()) {
+        if let Some(vc) = crate::entities::discount_vouchercode::Entity::find()
+            .filter(crate::entities::discount_vouchercode::Column::Code.eq(code))
+            .lock(LockType::Update)
             .one(&txn)
             .await?
-            .unwrap_or(false);
-        if is_single_use {
-            if let Some(vc) = crate::entities::discount_vouchercode::Entity::find()
-                .filter(crate::entities::discount_vouchercode::Column::Code.eq(code))
-                .lock(LockType::Update)
+        {
+            let vid = row.voucher_id.unwrap_or(vc.voucher_id);
+            let is_single_use: bool = crate::entities::discount_voucher::Entity::find_by_id(vid)
+                .select_only()
+                .column(crate::entities::discount_voucher::Column::SingleUse)
+                .into_tuple::<bool>()
                 .one(&txn)
                 .await?
-            {
-                if vc.is_active {
-                    let mut vcam: crate::entities::discount_vouchercode::ActiveModel = vc.into();
-                    vcam.is_active = Set(false);
-                    vcam.update(&txn).await?;
-                }
+                .unwrap_or(false);
+            if is_single_use && vc.is_active {
+                let mut vcam: crate::entities::discount_vouchercode::ActiveModel = vc.into();
+                vcam.is_active = Set(false);
+                vcam.update(&txn).await?;
             }
         }
     }
@@ -1079,6 +1189,8 @@ pub async fn complete_draft(
         .into_tuple::<bool>()
         .one(&txn)
         .await?;
+    let had_shipping_price = row.shipping_price_net_amount != Decimal::ZERO
+        || row.shipping_price_gross_amount != Decimal::ZERO;
     let status = domain::complete_status(ch_auto_confirm.unwrap_or(true));
     let mut am: order_order::ActiveModel = row.into();
     am.status = Set(status.to_string());
@@ -1096,13 +1208,19 @@ pub async fn complete_draft(
     if !shipping_required {
         am.shipping_method_id = Set(None);
         am.shipping_method_name = Set(None);
+        am.shipping_method_metadata = Set(None);
+        am.shipping_method_private_metadata = Set(None);
         am.shipping_address_id = Set(None);
         am.shipping_price_net_amount = Set(Decimal::ZERO);
         am.shipping_price_gross_amount = Set(Decimal::ZERO);
         am.base_shipping_price_amount = Set(Decimal::ZERO);
+        am.undiscounted_base_shipping_price_amount = Set(Decimal::ZERO);
     }
     am.updated_at = Set(Utc::now().into());
     am.update(&txn).await?;
+    if !shipping_required && had_shipping_price {
+        recalc_totals(&txn, order_id).await?;
+    }
     let search_text = format!("#{order_number} {order_email}");
     let _ = txn
         .execute(Statement::from_sql_and_values(
@@ -1156,9 +1274,13 @@ pub async fn delete_draft(db: &DatabaseConnection, order_id: Uuid) -> Result<()>
         .all(&txn)
         .await?;
     for line in &lines {
-        // Delete line-level discounts referencing this line before deleting the line.
+        // Delete line-level discounts and preorder allocations referencing this line before deleting the line.
         crate::entities::discount_orderlinediscount::Entity::delete_many()
             .filter(crate::entities::discount_orderlinediscount::Column::LineId.eq(line.id))
+            .exec(&txn)
+            .await?;
+        crate::entities::warehouse_preorderallocation::Entity::delete_many()
+            .filter(crate::entities::warehouse_preorderallocation::Column::OrderLineId.eq(line.id))
             .exec(&txn)
             .await?;
         // Roll back allocations (Django's delete path releases them).
@@ -1450,14 +1572,31 @@ pub async fn update_draft(
     language_code: Option<String>,
     actor_id: Option<i32>,
 ) -> Result<DraftOrderView> {
-    use sea_orm::TransactionTrait;
+    use sea_orm::{Statement, TransactionTrait};
     let txn = db.begin().await?;
     let row = draft_row(&txn, order_id).await?;
+    let prev_channel_id = row.channel_id;
+    let prev_voucher_code = row.voucher_code.clone();
+    let order_number = row.number;
+    let mut next_email = row.user_email.clone();
     let mut am: order_order::ActiveModel = row.into();
     if let Some(u) = user_id {
         am.user_id = Set(u);
     }
     if let Some(e) = user_email.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+        // When user_id was not explicitly supplied, sync user_id from the updated email
+        // (matching Django DraftOrderUpdate: link existing user or clear if unknown).
+        if user_id.is_none() {
+            let matched_uid: Option<i32> = crate::entities::account_user::Entity::find()
+                .filter(crate::entities::account_user::Column::Email.eq(&e))
+                .select_only()
+                .column(crate::entities::account_user::Column::Id)
+                .into_tuple::<i32>()
+                .one(&txn)
+                .await?;
+            am.user_id = Set(matched_uid);
+        }
+        next_email = e.clone();
         am.user_email = Set(e);
     }
     if let Some(n) = customer_note {
@@ -1474,14 +1613,15 @@ pub async fn update_draft(
             None => {
                 am.shipping_method_id = Set(None);
                 am.shipping_method_name = Set(None);
+                am.shipping_method_metadata = Set(None);
+                am.shipping_method_private_metadata = Set(None);
                 am.base_shipping_price_amount = Set(Decimal::ZERO);
                 am.shipping_price_net_amount = Set(Decimal::ZERO);
                 am.shipping_price_gross_amount = Set(Decimal::ZERO);
                 am.undiscounted_base_shipping_price_amount = Set(Decimal::ZERO);
             }
             Some(mid) => {
-                let ch = am.channel_id.clone().unwrap();
-                let price = shipping_price_for(&txn, mid, ch).await?;
+                let price = shipping_price_for(&txn, mid, prev_channel_id).await?;
                 let name = shipping_name_for(&txn, mid).await?;
                 am.shipping_method_id = Set(Some(mid));
                 am.shipping_method_name = Set(Some(name));
@@ -1497,10 +1637,48 @@ pub async fn update_draft(
             None => {
                 am.voucher_id = Set(None);
                 am.voucher_code = Set(None);
+                crate::entities::discount_orderdiscount::Entity::delete_many()
+                    .filter(crate::entities::discount_orderdiscount::Column::OrderId.eq(order_id))
+                    .filter(crate::entities::discount_orderdiscount::Column::Type.eq("voucher"))
+                    .exec(&txn)
+                    .await?;
+                if let Some(old_code) = prev_voucher_code.filter(|c| !c.trim().is_empty()) {
+                    let include_drafts: bool = channel_channel::Entity::find_by_id(prev_channel_id)
+                        .select_only()
+                        .column(channel_channel::Column::IncludeDraftOrderInVoucherUsage)
+                        .into_tuple::<bool>()
+                        .one(&txn)
+                        .await?
+                        .unwrap_or(false);
+                    if include_drafts {
+                        if let Some(vc) = crate::entities::discount_vouchercode::Entity::find()
+                            .filter(crate::entities::discount_vouchercode::Column::Code.eq(old_code))
+                            .lock(LockType::Update)
+                            .one(&txn)
+                            .await?
+                        {
+                            let is_single_use: bool =
+                                crate::entities::discount_voucher::Entity::find_by_id(vc.voucher_id)
+                                    .select_only()
+                                    .column(crate::entities::discount_voucher::Column::SingleUse)
+                                    .into_tuple::<bool>()
+                                    .one(&txn)
+                                    .await?
+                                    .unwrap_or(false);
+                            let next_used = (vc.used - 1).max(0);
+                            let mut vcam: crate::entities::discount_vouchercode::ActiveModel =
+                                vc.into();
+                            vcam.used = Set(next_used);
+                            if is_single_use {
+                                vcam.is_active = Set(true);
+                            }
+                            vcam.update(&txn).await?;
+                        }
+                    }
+                }
             }
             Some(code) => {
-                let ch = am.channel_id.clone().unwrap();
-                let vid = validate_voucher_code(&txn, &code, ch).await?;
+                let vid = validate_voucher_code(&txn, &code, prev_channel_id).await?;
                 am.voucher_id = Set(Some(vid));
                 am.voucher_code = Set(Some(code));
             }
@@ -1519,11 +1697,19 @@ pub async fn update_draft(
         am.private_metadata = Set(m);
     }
     if let Some(l) = language_code {
-        am.language_code = Set(l);
+        am.language_code = Set(l.to_lowercase().replace('_', "-"));
     }
     am.updated_at = Set(Utc::now().into());
     am.update(&txn).await?;
     let total = recalc_totals(&txn, order_id).await?;
+    let search_text = format!("#{order_number} {next_email}");
+    let _ = txn
+        .execute(Statement::from_sql_and_values(
+            txn.get_database_backend(),
+            "UPDATE order_order SET search_vector = to_tsvector('simple', $1) WHERE id = $2",
+            [search_text.into(), order_id.into()],
+        ))
+        .await;
     let _ = actor_id;
     txn.commit().await?;
     let (h, _) = get_order_rows(db, order_id).await?.ok_or_else(|| fail("order vanished"))?;

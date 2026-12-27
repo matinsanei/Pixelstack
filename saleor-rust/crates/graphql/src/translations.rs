@@ -652,10 +652,36 @@ async fn content_for(
                 },
             ))
         }
-        // Not part of the `TranslatableItem` GraphQL union in `gen/objects.rs`.
-        gen::TranslatableKinds::PROMOTION
-        | gen::TranslatableKinds::PROMOTIONRULE
-        | gen::TranslatableKinds::PRODUCTMEDIA => None,
+        gen::TranslatableKinds::PRODUCTMEDIA => {
+            let rows = entity_rows(
+                db,
+                "product_productmedia",
+                ", alt",
+                Some(vec![entity_id]),
+                1,
+                0,
+            )
+            .await;
+            let r = rows.into_iter().next()?;
+            let alt_opt = get_str(&r, "alt");
+            let mut pm = metadata::lit_product_media(
+                common::gid("ProductMedia", entity_id),
+                vec![],
+                vec![],
+            );
+            pm.alt = alt_opt.clone();
+            Some(gen::TranslatableItem::ProductMediaTranslatableContent(
+                GqlProductMediaTranslatableContent {
+                    id: ID(common::gid("ProductMediaTranslatableContent", entity_id)),
+                    product_media_id: ID(common::gid("ProductMedia", entity_id)),
+                    alt: alt_opt.unwrap_or_default(),
+                    product_media: Some(pm),
+                },
+            ))
+        }
+        // UUID-keyed kinds handled directly by `promotion_translatable_content` /
+        // `promotion_rule_translatable_content`.
+        gen::TranslatableKinds::PROMOTION | gen::TranslatableKinds::PROMOTIONRULE => None,
     }
 }
 
@@ -671,11 +697,10 @@ fn kind_table(kind: &gen::TranslatableKinds) -> Option<&'static str> {
         gen::TranslatableKinds::MENUITEM => "menu_menuitem",
         gen::TranslatableKinds::ATTRIBUTE => "attribute_attribute",
         gen::TranslatableKinds::ATTRIBUTEVALUE => "attribute_attributevalue",
+        gen::TranslatableKinds::PRODUCTMEDIA => "product_productmedia",
         gen::TranslatableKinds::PROMOTION
         | gen::TranslatableKinds::PROMOTIONRULE
         | gen::TranslatableKinds::SALE => return None,
-        // See content_for: no selectable content type for media.
-        gen::TranslatableKinds::PRODUCTMEDIA => return None,
     })
 }
 
@@ -697,6 +722,92 @@ impl TranslationQuery {
         let db = g.db()?;
         let off = after.and_then(|c| common::decode_cursor(&c)).unwrap_or(0);
         let lim = first.unwrap_or(20).clamp(1, 100) as i64;
+        if matches!(kind, gen::TranslatableKinds::PROMOTION) {
+            let total_count: i32 = db
+                .query_one(Statement::from_string(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "SELECT COUNT(*)::int AS cnt FROM discount_promotion",
+                ))
+                .await
+                .ok()
+                .flatten()
+                .and_then(|r| r.try_get::<i32>("", "cnt").ok())
+                .unwrap_or(0);
+            let rows = db
+                .query_all(Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "SELECT id::text AS id, name, description FROM discount_promotion ORDER BY created_at ASC, id ASC LIMIT $1 OFFSET $2",
+                    [(lim + 1).into(), (off as i64).into()],
+                ))
+                .await
+                .unwrap_or_default();
+            let has_next = rows.len() as i64 > lim;
+            let mut edges = vec![];
+            for (idx, r) in rows.into_iter().take(lim as usize).enumerate() {
+                if let Ok(pid_str) = r.try_get::<String>("", "id") {
+                    if let Ok(pid) = uuid::Uuid::parse_str(&pid_str) {
+                        let node = promotion_item_from_row(pid, &r);
+                        edges.push(gen::TranslatableItemEdge {
+                            cursor: Some(common::encode_cursor(off + idx)),
+                            node: Some(node),
+                        });
+                    }
+                }
+            }
+            return Ok(Some(gen::TranslatableItemConnection {
+                total_count: Some(total_count),
+                page_info: Some(common::PageInfo {
+                    has_next_page: has_next,
+                    has_previous_page: off > 0,
+                    start_cursor: edges.first().and_then(|e| e.cursor.clone()),
+                    end_cursor: edges.last().and_then(|e| e.cursor.clone()),
+                }),
+                edges,
+            }));
+        }
+        if matches!(kind, gen::TranslatableKinds::PROMOTIONRULE) {
+            let total_count: i32 = db
+                .query_one(Statement::from_string(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "SELECT COUNT(*)::int AS cnt FROM discount_promotionrule",
+                ))
+                .await
+                .ok()
+                .flatten()
+                .and_then(|r| r.try_get::<i32>("", "cnt").ok())
+                .unwrap_or(0);
+            let rows = db
+                .query_all(Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "SELECT id::text AS id, name, description FROM discount_promotionrule ORDER BY id ASC LIMIT $1 OFFSET $2",
+                    [(lim + 1).into(), (off as i64).into()],
+                ))
+                .await
+                .unwrap_or_default();
+            let has_next = rows.len() as i64 > lim;
+            let mut edges = vec![];
+            for (idx, r) in rows.into_iter().take(lim as usize).enumerate() {
+                if let Ok(rid_str) = r.try_get::<String>("", "id") {
+                    if let Ok(rid) = uuid::Uuid::parse_str(&rid_str) {
+                        let node = promotion_rule_item_from_row(rid, &r);
+                        edges.push(gen::TranslatableItemEdge {
+                            cursor: Some(common::encode_cursor(off + idx)),
+                            node: Some(node),
+                        });
+                    }
+                }
+            }
+            return Ok(Some(gen::TranslatableItemConnection {
+                total_count: Some(total_count),
+                page_info: Some(common::PageInfo {
+                    has_next_page: has_next,
+                    has_previous_page: off > 0,
+                    start_cursor: edges.first().and_then(|e| e.cursor.clone()),
+                    end_cursor: edges.last().and_then(|e| e.cursor.clone()),
+                }),
+                edges,
+            }));
+        }
         if matches!(kind, gen::TranslatableKinds::SALE) {
             let total_count: i32 = db
                 .query_one(Statement::from_string(
@@ -796,6 +907,34 @@ impl TranslationQuery {
         let _ = crate::account::require_perm(ctx, "manage_translations").await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
+        if matches!(kind, gen::TranslatableKinds::PROMOTION) {
+            let Some(pid) = common::parse_uuid_gid(&id.0) else {
+                return Ok(None);
+            };
+            let row = db
+                .query_one(Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "SELECT id::text AS id, name, description FROM discount_promotion WHERE id = $1::uuid LIMIT 1",
+                    [pid.to_string().into()],
+                ))
+                .await
+                .map_err(|e| Error::new(e.to_string()))?;
+            return Ok(row.map(|r| promotion_item_from_row(pid, &r)));
+        }
+        if matches!(kind, gen::TranslatableKinds::PROMOTIONRULE) {
+            let Some(rid) = common::parse_uuid_gid(&id.0) else {
+                return Ok(None);
+            };
+            let row = db
+                .query_one(Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "SELECT id::text AS id, name, description FROM discount_promotionrule WHERE id = $1::uuid LIMIT 1",
+                    [rid.to_string().into()],
+                ))
+                .await
+                .map_err(|e| Error::new(e.to_string()))?;
+            return Ok(row.map(|r| promotion_rule_item_from_row(rid, &r)));
+        }
         let Some(eid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
             return Ok(None);
         };
@@ -1406,10 +1545,137 @@ pub struct GqlProductMediaTranslatableContent {
 impl GqlProductMediaTranslatableContent {
     async fn translation(
         &self,
-        _ctx: &Context<'_>,
-        #[graphql(name = "languageCode")] _language_code: gen::LanguageCodeEnum,
+        ctx: &Context<'_>,
+        #[graphql(name = "languageCode")] language_code: gen::LanguageCodeEnum,
     ) -> Option<GqlProductMediaTranslation> {
-        None
+        let db = ctx.data_opt::<GqlContext>().and_then(|g| g.db().ok())?;
+        let mid = saleor_rustify_db::catalog::parse_gid(&self.product_media_id.0)
+            .or_else(|| saleor_rustify_db::catalog::parse_gid(&self.id.0))?;
+        let lang = gen::language_code_value(&language_code);
+        let row = db
+            .query_one(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "SELECT id, language_code, alt FROM product_productmediatranslation WHERE product_media_id = $1::int AND language_code = $2 LIMIT 1",
+                [mid.into(), lang.into()],
+            ))
+            .await
+            .ok()
+            .flatten()?;
+        let tid = row.try_get::<i32>("", "id").ok()?;
+        let lc = row.try_get::<String>("", "language_code").ok()?;
+        let alt = row
+            .try_get::<Option<String>>("", "alt")
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        Some(GqlProductMediaTranslation {
+            id: ID(common::gid("ProductMediaTranslation", tid)),
+            language: language_display(&lc),
+            alt,
+        })
+    }
+}
+
+fn promotion_item_from_row(pid: uuid::Uuid, r: &sea_orm::QueryResult) -> gen::TranslatableItem {
+    gen::TranslatableItem::PromotionTranslatableContent(GqlPromotionTranslatableContent {
+        id: ID(common::gid("PromotionTranslatableContent", pid)),
+        promotion_id: ID(common::gid("Promotion", pid)),
+        name: get_str(r, "name").unwrap_or_default(),
+        description: js(get_json_text(r, "description")),
+    })
+}
+
+fn promotion_rule_item_from_row(
+    rid: uuid::Uuid,
+    r: &sea_orm::QueryResult,
+) -> gen::TranslatableItem {
+    gen::TranslatableItem::PromotionRuleTranslatableContent(GqlPromotionRuleTranslatableContent {
+        id: ID(common::gid("PromotionRuleTranslatableContent", rid)),
+        promotion_rule_id: ID(common::gid("PromotionRule", rid)),
+        name: get_str(r, "name"),
+        description: js(get_json_text(r, "description")),
+    })
+}
+
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "PromotionTranslatableContent", complex)]
+pub struct GqlPromotionTranslatableContent {
+    pub id: ID,
+    #[graphql(name = "promotionId")]
+    pub promotion_id: ID,
+    pub name: String,
+    pub description: Option<gen::GenJSONString>,
+}
+
+#[async_graphql::ComplexObject]
+impl GqlPromotionTranslatableContent {
+    async fn translation(
+        &self,
+        ctx: &Context<'_>,
+        #[graphql(name = "languageCode")] language_code: gen::LanguageCodeEnum,
+    ) -> Option<gen::PromotionTranslation> {
+        let db = ctx.data_opt::<GqlContext>().and_then(|g| g.db().ok())?;
+        let pid = common::parse_uuid_gid(&self.promotion_id.0)
+            .or_else(|| common::parse_uuid_gid(&self.id.0))?;
+        let lang = gen::language_code_value(&language_code);
+        let row = db
+            .query_one(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "SELECT id, language_code, name, description FROM discount_promotiontranslation WHERE promotion_id = $1::uuid AND language_code = $2 LIMIT 1",
+                [pid.to_string().into(), lang.into()],
+            ))
+            .await
+            .ok()
+            .flatten()?;
+        let tid = row.try_get::<i32>("", "id").ok()?;
+        let lc = row.try_get::<String>("", "language_code").ok()?;
+        Some(gen::PromotionTranslation {
+            id: ID(common::gid("PromotionTranslation", tid)),
+            language: language_display(&lc),
+            name: get_str(&row, "name"),
+            description: js(get_json_text(&row, "description")),
+        })
+    }
+}
+
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "PromotionRuleTranslatableContent", complex)]
+pub struct GqlPromotionRuleTranslatableContent {
+    pub id: ID,
+    #[graphql(name = "promotionRuleId")]
+    pub promotion_rule_id: ID,
+    pub name: Option<String>,
+    pub description: Option<gen::GenJSONString>,
+}
+
+#[async_graphql::ComplexObject]
+impl GqlPromotionRuleTranslatableContent {
+    async fn translation(
+        &self,
+        ctx: &Context<'_>,
+        #[graphql(name = "languageCode")] language_code: gen::LanguageCodeEnum,
+    ) -> Option<gen::PromotionRuleTranslation> {
+        let db = ctx.data_opt::<GqlContext>().and_then(|g| g.db().ok())?;
+        let rid = common::parse_uuid_gid(&self.promotion_rule_id.0)
+            .or_else(|| common::parse_uuid_gid(&self.id.0))?;
+        let lang = gen::language_code_value(&language_code);
+        let row = db
+            .query_one(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "SELECT id, language_code, name, description FROM discount_promotionruletranslation WHERE promotion_rule_id = $1::uuid AND language_code = $2 LIMIT 1",
+                [rid.to_string().into(), lang.into()],
+            ))
+            .await
+            .ok()
+            .flatten()?;
+        let tid = row.try_get::<i32>("", "id").ok()?;
+        let lc = row.try_get::<String>("", "language_code").ok()?;
+        Some(gen::PromotionRuleTranslation {
+            id: ID(common::gid("PromotionRuleTranslation", tid)),
+            language: language_display(&lc),
+            name: get_str(&row, "name"),
+            description: js(get_json_text(&row, "description")),
+        })
     }
 }
 

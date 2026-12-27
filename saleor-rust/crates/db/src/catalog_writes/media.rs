@@ -185,18 +185,46 @@ pub async fn delete_media(db: &DatabaseConnection, id: i32) -> Result<i32> {
 /// Reorder media by id list (Django `productMediaReorder`).
 pub async fn reorder_media(db: &DatabaseConnection, ordered_ids: &[i32]) -> Result<i32> {
     use crate::entities::product_productmedia;
+    use sea_orm::ConnectionTrait;
+    if ordered_ids.is_empty() {
+        return Ok(0);
+    }
     let txn = db.begin().await?;
-    let mut pid = 0;
+    let mut pid: Option<i32> = None;
     for (i, mid) in ordered_ids.iter().enumerate() {
-        if let Some(m) = product_productmedia::Entity::find_by_id(*mid).one(&txn).await? {
-            pid = m.product_id.unwrap_or(pid);
-            let mut am: product_productmedia::ActiveModel = m.into();
-            am.sort_order = Set(Some(i as i32));
-            am.update(&txn).await?;
+        let row = txn
+            .query_one(sea_orm::Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "SELECT id, product_id FROM product_productmedia WHERE id = $1 FOR UPDATE",
+                [(*mid).into()],
+            ))
+            .await
+            .map_err(DbError::SeaOrm)?
+            .ok_or_else(|| DbError::Catalog(format!("NOT_FOUND: media {mid} not found")))?;
+        let media_pid: Option<i32> = row.try_get("", "product_id").map_err(DbError::SeaOrm)?;
+        let Some(media_pid) = media_pid else {
+            txn.rollback().await?;
+            return Err(DbError::Catalog("media is not attached to a product".into()));
+        };
+        match pid {
+            Some(expected) if expected != media_pid => {
+                txn.rollback().await?;
+                return Err(DbError::Catalog("media does not belong to this product".into()));
+            }
+            None => pid = Some(media_pid),
+            _ => {}
         }
+        product_productmedia::Entity::update_many()
+            .col_expr(
+                product_productmedia::Column::SortOrder,
+                sea_orm::sea_query::Expr::value(Some(i as i32)),
+            )
+            .filter(product_productmedia::Column::Id.eq(*mid))
+            .exec(&txn)
+            .await?;
     }
     txn.commit().await?;
-    Ok(pid)
+    Ok(pid.unwrap_or(0))
 }
 
 /// Assign/unassign media to a variant (Django `variantMediaAssign/Unassign`).

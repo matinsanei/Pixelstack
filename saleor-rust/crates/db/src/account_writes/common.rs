@@ -67,7 +67,7 @@ pub async fn manageable_after_removal(
     }
     let ids: Vec<i32> = q.into_tuple::<i32>().all(db).await?;
     for id in ids {
-        if auth::has_permission(db, id, "manage_staff").await.unwrap_or(false) {
+        if auth::has_permission(db, id, "manage_staff").await? {
             return Ok(true);
         }
     }
@@ -161,7 +161,7 @@ pub async fn not_manageable_permissions_after_user_removal(
     db: &impl ConnectionTrait,
     target_uid: i32,
 ) -> Result<Vec<String>> {
-    if !auth::has_permission(db, target_uid, "manage_staff").await.unwrap_or(false) {
+    if !auth::has_permission(db, target_uid, "manage_staff").await? {
         return Ok(vec![]);
     }
     let mut remaining: std::collections::HashSet<String> =

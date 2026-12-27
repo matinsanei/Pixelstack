@@ -302,7 +302,7 @@ async fn apply(
                         None,
                     ));
                 };
-                let is_staff = tr.try_get::<bool>("", "is_staff").unwrap_or(false);
+                let is_staff = tr.try_get::<bool>("", "is_staff").unwrap_or(true);
                 let needed = if is_staff { "manage_staff" } else { "manage_users" };
                 crate::account::require_perm(ctx, needed).await?;
             }
@@ -437,7 +437,7 @@ async fn apply(
             let is_app = crate::account::app_caller(ctx, db).await.is_ok();
             let req_user = crate::account::requester(ctx, db).await.ok();
             let is_staff = match &req_user {
-                Some((uid, _)) => db
+                Some((uid, _)) => match db
                     .query_one(Statement::from_sql_and_values(
                         sea_orm::DatabaseBackend::Postgres,
                         "SELECT is_staff FROM account_user WHERE id = $1::int LIMIT 1",
@@ -445,8 +445,10 @@ async fn apply(
                     ))
                     .await
                     .map_err(|e| Error::new(e.to_string()))?
-                    .and_then(|r| r.try_get::<bool>("", "is_staff").ok())
-                    .unwrap_or(false),
+                {
+                    Some(r) => r.try_get::<bool>("", "is_staff").unwrap_or(true),
+                    None => true,
+                },
                 None => false,
             };
             if is_app || is_staff {
@@ -605,8 +607,7 @@ async fn apply(
                 vec![raw.clone().into()],
             ))
             .await
-            .ok()
-            .flatten()
+            .map_err(|e| Error::new(e.to_string()))?
             .and_then(|r| r.try_get::<serde_json::Value>("", col).ok())
             .and_then(|v| v.as_object().cloned())
         {
@@ -621,24 +622,24 @@ async fn apply(
         }
         let synced = serde_json::Value::Object(base);
         let val_json = serde_json::to_string(&synced).unwrap_or_else(|_| "{}".into());
-        let _ = db
-            .execute(Statement::from_sql_and_values(
-                sea_orm::DatabaseBackend::Postgres,
-                format!(
-                    "INSERT INTO checkout_checkoutmetadata (checkout_id, metadata, private_metadata) \
-                     VALUES ($1::uuid, CASE WHEN '{col}' = 'metadata' THEN $2::jsonb ELSE '{{}}'::jsonb END, CASE WHEN '{col}' = 'private_metadata' THEN $2::jsonb ELSE '{{}}'::jsonb END) \
-                     ON CONFLICT (checkout_id) DO UPDATE SET {col} = $2::jsonb"
-                ),
-                vec![raw.clone().into(), val_json.clone().into()],
-            ))
-            .await;
-        let _ = db
-            .execute(Statement::from_sql_and_values(
-                sea_orm::DatabaseBackend::Postgres,
-                format!("UPDATE checkout_checkout SET {col} = $2::jsonb, last_change = NOW() WHERE token = $1::uuid"),
-                vec![raw.clone().into(), val_json.into()],
-            ))
-            .await;
+        db.execute(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            format!(
+                "INSERT INTO checkout_checkoutmetadata (checkout_id, metadata, private_metadata) \
+                 VALUES ($1::uuid, CASE WHEN '{col}' = 'metadata' THEN $2::jsonb ELSE '{{}}'::jsonb END, CASE WHEN '{col}' = 'private_metadata' THEN $2::jsonb ELSE '{{}}'::jsonb END) \
+                 ON CONFLICT (checkout_id) DO UPDATE SET {col} = $2::jsonb"
+            ),
+            vec![raw.clone().into(), val_json.clone().into()],
+        ))
+        .await
+        .map_err(|e| Error::new(e.to_string()))?;
+        db.execute(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            format!("UPDATE checkout_checkout SET {col} = $2::jsonb, last_change = NOW() WHERE token = $1::uuid"),
+            vec![raw.clone().into(), val_json.into()],
+        ))
+        .await
+        .map_err(|e| Error::new(e.to_string()))?;
         let items = common::json_to_metadata_items(&synced);
         let sib_items = if !private && !allow_private_read {
             vec![]

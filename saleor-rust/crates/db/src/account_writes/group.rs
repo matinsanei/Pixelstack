@@ -52,7 +52,7 @@ async fn scope_perms_ok(db: &impl ConnectionTrait, req_id: i32, codes: &[String]
         return Ok(true);
     }
     for c in codes {
-        if !auth::has_permission(db, req_id, c).await.unwrap_or(false) {
+        if !auth::has_permission(db, req_id, c).await? {
             return Ok(false);
         }
     }

@@ -1391,10 +1391,10 @@ impl CatalogQuery {
             // Roots (dashboard passes level: 0): no parent. Deeper levels
             // match MPTT level exactly (same column Django filters).
             if lv == 0 {
-                conds.push("parent_id IS NULL".into());
+                conds.push("c.parent_id IS NULL".into());
             } else {
                 params.push(lv.into());
-                conds.push(format!("level = ${}", params.len()));
+                conds.push(format!("c.level = ${}", params.len()));
             }
         }
         if let Some(f) = filter.as_ref() {
@@ -1458,12 +1458,12 @@ impl CatalogQuery {
         let rows = db
             .query_all(Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Postgres,
-                format!("SELECT c.id, c.name, c.slug, c.parent_id FROM product_category c {where_sql} ORDER BY {order}"),
+                format!("SELECT c.id, c.name, c.slug, c.parent_id, c.level FROM product_category c {where_sql} ORDER BY {order}"),
                 params,
             ))
             .await
             .map_err(|e| Error::new(e.to_string()))?;
-        let all: Vec<(i32, String, String, Option<i32>)> = rows
+        let all: Vec<(i32, String, String, Option<i32>, i32)> = rows
             .into_iter()
             .filter_map(|r| {
                 Some((
@@ -1471,6 +1471,7 @@ impl CatalogQuery {
                     r.try_get::<String>("", "name").ok()?,
                     r.try_get::<String>("", "slug").ok()?,
                     r.try_get::<Option<i32>>("", "parent_id").ok().flatten(),
+                    r.try_get::<i32>("", "level").unwrap_or(0),
                 ))
             })
             .collect();
@@ -1479,7 +1480,7 @@ impl CatalogQuery {
             .and_then(|c| crate::common::decode_cursor(&c))
             .unwrap_or(0);
         let lim = first.unwrap_or(20).clamp(1, 100) as usize;
-        let page: Vec<(i32, String, String, Option<i32>)> =
+        let page: Vec<(i32, String, String, Option<i32>, i32)> =
             all.into_iter().skip(off).take(lim).collect();
         let mut parent_ids: Vec<i32> = page.iter().filter_map(|t| t.3).collect();
         parent_ids.sort_unstable();
@@ -1509,13 +1510,15 @@ impl CatalogQuery {
                 }
             }
         }
-        let edges = page
+        let edges: Vec<_> = page
             .into_iter()
-            .map(|(id, name, slug, parent_id)| {
+            .enumerate()
+            .map(|(idx, (id, name, slug, parent_id, level))| {
                 let mut c =
                     metadata::lit_category(crate::common::gid("Category", id), vec![], vec![]);
                 c.name = Some(name);
                 c.slug = Some(slug);
+                c.level = Some(level);
                 if let Some(pid) = parent_id {
                     let mut p = metadata::lit_category(
                         crate::common::gid("Category", pid),
@@ -1529,17 +1532,19 @@ impl CatalogQuery {
                     c.parent = Some(Box::new(p));
                 }
                 gen::CategoryCountableEdge {
-                    cursor: None,
+                    cursor: Some(crate::common::encode_cursor(off + idx)),
                     node: Some(Box::new(c)),
                 }
             })
             .collect();
+        let start_cursor = edges.first().and_then(|e| e.cursor.clone());
+        let end_cursor = edges.last().and_then(|e| e.cursor.clone());
         Ok(Some(gen::CategoryCountableConnection {
             page_info: Some(crate::common::PageInfo {
-                has_next_page: false,
+                has_next_page: off + edges.len() < total as usize,
                 has_previous_page: off > 0,
-                start_cursor: None,
-                end_cursor: None,
+                start_cursor,
+                end_cursor,
             }),
             edges,
             total_count: Some(total),
@@ -1618,7 +1623,9 @@ impl CatalogQuery {
                 let mut list = Vec::with_capacity(ids.len());
                 for i in ids {
                     let Some(id) = saleor_rustify_db::catalog::parse_gid(&i.0) else {
-                        return Err(Error::new(format!("Invalid ID: {}. Expected: Collection.", i.0)));
+                        return Err(Error::new(
+                            r#"{"ids":[{"message":"Invalid ID specified.","code":""}]}"#,
+                        ));
                     };
                     list.push(id);
                 }
@@ -1777,26 +1784,32 @@ impl CatalogQuery {
                 }
             }
         }
-        let edges = all
+        let edges: Vec<_> = all
             .into_iter()
             .skip(off)
             .take(lim)
-            .map(|(id, name, slug, desc)| {
+            .enumerate()
+            .map(|(idx, (id, name, slug, desc))| {
                 let mut c =
                     metadata::lit_collection(crate::common::gid("Collection", id), vec![], vec![]);
                 c.name = Some(name);
                 c.slug = Some(slug);
                 c.description = desc.map(gen::GenJSONString);
                 c.channel_listings = listings.get(&id).cloned().unwrap_or_default();
-                gen::CollectionCountableEdge { cursor: None, node: Some(c) }
+                gen::CollectionCountableEdge {
+                    cursor: Some(crate::common::encode_cursor(off + idx)),
+                    node: Some(c),
+                }
             })
             .collect();
+        let start_cursor = edges.first().and_then(|e| e.cursor.clone());
+        let end_cursor = edges.last().and_then(|e| e.cursor.clone());
         Ok(Some(gen::CollectionCountableConnection {
             page_info: Some(crate::common::PageInfo {
-                has_next_page: false,
+                has_next_page: off + edges.len() < total as usize,
                 has_previous_page: off > 0,
-                start_cursor: None,
-                end_cursor: None,
+                start_cursor,
+                end_cursor,
             }),
             edges,
             total_count: Some(total),
@@ -2076,7 +2089,9 @@ impl CatalogQuery {
                 let mut list = Vec::with_capacity(ids.len());
                 for i in ids {
                     let Some(id) = saleor_rustify_db::catalog::parse_gid(&i.0) else {
-                        return Err(Error::new(format!("Invalid ID: {}. Expected: ProductType.", i.0)));
+                        return Err(Error::new(
+                            r#"{"ids":[{"message":"Invalid ID specified.","code":""}]}"#,
+                        ));
                     };
                     list.push(id);
                 }
@@ -2477,43 +2492,24 @@ impl CatalogQuery {
         #[graphql(name = "slugLanguageCode")] _slug_language_code: Option<gen::LanguageCodeEnum>,
         channel: Option<String>,
     ) -> Result<Option<gen::Collection>> {
-        let _ = channel;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
+        let is_staff = crate::account::require_perm(ctx, "manage_products")
+            .await
+            .is_ok();
         use saleor_rustify_db::entities::product_collection::{Column as ColCol, Entity as Col};
-        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
-        let row: Option<(i32, String, String, Option<String>, Option<String>, Option<String>, serde_json::Value, serde_json::Value)> = if let Some(i) = id
-        {
+        use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QuerySelect, Statement};
+        let cid: Option<i32> = if let Some(i) = id {
             match saleor_rustify_db::catalog::parse_gid(&i.0) {
-                Some(n) => Col::find_by_id(n)
-                    .select_only()
-                    .column(ColCol::Id)
-                    .column(ColCol::Name)
-                    .column(ColCol::Slug)
-                    .column(ColCol::SeoTitle)
-                    .column(ColCol::SeoDescription)
-                    .column(ColCol::ExternalReference)
-                    .column(ColCol::Metadata)
-                    .column(ColCol::PrivateMetadata)
-                    .into_tuple()
-                    .one(db)
-                    .await
-                    .map_err(|e| Error::new(e.to_string()))?,
+                Some(n) => Some(n),
                 None => None,
             }
         } else if let Some(s) = slug {
             Col::find()
                 .select_only()
                 .column(ColCol::Id)
-                .column(ColCol::Name)
-                .column(ColCol::Slug)
-                .column(ColCol::SeoTitle)
-                .column(ColCol::SeoDescription)
-                .column(ColCol::ExternalReference)
-                .column(ColCol::Metadata)
-                .column(ColCol::PrivateMetadata)
                 .filter(ColCol::Slug.eq(s))
-                .into_tuple()
+                .into_tuple::<i32>()
                 .one(db)
                 .await
                 .map_err(|e| Error::new(e.to_string()))?
@@ -2521,34 +2517,57 @@ impl CatalogQuery {
             Col::find()
                 .select_only()
                 .column(ColCol::Id)
-                .column(ColCol::Name)
-                .column(ColCol::Slug)
-                .column(ColCol::SeoTitle)
-                .column(ColCol::SeoDescription)
-                .column(ColCol::ExternalReference)
-                .column(ColCol::Metadata)
-                .column(ColCol::PrivateMetadata)
                 .filter(ColCol::ExternalReference.eq(ext))
-                .into_tuple()
+                .into_tuple::<i32>()
                 .one(db)
                 .await
                 .map_err(|e| Error::new(e.to_string()))?
         } else {
             None
         };
-        Ok(row.map(|(cid, name, cslug, seo_t, seo_d, ext_ref, meta, priv_meta)| gen::Collection {
-            id: Some(ID(crate::common::gid("Collection", cid))),
-            private_metadata: crate::common::json_to_metadata_items(&priv_meta),
-            metadata: crate::common::json_to_metadata_items(&meta),
-            seo_title: seo_t,
-            seo_description: seo_d,
-            name: Some(name),
-            description: None,
-            full_description: None,
-            slug: Some(cslug),
-            channel_listings: vec![],
-            external_reference: ext_ref,
-        }))
+        let Some(cid) = cid else {
+            return Ok(None);
+        };
+        if !is_staff {
+            let eff_ch = channel
+                .or_else(|| request_channel(ctx))
+                .filter(|c| !c.trim().is_empty());
+            let visible = match eff_ch {
+                Some(ch) => db
+                    .query_one(Statement::from_sql_and_values(
+                        sea_orm::DatabaseBackend::Postgres,
+                        "SELECT 1 FROM product_collectionchannellisting l \
+                         JOIN channel_channel ch ON ch.id = l.channel_id \
+                         WHERE l.collection_id = $1 AND ch.slug = $2 AND l.is_published = TRUE \
+                         LIMIT 1",
+                        [cid.into(), ch.into()],
+                    ))
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?
+                    .is_some(),
+                None => db
+                    .query_one(Statement::from_sql_and_values(
+                        sea_orm::DatabaseBackend::Postgres,
+                        "SELECT 1 FROM product_collectionchannellisting l \
+                         WHERE l.collection_id = $1 AND l.is_published = TRUE \
+                         LIMIT 1",
+                        [cid.into()],
+                    ))
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?
+                    .is_some(),
+            };
+            if !visible {
+                return Ok(None);
+            }
+        }
+        let mut res = collection_payload(db, cid).await?;
+        if !is_staff {
+            if let Some(ref mut c) = res {
+                c.private_metadata = vec![];
+            }
+        }
+        Ok(res)
     }
 }
 
@@ -4038,20 +4057,32 @@ async fn collection_payload(
 ) -> Result<Option<gen::Collection>> {
     use saleor_rustify_db::entities::product_collection::{Column as ColCol, Entity as Col};
     use sea_orm::{ConnectionTrait, EntityTrait, QuerySelect, Statement};
-    let row: Option<(i32, String, String, Option<String>, Option<String>, Option<String>)> =
-        Col::find_by_id(cid)
-            .select_only()
-            .column(ColCol::Id)
-            .column(ColCol::Name)
-            .column(ColCol::Slug)
-            .column(ColCol::SeoTitle)
-            .column(ColCol::SeoDescription)
-            .column(ColCol::ExternalReference)
-            .into_tuple()
-            .one(db)
-            .await
-            .map_err(|e| Error::new(e.to_string()))?;
-    let Some((id, name, slug, seo_t, seo_d, ext_ref)) = row else {
+    let row: Option<(
+        i32,
+        String,
+        String,
+        Option<serde_json::Value>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        serde_json::Value,
+        serde_json::Value,
+    )> = Col::find_by_id(cid)
+        .select_only()
+        .column(ColCol::Id)
+        .column(ColCol::Name)
+        .column(ColCol::Slug)
+        .column(ColCol::Description)
+        .column(ColCol::SeoTitle)
+        .column(ColCol::SeoDescription)
+        .column(ColCol::ExternalReference)
+        .column(ColCol::Metadata)
+        .column(ColCol::PrivateMetadata)
+        .into_tuple()
+        .one(db)
+        .await
+        .map_err(|e| Error::new(e.to_string()))?;
+    let Some((id, name, slug, desc, seo_t, seo_d, ext_ref, meta, priv_meta)) = row else {
         return Ok(None);
     };
     let lrows = db
@@ -4090,12 +4121,12 @@ async fn collection_payload(
     }
     Ok(Some(gen::Collection {
         id: Some(ID(crate::common::gid("Collection", id))),
-        private_metadata: vec![],
-        metadata: vec![],
+        private_metadata: crate::common::json_to_metadata_items(&priv_meta),
+        metadata: crate::common::json_to_metadata_items(&meta),
         seo_title: seo_t,
         seo_description: seo_d,
         name: Some(name),
-        description: None,
+        description: desc.map(|v| gen::GenJSONString(v.to_string())),
         full_description: None,
         slug: Some(slug),
         external_reference: ext_ref,
@@ -4707,14 +4738,25 @@ fn attr_kind(t: &gen::AttributeTypeEnum) -> String {
 }
 
 fn entity_type_name(t: &gen::AttributeEntityTypeEnum) -> String {
-    match format!("{t:?}").as_str() {
-        "PAGE" => "Page".into(),
-        "PRODUCT" => "Product".into(),
-        other => {
-            let mut c = other.to_lowercase();
-            c.get_mut(0..1).map(|f| f.make_ascii_uppercase());
-            c
+    match t {
+        gen::AttributeEntityTypeEnum::PAGE => "Page".into(),
+        gen::AttributeEntityTypeEnum::PRODUCT => "Product".into(),
+        gen::AttributeEntityTypeEnum::PRODUCTVARIANT => "ProductVariant".into(),
+        gen::AttributeEntityTypeEnum::CATEGORY => "Category".into(),
+        gen::AttributeEntityTypeEnum::COLLECTION => "Collection".into(),
+    }
+}
+
+fn entity_type_enum_name(raw: &str) -> String {
+    match raw.trim() {
+        "ProductVariant" | "Productvariant" | "product-variant" | "product_variant" => {
+            "PRODUCT_VARIANT".into()
         }
+        "Page" | "page" => "PAGE".into(),
+        "Product" | "product" => "PRODUCT".into(),
+        "Category" | "category" => "CATEGORY".into(),
+        "Collection" | "collection" => "COLLECTION".into(),
+        other => other.to_uppercase().replace('-', "_"),
     }
 }
 
@@ -6445,7 +6487,17 @@ impl CatalogWriteMutation {
                 channels: vec![],
             }],
         };
-        let cid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
+        let Some(cid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
+            return Ok(gen::CollectionChannelListingUpdate {
+                collection: None,
+                errors: vec![gen::CollectionChannelListingError {
+                    field: Some("id".into()),
+                    message: Some(format!("Couldn't resolve to a node: {}", id.0)),
+                    code: Some("NOT_FOUND".into()),
+                    channels: vec![],
+                }],
+            });
+        };
         let add_list = input.add_channels.clone().unwrap_or_default();
         let rem_list = input.remove_channels.clone().unwrap_or_default();
         let mut seen_add: std::collections::HashSet<String> =
@@ -6521,10 +6573,17 @@ impl CatalogWriteMutation {
                     }],
                 });
             }
-            let ch = saleor_rustify_db::catalog::parse_gid(&l.channel_id.0).unwrap_or(-1);
-            if ch < 0 {
-                continue;
-            }
+            let Some(ch) = saleor_rustify_db::catalog::parse_gid(&l.channel_id.0) else {
+                return Ok(gen::CollectionChannelListingUpdate {
+                    collection: None,
+                    errors: vec![gen::CollectionChannelListingError {
+                        field: Some("addChannels".into()),
+                        message: Some(format!("Couldn't resolve to a node: {}", l.channel_id.0)),
+                        code: Some("NOT_FOUND".into()),
+                        channels: vec![l.channel_id.clone()],
+                    }],
+                });
+            };
             let pub_at = l.published_at.or_else(|| {
                 l.publication_date.as_deref().and_then(|s| {
                     chrono::NaiveDate::parse_from_str(s.trim(), "%Y-%m-%d")
@@ -6535,13 +6594,21 @@ impl CatalogWriteMutation {
             });
             publish.push((ch, l.is_published.unwrap_or(true), pub_at));
         }
-        let unpublish: Vec<i32> = input
-            .remove_channels
-            .clone()
-            .unwrap_or_default()
-            .iter()
-            .filter_map(|c| saleor_rustify_db::catalog::parse_gid(&c.0))
-            .collect();
+        let mut unpublish: Vec<i32> = Vec::with_capacity(rem_list.len());
+        for c in &rem_list {
+            let Some(ch) = saleor_rustify_db::catalog::parse_gid(&c.0) else {
+                return Ok(gen::CollectionChannelListingUpdate {
+                    collection: None,
+                    errors: vec![gen::CollectionChannelListingError {
+                        field: Some("removeChannels".into()),
+                        message: Some(format!("Couldn't resolve to a node: {}", c.0)),
+                        code: Some("NOT_FOUND".into()),
+                        channels: vec![c.clone()],
+                    }],
+                });
+            };
+            unpublish.push(ch);
+        }
         match saleor_rustify_db::catalog_writes::update_collection_listings_with_dates(
             db, cid, &publish, &unpublish,
         )
@@ -6743,12 +6810,149 @@ impl CatalogWriteMutation {
         let _ = crate::account::require_perm(ctx, "manage_products").await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
+        let perr_c = |field: &str, msg: String, code: gen::ProductErrorCode| gen::ProductError {
+            field: Some(field.to_string()),
+            message: Some(msg),
+            code: Some(code),
+            attributes: None,
+            values: None,
+        };
         let Some(pid) = saleor_rustify_db::catalog::parse_gid(&input.product.0) else {
             return Ok(gen::ProductVariantCreate {
                 product_variant: None,
-                errors: vec![perr(Some("product".into()), "bad product id".into())],
+                errors: vec![perr_c(
+                    "product",
+                    format!("Couldn't resolve to a node: {}", input.product.0),
+                    gen::ProductErrorCode::NOTFOUND,
+                )],
             });
         };
+        {
+            use sea_orm::{EntityTrait, QuerySelect};
+            let exists = saleor_rustify_db::entities::product_product::Entity::find_by_id(pid)
+                .select_only()
+                .column(saleor_rustify_db::entities::product_product::Column::Id)
+                .into_tuple::<i32>()
+                .one(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+                .is_some();
+            if !exists {
+                return Ok(gen::ProductVariantCreate {
+                    product_variant: None,
+                    errors: vec![perr_c(
+                        "product",
+                        format!("Couldn't resolve to a node: {}", input.product.0),
+                        gen::ProductErrorCode::NOTFOUND,
+                    )],
+                });
+            }
+        }
+        if input.quantity_limit_per_customer.is_some_and(|l| l <= 0) {
+            return Ok(gen::ProductVariantCreate {
+                product_variant: None,
+                errors: vec![perr_c(
+                    "quantityLimitPerCustomer",
+                    "The quantity limit per customer must be positive.".into(),
+                    gen::ProductErrorCode::INVALID,
+                )],
+            });
+        }
+        if let Some(ref w) = input.weight {
+            if !w.0.trim().is_empty() {
+                match parse_catalog_weight(&w.0) {
+                    Some(val) if val >= 0.0 => {}
+                    _ => {
+                        return Ok(gen::ProductVariantCreate {
+                            product_variant: None,
+                            errors: vec![perr_c(
+                                "weight",
+                                "Product variant can't have negative weight.".into(),
+                                gen::ProductErrorCode::INVALID,
+                            )],
+                        });
+                    }
+                }
+            }
+        }
+        if let Some(ref sku) = input.sku {
+            let trimmed = sku.trim();
+            if !trimmed.is_empty() && variant_id_by_sku(db, trimmed).await?.is_some() {
+                return Ok(gen::ProductVariantCreate {
+                    product_variant: None,
+                    errors: vec![perr_c(
+                        "sku",
+                        "Variant with this SKU already exists.".into(),
+                        gen::ProductErrorCode::UNIQUE,
+                    )],
+                });
+            }
+        }
+        if let Some(ref ext) = input.external_reference {
+            let trimmed = ext.trim();
+            if !trimmed.is_empty() {
+                use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+                let clash = saleor_rustify_db::entities::product_productvariant::Entity::find()
+                    .select_only()
+                    .column(saleor_rustify_db::entities::product_productvariant::Column::Id)
+                    .filter(
+                        saleor_rustify_db::entities::product_productvariant::Column::ExternalReference
+                            .eq(trimmed),
+                    )
+                    .into_tuple::<i32>()
+                    .one(db)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?
+                    .is_some();
+                if clash {
+                    return Ok(gen::ProductVariantCreate {
+                        product_variant: None,
+                        errors: vec![perr_c(
+                            "externalReference",
+                            "Variant with this External reference already exists.".into(),
+                            gen::ProductErrorCode::UNIQUE,
+                        )],
+                    });
+                }
+            }
+        }
+        let stocks_in = input.stocks.clone().unwrap_or_default();
+        let mut parsed_stocks: Vec<(sea_orm::prelude::Uuid, i32)> =
+            Vec::with_capacity(stocks_in.len());
+        let mut seen_wh: std::collections::HashSet<String> = std::collections::HashSet::new();
+        for s in &stocks_in {
+            if !seen_wh.insert(s.warehouse.0.clone()) {
+                return Ok(gen::ProductVariantCreate {
+                    product_variant: None,
+                    errors: vec![perr_c(
+                        "stocks",
+                        "Duplicated warehouse ID.".into(),
+                        gen::ProductErrorCode::DUPLICATEDINPUTITEM,
+                    )],
+                });
+            }
+            let Some(wid) = crate::common::parse_uuid_gid(&s.warehouse.0) else {
+                return Ok(gen::ProductVariantCreate {
+                    product_variant: None,
+                    errors: vec![perr_c(
+                        "stocks",
+                        format!("Couldn't resolve to a node: {}", s.warehouse.0),
+                        gen::ProductErrorCode::NOTFOUND,
+                    )],
+                });
+            };
+            if s.quantity < 0 {
+                return Ok(gen::ProductVariantCreate {
+                    product_variant: None,
+                    errors: vec![perr_c(
+                        "stocks",
+                        "Stock quantity cannot be negative.".into(),
+                        gen::ProductErrorCode::INVALID,
+                    )],
+                });
+            }
+            parsed_stocks.push((wid, s.quantity));
+        }
         let vid = match saleor_rustify_db::catalog_writes::create_variant(
             db,
             pid,
@@ -6768,27 +6972,27 @@ impl CatalogWriteMutation {
                 })
             }
         };
-        for s in input.stocks.clone().unwrap_or_default() {
-            match crate::common::parse_uuid_gid(&s.warehouse.0) {
-                Some(wid) => {
-                    if let Err(e) = saleor_rustify_db::catalog_writes::set_variant_stock(
-                        db, vid, wid, s.quantity,
-                    )
-                    .await
-                    {
-                        return Ok(gen::ProductVariantCreate {
-                            product_variant: None,
-                            errors: vec![perr(Some("stocks".into()), e.to_string())],
-                        });
-                    }
-                }
-                None => {
-                    return Ok(gen::ProductVariantCreate {
-                        product_variant: None,
-                        errors: vec![perr(Some("stocks".into()), "bad warehouse id".into())],
-                    })
-                }
+        for (wid, qty) in parsed_stocks {
+            if let Err(e) =
+                saleor_rustify_db::catalog_writes::set_variant_stock(db, vid, wid, qty).await
+            {
+                let _ = saleor_rustify_db::catalog_writes::delete_variant(db, vid).await;
+                return Ok(gen::ProductVariantCreate {
+                    product_variant: None,
+                    errors: vec![perr(Some("stocks".into()), e.to_string())],
+                });
             }
+        }
+        {
+            use sea_orm::{ConnectionTrait, Statement};
+            let _ = db
+                .execute(Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "UPDATE product_product SET default_variant_id = $1 \
+                     WHERE id = $2 AND default_variant_id IS NULL",
+                    [vid.into(), pid.into()],
+                ))
+                .await;
         }
         let product_variant = assemble_variants(db, vec![vid])
             .await?
@@ -6812,12 +7016,111 @@ impl CatalogWriteMutation {
         let _ = crate::account::require_perm(ctx, "manage_products").await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
+        let perr_c = |field: &str, msg: String, code: gen::ProductErrorCode| gen::ProductError {
+            field: Some(field.to_string()),
+            message: Some(msg),
+            code: Some(code),
+            attributes: None,
+            values: None,
+        };
         let Some(vid) = resolve_variant(db, id, external_reference, sku).await? else {
             return Ok(gen::ProductVariantUpdate {
                 product_variant: None,
-                errors: vec![perr(Some("id".into()), "variant not found".into())],
+                errors: vec![perr_c(
+                    "id",
+                    "variant not found".into(),
+                    gen::ProductErrorCode::NOTFOUND,
+                )],
             });
         };
+        if input.quantity_limit_per_customer.is_some_and(|l| l <= 0) {
+            return Ok(gen::ProductVariantUpdate {
+                product_variant: None,
+                errors: vec![perr_c(
+                    "quantityLimitPerCustomer",
+                    "The quantity limit per customer must be positive.".into(),
+                    gen::ProductErrorCode::INVALID,
+                )],
+            });
+        }
+        if let Some(ref w) = input.weight {
+            if !w.0.trim().is_empty() {
+                match parse_catalog_weight(&w.0) {
+                    Some(val) if val >= 0.0 => {}
+                    _ => {
+                        return Ok(gen::ProductVariantUpdate {
+                            product_variant: None,
+                            errors: vec![perr_c(
+                                "weight",
+                                "Product variant can't have negative weight.".into(),
+                                gen::ProductErrorCode::INVALID,
+                            )],
+                        });
+                    }
+                }
+            }
+        }
+        if let Some(ref new_sku) = input.sku {
+            let trimmed = new_sku.trim();
+            if !trimmed.is_empty() {
+                use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+                let clash = saleor_rustify_db::entities::product_productvariant::Entity::find()
+                    .select_only()
+                    .column(saleor_rustify_db::entities::product_productvariant::Column::Id)
+                    .filter(
+                        saleor_rustify_db::entities::product_productvariant::Column::Sku.eq(trimmed),
+                    )
+                    .filter(
+                        saleor_rustify_db::entities::product_productvariant::Column::Id.ne(vid),
+                    )
+                    .into_tuple::<i32>()
+                    .one(db)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?
+                    .is_some();
+                if clash {
+                    return Ok(gen::ProductVariantUpdate {
+                        product_variant: None,
+                        errors: vec![perr_c(
+                            "sku",
+                            "Variant with this SKU already exists.".into(),
+                            gen::ProductErrorCode::UNIQUE,
+                        )],
+                    });
+                }
+            }
+        }
+        if let Some(ref ext) = input.external_reference {
+            let trimmed = ext.trim();
+            if !trimmed.is_empty() {
+                use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+                let clash = saleor_rustify_db::entities::product_productvariant::Entity::find()
+                    .select_only()
+                    .column(saleor_rustify_db::entities::product_productvariant::Column::Id)
+                    .filter(
+                        saleor_rustify_db::entities::product_productvariant::Column::ExternalReference
+                            .eq(trimmed),
+                    )
+                    .filter(
+                        saleor_rustify_db::entities::product_productvariant::Column::Id.ne(vid),
+                    )
+                    .into_tuple::<i32>()
+                    .one(db)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?
+                    .is_some();
+                if clash {
+                    return Ok(gen::ProductVariantUpdate {
+                        product_variant: None,
+                        errors: vec![perr_c(
+                            "externalReference",
+                            "Variant with this External reference already exists.".into(),
+                            gen::ProductErrorCode::UNIQUE,
+                        )],
+                    });
+                }
+            }
+        }
         let (cur_md, cur_pmd) = read_meta(db, "product_productvariant", vid).await;
         let patch = saleor_rustify_db::catalog_writes::VariantPatch {
             sku: input.sku.clone().map(Some),
@@ -8201,12 +8504,25 @@ impl CatalogWriteMutation {
                 .map_err(|e| Error::new(e.to_string()))?
         };
         if let Some(ref ty) = attr_type {
-            let required = match ty.as_str() {
-                "page-type" => "manage_page_types_and_attributes",
-                "customer-type" => "manage_customer_types_and_attributes",
-                _ => "manage_product_types_and_attributes",
-            };
-            let _ = crate::account::require_perm(ctx, required).await?;
+            match ty.as_str() {
+                "page-type" => {
+                    crate::account::require_any_perm(
+                        ctx,
+                        &[
+                            "manage_page_types_and_attributes",
+                            "manage_product_types_and_attributes",
+                        ],
+                    )
+                    .await?;
+                }
+                "customer-type" => {
+                    crate::account::require_perm(ctx, "manage_customer_types_and_attributes")
+                        .await?;
+                }
+                _ => {
+                    crate::account::require_perm(ctx, "manage_product_types_and_attributes").await?;
+                }
+            }
         }
         let attribute = assemble_attribute(db, aid).await.ok().flatten();
         match saleor_rustify_db::attribute_writes::delete_attribute(db, aid).await {
@@ -8736,8 +9052,17 @@ impl CatalogWriteMutation {
                 }
             }
             if let Some(ref s) = v.stocks {
+                let mut seen_wh: std::collections::HashSet<String> = std::collections::HashSet::new();
                 for c in s.create.as_deref().unwrap_or_default() {
-                    if crate::common::parse_uuid_gid(&c.warehouse.0).is_none() {
+                    if !seen_wh.insert(c.warehouse.0.clone()) {
+                        pre_errors[idx].push(berr(
+                            Some("warehouses".into()),
+                            "Duplicated warehouse ID.".into(),
+                            Some("DUPLICATED_INPUT_ITEM".into()),
+                            vec![c.warehouse.clone()],
+                            vec![],
+                        ));
+                    } else if crate::common::parse_uuid_gid(&c.warehouse.0).is_none() {
                         pre_errors[idx].push(berr(
                             Some("warehouses".into()),
                             format!("Invalid warehouse id: {}", c.warehouse.0),
@@ -8768,8 +9093,19 @@ impl CatalogWriteMutation {
                 }
             }
             if let Some(ref l) = v.channel_listings {
+                let mut seen_ch: std::collections::HashSet<String> = std::collections::HashSet::new();
                 for c in l.create.as_deref().unwrap_or_default() {
-                    if saleor_rustify_db::catalog::parse_gid(&c.channel_id.0).is_none() {
+                    if !seen_ch.insert(c.channel_id.0.clone()) {
+                        pre_errors[idx].push(berr(
+                            Some("channelListings".into()),
+                            "Duplicated channel ID.".into(),
+                            Some("DUPLICATED_INPUT_ITEM".into()),
+                            vec![],
+                            vec![c.channel_id.clone()],
+                        ));
+                        continue;
+                    }
+                    let Some(ch_id) = saleor_rustify_db::catalog::parse_gid(&c.channel_id.0) else {
                         pre_errors[idx].push(berr(
                             Some("channelId".into()),
                             format!("Invalid channel id: {}", c.channel_id.0),
@@ -8777,10 +9113,65 @@ impl CatalogWriteMutation {
                             vec![],
                             vec![c.channel_id.clone()],
                         ));
-                    } else if c.price.0.parse::<rust_decimal::Decimal>().map(|p| p < rust_decimal::Decimal::ZERO).unwrap_or(true) {
+                        continue;
+                    };
+                    let ch_row = {
+                        use sea_orm::{ConnectionTrait, Statement};
+                        db.query_one(Statement::from_sql_and_values(
+                            sea_orm::DatabaseBackend::Postgres,
+                            "SELECT c.currency_code, \
+                                    EXISTS(SELECT 1 FROM product_productchannellisting pcl \
+                                           WHERE pcl.product_id = $1 AND pcl.channel_id = c.id) AS assigned \
+                             FROM channel_channel c WHERE c.id = $2",
+                            [pid.into(), ch_id.into()],
+                        ))
+                        .await
+                        .map_err(|e| Error::new(e.to_string()))?
+                    };
+                    let Some(r) = ch_row else {
+                        pre_errors[idx].push(berr(
+                            Some("channelId".into()),
+                            format!("Couldn't resolve to a node: {}", c.channel_id.0),
+                            Some("NOT_FOUND".into()),
+                            vec![],
+                            vec![c.channel_id.clone()],
+                        ));
+                        continue;
+                    };
+                    let assigned = r.try_get::<bool>("", "assigned").unwrap_or(false);
+                    if !assigned {
+                        pre_errors[idx].push(berr(
+                            Some("channelListings".into()),
+                            "Product is not assigned to the channel.".into(),
+                            Some("PRODUCT_NOT_ASSIGNED_TO_CHANNEL".into()),
+                            vec![],
+                            vec![c.channel_id.clone()],
+                        ));
+                        continue;
+                    }
+                    let currency = r
+                        .try_get::<String>("", "currency_code")
+                        .unwrap_or_else(|_| "USD".into());
+                    if c.price
+                        .0
+                        .parse::<rust_decimal::Decimal>()
+                        .map(|p| p < rust_decimal::Decimal::ZERO)
+                        .unwrap_or(true)
+                    {
                         pre_errors[idx].push(berr(
                             Some("price".into()),
                             format!("Invalid price: {}", c.price.0),
+                            Some("INVALID".into()),
+                            vec![],
+                            vec![c.channel_id.clone()],
+                        ));
+                    } else if decimal_exceeds_currency(&c.price.0, &currency) {
+                        pre_errors[idx].push(berr(
+                            Some("price".into()),
+                            format!(
+                                "Value cannot have more than {} decimal places.",
+                                currency_max_decimals(&currency)
+                            ),
                             Some("INVALID".into()),
                             vec![],
                             vec![c.channel_id.clone()],
@@ -8789,7 +9180,12 @@ impl CatalogWriteMutation {
                 }
                 for u in l.update.as_deref().unwrap_or_default() {
                     if let Some(ref pstr) = u.price {
-                        if pstr.0.parse::<rust_decimal::Decimal>().map(|p| p < rust_decimal::Decimal::ZERO).unwrap_or(true) {
+                        if pstr
+                            .0
+                            .parse::<rust_decimal::Decimal>()
+                            .map(|p| p < rust_decimal::Decimal::ZERO)
+                            .unwrap_or(true)
+                        {
                             pre_errors[idx].push(berr(
                                 Some("price".into()),
                                 format!("Invalid price: {}", pstr.0),
@@ -8982,8 +9378,18 @@ impl CatalogWriteMutation {
                 }
             }
             if let Some(ref stocks) = v.stocks {
+                let mut seen_wh: std::collections::HashSet<String> =
+                    std::collections::HashSet::with_capacity(stocks.len());
                 for s in stocks {
-                    if crate::common::parse_uuid_gid(&s.warehouse.0).is_none() {
+                    if !seen_wh.insert(s.warehouse.0.clone()) {
+                        pre_errors[idx].push(berr(
+                            Some("warehouses".into()),
+                            "Duplicated warehouse ID.".into(),
+                            Some("DUPLICATED_INPUT_ITEM".into()),
+                            vec![s.warehouse.clone()],
+                            vec![],
+                        ));
+                    } else if crate::common::parse_uuid_gid(&s.warehouse.0).is_none() {
                         pre_errors[idx].push(berr(
                             Some("warehouses".into()),
                             format!("Invalid warehouse id: {}", s.warehouse.0),
@@ -9003,8 +9409,20 @@ impl CatalogWriteMutation {
                 }
             }
             if let Some(ref listings) = v.channel_listings {
+                let mut seen_ch: std::collections::HashSet<String> =
+                    std::collections::HashSet::with_capacity(listings.len());
                 for l in listings {
-                    if saleor_rustify_db::catalog::parse_gid(&l.channel_id.0).is_none() {
+                    if !seen_ch.insert(l.channel_id.0.clone()) {
+                        pre_errors[idx].push(berr(
+                            Some("channelListings".into()),
+                            "Duplicated channel ID.".into(),
+                            Some("DUPLICATED_INPUT_ITEM".into()),
+                            vec![],
+                            vec![l.channel_id.clone()],
+                        ));
+                        continue;
+                    }
+                    let Some(ch_id) = saleor_rustify_db::catalog::parse_gid(&l.channel_id.0) else {
                         pre_errors[idx].push(berr(
                             Some("channelId".into()),
                             format!("Invalid channel id: {}", l.channel_id.0),
@@ -9012,7 +9430,51 @@ impl CatalogWriteMutation {
                             vec![],
                             vec![l.channel_id.clone()],
                         ));
-                    } else if l.price.0.parse::<rust_decimal::Decimal>().map(|p| p < rust_decimal::Decimal::ZERO).unwrap_or(true) {
+                        continue;
+                    };
+                    let ch_row = {
+                        use sea_orm::{ConnectionTrait, Statement};
+                        db.query_one(Statement::from_sql_and_values(
+                            sea_orm::DatabaseBackend::Postgres,
+                            "SELECT c.currency_code, \
+                                    EXISTS(SELECT 1 FROM product_productchannellisting pcl \
+                                           WHERE pcl.product_id = $1 AND pcl.channel_id = c.id) AS assigned \
+                             FROM channel_channel c WHERE c.id = $2",
+                            [pid.into(), ch_id.into()],
+                        ))
+                        .await
+                        .map_err(|e| Error::new(e.to_string()))?
+                    };
+                    let Some(r) = ch_row else {
+                        pre_errors[idx].push(berr(
+                            Some("channelId".into()),
+                            format!("Couldn't resolve to a node: {}", l.channel_id.0),
+                            Some("NOT_FOUND".into()),
+                            vec![],
+                            vec![l.channel_id.clone()],
+                        ));
+                        continue;
+                    };
+                    let assigned = r.try_get::<bool>("", "assigned").unwrap_or(false);
+                    if !assigned {
+                        pre_errors[idx].push(berr(
+                            Some("channelListings".into()),
+                            "Product is not assigned to the channel.".into(),
+                            Some("PRODUCT_NOT_ASSIGNED_TO_CHANNEL".into()),
+                            vec![],
+                            vec![l.channel_id.clone()],
+                        ));
+                        continue;
+                    }
+                    let currency = r
+                        .try_get::<String>("", "currency_code")
+                        .unwrap_or_else(|_| "USD".into());
+                    if l.price
+                        .0
+                        .parse::<rust_decimal::Decimal>()
+                        .map(|p| p < rust_decimal::Decimal::ZERO)
+                        .unwrap_or(true)
+                    {
                         pre_errors[idx].push(berr(
                             Some("price".into()),
                             format!("Invalid price: {}", l.price.0),
@@ -9020,6 +9482,45 @@ impl CatalogWriteMutation {
                             vec![],
                             vec![l.channel_id.clone()],
                         ));
+                    } else if decimal_exceeds_currency(&l.price.0, &currency) {
+                        pre_errors[idx].push(berr(
+                            Some("price".into()),
+                            format!(
+                                "Value cannot have more than {} decimal places.",
+                                currency_max_decimals(&currency)
+                            ),
+                            Some("INVALID".into()),
+                            vec![],
+                            vec![l.channel_id.clone()],
+                        ));
+                    }
+                    if let Some(ref cp) = l.cost_price {
+                        if decimal_exceeds_currency(&cp.0, &currency) {
+                            pre_errors[idx].push(berr(
+                                Some("costPrice".into()),
+                                format!(
+                                    "Value cannot have more than {} decimal places.",
+                                    currency_max_decimals(&currency)
+                                ),
+                                Some("INVALID".into()),
+                                vec![],
+                                vec![l.channel_id.clone()],
+                            ));
+                        }
+                    }
+                    if let Some(ref pp) = l.prior_price {
+                        if decimal_exceeds_currency(&pp.0, &currency) {
+                            pre_errors[idx].push(berr(
+                                Some("priorPrice".into()),
+                                format!(
+                                    "Value cannot have more than {} decimal places.",
+                                    currency_max_decimals(&currency)
+                                ),
+                                Some("INVALID".into()),
+                                vec![],
+                                vec![l.channel_id.clone()],
+                            ));
+                        }
                     }
                 }
             }
@@ -9101,6 +9602,17 @@ impl CatalogWriteMutation {
                     errors: errs,
                 });
                 continue;
+            }
+            if errs.is_empty() {
+                use sea_orm::{ConnectionTrait, Statement};
+                let _ = db
+                    .execute(Statement::from_sql_and_values(
+                        sea_orm::DatabaseBackend::Postgres,
+                        "UPDATE product_product SET default_variant_id = $1 \
+                         WHERE id = $2 AND default_variant_id IS NULL",
+                        [vid.into(), pid.into()],
+                    ))
+                    .await;
             }
             let pv = if errs.is_empty() {
                 let b = load_variant_batches(db, &[vid]).await?;
@@ -9340,7 +9852,8 @@ pub(crate) async fn category_children(
         .into_iter()
         .skip(off)
         .take(lim)
-        .filter_map(|r| {
+        .enumerate()
+        .filter_map(|(idx, r)| {
             let (id, name, slug) = (
                 r.try_get::<i32>("", "id").ok()?,
                 r.try_get::<String>("", "name").ok()?,
@@ -9350,17 +9863,19 @@ pub(crate) async fn category_children(
             c.name = Some(name);
             c.slug = Some(slug);
             Some(gen::CategoryCountableEdge {
-                cursor: None,
+                cursor: Some(crate::common::encode_cursor(off + idx)),
                 node: Some(Box::new(c)),
             })
         })
         .collect();
+    let start_cursor = edges.first().and_then(|e| e.cursor.clone());
+    let end_cursor = edges.last().and_then(|e| e.cursor.clone());
     Some(gen::CategoryCountableConnection {
         page_info: Some(crate::common::PageInfo {
-            has_next_page: false,
+            has_next_page: off + edges.len() < total as usize,
             has_previous_page: off > 0,
-            start_cursor: None,
-            end_cursor: None,
+            start_cursor,
+            end_cursor,
         }),
         edges,
         total_count: Some(total),
@@ -9511,21 +10026,25 @@ pub(crate) async fn collection_products(
             strip_product_cost_price(p);
         }
     }
-    let edges = assembled
+    let edges: Vec<_> = assembled
         .into_iter()
-        .map(|p| GqlProductEdge {
-            cursor: crate::common::encode_cursor(0),
+        .enumerate()
+        .map(|(idx, p)| GqlProductEdge {
+            cursor: crate::common::encode_cursor(off + idx),
             node: p,
         })
         .collect();
+    let start_cursor = edges.first().map(|e| e.cursor.clone());
+    let end_cursor = edges.last().map(|e| e.cursor.clone());
+    let has_next_page = off + edges.len() < total as usize;
     Some(GqlProductConnection {
         total_count: Some(total),
         edges,
         page_info: crate::common::PageInfo {
-            has_next_page: false,
+            has_next_page,
             has_previous_page: off > 0,
-            start_cursor: None,
-            end_cursor: None,
+            start_cursor,
+            end_cursor,
         },
     })
 }
@@ -9553,6 +10072,23 @@ pub(crate) async fn collection_bg_image(
 
 /// Shared per-variant stocks+listings applier for the bulk mutations.
 /// Returns per-item error strings (empty = ok).
+fn currency_max_decimals(currency: &str) -> u32 {
+    match currency.trim().to_ascii_uppercase().as_str() {
+        "BIF" | "CLP" | "DJF" | "GNF" | "ISK" | "JPY" | "KMF" | "KRW" | "PYG" | "RWF" | "UGX"
+        | "UYI" | "VND" | "VUV" | "XAF" | "XOF" | "XPF" => 0,
+        "BHD" | "IQD" | "JOD" | "KWD" | "LYD" | "OMR" | "TND" => 3,
+        "CLF" => 4,
+        _ => 2,
+    }
+}
+
+fn decimal_exceeds_currency(raw: &str, currency: &str) -> bool {
+    raw.trim()
+        .parse::<rust_decimal::Decimal>()
+        .map(|d| d.normalize().scale() > currency_max_decimals(currency))
+        .unwrap_or(false)
+}
+
 struct VariantSubError {
     field: String,
     message: String,
@@ -9929,7 +10465,7 @@ pub(crate) async fn assemble_attribute(
         .try_get::<Option<String>>("", "entity_type")
         .ok()
         .flatten()
-        .map(|e| e.to_uppercase().replace('-', "_"));
+        .map(|e| entity_type_enum_name(&e));
     a.reference_types = refs;
     Ok(Some(a))
 }

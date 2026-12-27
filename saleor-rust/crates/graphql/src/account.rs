@@ -386,7 +386,7 @@ pub(crate) async fn require_channel_access(
     }
     let any_unrestricted = rows
         .iter()
-        .any(|r| !r.try_get::<bool>("", "restricted_access_to_channels").unwrap_or(false));
+        .any(|r| !r.try_get::<bool>("", "restricted_access_to_channels").unwrap_or(true));
     if any_unrestricted {
         return Ok(());
     }
@@ -457,7 +457,7 @@ pub(crate) async fn require_any_perm(ctx: &Context<'_>, codenames: &[&str]) -> R
         for c in codenames {
             if saleor_rustify_db::auth::has_permission(db, uid, c)
                 .await
-                .unwrap_or(false)
+                .map_err(|e| Error::new(e.to_string()))?
             {
                 return Ok(uid);
             }
@@ -496,7 +496,7 @@ pub async fn require_user_or_app_perm(ctx: &Context<'_>, codename: &str) -> Resu
         if user.is_superuser
             || saleor_rustify_db::auth::has_permission(db, uid, codename)
                 .await
-                .unwrap_or(false)
+                .map_err(|e| Error::new(e.to_string()))?
         {
             return Ok(());
         }
@@ -1382,6 +1382,116 @@ fn address_input_of(input: &gen::AddressInput) -> saleor_rustify_db::account_wri
     }
 }
 
+fn valid_postal_code(country: &str, postal: &str) -> bool {
+    let p = postal.trim();
+    match country {
+        "PL" => {
+            let b = p.as_bytes();
+            b.len() == 6
+                && b[0].is_ascii_digit()
+                && b[1].is_ascii_digit()
+                && b[2] == b'-'
+                && b[3].is_ascii_digit()
+                && b[4].is_ascii_digit()
+                && b[5].is_ascii_digit()
+        }
+        "US" => {
+            let digits = p.replace('-', "");
+            (p.len() == 5 && digits.len() == 5 && digits.bytes().all(|c| c.is_ascii_digit()))
+                || (p.len() == 10
+                    && p.as_bytes()[5] == b'-'
+                    && digits.len() == 9
+                    && digits.bytes().all(|c| c.is_ascii_digit()))
+        }
+        _ => true,
+    }
+}
+
+async fn preserve_all_address_fields(db: &sea_orm::DatabaseConnection) -> bool {
+    use sea_orm::{EntityTrait, QuerySelect};
+    saleor_rustify_db::entities::site_sitesettings::Entity::find()
+        .select_only()
+        .column(saleor_rustify_db::entities::site_sitesettings::Column::PreserveAllAddressFields)
+        .into_tuple::<bool>()
+        .one(db)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or(false)
+}
+
+async fn validate_and_normalize_address(
+    db: &sea_orm::DatabaseConnection,
+    ai: &mut saleor_rustify_db::account_writes::AddressInput,
+    skip_validation: bool,
+) -> std::result::Result<(), (&'static str, String)> {
+    if skip_validation {
+        return Ok(());
+    }
+    if !ai.postal_code.trim().is_empty() && !valid_postal_code(&ai.country, &ai.postal_code) {
+        return Err(("postalCode", "Invalid value".to_string()));
+    }
+    if ai.country == "PL" || ai.country == "XK" {
+        ai.city = ai.city.to_uppercase();
+    }
+    if ai.country == "CH" && !preserve_all_address_fields(db).await {
+        ai.country_area = Some(String::new());
+    }
+    Ok(())
+}
+
+async fn validate_redirect_url(
+    db: &sea_orm::DatabaseConnection,
+    raw: &str,
+) -> std::result::Result<(), String> {
+    let parsed = reqwest::Url::parse(raw.trim())
+        .map_err(|_| "Enter a valid URL.".to_string())?;
+    match parsed.scheme() {
+        "http" | "https" => {}
+        _ => return Err("Enter a valid URL.".to_string()),
+    }
+    let Some(host) = parsed.host_str().map(|h| h.to_ascii_lowercase()) else {
+        return Err("Enter a valid URL.".to_string());
+    };
+    if let Ok(allowed) = std::env::var("ALLOWED_CLIENT_HOSTS") {
+        let hosts: Vec<String> = allowed
+            .split(',')
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| !s.is_empty())
+            .collect();
+        if !hosts.is_empty() {
+            let ok = hosts.iter().any(|h| h == "*" || h == &host || host.ends_with(&format!(".{h}")));
+            return if ok {
+                Ok(())
+            } else {
+                Err("This URL is not allowed.".to_string())
+            };
+        }
+    }
+    use sea_orm::{ConnectionTrait, Statement};
+    let site_host = db
+        .query_one(Statement::from_string(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT domain FROM django_site LIMIT 1",
+        ))
+        .await
+        .ok()
+        .flatten()
+        .and_then(|r| r.try_get::<String>("", "domain").ok())
+        .map(|d| d.split(':').next().unwrap_or("").to_ascii_lowercase());
+    let allowed_default = host == "localhost"
+        || host == "127.0.0.1"
+        || host == "testserver"
+        || host == "example.com"
+        || host == "www.example.com"
+        || site_host.as_deref().is_some_and(|d| !d.is_empty() && d == host);
+    if allowed_default {
+        Ok(())
+    } else {
+        Err("This URL is not allowed.".to_string())
+    }
+}
+
 /// Default addresses riding on customer create/update (Django CustomerInput).
 async fn apply_default_addresses(
     db: &impl sea_orm::ConnectionTrait,
@@ -1586,6 +1696,18 @@ impl AccountMutation {
         let Some(email) = input.email.clone().filter(|e| !e.trim().is_empty()) else {
             return Ok(err("email is required".into()));
         };
+        if let Some(ref ru) = input.redirect_url {
+            if let Err(msg) = validate_redirect_url(db, ru).await {
+                return Ok(gen::StaffCreate {
+                    user: None,
+                    errors: vec![gen::StaffError {
+                        field: Some("redirectUrl".into()),
+                        message: Some(msg),
+                        code: Some("INVALID".into()),
+                    }],
+                });
+            }
+        }
         let nu = saleor_rustify_db::account_writes::NewUser {
             email,
             first_name: input.first_name.clone().unwrap_or_default(),
@@ -1618,17 +1740,84 @@ impl AccountMutation {
             return Ok(err("bad user id".into()));
         };
         // add/remove group semantics (Django StaffUpdateInput).
-        let mut group_ids = if input.add_groups.is_some() || input.remove_groups.is_some() {
+        let add_gids = crate::catalog::gid_vec(input.add_groups.clone());
+        let rem_gids = crate::catalog::gid_vec(input.remove_groups.clone());
+        let dup_gids: Vec<i32> = add_gids
+            .iter()
+            .copied()
+            .filter(|id| rem_gids.contains(id))
+            .collect();
+        if !dup_gids.is_empty() {
+            return Ok(gen::StaffUpdate {
+                user: None,
+                errors: vec![gen::StaffError {
+                    field: None,
+                    message: Some("The same group cannot be added and removed.".into()),
+                    code: Some("DUPLICATED_INPUT_ITEM".into()),
+                }],
+            });
+        }
+        let req_super = saleor_rustify_db::account_writes::identity(db, req)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+            .is_some_and(|i| i.is_superuser);
+        if !req_super && (!add_gids.is_empty() || !rem_gids.is_empty()) {
+            use sea_orm::{ColumnTrait, QueryFilter, QuerySelect};
+            let req_perms: std::collections::HashSet<String> =
+                saleor_rustify_db::account_writes::user_perm_codes(db, req)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?
+                    .into_iter()
+                    .collect();
+            let mut scope_errors = Vec::new();
+            for (field, gids) in [("addGroups", &add_gids), ("removeGroups", &rem_gids)] {
+                let mut oos = false;
+                for gid in gids {
+                    let pids: Vec<i32> = saleor_rustify_db::entities::account_group_permissions::Entity::find()
+                        .select_only()
+                        .column(saleor_rustify_db::entities::account_group_permissions::Column::PermissionId)
+                        .filter(saleor_rustify_db::entities::account_group_permissions::Column::GroupId.eq(*gid))
+                        .into_tuple::<i32>()
+                        .all(db)
+                        .await
+                        .map_err(|e| Error::new(e.to_string()))?;
+                    if !pids.is_empty() {
+                        let codes: Vec<String> = saleor_rustify_db::entities::permission_permission::Entity::find()
+                            .select_only()
+                            .column(saleor_rustify_db::entities::permission_permission::Column::Codename)
+                            .filter(saleor_rustify_db::entities::permission_permission::Column::Id.is_in(pids))
+                            .into_tuple::<String>()
+                            .all(db)
+                            .await
+                            .map_err(|e| Error::new(e.to_string()))?;
+                        if codes.iter().any(|c| !req_perms.contains(c)) {
+                            oos = true;
+                            break;
+                        }
+                    }
+                }
+                if oos {
+                    scope_errors.push(gen::StaffError {
+                        field: Some(field.into()),
+                        message: Some("You can't manage groups with out-of-scope permissions.".into()),
+                        code: Some("OUT_OF_SCOPE_GROUP".into()),
+                    });
+                }
+            }
+            if !scope_errors.is_empty() {
+                return Ok(gen::StaffUpdate { user: None, errors: scope_errors });
+            }
+        }
+        let group_ids = if input.add_groups.is_some() || input.remove_groups.is_some() {
             let mut cur = user_group_ids(db, uid).await.map_err(Error::new)?;
-            for a in crate::catalog::gid_vec(input.add_groups.clone()) {
+            for a in add_gids {
                 if !cur.contains(&a) { cur.push(a); }
             }
-            for r in crate::catalog::gid_vec(input.remove_groups.clone()) {
+            for r in rem_gids {
                 cur.retain(|x| x != &r);
             }
             Some(cur)
         } else { None };
-        let _ = &mut group_ids;
         let patch = saleor_rustify_db::account_writes::UserPatch {
             email: input.email.clone(),
             first_name: input.first_name.clone(),
@@ -1649,7 +1838,21 @@ impl AccountMutation {
                 user: Some(assemble_user(db, uid, &uid.to_string()).await.map_err(Error::new)?),
                 errors: vec![],
             }),
-            Err(e) => Ok(err(e.to_string())),
+            Err(e) => {
+                let msg = e.to_string();
+                let lower = msg.to_lowercase();
+                if lower.contains("at least one active staff member with manage_staff") {
+                    return Ok(gen::StaffUpdate {
+                        user: None,
+                        errors: vec![gen::StaffError {
+                            field: Some("isActive".into()),
+                            message: Some(msg),
+                            code: Some("LEFT_NOT_MANAGEABLE_PERMISSION".into()),
+                        }],
+                    });
+                }
+                Ok(err(msg))
+            }
         }
     }
 
@@ -1934,7 +2137,15 @@ impl AccountMutation {
         let Some(uid) = saleor_rustify_db::catalog::parse_gid(&user_id.0) else {
             return Ok(err("bad user id".into()));
         };
-        let ai = address_input_of(&input);
+        let mut ai = address_input_of(&input);
+        let skip = input.skip_validation.unwrap_or(false);
+        if let Err((field, msg)) = validate_and_normalize_address(db, &mut ai, skip).await {
+            return Ok(gen::AddressCreate {
+                user: None,
+                address: None,
+                errors: vec![aerr("INVALID", Some(field.into()), msg)],
+            });
+        }
         match saleor_rustify_db::account_writes::create_address(db, uid, &ai).await {
             Ok(aid) => {
                 let meta_val = input.metadata.as_ref().map(|v| crate::common::merge_metadata(&serde_json::Value::Null, v));
@@ -1966,17 +2177,52 @@ impl AccountMutation {
         let Some(owner) = address_owner(db, aid).await? else {
             return Ok(gen::AddressUpdate { address: None, errors: vec![aerr("NOT_FOUND", Some("id".into()), "address not found".into())] });
         };
+        let skip = input.skip_validation.unwrap_or(false);
+        let existing_addr = saleor_rustify_db::entities::account_address::Entity::find_by_id(aid)
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        let eff_country = input
+            .country
+            .as_ref()
+            .map(|c| format!("{c:?}"))
+            .or_else(|| existing_addr.as_ref().map(|a| a.country.clone()))
+            .unwrap_or_default();
+        let mut norm_city = input.city.clone();
+        let mut norm_country_area = input.country_area.clone();
+        if !skip {
+            if let Some(ref pc) = input.postal_code {
+                if !pc.trim().is_empty() && !valid_postal_code(&eff_country, pc) {
+                    return Ok(gen::AddressUpdate {
+                        address: None,
+                        errors: vec![aerr("INVALID", Some("postalCode".into()), "Invalid value".into())],
+                    });
+                }
+            }
+            if eff_country == "PL" || eff_country == "XK" {
+                norm_city = norm_city.map(|c| c.to_uppercase());
+            }
+            if eff_country == "CH" && !preserve_all_address_fields(db).await {
+                norm_country_area = Some(String::new());
+            }
+        }
         let patch = saleor_rustify_db::account_writes::AddressPatch {
             first_name: input.first_name.clone(), last_name: input.last_name.clone(),
             company_name: input.company_name.clone(), street_1: input.street_address1.clone(),
-            street_2: input.street_address2.clone(), city: input.city.clone(),
+            street_2: input.street_address2.clone(), city: norm_city,
             postal_code: input.postal_code.clone(),
             country: input.country.as_ref().map(|c| format!("{c:?}")),
-            country_area: input.country_area.clone(), city_area: input.city_area.clone(),
+            country_area: norm_country_area, city_area: input.city_area.clone(),
             phone: input.phone.clone(),
         };
         match saleor_rustify_db::account_writes::update_address(db, owner, aid, &patch).await {
             Ok(()) => {
+                let meta_val = input.metadata.as_ref().map(|v| crate::common::merge_metadata(&serde_json::Value::Null, v));
+                if let Err(e) = saleor_rustify_db::account_writes::apply_address_extras(
+                    db, aid, meta_val.as_ref(), input.skip_validation,
+                ).await {
+                    return Ok(err(e.to_string()));
+                }
                 let addr = saleor_rustify_db::entities::account_address::Entity::find_by_id(aid)
                     .one(db).await.map_err(|e| Error::new(e.to_string()))?
                     .ok_or_else(|| Error::new("address vanished"))?;
@@ -2064,25 +2310,74 @@ impl AccountMutation {
         Ok(GqlSendConfirmationEmail { errors: vec![] })
     }
 
-    /// Own address update (Django `accountAddressUpdate`): must own the row.
+    /// Own address update (Django `accountAddressUpdate`): must own the row,
+    /// or be an app with `MANAGE_USERS`.
     async fn account_address_update(&self, ctx: &Context<'_>, id: ID, input: gen::AddressInput) -> Result<GqlAccountAddressUpdate> {
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| GqlAccountAddressUpdate { user: None, address: None, errors: vec![aerr("INVALID", None, m)] };
-        let (uid, _) = match requester(ctx, db).await {
-            Ok(u) => u,
-            Err(_) => return Err(crate::common::permission_denied(&[])),
+        let Some(aid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
+            return Ok(err("bad address id".into()));
         };
-        let aid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
+        let skip = input.skip_validation.unwrap_or(false);
+        let uid = if let Ok((u, _)) = requester(ctx, db).await {
+            if skip && require_perm(ctx, "manage_users").await.is_err() {
+                return Err(crate::common::permission_denied(&["manage_users"]));
+            }
+            u
+        } else if app_caller(ctx, db).await.is_ok() {
+            require_perm(ctx, "manage_users").await?;
+            match address_owner(db, aid).await? {
+                Some(owner) => owner,
+                None => {
+                    return Ok(GqlAccountAddressUpdate {
+                        user: None,
+                        address: None,
+                        errors: vec![aerr("NOT_FOUND", Some("id".into()), "address not found".into())],
+                    });
+                }
+            }
+        } else {
+            return Err(crate::common::permission_denied(&[]));
+        };
+        let existing_addr = saleor_rustify_db::entities::account_address::Entity::find_by_id(aid)
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        let eff_country = input
+            .country
+            .as_ref()
+            .map(|c| format!("{c:?}"))
+            .or_else(|| existing_addr.as_ref().map(|a| a.country.clone()))
+            .unwrap_or_default();
+        let mut norm_city = input.city.clone();
+        let mut norm_country_area = input.country_area.clone();
+        if !skip {
+            if let Some(ref pc) = input.postal_code {
+                if !pc.trim().is_empty() && !valid_postal_code(&eff_country, pc) {
+                    return Ok(GqlAccountAddressUpdate {
+                        user: None,
+                        address: None,
+                        errors: vec![aerr("INVALID", Some("postalCode".into()), "Invalid value".into())],
+                    });
+                }
+            }
+            if eff_country == "PL" || eff_country == "XK" {
+                norm_city = norm_city.map(|c| c.to_uppercase());
+            }
+            if eff_country == "CH" && !preserve_all_address_fields(db).await {
+                norm_country_area = Some(String::new());
+            }
+        }
         let patch = saleor_rustify_db::account_writes::AddressPatch {
             first_name: input.first_name.clone(),
             last_name: input.last_name.clone(),
             company_name: input.company_name.clone(),
             street_1: input.street_address1.clone(),
             street_2: input.street_address2.clone(),
-            city: input.city.clone(),
+            city: norm_city,
             postal_code: input.postal_code.clone(),
             country: input.country.as_ref().map(|c| format!("{c:?}")),
-            country_area: input.country_area.clone(),
+            country_area: norm_country_area,
             city_area: input.city_area.clone(),
             phone: input.phone.clone(),
         };
@@ -2253,7 +2548,7 @@ impl AccountMutation {
     }
 
     /// Own-address creation (Django `accountAddressCreate`: no customerId =
-    /// self; with customerId needs MANAGE_USERS, same as staff `addressCreate`).
+    /// self; app callers require `IMPERSONATE_USER` and must pass `customerId`).
     async fn account_address_create(
         &self, ctx: &Context<'_>,
         #[graphql(name = "customerId")] customer_id: Option<ID>,
@@ -2262,20 +2557,80 @@ impl AccountMutation {
     ) -> Result<GqlAccountAddressCreate> {
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| GqlAccountAddressCreate { user: None, address: None, errors: vec![aerr("INVALID", None, m)] };
-        let uid = match customer_id.as_ref() {
-            Some(cid) => {
-                require_perm(ctx, "manage_users").await?;
-                match saleor_rustify_db::catalog::parse_gid(&cid.0) {
-                    Some(u) => u,
-                    None => return Ok(err("bad customer id".into())),
+        let skip = input.skip_validation.unwrap_or(false);
+        let uid = if let Ok((u, _)) = requester(ctx, db).await {
+            if customer_id.is_some() {
+                return Ok(GqlAccountAddressCreate {
+                    user: None,
+                    address: None,
+                    errors: vec![aerr(
+                        "INVALID",
+                        Some("customerId".into()),
+                        "This field can be used by apps only.".into(),
+                    )],
+                });
+            }
+            if skip && require_perm(ctx, "manage_users").await.is_err() {
+                return Err(crate::common::permission_denied(&["manage_users"]));
+            }
+            u
+        } else if app_caller(ctx, db).await.is_ok() {
+            require_perm(ctx, "impersonate_user").await?;
+            let Some(cid) = customer_id.as_ref() else {
+                return Ok(GqlAccountAddressCreate {
+                    user: None,
+                    address: None,
+                    errors: vec![aerr(
+                        "REQUIRED",
+                        Some("customerId".into()),
+                        "This field is required when the mutation is run by app.".into(),
+                    )],
+                });
+            };
+            match crate::common::split_gid(&cid.0) {
+                Some((ref t, ref pk)) if t == "User" => match pk.parse::<i32>() {
+                    Ok(u) => u,
+                    Err(_) => {
+                        return Ok(GqlAccountAddressCreate {
+                            user: None,
+                            address: None,
+                            errors: vec![aerr(
+                                "GRAPHQL_ERROR",
+                                Some("customerId".into()),
+                                format!("Invalid ID: {}. Expected: User.", cid.0),
+                            )],
+                        });
+                    }
+                },
+                _ => {
+                    return Ok(GqlAccountAddressCreate {
+                        user: None,
+                        address: None,
+                        errors: vec![aerr(
+                            "GRAPHQL_ERROR",
+                            Some("customerId".into()),
+                            format!("Invalid ID: {}. Expected: User.", cid.0),
+                        )],
+                    });
                 }
             }
-            None => match requester(ctx, db).await {
-                Ok((u, _)) => u,
-                Err(_) => return Err(crate::common::permission_denied(&[])),
-            },
+        } else {
+            return Err(crate::common::permission_denied(&[]));
         };
-        let ai = address_input_of(&input);
+        let mut ai = address_input_of(&input);
+        if let Err((field, msg)) = validate_and_normalize_address(db, &mut ai, skip).await {
+            return Ok(GqlAccountAddressCreate {
+                user: None,
+                address: None,
+                errors: vec![GqlAccountError {
+                    field: Some(field.into()),
+                    message: msg,
+                    code: "INVALID".into(),
+                    address_type: address_type.as_ref().map(|t| format!("{t:?}")),
+                    attributes: None,
+                }],
+            });
+        }
         match saleor_rustify_db::account_writes::create_address(db, uid, &ai).await {
             Ok(aid) => {
                 let meta_val = input.metadata.as_ref().map(|v| crate::common::merge_metadata(&serde_json::Value::Null, v));
@@ -2335,7 +2690,7 @@ impl AccountMutation {
             for c in &perm_codes {
                 if !saleor_rustify_db::auth::has_permission(db, req, c)
                     .await
-                    .unwrap_or(false)
+                    .map_err(|e| Error::new(e.to_string()))?
                 {
                     oos = true;
                     break;

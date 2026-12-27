@@ -155,6 +155,9 @@ pub async fn update_product_type(
         am.is_digital = Set(x);
     }
     if let Some(w) = weight_kg {
+        if w < 0.0 || !w.is_finite() {
+            return Err(DbError::Catalog("Product type cannot have negative weight.".into()));
+        }
         am.weight = Set(w);
     }
     am.update(&txn).await?;
@@ -284,14 +287,20 @@ pub async fn delete_product_type(db: &DatabaseConnection, id: i32) -> Result<()>
         // 3. Remove dependent product/variant rows cleanly inside the same transaction.
         for stmt in [
             format!("UPDATE product_product SET default_variant_id = NULL WHERE id IN ({pid_list})"),
+            format!("UPDATE giftcard_giftcard SET product_id = NULL WHERE product_id IN ({pid_list})"),
+            format!("DELETE FROM discount_voucher_products WHERE product_id IN ({pid_list})"),
+            format!("DELETE FROM discount_voucher_variants WHERE productvariant_id IN (SELECT id FROM product_productvariant WHERE product_id IN ({pid_list}))"),
+            format!("DELETE FROM shipping_shippingmethod_excluded_products WHERE product_id IN ({pid_list})"),
             format!("DELETE FROM thumbnail_thumbnail WHERE product_media_id IN (SELECT id FROM product_productmedia WHERE product_id IN ({pid_list}))"),
             format!("DELETE FROM discount_promotionrule_gifts WHERE productvariant_id IN (SELECT id FROM product_productvariant WHERE product_id IN ({pid_list}))"),
             format!("DELETE FROM discount_promotionrule_variants WHERE productvariant_id IN (SELECT id FROM product_productvariant WHERE product_id IN ({pid_list}))"),
             format!("DELETE FROM warehouse_reservation WHERE checkout_line_id IN (SELECT id FROM checkout_checkoutline WHERE variant_id IN (SELECT id FROM product_productvariant WHERE product_id IN ({pid_list})))"),
             format!("DELETE FROM discount_checkoutlinediscount WHERE line_id IN (SELECT id FROM checkout_checkoutline WHERE variant_id IN (SELECT id FROM product_productvariant WHERE product_id IN ({pid_list})))"),
             format!("DELETE FROM checkout_checkoutline WHERE variant_id IN (SELECT id FROM product_productvariant WHERE product_id IN ({pid_list}))"),
+            format!("DELETE FROM product_variantchannellistingpromotionrule WHERE variant_channel_listing_id IN (SELECT l.id FROM product_productvariantchannellisting l JOIN product_productvariant v ON v.id = l.variant_id WHERE v.product_id IN ({pid_list}))"),
             format!("DELETE FROM warehouse_preorderallocation WHERE product_variant_channel_listing_id IN (SELECT l.id FROM product_productvariantchannellisting l JOIN product_productvariant v ON v.id = l.variant_id WHERE v.product_id IN ({pid_list}))"),
             format!("DELETE FROM warehouse_preorderreservation WHERE product_variant_channel_listing_id IN (SELECT l.id FROM product_productvariantchannellisting l JOIN product_productvariant v ON v.id = l.variant_id WHERE v.product_id IN ({pid_list}))"),
+            format!("DELETE FROM warehouse_allocation WHERE stock_id IN (SELECT s.id FROM warehouse_stock s JOIN product_productvariant v ON v.id = s.product_variant_id WHERE v.product_id IN ({pid_list}))"),
             format!("DELETE FROM warehouse_reservation WHERE stock_id IN (SELECT s.id FROM warehouse_stock s JOIN product_productvariant v ON v.id = s.product_variant_id WHERE v.product_id IN ({pid_list}))"),
             format!("DELETE FROM warehouse_stock WHERE product_variant_id IN (SELECT id FROM product_productvariant WHERE product_id IN ({pid_list}))"),
             format!("DELETE FROM attribute_assignedvariantattributevalue WHERE assignment_id IN (SELECT ava.id FROM attribute_assignedvariantattribute ava JOIN product_productvariant v ON v.id = ava.variant_id WHERE v.product_id IN ({pid_list}))"),
@@ -344,6 +353,12 @@ pub async fn delete_product_type(db: &DatabaseConnection, id: i32) -> Result<()>
             }
         }
     }
+    txn.execute(Statement::from_sql_and_values(
+        DatabaseBackend::Postgres,
+        "DELETE FROM attribute_attribute_reference_product_types WHERE producttype_id = $1",
+        [id.into()],
+    ))
+    .await?;
     attribute_attributeproduct::Entity::delete_many()
         .filter(attribute_attributeproduct::Column::ProductTypeId.eq(id))
         .exec(&txn)
@@ -361,35 +376,81 @@ pub async fn delete_product_type(db: &DatabaseConnection, id: i32) -> Result<()>
 }
 
 /// Reorder a type's attributes (Django `productTypeReorderAttributes`).
+/// `sort_order` is a relative delta applied to each item's current position in
+/// the ordered list (matching Saleor's `perform_reordering`).
 pub async fn reorder_type_attributes(
     db: &DatabaseConnection,
     product_type_id: i32,
     variant_scope: bool,
     moves: &[(i32, i32)],
 ) -> Result<()> {
-    use crate::entities::{attribute_attributeproduct, attribute_attributevariant};
+    use sea_orm::{ConnectionTrait, DatabaseBackend, QuerySelect, Statement};
+    use crate::entities::{attribute_attributeproduct, attribute_attributevariant, product_producttype};
     let txn = db.begin().await?;
-    for (attr_id, sort) in moves {
+    let exists = product_producttype::Entity::find_by_id(product_type_id)
+        .select_only()
+        .column(product_producttype::Column::Id)
+        .into_tuple::<i32>()
+        .one(&txn)
+        .await?
+        .is_some();
+    if !exists {
+        txn.rollback().await?;
+        return Err(DbError::Catalog(format!("NOT_FOUND: product type {product_type_id} not found")));
+    }
+    let table = if variant_scope {
+        "attribute_attributevariant"
+    } else {
+        "attribute_attributeproduct"
+    };
+    let rows = txn
+        .query_all(Statement::from_sql_and_values(
+            DatabaseBackend::Postgres,
+            format!(
+                "SELECT attribute_id FROM {table} \
+                 WHERE product_type_id = $1 \
+                 ORDER BY sort_order ASC NULLS LAST, id ASC \
+                 FOR UPDATE"
+            ),
+            [product_type_id.into()],
+        ))
+        .await?;
+    let mut order: Vec<i32> = rows
+        .into_iter()
+        .filter_map(|r| r.try_get::<i32>("", "attribute_id").ok())
+        .collect();
+    for (attr_id, delta) in moves {
+        let Some(pos) = order.iter().position(|id| id == attr_id) else {
+            txn.rollback().await?;
+            return Err(DbError::Catalog(format!(
+                "NOT_FOUND: attribute {attr_id} is not assigned to product type {product_type_id}"
+            )));
+        };
+        let item = order.remove(pos);
+        let new_pos = (pos as isize + *delta as isize).clamp(0, order.len() as isize) as usize;
+        order.insert(new_pos, item);
+    }
+    for (idx, attr_id) in order.into_iter().enumerate() {
         if variant_scope {
-            if let Some(link) = attribute_attributevariant::Entity::find()
+            attribute_attributevariant::Entity::update_many()
+                .col_expr(
+                    attribute_attributevariant::Column::SortOrder,
+                    sea_orm::sea_query::Expr::value(Some(idx as i32)),
+                )
                 .filter(attribute_attributevariant::Column::ProductTypeId.eq(product_type_id))
-                .filter(attribute_attributevariant::Column::AttributeId.eq(*attr_id))
-                .one(&txn)
-                .await?
-            {
-                let mut am: attribute_attributevariant::ActiveModel = link.into();
-                am.sort_order = Set(Some(*sort));
-                am.update(&txn).await?;
-            }
-        } else if let Some(link) = attribute_attributeproduct::Entity::find()
-            .filter(attribute_attributeproduct::Column::ProductTypeId.eq(product_type_id))
-            .filter(attribute_attributeproduct::Column::AttributeId.eq(*attr_id))
-            .one(&txn)
-            .await?
-        {
-            let mut am: attribute_attributeproduct::ActiveModel = link.into();
-            am.sort_order = Set(Some(*sort));
-            am.update(&txn).await?;
+                .filter(attribute_attributevariant::Column::AttributeId.eq(attr_id))
+                .exec(&txn)
+                .await?;
+        } else {
+            attribute_attributeproduct::Entity::update_many()
+                .col_expr(
+                    attribute_attributeproduct::Column::SortOrder,
+                    sea_orm::sea_query::Expr::value(Some(idx as i32)),
+                )
+                .filter(attribute_attributeproduct::Column::ProductTypeId.eq(product_type_id))
+                .filter(attribute_attributeproduct::Column::AttributeId.eq(attr_id))
+                .exec(&txn)
+                .await?;
         }
     }
     txn.commit().await?;

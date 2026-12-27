@@ -16,15 +16,33 @@ pub async fn create_category(
     external_reference: Option<&str>,
     full_description: Option<&str>,
 ) -> Result<i32> {
-    if slug_taken(db, "product_category", slug, None).await? {
-        return Err(DbError::Catalog("slug already exists".into()));
+    if name.trim().is_empty() {
+        return Err(DbError::Catalog("This field cannot be blank.".into()));
+    }
+    if slug.trim().is_empty() {
+        return Err(DbError::Catalog("Slug value cannot be blank.".into()));
     }
     let txn = db.begin().await.map_err(DbError::SeaOrm)?;
+    // Serialize MPTT tree mutations (same advisory lock as `delete_category`).
+    exec(&txn, "SELECT pg_advisory_xact_lock(21218, 1)", vec![]).await?;
+    if slug_taken(&txn, "product_category", slug, None).await? {
+        return Err(DbError::Catalog("slug already exists".into()));
+    }
+    if let Some(ext) = external_reference.map(str::trim).filter(|s| !s.is_empty()) {
+        let st = Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT 1 FROM product_category WHERE external_reference = $1 LIMIT 1",
+            [ext.to_string().into()],
+        );
+        if txn.query_one(st).await.map_err(DbError::SeaOrm)?.is_some() {
+            return Err(DbError::Catalog("Category with this External reference already exists.".into()));
+        }
+    }
     let (tree_id, lft, rght, level): (i32, i32, i32, i32) = match parent_id {
         Some(pid) => {
             let st = Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Postgres,
-                "SELECT tree_id, lft, rght, level FROM product_category WHERE id = $1",
+                "SELECT tree_id, lft, rght, level FROM product_category WHERE id = $1 FOR UPDATE",
                 [pid.into()],
             );
             let r = txn.query_one(st).await.map_err(DbError::SeaOrm)?.ok_or_else(|| DbError::Catalog("parent category not found".into()))?;
@@ -91,9 +109,28 @@ pub struct CategoryPatch {
 }
 
 pub async fn update_category(db: &DatabaseConnection, id: i32, p: &CategoryPatch) -> Result<()> {
+    if let Some(n) = p.name.as_deref() {
+        if n.trim().is_empty() {
+            return Err(DbError::Catalog("This field cannot be blank.".into()));
+        }
+    }
+    let txn = db.begin().await.map_err(DbError::SeaOrm)?;
     if let Some(s) = p.slug.as_deref() {
-        if slug_taken(db, "product_category", s, Some(id)).await? {
+        if s.trim().is_empty() {
+            return Err(DbError::Catalog("Slug value cannot be blank.".into()));
+        }
+        if slug_taken(&txn, "product_category", s, Some(id)).await? {
             return Err(DbError::Catalog("slug already exists".into()));
+        }
+    }
+    if let Some(ext) = p.external_reference.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let st = Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT 1 FROM product_category WHERE external_reference = $1 AND id <> $2 LIMIT 1",
+            [ext.to_string().into(), id.into()],
+        );
+        if txn.query_one(st).await.map_err(DbError::SeaOrm)?.is_some() {
+            return Err(DbError::Catalog("Category with this External reference already exists.".into()));
         }
     }
     let mut params: Vec<sea_orm::Value> = vec![id.into()];
@@ -128,10 +165,11 @@ pub async fn update_category(db: &DatabaseConnection, id: i32, p: &CategoryPatch
             serde_json::from_str(v).unwrap_or_else(|_| serde_json::Value::String(v.to_string()));
         push("full_description", json.to_string().into());
     }
-    let n = exec(db, &format!("UPDATE product_category SET {} WHERE id = $1", sets.join(", ")), params).await?;
+    let n = exec(&txn, &format!("UPDATE product_category SET {} WHERE id = $1", sets.join(", ")), params).await?;
     if n == 0 {
         return Err(DbError::Catalog("category not found".into()));
     }
+    txn.commit().await.map_err(DbError::SeaOrm)?;
     Ok(())
 }
 

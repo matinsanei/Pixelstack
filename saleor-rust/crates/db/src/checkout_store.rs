@@ -779,7 +779,9 @@ pub async fn sync_checkout_reservations(
     use crate::entities::{
         site_sitesettings, warehouse_channelwarehouse, warehouse_reservation, warehouse_stock,
     };
-    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
+    use sea_orm::{
+        sea_query::LockType, ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect,
+    };
     let settings: Option<(Option<i32>, Option<i32>)> = site_sitesettings::Entity::find()
         .select_only()
         .column(site_sitesettings::Column::ReserveStockDurationAnonymousUser)
@@ -837,6 +839,7 @@ pub async fn sync_checkout_reservations(
         let stocks = warehouse_stock::Entity::find()
             .filter(warehouse_stock::Column::ProductVariantId.eq(line.variant_id))
             .order_by_asc(warehouse_stock::Column::Id)
+            .lock(LockType::Update)
             .all(db)
             .await?;
         let mut remaining = line.quantity;

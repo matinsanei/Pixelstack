@@ -5551,7 +5551,8 @@ type Mutation {
 	"""
 	sendConfirmationEmail(channel: String!, redirectUrl: String!): SendConfirmationEmail!
 	"""
-	Own address update (Django `accountAddressUpdate`): must own the row.
+	Own address update (Django `accountAddressUpdate`): must own the row,
+	or be an app with `MANAGE_USERS`.
 	"""
 	accountAddressUpdate(id: ID!, input: AddressInput!): AccountAddressUpdate!
 	"""
@@ -5587,7 +5588,7 @@ type Mutation {
 	accountSetDefaultAddress(id: ID!, type: AddressTypeEnum!): AccountSetDefaultAddress!
 	"""
 	Own-address creation (Django `accountAddressCreate`: no customerId =
-	self; with customerId needs MANAGE_USERS, same as staff `addressCreate`).
+	self; app callers require `IMPERSONATE_USER` and must pass `customerId`).
 	"""
 	accountAddressCreate(customerId: ID, input: AddressInput!, type: AddressTypeEnum): GqlAccountAddressCreate!
 	permissionGroupCreate(input: PermissionGroupCreateInput!): PermissionGroupCreate!
@@ -8291,6 +8292,14 @@ type ProductMediaReorder {
 	errors: [ProductError!]!
 }
 
+type ProductMediaTranslatableContent {
+	id: ID!
+	productMediaId: ID!
+	alt: String!
+	productMedia: ProductMedia
+	translation(languageCode: LanguageCodeEnum!): ProductMediaTranslation
+}
+
 type ProductMediaTranslate {
 	errors: [ProductMediaTranslateError!]!
 	productMedia: ProductMedia
@@ -9083,6 +9092,14 @@ input PromotionRuleInput {
 	gifts: [ID!]
 }
 
+type PromotionRuleTranslatableContent {
+	id: ID!
+	promotionRuleId: ID!
+	name: String
+	description: JSONString
+	translation(languageCode: LanguageCodeEnum!): PromotionRuleTranslation
+}
+
 type PromotionRuleTranslate {
 	errors: [TranslationError!]!
 	promotionRule: PromotionRule
@@ -9153,6 +9170,14 @@ type PromotionStartedEvent implements PromotionEventInterface {
 	date: DateTime!
 	type: PromotionEventsEnum!
 	createdBy: UserOrApp
+}
+
+type PromotionTranslatableContent {
+	id: ID!
+	promotionId: ID!
+	name: String!
+	description: JSONString
+	translation(languageCode: LanguageCodeEnum!): PromotionTranslation
 }
 
 type PromotionTranslate {
@@ -10915,7 +10940,7 @@ input TransactionWhereInput {
 	OR: [TransactionWhereInput!]
 }
 
-union TranslatableItem = AttributeTranslatableContent | AttributeValueTranslatableContent | CategoryTranslatableContent | CollectionTranslatableContent | MenuItemTranslatableContent | PageTranslatableContent | ProductTranslatableContent | ProductVariantTranslatableContent | SaleTranslatableContent | ShippingMethodTranslatableContent | VoucherTranslatableContent
+union TranslatableItem = AttributeTranslatableContent | AttributeValueTranslatableContent | CategoryTranslatableContent | CollectionTranslatableContent | MenuItemTranslatableContent | PageTranslatableContent | ProductMediaTranslatableContent | ProductTranslatableContent | ProductVariantTranslatableContent | PromotionRuleTranslatableContent | PromotionTranslatableContent | SaleTranslatableContent | ShippingMethodTranslatableContent | VoucherTranslatableContent
 
 type TranslatableItemConnection {
 	totalCount: Int
@@ -11043,6 +11068,7 @@ type User implements Node & ObjectWithMetadata {
 	languageCode: String
 	events: [CustomerEvent!]!
 	assignedAttributes(limit: Int): [AssignedAttribute!]!
+	assignedAttribute(slug: String!): AssignedAttribute
 	giftCards(before: String, after: String, first: Int, last: Int): GiftCardCountableConnection
 	checkout: Checkout
 	checkoutTokens(channel: String): [String!]!
@@ -11067,6 +11093,7 @@ type UserAvatarDelete {
 type UserAvatarUpdate {
 	user: User
 	errors: [AccountError!]!
+	accountErrors: [AccountError!]!
 }
 
 type UserCountableConnection {

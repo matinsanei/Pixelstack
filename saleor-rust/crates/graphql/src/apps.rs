@@ -565,19 +565,30 @@ impl AppsQuery {
         crate::account::require_any_perm(ctx, &["manage_products", "manage_gift_card", "manage_discounts", "manage_orders"]).await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         use base64::Engine as _;
-        let decoded = base64::engine::general_purpose::STANDARD
+        let invalid_err = || {
+            let mut se = Error::new(format!("Invalid ID: {}. Expected: ExportFile.", id.0))
+                .into_server_error(ctx.item.pos);
+            se.path.push(async_graphql::PathSegment::Field("exportFile".to_string()));
+            se
+        };
+        let Some(decoded) = base64::engine::general_purpose::STANDARD
             .decode(id.0.as_bytes())
             .ok()
             .and_then(|b| String::from_utf8(b).ok())
-            .ok_or_else(|| Error::new(format!("Invalid ID: {}. Expected: ExportFile.", id.0)))?;
+        else {
+            ctx.add_error(invalid_err());
+            return Ok(None);
+        };
         let Some((kind, pk)) = decoded.split_once(':') else {
-            return Err(Error::new(format!("Invalid ID: {}. Expected: ExportFile.", id.0)));
+            ctx.add_error(invalid_err());
+            return Ok(None);
         };
         if kind != "ExportFile" {
             return Ok(None);
         }
         let Ok(jid) = pk.parse::<i32>() else {
-            return Err(Error::new(format!("Invalid ID: {}. Expected: ExportFile.", id.0)));
+            ctx.add_error(invalid_err());
+            return Ok(None);
         };
         export_file_view(ctx, db, jid).await
     }
@@ -1031,31 +1042,6 @@ pub(crate) async fn mini_app(db: &sea_orm::DatabaseConnection, aid: i32) -> Resu
     }))
 }
 
-#[allow(dead_code)]
-async fn check_app_perm_scope(
-    db: &impl sea_orm::ConnectionTrait,
-    req_id: i32,
-    perms: &[&str],
-) -> std::result::Result<(), String> {
-    let is_super = saleor_rustify_db::account_writes::identity(db, req_id)
-        .await
-        .map_err(|e| e.to_string())?
-        .map(|i| i.is_superuser)
-        .unwrap_or(false);
-    if is_super {
-        return Ok(());
-    }
-    for code in perms {
-        if !saleor_rustify_db::auth::has_permission(db, req_id, code)
-            .await
-            .unwrap_or(false)
-        {
-            return Err(format!("you cannot grant or manage out-of-scope permission: {code}"));
-        }
-    }
-    Ok(())
-}
-
 #[Object]
 impl AppsMutation {
     /// Create a webhook on an app (Django `webhookCreate`).
@@ -1270,24 +1256,91 @@ impl AppsMutation {
     }
 
     /// Export voucher codes to CSV/XLSX (Django `exportVoucherCodes`).
-    async fn export_voucher_codes(&self, ctx: &Context<'_>, input: gen::ExportVoucherCodesInput) -> Result<GqlExportVoucherCodes> {        let _ = crate::account::require_perm(ctx, "manage_discounts").await?;
+    async fn export_voucher_codes(&self, ctx: &Context<'_>, input: gen::ExportVoucherCodesInput) -> Result<GqlExportVoucherCodes> {
+        let _ = crate::account::require_perm(ctx, "manage_discounts").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let (uid, _) = crate::account::requester(ctx, db).await.unwrap_or((0, String::new()));
-        let err = |m: String| GqlExportVoucherCodes {
+        let err_coded = |field: Option<&str>, code: &str, m: String| GqlExportVoucherCodes {
             export_file: None,
-            errors: vec![gen::ExportError { field: None, message: Some(m), code: None }],
+            errors: vec![gen::ExportError {
+                field: field.map(str::to_string),
+                message: Some(m),
+                code: Some(code.to_string()),
+            }],
+        };
+        let has_voucher = input.voucher_id.is_some();
+        let has_ids = input.ids.as_ref().is_some_and(|v| !v.is_empty());
+        if has_voucher && has_ids {
+            return Ok(err_coded(
+                None,
+                "GRAPHQL_ERROR",
+                "Argument 'voucherId' cannot be combined with 'ids'".into(),
+            ));
+        }
+        if !has_voucher && !has_ids {
+            return Ok(err_coded(
+                None,
+                "GRAPHQL_ERROR",
+                "At least one of arguments is required: 'voucherId', 'ids'.".into(),
+            ));
+        }
+        let vid = if let Some(v) = input.voucher_id.as_ref() {
+            match crate::common::split_gid(&v.0) {
+                Some((ref t, ref pk)) if t == "Voucher" => match pk.parse::<i32>() {
+                    Ok(id) => Some(id),
+                    Err(_) => {
+                        return Ok(err_coded(
+                            Some("voucherId"),
+                            "INVALID",
+                            format!("Invalid ID: {}. Expected: Voucher.", v.0),
+                        ));
+                    }
+                },
+                _ => {
+                    return Ok(err_coded(
+                        Some("voucherId"),
+                        "INVALID",
+                        format!("Invalid ID: {}. Expected: Voucher.", v.0),
+                    ));
+                }
+            }
+        } else {
+            None
+        };
+        let cids = if let Some(raw_ids) = input.ids.as_ref().filter(|v| !v.is_empty()) {
+            let mut out = Vec::with_capacity(raw_ids.len());
+            for i in raw_ids {
+                match crate::common::split_gid(&i.0) {
+                    Some((ref t, ref pk)) if t == "VoucherCode" => match uuid::Uuid::parse_str(pk) {
+                        Ok(u) => out.push(u),
+                        Err(_) => {
+                            return Ok(err_coded(
+                                Some("ids"),
+                                "INVALID",
+                                format!("Invalid ID: {}. Expected: VoucherCode.", i.0),
+                            ));
+                        }
+                    },
+                    _ => {
+                        return Ok(err_coded(
+                            Some("ids"),
+                            "INVALID",
+                            format!("Invalid ID: {}. Expected: VoucherCode.", i.0),
+                        ));
+                    }
+                }
+            }
+            Some(out)
+        } else {
+            None
         };
         let format = match input.file_type {
             gen::FileTypesEnum::CSV => saleor_rustify_db::exports::ExportFormat::Csv,
             gen::FileTypesEnum::XLSX => saleor_rustify_db::exports::ExportFormat::Xlsx,
         };
-        let vid = input.voucher_id.as_ref().and_then(|v| saleor_rustify_db::catalog::parse_gid(&v.0));
-        let cids = input.ids.clone().map(|ids| {
-            ids.iter().filter_map(|i| crate::common::parse_uuid_gid(&i.0)).collect::<Vec<_>>()
-        });
         match saleor_rustify_db::exports::export_voucher_codes(db, (uid > 0).then_some(uid), vid, cids, format).await {
             Ok(job) => Ok(GqlExportVoucherCodes { export_file: export_file_view(ctx, db, job).await?, errors: vec![] }),
-            Err(e) => Ok(err(e.to_string())),
+            Err(e) => Ok(err_coded(None, crate::common::infer_error_code(&e.to_string()), e.to_string())),
         }
     }
 
@@ -2016,10 +2069,16 @@ impl AppsMutation {
                 errors: vec![apperr_coded(Some("message".into()), "INVALID", "String should have at least 3 characters".into())],
             });
         }
-        if input.key.chars().count() < 3 || input.key.chars().count() > 128 {
+        if input.key.chars().count() < 3 {
             return Ok(GqlAppProblemCreate {
                 app_problem: None,
-                errors: vec![apperr_coded(Some("key".into()), "INVALID", "Key must be between 3 and 128 characters.".into())],
+                errors: vec![apperr_coded(Some("key".into()), "INVALID", "String should have at least 3 characters".into())],
+            });
+        }
+        if input.key.chars().count() > 128 {
+            return Ok(GqlAppProblemCreate {
+                app_problem: None,
+                errors: vec![apperr_coded(Some("key".into()), "INVALID", "String should have at most 128 characters".into())],
             });
         }
         if let Some(ct) = input.critical_threshold {
@@ -2167,11 +2226,12 @@ async fn load_export_events(
         Ok(r) => r,
         Err(_) => return vec![],
     };
-    let is_user = crate::account::requester(ctx, db).await.map(|(uid, _)| uid > 0).unwrap_or(false);
-    let can_see_user = is_user && crate::account::require_perm(ctx, "manage_staff").await.is_ok();
+    let req_uid = crate::account::requester(ctx, db).await.ok().map(|(uid, _)| uid).filter(|&u| u > 0);
+    let has_manage_staff = req_uid.is_some() && crate::account::require_perm(ctx, "manage_staff").await.is_ok();
     let can_see_app = crate::account::require_perm(ctx, "manage_apps").await.is_ok();
+    let wants_event_user = ctx.look_ahead().field("events").field("user").exists();
     let mut out = Vec::with_capacity(rows.len());
-    for e in rows {
+    for (idx, e) in rows.into_iter().enumerate() {
         let ev_type = match e.r#type.as_str() {
             "export_pending" => gen::ExportEventsEnum::EXPORTPENDING,
             "export_success" => gen::ExportEventsEnum::EXPORTSUCCESS,
@@ -2181,12 +2241,22 @@ async fn load_export_events(
             "export_failed_info_sent" => gen::ExportEventsEnum::EXPORTFAILEDINFOSENT,
             _ => gen::ExportEventsEnum::EXPORTPENDING,
         };
+        let can_see_user = has_manage_staff || (req_uid.is_some() && e.user_id == req_uid);
         let user = if can_see_user {
             match e.user_id {
                 Some(uid) => crate::account::assemble_user(db, uid, &uid.to_string()).await.ok(),
                 None => None,
             }
         } else {
+            if req_uid.is_none() && wants_event_user && e.user_id.is_some() {
+                let err = crate::common::permission_denied(&["manage_staff", "owner"]);
+                let mut se = err.into_server_error(ctx.item.pos);
+                se.path.push(async_graphql::PathSegment::Field("exportFile".to_string()));
+                se.path.push(async_graphql::PathSegment::Field("events".to_string()));
+                se.path.push(async_graphql::PathSegment::Index(idx));
+                se.path.push(async_graphql::PathSegment::Field("user".to_string()));
+                ctx.add_error(se);
+            }
             None
         };
         let app = if can_see_app {
@@ -2229,6 +2299,13 @@ async fn export_file_view(ctx: &Context<'_>, db: &sea_orm::DatabaseConnection, j
             None => None,
         }
     } else {
+        if req_uid.is_none() && r.user_id.is_some() && ctx.look_ahead().field("user").exists() {
+            let err = crate::common::permission_denied(&["manage_staff", "owner"]);
+            let mut se = err.into_server_error(ctx.item.pos);
+            se.path.push(async_graphql::PathSegment::Field("exportFile".to_string()));
+            se.path.push(async_graphql::PathSegment::Field("user".to_string()));
+            ctx.add_error(se);
+        }
         None
     };
     let app = match r.app_id {

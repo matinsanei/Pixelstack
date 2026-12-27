@@ -341,6 +341,61 @@ async fn resolve_sale_uuid(db: &sea_orm::DatabaseConnection, raw_id: &str) -> Re
     Ok(None)
 }
 
+fn promo_err_field_code(message: &str) -> (Option<String>, String) {
+    let low = message.to_lowercase();
+    if low.contains("external reference already exists") {
+        (Some("externalReference".to_string()), "UNIQUE".to_string())
+    } else if low.contains("cannot provide both cataloguepredicate and orderpredicate") {
+        (Some("cataloguePredicate".to_string()), "INVALID".to_string())
+    } else if low.contains("orderpredicate cannot be used with a catalogue promotion") {
+        (Some("orderPredicate".to_string()), "INVALID".to_string())
+    } else if low.contains("cataloguepredicate cannot be used with an order promotion") {
+        (Some("cataloguePredicate".to_string()), "INVALID".to_string())
+    } else if low.contains("cataloguepredicate is required") {
+        (Some("cataloguePredicate".to_string()), "REQUIRED".to_string())
+    } else if low.contains("gift reward rule cannot have rewardvalue.") {
+        (Some("rewardValue".to_string()), "INVALID".to_string())
+    } else if low.contains("gift reward rule cannot have rewardvaluetype.") {
+        (Some("rewardValueType".to_string()), "INVALID".to_string())
+    } else if low.contains("gifts is required") {
+        (Some("gifts".to_string()), "REQUIRED".to_string())
+    } else if low.contains("gift reward is only allowed for order promotions") {
+        (Some("rewardType".to_string()), "INVALID".to_string())
+    } else if low.contains("multiple currencies are not allowed for fixed reward value")
+        || low.contains("multiple currencies are not allowed for price-based order predicate")
+    {
+        (Some("channels".to_string()), "MULTIPLE_CURRENCIES_NOT_ALLOWED".to_string())
+    } else if low.contains("invalid price precision") {
+        (Some("rewardValue".to_string()), "INVALID_PRECISION".to_string())
+    } else if low.contains("percentage reward value must be between 0 and 100")
+        || low.contains("reward value must be positive")
+    {
+        (Some("rewardValue".to_string()), "INVALID".to_string())
+    } else if low.contains("end date cannot precede start date") {
+        (Some("endDate".to_string()), "INVALID".to_string())
+    } else if low.contains("name is required") || low.contains("name cannot be empty") {
+        (Some("name".to_string()), "REQUIRED".to_string())
+    } else {
+        (
+            crate::common::infer_error_field(message),
+            crate::common::infer_error_code(message).to_string(),
+        )
+    }
+}
+
+fn validate_gift_variant_gids(gifts: &[ID]) -> std::result::Result<(), String> {
+    for g in gifts {
+        let ok = matches!(
+            crate::common::split_gid(&g.0),
+            Some((kind, pk)) if kind == "ProductVariant" && pk.parse::<i32>().is_ok()
+        );
+        if !ok {
+            return Err(format!("Invalid ID: {}. Expected: ProductVariant.", g.0));
+        }
+    }
+    Ok(())
+}
+
 fn discount_err(field: Option<String>, message: String) -> gen::DiscountError {
     let low = message.to_lowercase();
     let (inferred_field, inferred_code) = if low.contains("external reference already exists") {
@@ -4982,29 +5037,76 @@ impl CommerceMutation {
     async fn gift_card_settings_update(&self, ctx: &Context<'_>, input: gen::GiftCardSettingsUpdateInput) -> Result<gen::GiftCardSettingsUpdate> {
         let _ = crate::account::require_perm(ctx, "manage_gift_card").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let err = |m: String| gen::GiftCardSettingsUpdate {
+        let mk_err = |field: Option<&str>, code: &str, m: String| gen::GiftCardSettingsUpdate {
             gift_card_settings: None,
-            errors: vec![gen::GiftCardSettingsError { field: None, message: Some(m), code: None }],
+            errors: vec![gen::GiftCardSettingsError {
+                field: field.map(str::to_string),
+                message: Some(m),
+                code: Some(code.to_string()),
+            }],
         };
-        let et = match input.expiry_type.as_ref() {
-            Some(gen::GiftCardSettingsExpiryTypeEnum::NEVEREXPIRE) => Some("never_expire".to_string()),
-            Some(gen::GiftCardSettingsExpiryTypeEnum::EXPIRYPERIOD) => Some("expiry_period".to_string()),
-            None => None,
-        };
-        let days = match input.expiry_period.as_ref() {
-            Some(p) => {
-                let mult = match p.r#type {
-                    gen::TimePeriodTypeEnum::DAY => 1,
-                    gen::TimePeriodTypeEnum::WEEK => 7,
-                    gen::TimePeriodTypeEnum::MONTH => 30,
-                    gen::TimePeriodTypeEnum::YEAR => 365,
-                };
-                Some(p.amount * mult)
+        if matches!(input.expiry_type, Some(gen::GiftCardSettingsExpiryTypeEnum::EXPIRYPERIOD))
+            && input.expiry_period.is_none()
+        {
+            return Ok(mk_err(
+                Some("expiryPeriod"),
+                "REQUIRED",
+                "This field is required.".into(),
+            ));
+        }
+        if let Some(p) = input.expiry_period.as_ref() {
+            if p.amount < 1 {
+                return Ok(mk_err(
+                    Some("expiryPeriod"),
+                    "INVALID",
+                    "Expiry period must be positive.".into(),
+                ));
             }
-            None => None,
+        }
+        use sea_orm::{ActiveModelTrait, EntityTrait, QueryOrder, Set};
+        let Some(row) = saleor_rustify_db::entities::site_sitesettings::Entity::find()
+            .order_by_asc(saleor_rustify_db::entities::site_sitesettings::Column::Id)
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+        else {
+            return Ok(mk_err(None, "NOT_FOUND", "site settings not found".into()));
         };
-        if let Err(e) = saleor_rustify_db::giftcards::update_settings(db, et, days).await {
-            return Ok(err(e.to_string()));
+        let mut am: saleor_rustify_db::entities::site_sitesettings::ActiveModel = row.into();
+        match input.expiry_type.as_ref() {
+            Some(gen::GiftCardSettingsExpiryTypeEnum::NEVEREXPIRE) => {
+                am.gift_card_expiry_type = Set("never_expire".to_string());
+                am.gift_card_expiry_period = Set(None);
+                am.gift_card_expiry_period_type = Set(None);
+            }
+            Some(gen::GiftCardSettingsExpiryTypeEnum::EXPIRYPERIOD) => {
+                am.gift_card_expiry_type = Set("expiry_period".to_string());
+                if let Some(p) = input.expiry_period.as_ref() {
+                    let pt = match p.r#type {
+                        gen::TimePeriodTypeEnum::DAY => "day",
+                        gen::TimePeriodTypeEnum::WEEK => "week",
+                        gen::TimePeriodTypeEnum::MONTH => "month",
+                        gen::TimePeriodTypeEnum::YEAR => "year",
+                    };
+                    am.gift_card_expiry_period = Set(Some(p.amount));
+                    am.gift_card_expiry_period_type = Set(Some(pt.to_string()));
+                }
+            }
+            None => {
+                if let Some(p) = input.expiry_period.as_ref() {
+                    let pt = match p.r#type {
+                        gen::TimePeriodTypeEnum::DAY => "day",
+                        gen::TimePeriodTypeEnum::WEEK => "week",
+                        gen::TimePeriodTypeEnum::MONTH => "month",
+                        gen::TimePeriodTypeEnum::YEAR => "year",
+                    };
+                    am.gift_card_expiry_period = Set(Some(p.amount));
+                    am.gift_card_expiry_period_type = Set(Some(pt.to_string()));
+                }
+            }
+        }
+        if let Err(e) = am.update(db).await {
+            return Ok(mk_err(None, "INVALID", e.to_string()));
         }
         let settings = CommerceQuery.gift_card_settings(ctx).await?;
         Ok(gen::GiftCardSettingsUpdate {
@@ -5157,18 +5259,45 @@ impl CommerceMutation {
     async fn promotion_create(&self, ctx: &Context<'_>, input: gen::PromotionCreateInput) -> Result<gen::PromotionCreate> {
         let _ = crate::account::require_perm(ctx, "manage_discounts").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let err = |m: String| gen::PromotionCreate {
-            errors: vec![gen::PromotionCreateError { field: crate::common::infer_error_field(&m), code: Some(crate::common::infer_error_code(&m).to_string()), message: Some(m), index: None }],
-            promotion: None,
+        let err = |m: String| {
+            let (field, code) = promo_err_field_code(&m);
+            gen::PromotionCreate {
+                errors: vec![gen::PromotionCreateError { field, code: Some(code), message: Some(m), index: None }],
+                promotion: None,
+            }
         };
-        let mut rules = vec![];
-        for r in input.rules.clone().unwrap_or_default() {
-            rules.push(promo_rule_from(r)?);
-        }
         let ptype = match input.r#type {
             gen::PromotionTypeEnum::CATALOGUE => "catalogue",
             gen::PromotionTypeEnum::ORDER => "order",
         };
+        let mut rules = vec![];
+        for (idx, r) in input.rules.clone().unwrap_or_default().into_iter().enumerate() {
+            if let Some(ref gifts) = r.gifts {
+                if let Err(msg) = validate_gift_variant_gids(gifts) {
+                    return Ok(gen::PromotionCreate {
+                        errors: vec![gen::PromotionCreateError {
+                            field: Some("gifts".into()),
+                            code: Some("INVALID_GIFT_TYPE".into()),
+                            message: Some(msg),
+                            index: Some(idx as i32),
+                        }],
+                        promotion: None,
+                    });
+                }
+            }
+            if ptype == "order" && r.reward_type.is_none() {
+                return Ok(gen::PromotionCreate {
+                    errors: vec![gen::PromotionCreateError {
+                        field: Some("rewardType".into()),
+                        code: Some("REQUIRED".into()),
+                        message: Some("This field is required.".into()),
+                        index: Some(idx as i32),
+                    }],
+                    promotion: None,
+                });
+            }
+            rules.push(promo_rule_from(r)?);
+        }
         let pid = match saleor_rustify_db::promo_writes::create_promotion(
             db, &input.name, ptype,
             input.description.clone().unwrap_or(serde_json::Value::Null),
@@ -5181,6 +5310,12 @@ impl CommerceMutation {
             Err(e) => return Ok(err(e.to_string())),
         };
         record_promo_event(ctx, db, pid, "promotion_created", serde_json::json!({})).await;
+        let now = chrono::Utc::now();
+        let started = input.start_date.map(|d| d.with_timezone(&chrono::Utc) <= now).unwrap_or(true);
+        let not_ended = input.end_date.map(|d| d.with_timezone(&chrono::Utc) > now).unwrap_or(true);
+        if started && not_ended {
+            record_promo_event(ctx, db, pid, "promotion_started", serde_json::json!({})).await;
+        }
         {
             use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
             if let Ok(rids) = saleor_rustify_db::entities::discount_promotionrule::Entity::find()
@@ -5270,11 +5405,46 @@ impl CommerceMutation {
     async fn promotion_rule_create(&self, ctx: &Context<'_>, input: gen::PromotionRuleCreateInput) -> Result<gen::PromotionRuleCreate> {
         let _ = crate::account::require_perm(ctx, "manage_discounts").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let err = |m: String| gen::PromotionRuleCreate {
-            errors: vec![gen::PromotionRuleCreateError { field: crate::common::infer_error_field(&m), code: Some(crate::common::infer_error_code(&m).to_string()), message: Some(m) }],
-            promotion_rule: None,
+        let err = |m: String| {
+            let (field, code) = promo_err_field_code(&m);
+            gen::PromotionRuleCreate {
+                errors: vec![gen::PromotionRuleCreateError { field, code: Some(code), message: Some(m) }],
+                promotion_rule: None,
+            }
         };
         let pid = crate::common::parse_uuid_gid(&input.promotion.0).ok_or_else(|| Error::new("bad promotion id"))?;
+        if let Some(ref gifts) = input.gifts {
+            if let Err(msg) = validate_gift_variant_gids(gifts) {
+                return Ok(gen::PromotionRuleCreate {
+                    errors: vec![gen::PromotionRuleCreateError {
+                        field: Some("gifts".into()),
+                        code: Some("INVALID_GIFT_TYPE".into()),
+                        message: Some(msg),
+                    }],
+                    promotion_rule: None,
+                });
+            }
+        }
+        {
+            use sea_orm::{EntityTrait, QuerySelect};
+            let promo_type: Option<String> = saleor_rustify_db::entities::discount_promotion::Entity::find_by_id(pid)
+                .select_only()
+                .column(saleor_rustify_db::entities::discount_promotion::Column::Type)
+                .into_tuple::<String>()
+                .one(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?;
+            if promo_type.as_deref() == Some("order") && input.reward_type.is_none() {
+                return Ok(gen::PromotionRuleCreate {
+                    errors: vec![gen::PromotionRuleCreateError {
+                        field: Some("rewardType".into()),
+                        code: Some("REQUIRED".into()),
+                        message: Some("This field is required.".into()),
+                    }],
+                    promotion_rule: None,
+                });
+            }
+        }
         let rule = promo_rule_from(gen::PromotionRuleInput {
             name: input.name.clone(),
             description: input.description.clone(),
@@ -5290,6 +5460,14 @@ impl CommerceMutation {
             Ok(id) => id,
             Err(e) => return Ok(err(e.to_string())),
         };
+        {
+            use sea_orm::{ConnectionTrait, Statement};
+            let _ = db.execute(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "UPDATE discount_promotion SET old_sale_id = NULL WHERE id = $1::uuid",
+                [pid.to_string().into()],
+            )).await;
+        }
         record_promo_event(
             ctx,
             db,
@@ -5307,11 +5485,27 @@ impl CommerceMutation {
     async fn promotion_rule_update(&self, ctx: &Context<'_>, id: ID, input: gen::PromotionRuleUpdateInput) -> Result<gen::PromotionRuleUpdate> {
         let _ = crate::account::require_perm(ctx, "manage_discounts").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let err = |m: String| gen::PromotionRuleUpdate {
-            errors: vec![gen::PromotionRuleUpdateError { field: crate::common::infer_error_field(&m), code: Some(crate::common::infer_error_code(&m).to_string()), message: Some(m), channels: vec![] }],
-            promotion_rule: None,
+        let err = |m: String| {
+            let (field, code) = promo_err_field_code(&m);
+            gen::PromotionRuleUpdate {
+                errors: vec![gen::PromotionRuleUpdateError { field, code: Some(code), message: Some(m), channels: vec![] }],
+                promotion_rule: None,
+            }
         };
         let rid = crate::common::parse_uuid_gid(&id.0).ok_or_else(|| Error::new("bad rule id"))?;
+        if let Some(ref gifts) = input.add_gifts {
+            if let Err(msg) = validate_gift_variant_gids(gifts) {
+                return Ok(gen::PromotionRuleUpdate {
+                    errors: vec![gen::PromotionRuleUpdateError {
+                        field: Some("gifts".into()),
+                        code: Some("INVALID_GIFT_TYPE".into()),
+                        message: Some(msg),
+                        channels: vec![],
+                    }],
+                    promotion_rule: None,
+                });
+            }
+        }
         let upd = saleor_rustify_db::promo_writes::UpdateRule {
             name: input.name.clone(),
             description: input.description.clone(),
@@ -5329,6 +5523,14 @@ impl CommerceMutation {
             return Ok(err(e.to_string()));
         }
         let pid = rule_promotion(db, rid).await?;
+        {
+            use sea_orm::{ConnectionTrait, Statement};
+            let _ = db.execute(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "UPDATE discount_promotion SET old_sale_id = NULL WHERE id = $1::uuid",
+                [pid.to_string().into()],
+            )).await;
+        }
         record_promo_event(
             ctx,
             db,
@@ -5351,6 +5553,14 @@ impl CommerceMutation {
         match saleor_rustify_db::promo_writes::delete_rule(db, rid).await {
             Ok(()) => {
                 if let Some(pid) = pid_opt {
+                    {
+                        use sea_orm::{ConnectionTrait, Statement};
+                        let _ = db.execute(Statement::from_sql_and_values(
+                            sea_orm::DatabaseBackend::Postgres,
+                            "UPDATE discount_promotion SET old_sale_id = NULL WHERE id = $1::uuid",
+                            [pid.to_string().into()],
+                        )).await;
+                    }
                     record_promo_event(
                         ctx,
                         db,
@@ -5366,8 +5576,9 @@ impl CommerceMutation {
             }
             Err(e) => {
                 let m = e.to_string();
+                let (field, code) = promo_err_field_code(&m);
                 Ok(gen::PromotionRuleDelete {
-                    errors: vec![gen::PromotionRuleDeleteError { field: crate::common::infer_error_field(&m), code: Some(crate::common::infer_error_code(&m).to_string()), message: Some(m) }],
+                    errors: vec![gen::PromotionRuleDeleteError { field, code: Some(code), message: Some(m) }],
                     promotion_rule: None,
                 })
             }
@@ -6689,14 +6900,29 @@ impl CommerceMutation {
                 });
             }
         }
-        // Execute all channel_update writes inside a single DB transaction.
-        use sea_orm::{ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, Set, Statement, TransactionTrait};
+        // Execute all channel_update writes inside a single DB transaction
+        // using parameterized SQL (never decode full `channel_channel`, which
+        // contains Postgres INTERVAL columns mistyped by codegen).
+        use sea_orm::{ConnectionTrait, Statement, TransactionTrait};
         let txn = db.begin().await.map_err(|e| Error::new(e.to_string()))?;
-        let Some(row) = saleor_rustify_db::entities::channel_channel::Entity::find_by_id(cid)
-            .one(&txn).await.map_err(|e| Error::new(e.to_string()))? else {
+        let exists = txn
+            .query_one(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "SELECT 1 FROM channel_channel WHERE id = $1",
+                [cid.into()],
+            ))
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+            .is_some();
+        if !exists {
             return Ok(err(format!("channel {cid} not found")));
+        }
+        let mut params: Vec<sea_orm::Value> = vec![cid.into()];
+        let mut sets: Vec<String> = vec![];
+        let mut push = |col: &str, v: sea_orm::Value| {
+            params.push(v);
+            sets.push(format!("{col} = ${}", params.len()));
         };
-        let mut am: saleor_rustify_db::entities::channel_channel::ActiveModel = row.into();
         if let Some(raw_slug) = input.slug.as_ref() {
             let new_slug = crate::common::slugify(raw_slug);
             if new_slug.is_empty() {
@@ -6706,10 +6932,14 @@ impl CommerceMutation {
                 });
             }
             if new_slug != slug {
-                let dup = saleor_rustify_db::entities::channel_channel::Entity::find()
-                    .filter(saleor_rustify_db::entities::channel_channel::Column::Slug.eq(&new_slug))
-                    .filter(saleor_rustify_db::entities::channel_channel::Column::Id.ne(cid))
-                    .one(&txn).await.map_err(|e| Error::new(e.to_string()))?
+                let dup = txn
+                    .query_one(Statement::from_sql_and_values(
+                        sea_orm::DatabaseBackend::Postgres,
+                        "SELECT 1 FROM channel_channel WHERE slug = $1 AND id <> $2 LIMIT 1",
+                        [new_slug.clone().into(), cid.into()],
+                    ))
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?
                     .is_some();
                 if dup {
                     return Ok(gen::ChannelUpdate {
@@ -6717,7 +6947,7 @@ impl CommerceMutation {
                         channel: None,
                     });
                 }
-                am.slug = Set(new_slug.clone());
+                push("slug", new_slug.clone().into());
                 slug = new_slug;
             }
         }
@@ -6730,59 +6960,62 @@ impl CommerceMutation {
                     channel: None,
                 });
             }
-            am.name = Set(n.to_string());
+            push("name", n.to_string().into());
         }
         if let Some(a) = input.is_active {
-            am.is_active = Set(a);
+            push("is_active", a.into());
         }
         if let Some(dc) = input.default_country.as_ref() {
-            am.default_country = Set(format!("{dc:?}"));
+            push("default_country", format!("{dc:?}").into());
         }
         let settings = channel_settings_patch(&input);
         if let Some(x) = settings.auto_confirm {
-            am.automatically_confirm_all_new_orders = Set(Some(x));
+            push("automatically_confirm_all_new_orders", x.into());
         }
         if let Some(x) = settings.auto_fulfill_gift {
-            am.automatically_fulfill_non_shippable_gift_card = Set(Some(x));
+            push("automatically_fulfill_non_shippable_gift_card", x.into());
         }
         if let Some(ref s) = settings.mark_as_paid_strategy {
-            am.order_mark_as_paid_strategy = Set(s.clone());
+            push("order_mark_as_paid_strategy", s.clone().into());
         }
         if let Some(x) = settings.allow_unpaid_orders {
-            am.allow_unpaid_orders = Set(x);
+            push("allow_unpaid_orders", x.into());
         }
         if let Some(x) = settings.expire_orders_after {
-            am.expire_orders_after = Set(x);
+            push("expire_orders_after", x.into());
         }
         if let Some(ref s) = settings.allocation_strategy {
-            am.allocation_strategy = Set(s.clone());
+            push("allocation_strategy", s.clone().into());
         }
         if let Some(ref s) = settings.default_transaction_flow {
-            am.default_transaction_flow_strategy = Set(s.clone());
+            push("default_transaction_flow_strategy", s.clone().into());
         }
         if let Some(x) = settings.use_legacy_checkout_errors {
-            am.use_legacy_error_flow_for_checkout = Set(x);
+            push("use_legacy_error_flow_for_checkout", x.into());
         }
         if let Some(x) = settings.auto_complete_checkouts {
-            am.automatically_complete_fully_paid_checkouts = Set(x);
+            push("automatically_complete_fully_paid_checkouts", x.into());
         }
         if let Some(x) = settings.allow_legacy_gift_card {
-            am.allow_legacy_gift_card_use = Set(x);
+            push("allow_legacy_gift_card_use", x.into());
         }
         if let Some(x) = settings.release_funds_expired {
-            am.release_funds_for_expired_checkouts = Set(x);
+            push("release_funds_for_expired_checkouts", x.into());
         }
-        am.update(&txn).await.map_err(|e| Error::new(e.to_string()))?;
         if let Some(ref s) = settings.delete_expired_after {
             let interval_str = if let Ok(days) = s.trim().parse::<i32>() {
                 format!("{days} days")
             } else {
                 s.clone()
             };
+            params.push(interval_str.into());
+            sets.push(format!("delete_expired_orders_after = ${}::interval", params.len()));
+        }
+        if !sets.is_empty() {
             txn.execute(Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Postgres,
-                "UPDATE channel_channel SET delete_expired_orders_after = $1::interval WHERE id = $2",
-                [interval_str.into(), cid.into()],
+                format!("UPDATE channel_channel SET {} WHERE id = $1", sets.join(", ")),
+                params,
             )).await.map_err(|e| Error::new(e.to_string()))?;
         }
         for zid in &add_z {
@@ -7484,8 +7717,8 @@ impl CommerceMutation {
             .query_one(Statement::from_sql_and_values(
                 sea_orm::DatabaseBackend::Postgres,
                 "SELECT automatically_confirm_all_new_orders, automatically_fulfill_non_shippable_gift_card, \
-                 mark_as_paid_strategy, allow_unpaid_orders, include_draft_order_in_voucher_usage, \
-                 draft_order_line_price_freeze_period, use_legacy_line_discount_propagation \
+                 order_mark_as_paid_strategy, allow_unpaid_orders, include_draft_order_in_voucher_usage, \
+                 draft_order_line_price_freeze_period, use_legacy_line_discount_propagation_for_order \
                  FROM channel_channel WHERE slug = $1",
                 [first_slug.clone().into()],
             ))
@@ -7495,12 +7728,12 @@ impl CommerceMutation {
             automatically_confirm_all_new_orders: r.try_get::<bool>("", "automatically_confirm_all_new_orders").ok(),
             automatically_fulfill_non_shippable_gift_card: r.try_get::<bool>("", "automatically_fulfill_non_shippable_gift_card").ok(),
             expire_orders_after: None,
-            mark_as_paid_strategy: r.try_get::<String>("", "mark_as_paid_strategy").ok().map(|s| s.to_uppercase()),
+            mark_as_paid_strategy: r.try_get::<String>("", "order_mark_as_paid_strategy").ok().map(|s| s.to_uppercase()),
             delete_expired_orders_after: None,
             allow_unpaid_orders: r.try_get::<bool>("", "allow_unpaid_orders").ok(),
             include_draft_order_in_voucher_usage: r.try_get::<bool>("", "include_draft_order_in_voucher_usage").ok(),
             draft_order_line_price_freeze_period: r.try_get::<Option<i32>>("", "draft_order_line_price_freeze_period").ok().flatten(),
-            use_legacy_line_discount_propagation: r.try_get::<bool>("", "use_legacy_line_discount_propagation").ok(),
+            use_legacy_line_discount_propagation: r.try_get::<bool>("", "use_legacy_line_discount_propagation_for_order").ok(),
         });
         Ok(GqlOrderSettingsUpdate { order_settings, errors: vec![] })
     }
@@ -7909,8 +8142,9 @@ impl CommerceMutation {
                 return Ok(err("menu not found".into()));
             }
         }
-        use sea_orm::{ActiveModelTrait, EntityTrait, Set};
-        let row = saleor_rustify_db::entities::site_sitesettings::Entity::find_by_id(1)
+        use sea_orm::{ActiveModelTrait, EntityTrait, QueryOrder, Set};
+        let row = saleor_rustify_db::entities::site_sitesettings::Entity::find()
+            .order_by_asc(saleor_rustify_db::entities::site_sitesettings::Column::Id)
             .one(db).await.map_err(|e| Error::new(e.to_string()))?
             .ok_or_else(|| Error::new("site settings missing"))?;
         {
@@ -8023,15 +8257,21 @@ async fn assemble_promotion(
     };
     let rules = rrows.into_iter().filter_map(|r| {
         let rid = r.try_get::<String>("", "id").ok()?;
+        let non_empty_json = |col: &str| {
+            r.try_get::<Option<serde_json::Value>>("", col)
+                .ok()
+                .flatten()
+                .filter(|v| !v.is_null() && v.as_object().map(|m| !m.is_empty()).unwrap_or(true))
+        };
         Some(gen::PromotionRule {
             id: Some(ID(crate::common::gid("PromotionRule", &rid))),
             name: r.try_get::<Option<String>>("", "name").ok().flatten(),
             description: r.try_get::<Option<serde_json::Value>>("", "description").ok().flatten(),
             channels: rchannels.get(&rid).cloned().unwrap_or_default(),
             reward_value: r.try_get::<Option<rust_decimal::Decimal>>("", "reward_value").ok().flatten().map(|d| gen::GenPositiveDecimal(d.to_string())),
-            reward_value_type: r.try_get::<Option<String>>("", "reward_value_type").ok().flatten(),
-            catalogue_predicate: r.try_get::<Option<serde_json::Value>>("", "catalogue_predicate").ok().flatten(),
-            order_predicate: r.try_get::<Option<serde_json::Value>>("", "order_predicate").ok().flatten(),
+            reward_value_type: r.try_get::<Option<String>>("", "reward_value_type").ok().flatten().map(|s| s.to_uppercase()),
+            catalogue_predicate: non_empty_json("catalogue_predicate"),
+            order_predicate: non_empty_json("order_predicate"),
             reward_type: r.try_get::<Option<String>>("", "reward_type").ok().flatten().map(|s| s.to_uppercase()),
             gift_ids: rgifts.get(&rid).cloned().unwrap_or_default(),
         })
@@ -8141,8 +8381,8 @@ async fn assemble_channel(
         order_settings: Some(gen::OrderSettings {
             automatically_confirm_all_new_orders: getb("automatically_confirm_all_new_orders"),
             automatically_fulfill_non_shippable_gift_card: getb("automatically_fulfill_non_shippable_gift_card"),
-            expire_orders_after: geti("expire_orders_after"),
-            mark_as_paid_strategy: get("order_mark_as_paid_strategy"),
+            expire_orders_after: geti("expire_orders_after").filter(|&m| m > 0),
+            mark_as_paid_strategy: get("order_mark_as_paid_strategy").map(|s| s.to_uppercase()),
             delete_expired_orders_after: geti("del_exp_days").filter(|&d| d > 0),
             allow_unpaid_orders: getb("allow_unpaid_orders"),
             include_draft_order_in_voucher_usage: Some(false),
@@ -8157,7 +8397,7 @@ async fn assemble_channel(
             use_legacy_error_flow: Some(true),
         }),
         payment_settings: Some(gen::PaymentSettings {
-            default_transaction_flow_strategy: get("default_transaction_flow_strategy"),
+            default_transaction_flow_strategy: get("default_transaction_flow_strategy").map(|s| s.to_uppercase()),
             release_funds_for_expired_checkouts: getb("release_funds_for_expired_checkouts"),
             checkout_ttl_before_releasing_funds: geti("ttl_hours"),
             checkout_release_funds_cut_off_date: None,

@@ -4041,7 +4041,9 @@ impl CheckoutMutation {
                     .unwrap_or(msg.as_str())
                     .to_string();
                 let lower = clean.to_lowercase();
-                let (field, code) = if lower.contains("insufficient stock") {
+                let (field, code) = if lower.contains("insufficient stock")
+                    || lower.contains("insufficient product stock")
+                {
                     (Some("quantity"), "INSUFFICIENT_STOCK")
                 } else if lower.contains("email") {
                     (Some("email"), "EMAIL_NOT_SET")
@@ -4500,12 +4502,19 @@ impl CheckoutMutation {
             }
         }
         if let Some(l) = input.language_code.as_ref() {
-            let _ = saleor_rustify_db::checkout_store::set_language_code(
+            if let Err(e) = saleor_rustify_db::checkout_store::set_language_code(
                 &txn,
                 token,
                 crate::gen::language_code_value(l).to_string(),
             )
-            .await;
+            .await
+            {
+                let _ = txn.rollback().await;
+                return Ok(CheckoutCreate {
+                    checkout: None,
+                    errors: ckerr(e.to_string()),
+                });
+            }
         }
         let has_meta = input.metadata.as_ref().map(|m| !m.is_empty()).unwrap_or(false);
         let meta_value = input
@@ -4521,35 +4530,62 @@ impl CheckoutMutation {
             .map(|m| metadata_items_to_value(m))
             .unwrap_or_else(|| serde_json::json!({}));
         if has_meta {
-            let _ = saleor_rustify_db::checkout_store::set_metadata_opt(
+            if let Err(e) = saleor_rustify_db::checkout_store::set_metadata_opt(
                 &txn,
                 token,
                 Some(meta_value.clone()),
             )
-            .await;
+            .await
+            {
+                let _ = txn.rollback().await;
+                return Ok(CheckoutCreate {
+                    checkout: None,
+                    errors: ckerr(e.to_string()),
+                });
+            }
         }
         if has_private_meta {
-            let _ = saleor_rustify_db::checkout_store::set_private_metadata_opt(
+            if let Err(e) = saleor_rustify_db::checkout_store::set_private_metadata_opt(
                 &txn,
                 token,
                 Some(private_value.clone()),
             )
-            .await;
+            .await
+            {
+                let _ = txn.rollback().await;
+                return Ok(CheckoutCreate {
+                    checkout: None,
+                    errors: ckerr(e.to_string()),
+                });
+            }
         }
         // Django metadata_storage row (only insert when metadata is present or fallback empty reads suffice).
         if has_meta || has_private_meta {
             use saleor_rustify_db::entities::checkout_checkoutmetadata;
-            let _ = checkout_checkoutmetadata::ActiveModel {
+            if let Err(e) = (checkout_checkoutmetadata::ActiveModel {
                 metadata: sea_orm::Set(meta_value),
                 private_metadata: sea_orm::Set(private_value),
                 checkout_id: sea_orm::Set(token),
                 ..Default::default()
-            }
+            })
             .insert(&txn)
-            .await;
+            .await
+            {
+                let _ = txn.rollback().await;
+                return Ok(CheckoutCreate {
+                    checkout: None,
+                    errors: ckerr(e.to_string()),
+                });
+            }
         }
-        if let Err(e) = saleor_rustify_db::checkout_store::sync_checkout_reservations(&txn, token, ch_id).await {
-            eprintln!("sync reservations failed: {e}");
+        if let Err(e) =
+            saleor_rustify_db::checkout_store::sync_checkout_reservations(&txn, token, ch_id).await
+        {
+            let _ = txn.rollback().await;
+            return Ok(CheckoutCreate {
+                checkout: None,
+                errors: ckerrs(format!("failed to sync reservations: {e}"), "INVALID"),
+            });
         }
         if let Err(e) = saleor_rustify_db::checkout_store::refresh_totals(&txn, token).await {
             let _ = txn.rollback().await;
@@ -4675,75 +4711,18 @@ impl CheckoutMutation {
                 }
             }
         }
-        // Validate added variants only, counting existing lines of the same variant.
-        let mut totals: HashMap<i32, i32> = HashMap::new();
-        for (v, q) in &raw {
-            let entry = totals.entry(*v).or_insert_with(|| {
-                existing
-                    .iter()
-                    .filter(|l| !l.is_gift && l.variant_id == *v)
-                    .map(|l| l.quantity)
-                    .sum()
-            });
-            *entry += *q;
-        }
-        let checks: Vec<(i32, i32)> = totals.into_iter().collect();
-        let allow_cc = co.assigned_delivery_id.is_none() && co.shipping_method_id.is_none();
-        let own_line_ids: Vec<Uuid> = existing.iter().map(|r| r.id).collect();
-        let ship_country: Option<String> = match co.shipping_address_id {
-            Some(aid) => {
-                use sea_orm::{EntityTrait, QuerySelect};
-                saleor_rustify_db::entities::account_address::Entity::find_by_id(aid)
-                    .select_only()
-                    .column(saleor_rustify_db::entities::account_address::Column::Country)
-                    .into_tuple::<String>()
-                    .one(db)
-                    .await
-                    .map_err(|e| Error::new(e.to_string()))?
-                    .filter(|c| !c.is_empty())
+        // Validate added variants per-line quantity up front, then lock + revalidate + write atomically.
+        for (_, q) in &raw {
+            if *q < 1 {
+                return Ok(CheckoutLinesAdd {
+                    checkout: None,
+                    errors: ckerr_at(
+                        "quantity",
+                        "The quantity should be higher than zero.".into(),
+                        "ZERO_QUANTITY",
+                    ),
+                });
             }
-            None => None,
-        };
-        if let Err(inv) = saleor_rustify_db::checkout_store::validate_lines_ext_for_checkout(
-            db,
-            ch_id,
-            &checks,
-            allow_cc,
-            ship_country.as_deref(),
-            if own_line_ids.is_empty() {
-                None
-            } else {
-                Some(&own_line_ids)
-            },
-        )
-        .await
-        {
-            let quantity_field = matches!(
-                inv.code,
-                "INSUFFICIENT_STOCK" | "ZERO_QUANTITY" | "QUANTITY_GREATER_THAN_LIMIT"
-            );
-            let mut e = ckerr_code_variants(
-                inv.message,
-                inv.code,
-                if quantity_field {
-                    vec![]
-                } else {
-                    inv.variants
-                        .into_iter()
-                        .map(|v| ID(crate::common::gid("ProductVariant", v)))
-                        .collect()
-                },
-            );
-            if quantity_field {
-                e.field = Some("quantity".into());
-                e.variants = None;
-            } else {
-                e.field = Some("lines".into());
-            }
-            return Ok(CheckoutLinesAdd {
-                checkout: None,
-                errors: vec![e],
-            });
         }
         let items: Vec<(i32, i32, Option<rust_decimal::Decimal>)> = lines
             .iter()
@@ -4781,27 +4760,132 @@ impl CheckoutMutation {
                 prior_unit_price: priors.get(vid).copied(),
             })
             .collect();
-        if let Err(e) = saleor_rustify_db::checkout_store::add_lines_rich(
-            db, t, ch_id, &currency, &rich,
-        )
-        .await
         {
-            return Ok(CheckoutLinesAdd {
-                checkout: None,
-                errors: ckerr(e.to_string()),
-            });
-        }
-        if let Err(e) = saleor_rustify_db::checkout_store::sync_checkout_reservations(db, t, ch_id).await {
-            eprintln!("sync reservations failed: {e}");
-        }
-        if let Err(e) = saleor_rustify_db::checkout_store::refresh_totals(db, t).await {
-            return Ok(CheckoutLinesAdd {
-                checkout: None,
-                errors: ckerrs(
-                    format!("failed to refresh checkout totals: {e}"),
-                    "INVALID",
-                ),
-            });
+            use sea_orm::{
+                sea_query::LockType, ColumnTrait, EntityTrait, QueryFilter, QuerySelect,
+                TransactionTrait,
+            };
+            let txn = db.begin().await.map_err(|e| Error::new(e.to_string()))?;
+            let Some(locked_co) =
+                saleor_rustify_db::entities::checkout_checkout::Entity::find_by_id(t)
+                    .lock(LockType::Update)
+                    .one(&txn)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?
+            else {
+                let _ = txn.rollback().await;
+                return Ok(CheckoutLinesAdd {
+                    checkout: None,
+                    errors: ckerr_at("id", format!("Couldn't resolve to a node: {t}"), "NOT_FOUND"),
+                });
+            };
+            let locked_existing =
+                saleor_rustify_db::entities::checkout_checkoutline::Entity::find()
+                    .filter(
+                        saleor_rustify_db::entities::checkout_checkoutline::Column::CheckoutId.eq(t),
+                    )
+                    .all(&txn)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?;
+            let mut totals: HashMap<i32, i32> = HashMap::new();
+            for (v, q) in &raw {
+                let entry = totals.entry(*v).or_insert_with(|| {
+                    locked_existing
+                        .iter()
+                        .filter(|l| !l.is_gift && l.variant_id == *v)
+                        .map(|l| l.quantity)
+                        .sum()
+                });
+                *entry += *q;
+            }
+            let checks: Vec<(i32, i32)> = totals.into_iter().collect();
+            let allow_cc =
+                locked_co.assigned_delivery_id.is_none() && locked_co.shipping_method_id.is_none();
+            let own_line_ids: Vec<Uuid> = locked_existing.iter().map(|r| r.id).collect();
+            let ship_country: Option<String> = match locked_co.shipping_address_id {
+                Some(aid) => saleor_rustify_db::entities::account_address::Entity::find_by_id(aid)
+                    .select_only()
+                    .column(saleor_rustify_db::entities::account_address::Column::Country)
+                    .into_tuple::<String>()
+                    .one(&txn)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?
+                    .filter(|c| !c.is_empty()),
+                None => None,
+            };
+            if let Err(inv) = saleor_rustify_db::checkout_store::validate_lines_ext_for_checkout(
+                &txn,
+                ch_id,
+                &checks,
+                allow_cc,
+                ship_country.as_deref(),
+                if own_line_ids.is_empty() {
+                    None
+                } else {
+                    Some(&own_line_ids)
+                },
+            )
+            .await
+            {
+                let _ = txn.rollback().await;
+                let quantity_field = matches!(
+                    inv.code,
+                    "INSUFFICIENT_STOCK" | "ZERO_QUANTITY" | "QUANTITY_GREATER_THAN_LIMIT"
+                );
+                let mut e = ckerr_code_variants(
+                    inv.message,
+                    inv.code,
+                    if quantity_field {
+                        vec![]
+                    } else {
+                        inv.variants
+                            .into_iter()
+                            .map(|v| ID(crate::common::gid("ProductVariant", v)))
+                            .collect()
+                    },
+                );
+                if quantity_field {
+                    e.field = Some("quantity".into());
+                    e.variants = None;
+                } else {
+                    e.field = Some("lines".into());
+                }
+                return Ok(CheckoutLinesAdd {
+                    checkout: None,
+                    errors: vec![e],
+                });
+            }
+            if let Err(e) = saleor_rustify_db::checkout_store::add_lines_rich_in(
+                &txn, t, ch_id, &currency, &rich, false, false,
+            )
+            .await
+            {
+                let _ = txn.rollback().await;
+                return Ok(CheckoutLinesAdd {
+                    checkout: None,
+                    errors: ckerr(e.to_string()),
+                });
+            }
+            if let Err(e) =
+                saleor_rustify_db::checkout_store::sync_checkout_reservations(&txn, t, ch_id).await
+            {
+                let _ = txn.rollback().await;
+                return Ok(CheckoutLinesAdd {
+                    checkout: None,
+                    errors: ckerrs(format!("failed to sync reservations: {e}"), "INVALID"),
+                });
+            }
+            if let Err(e) = saleor_rustify_db::checkout_store::refresh_totals(&txn, t).await {
+                let _ = txn.rollback().await;
+                return Ok(CheckoutLinesAdd {
+                    checkout: None,
+                    errors: ckerrs(
+                        format!("failed to refresh checkout totals: {e}"),
+                        "INVALID",
+                    ),
+                });
+            }
+            txn.commit().await.map_err(|e| Error::new(e.to_string()))?;
         }
         Ok(CheckoutLinesAdd {
             checkout: Some(load_gql(db, t, &ch).await?),
@@ -5496,8 +5580,7 @@ impl CheckoutMutation {
                     {
                         return Err(crate::common::permission_denied(&["impersonate_user"]));
                     }
-                } else if crate::account::app_caller(ctx, db).await.is_ok() {
-                    let app_id = crate::account::app_caller(ctx, db).await.unwrap();
+                } else if let Ok(app_id) = crate::account::app_caller(ctx, db).await {
                     let perms = saleor_rustify_db::apps::app_permissions(db, app_id)
                         .await
                         .map_err(|e| Error::new(e.to_string()))?;
@@ -5897,10 +5980,13 @@ impl CheckoutMutation {
             )
             .await
             {
-                if e.code == "UNAVAILABLE_VARIANT_IN_CHANNEL" {
+                if matches!(
+                    e.code,
+                    "UNAVAILABLE_VARIANT_IN_CHANNEL" | "PRODUCT_UNAVAILABLE_FOR_PURCHASE"
+                ) {
                     return Ok(CheckoutShippingMethodUpdate {
                         checkout: None,
-                        errors: ckerr_at("lines", e.message, e.code),
+                        errors: ckerr_at("lines", e.message, "UNAVAILABLE_VARIANT_IN_CHANNEL"),
                     });
                 }
             }
@@ -5925,8 +6011,7 @@ impl CheckoutMutation {
             let method = saleor_rustify_db::entities::shipping_shippingmethod::Entity::find_by_id(m)
                 .one(db)
                 .await
-                .ok()
-                .flatten();
+                .map_err(|e| Error::new(e.to_string()))?;
             if let Some(method) = method {
                 let zone_in_channel = {
                     use sea_orm::{ColumnTrait, QueryFilter};
@@ -5935,8 +6020,7 @@ impl CheckoutMutation {
                         .filter(saleor_rustify_db::entities::shipping_shippingzone_channels::Column::ChannelId.eq(co.channel_id))
                         .one(db)
                         .await
-                        .ok()
-                        .flatten()
+                        .map_err(|e| Error::new(e.to_string()))?
                         .is_some()
                 };
                 if !zone_in_channel {
@@ -5954,14 +6038,12 @@ impl CheckoutMutation {
                 )
                 .one(db)
                 .await
-                .ok()
-                .flatten();
+                .map_err(|e| Error::new(e.to_string()))?;
                 let addr_country = if let Some(aid) = co.shipping_address_id {
                     saleor_rustify_db::entities::account_address::Entity::find_by_id(aid)
                         .one(db)
                         .await
-                        .ok()
-                        .flatten()
+                        .map_err(|e| Error::new(e.to_string()))?
                         .map(|a| a.country.clone())
                 } else {
                     None
@@ -5991,9 +6073,22 @@ impl CheckoutMutation {
                 .await
                 .map(|_| ()),
             None => {
-                let _ = saleor_rustify_db::checkout_store::set_shipping_method_opt(db, t, None).await;
-                let _ = saleor_rustify_db::checkout_store::set_shipping_method_name_opt(db, t, None).await;
-                saleor_rustify_db::checkout_store::set_assigned_delivery_opt(db, t, None).await
+                if let Err(e) =
+                    saleor_rustify_db::checkout_store::set_shipping_method_opt(db, t, None).await
+                {
+                    Err(e)
+                } else if let Err(e) =
+                    saleor_rustify_db::checkout_store::set_shipping_method_name_opt(db, t, None)
+                        .await
+                {
+                    Err(e)
+                } else if let Err(e) =
+                    saleor_rustify_db::checkout_store::set_collection_point_opt(db, t, None).await
+                {
+                    Err(e)
+                } else {
+                    saleor_rustify_db::checkout_store::set_assigned_delivery_opt(db, t, None).await
+                }
             }
         };
         if let Err(e) = set_res {
@@ -6050,11 +6145,12 @@ impl CheckoutMutation {
         let ch = saleor_rustify_db::catalog::channel_slug_for_id(db, co.channel_id)
             .await
             .map_err(|e| Error::new(e.to_string()))?;
-        // Validate checkout lines have channel listings.
-        let line_items: Vec<(i32, i32)> = {
+        // Validate checkout lines have channel listings (excluding this checkout's own reservations).
+        let line_rows: Vec<(Uuid, i32, i32)> = {
             use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
             saleor_rustify_db::entities::checkout_checkoutline::Entity::find()
                 .select_only()
+                .column(saleor_rustify_db::entities::checkout_checkoutline::Column::Id)
                 .column(saleor_rustify_db::entities::checkout_checkoutline::Column::VariantId)
                 .column(saleor_rustify_db::entities::checkout_checkoutline::Column::Quantity)
                 .filter(saleor_rustify_db::entities::checkout_checkoutline::Column::CheckoutId.eq(t))
@@ -6063,13 +6159,31 @@ impl CheckoutMutation {
                 .await
                 .map_err(|e| Error::new(e.to_string()))?
         };
-        if !line_items.is_empty() {
-            if let Err(e) = saleor_rustify_db::checkout_store::validate_lines_ext(
+        if !line_rows.is_empty() {
+            let own_line_ids: Vec<Uuid> = line_rows.iter().map(|(id, _, _)| *id).collect();
+            let line_items: Vec<(i32, i32)> =
+                line_rows.iter().map(|(_, v, q)| (*v, *q)).collect();
+            let ship_country: Option<String> = match co.shipping_address_id {
+                Some(aid) => {
+                    use sea_orm::{EntityTrait, QuerySelect};
+                    saleor_rustify_db::entities::account_address::Entity::find_by_id(aid)
+                        .select_only()
+                        .column(saleor_rustify_db::entities::account_address::Column::Country)
+                        .into_tuple::<String>()
+                        .one(db)
+                        .await
+                        .map_err(|e| Error::new(e.to_string()))?
+                        .filter(|c| !c.is_empty())
+                }
+                None => None,
+            };
+            if let Err(e) = saleor_rustify_db::checkout_store::validate_lines_ext_for_checkout(
                 db,
                 co.channel_id,
                 &line_items,
                 true,
-                None,
+                ship_country.as_deref(),
+                Some(&own_line_ids),
             )
             .await
             {
@@ -6104,8 +6218,7 @@ impl CheckoutMutation {
                 let method = saleor_rustify_db::entities::shipping_shippingmethod::Entity::find_by_id(mid)
                     .one(db)
                     .await
-                    .ok()
-                    .flatten();
+                    .map_err(|e| Error::new(e.to_string()))?;
                 let Some(method) = method else {
                     return Ok(CheckoutDeliveryMethodUpdate {
                         checkout: None,
@@ -6121,8 +6234,7 @@ impl CheckoutMutation {
                     .filter(saleor_rustify_db::entities::shipping_shippingzone_channels::Column::ChannelId.eq(co.channel_id))
                     .one(db)
                     .await
-                    .ok()
-                    .flatten()
+                    .map_err(|e| Error::new(e.to_string()))?
                     .is_some();
                 if !zone_in_channel {
                     return Ok(CheckoutDeliveryMethodUpdate {
@@ -6147,7 +6259,9 @@ impl CheckoutMutation {
                     });
                 }
                 if prev_was_cc {
-                    let _ = saleor_rustify_db::checkout_store::set_shipping_address_id_opt(db, t, None).await;
+                    saleor_rustify_db::checkout_store::set_shipping_address_id_opt(db, t, None)
+                        .await
+                        .map_err(|e| Error::new(e.to_string()))?;
                 }
             } else if decoded_type.as_deref() == Some("Warehouse") {
                 let Some(wid) = crate::common::parse_uuid_gid(&dm.0) else {
@@ -6156,12 +6270,11 @@ impl CheckoutMutation {
                         errors: ckerr_at("deliveryMethodId", "Invalid warehouse ID.".into(), "INVALID"),
                     });
                 };
-                use sea_orm::EntityTrait;
+                use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
                 let wh = saleor_rustify_db::entities::warehouse_warehouse::Entity::find_by_id(wid)
                     .one(db)
                     .await
-                    .ok()
-                    .flatten();
+                    .map_err(|e| Error::new(e.to_string()))?;
                 let Some(wh) = wh else {
                     return Ok(CheckoutDeliveryMethodUpdate {
                         checkout: None,
@@ -6172,7 +6285,23 @@ impl CheckoutMutation {
                         ),
                     });
                 };
-                if wh.click_and_collect_option.eq_ignore_ascii_case("disabled") {
+                let linked_to_channel =
+                    saleor_rustify_db::entities::warehouse_channelwarehouse::Entity::find()
+                        .filter(
+                            saleor_rustify_db::entities::warehouse_channelwarehouse::Column::WarehouseId
+                                .eq(wid),
+                        )
+                        .filter(
+                            saleor_rustify_db::entities::warehouse_channelwarehouse::Column::ChannelId
+                                .eq(co.channel_id),
+                        )
+                        .one(db)
+                        .await
+                        .map_err(|e| Error::new(e.to_string()))?
+                        .is_some();
+                if wh.click_and_collect_option.eq_ignore_ascii_case("disabled")
+                    || !linked_to_channel
+                {
                     return Ok(CheckoutDeliveryMethodUpdate {
                         checkout: None,
                         errors: ckerr_at(
@@ -6195,43 +6324,59 @@ impl CheckoutMutation {
                 // directly to warehouse.address, so editing either won't mutate the other).
                 let cloned_addr_id = {
                     use sea_orm::{ActiveModelTrait, Set};
-                    if let Ok(Some(wa)) = saleor_rustify_db::entities::account_address::Entity::find_by_id(wh.address_id)
+                    if let Some(wa) =
+                        saleor_rustify_db::entities::account_address::Entity::find_by_id(
+                            wh.address_id,
+                        )
                         .one(db)
                         .await
+                        .map_err(|e| Error::new(e.to_string()))?
                     {
-                        saleor_rustify_db::entities::account_address::ActiveModel {
-                            first_name: Set(wa.first_name),
-                            last_name: Set(wa.last_name),
-                            company_name: Set(wa.company_name),
-                            street_address_1: Set(wa.street_address_1),
-                            street_address_2: Set(wa.street_address_2),
-                            city: Set(wa.city),
-                            city_area: Set(wa.city_area),
-                            postal_code: Set(wa.postal_code),
-                            country: Set(wa.country),
-                            country_area: Set(wa.country_area),
-                            phone: Set(wa.phone),
-                            validation_skipped: Set(wa.validation_skipped),
-                            metadata: Set(wa.metadata),
-                            private_metadata: Set(wa.private_metadata),
-                            ..Default::default()
-                        }
-                        .insert(db)
-                        .await
-                        .ok()
-                        .map(|a| a.id)
+                        Some(
+                            saleor_rustify_db::entities::account_address::ActiveModel {
+                                first_name: Set(wa.first_name),
+                                last_name: Set(wa.last_name),
+                                company_name: Set(wa.company_name),
+                                street_address_1: Set(wa.street_address_1),
+                                street_address_2: Set(wa.street_address_2),
+                                city: Set(wa.city),
+                                city_area: Set(wa.city_area),
+                                postal_code: Set(wa.postal_code),
+                                country: Set(wa.country),
+                                country_area: Set(wa.country_area),
+                                phone: Set(wa.phone),
+                                validation_skipped: Set(wa.validation_skipped),
+                                metadata: Set(wa.metadata),
+                                private_metadata: Set(wa.private_metadata),
+                                ..Default::default()
+                            }
+                            .insert(db)
+                            .await
+                            .map_err(|e| Error::new(e.to_string()))?
+                            .id,
+                        )
                     } else {
                         None
                     }
                 };
                 if let Some(aid) = cloned_addr_id {
-                    let _ = saleor_rustify_db::checkout_store::set_shipping_address_id_opt(db, t, Some(aid)).await;
+                    saleor_rustify_db::checkout_store::set_shipping_address_id_opt(
+                        db,
+                        t,
+                        Some(aid),
+                    )
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?;
                 }
-                let _ =
-                    saleor_rustify_db::checkout_store::set_shipping_method_opt(db, t, None).await;
-                let _ = saleor_rustify_db::checkout_store::set_shipping_method_name_opt(db, t, None).await;
-                let _ = saleor_rustify_db::checkout_store::set_assigned_delivery_opt(db, t, None)
-                    .await;
+                saleor_rustify_db::checkout_store::set_shipping_method_opt(db, t, None)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?;
+                saleor_rustify_db::checkout_store::set_shipping_method_name_opt(db, t, None)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?;
+                saleor_rustify_db::checkout_store::set_assigned_delivery_opt(db, t, None)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?;
             } else {
                 // Distinguish a valid non-delivery Global ID (e.g. `Address:123` -> INVALID)
                 // from an unparseable/nonexistent ID (`App:1234:some-id` -> DELIVERY_METHOD_NOT_APPLICABLE).
@@ -6252,12 +6397,22 @@ impl CheckoutMutation {
                 });
             }
         } else {
-            let _ = saleor_rustify_db::checkout_store::set_shipping_method_opt(db, t, None).await;
-            let _ = saleor_rustify_db::checkout_store::set_shipping_method_name_opt(db, t, None).await;
-            let _ = saleor_rustify_db::checkout_store::set_collection_point_opt(db, t, None).await;
-            let _ = saleor_rustify_db::checkout_store::set_assigned_delivery_opt(db, t, None).await;
+            saleor_rustify_db::checkout_store::set_shipping_method_opt(db, t, None)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?;
+            saleor_rustify_db::checkout_store::set_shipping_method_name_opt(db, t, None)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?;
+            saleor_rustify_db::checkout_store::set_collection_point_opt(db, t, None)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?;
+            saleor_rustify_db::checkout_store::set_assigned_delivery_opt(db, t, None)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?;
             if prev_was_cc {
-                let _ = saleor_rustify_db::checkout_store::set_shipping_address_id_opt(db, t, None).await;
+                saleor_rustify_db::checkout_store::set_shipping_address_id_opt(db, t, None)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?;
             }
         }
         // Totals failures fail the mutation loudly (store contract):
@@ -6461,7 +6616,7 @@ impl CheckoutMutation {
                     ),
                 });
             }
-            if saleor_rustify_db::giftcards::attach_to_checkout(
+            match saleor_rustify_db::giftcards::attach_to_checkout(
                 db,
                 t,
                 clean_code,
@@ -6469,12 +6624,16 @@ impl CheckoutMutation {
                 co.user_id,
             )
             .await
-            .is_err()
             {
-                return Ok(CheckoutAddPromoCode {
-                    checkout: None,
-                    errors: ckerr_invalid_promo_not_found(),
-                });
+                Ok(_) => {}
+                Err(saleor_rustify_db::DbError::GiftCardNotApplicable(_))
+                | Err(saleor_rustify_db::DbError::GiftCardNotFound(_)) => {
+                    return Ok(CheckoutAddPromoCode {
+                        checkout: None,
+                        errors: ckerr_invalid_promo_not_found(),
+                    });
+                }
+                Err(e) => return Err(Error::new(e.to_string())),
             }
         }
         // Totals failures fail the mutation loudly (store contract):

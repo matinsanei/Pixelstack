@@ -35,9 +35,52 @@ pub struct ProductPatch {
 
 pub async fn update_product(db: &DatabaseConnection, id: i32, p: &ProductPatch) -> Result<()> {
     let txn = db.begin().await.map_err(DbError::SeaOrm)?;
+    if let Some(n) = p.name.as_deref() {
+        if n.trim().is_empty() {
+            return Err(DbError::Catalog("This field cannot be blank.".into()));
+        }
+    }
     if let Some(slug) = p.slug.as_deref() {
+        if slug.trim().is_empty() {
+            return Err(DbError::Catalog("Slug value cannot be blank.".into()));
+        }
         if slug_taken(&txn, "product_product", slug, Some(id)).await? {
             return Err(DbError::Catalog("slug already exists".into()));
+        }
+    }
+    if let Some(w) = p.weight {
+        if w < 0.0 || !w.is_finite() {
+            return Err(DbError::Catalog("Product cannot have negative weight.".into()));
+        }
+    }
+    if let Some(ext) = p.external_reference.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let st = Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT 1 FROM product_product WHERE external_reference = $1 AND id <> $2 LIMIT 1",
+            [ext.to_string().into(), id.into()],
+        );
+        if txn.query_one(st).await.map_err(DbError::SeaOrm)?.is_some() {
+            return Err(DbError::Catalog("Product with this External reference already exists.".into()));
+        }
+    }
+    if let Some(Some(cid)) = p.category_id {
+        let st = Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT 1 FROM product_category WHERE id = $1 LIMIT 1",
+            [cid.into()],
+        );
+        if txn.query_one(st).await.map_err(DbError::SeaOrm)?.is_none() {
+            return Err(DbError::Catalog("category not found".into()));
+        }
+    }
+    if let Some(Some(tid)) = p.tax_class_id {
+        let st = Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT 1 FROM tax_taxclass WHERE id = $1 LIMIT 1",
+            [tid.into()],
+        );
+        if txn.query_one(st).await.map_err(DbError::SeaOrm)?.is_none() {
+            return Err(DbError::Catalog("tax class not found".into()));
         }
     }
     let mut sets: Vec<String> = vec!["updated_at = now()".into(), "search_index_dirty = TRUE".into()];
@@ -149,10 +192,13 @@ pub async fn delete_product(db: &DatabaseConnection, id: i32) -> Result<()> {
     delete_variants_tx(&txn, &vids).await?;
     delete_ref_attribute_values_tx(&txn, "reference_product_id", &[id]).await?;
     exec(&txn, "UPDATE product_product SET default_variant_id = NULL WHERE id = $1", vec![id.into()]).await?;
+    exec(&txn, "UPDATE giftcard_giftcard SET product_id = NULL WHERE product_id = $1", vec![id.into()]).await?;
     // Cached renditions first (FK has no DB-level cascade; same reason as
     // in `delete_media`).
     exec(&txn, "DELETE FROM thumbnail_thumbnail WHERE product_media_id IN (SELECT id FROM product_productmedia WHERE product_id = $1)", vec![id.into()]).await?;
     for (table, col) in [
+        ("discount_voucher_products", "product_id"),
+        ("shipping_shippingmethod_excluded_products", "product_id"),
         ("product_producttranslation", "product_id"),
         ("product_productchannellisting", "product_id"),
         ("product_productmedia", "product_id"),
@@ -184,7 +230,7 @@ pub async fn upsert_product_listing(
     let txn = db.begin().await.map_err(DbError::SeaOrm)?;
     let sel = Statement::from_sql_and_values(
         sea_orm::DatabaseBackend::Postgres,
-        "SELECT id FROM product_productchannellisting WHERE product_id = $1 AND channel_id = $2",
+        "SELECT id FROM product_productchannellisting WHERE product_id = $1 AND channel_id = $2 FOR UPDATE",
         [product_id.into(), channel_id.into()],
     );
     let existing: Option<i32> = txn
@@ -193,7 +239,7 @@ pub async fn upsert_product_listing(
         .map_err(DbError::SeaOrm)?
         .and_then(|r| r.try_get::<i32>("", "id").ok());
     // Listing currency always mirrors its channel (Saleor invariant).
-    let cur: Option<String> = {
+    let currency: String = {
         let st = Statement::from_sql_and_values(
             sea_orm::DatabaseBackend::Postgres,
             "SELECT currency_code FROM channel_channel WHERE id = $1",
@@ -202,9 +248,10 @@ pub async fn upsert_product_listing(
         txn.query_one(st)
             .await
             .map_err(DbError::SeaOrm)?
-            .and_then(|r| r.try_get::<String>("", "currency_code").ok())
+            .ok_or_else(|| DbError::Catalog("channel not found".into()))?
+            .try_get::<String>("", "currency_code")
+            .map_err(DbError::SeaOrm)?
     };
-    let currency = cur.unwrap_or_else(|| "USD".into());
     match existing {
         Some(lid) => {
             let mut params: Vec<sea_orm::Value> = vec![lid.into()];
