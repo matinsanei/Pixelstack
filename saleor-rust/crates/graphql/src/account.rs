@@ -1590,7 +1590,8 @@ impl AccountMutation {
         match saleor_rustify_db::account_writes::bulk_delete_users_detailed(db, req, &uids, true).await {
             Ok(out) => {
                 for (uid, msg) in out.errors {
-                    errors.push(aerr("INVALID", Some("ids".into()), format!("user {}: {}", crate::common::gid("User", uid), msg)));
+                    let gid = crate::common::gid("User", uid);
+                    errors.push(aerr("INVALID", Some(gid.clone()), format!("user {gid}: {msg}")));
                 }
                 Ok(GqlBulkResult { count: Some(out.count as i32), errors })
             }
@@ -1774,7 +1775,8 @@ impl AccountMutation {
         match saleor_rustify_db::account_writes::bulk_delete_users_detailed(db, req, &uids, false).await {
             Ok(out) => {
                 for (uid, msg) in out.errors {
-                    errors.push(aerr("INVALID", Some("ids".into()), format!("user {}: {}", crate::common::gid("User", uid), msg)));
+                    let gid = crate::common::gid("User", uid);
+                    errors.push(aerr("INVALID", Some(gid.clone()), format!("user {gid}: {msg}")));
                 }
                 Ok(gen::CustomerBulkDelete { errors })
             }
@@ -1799,7 +1801,8 @@ impl AccountMutation {
         match saleor_rustify_db::account_writes::bulk_set_active_detailed(db, req, &uids, is_active).await {
             Ok(out) => {
                 for (uid, msg) in out.errors {
-                    errors.push(aerr("INVALID", Some("ids".into()), format!("user {}: {}", crate::common::gid("User", uid), msg)));
+                    let gid = crate::common::gid("User", uid);
+                    errors.push(aerr("INVALID", Some(gid.clone()), format!("user {gid}: {msg}")));
                 }
                 Ok(GqlBulkResult { count: Some(out.count as i32), errors })
             }

@@ -2439,9 +2439,13 @@ impl OrderMutation {
         if let Err(e) =
             saleor_rustify_db::order_ops::capture_order(db, oid, amt, opt_uid(uid)).await
         {
+            let mut err = oerr(e.to_string());
+            if err.field.is_none() {
+                err.field = Some("payment".into());
+            }
             return Ok(gen::OrderCapture {
                 order: None,
-                errors: vec![oerr(e.to_string())],
+                errors: vec![err],
             });
         }
         Ok(gen::OrderCapture {
@@ -2472,7 +2476,9 @@ impl OrderMutation {
             .unwrap_or(rust_decimal::Decimal::ZERO);
         if let Err(e) = saleor_rustify_db::order_ops::refund_order(db, oid, amt, if uid > 0 { Some(uid) } else { None }).await {
             let mut err = oerr(e.to_string());
-            if err.code.as_deref() == Some("CANNOT_REFUND") {
+            if err.field.is_none() {
+                err.field = Some("payment".into());
+            } else if err.code.as_deref() == Some("CANNOT_REFUND") {
                 err.field = Some("id".into());
             }
             return Ok(gen::OrderRefund {
@@ -2499,9 +2505,13 @@ impl OrderMutation {
             crate::account::require_channel_access(ctx, db, ch_id).await?;
         }
         if let Err(e) = saleor_rustify_db::order_ops::void_order(db, oid, opt_uid(uid)).await {
+            let mut err = oerr(e.to_string());
+            if err.field.is_none() {
+                err.field = Some("payment".into());
+            }
             return Ok(gen::OrderVoid {
                 order: None,
-                errors: vec![oerr(e.to_string())],
+                errors: vec![err],
             });
         }
         Ok(gen::OrderVoid {
