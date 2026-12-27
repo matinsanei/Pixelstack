@@ -28,7 +28,6 @@ spec:
         - name: dashboard
           containerPort: 8080
         args:
-        - --api.insecure=true
         - --api.dashboard=true
         - --ping=true
         - --providers.kubernetesingress=true
