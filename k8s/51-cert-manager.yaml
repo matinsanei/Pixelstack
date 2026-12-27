@@ -58,3 +58,68 @@ spec:
   - minio.pixelstack.cloud
   - jaeger.pixelstack.cloud
   - traefik.pixelstack.cloud
+
+---
+# Self-signed issuer used only to bootstrap the internal PostgreSQL CA.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: postgres-selfsigned
+  namespace: pixelstack
+spec:
+  selfSigned: {}
+
+---
+# Internal CA that signs the PostgreSQL server certificate.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: postgres-ca
+  namespace: pixelstack
+spec:
+  isCA: true
+  commonName: pixelstack-postgres-ca
+  secretName: postgres-ca
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: postgres-selfsigned
+    kind: Issuer
+
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: postgres-ca-issuer
+  namespace: pixelstack
+spec:
+  ca:
+    secretName: postgres-ca
+
+---
+# PostgreSQL server certificate. Replicas verify the primary with the CA in
+# `ca.crt` when running pg_basebackup (PGSSLMODE=verify-full).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: postgres-tls
+  namespace: pixelstack
+spec:
+  secretName: postgres-tls
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: postgres-ca-issuer
+    kind: Issuer
+  dnsNames:
+    - postgres-primary
+    - postgres-primary.pixelstack.svc
+    - postgres-primary.pixelstack.svc.cluster.local
+    - postgres-replica-1
+    - postgres-replica-1.pixelstack.svc
+    - postgres-replica-1.pixelstack.svc.cluster.local
+    - postgres-replica-2
+    - postgres-replica-2.pixelstack.svc
+    - postgres-replica-2.pixelstack.svc.cluster.local

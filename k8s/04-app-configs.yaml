@@ -11,6 +11,12 @@ data:
     listen_addresses = '*'
     max_connections = 300
     superuser_reserved_connections = 3
+
+    # TLS (server certificate issued by cert-manager, see 51-cert-manager.yaml)
+    ssl = on
+    ssl_cert_file = '/etc/postgresql/tls/tls.crt'
+    ssl_key_file = '/etc/postgresql/tls/tls.key'
+    ssl_ca_file = '/etc/postgresql/tls/ca.crt'
     
     # Memory Settings
     shared_buffers = 1GB
@@ -74,8 +80,8 @@ data:
     local   all             all                                     trust
     host    all             all             0.0.0.0/0               md5
     host    all             all             ::0/0                   md5
-    host    replication     replicator      0.0.0.0/0               md5
-    host    replication     replicator      ::0/0                   md5
+    hostssl replication     replicator      0.0.0.0/0               md5
+    hostssl replication     replicator      ::0/0                   md5
 
 ---
 # Redis Sentinel Configuration ConfigMap

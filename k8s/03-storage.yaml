@@ -13,6 +13,14 @@ reclaimPolicy: Retain
 # Note: Using Minikube's built-in 'standard' StorageClass (removed custom definition)
 ---
 # PostgreSQL Primary PV
+#
+# Node-local storage: data lives on the node that backs hostPath. The PV and the
+# primary StatefulSet are pinned to the node labelled
+# `pixelstack.io/postgres-data-node=true` so a reschedule cannot bind to an empty
+# DirectoryOrCreate on a different node. Label the data node first:
+#   kubectl label node <data-node> pixelstack.io/postgres-data-node=true
+# Replica PVs stay unpinned because replicas can re-run pg_basebackup.
+# Node-loss recovery: promote/restore from a replica or the latest backup.
 apiVersion: v1
 kind: PersistentVolume
 metadata:
@@ -24,6 +32,14 @@ spec:
   accessModes:
     - ReadWriteOnce
   storageClassName: fast-ssd
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: pixelstack.io/postgres-data-node
+              operator: In
+              values:
+                - "true"
   hostPath:
     path: /mnt/data/pixelstack/postgres-primary
     type: DirectoryOrCreate
