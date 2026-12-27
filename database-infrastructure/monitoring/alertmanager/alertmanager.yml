@@ -11,7 +11,7 @@ route:
 receivers:
   - name: 'default-receiver'
     webhook_configs:
-      - url: 'http://localhost:5001/webhook'
+      - url: 'http://pixelstack_custom_api:3000/api/internal/alerts/webhook'
         send_resolved: true
 
 inhibit_rules: []

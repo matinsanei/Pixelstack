@@ -71,7 +71,7 @@ scrape_configs:
       module: [http_2xx]
     static_configs:
       - targets:
-          - http://traefik:8089  # Traefik Dashboard
+          - http://traefik:8080/ping  # Traefik Ping/Health
           - http://grafana:3000/api/health
           - http://ops-center:10101/health
           - http://admin-frontend:5173
