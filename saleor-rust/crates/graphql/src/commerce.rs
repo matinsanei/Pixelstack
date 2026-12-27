@@ -1797,7 +1797,7 @@ async fn to_gen_shop(ctx: &Context<'_>) -> Result<gen::Shop, async_graphql::Erro
     Ok(gen::Shop {
         private_metadata: shop_private_metadata,
         metadata: shop_metadata,
-        id: Some(ID("Shop:1".into())),
+        id: Some(ID(crate::common::gid("Shop", 1))),
         available_payment_gateways: vec![],
         available_external_authentications: vec![],
         channel_currencies: vec!["USD".into()],
@@ -5877,6 +5877,8 @@ impl CommerceMutation {
         match saleor_rustify_db::ship_tax_writes::update_country_rates(db, &cc, &rates).await {
             Ok(()) => {
                 use sea_orm::{ConnectionTrait, Statement};
+                let wanted_ids: std::collections::HashSet<i32> = rates.iter().filter_map(|(cid, _)| *cid).collect();
+                let wanted_default = rates.iter().any(|(cid, _)| cid.is_none());
                 let rows = db.query_all(Statement::from_sql_and_values(
                     sea_orm::DatabaseBackend::Postgres,
                     "SELECT r.tax_class_id, c.name AS class_name, r.rate FROM tax_taxclasscountryrate r LEFT JOIN tax_taxclass c ON c.id = r.tax_class_id WHERE r.country = $1 ORDER BY r.id",
@@ -5884,9 +5886,17 @@ impl CommerceMutation {
                 )).await.map_err(|e| Error::new(e.to_string()))?;
                 let mut list = vec![];
                 for r in rows {
+                    let tc_opt = r.try_get::<Option<i32>>("", "tax_class_id").ok().flatten();
+                    let keep = match tc_opt {
+                        Some(tc) => wanted_ids.contains(&tc),
+                        None => wanted_default,
+                    };
+                    if !keep {
+                        continue;
+                    }
                     list.push(gen::TaxClassCountryRate {
                         country: Some(crate::common::GqlCountryDisplay { code: cc.clone(), country: crate::common::country_name(&cc) }),
-                        tax_class: r.try_get::<Option<i32>>("", "tax_class_id").ok().flatten().map(|tc| {
+                        tax_class: tc_opt.map(|tc| {
                             let mut t = crate::metadata::lit_tax_class(crate::common::gid("TaxClass", tc), vec![], vec![]);
                             t.name = r.try_get::<Option<String>>("", "class_name").ok().flatten();
                             Box::new(t)

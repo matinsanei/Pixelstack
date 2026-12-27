@@ -795,8 +795,7 @@ impl AccountQuery {
         match uid {
             None => Ok(None),
             Some(uid) => {
-                let claims_id = crate::common::gid("User", uid);
-                assemble_user(db, uid, &claims_id).await.map(Some).map_err(Error::new)
+                assemble_user(db, uid, &uid.to_string()).await.map(Some).map_err(Error::new)
             }
         }
     }
@@ -1573,7 +1572,7 @@ impl AccountMutation {
         let Some(uid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
             return Ok(gen::StaffDelete { user: None, errors: vec![serr(Some("id".into()), "bad user id".into())] });
         };
-        let existing = assemble_user(db, uid, &crate::common::gid("User", uid)).await.ok();
+        let existing = assemble_user(db, uid, &uid.to_string()).await.ok();
         match saleor_rustify_db::account_writes::delete_user(db, req, uid, true).await {
             Ok(()) => Ok(gen::StaffDelete { user: existing, errors: vec![] }),
             Err(e) => Ok(gen::StaffDelete { user: None, errors: vec![serr(None, e.to_string())] }),

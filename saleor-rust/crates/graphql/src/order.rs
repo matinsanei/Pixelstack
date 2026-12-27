@@ -5890,10 +5890,7 @@ async fn order_events_res(
                 .or_else(|| v.as_str().and_then(|x| x.parse::<i64>().ok()))
         });
         let user = match r.user_id {
-            Some(uid) => {
-                let ugid = crate::common::gid("User", uid);
-                crate::account::assemble_user(db, uid, &ugid).await.ok()
-            }
+            Some(uid) => crate::account::assemble_user(db, uid, &uid.to_string()).await.ok(),
             None => None,
         };
         let app = match r.app_id {
@@ -6249,8 +6246,7 @@ async fn build_granted_refund_gen(
     };
     let user = match r.user_id {
         Some(uid) if can_see_users || requester_uid == Some(uid) => {
-            let ugid = crate::common::gid("User", uid);
-            crate::account::assemble_user(db, uid, &ugid).await.ok()
+            crate::account::assemble_user(db, uid, &uid.to_string()).await.ok()
         }
         _ => None,
     };

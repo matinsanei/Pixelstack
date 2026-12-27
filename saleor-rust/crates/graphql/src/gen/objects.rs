@@ -3678,6 +3678,31 @@ pub struct ExportError {
 
 
 #[derive(SimpleObject, Clone)]
+#[graphql(name = "ExportEvent")]
+pub struct ExportEvent {
+
+    #[graphql(name = "id")]
+    pub id: Option<ID>,
+
+    #[graphql(name = "date")]
+    pub date: Option<DateTime<Utc>>,
+
+    #[graphql(name = "type")]
+    pub r#type: Option<ExportEventsEnum>,
+
+    #[graphql(name = "user")]
+    pub user: Option<User>,
+
+    #[graphql(name = "app")]
+    pub app: Option<App>,
+
+    #[graphql(name = "message")]
+    pub message: Option<String>,
+
+}
+
+
+#[derive(SimpleObject, Clone)]
 #[graphql(name = "ExportFile", complex)]
 pub struct ExportFile {
 
@@ -3703,7 +3728,7 @@ pub struct ExportFile {
     pub app: Option<App>,
 
     #[graphql(name = "events")]
-    pub events: Vec<crate::common::MetadataItem>,
+    pub events: Vec<ExportEvent>,
 
 }
 
@@ -8963,19 +8988,20 @@ impl ProductVariant {
     async fn assigned_attributes(
         &self,
         ctx: &Context<'_>,
-        #[graphql(name = "limit")] _arg_limit: Option<i32>,
-        #[graphql(name = "variantSelection")] _arg_variant_selection: Option<VariantAttributeScope>,
-    ) -> Vec<SelectedAttribute> {
-
-        {
-        let db = match ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) {
-            Some(d) => d.clone(),
-            None => return vec![],
+        #[graphql(name = "limit")] limit: Option<i32>,
+        #[graphql(name = "variantSelection")] variant_selection: Option<VariantAttributeScope>,
+    ) -> Vec<AssignedAttribute> {
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else {
+            return vec![];
         };
-        let gid = self.id.as_ref().map(|i| i.0.clone()).unwrap_or_default();
-        crate::catalog::variant_attributes(&db, &gid).await
-    }
-
+        let vid: i32 = self
+            .id
+            .as_ref()
+            .and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))
+            .unwrap_or(-1);
+        crate::product_crud::variant_assigned_attributes(db, vid, limit, variant_selection)
+            .await
+            .unwrap_or_default()
     }
 
     #[graphql(name = "preorder")]
@@ -9557,8 +9583,7 @@ impl Promotion {
             let created_by = if !can_see_creator {
                 None
             } else if let Some(uid) = r.user_id {
-                let ugid = crate::common::gid("User", uid);
-                crate::account::assemble_user(db, uid, &ugid).await.ok().map(UserOrApp::User)
+                crate::account::assemble_user(db, uid, &uid.to_string()).await.ok().map(UserOrApp::User)
             } else if let Some(aid) = r.app_id {
                 crate::apps::mini_app(db, aid).await.ok().flatten().map(UserOrApp::App)
             } else {

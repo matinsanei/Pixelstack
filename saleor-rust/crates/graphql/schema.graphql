@@ -2772,6 +2772,24 @@ type ExportError {
 	code: String
 }
 
+type ExportEvent {
+	id: ID
+	date: DateTime
+	type: ExportEventsEnum
+	user: User
+	app: App
+	message: String
+}
+
+enum ExportEventsEnum {
+	EXPORT_PENDING
+	EXPORT_SUCCESS
+	EXPORT_FAILED
+	EXPORT_DELETED
+	EXPORTED_FILE_SENT
+	EXPORT_FAILED_INFO_SENT
+}
+
 type ExportFile implements Node {
 	id: ID
 	status: String
@@ -2780,7 +2798,7 @@ type ExportFile implements Node {
 	updatedAt: DateTime
 	user: User
 	app: App
-	events: [MetadataItem!]!
+	events: [ExportEvent!]!
 	message: String
 	genIfaceId: ID
 }
@@ -8545,7 +8563,7 @@ type ProductVariant implements Node & ObjectWithMetadata {
 	externalReference: String
 	pricing(address: AddressInput): VariantPricingInfo
 	attributes(variantSelection: VariantAttributeScope): [SelectedAttribute!]!
-	assignedAttributes(limit: Int, variantSelection: VariantAttributeScope): [SelectedAttribute!]!
+	assignedAttributes(limit: Int, variantSelection: VariantAttributeScope): [AssignedAttribute!]!
 	preorder: PreorderData
 	isAvailableForPurchase: Boolean
 	translation(languageCode: LanguageCodeEnum!): ProductVariantTranslation

@@ -1602,8 +1602,6 @@ pub(crate) async fn assigned_attributes(
     pid: i32,
     limit: Option<i32>,
 ) -> Result<Vec<gen::AssignedAttribute>, Error> {
-    let lim = limit.unwrap_or(100).max(0) as usize;
-
     // product type of this product
     let pt_id: i32 = match q_one(db, "SELECT product_type_id FROM product_product WHERE id = $1", vec![pid.into()]).await? {
         Some(r) => r.try_get("", "product_type_id").unwrap_or(0),
@@ -1625,6 +1623,76 @@ pub(crate) async fn assigned_attributes(
         vec![pid.into()],
     )
     .await?;
+
+    assigned_attributes_for(db, pt_attr_ids, rows, limit).await
+}
+
+pub(crate) async fn variant_assigned_attributes(
+    db: &Db,
+    vid: i32,
+    limit: Option<i32>,
+    variant_selection: Option<gen::VariantAttributeScope>,
+) -> Result<Vec<gen::AssignedAttribute>, Error> {
+    let pt_id: i32 = match q_one(
+        db,
+        "SELECT p.product_type_id FROM product_productvariant pv JOIN product_product p ON p.id = pv.product_id WHERE pv.id = $1",
+        vec![vid.into()],
+    )
+    .await?
+    {
+        Some(r) => r.try_get("", "product_type_id").unwrap_or(0),
+        None => 0,
+    };
+
+    let scope_sql = match variant_selection {
+        Some(gen::VariantAttributeScope::VARIANTSELECTION) => " AND variant_selection = TRUE",
+        Some(gen::VariantAttributeScope::NOTVARIANTSELECTION) => " AND variant_selection = FALSE",
+        _ => "",
+    };
+    let pt_attr_rows = if pt_id > 0 {
+        let sql = format!(
+            "SELECT attribute_id FROM attribute_attributevariant WHERE product_type_id = $1{scope_sql} ORDER BY sort_order NULLS LAST, id"
+        );
+        q_all(db, &sql, vec![pt_id.into()]).await?
+    } else {
+        vec![]
+    };
+    let pt_attr_ids: Vec<i32> = pt_attr_rows
+        .into_iter()
+        .filter_map(|r| r.try_get::<i32>("", "attribute_id").ok())
+        .collect();
+
+    let rows = q_all(
+        db,
+        "SELECT v.id AS vid, v.name AS vname, v.slug AS vslug, v.value AS vvalue, v.rich_text::text AS vrich, v.plain_text AS vplain, v.boolean AS vbool, v.date_time AS vdatetime, v.numeric AS vnumeric, v.file_url AS vfile, v.content_type AS vctype, v.reference_product_id AS vprod, v.reference_variant_id AS vvar, v.reference_page_id AS vpage, v.reference_category_id AS vcat, v.reference_collection_id AS vcoll, pp.slug AS vpage_slug, pr.slug AS vprod_slug, pv.sku AS vvar_sku, pc.slug AS vcat_slug, pcol.slug AS vcoll_slug, a.id AS aid, a.name AS aname, a.slug AS aslug, a.input_type AS ainput, a.\"type\" AS atype, a.entity_type AS aentity FROM attribute_assignedvariantattributevalue av JOIN attribute_assignedvariantattribute ava ON ava.id = av.assignment_id JOIN attribute_attributevalue v ON v.id = av.value_id JOIN attribute_attribute a ON a.id = v.attribute_id LEFT JOIN page_page pp ON pp.id = v.reference_page_id LEFT JOIN product_product pr ON pr.id = v.reference_product_id LEFT JOIN product_productvariant pv ON pv.id = v.reference_variant_id LEFT JOIN product_category pc ON pc.id = v.reference_category_id LEFT JOIN product_collection pcol ON pcol.id = v.reference_collection_id WHERE ava.variant_id = $1 ORDER BY av.sort_order NULLS LAST, av.id",
+        vec![vid.into()],
+    )
+    .await?;
+
+    let allowed: Option<std::collections::HashSet<i32>> = match variant_selection {
+        Some(gen::VariantAttributeScope::VARIANTSELECTION)
+        | Some(gen::VariantAttributeScope::NOTVARIANTSELECTION) => {
+            Some(pt_attr_ids.iter().copied().collect())
+        }
+        _ => None,
+    };
+    let filtered_rows = match allowed {
+        Some(set) => rows
+            .into_iter()
+            .filter(|r| r.try_get::<i32>("", "aid").map(|id| set.contains(&id)).unwrap_or(false))
+            .collect(),
+        None => rows,
+    };
+    assigned_attributes_for(db, pt_attr_ids, filtered_rows, limit).await
+}
+
+async fn assigned_attributes_for(
+    db: &Db,
+    pt_attr_ids: Vec<i32>,
+    rows: Vec<sea_orm::QueryResult>,
+    limit: Option<i32>,
+) -> Result<Vec<gen::AssignedAttribute>, Error> {
+    let lim = limit.unwrap_or(100).max(0) as usize;
 
     // group rows by attribute
     let mut groups: std::collections::HashMap<i32, Vec<sea_orm::QueryResult>> = std::collections::HashMap::new();

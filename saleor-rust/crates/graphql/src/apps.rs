@@ -451,6 +451,36 @@ impl AppsQuery {
                     q = q.filter(saleor_rustify_db::entities::csv_exportfile::Column::UpdatedAt.lte(lte.fixed_offset()));
                 }
             }
+            if let Some(u) = f.user.as_ref().map(|s| s.trim()).filter(|s| !s.is_empty()) {
+                use sea_orm::{ConnectionTrait, Statement};
+                let pat = format!("%{u}%");
+                let rows = db.query_all(Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "SELECT id FROM account_user WHERE first_name ILIKE $1 OR last_name ILIKE $1 OR email ILIKE $1",
+                    [pat.into()],
+                )).await.map_err(|e| Error::new(e.to_string()))?;
+                let uids: Vec<i32> = rows.into_iter().filter_map(|r| r.try_get::<i32>("", "id").ok()).collect();
+                if uids.is_empty() {
+                    q = q.filter(saleor_rustify_db::entities::csv_exportfile::Column::UserId.eq(-1));
+                } else {
+                    q = q.filter(saleor_rustify_db::entities::csv_exportfile::Column::UserId.is_in(uids));
+                }
+            }
+            if let Some(a) = f.app.as_ref().map(|s| s.trim()).filter(|s| !s.is_empty()) {
+                use sea_orm::{ConnectionTrait, Statement};
+                let pat = format!("%{a}%");
+                let rows = db.query_all(Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "SELECT id FROM app_app WHERE name ILIKE $1",
+                    [pat.into()],
+                )).await.map_err(|e| Error::new(e.to_string()))?;
+                let aids: Vec<i32> = rows.into_iter().filter_map(|r| r.try_get::<i32>("", "id").ok()).collect();
+                if aids.is_empty() {
+                    q = q.filter(saleor_rustify_db::entities::csv_exportfile::Column::AppId.eq(-1));
+                } else {
+                    q = q.filter(saleor_rustify_db::entities::csv_exportfile::Column::AppId.is_in(aids));
+                }
+            }
         }
         let desc = matches!(sort_by.as_ref().map(|s| s.direction), Some(gen::OrderDirection::DESC));
         q = match sort_by.as_ref().map(|s| s.field) {
@@ -492,16 +522,14 @@ impl AppsQuery {
         let mut edges = vec![];
         for r in slice {
             let user = match r.user_id {
-                Some(uid) => {
-                    let ugid = crate::common::gid("User", uid);
-                    crate::account::assemble_user(db, uid, &ugid).await.ok()
-                }
+                Some(uid) => crate::account::assemble_user(db, uid, &uid.to_string()).await.ok(),
                 None => None,
             };
             let app = match r.app_id {
                 Some(aid) => mini_app(db, aid).await.ok().flatten(),
                 None => None,
             };
+            let events = load_export_events(ctx, db, r.id).await;
             let node = gen::ExportFile {
                 id: Some(ID(crate::common::gid("ExportFile", r.id))),
                 status: Some(r.status.to_uppercase()),
@@ -510,7 +538,7 @@ impl AppsQuery {
                 updated_at: Some(r.updated_at.into()),
                 user,
                 app,
-                events: vec![],
+                events,
             };
             edges.push(GqlExportFileEdge { node: Some(node) });
         }
@@ -526,7 +554,7 @@ impl AppsQuery {
         crate::account::require_any_perm(ctx, &["manage_products", "manage_gift_card", "manage_discounts", "manage_orders"]).await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let jid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
-        export_file_view(db, jid).await
+        export_file_view(ctx, db, jid).await
     }
 }
 
@@ -1076,7 +1104,7 @@ impl AppsMutation {
             _ => None,
         };
         match saleor_rustify_db::exports::export_products(db, (uid > 0).then_some(uid), ids, format).await {
-            Ok(job) => Ok(GqlExportProducts { export_file: export_file_view(db, job).await?, errors: vec![] }),
+            Ok(job) => Ok(GqlExportProducts { export_file: export_file_view(ctx, db, job).await?, errors: vec![] }),
             Err(e) => Ok(err(e.to_string())),
         }
     }
@@ -1126,7 +1154,7 @@ impl AppsMutation {
             _ => None,
         };
         match saleor_rustify_db::exports::export_gift_cards(db, (uid > 0).then_some(uid), ids, format).await {
-            Ok(job) => Ok(GqlExportGiftCards { export_file: export_file_view(db, job).await?, errors: vec![] }),
+            Ok(job) => Ok(GqlExportGiftCards { export_file: export_file_view(ctx, db, job).await?, errors: vec![] }),
             Err(e) => Ok(err(e.to_string())),
         }
     }
@@ -1148,7 +1176,7 @@ impl AppsMutation {
             ids.iter().filter_map(|i| crate::common::parse_uuid_gid(&i.0)).collect::<Vec<_>>()
         });
         match saleor_rustify_db::exports::export_voucher_codes(db, (uid > 0).then_some(uid), vid, cids, format).await {
-            Ok(job) => Ok(GqlExportVoucherCodes { export_file: export_file_view(db, job).await?, errors: vec![] }),
+            Ok(job) => Ok(GqlExportVoucherCodes { export_file: export_file_view(ctx, db, job).await?, errors: vec![] }),
             Err(e) => Ok(err(e.to_string())),
         }
     }
@@ -1842,22 +1870,92 @@ pub struct GqlExportProducts {
     pub errors: Vec<gen::ExportError>,
 }
 
+async fn load_export_events(
+    ctx: &Context<'_>,
+    db: &sea_orm::DatabaseConnection,
+    export_file_id: i32,
+) -> Vec<gen::ExportEvent> {
+    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
+    let rows = match saleor_rustify_db::entities::csv_exportevent::Entity::find()
+        .filter(saleor_rustify_db::entities::csv_exportevent::Column::ExportFileId.eq(export_file_id))
+        .order_by_asc(saleor_rustify_db::entities::csv_exportevent::Column::Date)
+        .order_by_asc(saleor_rustify_db::entities::csv_exportevent::Column::Id)
+        .all(db)
+        .await
+    {
+        Ok(r) => r,
+        Err(_) => return vec![],
+    };
+    let can_see_user = crate::account::require_perm(ctx, "manage_staff").await.is_ok();
+    let can_see_app = crate::account::require_perm(ctx, "manage_apps").await.is_ok();
+    let mut out = Vec::with_capacity(rows.len());
+    for e in rows {
+        let ev_type = match e.r#type.as_str() {
+            "export_pending" => gen::ExportEventsEnum::EXPORTPENDING,
+            "export_success" => gen::ExportEventsEnum::EXPORTSUCCESS,
+            "export_failed" => gen::ExportEventsEnum::EXPORTFAILED,
+            "export_deleted" => gen::ExportEventsEnum::EXPORTDELETED,
+            "exported_file_sent" => gen::ExportEventsEnum::EXPORTEDFILESENT,
+            "export_failed_info_sent" => gen::ExportEventsEnum::EXPORTFAILEDINFOSENT,
+            _ => gen::ExportEventsEnum::EXPORTPENDING,
+        };
+        let user = if can_see_user {
+            match e.user_id {
+                Some(uid) => crate::account::assemble_user(db, uid, &uid.to_string()).await.ok(),
+                None => None,
+            }
+        } else {
+            None
+        };
+        let app = if can_see_app {
+            match e.app_id {
+                Some(aid) => mini_app(db, aid).await.ok().flatten(),
+                None => None,
+            }
+        } else {
+            None
+        };
+        let message = e.parameters.get("message").and_then(|v| v.as_str()).map(|s| s.to_string()).unwrap_or_default();
+        out.push(gen::ExportEvent {
+            id: Some(ID(crate::common::gid("ExportEvent", e.id))),
+            date: Some(e.date.with_timezone(&Utc)),
+            r#type: Some(ev_type),
+            user,
+            app,
+            message: Some(message),
+        });
+    }
+    out
+}
+
 /// Export-file row → dashboard payload (url via the media mount).
-async fn export_file_view(db: &sea_orm::DatabaseConnection, job: i32) -> Result<Option<gen::ExportFile>, Error> {
+async fn export_file_view(ctx: &Context<'_>, db: &sea_orm::DatabaseConnection, job: i32) -> Result<Option<gen::ExportFile>, Error> {
     use sea_orm::EntityTrait;
-    let row = saleor_rustify_db::entities::csv_exportfile::Entity::find_by_id(job)
+    let Some(r) = saleor_rustify_db::entities::csv_exportfile::Entity::find_by_id(job)
         .one(db)
         .await
-        .map_err(|e| Error::new(e.to_string()))?;
-    Ok(row.map(|r| gen::ExportFile {
+        .map_err(|e| Error::new(e.to_string()))?
+    else {
+        return Ok(None);
+    };
+    let user = match r.user_id {
+        Some(uid) => crate::account::assemble_user(db, uid, &uid.to_string()).await.ok(),
+        None => None,
+    };
+    let app = match r.app_id {
+        Some(aid) => mini_app(db, aid).await.ok().flatten(),
+        None => None,
+    };
+    let events = load_export_events(ctx, db, r.id).await;
+    Ok(Some(gen::ExportFile {
         id: Some(ID(crate::common::gid("ExportFile", r.id))),
         status: Some(r.status.to_uppercase()),
         url: r.content_file.map(|p| crate::common::media_url(&p)),
         created_at: Some(r.created_at.into()),
         updated_at: Some(r.updated_at.into()),
-        user: None,
-        app: None,
-        events: vec![],
+        user,
+        app,
+        events,
     }))
 }
 

@@ -411,6 +411,40 @@ async fn hard_delete_collector(db: &impl ConnectionTrait, target_id: i32) -> Res
         }
     }
     use crate::entities::{account_user_groups, account_user_user_permissions};
+    // Preserve orders (Django Order.user has on_delete=SET_NULL).
+    db.execute(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "UPDATE order_order SET user_id = NULL WHERE user_id = $1",
+        [target_id.into()],
+    ))
+    .await?;
+    // Delete user-assigned attribute values and any unique values orphaned by the delete.
+    let val_ids: Vec<i32> = db
+        .query_all(sea_orm::Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT value_id FROM attribute_assigneduserattributevalue WHERE user_id = $1",
+            [target_id.into()],
+        ))
+        .await?
+        .into_iter()
+        .filter_map(|r| r.try_get::<i32>("", "value_id").ok())
+        .collect();
+    db.execute(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "DELETE FROM attribute_assigneduserattributevalue WHERE user_id = $1",
+        [target_id.into()],
+    ))
+    .await?;
+    if !val_ids.is_empty() {
+        for vid in val_ids {
+            db.execute(sea_orm::Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "DELETE FROM attribute_attributevalue av WHERE av.id = $1 AND EXISTS (SELECT 1 FROM attribute_attribute a WHERE a.id = av.attribute_id AND a.input_type IN ('plain-text', 'rich-text', 'numeric', 'date', 'date-time', 'file', 'boolean')) AND NOT EXISTS (SELECT 1 FROM attribute_assigneduserattributevalue u WHERE u.value_id = av.id)",
+                [vid.into()],
+            ))
+            .await?;
+        }
+    }
     account_user_groups::Entity::delete_many()
         .filter(account_user_groups::Column::UserId.eq(target_id))
         .exec(db)
