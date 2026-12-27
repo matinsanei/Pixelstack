@@ -4393,7 +4393,7 @@ pub struct GiftCard {
     #[graphql(name = "createdByEmail")]
     pub created_by_email: Option<String>,
 
-    #[graphql(name = "assignedTo")]
+    #[graphql(skip)]
     pub assigned_to: Option<Box<User>>,
 
     #[graphql(name = "assignedToEmail")]
@@ -4411,7 +4411,7 @@ pub struct GiftCard {
     #[graphql(name = "product")]
     pub product: Option<Product>,
 
-    #[graphql(name = "events")]
+    #[graphql(skip)]
     pub events: Vec<GiftCardEvent>,
 
     #[graphql(name = "tags")]
@@ -4513,6 +4513,60 @@ impl GiftCard {
                 None => "...".to_string(),
             })
         }
+    }
+
+    #[graphql(name = "assignedTo")]
+    async fn assigned_to(&self, ctx: &Context<'_>) -> Option<Box<User>> {
+        let Some(target) = self.assigned_to.as_deref() else { return None };
+        if let Some(tid) = target
+            .id
+            .as_ref()
+            .and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))
+        {
+            if let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) {
+                if let Ok((uid, _)) = crate::account::requester(ctx, db).await {
+                    if uid == tid {
+                        return self.assigned_to.clone();
+                    }
+                }
+            }
+        }
+        let allowed = crate::account::require_any_perm(ctx, &["manage_users"]).await.is_ok();
+        if allowed {
+            return self.assigned_to.clone();
+        }
+        let se = crate::common::permission_denied(&["manage_users", "owner"])
+            .into_server_error(ctx.item.pos);
+        ctx.add_error(se);
+        None
+    }
+
+    #[graphql(name = "events")]
+    async fn events(
+        &self,
+        ctx: &Context<'_>,
+        filter: Option<GiftCardEventFilterInput>,
+    ) -> Vec<GiftCardEvent> {
+        let mut out = self.events.clone();
+        let Some(f) = filter else { return out };
+        if let Some(t) = f.r#type {
+            if let Value::String(want) = t.to_value() {
+                let want = want.to_string();
+                out.retain(|e| e.r#type.as_deref() == Some(want.as_str()));
+            }
+        }
+        let _ = ctx;
+        if let Some(orders) = f.orders.as_ref().filter(|o| !o.is_empty()) {
+            let w: std::collections::HashSet<String> =
+                orders.iter().map(|o| o.0.clone()).collect();
+            out.retain(|e| {
+                e.order_id
+                    .as_ref()
+                    .map(|i| w.contains(&i.0))
+                    .unwrap_or(false)
+            });
+        }
+        out
     }
 
     #[graphql(name = "startDate")]
@@ -4764,7 +4818,7 @@ pub struct GiftCardEvent {
     #[graphql(name = "type")]
     pub r#type: Option<String>,
 
-    #[graphql(name = "user")]
+    #[graphql(skip)]
     pub user: Option<Box<User>>,
 
     #[graphql(name = "app")]
@@ -4783,10 +4837,10 @@ pub struct GiftCardEvent {
     pub order_number: Option<String>,
 
     #[graphql(name = "tags")]
-    pub tags: Vec<String>,
+    pub tags: Option<Vec<String>>,
 
     #[graphql(name = "oldTags")]
-    pub old_tags: Vec<String>,
+    pub old_tags: Option<Vec<String>>,
 
     #[graphql(name = "balance")]
     pub balance: Option<GiftCardEventBalance>,
@@ -4805,6 +4859,48 @@ pub struct GiftCardEvent {
 
 #[ComplexObject]
 impl GiftCardEvent {
+
+    #[graphql(name = "user")]
+    async fn user(&self, ctx: &Context<'_>) -> Option<Box<User>> {
+        let target = self.user.as_deref()?;
+        if let Some(tid) = target
+            .id
+            .as_ref()
+            .and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))
+        {
+            if let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) {
+                if let Ok((uid, _)) = crate::account::requester(ctx, db).await {
+                    if uid == tid {
+                        return self.user.clone();
+                    }
+                }
+            }
+        }
+        if let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) {
+            if let Ok((uid, _)) = crate::account::requester(ctx, db).await {
+                for perm in ["manage_users", "manage_staff"] {
+                    if saleor_rustify_db::auth::has_permission(db, uid, perm)
+                        .await
+                        .unwrap_or(false)
+                    {
+                        return self.user.clone();
+                    }
+                }
+            } else if let Ok(token) = crate::account::bearer_token(ctx) {
+                if let Ok(Some(app)) = saleor_rustify_db::apps::verify_app_token(db, &token).await {
+                    if let Ok(grants) = saleor_rustify_db::apps::app_permissions(db, app.app_id).await {
+                        if grants.iter().any(|g| g == "manage_users") {
+                            return self.user.clone();
+                        }
+                    }
+                }
+            }
+        }
+        let se = crate::common::permission_denied(&["manage_users", "manage_staff", "owner"])
+            .into_server_error(ctx.item.pos);
+        ctx.add_error(se);
+        None
+    }
 
     pub async fn gen_iface_id(&self) -> Option<ID> {
 
@@ -9450,8 +9546,33 @@ impl ProductVariant {
     }
 
     #[graphql(name = "preorder")]
-    async fn preorder(&self, _ctx: &Context<'_>) -> Option<PreorderData> {
-        None
+    async fn preorder(&self, ctx: &Context<'_>) -> Option<PreorderData> {
+        let db = ctx
+            .data_opt::<crate::context::GqlContext>()
+            .and_then(|g| g.db().ok())?;
+        let vid = self
+            .id
+            .as_ref()
+            .and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        use saleor_rustify_db::entities::product_productvariant::{Column, Entity};
+        let (is_pre, th, end) = Entity::find_by_id(vid)
+            .select_only()
+            .column(Column::IsPreorder)
+            .column(Column::PreorderGlobalThreshold)
+            .column(Column::PreorderEndDate)
+            .into_tuple::<(bool, Option<i32>, Option<chrono::DateTime<chrono::FixedOffset>>)>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()?;
+        if !is_pre {
+            return None;
+        }
+        Some(PreorderData {
+            global_threshold: th,
+            end_date: end.map(|d| d.with_timezone(&Utc)),
+        })
     }
 
     #[graphql(name = "isAvailableForPurchase")]
@@ -9672,6 +9793,9 @@ pub struct ProductVariantChannelListing {
 
     #[graphql(name = "priorPrice")]
     pub prior_price: Option<crate::common::Money>,
+
+    #[graphql(name = "margin")]
+    pub margin: Option<i32>,
 
     #[graphql(name = "isAvailableForPurchase")]
     pub is_available_for_purchase: Option<bool>,

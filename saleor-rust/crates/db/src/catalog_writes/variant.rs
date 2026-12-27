@@ -114,6 +114,9 @@ pub struct VariantPatch {
     pub external_reference: Option<Option<String>>,
     pub metadata: Option<serde_json::Value>,
     pub private_metadata: Option<serde_json::Value>,
+    pub preorder_global_threshold: Option<Option<i32>>,
+    pub preorder_end_date: Option<Option<chrono::DateTime<chrono::Utc>>>,
+    pub is_preorder: Option<bool>,
 }
 
 pub async fn update_variant(db: &DatabaseConnection, id: i32, p: &VariantPatch) -> Result<()> {
@@ -140,7 +143,7 @@ pub async fn update_variant(db: &DatabaseConnection, id: i32, p: &VariantPatch) 
                 [ext.to_string().into(), id.into()],
             );
             if db.query_one(st).await.map_err(DbError::SeaOrm)?.is_some() {
-                return Err(DbError::Catalog("Variant with this External reference already exists.".into()));
+                return Err(DbError::Catalog("Product variant with this External reference already exists.".into()));
             }
         }
     }
@@ -171,6 +174,15 @@ pub async fn update_variant(db: &DatabaseConnection, id: i32, p: &VariantPatch) 
     if let Some(v) = p.private_metadata.as_ref() {
         push("private_metadata", v.to_string().into());
     }
+    if let Some(v) = p.preorder_global_threshold {
+        push("preorder_global_threshold", v.into());
+    }
+    if let Some(v) = p.preorder_end_date {
+        push("preorder_end_date", v.map(|d| d.fixed_offset()).into());
+    }
+    if let Some(v) = p.is_preorder {
+        push("is_preorder", v.into());
+    }
     let n = exec(
         db,
         &format!("UPDATE product_productvariant SET {} WHERE id = $1", sets.join(", ")),
@@ -200,6 +212,21 @@ pub async fn upsert_variant_listing(
     cost: Option<Decimal>,
     prior: Option<Decimal>,
     is_available_for_purchase: Option<bool>,
+) -> Result<()> {
+    upsert_variant_listing_full(db, variant_id, channel_id, price, cost, prior, is_available_for_purchase, None, false).await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn upsert_variant_listing_full(
+    db: &DatabaseConnection,
+    variant_id: i32,
+    channel_id: i32,
+    price: Decimal,
+    cost: Option<Decimal>,
+    prior: Option<Decimal>,
+    is_available_for_purchase: Option<bool>,
+    preorder_threshold: Option<i32>,
+    replace_optional: bool,
 ) -> Result<()> {
     if price < Decimal::ZERO {
         return Err(DbError::Catalog("price cannot be negative".into()));
@@ -244,14 +271,17 @@ pub async fn upsert_variant_listing(
             };
             push("price_amount", price.into());
             push("currency", currency.into());
-            if cost.is_some() {
+            if replace_optional || cost.is_some() {
                 push("cost_price_amount", cost.into());
             }
-            if prior.is_some() {
+            if replace_optional || prior.is_some() {
                 push("prior_price_amount", prior.into());
             }
             if let Some(avail) = is_available_for_purchase {
                 push("is_available_for_purchase", avail.into());
+            }
+            if let Some(th) = preorder_threshold {
+                push("preorder_quantity_threshold", th.into());
             }
             // Keep the denormalized discounted price in step (promotions
             // recompute it async in Saleor; dashboard reads this column).
@@ -264,9 +294,10 @@ pub async fn upsert_variant_listing(
                 &txn,
                 "INSERT INTO product_productvariantchannellisting \
                  (variant_id, channel_id, currency, price_amount, cost_price_amount, \
-                  prior_price_amount, discounted_price_amount, is_available_for_purchase) \
-                 VALUES ($1, $2, $3, $4, $5, $6, $4, $7)",
-                vec![variant_id.into(), channel_id.into(), currency.into(), price.into(), cost.into(), prior.into(), avail.into()],
+                  prior_price_amount, discounted_price_amount, is_available_for_purchase, \
+                  preorder_quantity_threshold) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $4, $7, $8)",
+                vec![variant_id.into(), channel_id.into(), currency.into(), price.into(), cost.into(), prior.into(), avail.into(), preorder_threshold.into()],
             )
             .await?;
         }

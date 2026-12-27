@@ -2664,7 +2664,24 @@ impl CommerceQuery {
     async fn gift_card(&self, ctx: &Context<'_>, id: ID) -> Result<Option<gen::GiftCard>> {
         crate::account::require_any_perm(ctx, &["manage_gift_card"]).await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let Some(gid) = saleor_rustify_db::catalog::parse_gid(&id.0) else { return Ok(None) };
+        let invalid = |ctx: &Context<'_>| {
+            let se = crate::common::graphql_error(&format!(
+                "Invalid ID: {}. Expected: GiftCard.", id.0
+            ))
+            .into_server_error(ctx.item.pos);
+            ctx.add_error(se);
+        };
+        let Some((kind, pk_s)) = crate::common::split_gid(&id.0) else {
+            invalid(ctx);
+            return Ok(None);
+        };
+        if kind != "GiftCard" {
+            return Ok(None);
+        }
+        let Ok(gid) = pk_s.parse::<i32>() else {
+            invalid(ctx);
+            return Ok(None);
+        };
         Ok(assemble_gift_card(db, gid).await.map_err(Error::new)?)
     }
 
@@ -7209,8 +7226,10 @@ impl CommerceMutation {
             return Ok(mk_err("GRAPHQL_ERROR", format!("Invalid ID: {raw_id}. Expected: PageType.")));
         };
         if let Err(e) = set_reason_reference_type(db, false, ptid).await {
-            let code = if e == "page type not found" { "NOT_FOUND" } else { "INVALID" };
-            return Ok(mk_err(code, e));
+            if e == "page type not found" {
+                return Ok(mk_err("NOT_FOUND", format!("Couldn't resolve to a node: {raw_id}")));
+            }
+            return Ok(mk_err("INVALID", e));
         }
         Ok(gen::ReturnSettingsUpdate { return_settings: Some(return_settings_view(db).await?), errors: vec![] })
     }
@@ -8615,7 +8634,7 @@ pub(crate) async fn assemble_gift_card(
     let mut euids: Vec<i32> = uids.clone();
     let mut eappids: Vec<i32> = vec![];
     let mut eoids: Vec<String> = vec![];
-    let mut evs: Vec<(i32, String, serde_json::Value, Option<i32>, Option<i32>, Option<String>)> = vec![];
+    let mut evs: Vec<(i32, Option<chrono::DateTime<chrono::Utc>>, String, serde_json::Value, Option<i32>, Option<i32>, Option<String>)> = vec![];
     for e in &erows {
         let eid: i32 = match e.try_get::<i32>("", "id") { Ok(v) => v, Err(_) => continue };
         let params: serde_json::Value = e.try_get::<serde_json::Value>("", "parameters").unwrap_or(serde_json::Value::Null);
@@ -8629,11 +8648,16 @@ pub(crate) async fn assemble_gift_card(
             eoids.push(o.to_string());
         }
         evs.push((eid,
+            e.try_get::<Option<chrono::DateTime<chrono::Utc>>>("", "date").ok().flatten(),
             e.try_get::<String>("", "type").unwrap_or_default(),
             params,
             e.try_get::<Option<i32>>("", "user_id").ok().flatten(),
             e.try_get::<Option<i32>>("", "app_id").ok().flatten(),
             e.try_get::<Option<uuid::Uuid>>("", "order_id").ok().flatten().map(|u| u.to_string())));
+    }
+    // The gift card's own app also needs resolving (GiftCard.app).
+    if let Some(a) = r.try_get::<Option<i32>>("", "app_id").ok().flatten() {
+        eappids.push(a);
     }
     euids.sort_unstable();
     euids.dedup();
@@ -8674,7 +8698,7 @@ pub(crate) async fn assemble_gift_card(
             .map(|d| money(d, cur.to_string()))
     };
     let mut events = vec![];
-    for (eid, etype, params, euid, eaid, eoid) in &evs {
+    for (eid, edate, etype, params, euid, eaid, eoid) in &evs {
         let bal = params.get("balance");
         let bal_cur = bal.and_then(|b| b.get("currency")).and_then(|c| c.as_str()).unwrap_or(&cur).to_string();
         let get_bal = |k: &str| bal.and_then(|b| b.get(k)).and_then(|v| mnode(v, &bal_cur));
@@ -8695,7 +8719,7 @@ pub(crate) async fn assemble_gift_card(
         };
         events.push(gen::GiftCardEvent {
             id: Some(ID(crate::common::gid("GiftCardEvent", eid))),
-            date: None,
+            date: edate.clone(),
             r#type: Some(etype.to_uppercase()),
             user: euid.and_then(|u| users.get(&u)).map(|u| Box::new(u.clone())),
             app: eaid.and_then(|a| apps.get(&a)).cloned(),
@@ -8703,8 +8727,8 @@ pub(crate) async fn assemble_gift_card(
             email: params.get("email").and_then(|v| v.as_str()).map(|s| s.to_string()),
             order_id: eoid.clone().map(|o| ID(crate::common::gid("Order", o))),
             order_number: eoid.clone().and_then(|o| onums.get(&o)).map(|n| n.to_string()),
-            tags: params.get("tags").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect()).unwrap_or_default(),
-            old_tags: params.get("old_tags").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect()).unwrap_or_default(),
+            tags: params.get("tags").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect()), 
+            old_tags: params.get("old_tags").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect()),
             balance: bal.map(|_| gen::GiftCardEventBalance {
                 initial_balance: get_bal("initial_balance"),
                 current_balance: get_bal("current_balance"),
@@ -8721,8 +8745,8 @@ pub(crate) async fn assemble_gift_card(
         .map(|d| crate::common::GqlDate(d.format("%Y-%m-%d").to_string()));
     // bought-in channel: BOUGHT event -> order -> channel slug (Saleor parity)
     let bought_oid: Option<String> = evs.iter()
-        .find(|(_, t, _, _, _, _)| t == "BOUGHT")
-        .and_then(|(_, _, _, _, _, o)| o.clone());
+        .find(|(_, _, t, _, _, _, _)| t == "BOUGHT")
+        .and_then(|(_, _, _, _, _, _, o)| o.clone());
     let mut bought_in_channel = None;
     if let Some(oid) = bought_oid {
         let corows = db.query_all(Statement::from_sql_and_values(

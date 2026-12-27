@@ -194,6 +194,15 @@ def _install_http_shim() -> None:
         merged = {"Content-Type": "application/json"}
         merged.update(_auth_header(client))
         merged.update(headers)
+        # Forward Django's runtime-overridable MAX_USER_ADDRESSES setting so
+        # `@override_settings(MAX_USER_ADDRESSES=N)` works over black-box HTTP.
+        try:
+            from django.conf import settings as _dj_settings
+            merged["X-Parity-Max-User-Addresses"] = str(
+                _dj_settings.MAX_USER_ADDRESSES
+            )
+        except Exception:
+            pass
         response = requests.post(
             RUST_GRAPHQL_URL,
             data=json.dumps(payload, cls=DjangoJSONEncoder).encode("utf8"),

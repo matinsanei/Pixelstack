@@ -43,6 +43,17 @@ pub async fn create_address(
     user_id: i32,
     input: &AddressInput,
 ) -> Result<i32> {
+    create_address_limited(db, user_id, input, MAX_USER_ADDRESSES).await
+}
+
+/// Like [`create_address`], with an explicit address-book limit (Django
+/// `settings.MAX_USER_ADDRESSES`, forwarded per request for parity tests).
+pub async fn create_address_limited(
+    db: &impl ConnectionTrait,
+    user_id: i32,
+    input: &AddressInput,
+    max_addresses: i64,
+) -> Result<i32> {
     if input.first_name.trim().is_empty() || input.street_1.trim().is_empty() || input.city.trim().is_empty() {
         return Err(fail("first name, street and city are required"));
     }
@@ -54,7 +65,7 @@ pub async fn create_address(
         .all(db)
         .await?
         .len() as u64;
-    if count >= MAX_USER_ADDRESSES as u64 {
+    if count >= max_addresses.max(1) as u64 {
         // Evict the oldest non-default address (Django `MAX_USER_ADDRESSES`).
         let rows: Vec<(i32,)> = db
             .query_all(sea_orm::Statement::from_sql_and_values(

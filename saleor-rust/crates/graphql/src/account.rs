@@ -8,6 +8,13 @@ use sea_orm::EntityTrait;
 use crate::context::{Bearer, GqlContext};
 use crate::gen;
 
+/// Effective address-book limit for this request (Django `MAX_USER_ADDRESSES`).
+fn max_user_addresses(ctx: &Context<'_>) -> i64 {
+    ctx.data_opt::<crate::context::MaxUserAddresses>()
+        .map(|m| m.0)
+        .unwrap_or(saleor_rustify_db::account_writes::MAX_USER_ADDRESSES)
+}
+
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "UserPermission", complex)]
 pub struct GqlUserPermission { pub code: String, pub name: String }
@@ -2146,7 +2153,7 @@ impl AccountMutation {
                 errors: vec![aerr("INVALID", Some(field.into()), msg)],
             });
         }
-        match saleor_rustify_db::account_writes::create_address(db, uid, &ai).await {
+        match saleor_rustify_db::account_writes::create_address_limited(db, uid, &ai, max_user_addresses(ctx)).await {
             Ok(aid) => {
                 let meta_val = input.metadata.as_ref().map(|v| crate::common::merge_metadata(&serde_json::Value::Null, v));
                 if let Err(e) = saleor_rustify_db::account_writes::apply_address_extras(
@@ -2631,7 +2638,7 @@ impl AccountMutation {
                 }],
             });
         }
-        match saleor_rustify_db::account_writes::create_address(db, uid, &ai).await {
+        match saleor_rustify_db::account_writes::create_address_limited(db, uid, &ai, max_user_addresses(ctx)).await {
             Ok(aid) => {
                 let meta_val = input.metadata.as_ref().map(|v| crate::common::merge_metadata(&serde_json::Value::Null, v));
                 if let Err(e) = saleor_rustify_db::account_writes::apply_address_extras(

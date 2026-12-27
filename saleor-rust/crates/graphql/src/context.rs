@@ -15,6 +15,11 @@ pub struct Bearer(pub String);
 #[derive(Clone, Debug)]
 pub struct RequestChannel(pub String);
 
+/// Request-scoped Django `MAX_USER_ADDRESSES` override (forwarded from the
+/// parity harness as a header so runtime `override_settings` works black-box).
+#[derive(Clone, Debug)]
+pub struct MaxUserAddresses(pub i64);
+
 #[derive(Clone)]
 pub struct GqlContext {
     pub db: Option<DatabaseConnection>,

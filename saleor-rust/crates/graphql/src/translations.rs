@@ -62,8 +62,10 @@ fn get_str(r: &sea_orm::QueryResult, c: &str) -> Option<String> {
 }
 
 fn get_json_text(r: &sea_orm::QueryResult, c: &str) -> Option<String> {
-    r.try_get::<serde_json::Value>("", c)
+    r.try_get::<Option<serde_json::Value>>("", c)
         .ok()
+        .flatten()
+        .filter(|v| !v.is_null())
         .map(|v| v.to_string())
 }
 

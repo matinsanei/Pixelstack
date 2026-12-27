@@ -2326,7 +2326,20 @@ impl CheckoutQuery {
             }
             None => return Ok(None),
         };
-        Ok(Some(assemble_full_checkout(db, token, &ch).await?))
+        // Only recalculate promotions/totals when the selection actually
+        // asks for pricing/line/shipping data. Basic fields (id, token,
+        // email) must not bump `discount_expiration` (Saleor parity).
+        let co_la = ctx.look_ahead();
+        let needs_refresh = [
+            "lines", "shippingMethods", "shippingMethod",
+            "availableShippingMethods", "deliveryMethod", "delivery",
+            "giftCards", "totalPrice", "subtotalPrice", "shippingPrice",
+            "total", "discount", "quantity", "problems",
+        ]
+        .iter()
+        .any(|f| co_la.field(f).exists());
+        let opts = CheckoutLoadOpts::from_ctx(ctx, !needs_refresh);
+        Ok(Some(assemble_full_checkout_opts(db, token, &ch, opts).await?))
     }
 
     /// Abandoned/active checkout list (Django `checkouts`; staff only).

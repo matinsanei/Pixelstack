@@ -293,6 +293,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     req = req.data(saleor_rustify_graphql::context::RequestChannel(ch));
                 }
             }
+            // SECURITY: only honor test-only parity header overrides when explicitly enabled.
+            if std::env::var("RUST_PARITY_ALLOW_TEST_HEADERS").as_deref() == Ok("1") {
+                if let Some(n) = headers
+                    .get("x-parity-max-user-addresses")
+                    .and_then(|v| v.to_str().ok())
+                    .and_then(|s| s.trim().parse::<i64>().ok())
+                {
+                    req = req.data(saleor_rustify_graphql::context::MaxUserAddresses(n));
+                }
+            }
             Json({
                 let resp = schema.execute(req).await;
                 let elapsed = start.elapsed();

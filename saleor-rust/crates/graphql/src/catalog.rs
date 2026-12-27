@@ -1408,9 +1408,12 @@ impl CatalogQuery {
                     let mut list = Vec::with_capacity(ids.len());
                     for i in ids {
                         let Some(id) = saleor_rustify_db::catalog::parse_gid(&i.0) else {
-                            return Err(Error::new(
+                            let se = Error::new(
                                 r#"{"ids":[{"message":"Invalid ID specified.","code":""}]}"#,
-                            ));
+                            )
+                            .into_server_error(ctx.item.pos);
+                            ctx.add_error(se);
+                            return Ok(None);
                         };
                         list.push(id);
                     }
@@ -1623,9 +1626,12 @@ impl CatalogQuery {
                 let mut list = Vec::with_capacity(ids.len());
                 for i in ids {
                     let Some(id) = saleor_rustify_db::catalog::parse_gid(&i.0) else {
-                        return Err(Error::new(
+                        let se = Error::new(
                             r#"{"ids":[{"message":"Invalid ID specified.","code":""}]}"#,
-                        ));
+                        )
+                        .into_server_error(ctx.item.pos);
+                        ctx.add_error(se);
+                        return Ok(None);
                     };
                     list.push(id);
                 }
@@ -2089,9 +2095,12 @@ impl CatalogQuery {
                 let mut list = Vec::with_capacity(ids.len());
                 for i in ids {
                     let Some(id) = saleor_rustify_db::catalog::parse_gid(&i.0) else {
-                        return Err(Error::new(
+                        let se = Error::new(
                             r#"{"ids":[{"message":"Invalid ID specified.","code":""}]}"#,
-                        ));
+                        )
+                        .into_server_error(ctx.item.pos);
+                        ctx.add_error(se);
+                        return Ok(None);
                     };
                     list.push(id);
                 }
@@ -2597,6 +2606,7 @@ pub(crate) struct VariantBatches {
             String,
             Option<rust_decimal::Decimal>,
             bool,
+            Option<i32>,
         )>,
     >,
     channels: std::collections::HashMap<i32, gen::Channel>,
@@ -2677,7 +2687,7 @@ pub(crate) async fn load_variant_batches(
         }
     }
     let mut chan_ids: HashSet<i32> = HashSet::new();
-    for r in q(format!("SELECT id, variant_id, channel_id, price_amount, cost_price_amount, currency, prior_price_amount, is_available_for_purchase FROM product_productvariantchannellisting WHERE variant_id IN ({in_list})"), params.clone())
+    for r in q(format!("SELECT id, variant_id, channel_id, price_amount, cost_price_amount, currency, prior_price_amount, is_available_for_purchase, preorder_quantity_threshold FROM product_productvariantchannellisting WHERE variant_id IN ({in_list})"), params.clone())
         .await.map_err(|e| Error::new(e.to_string()))? {
         if let (Ok(lid), Ok(vid), Ok(ch)) = (r.try_get::<i32>("", "id"), r.try_get::<i32>("", "variant_id"), r.try_get::<i32>("", "channel_id")) {
             chan_ids.insert(ch);
@@ -2688,6 +2698,7 @@ pub(crate) async fn load_variant_batches(
                 r.try_get::<String>("", "currency").unwrap_or_else(|_| "USD".into()),
                 r.try_get::<Option<rust_decimal::Decimal>>("", "prior_price_amount").ok().flatten(),
                 r.try_get::<bool>("", "is_available_for_purchase").unwrap_or(true),
+                r.try_get::<Option<i32>>("", "preorder_quantity_threshold").ok().flatten(),
             ));
         }
     }
@@ -2854,14 +2865,30 @@ pub(crate) fn build_variant(
         .unwrap_or_default()
         .into_iter()
         .map(
-            |(lid, ch, price, cost, cur, prior_price, is_avail)| gen::ProductVariantChannelListing {
-                id: Some(ID(crate::common::gid("ProductVariantChannelListing", lid))),
-                channel: m.channels.get(&ch).cloned(),
-                price: price.map(|p| money(p, cur.clone())),
-                cost_price: cost.map(|c| money(c, cur.clone())),
-                prior_price: prior_price.map(|p| money(p, cur.clone())),
-                is_available_for_purchase: Some(is_avail),
-                preorder_threshold: None,
+            |(lid, ch, price, cost, cur, prior_price, is_avail, preorder)| {
+                let margin = match (price, cost) {
+                    (Some(p), Some(c)) if p != rust_decimal::Decimal::ZERO => {
+                        ((p - c) / p * rust_decimal::Decimal::from(100))
+                            .round()
+                            .to_string()
+                            .parse::<i32>()
+                            .ok()
+                    }
+                    _ => None,
+                };
+                gen::ProductVariantChannelListing {
+                    id: Some(ID(crate::common::gid("ProductVariantChannelListing", lid))),
+                    channel: m.channels.get(&ch).cloned(),
+                    price: price.map(|p| money(p, cur.clone())),
+                    cost_price: cost.map(|c| money(c, cur.clone())),
+                    prior_price: prior_price.map(|p| money(p, cur.clone())),
+                    margin,
+                    is_available_for_purchase: Some(is_avail),
+                    preorder_threshold: preorder.map(|q| gen::PreorderThreshold {
+                        quantity: Some(q),
+                        sold_units: 0,
+                    }),
+                }
             },
         )
         .collect();
@@ -3192,7 +3219,7 @@ pub(crate) async fn assemble_list_products(
             for v in &p.variants {
                 if let Ok(vid) = v.id.parse::<i32>() {
                     if let Some(ls) = vb.vlist.get(&vid) {
-                        for (_, ch, price, _, cur, _, _) in ls {
+                        for (_, ch, price, _, cur, _, _, _) in ls {
                             if let Some(pr) = price {
                                 ranges
                                     .entry((pid, *ch))
@@ -6909,7 +6936,7 @@ impl CatalogWriteMutation {
                         product_variant: None,
                         errors: vec![perr_c(
                             "externalReference",
-                            "Variant with this External reference already exists.".into(),
+                            "Product variant with this External reference already exists.".into(),
                             gen::ProductErrorCode::UNIQUE,
                         )],
                     });
@@ -7023,14 +7050,35 @@ impl CatalogWriteMutation {
             attributes: None,
             values: None,
         };
-        let Some(vid) = resolve_variant(db, id, external_reference, sku).await? else {
+        let provided = usize::from(id.is_some())
+            + usize::from(external_reference.is_some())
+            + usize::from(sku.is_some());
+        if provided > 1 {
+            let msg = if id.is_some() && external_reference.is_some() {
+                "Argument 'id' cannot be combined with 'external_reference'"
+            } else if id.is_some() && sku.is_some() {
+                "Argument 'id' cannot be combined with 'sku'"
+            } else {
+                "Argument 'external_reference' cannot be combined with 'sku'"
+            };
             return Ok(gen::ProductVariantUpdate {
                 product_variant: None,
-                errors: vec![perr_c(
-                    "id",
-                    "variant not found".into(),
-                    gen::ProductErrorCode::NOTFOUND,
-                )],
+                errors: vec![perr_c("id", msg.into(), gen::ProductErrorCode::GRAPHQLERROR)],
+            });
+        }
+        let sel_ext = external_reference.clone();
+        let sel_sku = sku.clone();
+        let Some(vid) = resolve_variant(db, id, external_reference, sku).await? else {
+            let (field, msg) = if let Some(er) = sel_ext {
+                ("externalReference", format!("Couldn't resolve to a node: {er}"))
+            } else if sel_sku.is_some() {
+                ("sku", "variant not found".to_string())
+            } else {
+                ("id", "variant not found".to_string())
+            };
+            return Ok(gen::ProductVariantUpdate {
+                product_variant: None,
+                errors: vec![perr_c(field, msg, gen::ProductErrorCode::NOTFOUND)],
             });
         };
         if input.quantity_limit_per_customer.is_some_and(|l| l <= 0) {
@@ -7114,7 +7162,7 @@ impl CatalogWriteMutation {
                         product_variant: None,
                         errors: vec![perr_c(
                             "externalReference",
-                            "Variant with this External reference already exists.".into(),
+                            "Product variant with this External reference already exists.".into(),
                             gen::ProductErrorCode::UNIQUE,
                         )],
                     });
@@ -7130,6 +7178,12 @@ impl CatalogWriteMutation {
             external_reference: input.external_reference.clone().map(Some),
             metadata: merged(cur_md, input.metadata.clone()),
             private_metadata: merged(cur_pmd, input.private_metadata.clone()),
+            preorder_global_threshold: input
+                .preorder
+                .as_ref()
+                .map(|p| p.global_threshold),
+            preorder_end_date: input.preorder.as_ref().map(|p| p.end_date),
+            is_preorder: input.preorder.as_ref().map(|_| true),
         };
         match saleor_rustify_db::catalog_writes::update_variant(db, vid, &patch).await {
             Ok(()) => {
@@ -7237,6 +7291,40 @@ impl CatalogWriteMutation {
                 errors: vec![lerr(Some("id".into()), "variant not found".into())],
             });
         };
+        let mk = |field: Option<String>, msg: &str, code: &str, channels: Vec<ID>| {
+            let mut e = lerr(field, msg.to_string());
+            e.code = Some(code.to_string());
+            e.channels = channels;
+            e
+        };
+        // Duplicated channel ids -> DUPLICATED_INPUT_ITEM.
+        let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let mut dups: Vec<ID> = vec![];
+        for l in &input {
+            if !seen.insert(l.channel_id.0.clone()) && !dups.iter().any(|d| d.0 == l.channel_id.0) {
+                dups.push(ID(l.channel_id.0.clone()));
+            }
+        }
+        if !dups.is_empty() {
+            return Ok(gen::ProductVariantChannelListingUpdate {
+                variant: None,
+                errors: vec![mk(Some("channelId".into()), "Duplicated channel ID.", "DUPLICATED_INPUT_ITEM", dups)],
+            });
+        }
+        // Resolve channels and validate product assignment + price precision.
+        let pid_prod: Option<i32> = {
+            use sea_orm::{EntityTrait, QuerySelect};
+            saleor_rustify_db::entities::product_productvariant::Entity::find_by_id(vid)
+                .select_only()
+                .column(saleor_rustify_db::entities::product_productvariant::Column::ProductId)
+                .into_tuple::<i32>()
+                .one(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+        };
+        let mut parsed: Vec<(i32, String, rust_decimal::Decimal, Option<rust_decimal::Decimal>, Option<rust_decimal::Decimal>, Option<i32>, Option<bool>)> = vec![];
+        let mut unassigned: Vec<ID> = vec![];
+        let mut price_errs: Vec<gen::ProductChannelListingError> = vec![];
         for l in &input {
             let Some(ch) = saleor_rustify_db::catalog::parse_gid(&l.channel_id.0) else {
                 return Ok(gen::ProductVariantChannelListingUpdate {
@@ -7244,6 +7332,55 @@ impl CatalogWriteMutation {
                     errors: vec![lerr(Some("channelId".into()), "bad channel id".into())],
                 });
             };
+            use sea_orm::{ConnectionTrait, Statement};
+            let cur_row = db
+                .query_one(Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "SELECT currency_code FROM channel_channel WHERE id = $1",
+                    [ch.into()],
+                ))
+                .await
+                .map_err(|e| Error::new(e.to_string()))?;
+            let currency = cur_row
+                .and_then(|r| r.try_get::<String>("", "currency_code").ok())
+                .unwrap_or_else(|| "USD".into());
+            // Product must be assigned to the channel (ProductChannelListing).
+            let assigned = if let Some(pid) = pid_prod {
+                db.query_one(Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "SELECT 1 FROM product_productchannellisting WHERE product_id = $1 AND channel_id = $2 LIMIT 1",
+                    [pid.into(), ch.into()],
+                ))
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+                .is_some()
+            } else {
+                true
+            };
+            if !assigned {
+                unassigned.push(ID(l.channel_id.0.clone()));
+            }
+            let precision = saleor_rustify_core::discount::currency_precision(&currency) as i32;
+            let check_prec = |raw: &str, field: &str, errs: &mut Vec<gen::ProductChannelListingError>| {
+                if let Ok(d) = raw.trim().parse::<rust_decimal::Decimal>() {
+                    let scale = d.normalize().scale() as i32;
+                    if scale > precision {
+                        errs.push(mk(
+                            Some(field.into()),
+                            &format!("Value cannot have more than {precision} decimal places."),
+                            "INVALID",
+                            vec![ID(l.channel_id.0.clone())],
+                        ));
+                    }
+                }
+            };
+            check_prec(&l.price.0, "price", &mut price_errs);
+            if let Some(c) = l.cost_price.as_ref() {
+                check_prec(&c.0, "costPrice", &mut price_errs);
+            }
+            if let Some(c) = l.prior_price.as_ref() {
+                check_prec(&c.0, "priorPrice", &mut price_errs);
+            }
             let price: rust_decimal::Decimal = match l.price.0.parse() {
                 Ok(p) => p,
                 Err(_) => {
@@ -7257,8 +7394,19 @@ impl CatalogWriteMutation {
                 l.cost_price.as_ref().and_then(|c| c.0.parse().ok());
             let prior: Option<rust_decimal::Decimal> =
                 l.prior_price.as_ref().and_then(|c| c.0.parse().ok());
-            if let Err(e) = saleor_rustify_db::catalog_writes::upsert_variant_listing(
-                db, vid, ch, price, cost, prior, l.is_available_for_purchase,
+            parsed.push((ch, l.channel_id.0.clone(), price, cost, prior, l.preorder_threshold, l.is_available_for_purchase));
+        }
+        let mut errors: Vec<gen::ProductChannelListingError> = vec![];
+        if !unassigned.is_empty() {
+            errors.push(mk(Some("input".into()), "Product not available in channels.", "PRODUCT_NOT_ASSIGNED_TO_CHANNEL", unassigned));
+        }
+        errors.extend(price_errs);
+        if !errors.is_empty() {
+            return Ok(gen::ProductVariantChannelListingUpdate { variant: None, errors });
+        }
+        for (ch, _gid, price, cost, prior, preorder, avail) in parsed {
+            if let Err(e) = saleor_rustify_db::catalog_writes::upsert_variant_listing_full(
+                db, vid, ch, price, cost, prior, avail, preorder, true,
             )
             .await
             {
@@ -9022,7 +9170,7 @@ impl CatalogWriteMutation {
                     if !seen_exts.insert(ext.clone()) {
                         pre_errors[idx].push(berr(
                             Some("externalReference".into()),
-                            "Variant with this External reference already exists.".into(),
+                            "Product variant with this External reference already exists.".into(),
                             Some("UNIQUE".into()),
                             vec![],
                             vec![],
@@ -9042,7 +9190,7 @@ impl CatalogWriteMutation {
                         if clash {
                             pre_errors[idx].push(berr(
                                 Some("externalReference".into()),
-                                "Variant with this External reference already exists.".into(),
+                                "Product variant with this External reference already exists.".into(),
                                 Some("UNIQUE".into()),
                                 vec![],
                                 vec![],
@@ -9239,6 +9387,9 @@ impl CatalogWriteMutation {
                 external_reference: v.external_reference.clone().map(Some),
                 metadata: merged(cur_md, v.metadata.clone()),
                 private_metadata: merged(cur_pmd, v.private_metadata.clone()),
+                preorder_global_threshold: None,
+                preorder_end_date: None,
+                is_preorder: None,
             };
             if let Err(e) = saleor_rustify_db::catalog_writes::update_variant(db, vid, &patch).await
             {
@@ -9349,7 +9500,7 @@ impl CatalogWriteMutation {
                     if !seen_exts.insert(ext.clone()) {
                         pre_errors[idx].push(berr(
                             Some("externalReference".into()),
-                            "Variant with this External reference already exists.".into(),
+                            "Product variant with this External reference already exists.".into(),
                             Some("UNIQUE".into()),
                             vec![],
                             vec![],
@@ -9368,7 +9519,7 @@ impl CatalogWriteMutation {
                         if clash {
                             pre_errors[idx].push(berr(
                                 Some("externalReference".into()),
-                                "Variant with this External reference already exists.".into(),
+                                "Product variant with this External reference already exists.".into(),
                                 Some("UNIQUE".into()),
                                 vec![],
                                 vec![],

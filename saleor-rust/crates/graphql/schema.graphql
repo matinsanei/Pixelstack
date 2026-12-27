@@ -3048,13 +3048,11 @@ type GiftCard implements Node & ObjectWithMetadata {
 	created: DateTime
 	createdBy: User
 	createdByEmail: String
-	assignedTo: User
 	assignedToEmail: String
 	lastUsedOn: DateTime
 	expiryDate: Date
 	app: App
 	product: Product
-	events: [GiftCardEvent!]!
 	tags: [GiftCardTag!]!
 	boughtInChannel: String
 	isActive: Boolean
@@ -3063,6 +3061,8 @@ type GiftCard implements Node & ObjectWithMetadata {
 	user: User
 	usedBy: User
 	usedByEmail: String
+	assignedTo: User
+	events(filter: GiftCardEventFilterInput): [GiftCardEvent!]!
 	startDate: DateTime
 	endDate: DateTime
 	genIfaceId: ID
@@ -3175,18 +3175,18 @@ type GiftCardEvent implements Node {
 	id: ID
 	date: DateTime
 	type: String
-	user: User
 	app: App
 	message: String
 	email: String
 	orderId: ID
 	orderNumber: String
-	tags: [String!]!
-	oldTags: [String!]!
+	tags: [String!]
+	oldTags: [String!]
 	balance: GiftCardEventBalance
 	assignedTo: GiftCardEventAssignment
 	expiryDate: Date
 	oldExpiryDate: Date
+	user: User
 	genIfaceId: ID
 }
 
@@ -3202,6 +3202,30 @@ type GiftCardEventBalance {
 	currentBalance: Money
 	oldInitialBalance: Money
 	oldCurrentBalance: Money
+}
+
+input GiftCardEventFilterInput {
+	type: GiftCardEventsEnum
+	orders: [ID!]
+}
+
+enum GiftCardEventsEnum {
+	ISSUED
+	BOUGHT
+	UPDATED
+	ACTIVATED
+	DEACTIVATED
+	BALANCE_RESET
+	EXPIRY_DATE_UPDATED
+	TAGS_UPDATED
+	SENT_TO_CUSTOMER
+	RESENT
+	NOTE_ADDED
+	USED_IN_ORDER
+	REFUNDED_IN_ORDER
+	BALANCE_ADJUSTED
+	ASSIGNED_TO_USER
+	UNASSIGNED_FROM_USER
 }
 
 input GiftCardFilterInput {
@@ -8681,6 +8705,7 @@ type ProductVariantChannelListing implements Node {
 	price: Money
 	costPrice: Money
 	priorPrice: Money
+	margin: Int
 	isAvailableForPurchase: Boolean
 	preorderThreshold: PreorderThreshold
 	genIfaceId: ID

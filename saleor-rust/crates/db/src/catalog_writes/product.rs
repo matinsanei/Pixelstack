@@ -516,6 +516,9 @@ pub async fn create_bulk_product(db: &DatabaseConnection, p: &NewBulkProduct) ->
                     external_reference: None,
                     metadata: Some(v.metadata.clone()),
                     private_metadata: Some(v.private_metadata.clone()),
+                    preorder_global_threshold: None,
+                    preorder_end_date: None,
+                    is_preorder: None,
                 },
             )
             .await?;
