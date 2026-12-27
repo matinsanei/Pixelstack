@@ -24,6 +24,15 @@ spec:
     - podSelector:
         matchLabels:
           role: database-proxy
+    - podSelector:
+        matchExpressions:
+        - key: app
+          operator: In
+          values:
+          - strapi-db-init
+          - saleor-db-init
+          - saleor-migrate
+          - saleor-init
     ports:
     - protocol: TCP
       port: 5432
@@ -82,6 +91,10 @@ spec:
         matchLabels:
           role: ingress
     ports:
+    - protocol: TCP
+      port: 3000
+    - protocol: TCP
+      port: 3100
     - protocol: TCP
       port: 4000
     - protocol: TCP
@@ -157,6 +170,256 @@ spec:
     ports:
     - protocol: TCP
       port: 443
+
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ingress-network-policy
+  namespace: pixelstack
+spec:
+  podSelector:
+    matchLabels:
+      role: ingress
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  - ports:
+    - protocol: TCP
+      port: 80
+    - protocol: TCP
+      port: 443
+  egress:
+  - to:
+    - podSelector:
+        matchLabels:
+          role: frontend
+    - podSelector:
+        matchLabels:
+          role: backend
+    - podSelector:
+        matchLabels:
+          role: cms
+    - podSelector:
+        matchLabels:
+          role: ecommerce
+    - podSelector:
+        matchLabels:
+          role: monitoring
+  - to:
+    - podSelector:
+        matchLabels:
+          acme.cert-manager.io/http01-solver: "true"
+    ports:
+    - protocol: TCP
+      port: 8089
+  - to:
+    - namespaceSelector: {}
+    ports:
+    - protocol: TCP
+      port: 53
+    - protocol: UDP
+      port: 53
+
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cert-manager-http01-solver-network-policy
+  namespace: pixelstack
+spec:
+  podSelector:
+    matchLabels:
+      acme.cert-manager.io/http01-solver: "true"
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          role: ingress
+    ports:
+    - protocol: TCP
+      port: 8089
+
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: database-init-jobs-network-policy
+  namespace: pixelstack
+spec:
+  podSelector:
+    matchExpressions:
+    - key: app
+      operator: In
+      values:
+      - strapi-db-init
+      - saleor-db-init
+      - saleor-migrate
+      - saleor-init
+  policyTypes:
+  - Egress
+  egress:
+  - to:
+    - podSelector:
+        matchLabels:
+          role: database
+    ports:
+    - protocol: TCP
+      port: 5432
+  - to:
+    - podSelector:
+        matchLabels:
+          role: storage
+    ports:
+    - protocol: TCP
+      port: 9000
+  - to:
+    - namespaceSelector: {}
+    ports:
+    - protocol: TCP
+      port: 53
+    - protocol: UDP
+      port: 53
+
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cms-network-policy
+  namespace: pixelstack
+spec:
+  podSelector:
+    matchLabels:
+      role: cms
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          role: frontend
+    - podSelector:
+        matchLabels:
+          role: ingress
+    - podSelector:
+        matchLabels:
+          role: backend
+    ports:
+    - protocol: TCP
+      port: 1337
+  egress:
+  - to:
+    - podSelector:
+        matchLabels:
+          role: database
+    - podSelector:
+        matchLabels:
+          role: cache
+    - podSelector:
+        matchLabels:
+          role: storage
+  - to:
+    - namespaceSelector: {}
+    ports:
+    - protocol: TCP
+      port: 53
+    - protocol: UDP
+      port: 53
+
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ecommerce-network-policy
+  namespace: pixelstack
+spec:
+  podSelector:
+    matchLabels:
+      role: ecommerce
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          role: frontend
+    - podSelector:
+        matchLabels:
+          role: ingress
+    - podSelector:
+        matchLabels:
+          role: backend
+    ports:
+    - protocol: TCP
+      port: 8000
+  egress:
+  - to:
+    - podSelector:
+        matchLabels:
+          role: database
+    - podSelector:
+        matchLabels:
+          role: cache
+    - podSelector:
+        matchLabels:
+          role: storage
+  - to:
+    - namespaceSelector: {}
+    ports:
+    - protocol: TCP
+      port: 53
+    - protocol: UDP
+      port: 53
+
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: database-proxy-network-policy
+  namespace: pixelstack
+spec:
+  podSelector:
+    matchLabels:
+      role: database-proxy
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          role: backend
+    - podSelector:
+        matchLabels:
+          role: cms
+    - podSelector:
+        matchLabels:
+          role: ecommerce
+    ports:
+    - protocol: TCP
+      port: 5432
+    - protocol: TCP
+      port: 6432
+  egress:
+  - to:
+    - podSelector:
+        matchLabels:
+          role: database
+    ports:
+    - protocol: TCP
+      port: 5432
+  - to:
+    - namespaceSelector: {}
+    ports:
+    - protocol: TCP
+      port: 53
+    - protocol: UDP
+      port: 53
 
 ---
 apiVersion: networking.k8s.io/v1

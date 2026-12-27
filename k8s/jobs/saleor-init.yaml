@@ -86,6 +86,8 @@ spec:
               configMapKeyRef:
                 name: pixelstack-config
                 key: MINIO_ENDPOINT
+          # Existing installations: add SALEOR_SUPERUSER_PASSWORD to pixelstack-secrets before running this Job:
+          # kubectl patch secret pixelstack-secrets -n pixelstack -p '{"stringData":{"SALEOR_SUPERUSER_PASSWORD":"<password>"}}'
           - name: SALEOR_SUPERUSER_PASSWORD
             valueFrom:
               secretKeyRef:
