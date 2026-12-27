@@ -53,6 +53,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+
       - name: Clone pinned upstream Saleor ${{ env.SALEOR_VERSION }}
         run: |
           git clone --depth 1 --branch "${SALEOR_VERSION}" \
@@ -60,7 +63,7 @@ jobs:
 
       - name: Compute venv cache key
         id: key
-        run: echo "hash=$(sha256sum /tmp/saleor-upstream/requirements_dev.txt | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+        run: echo "hash=$(sha256sum /tmp/saleor-upstream/uv.lock | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
       - name: Cache upstream Saleor venv
         id: venv-cache
@@ -69,7 +72,7 @@ jobs:
           path: /tmp/saleor-upstream/.venv
           key: saleor-venv-${{ env.SALEOR_VERSION }}-${{ steps.key.outputs.hash }}
 
-      - name: Install system deps and build venv (on cache miss)
+      - name: Install system deps and build venv with uv (on cache miss)
         if: steps.venv-cache.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update -qq
@@ -82,9 +85,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             libmagic1 libpq-dev libcairo2 libpango-1.0-0 libpangocairo-1.0-0 \
             libgdk-pixbuf-2.0-0 libffi-dev shared-mime-info xmlsec1 libxmlsec1-openssl
-          python3 -m venv /tmp/saleor-upstream/.venv
-          /tmp/saleor-upstream/.venv/bin/pip install --upgrade pip
-          /tmp/saleor-upstream/.venv/bin/pip install -r /tmp/saleor-upstream/requirements_dev.txt
+          cd /tmp/saleor-upstream
+          uv sync --frozen --group dev --python 3.12
 
   parity:
     name: "Parity: ${{ matrix.shard.name }}"
@@ -181,13 +183,15 @@ jobs:
           restore-keys: |
             saleor-venv-${{ env.SALEOR_VERSION }}-
 
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+
       - name: Fallback venv install (if cache restore missed)
         run: |
           if [ ! -x /tmp/saleor-upstream/.venv/bin/pytest ]; then
             sudo apt-get install -y --no-install-recommends libpq-dev libffi-dev
-            python3 -m venv /tmp/saleor-upstream/.venv
-            /tmp/saleor-upstream/.venv/bin/pip install --upgrade pip
-            /tmp/saleor-upstream/.venv/bin/pip install -r /tmp/saleor-upstream/requirements_dev.txt
+            cd /tmp/saleor-upstream
+            uv sync --frozen --group dev --python 3.12
           else
             echo "Restored cached Saleor venv successfully."
           fi
