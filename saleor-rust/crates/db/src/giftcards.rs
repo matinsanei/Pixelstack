@@ -460,6 +460,15 @@ pub async fn set_active_with_app(
     use sea_orm::TransactionTrait;
     let txn = db.begin().await?;
     let card = lock_card(&txn, code).await?;
+    if active {
+        if let Some(exp) = card.expiry_date {
+            if exp < today() {
+                return Err(DbError::GiftCardNotApplicable(
+                    "cannot activate expired gift card".into(),
+                ));
+            }
+        }
+    }
     if card.is_active == active {
         txn.commit().await?;
         return Ok(card);
@@ -824,11 +833,25 @@ pub async fn unassign_with_app(
     if card.assigned_to_id.is_none() && card.assigned_to_email.is_none() {
         return Err(DbError::GiftCardNotApplicable("gift card is not assigned".into()));
     }
+    let old_uid = card.assigned_to_id;
+    let old_email = card.assigned_to_email.clone();
     let mut am: giftcard_giftcard::ActiveModel = card.into();
     am.assigned_to_id = Set(None);
     am.assigned_to_email = Set(None);
     let updated = am.update(&txn).await?;
-    write_event_with_app(&txn, updated.id, "unassigned", json!({}), actor_id, app_id, None).await?;
+    write_event_with_app(
+        &txn,
+        updated.id,
+        "unassigned_from_user",
+        json!({
+            "previous_assigned_to_id": old_uid,
+            "previous_assigned_to_email": old_email,
+        }),
+        actor_id,
+        app_id,
+        None,
+    )
+    .await?;
     txn.commit().await?;
     Ok(updated)
 }

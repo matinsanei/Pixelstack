@@ -200,9 +200,23 @@ pub async fn update_collection_listings(
     publish: &[(i32, bool)],
     unpublish: &[i32],
 ) -> Result<()> {
+    let with_dates: Vec<(i32, bool, Option<chrono::DateTime<chrono::Utc>>)> = publish
+        .iter()
+        .map(|(ch, pub_)| (*ch, *pub_, None))
+        .collect();
+    update_collection_listings_with_dates(db, collection_id, &with_dates, unpublish).await
+}
+
+/// Collection channel listings with optional `published_at` persistence.
+pub async fn update_collection_listings_with_dates(
+    db: &DatabaseConnection,
+    collection_id: i32,
+    publish: &[(i32, bool, Option<chrono::DateTime<chrono::Utc>>)],
+    unpublish: &[i32],
+) -> Result<()> {
     use crate::entities::product_collectionchannellisting;
     let txn = db.begin().await?;
-    for (ch, pub_) in publish {
+    for (ch, pub_, pub_at) in publish {
         let existing = product_collectionchannellisting::Entity::find()
             .filter(product_collectionchannellisting::Column::CollectionId.eq(collection_id))
             .filter(product_collectionchannellisting::Column::ChannelId.eq(*ch))
@@ -212,11 +226,15 @@ pub async fn update_collection_listings(
             Some(row) => {
                 let mut am: product_collectionchannellisting::ActiveModel = row.into();
                 am.is_published = Set(*pub_);
+                if let Some(dt) = pub_at {
+                    am.published_at = Set(Some((*dt).into()));
+                }
                 am.update(&txn).await?;
             }
             None => {
                 product_collectionchannellisting::ActiveModel {
                     is_published: Set(*pub_),
+                    published_at: Set(pub_at.map(Into::into)),
                     channel_id: Set(*ch),
                     collection_id: Set(collection_id),
                     ..Default::default()

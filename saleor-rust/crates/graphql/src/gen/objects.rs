@@ -4462,13 +4462,13 @@ impl GiftCardEvent {
 
 
 #[derive(SimpleObject, Clone)]
-#[graphql(name = "GiftCardEventAssignment")]
+#[graphql(name = "GiftCardEventAssignment", complex)]
 pub struct GiftCardEventAssignment {
 
-    #[graphql(name = "oldAssignedTo")]
+    #[graphql(skip)]
     pub old_assigned_to: Option<Box<User>>,
 
-    #[graphql(name = "currentAssignedTo")]
+    #[graphql(skip)]
     pub current_assigned_to: Option<Box<User>>,
 
     #[graphql(name = "oldAssignedToEmail")]
@@ -4477,6 +4477,42 @@ pub struct GiftCardEventAssignment {
     #[graphql(name = "currentAssignedToEmail")]
     pub current_assigned_to_email: Option<String>,
 
+}
+
+#[ComplexObject]
+impl GiftCardEventAssignment {
+    #[graphql(name = "oldAssignedTo")]
+    async fn old_assigned_to(&self, ctx: &Context<'_>) -> Result<Option<Box<User>>> {
+        check_assigned_to_user_access(ctx, self.old_assigned_to.as_deref()).await?;
+        Ok(self.old_assigned_to.clone())
+    }
+
+    #[graphql(name = "currentAssignedTo")]
+    async fn current_assigned_to(&self, ctx: &Context<'_>) -> Result<Option<Box<User>>> {
+        check_assigned_to_user_access(ctx, self.current_assigned_to.as_deref()).await?;
+        Ok(self.current_assigned_to.clone())
+    }
+}
+
+async fn check_assigned_to_user_access(
+    ctx: &Context<'_>,
+    target: Option<&User>,
+) -> Result<()> {
+    if let Some(target_uid) = target
+        .and_then(|u| u.id.as_ref())
+        .and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))
+    {
+        if let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) {
+            if let Ok((uid, _)) = crate::account::requester(ctx, db).await {
+                if uid == target_uid {
+                    return Ok(());
+                }
+            }
+        }
+    }
+    crate::account::require_any_perm(ctx, &["manage_users", "manage_staff"])
+        .await
+        .map(|_| ())
 }
 
 
@@ -8342,6 +8378,31 @@ pub struct ProductMedia {
 #[ComplexObject]
 impl ProductMedia {
 
+    #[graphql(name = "translation")]
+    async fn translation(&self, ctx: &Context<'_>, #[graphql(name = "languageCode")] language_code: LanguageCodeEnum) -> Option<crate::translations::GqlProductMediaTranslation> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let mid: i32 = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        let lang = crate::gen::language_code_value(&language_code);
+        use sea_orm::{ConnectionTrait, Statement};
+        let row = db
+            .query_one(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "SELECT id, language_code, alt FROM product_productmediatranslation WHERE product_media_id = $1::int AND language_code = $2 LIMIT 1",
+                [mid.into(), lang.into()],
+            ))
+            .await
+            .ok()
+            .flatten()?;
+        let tid = row.try_get::<i32>("", "id").ok()?;
+        let lc = row.try_get::<String>("", "language_code").ok()?;
+        let alt = row.try_get::<Option<String>>("", "alt").ok().flatten().unwrap_or_default();
+        Some(crate::translations::GqlProductMediaTranslation {
+            id: ID(crate::common::gid("ProductMediaTranslation", tid)),
+            language: crate::translations::language_display(&lc),
+            alt,
+        })
+    }
+
     #[graphql(name = "url")]
     async fn url(&self, ctx: &Context<'_>, #[graphql(name = "size")] _arg_size: Option<i32>, #[graphql(name = "format")] _arg_format: Option<ThumbnailFormatEnum>) -> Option<String> {
 
@@ -9860,7 +9921,9 @@ impl PromotionRule {
 
     #[graphql(name = "giftsLimit")]
     async fn gifts_limit(&self) -> Option<i32> {
-        None
+        // Upstream Saleor 3.23 defines `gifts_limit = graphene.Int(default_value=1)`
+        // with no DB column on `discount_promotionrule`.
+        Some(1)
     }
 
     pub async fn gen_iface_id(&self) -> Option<ID> {
@@ -10246,10 +10309,11 @@ impl Sale {
     }
 
     #[graphql(name = "translation")]
-    async fn translation(&self, #[graphql(name = "languageCode")] _arg_language_code: LanguageCodeEnum) -> Option<SaleTranslation> {
-
-        None
-
+    async fn translation(&self, ctx: &Context<'_>, #[graphql(name = "languageCode")] language_code: LanguageCodeEnum) -> Option<SaleTranslation> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let old_sale_id = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        let lang = crate::gen::language_code_value(&language_code);
+        lookup_sale_translation(db, old_sale_id, lang).await
     }
 
     pub async fn gen_iface_id(&self) -> Option<ID> {
@@ -10368,10 +10432,16 @@ impl SaleTranslatableContent {
     }
 
     #[graphql(name = "translation")]
-    async fn translation(&self, #[graphql(name = "languageCode")] _arg_language_code: LanguageCodeEnum) -> Option<SaleTranslation> {
-
-        None
-
+    async fn translation(&self, ctx: &Context<'_>, #[graphql(name = "languageCode")] language_code: LanguageCodeEnum) -> Option<SaleTranslation> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let old_sale_id = self
+            .sale
+            .as_ref()
+            .and_then(|s| s.id.as_ref())
+            .or(self.id.as_ref())
+            .and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        let lang = crate::gen::language_code_value(&language_code);
+        lookup_sale_translation(db, old_sale_id, lang).await
     }
 
     pub async fn gen_iface_id(&self) -> Option<ID> {
@@ -10380,6 +10450,35 @@ impl SaleTranslatableContent {
 
     }
 
+}
+
+async fn lookup_sale_translation(
+    db: &sea_orm::DatabaseConnection,
+    old_sale_id: i32,
+    lang: &str,
+) -> Option<SaleTranslation> {
+    use sea_orm::{ConnectionTrait, Statement};
+    let row = db
+        .query_one(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT t.id, t.language_code, t.name \
+             FROM discount_promotiontranslation t \
+             JOIN discount_promotion p ON p.id = t.promotion_id \
+             WHERE p.old_sale_id = $1::int AND t.language_code = $2 \
+             LIMIT 1",
+            [old_sale_id.into(), lang.into()],
+        ))
+        .await
+        .ok()
+        .flatten()?;
+    let tid = row.try_get::<i32>("", "id").ok()?;
+    let lc = row.try_get::<String>("", "language_code").ok()?;
+    let name = row.try_get::<Option<String>>("", "name").ok().flatten();
+    Some(SaleTranslation {
+        id: Some(ID(crate::common::gid("SaleTranslation", tid))),
+        language: Some(crate::translations::language_display(&lc)),
+        name,
+    })
 }
 
 
@@ -13554,10 +13653,83 @@ pub struct Warehouse {
 impl Warehouse {
 
     #[graphql(name = "shippingZones")]
-    async fn shipping_zones(&self, #[graphql(name = "before")] _arg_before: Option<String>, #[graphql(name = "after")] _arg_after: Option<String>, #[graphql(name = "first")] _arg_first: Option<i32>, #[graphql(name = "last")] _arg_last: Option<i32>) -> Option<ShippingZoneCountableConnection> {
-
-        None
-
+    async fn shipping_zones(&self, ctx: &Context<'_>, #[graphql(name = "before")] _arg_before: Option<String>, #[graphql(name = "after")] after: Option<String>, #[graphql(name = "first")] first: Option<i32>, #[graphql(name = "last")] _arg_last: Option<i32>) -> Option<ShippingZoneCountableConnection> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let wid = self.id.as_ref().and_then(|i| crate::common::parse_uuid_gid(&i.0))?;
+        use sea_orm::{ConnectionTrait, Statement};
+        let rows = db
+            .query_all(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "SELECT sz.id, sz.name, sz.description, sz.countries, sz.\"default\", sz.metadata, sz.private_metadata \
+                 FROM warehouse_warehouse_shipping_zones wz \
+                 JOIN shipping_shippingzone sz ON sz.id = wz.shippingzone_id \
+                 WHERE wz.warehouse_id = $1::uuid \
+                 ORDER BY sz.name ASC, sz.id ASC",
+                [wid.into()],
+            ))
+            .await
+            .ok()?;
+        let total = rows.len();
+        let off = after.as_deref().and_then(crate::common::decode_cursor).unwrap_or(0);
+        let lim = first.unwrap_or(100).clamp(0, 100) as usize;
+        let slice: Vec<_> = rows.into_iter().skip(off).take(lim).collect();
+        let has_next_page = off + slice.len() < total;
+        let edges: Vec<ShippingZoneCountableEdge> = slice
+            .into_iter()
+            .enumerate()
+            .filter_map(|(idx, r)| {
+                let zid = r.try_get::<i32>("", "id").ok()?;
+                let countries: Vec<crate::common::GqlCountryDisplay> = r
+                    .try_get::<String>("", "countries")
+                    .unwrap_or_default()
+                    .split(',')
+                    .map(|s| s.trim())
+                    .filter(|s| !s.is_empty())
+                    .map(|code| crate::common::GqlCountryDisplay {
+                        code: code.to_string(),
+                        country: crate::common::country_name(code),
+                    })
+                    .collect();
+                let metadata = r
+                    .try_get::<serde_json::Value>("", "metadata")
+                    .ok()
+                    .map(|v| crate::common::json_to_metadata_items(&v))
+                    .unwrap_or_default();
+                let private_metadata = r
+                    .try_get::<serde_json::Value>("", "private_metadata")
+                    .ok()
+                    .map(|v| crate::common::json_to_metadata_items(&v))
+                    .unwrap_or_default();
+                Some(ShippingZoneCountableEdge {
+                    cursor: Some(crate::common::encode_cursor(off + idx)),
+                    node: Some(ShippingZone {
+                        id: Some(ID(crate::common::gid("ShippingZone", zid))),
+                        private_metadata,
+                        metadata,
+                        name: r.try_get::<String>("", "name").ok(),
+                        default: r.try_get::<bool>("", "default").ok(),
+                        price_range: None,
+                        countries,
+                        shipping_methods: vec![],
+                        warehouses: vec![],
+                        channels: vec![],
+                        description: r.try_get::<String>("", "description").ok(),
+                    }),
+                })
+            })
+            .collect();
+        let start_cursor = edges.first().and_then(|e| e.cursor.clone());
+        let end_cursor = edges.last().and_then(|e| e.cursor.clone());
+        Some(ShippingZoneCountableConnection {
+            page_info: Some(crate::common::PageInfo {
+                has_next_page,
+                has_previous_page: off > 0,
+                start_cursor,
+                end_cursor,
+            }),
+            edges,
+            total_count: Some(total as i32),
+        })
     }
 
     #[graphql(name = "stocks")]

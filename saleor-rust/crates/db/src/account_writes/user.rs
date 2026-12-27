@@ -222,7 +222,11 @@ pub async fn update_user(
             txn.rollback().await?;
             return Err(fail("you cannot deactivate a superuser account"));
         }
-        if tgt.is_staff && !manageable_after_removal(&txn, Some(target_id)).await? {
+        if tgt.is_staff
+            && !not_manageable_permissions_after_user_removal(&txn, target_id)
+                .await?
+                .is_empty()
+        {
             txn.rollback().await?;
             return Err(fail("at least one active staff member with manage_staff must remain"));
         }

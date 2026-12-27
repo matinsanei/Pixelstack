@@ -3191,10 +3191,10 @@ type GiftCardEvent implements Node {
 }
 
 type GiftCardEventAssignment {
-	oldAssignedTo: User
-	currentAssignedTo: User
 	oldAssignedToEmail: String
 	currentAssignedToEmail: String
+	oldAssignedTo: User
+	currentAssignedTo: User
 }
 
 type GiftCardEventBalance {
@@ -8252,6 +8252,7 @@ type ProductMedia implements Node & ObjectWithMetadata {
 	alt: String
 	type: String
 	oembedData: JSONString
+	translation(languageCode: LanguageCodeEnum!): ProductMediaTranslation
 	url(size: Int, format: ThumbnailFormatEnum): String
 	genIfaceId: ID
 	metafield(key: String!): String
@@ -8305,6 +8306,12 @@ enum ProductMediaTranslateErrorCode {
 	GRAPHQL_ERROR
 	INVALID
 	NOT_FOUND
+}
+
+type ProductMediaTranslation {
+	id: ID!
+	language: LanguageDisplay!
+	alt: String!
 }
 
 input ProductMediaTranslationInput {

@@ -703,23 +703,25 @@ pub async fn complete_draft(
     }
     let vids: Vec<i32> = lines.iter().filter_map(|l| l.variant_id).collect();
     // Validate every variant is listed in this channel BEFORE stock allocation.
-    let mut listing_id_by_variant: std::collections::HashMap<i32, i32> = Default::default();
+    let mut listing_info_by_variant: std::collections::HashMap<i32, (i32, Option<i32>)> =
+        Default::default();
     if !vids.is_empty() {
-        let listed_rows: Vec<(i32, i32)> =
+        let listed_rows: Vec<(i32, i32, Option<i32>)> =
             product_productvariantchannellisting::Entity::find()
                 .filter(product_productvariantchannellisting::Column::ChannelId.eq(row.channel_id))
                 .filter(product_productvariantchannellisting::Column::VariantId.is_in(vids.clone()))
                 .select_only()
                 .column(product_productvariantchannellisting::Column::VariantId)
                 .column(product_productvariantchannellisting::Column::Id)
-                .into_tuple::<(i32, i32)>()
+                .column(product_productvariantchannellisting::Column::PreorderQuantityThreshold)
+                .into_tuple::<(i32, i32, Option<i32>)>()
                 .all(&txn)
                 .await?;
-        for (vid, lid) in listed_rows {
-            listing_id_by_variant.insert(vid, lid);
+        for (vid, lid, threshold) in listed_rows {
+            listing_info_by_variant.insert(vid, (lid, threshold));
         }
         for v in &vids {
-            if !listing_id_by_variant.contains_key(v) {
+            if !listing_info_by_variant.contains_key(v) {
                 return Err(fail(format!("variant {v} is not available in channel")));
             }
         }
@@ -729,6 +731,7 @@ pub async fn complete_draft(
         track_inventory: bool,
         is_preorder: bool,
         preorder_end_date: Option<chrono::DateTime<chrono::FixedOffset>>,
+        preorder_global_threshold: Option<i32>,
         product_id: i32,
     }
     let var_meta: std::collections::HashMap<i32, VarMeta> = if vids.is_empty() {
@@ -741,22 +744,40 @@ pub async fn complete_draft(
             .column(product_productvariant::Column::TrackInventory)
             .column(product_productvariant::Column::IsPreorder)
             .column(product_productvariant::Column::PreorderEndDate)
+            .column(product_productvariant::Column::PreorderGlobalThreshold)
             .column(product_productvariant::Column::ProductId)
-            .into_tuple::<(i32, bool, bool, Option<chrono::DateTime<chrono::FixedOffset>>, i32)>()
+            .into_tuple::<(
+                i32,
+                bool,
+                bool,
+                Option<chrono::DateTime<chrono::FixedOffset>>,
+                Option<i32>,
+                i32,
+            )>()
             .all(&txn)
             .await?
             .into_iter()
-            .map(|(id, track_inventory, is_preorder, preorder_end_date, product_id)| {
-                (
+            .map(
+                |(
                     id,
-                    VarMeta {
-                        track_inventory,
-                        is_preorder,
-                        preorder_end_date,
-                        product_id,
-                    },
-                )
-            })
+                    track_inventory,
+                    is_preorder,
+                    preorder_end_date,
+                    preorder_global_threshold,
+                    product_id,
+                )| {
+                    (
+                        id,
+                        VarMeta {
+                            track_inventory,
+                            is_preorder,
+                            preorder_end_date,
+                            preorder_global_threshold,
+                            product_id,
+                        },
+                    )
+                },
+            )
             .collect()
     };
     // Validate products are available for purchase in this channel.
@@ -873,7 +894,62 @@ pub async fn complete_draft(
             .unwrap_or(false);
         if is_active_preorder {
             if let Some(vid) = line.variant_id {
-                if let Some(&vcl_id) = listing_id_by_variant.get(&vid) {
+                if let Some(&(vcl_id, ch_threshold)) = listing_info_by_variant.get(&vid) {
+                    if let Some(limit) = ch_threshold {
+                        let used_ch: i32 =
+                            crate::entities::warehouse_preorderallocation::Entity::find()
+                                .filter(
+                                    crate::entities::warehouse_preorderallocation::Column::ProductVariantChannelListingId
+                                        .eq(vcl_id),
+                                )
+                                .select_only()
+                                .column(crate::entities::warehouse_preorderallocation::Column::Quantity)
+                                .into_tuple::<i32>()
+                                .all(&txn)
+                                .await?
+                                .into_iter()
+                                .sum();
+                        if used_ch + line.quantity > limit {
+                            multi_errs.push(format!(
+                                "insufficient stock for variant {vid} line {}: preorder threshold exceeded",
+                                line.id
+                            ));
+                            continue;
+                        }
+                    }
+                    if let Some(global_limit) = vm.and_then(|m| m.preorder_global_threshold) {
+                        let all_vcl_ids: Vec<i32> =
+                            product_productvariantchannellisting::Entity::find()
+                                .filter(product_productvariantchannellisting::Column::VariantId.eq(vid))
+                                .select_only()
+                                .column(product_productvariantchannellisting::Column::Id)
+                                .into_tuple::<i32>()
+                                .all(&txn)
+                                .await?;
+                        let used_global: i32 = if all_vcl_ids.is_empty() {
+                            0
+                        } else {
+                            crate::entities::warehouse_preorderallocation::Entity::find()
+                                .filter(
+                                    crate::entities::warehouse_preorderallocation::Column::ProductVariantChannelListingId
+                                        .is_in(all_vcl_ids),
+                                )
+                                .select_only()
+                                .column(crate::entities::warehouse_preorderallocation::Column::Quantity)
+                                .into_tuple::<i32>()
+                                .all(&txn)
+                                .await?
+                                .into_iter()
+                                .sum()
+                        };
+                        if used_global + line.quantity > global_limit {
+                            multi_errs.push(format!(
+                                "insufficient stock for variant {vid} line {}: preorder global threshold exceeded",
+                                line.id
+                            ));
+                            continue;
+                        }
+                    }
                     crate::entities::warehouse_preorderallocation::ActiveModel {
                         quantity: Set(line.quantity),
                         product_variant_channel_listing_id: Set(vcl_id),

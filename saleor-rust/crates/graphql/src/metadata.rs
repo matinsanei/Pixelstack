@@ -31,6 +31,7 @@ fn target(ty: &str) -> Option<(&'static str, &'static str, bool)> {
         "ProductMedia" => ("product_productmedia", "id", false),
         "Attribute" => ("attribute_attribute", "id", false),
         "User" => ("account_user", "id", false),
+        "Address" => ("account_address", "id", false),
         "Page" => ("page_page", "id", false),
         "PageType" => ("page_pagetype", "id", false),
         "Menu" => ("menu_menu", "id", false),
@@ -306,6 +307,90 @@ async fn apply(
                 crate::account::require_perm(ctx, needed).await?;
             }
         }
+        "Address" => {
+            let target_aid: i32 = raw.parse().unwrap_or(-1);
+            let exists = db
+                .query_one(Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "SELECT 1 FROM account_address WHERE id = $1::int LIMIT 1",
+                    [target_aid.into()],
+                ))
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+                .is_some();
+            if !exists {
+                return Ok((
+                    vec![err_field("id", "NOT_FOUND", "Couldn't resolve address.".into())],
+                    None,
+                ));
+            }
+            let is_owner = if !private {
+                match crate::account::requester(ctx, db).await {
+                    Ok((uid, _)) => db
+                        .query_one(Statement::from_sql_and_values(
+                            sea_orm::DatabaseBackend::Postgres,
+                            "SELECT 1 FROM account_user_addresses WHERE address_id = $1::int AND user_id = $2::int LIMIT 1",
+                            [target_aid.into(), uid.into()],
+                        ))
+                        .await
+                        .map_err(|e| Error::new(e.to_string()))?
+                        .is_some(),
+                    Err(_) => false,
+                }
+            } else {
+                false
+            };
+            if is_owner {
+                allow_private_read = false;
+            } else {
+                let has_staff_owner = db
+                    .query_one(Statement::from_sql_and_values(
+                        sea_orm::DatabaseBackend::Postgres,
+                        "SELECT 1 FROM account_user_addresses ua JOIN account_user u ON u.id = ua.user_id WHERE ua.address_id = $1::int AND u.is_staff = true LIMIT 1",
+                        [target_aid.into()],
+                    ))
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?
+                    .is_some();
+                if has_staff_owner {
+                    crate::account::require_perm(ctx, "manage_staff").await?;
+                } else {
+                    let is_warehouse = db
+                        .query_one(Statement::from_sql_and_values(
+                            sea_orm::DatabaseBackend::Postgres,
+                            "SELECT 1 FROM warehouse_warehouse WHERE address_id = $1::int LIMIT 1",
+                            [target_aid.into()],
+                        ))
+                        .await
+                        .map_err(|e| Error::new(e.to_string()))?
+                        .is_some();
+                    if is_warehouse {
+                        if private {
+                            return Err(crate::common::permission_denied(&[]));
+                        }
+                        crate::account::require_perm(ctx, "manage_products").await?;
+                    } else {
+                        let is_site = db
+                            .query_one(Statement::from_sql_and_values(
+                                sea_orm::DatabaseBackend::Postgres,
+                                "SELECT 1 FROM site_sitesettings WHERE company_address_id = $1::int LIMIT 1",
+                                [target_aid.into()],
+                            ))
+                            .await
+                            .map_err(|e| Error::new(e.to_string()))?
+                            .is_some();
+                        if is_site {
+                            if private {
+                                return Err(crate::common::permission_denied(&[]));
+                            }
+                            crate::account::require_perm(ctx, "manage_settings").await?;
+                        } else {
+                            crate::account::require_perm(ctx, "manage_users").await?;
+                        }
+                    }
+                }
+            }
+        }
         "App" => {
             let target_aid: i32 = raw.parse().unwrap_or(-1);
             let is_opaque_self = crate::account::app_caller(ctx, db)
@@ -362,6 +447,12 @@ async fn apply(
             }
         }
     }
+    if input.iter().any(|i| i.key.trim().is_empty()) {
+        return Ok((
+            vec![err_field("input", "REQUIRED", "Key cannot be empty.".into())],
+            None,
+        ));
+    }
     let col = if private {
         "private_metadata"
     } else {
@@ -391,7 +482,8 @@ async fn apply(
             format!(", last_change = CASE WHEN COALESCE({col}, '{{}}'::jsonb) IS DISTINCT FROM ({new_expr}) THEN NOW() ELSE last_change END")
         } else if matches!(
             table,
-            "discount_promotion"
+            "account_user"
+                | "discount_promotion"
                 | "order_order"
                 | "product_product"
                 | "product_productvariant"
@@ -585,6 +677,27 @@ fn build_item(
             gen::ObjectWithMetadata::Attribute(lit_attribute(gid, metadata, private_metadata))
         }
         "User" => gen::ObjectWithMetadata::User(lit_user(gid, metadata, private_metadata)),
+        "Address" => gen::ObjectWithMetadata::Address(crate::order::GqlAddress {
+            id: ID(gid),
+            city: String::new(),
+            city_area: String::new(),
+            company_name: String::new(),
+            country: common::GqlCountryDisplay {
+                code: String::new(),
+                country: String::new(),
+            },
+            country_area: String::new(),
+            first_name: String::new(),
+            last_name: String::new(),
+            phone: None,
+            postal_code: String::new(),
+            street_address_1: String::new(),
+            street_address_2: String::new(),
+            metadata,
+            private_metadata,
+            is_default_shipping_address: None,
+            is_default_billing_address: None,
+        }),
         "Page" => gen::ObjectWithMetadata::Page(lit_page(gid, metadata, private_metadata)),
         "PageType" => {
             gen::ObjectWithMetadata::PageType(lit_page_type(gid, metadata, private_metadata))

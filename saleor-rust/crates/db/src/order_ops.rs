@@ -249,20 +249,27 @@ pub async fn confirm_order(
             "Provided order id belongs to an order without products.",
         ));
     }
+    let order_channel_id = order.channel_id;
+    let display_gross: Option<bool> = crate::entities::tax_taxconfiguration::Entity::find()
+        .filter(crate::entities::tax_taxconfiguration::Column::ChannelId.eq(order_channel_id))
+        .select_only()
+        .column(crate::entities::tax_taxconfiguration::Column::DisplayGrossPrices)
+        .into_tuple::<bool>()
+        .one(&txn)
+        .await?;
     let mut am: order_order::ActiveModel = order.into();
     am.status = Set("unfulfilled".to_string());
+    if let Some(dg) = display_gross {
+        am.display_gross_prices = Set(dg);
+    }
     am.updated_at = Set(Utc::now().into());
     am.update(&txn).await?;
     write_event(&txn, order_id, "confirmed", json!({}), actor_id).await?;
-    let slug = channel_slug_for_id(&txn, am_channel(&txn, order_id).await?).await.unwrap_or_default();
+    let slug = channel_slug_for_id(&txn, order_channel_id).await.unwrap_or_default();
     let payload = json!({"order_id": order_id.to_string()}).to_string();
     crate::webhooks::trigger_event_tx(&txn, "ORDER_CONFIRMED", Some(&slug), &payload).await?;
     txn.commit().await?;
     Ok(())
-}
-
-async fn am_channel(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<i32> {
-    Ok(lock_order(txn, order_id).await?.channel_id)
 }
 
 /// Refresh the order's money columns from its transaction sums (Django's
@@ -869,6 +876,9 @@ pub async fn delete_line(
         .ok_or_else(|| fail("order line not found"))?;
     if line.order_id != order_id {
         return Err(fail("order line does not belong to this order"));
+    }
+    if line.is_gift {
+        return Err(fail("non_removable_gift_line: Cannot delete a gift line."));
     }
     discount_orderlinediscount::Entity::delete_many()
         .filter(discount_orderlinediscount::Column::LineId.eq(line_id))

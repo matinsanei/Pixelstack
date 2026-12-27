@@ -265,9 +265,19 @@ fn werr(field: Option<String>, message: String) -> gen::WarehouseError {
 }
 
 fn gcerr(field: Option<String>, message: String) -> gen::GiftCardError {
-    let code = crate::common::infer_error_code(&message).to_string();
-    let field = field.or_else(|| crate::common::infer_error_field(&message));
-    gen::GiftCardError { field, message: Some(message), code: Some(code) }
+    let low = message.to_lowercase();
+    let (inferred_field, inferred_code) = if low.contains("cannot activate expired gift card") {
+        (Some("id".to_string()), "EXPIRED_GIFT_CARD".to_string())
+    } else if low.contains("message is required") {
+        (Some("message".to_string()), "REQUIRED".to_string())
+    } else {
+        (
+            crate::common::infer_error_field(&message),
+            crate::common::infer_error_code(&message).to_string(),
+        )
+    };
+    let field = field.or(inferred_field);
+    gen::GiftCardError { field, message: Some(message), code: Some(inferred_code) }
 }
 
 #[derive(SimpleObject, Clone)]
@@ -4525,7 +4535,7 @@ impl CommerceMutation {
     }
 
     async fn assign_warehouse_shipping_zone(&self, ctx: &Context<'_>, id: ID, #[graphql(name = "shippingZoneIds")] shipping_zone_ids: Vec<ID>) -> Result<GqlWarehouseZoneAssign> {
-        let _ = crate::account::require_perm(ctx, "manage_shipping").await?;
+        let _ = crate::account::require_perm(ctx, "manage_products").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let Some(wid) = crate::common::parse_uuid_gid(&id.0) else {
             return Ok(GqlWarehouseZoneAssign { warehouse: None, errors: vec![werr(Some("id".into()), "bad warehouse id".into())] });
@@ -4538,7 +4548,7 @@ impl CommerceMutation {
     }
 
     async fn unassign_warehouse_shipping_zone(&self, ctx: &Context<'_>, id: ID, #[graphql(name = "shippingZoneIds")] shipping_zone_ids: Vec<ID>) -> Result<GqlWarehouseZoneUnassign> {
-        let _ = crate::account::require_perm(ctx, "manage_shipping").await?;
+        let _ = crate::account::require_perm(ctx, "manage_products").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let Some(wid) = crate::common::parse_uuid_gid(&id.0) else {
             return Ok(GqlWarehouseZoneUnassign { warehouse: None, errors: vec![werr(Some("id".into()), "bad warehouse id".into())] });
@@ -4781,27 +4791,21 @@ impl CommerceMutation {
             return Ok(err("bad gift card id".into()));
         };
         match saleor_rustify_db::giftcards::add_note_with_app(db, cid, &input.message, actor, app_id).await {
-            Ok((_, eid)) => Ok(gen::GiftCardAddNote {
-                gift_card: assemble_gift_card(db, cid).await.map_err(Error::new)?,
-                event: Some(gen::GiftCardEvent {
-                    id: Some(ID(crate::common::gid("GiftCardEvent", eid))),
-                    date: Some(chrono::Utc::now()),
-                    r#type: Some("NOTE_ADDED".into()),
-                    user: None,
-                    app: None,
-                    message: Some(input.message.clone()),
-                    email: None,
-                    order_id: None,
-                    order_number: None,
-                    tags: vec![],
-                    old_tags: vec![],
-                    balance: None,
-                    assigned_to: None,
-                    expiry_date: None,
-                    old_expiry_date: None,
-                }),
-                errors: vec![],
-            }),
+            Ok((_, eid)) => {
+                let gc = assemble_gift_card(db, cid).await.map_err(Error::new)?;
+                let ev_gid = crate::common::gid("GiftCardEvent", eid);
+                let event = gc.as_ref().and_then(|c| {
+                    c.events
+                        .iter()
+                        .find(|e| e.id.as_ref().map(|i| i.0 == ev_gid).unwrap_or(false))
+                        .cloned()
+                });
+                Ok(gen::GiftCardAddNote {
+                    gift_card: gc,
+                    event,
+                    errors: vec![],
+                })
+            }
             Err(e) => Ok(err(e.to_string())),
         }
     }
@@ -4983,7 +4987,14 @@ impl CommerceMutation {
                 Ok(c) => Ok(gen::GiftCardUnassignUser { gift_card: assemble_gift_card(db, c.id).await.map_err(Error::new)?, errors: vec![] }),
                 Err(e) => Ok(err(e.to_string())),
             },
-            Err(e) => Ok(err(e)),
+            Err(e) => Ok(gen::GiftCardUnassignUser {
+                gift_card: None,
+                errors: vec![gen::GiftCardError {
+                    field: Some("id".into()),
+                    message: Some(e),
+                    code: Some("NOT_FOUND".into()),
+                }],
+            }),
         }
     }
 
@@ -6337,10 +6348,57 @@ impl CommerceMutation {
         let _ = crate::account::require_perm(ctx, "manage_products").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let wid = crate::common::parse_uuid_gid(&id.0).unwrap_or(uuid::Uuid::nil());
-        match saleor_rustify_db::warehouses::delete_warehouse(db, wid).await {
-            Ok(()) => Ok(gen::WarehouseDelete { errors: vec![] }),
-            Err(e) => Ok(gen::WarehouseDelete { errors: vec![wh_err(None, e.to_string())] }),
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect, TransactionTrait, sea_query::LockType};
+        use saleor_rustify_db::entities::{
+            account_address, warehouse_channelwarehouse, warehouse_stock, warehouse_warehouse,
+            warehouse_warehouse_shipping_zones,
+        };
+        let txn = db.begin().await.map_err(|e| Error::new(e.to_string()))?;
+        let Some(row) = warehouse_warehouse::Entity::find_by_id(wid)
+            .lock(LockType::Update)
+            .one(&txn)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+        else {
+            return Ok(gen::WarehouseDelete {
+                errors: vec![wh_err(Some("id".into()), format!("warehouse {wid} not found"))],
+            });
+        };
+        if warehouse_stock::Entity::find()
+            .select_only()
+            .column(warehouse_stock::Column::Id)
+            .filter(warehouse_stock::Column::WarehouseId.eq(wid))
+            .lock(LockType::Update)
+            .into_tuple::<i32>()
+            .one(&txn)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+            .is_some()
+        {
+            return Ok(gen::WarehouseDelete {
+                errors: vec![wh_err(None, "cannot delete a warehouse that holds stock".into())],
+            });
         }
+        warehouse_channelwarehouse::Entity::delete_many()
+            .filter(warehouse_channelwarehouse::Column::WarehouseId.eq(wid))
+            .exec(&txn)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        warehouse_warehouse_shipping_zones::Entity::delete_many()
+            .filter(warehouse_warehouse_shipping_zones::Column::WarehouseId.eq(wid))
+            .exec(&txn)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        warehouse_warehouse::Entity::delete_by_id(wid)
+            .exec(&txn)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        account_address::Entity::delete_by_id(row.address_id)
+            .exec(&txn)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        txn.commit().await.map_err(|e| Error::new(e.to_string()))?;
+        Ok(gen::WarehouseDelete { errors: vec![] })
     }
 
     /// Create a channel (Django `channelCreate`).
@@ -6690,7 +6748,7 @@ impl CommerceMutation {
     /// Update refund-reason settings (Django `refundSettingsUpdate`): the
     /// reason reference page type.
     async fn refund_settings_update(&self, ctx: &Context<'_>, input: gen::RefundSettingsUpdateInput) -> Result<gen::RefundSettingsUpdate> {
-        let _ = crate::account::require_perm(ctx, "manage_orders").await?;
+        let _ = crate::account::require_perm(ctx, "manage_settings").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::RefundSettingsUpdate {
             refund_settings: None,
@@ -6705,7 +6763,7 @@ impl CommerceMutation {
 
     /// Clear the refund-reason page type (Django `refundReasonReferenceClear`).
     async fn refund_reason_reference_clear(&self, ctx: &Context<'_>) -> Result<gen::RefundReasonReferenceTypeClear> {
-        let _ = crate::account::require_perm(ctx, "manage_orders").await?;
+        let _ = crate::account::require_perm(ctx, "manage_settings").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         if let Err(e) = clear_reason_reference_type(db, true).await {
             return Ok(gen::RefundReasonReferenceTypeClear {
@@ -6718,7 +6776,7 @@ impl CommerceMutation {
 
     /// Update return-reason settings (Django `returnSettingsUpdate`).
     async fn return_settings_update(&self, ctx: &Context<'_>, input: gen::ReturnSettingsUpdateInput) -> Result<gen::ReturnSettingsUpdate> {
-        let _ = crate::account::require_perm(ctx, "manage_orders").await?;
+        let _ = crate::account::require_perm(ctx, "manage_settings").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::ReturnSettingsUpdate {
             return_settings: None,

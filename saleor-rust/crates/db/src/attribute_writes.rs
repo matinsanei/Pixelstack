@@ -227,6 +227,55 @@ pub async fn unassign_attributes(
     if !product_type_exists(&txn, product_type_id).await? {
         return Err(fail("product type not found"));
     }
+    if !attr_ids.is_empty() {
+        use sea_orm::Statement;
+        let ph = (2..=attr_ids.len() + 1)
+            .map(|i| format!("${i}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let mut params: Vec<sea_orm::Value> = Vec::with_capacity(attr_ids.len() + 1);
+        params.push(product_type_id.into());
+        for aid in attr_ids {
+            params.push((*aid).into());
+        }
+        // Delete assigned product attribute values for products of this type.
+        txn.execute(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            format!(
+                "DELETE FROM attribute_assignedproductattributevalue \
+                 WHERE product_id IN (SELECT id FROM product_product WHERE product_type_id = $1) \
+                   AND value_id IN (SELECT id FROM attribute_attributevalue WHERE attribute_id IN ({ph}))"
+            ),
+            params.clone(),
+        ))
+        .await?;
+        // Delete assigned variant attribute values & assignments before deleting attribute_attributevariant (no DB cascade).
+        txn.execute(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            format!(
+                "DELETE FROM attribute_assignedvariantattributevalue \
+                 WHERE assignment_id IN ( \
+                   SELECT ava.id FROM attribute_assignedvariantattribute ava \
+                   JOIN attribute_attributevariant av ON av.id = ava.assignment_id \
+                   WHERE av.product_type_id = $1 AND av.attribute_id IN ({ph}) \
+                 )"
+            ),
+            params.clone(),
+        ))
+        .await?;
+        txn.execute(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            format!(
+                "DELETE FROM attribute_assignedvariantattribute \
+                 WHERE assignment_id IN ( \
+                   SELECT id FROM attribute_attributevariant \
+                   WHERE product_type_id = $1 AND attribute_id IN ({ph}) \
+                 )"
+            ),
+            params,
+        ))
+        .await?;
+    }
     let a = attribute_attributeproduct::Entity::delete_many()
         .filter(attribute_attributeproduct::Column::ProductTypeId.eq(product_type_id))
         .filter(attribute_attributeproduct::Column::AttributeId.is_in(attr_ids.to_vec()))

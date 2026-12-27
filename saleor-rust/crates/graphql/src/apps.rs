@@ -358,11 +358,22 @@ impl AppsQuery {
         after: Option<String>,
         last: Option<i32>,
     ) -> Result<GqlAppExtensionConnection> {
-        let _ = (filter, before, last);
-        let _ = crate::account::require_perm(ctx, "manage_apps").await?;
+        let _ = (before, last);
+        crate::account::require_staff_or_app(ctx).await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
-        let rows = load_extensions(db).await.map_err(|e| Error::new(e.to_string()))?;
+        let mut rows = load_extensions(db).await.map_err(|e| Error::new(e.to_string()))?;
+        if let Some(f) = filter.as_ref() {
+            if let Some(mounts) = f.mount_name.as_ref().filter(|v| !v.is_empty()) {
+                let want: std::collections::HashSet<String> =
+                    mounts.iter().map(|m| m.to_lowercase()).collect();
+                rows.retain(|e| want.contains(&e.mount_name.to_lowercase()));
+            }
+            if let Some(target) = f.target_name.as_ref().filter(|s| !s.trim().is_empty()) {
+                let want = target.trim().to_lowercase();
+                rows.retain(|e| e.target_name.to_lowercase() == want);
+            }
+        }
         let total = rows.len() as i32;
         let off = after.and_then(|c| decode_cursor(&c)).unwrap_or(0);
         let lim = first.unwrap_or(100).clamp(1, 100) as usize;
@@ -381,7 +392,7 @@ impl AppsQuery {
     }
 
     async fn app_extension(&self, ctx: &Context<'_>, id: ID) -> Result<Option<GqlAppExtension>> {
-        let _ = crate::account::require_perm(ctx, "manage_apps").await?;
+        crate::account::require_staff_or_app(ctx).await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let eid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
@@ -649,11 +660,11 @@ async fn load_apps(
         .add(app_app::Column::IsInstalled.eq(true));
     if let Some(f) = filter {
         if let Some(s) = f.search.as_ref().filter(|s| !s.trim().is_empty()) {
-            use sea_orm::sea_query::Expr;
-            cond = cond.add(Expr::cust_with_values(
-                "name ILIKE ?",
-                [format!("%{}%", s.trim())],
-            ));
+            use sea_orm::sea_query::{Expr, Func};
+            cond = cond.add(
+                Expr::expr(Func::lower(Expr::col(app_app::Column::Name)))
+                    .like(format!("%{}%", s.trim().to_lowercase())),
+            );
         }
         if let Some(active) = f.is_active {
             cond = cond.add(app_app::Column::IsActive.eq(active));

@@ -168,6 +168,30 @@ async fn assemble_customer_type(db: &sea_orm::DatabaseConnection, ct: i32) -> Re
     }))
 }
 
+/// Resolve a user's customer type, falling back to the default customer type
+/// when `customer_type_id` is unset (matching Saleor 3.23 backfill behavior).
+async fn resolve_user_customer_type(
+    db: &sea_orm::DatabaseConnection,
+    ct_id: Option<i32>,
+) -> Result<Option<gen::CustomerType>, String> {
+    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+    let target = match ct_id {
+        Some(id) => Some(id),
+        None => saleor_rustify_db::entities::account_customertype::Entity::find()
+            .select_only()
+            .column(saleor_rustify_db::entities::account_customertype::Column::Id)
+            .filter(saleor_rustify_db::entities::account_customertype::Column::IsDefault.eq(true))
+            .into_tuple::<i32>()
+            .one(db)
+            .await
+            .map_err(|e| e.to_string())?,
+    };
+    match target {
+        Some(id) => assemble_customer_type(db, id).await,
+        None => Ok(None),
+    }
+}
+
 async fn assemble_recipient(db: &sea_orm::DatabaseConnection, rid: i32) -> Result<Option<gen::StaffNotificationRecipient>, String> {
     let row = saleor_rustify_db::entities::account_staffnotificationrecipient::Entity::find_by_id(rid)
         .one(db).await.map_err(|e| e.to_string())?;
@@ -678,7 +702,11 @@ impl AccountQuery {
             return Ok(None);
         }
         // Permissions: collect from direct + group grants (like server::access).
-        assemble_user(db, uid, &claims.user_id).await.map(Some).map_err(Error::new)
+        let mut gql_user = assemble_user(db, uid, &claims.user_id).await.map_err(Error::new)?;
+        gql_user.customer_type = resolve_user_customer_type(db, user.customer_type_id)
+            .await
+            .map_err(Error::new)?;
+        Ok(Some(gql_user))
     }
 
     /// Dashboard customer list: non-staff users with search/filter/where/sort.
@@ -796,7 +824,26 @@ impl AccountQuery {
         match uid {
             None => Ok(None),
             Some(uid) => {
-                assemble_user(db, uid, &uid.to_string()).await.map(Some).map_err(Error::new)
+                let wants_ct = ctx.look_ahead().field("customerType").exists();
+                let can_see_ct = require_any_perm(ctx, &["manage_staff", "manage_users"]).await.is_ok();
+                if wants_ct && !can_see_ct {
+                    return Err(crate::common::permission_denied(&["manage_staff", "manage_users"]));
+                }
+                let mut gql_user = assemble_user(db, uid, &uid.to_string()).await.map_err(Error::new)?;
+                if can_see_ct {
+                    let ct_id: Option<i32> = UEnt::find_by_id(uid)
+                        .select_only()
+                        .column(UCol::CustomerTypeId)
+                        .into_tuple::<Option<i32>>()
+                        .one(db)
+                        .await
+                        .map_err(|e| Error::new(e.to_string()))?
+                        .flatten();
+                    gql_user.customer_type = resolve_user_customer_type(db, ct_id)
+                        .await
+                        .map_err(Error::new)?;
+                }
+                Ok(Some(gql_user))
             }
         }
     }
@@ -933,9 +980,13 @@ impl AccountQuery {
             let ids = crate::catalog::gid_vec(f.ids.clone());
             if !ids.is_empty() { cond = cond.add(GCol::Id.is_in(ids)); }
             if let Some(s) = f.search.as_ref().filter(|s| !s.trim().is_empty()) {
-                // Match Django `name__trigram_similar=value` (pg_trgm `%` operator).
-                use sea_orm::sea_query::Expr;
-                cond = cond.add(Expr::cust_with_values("name % ?", [s.trim().to_string()]));
+                // Match Django `name__trigram_similar=value` (pg_trgm `%` operator)
+                // using a SeaQuery binary expr so placeholder numbering never collides.
+                use sea_orm::sea_query::{BinOper, Expr};
+                cond = cond.add(
+                    Expr::col(GCol::Name)
+                        .binary(BinOper::Custom("%"), Expr::val(s.trim().to_string())),
+                );
             }
         }
         let mut q = GEnt::find().filter(cond);
@@ -1823,7 +1874,7 @@ impl AccountMutation {
             Ok(out) => {
                 for (uid, msg) in out.errors {
                     let gid = crate::common::gid("User", uid);
-                    errors.push(aerr("INVALID", Some(gid.clone()), format!("user {gid}: {msg}")));
+                    errors.push(aerr("INVALID", Some(gid), msg));
                 }
                 Ok(GqlBulkResult { count: Some(out.count as i32), errors })
             }
@@ -2013,12 +2064,20 @@ impl AccountMutation {
             Err(_) => return Err(crate::common::permission_denied(&[])),
         };
         let aid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
+        let existing = saleor_rustify_db::entities::account_address::Entity::find_by_id(aid)
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
         if let Err(e) = saleor_rustify_db::account_writes::delete_address(db, uid, aid).await {
-            return Ok(err(e.to_string()));
+            let msg = e.to_string();
+            if msg.contains("does not belong to this user") {
+                return Err(crate::common::permission_denied(&[]));
+            }
+            return Ok(err(msg));
         }
         Ok(GqlAccountAddressDelete {
             user: Some(assemble_user(db, uid, &uid.to_string()).await.map_err(Error::new)?),
-            address: None,
+            address: existing.as_ref().map(to_gql_address),
             errors: vec![],
         })
     }

@@ -643,8 +643,12 @@ pub(crate) async fn to_gen_fulfillment(
         .all(db)
         .await
         .unwrap_or_default();
+    let mut first_stock_id: Option<i32> = None;
     let mut lines = Vec::with_capacity(flines.len());
     for fl in flines {
+        if first_stock_id.is_none() {
+            first_stock_id = fl.stock_id;
+        }
         let ol = saleor_rustify_db::entities::order_orderline::Entity::find_by_id(fl.order_line_id)
             .one(db)
             .await
@@ -664,6 +668,42 @@ pub(crate) async fn to_gen_fulfillment(
             reason_reference: None,
         });
     }
+    let warehouse: Option<gen::Warehouse> = match first_stock_id {
+        Some(sid) => {
+            use sea_orm::QuerySelect;
+            let wid: Option<Uuid> =
+                saleor_rustify_db::entities::warehouse_stock::Entity::find_by_id(sid)
+                    .select_only()
+                    .column(saleor_rustify_db::entities::warehouse_stock::Column::WarehouseId)
+                    .into_tuple::<Uuid>()
+                    .one(db)
+                    .await
+                    .ok()
+                    .flatten();
+            match wid {
+                Some(wid) => saleor_rustify_db::entities::warehouse_warehouse::Entity::find_by_id(wid)
+                    .one(db)
+                    .await
+                    .ok()
+                    .flatten()
+                    .map(|w| gen::Warehouse {
+                        id: Some(ID(crate::common::gid("Warehouse", w.id))),
+                        private_metadata: vec![],
+                        metadata: vec![],
+                        name: Some(w.name),
+                        slug: Some(w.slug),
+                        email: Some(w.email),
+                        is_private: Some(w.is_private),
+                        address: None,
+                        click_and_collect_option: Some(w.click_and_collect_option.to_uppercase()),
+                        company_name: None,
+                        external_reference: w.external_reference,
+                    }),
+                None => None,
+            }
+        }
+        None => None,
+    };
     gen::Fulfillment {
         id: Some(ID(crate::common::gid("Fulfillment", f.id))),
         private_metadata: crate::common::json_to_metadata_items(&f.private_metadata),
@@ -673,7 +713,7 @@ pub(crate) async fn to_gen_fulfillment(
         tracking_number: Some(f.tracking_number.clone()),
         created: Some(f.created_at.into()),
         lines,
-        warehouse: None,
+        warehouse,
         shipping_refunded_amount: f
             .shipping_refund_amount
             .map(|a| to_gql_money(a, currency.to_string())),
@@ -2595,9 +2635,16 @@ impl OrderMutation {
         };
         crate::account::require_channel_access(ctx, db, ch_id).await?;
         if let Err(e) = saleor_rustify_db::order_ops::confirm_order(db, oid, opt_uid(uid)).await {
+            let msg = clean_db_err_msg(e.to_string());
+            let ml = msg.to_lowercase();
+            let mut err = oerr(msg);
+            if ml.contains("different than unconfirmed") || ml.contains("without products") {
+                err.field = Some("id".into());
+                err.code = Some("INVALID".into());
+            }
             return Ok(gen::OrderConfirm {
                 order: None,
-                errors: vec![oerr(clean_db_err_msg(e.to_string()))],
+                errors: vec![err],
             });
         }
         crate::mail::notify_order(db, oid, crate::mail::OrderNotice::Confirmed).await;
@@ -3043,10 +3090,16 @@ impl OrderMutation {
                 if let Err(e) =
                     saleor_rustify_db::order_ops::delete_line(db, oid, lid, opt_uid(uid)).await
                 {
+                    let msg = clean_db_err_msg(e.to_string());
+                    let mut err = oerr(msg.clone());
+                    if msg.to_lowercase().contains("non_removable_gift_line") {
+                        err.field = Some("id".into());
+                        err.code = Some("NON_REMOVABLE_GIFT_LINE".into());
+                    }
                     return Ok(gen::OrderLineDelete {
                         order_line: None,
                         order: None,
-                        errors: vec![oerr(e.to_string())],
+                        errors: vec![err],
                     });
                 }
                 Ok(gen::OrderLineDelete {

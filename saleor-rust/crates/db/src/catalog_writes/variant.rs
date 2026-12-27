@@ -346,14 +346,17 @@ pub async fn reorder_variants(db: &DatabaseConnection, product_id: i32, moves: &
     use crate::entities::product_productvariant;
     let txn = db.begin().await?;
     for (vid, sort) in moves {
-        if let Some(v) = product_productvariant::Entity::find_by_id(*vid).one(&txn).await? {
-            if v.product_id != product_id {
-                continue;
-            }
-            let mut am: product_productvariant::ActiveModel = v.into();
-            am.sort_order = Set(Some(*sort));
-            am.update(&txn).await?;
+        let Some(v) = product_productvariant::Entity::find_by_id(*vid).one(&txn).await? else {
+            return Err(DbError::Catalog(format!("NOT_FOUND: variant {vid} not found")));
+        };
+        if v.product_id != product_id {
+            return Err(DbError::Catalog(format!(
+                "NOT_FOUND: variant {vid} does not belong to product {product_id}"
+            )));
         }
+        let mut am: product_productvariant::ActiveModel = v.into();
+        am.sort_order = Set(Some(*sort));
+        am.update(&txn).await?;
     }
     txn.commit().await?;
     Ok(())
