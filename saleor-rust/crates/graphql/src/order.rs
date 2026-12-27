@@ -1286,14 +1286,17 @@ impl OrderQuery {
         let _ = crate::account::require_perm(ctx, "manage_orders").await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
-        let slug = channel
+        let explicit_channel = channel
+            .as_deref()
             .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
+            .filter(|s| !s.is_empty());
+        let mut slug = explicit_channel
+            .clone()
             .unwrap_or_else(saleor_rustify_db::catalog::fallback_channel_slug);
         use saleor_rustify_db::entities::channel_channel::{Column as CCol, Entity as CEnt};
-        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
         // Slim select: the row carries an INTERVAL column SeaORM cannot decode.
-        let row: Option<(
+        let mut row: Option<(
             Option<bool>,
             Option<bool>,
             Option<i32>,
@@ -1313,6 +1316,34 @@ impl OrderQuery {
             .one(db)
             .await
             .map_err(|e| Error::new(e.to_string()))?;
+        if row.is_none() && explicit_channel.is_none() {
+            if let Some((
+                first_slug,
+                confirm,
+                fulfill,
+                expire,
+                strategy,
+                unpaid,
+                freeze,
+            )) = CEnt::find()
+                .select_only()
+                .column(CCol::Slug)
+                .column(CCol::AutomaticallyConfirmAllNewOrders)
+                .column(CCol::AutomaticallyFulfillNonShippableGiftCard)
+                .column(CCol::ExpireOrdersAfter)
+                .column(CCol::OrderMarkAsPaidStrategy)
+                .column(CCol::AllowUnpaidOrders)
+                .column(CCol::DraftOrderLinePriceFreezePeriod)
+                .order_by_asc(CCol::Id)
+                .into_tuple::<(String, Option<bool>, Option<bool>, Option<i32>, String, bool, Option<i32>)>()
+                .one(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+            {
+                slug = first_slug;
+                row = Some((confirm, fulfill, expire, strategy, unpaid, freeze));
+            }
+        }
         let Some((confirm, fulfill, expire, strategy, unpaid, _freeze)) = row else {
             return Err(Error::new(format!("channel {slug} missing")));
         };

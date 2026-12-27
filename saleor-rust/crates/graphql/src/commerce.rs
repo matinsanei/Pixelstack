@@ -3007,11 +3007,29 @@ impl CommerceQuery {
         #[graphql(name = "sortBy")] sort_by: Option<gen::TaxClassSortingInput>,
     ) -> Result<gen::TaxClassCountableConnection> {
         crate::account::require_staff_or_app(ctx).await?;
-        let _ = (before, last, filter, sort_by);
+        let _ = (before, last, sort_by);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let off = after.and_then(|c| crate::common::decode_cursor(&c)).unwrap_or(0);
         let lim = first.unwrap_or(100).clamp(1, 100) as usize;
-        let rows = saleor_rustify_db::commerce::list_tax_classes(db).await.map_err(|e| Error::new(e.to_string()))?;
+        let mut rows = saleor_rustify_db::commerce::list_tax_classes(db).await.map_err(|e| Error::new(e.to_string()))?;
+        if let Some(countries) = filter.as_ref().and_then(|f| f.countries.as_ref()).filter(|c| !c.is_empty()) {
+            use sea_orm::{ConnectionTrait, Statement};
+            let codes: Vec<String> = countries.iter().map(|c| format!("{c:?}")).collect();
+            let ph = (1..=codes.len()).map(|i| format!("${i}")).collect::<Vec<_>>().join(", ");
+            let matched = db
+                .query_all(Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    format!("SELECT DISTINCT tax_class_id FROM tax_taxclasscountryrate WHERE tax_class_id IS NOT NULL AND country IN ({ph})"),
+                    codes.into_iter().map(Into::into).collect(),
+                ))
+                .await
+                .map_err(|e| Error::new(e.to_string()))?;
+            let allowed: std::collections::HashSet<i32> = matched
+                .into_iter()
+                .filter_map(|r| r.try_get::<i32>("", "tax_class_id").ok())
+                .collect();
+            rows.retain(|(id, _)| allowed.contains(id));
+        }
         let total = rows.len() as i32;
         let edges = rows.into_iter().skip(off).take(lim).enumerate().map(|(idx, (id, name))| gen::TaxClassCountableEdge { cursor: Some(crate::common::encode_cursor(off + idx)), node: Some(gen::TaxClass {
             id: Some(ID(crate::common::gid("TaxClass", id))),

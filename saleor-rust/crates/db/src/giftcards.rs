@@ -437,6 +437,10 @@ pub async fn set_active(
     use sea_orm::TransactionTrait;
     let txn = db.begin().await?;
     let card = lock_card(&txn, code).await?;
+    if card.is_active == active {
+        txn.commit().await?;
+        return Ok(card);
+    }
     let mut am: giftcard_giftcard::ActiveModel = card.clone().into();
     am.is_active = Set(active);
     let updated = am.update(&txn).await?;

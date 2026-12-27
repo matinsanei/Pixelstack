@@ -932,12 +932,9 @@ impl AccountQuery {
             let ids = crate::catalog::gid_vec(f.ids.clone());
             if !ids.is_empty() { cond = cond.add(GCol::Id.is_in(ids)); }
             if let Some(s) = f.search.as_ref().filter(|s| !s.trim().is_empty()) {
-                // Parity with Django `PermissionGroupFilter.search` (`name__trigram_similar`).
-                // Use `?` placeholder so sea-query numbers it after any `filter.ids` params.
-                use sea_orm::sea_query::Expr;
-                cond = cond.add(
-                    Expr::cust_with_values("name % ?", [s.trim().to_string()])
-                );
+                use sea_orm::sea_query::{Expr, Func};
+                let pat = format!("%{}%", s.trim().to_lowercase());
+                cond = cond.add(Expr::expr(Func::lower(Expr::col(GCol::Name))).like(pat));
             }
         }
         let mut q = GEnt::find().filter(cond);
@@ -2696,7 +2693,10 @@ impl AccountMutation {
             return Ok(err("bad id".into()));
         };
         let uid = input.user.as_ref().map(|i| saleor_rustify_db::catalog::parse_gid(&i.0));
-        let email = input.email.as_ref().map(|e| Some(e.clone()));
+        let email = input.email.as_ref().map(|e| {
+            let t = e.trim();
+            if t.is_empty() { None } else { Some(t.to_string()) }
+        });
         match saleor_rustify_db::account_writes::update_notification_recipient(
             db, rid, uid, email, input.active,
         ).await {

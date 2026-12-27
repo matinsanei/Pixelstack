@@ -647,6 +647,19 @@ pub async fn update_tax_class(db: &sea_orm::DatabaseConnection, id: i32, p: &Tax
         am.name = Set(n.trim().to_string());
     }
     am.update(&txn).await?;
+    {
+        let mut seen = std::collections::HashSet::new();
+        for (c, _) in &p.update_rates {
+            if !seen.insert(c.as_str()) {
+                return Err(fail(format!("Duplicated input item for country {c}")));
+            }
+        }
+        for c in &p.remove_countries {
+            if seen.contains(c.as_str()) {
+                return Err(fail(format!("Duplicated input item for country {c}")));
+            }
+        }
+    }
     for (country, rate) in &p.update_rates {
         if *rate < Decimal::ZERO || *rate > Decimal::from(100) {
             return Err(fail("rate must be 0-100"));
