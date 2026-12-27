@@ -24,6 +24,7 @@ spec:
             - sh
             - -c
             - |
+              set -eu
               echo "Creating Strapi database..."
               export PGPASSWORD="${POSTGRES_PASSWORD}"
               
@@ -87,17 +88,23 @@ spec:
             - sh
             - -c
             - |
+              set -eu
               echo "Creating Saleor database and user..."
               export PGPASSWORD="${POSTGRES_PASSWORD}"
               
-              # Check if user exists
+              # Check if user exists (connect to admin DB before saleor DB exists)
               USER_EXISTS=$(psql -h "${POSTGRES_HOST}" -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -tAc "SELECT 1 FROM pg_roles WHERE rolname='${SALEOR_DB_USER}'")
               
               if [ "$USER_EXISTS" = "1" ]; then
-                echo "User ${SALEOR_DB_USER} already exists"
+                echo "User ${SALEOR_DB_USER} already exists, reconciling password..."
+                psql -h "${POSTGRES_HOST}" -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -v ON_ERROR_STOP=1 -v saleor_user="${SALEOR_DB_USER}" -v saleor_pw="${SALEOR_DB_PASSWORD}" <<'EOSQL'
+              ALTER USER :"saleor_user" WITH PASSWORD :'saleor_pw';
+              EOSQL
               else
                 echo "Creating user ${SALEOR_DB_USER}..."
-                psql -h "${POSTGRES_HOST}" -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -c "CREATE USER ${SALEOR_DB_USER} WITH PASSWORD '${SALEOR_DB_PASSWORD}';"
+                psql -h "${POSTGRES_HOST}" -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -v ON_ERROR_STOP=1 -v saleor_user="${SALEOR_DB_USER}" -v saleor_pw="${SALEOR_DB_PASSWORD}" <<'EOSQL'
+              CREATE USER :"saleor_user" WITH PASSWORD :'saleor_pw';
+              EOSQL
               fi
               
               # Check if database exists
@@ -117,12 +124,9 @@ spec:
               echo "Saleor database initialization completed!"
           env:
             - name: POSTGRES_HOST
-              value: "postgres-svc"
+              value: "saleor-db"
             - name: POSTGRES_DB
-              valueFrom:
-                secretKeyRef:
-                  name: pixelstack-secrets
-                  key: POSTGRES_DB
+              value: "postgres"
             - name: POSTGRES_USER
               valueFrom:
                 secretKeyRef:
@@ -162,8 +166,28 @@ spec:
       restartPolicy: Never
       initContainers:
         - name: wait-for-db-init
-          image: busybox:latest
-          command: ['sh', '-c', 'echo "Waiting for database to be ready..." && sleep 10']
+          image: postgres:15-alpine
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              export PGPASSWORD="${POSTGRES_PASSWORD}"
+              until pg_isready -h saleor-db -p 5432 >/dev/null 2>&1 && psql -h saleor-db -U "${POSTGRES_USER}" -d saleor -tAc "SELECT 1" >/dev/null 2>&1; do
+                echo "Waiting for saleor database to be initialized..."
+                sleep 2
+              done
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: pixelstack-secrets
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: pixelstack-secrets
+                  key: POSTGRES_PASSWORD
       containers:
         - name: migrate
           image: pixelstack/saleor-api:latest
@@ -172,6 +196,7 @@ spec:
             - sh
             - -c
             - |
+              set -eu
               echo "Running Saleor migrations..."
               python manage.py migrate
               echo "Creating superuser if not exists..."
@@ -181,7 +206,7 @@ spec:
               echo "Saleor migration completed!"
           env:
             - name: DATABASE_URL
-              value: "postgres://saleor:$(SALEOR_DB_PASSWORD)@postgres-svc:5432/saleor"
+              value: "postgres://saleor:$(SALEOR_DB_PASSWORD)@saleor-db:5432/saleor"
             - name: SECRET_KEY
               valueFrom:
                 secretKeyRef:
