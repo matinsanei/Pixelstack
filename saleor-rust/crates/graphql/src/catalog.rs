@@ -6237,10 +6237,11 @@ impl CatalogWriteMutation {
             if !seen_wids.insert(wid) {
                 return Ok(gen::ProductVariantStocksUpdate {
                     product_variant: None,
-                    errors: vec![gen::StockError {
+                    errors: vec![gen::BulkStockError {
                         field: Some("warehouse".into()),
                         message: Some("Duplicated warehouse id.".into()),
                         code: Some("UNIQUE".into()),
+                        index: None,
                     }],
                 });
             }

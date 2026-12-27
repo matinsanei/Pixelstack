@@ -4913,11 +4913,11 @@ impl OrderMutation {
         let number = input.number.trim().to_string();
         let url = input.url.trim().to_string();
         let mut errs = vec![];
-        if number.is_empty() {
-            errs.push(inv_err(Some("number"), "This field is required.", "REQUIRED"));
-        }
         if url.is_empty() {
             errs.push(inv_err(Some("url"), "This field is required.", "REQUIRED"));
+        }
+        if number.is_empty() {
+            errs.push(inv_err(Some("number"), "This field is required.", "REQUIRED"));
         }
         if !errs.is_empty() {
             return Ok(GqlInvoiceCreate {
