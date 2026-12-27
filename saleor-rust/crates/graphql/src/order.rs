@@ -5814,6 +5814,8 @@ impl OrderMutation {
                         "EXPIRED"
                     } else if ml.contains("usage limit") || ml.contains("inactive") {
                         "USAGE_LIMIT_REACHED"
+                    } else if ml.contains("customer email required") {
+                        "CUSTOMER_EMAIL_REQUIRED"
                     } else if ml.contains("not available on channel") {
                         "NOT_APPLICABLE"
                     } else {

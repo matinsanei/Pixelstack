@@ -1684,9 +1684,39 @@ impl AppsMutation {
 
     /// Delete a failed installation (Django `appDeleteFailedInstallation`).
     async fn app_delete_failed_installation(&self, ctx: &Context<'_>, id: ID) -> Result<gen::AppDeleteFailedInstallation> {
-        let _ = crate::account::require_perm(ctx, "manage_apps").await?;
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+        let req_id = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let jid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
+        // SECURITY: ensure caller holds every permission requested by the installation.
+        let perm_ids: Vec<i32> =
+            saleor_rustify_db::entities::app_appinstallation_permissions::Entity::find()
+                .filter(
+                    saleor_rustify_db::entities::app_appinstallation_permissions::Column::AppinstallationId
+                        .eq(jid),
+                )
+                .select_only()
+                .column(
+                    saleor_rustify_db::entities::app_appinstallation_permissions::Column::PermissionId,
+                )
+                .into_tuple::<i32>()
+                .all(db)
+                .await
+                .unwrap_or_default();
+        if !perm_ids.is_empty() {
+            let codenames: Vec<String> =
+                saleor_rustify_db::entities::permission_permission::Entity::find()
+                    .filter(saleor_rustify_db::entities::permission_permission::Column::Id.is_in(perm_ids))
+                    .select_only()
+                    .column(saleor_rustify_db::entities::permission_permission::Column::Codename)
+                    .into_tuple::<String>()
+                    .all(db)
+                    .await
+                    .unwrap_or_default();
+            if let Err(_m) = ensure_caller_holds_perms_checked(ctx, db, req_id, &codenames).await? {
+                return Err(crate::common::permission_denied(&[]));
+            }
+        }
         match saleor_rustify_db::apps::delete_failed_installation(db, jid).await {
             Ok(r) => Ok(gen::AppDeleteFailedInstallation {
                 errors: vec![],
@@ -1699,10 +1729,18 @@ impl AppsMutation {
                     brand: None,
                 }),
             }),
-            Err(e) => Ok(gen::AppDeleteFailedInstallation {
-                errors: vec![apperr(Some("id".into()), e.to_string())],
-                app_installation: None,
-            }),
+            Err(e) => {
+                let msg = e.to_string();
+                let err = if msg.to_lowercase().contains("only failed installations") {
+                    apperr_coded(Some("id".into()), "INVALID_STATUS", msg)
+                } else {
+                    apperr(Some("id".into()), msg)
+                };
+                Ok(gen::AppDeleteFailedInstallation {
+                    errors: vec![err],
+                    app_installation: None,
+                })
+            }
         }
     }
 

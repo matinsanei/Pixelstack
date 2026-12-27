@@ -6666,7 +6666,7 @@ impl CommerceMutation {
 
     /// Clear the return-reason page type (Django `returnReasonReferenceClear`).
     async fn return_reason_reference_clear(&self, ctx: &Context<'_>) -> Result<gen::ReturnReasonReferenceTypeClear> {
-        let _ = crate::account::require_perm(ctx, "manage_orders").await?;
+        let _ = crate::account::require_perm(ctx, "manage_settings").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         if let Err(e) = clear_reason_reference_type(db, false).await {
             return Ok(gen::ReturnReasonReferenceTypeClear {

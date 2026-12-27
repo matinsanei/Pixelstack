@@ -1886,7 +1886,7 @@ impl TranslationMutation {
                     results[idx].errors.push(gen::TranslationError {
                         field: Some("id".into()),
                         code: Some("NOT_FOUND".into()),
-                        message: Some("bad product id (externalReference lookup is not supported)".into()),
+                        message: Some("Couldn't resolve to an object.".into()),
                     });
                     continue;
                 }
@@ -1897,7 +1897,7 @@ impl TranslationMutation {
                 results[idx].errors.push(gen::TranslationError {
                     field: Some("id".into()),
                     code: Some("NOT_FOUND".into()),
-                    message: Some(format!("product {eid} not found")),
+                    message: Some("Couldn't resolve to an object.".into()),
                 });
                 continue;
             }
@@ -1971,10 +1971,15 @@ impl TranslationMutation {
                 None => {
                     return Ok(GqlProductVariantBulkTranslate {
                         count: Some(0),
-                        results: vec![],
-                        errors: vec![terr(
-                            "bad variant id (externalReference lookup is not supported)".into(),
-                        )],
+                        results: vec![GqlProductVariantBulkTranslateResult {
+                            translation: None,
+                            errors: vec![gen::TranslationError {
+                                field: Some("externalReference".into()),
+                                code: Some("NOT_FOUND".into()),
+                                message: Some("Couldn't resolve to an object.".into()),
+                            }],
+                        }],
+                        errors: vec![],
                     })
                 }
             };
@@ -2002,10 +2007,17 @@ impl TranslationMutation {
                     translation: None,
                     errors: vec![],
                 }),
-                Err(e) => results.push(GqlProductVariantBulkTranslateResult {
-                    translation: None,
-                    errors: vec![terr(e)],
-                }),
+                Err(e) => {
+                    let msg = if e.to_lowercase().contains("not found") {
+                        "Couldn't resolve to an object.".to_string()
+                    } else {
+                        e
+                    };
+                    results.push(GqlProductVariantBulkTranslateResult {
+                        translation: None,
+                        errors: vec![terr(msg)],
+                    })
+                }
             }
         }
         let n = results.iter().filter(|r| r.errors.is_empty()).count() as i32;
@@ -2048,7 +2060,7 @@ impl TranslationMutation {
                         errors: vec![gen::TranslationError {
                             field: Some("id".into()),
                             code: Some("NOT_FOUND".into()),
-                            message: Some("bad attribute id".into()),
+                            message: Some("Couldn't resolve to an object.".into()),
                         }],
                     });
                     continue;
@@ -2070,10 +2082,17 @@ impl TranslationMutation {
                     translation: None,
                     errors: vec![],
                 }),
-                Err(e) => results.push(GqlAttributeBulkTranslateResult {
-                    translation: None,
-                    errors: vec![terr(e)],
-                }),
+                Err(e) => {
+                    let msg = if e.to_lowercase().contains("not found") {
+                        "Couldn't resolve to an object.".to_string()
+                    } else {
+                        e
+                    };
+                    results.push(GqlAttributeBulkTranslateResult {
+                        translation: None,
+                        errors: vec![terr(msg)],
+                    })
+                }
             }
         }
         let n = results.iter().filter(|r| r.errors.is_empty()).count() as i32;
@@ -2116,7 +2135,7 @@ impl TranslationMutation {
                         errors: vec![gen::TranslationError {
                             field: Some("id".into()),
                             code: Some("NOT_FOUND".into()),
-                            message: Some("AttributeValue not found.".into()),
+                            message: Some("Couldn't resolve to an object.".into()),
                         }],
                     });
                     continue;
@@ -2144,10 +2163,17 @@ impl TranslationMutation {
                     translation: None,
                     errors: vec![],
                 }),
-                Err(e) => results.push(GqlAttributeValueBulkTranslateResult {
-                    translation: None,
-                    errors: vec![terr(e)],
-                }),
+                Err(e) => {
+                    let msg = if e.to_lowercase().contains("not found") {
+                        "Couldn't resolve to an object.".to_string()
+                    } else {
+                        e
+                    };
+                    results.push(GqlAttributeValueBulkTranslateResult {
+                        translation: None,
+                        errors: vec![terr(msg)],
+                    })
+                }
             }
         }
         let n = results.iter().filter(|r| r.errors.is_empty()).count() as i32;
