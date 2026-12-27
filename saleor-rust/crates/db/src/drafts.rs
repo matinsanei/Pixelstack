@@ -381,6 +381,29 @@ pub async fn remove_line(
     if line.order_id != order_id {
         return Err(fail("order line does not belong to this order"));
     }
+    // Delete line discounts and release allocations before deleting the line.
+    crate::entities::discount_orderlinediscount::Entity::delete_many()
+        .filter(crate::entities::discount_orderlinediscount::Column::LineId.eq(line_id))
+        .exec(&txn)
+        .await?;
+    let allocs = warehouse_allocation::Entity::find()
+        .filter(warehouse_allocation::Column::OrderLineId.eq(line_id))
+        .all(&txn)
+        .await?;
+    for a in &allocs {
+        if let Some(s) = warehouse_stock::Entity::find_by_id(a.stock_id)
+            .lock(LockType::Update)
+            .one(&txn)
+            .await?
+        {
+            let mut sam: warehouse_stock::ActiveModel = s.clone().into();
+            sam.quantity_allocated = Set((s.quantity_allocated - a.quantity_allocated).max(0));
+            sam.update(&txn).await?;
+        }
+        warehouse_allocation::Entity::delete_by_id(a.id)
+            .exec(&txn)
+            .await?;
+    }
     order_orderline::Entity::delete_by_id(line_id).exec(&txn).await?;
     let total = recalc_totals(&txn, order_id).await?;
     write_event(&txn, order_id, events::REMOVED_PRODUCTS, json!({}), actor_id).await?;
@@ -425,24 +448,49 @@ async fn allocate_line(
         Some(v) => v,
         None => return Ok(()), // lines without variants carry no stock
     };
-    let mut stocks = warehouse_stock::Entity::find()
+    let stocks = warehouse_stock::Entity::find()
         .filter(warehouse_stock::Column::ProductVariantId.eq(vid))
         .order_by_asc(warehouse_stock::Column::Id)
         .lock(LockType::Update)
         .all(txn)
         .await?;
+    // Compute live allocated quantities from `warehouse_allocation` (matching
+    // Django `saleor/warehouse/management.py::allocate_stocks`, avoiding drift
+    // from stale `warehouse_stock.quantity_allocated` values).
+    let stock_ids: Vec<i32> = stocks.iter().map(|s| s.id).collect();
+    let mut alloc_sums: std::collections::HashMap<i32, i32> = Default::default();
+    if !stock_ids.is_empty() {
+        let rows = warehouse_allocation::Entity::find()
+            .filter(warehouse_allocation::Column::StockId.is_in(stock_ids))
+            .select_only()
+            .column(warehouse_allocation::Column::StockId)
+            .column(warehouse_allocation::Column::QuantityAllocated)
+            .into_tuple::<(i32, i32)>()
+            .all(txn)
+            .await?;
+        for (sid, q) in rows {
+            *alloc_sums.entry(sid).or_insert(0) += q;
+        }
+    }
+    let mut stocks: Vec<(warehouse_stock::Model, i32)> = stocks
+        .into_iter()
+        .map(|s| {
+            let live_alloc = alloc_sums.get(&s.id).copied().unwrap_or(0);
+            (s, live_alloc)
+        })
+        .collect();
     // Most-free first, deterministic by stock id on ties.
-    stocks.sort_by(|a, b| {
-        (b.quantity - b.quantity_allocated)
-            .cmp(&(a.quantity - a.quantity_allocated))
+    stocks.sort_by(|(a, aa), (b, ba)| {
+        (b.quantity - ba)
+            .cmp(&(a.quantity - aa))
             .then(a.id.cmp(&b.id))
     });
     let mut need = line.quantity;
-    for s in &stocks {
+    for (s, live_alloc) in &stocks {
         if need <= 0 {
             break;
         }
-        let free = s.quantity - s.quantity_allocated;
+        let free = s.quantity - *live_alloc;
         if free <= 0 {
             continue;
         }
@@ -456,13 +504,14 @@ async fn allocate_line(
         .insert(txn)
         .await?;
         let mut sam: warehouse_stock::ActiveModel = s.clone().into();
-        sam.quantity_allocated = Set(s.quantity_allocated + take);
+        sam.quantity_allocated = Set(*live_alloc + take);
         sam.update(txn).await?;
         need -= take;
     }
     if need > 0 {
         return Err(DbError::Draft(format!(
-            "insufficient stock for variant {vid}: short by {need}"
+            "insufficient stock for variant {vid} line {}: short by {need}",
+            line.id
         )));
     }
     Ok(())

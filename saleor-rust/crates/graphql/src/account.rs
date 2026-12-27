@@ -2730,6 +2730,16 @@ impl AccountMutation {
             let t = e.trim();
             if t.is_empty() { None } else { Some(t.to_string()) }
         });
+        if uid.is_none() && matches!(email, Some(None)) {
+            return Ok(GqlStaffNotificationRecipientUpdate {
+                staff_notification_recipient: None,
+                errors: vec![gen::ShopError {
+                    field: Some("staffNotification".into()),
+                    code: Some("INVALID".into()),
+                    message: Some("User and email cannot be set empty".into()),
+                }],
+            });
+        }
         match saleor_rustify_db::account_writes::update_notification_recipient(
             db, rid, uid, email, input.active,
         ).await {

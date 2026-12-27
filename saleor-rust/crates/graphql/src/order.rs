@@ -3272,7 +3272,7 @@ impl OrderMutation {
                             .ok()
                             .flatten()
                             .unwrap_or(0);
-                    let composed_id = format!("#{}-{}", order_num, v.fulfillment_order);
+                    let composed_id = format!("{}-{}", order_num, v.fulfillment_order);
                     let total_qty: i32 = v.lines.iter().map(|l| l.quantity).sum();
                     let _ = saleor_rustify_db::entities::order_orderevent::ActiveModel {
                         date: Set(chrono::Utc::now().into()),
@@ -5639,7 +5639,11 @@ impl OrderMutation {
                             warehouse: None,
                             order_lines: vec![],
                             address_type: None,
-                            promo_code_details: None,
+                            promo_code_details: Some(gen::PromoCodeRejectionDetails {
+                                reason: Some("NOT_FOUND".into()),
+                                min_spent: None,
+                                min_checkout_items_quantity: None,
+                            }),
                             variants: vec![],
                         }],
                         order: None,
@@ -5686,6 +5690,13 @@ impl OrderMutation {
                     } else {
                         ("voucherCode", "INVALID_VOUCHER_CODE")
                     };
+                    let reason = if ml.contains("expired") {
+                        "EXPIRED"
+                    } else if ml.contains("usage limit") || ml.contains("inactive") {
+                        "USAGE_LIMIT_REACHED"
+                    } else {
+                        "NOT_FOUND"
+                    };
                     gen::OrderError {
                         field: Some(field.into()),
                         message: Some(msg),
@@ -5693,7 +5704,11 @@ impl OrderMutation {
                         warehouse: None,
                         order_lines: vec![],
                         address_type: None,
-                        promo_code_details: None,
+                        promo_code_details: Some(gen::PromoCodeRejectionDetails {
+                            reason: Some(reason.into()),
+                            min_spent: None,
+                            min_checkout_items_quantity: None,
+                        }),
                         variants: vec![],
                     }
                 } else {
@@ -5786,18 +5801,49 @@ impl OrderMutation {
                 let msg = clean_db_err_msg(e.to_string());
                 let ml = msg.to_lowercase();
                 let mut err = oerr(msg.clone());
-                if ml.contains("inactive channel") {
+                if ml.contains("not draft") {
+                    err.field = Some("id".into());
+                    err.code = Some("INVALID".into());
+                } else if ml.contains("inactive channel") {
                     err.field = Some("channel".into());
                     err.code = Some("CHANNEL_INACTIVE".into());
                 } else if ml.contains("invalid voucher") {
                     err.field = Some("voucher".into());
                     err.code = Some("INVALID_VOUCHER".into());
+                    let reason = if ml.contains("expired") {
+                        "EXPIRED"
+                    } else if ml.contains("usage limit") || ml.contains("inactive") {
+                        "USAGE_LIMIT_REACHED"
+                    } else {
+                        "NOT_FOUND"
+                    };
+                    err.promo_code_details = Some(gen::PromoCodeRejectionDetails {
+                        reason: Some(reason.into()),
+                        min_spent: None,
+                        min_checkout_items_quantity: None,
+                    });
                 } else if ml.contains("not available in channel") {
                     err.field = Some("lines".into());
                     err.code = Some("NOT_AVAILABLE_IN_CHANNEL".into());
+                    if let Some(vid) = ml
+                        .split("variant ")
+                        .nth(1)
+                        .and_then(|s| s.split_whitespace().next())
+                        .and_then(|s| s.parse::<i32>().ok())
+                    {
+                        err.variants = vec![ID(crate::common::gid("ProductVariant", vid))];
+                    }
                 } else if ml.contains("insufficient stock") {
                     err.field = Some("lines".into());
                     err.code = Some("INSUFFICIENT_STOCK".into());
+                    if let Some(lid) = ml
+                        .split("line ")
+                        .nth(1)
+                        .and_then(|s| s.split(':').next())
+                        .and_then(|s| uuid::Uuid::parse_str(s.trim()).ok())
+                    {
+                        err.order_lines = vec![ID(crate::common::gid("OrderLine", lid))];
+                    }
                 }
                 Ok(gen::DraftOrderComplete {
                     order: None,
