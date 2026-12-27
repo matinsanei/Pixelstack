@@ -487,11 +487,17 @@ pub async fn complete_draft(
         return Err(fail("cannot complete a draft order with no lines"));
     }
     // Validate channel active BEFORE stock allocation (matches Django order).
-    let channel = channel_channel::Entity::find_by_id(row.channel_id)
-        .one(&txn)
-        .await?
-        .ok_or_else(|| fail("channel not found"))?;
-    if !channel.is_active {
+    // Slim select: avoid decoding `channel_channel.delete_expired_orders_after` (INTERVAL).
+    let (ch_is_active, ch_auto_confirm): (bool, Option<bool>) =
+        channel_channel::Entity::find_by_id(row.channel_id)
+            .select_only()
+            .column(channel_channel::Column::IsActive)
+            .column(channel_channel::Column::AutomaticallyConfirmAllNewOrders)
+            .into_tuple::<(bool, Option<bool>)>()
+            .one(&txn)
+            .await?
+            .ok_or_else(|| fail("channel not found"))?;
+    if !ch_is_active {
         return Err(fail("Cannot complete order with inactive channel."));
     }
     // Validate voucher BEFORE stock allocation.
@@ -591,7 +597,7 @@ pub async fn complete_draft(
     let linked_user_id = row.user_id;
     let order_number = row.number;
     let order_email = row.user_email.clone();
-    let status = domain::complete_status(channel.automatically_confirm_all_new_orders.unwrap_or(true));
+    let status = domain::complete_status(ch_auto_confirm.unwrap_or(true));
     let mut am: order_order::ActiveModel = row.into();
     am.status = Set(status.to_string());
     am.user_id = Set(linked_user_id);

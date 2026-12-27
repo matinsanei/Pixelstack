@@ -152,6 +152,7 @@ fn to_taxed(amount: rust_decimal::Decimal, currency: String) -> GqlTaxedMoney {
 fn clean_db_err_msg(msg: String) -> String {
     msg.trim_start_matches("database error: ")
         .trim_start_matches("Custom Error: ")
+        .trim_start_matches("draft order error: ")
         .to_string()
 }
 
@@ -2189,7 +2190,9 @@ impl OrderMutation {
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         authorize(ctx, crate::context::MANAGE_ORDERS).await?;
-        let (uid, _) = crate::account::requester(ctx, db).await?;
+        let (uid, _) = crate::account::requester(ctx, db)
+            .await
+            .unwrap_or((0, String::new()));
         let mut n = 0;
         for i in &ids {
             let lid = parse_id(&i.0);
@@ -2204,7 +2207,7 @@ impl OrderMutation {
                 if let Some(ch_id) = order_channel_id(db, oid).await {
                     crate::account::require_channel_access(ctx, db, ch_id).await?;
                 }
-                if saleor_rustify_db::drafts::remove_line(db, oid, lid, Some(uid))
+                if saleor_rustify_db::drafts::remove_line(db, oid, lid, opt_uid(uid))
                     .await
                     .is_ok()
                 {
@@ -3255,6 +3258,50 @@ impl OrderMutation {
         }
         match saleor_rustify_db::fulfillment::cancel_fulfillment_to(db, fid, wid).await {
             Ok(v) => {
+                // Emit Saleor cancel + restock order events with actor metadata.
+                let (req_uid, req_app_id, _is_user) = requester_actor(ctx, db).await;
+                {
+                    use sea_orm::{ActiveModelTrait, QuerySelect, Set};
+                    let order_num: i32 =
+                        saleor_rustify_db::entities::order_order::Entity::find_by_id(v.order_id)
+                            .select_only()
+                            .column(saleor_rustify_db::entities::order_order::Column::Number)
+                            .into_tuple::<i32>()
+                            .one(db)
+                            .await
+                            .ok()
+                            .flatten()
+                            .unwrap_or(0);
+                    let composed_id = format!("#{}-{}", order_num, v.fulfillment_order);
+                    let total_qty: i32 = v.lines.iter().map(|l| l.quantity).sum();
+                    let _ = saleor_rustify_db::entities::order_orderevent::ActiveModel {
+                        date: Set(chrono::Utc::now().into()),
+                        r#type: Set("fulfillment_canceled".to_string()),
+                        parameters: Set(serde_json::json!({ "composed_id": composed_id })),
+                        order_id: Set(v.order_id),
+                        user_id: Set(req_uid),
+                        app_id: Set(req_app_id),
+                        ..Default::default()
+                    }
+                    .insert(db)
+                    .await;
+                    if let Some(w) = wid {
+                        let _ = saleor_rustify_db::entities::order_orderevent::ActiveModel {
+                            date: Set(chrono::Utc::now().into()),
+                            r#type: Set("fulfillment_restocked_items".to_string()),
+                            parameters: Set(serde_json::json!({
+                                "quantity": total_qty,
+                                "warehouse": w.to_string(),
+                            })),
+                            order_id: Set(v.order_id),
+                            user_id: Set(req_uid),
+                            app_id: Set(req_app_id),
+                            ..Default::default()
+                        }
+                        .insert(db)
+                        .await;
+                    }
+                }
                 let order = order_view(db, v.order_id).await?;
                 let fgid = crate::common::gid("Fulfillment", fid);
                 let fulfillment = order.as_ref().and_then(|o| {
@@ -3631,15 +3678,12 @@ impl OrderMutation {
         }
         let order_lines_in = input.order_lines.clone().unwrap_or_default();
         let fulfill_lines_in = input.fulfillment_lines.clone().unwrap_or_default();
-        if order_lines_in.is_empty() && fulfill_lines_in.is_empty() {
-            return Ok(ret_err("order", "REQUIRED", "provide orderLines or fulfillmentLines".into()));
-        }
-        let wants_refund = input.refund != Some(false);
+        let wants_refund = input.refund == Some(true);
         let amount = input
             .amount_to_refund
             .as_ref()
             .and_then(|a| a.0.parse::<rust_decimal::Decimal>().ok());
-        // Pre-validate payment / gift-card / line quantities with exact Saleor field + code.
+        // Pre-validate payment / gift-card / amount BEFORE empty-lines check.
         if wants_refund {
             let pay_rows = saleor_rustify_db::entities::payment_payment::Entity::find()
                 .filter(saleor_rustify_db::entities::payment_payment::Column::OrderId.eq(oid))
@@ -3687,6 +3731,9 @@ impl OrderMutation {
                 }
             }
         }
+        if order_lines_in.is_empty() && fulfill_lines_in.is_empty() {
+            return Ok(ret_err("order", "REQUIRED", "provide orderLines or fulfillmentLines".into()));
+        }
         // Validate orderLines (gift card line, qty > total, qty > unfulfilled).
         for l in &order_lines_in {
             let lid = parse_id(&l.order_line_id.0);
@@ -3703,17 +3750,7 @@ impl OrderMutation {
                     ));
                 }
                 let unfulfilled = (row.quantity - row.quantity_fulfilled).max(0);
-                if l.quantity > row.quantity || (unfulfilled < l.quantity && wants_refund) {
-                    // Only flag when not already fulfilled for return
-                    if l.quantity > row.quantity || (row.quantity_fulfilled == 0 && l.quantity > unfulfilled) {
-                        return Ok(ret_err(
-                            "orderLineId",
-                            "INVALID_QUANTITY",
-                            "Cannot return more lines than unfulfilled.".into(),
-                        ));
-                    }
-                }
-                if l.quantity > unfulfilled && unfulfilled > 0 && row.quantity_fulfilled > 0 {
+                if l.quantity > row.quantity || l.quantity > unfulfilled {
                     return Ok(ret_err(
                         "orderLineId",
                         "INVALID_QUANTITY",
@@ -5316,6 +5353,30 @@ impl OrderMutation {
                     .exec(&txn)
                     .await
                     .map_err(|e| Error::new(e.to_string()))?;
+                // Keep order search_vector populated (Saleor updates it on invoice deletion).
+                {
+                    use sea_orm::{ConnectionTrait, QuerySelect, Statement};
+                    let info: Option<(i32, String)> =
+                        saleor_rustify_db::entities::order_order::Entity::find_by_id(_oid)
+                            .select_only()
+                            .column(saleor_rustify_db::entities::order_order::Column::Number)
+                            .column(saleor_rustify_db::entities::order_order::Column::UserEmail)
+                            .into_tuple::<(i32, String)>()
+                            .one(&txn)
+                            .await
+                            .ok()
+                            .flatten();
+                    if let Some((num, email)) = info {
+                        let sv_text = format!("#{num} {email}");
+                        let _ = txn
+                            .execute(Statement::from_sql_and_values(
+                                txn.get_database_backend(),
+                                "UPDATE order_order SET search_vector = to_tsvector('simple', $1) WHERE id = $2",
+                                [sv_text.into(), _oid.into()],
+                            ))
+                            .await;
+                    }
+                }
                 txn.commit().await.map_err(|e| Error::new(e.to_string()))?;
                 Ok(GqlInvoiceDelete {
                     errors: vec![],
@@ -5550,6 +5611,45 @@ impl OrderMutation {
         let (staff_uid, _) = crate::account::requester(ctx, db)
             .await
             .unwrap_or((0, String::new()));
+        // Resolve deprecated `input.voucher` (ID) to a voucher code when `voucherCode` is omitted.
+        let resolved_voucher_code: Option<Option<String>> = if input.voucher_code.is_some() {
+            input.voucher_code.clone().map(Some)
+        } else if let Some(ref vg) = input.voucher {
+            use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
+            let vid = saleor_rustify_db::catalog::parse_gid(&vg.0).unwrap_or(-1);
+            let first_code: Option<String> =
+                saleor_rustify_db::entities::discount_vouchercode::Entity::find()
+                    .filter(saleor_rustify_db::entities::discount_vouchercode::Column::VoucherId.eq(vid))
+                    .order_by_asc(saleor_rustify_db::entities::discount_vouchercode::Column::CreatedAt)
+                    .select_only()
+                    .column(saleor_rustify_db::entities::discount_vouchercode::Column::Code)
+                    .into_tuple::<String>()
+                    .one(db)
+                    .await
+                    .ok()
+                    .flatten();
+            match first_code {
+                Some(c) => Some(Some(c)),
+                None => {
+                    return Ok(gen::DraftOrderUpdate {
+                        errors: vec![gen::OrderError {
+                            field: Some("voucher".into()),
+                            message: Some("Voucher not found or has no active codes.".into()),
+                            code: Some("INVALID_VOUCHER".into()),
+                            warehouse: None,
+                            order_lines: vec![],
+                            address_type: None,
+                            promo_code_details: None,
+                            variants: vec![],
+                        }],
+                        order: None,
+                    });
+                }
+            }
+        } else {
+            None
+        };
+        let is_voucher_id = input.voucher_code.is_none() && input.voucher.is_some();
         // discount (deprecated, no-effect in Django) → ignored honestly.
         let out = saleor_rustify_db::drafts::update_draft(
             db,
@@ -5563,7 +5663,7 @@ impl OrderMutation {
                 .shipping_method
                 .as_ref()
                 .map(|m| saleor_rustify_db::catalog::parse_gid(&m.0)),
-            input.voucher_code.clone().map(Some),
+            resolved_voucher_code,
             input.redirect_url.clone(),
             input.external_reference.clone(),
             input.metadata.as_ref().map(meta_value),
@@ -5581,13 +5681,13 @@ impl OrderMutation {
                 let msg = clean_db_err_msg(e.to_string());
                 let ml = msg.to_lowercase();
                 let err = if ml.contains("voucher") {
-                    let code = if ml.contains("not found") || ml.contains("inactive") || ml.contains("expired") || ml.contains("usage limit") || ml.contains("not available") || ml.contains("not started") {
-                        "INVALID"
+                    let (field, code) = if is_voucher_id {
+                        ("voucher", "INVALID_VOUCHER")
                     } else {
-                        crate::common::infer_error_code(&msg)
+                        ("voucherCode", "INVALID_VOUCHER_CODE")
                     };
                     gen::OrderError {
-                        field: Some("voucherCode".into()),
+                        field: Some(field.into()),
                         message: Some(msg),
                         code: Some(code.into()),
                         warehouse: None,
