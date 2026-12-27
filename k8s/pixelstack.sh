@@ -256,11 +256,36 @@ generate_secrets() {
     kubectl create namespace "${NAMESPACE}" --dry-run=client -o yaml | kubectl apply -f -
     
     log_step "Creating pixelstack-secrets..."
+    if [[ -z "${REDIS_COMMANDER_PASSWORD:-}" ]]; then
+        local secret_err secret_b64
+        secret_err="$(mktemp)"
+        if secret_b64="$(kubectl get secret pixelstack-secrets -n "${NAMESPACE}" -o jsonpath='{.data.REDIS_COMMANDER_PASSWORD}' 2>"${secret_err}")"; then
+            rm -f "${secret_err}"
+            if [[ -n "${secret_b64}" ]]; then
+                REDIS_COMMANDER_PASSWORD="$(printf '%s' "${secret_b64}" | base64 -d)" || {
+                    log_error "Failed to decode existing REDIS_COMMANDER_PASSWORD from pixelstack-secrets"
+                    return 1
+                }
+            fi
+        else
+            local err_msg
+            err_msg="$(cat "${secret_err}")"
+            rm -f "${secret_err}"
+            if ! echo "${err_msg}" | grep -qiE "NotFound|not found"; then
+                log_error "Failed to read pixelstack-secrets: ${err_msg}"
+                return 1
+            fi
+        fi
+        if [[ -z "${REDIS_COMMANDER_PASSWORD:-}" ]]; then
+            REDIS_COMMANDER_PASSWORD="$(openssl rand -hex 16)"
+        fi
+    fi
     kubectl create secret generic pixelstack-secrets \
         --from-literal=POSTGRES_USER="${POSTGRES_USER:-postgres}" \
         --from-literal=POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-postgres}" \
         --from-literal=POSTGRES_DB="${POSTGRES_DB:-pixelstack}" \
         --from-literal=REDIS_PASSWORD="${REDIS_PASSWORD:-redis123}" \
+        --from-literal=REDIS_COMMANDER_PASSWORD="${REDIS_COMMANDER_PASSWORD}" \
         --from-literal=SALEOR_SECRET_KEY="${SALEOR_SECRET_KEY:-secret}" \
         --from-literal=SALEOR_DB_PASSWORD="${SALEOR_DB_PASSWORD:-saleor123}" \
         --from-literal=STRAPI_ADMIN_JWT_SECRET="${STRAPI_ADMIN_JWT_SECRET:-secret}" \

@@ -1,4 +1,4 @@
-.PHONY: help install upgrade delete status logs shell clean apply-all
+.PHONY: help install upgrade delete status logs shell clean apply-all check-storage-node migrate-overlay-selectors
 
 # متغیرها
 NAMESPACE := pixelstack
@@ -6,6 +6,7 @@ KUBECTL := kubectl
 
 # رنگ‌ها
 GREEN := \033[0;32m
+RED := \033[0;31m
 YELLOW := \033[1;33m
 NC := \033[0m
 
@@ -33,7 +34,13 @@ configmaps: ## ساخت ConfigMaps
 	$(KUBECTL) apply -f k8s/02-configmap.yaml
 	$(KUBECTL) apply -f k8s/04-app-configs.yaml
 
-storage: ## ساخت Storage
+check-storage-node: ## بررسی برچسب نود ذخیره‌سازی
+	@if ! $(KUBECTL) get nodes -l pixelstack.io/role=data --no-headers 2>/dev/null | grep -q .; then \
+		echo "$(RED)Error: no node is labeled pixelstack.io/role=data. Label a storage node first: kubectl label node <node> pixelstack.io/role=data$(NC)"; \
+		exit 1; \
+	fi
+
+storage: check-storage-node ## ساخت Storage
 	$(KUBECTL) apply -f k8s/03-storage.yaml
 
 databases: ## استقرار دیتابیس‌ها
@@ -73,11 +80,46 @@ install: check namespace secrets configmaps storage databases infrastructure bac
 	@echo "$(GREEN)نصب با موفقیت انجام شد!$(NC)"
 	@echo "$(YELLOW)برای بررسی وضعیت: make status$(NC)"
 
-upgrade: ## بروزرسانی
+upgrade: check-storage-node ## بروزرسانی
+	$(KUBECTL) delete deployment cadvisor -n $(NAMESPACE) --ignore-not-found=true
+	$(KUBECTL) delete deployment postgres-backup -n $(NAMESPACE) --ignore-not-found=true
 	$(KUBECTL) apply -f k8s/ --recursive
 	@echo "$(GREEN)بروزرسانی انجام شد$(NC)"
 
-apply-all: ## اعمال همه فایل‌ها
+migrate-overlay-selectors: ## مهاجرت selectorهای قدیمی پیش از اعمال Kustomize overlay
+	@err_file=$$(mktemp); \
+	if items="$$($(KUBECTL) get deployment,statefulset -n $(NAMESPACE) -o jsonpath='{range .items[*]}{.kind}/{.metadata.name}{"\t"}{.metadata.uid}{"\t"}{.spec.selector.matchLabels.environment}{"\n"}{end}' 2>"$$err_file")"; then \
+		rm -f "$$err_file"; \
+		printf '%s\n' "$$items" | while IFS=$$(printf '\t') read -r kind_name uid env_sel; do \
+			[ -n "$$kind_name" ] || continue; \
+			if [ -n "$$env_sel" ]; then \
+				cur_uid="$$($(KUBECTL) get "$$kind_name" -n $(NAMESPACE) -o jsonpath='{.metadata.uid}' 2>/dev/null || true)"; \
+				if [ "$$cur_uid" = "$$uid" ]; then \
+					case "$$kind_name" in \
+						StatefulSet/*) \
+							echo "$(YELLOW)Orphan-deleting $$kind_name with legacy environment selector (PVCs/pods preserved)...$(NC)"; \
+							$(KUBECTL) delete "$$kind_name" -n $(NAMESPACE) --cascade=orphan --ignore-not-found=true ;; \
+						*) \
+							echo "$(YELLOW)Deleting $$kind_name with legacy environment selector...$(NC)"; \
+							$(KUBECTL) delete "$$kind_name" -n $(NAMESPACE) --ignore-not-found=true ;; \
+					esac; \
+				fi; \
+			fi; \
+		done; \
+	else \
+		err="$$(cat "$$err_file")"; \
+		rm -f "$$err_file"; \
+		if echo "$$err" | grep -qiE "NotFound|not found"; then \
+			true; \
+		else \
+			echo "$(RED)Failed to inspect workloads in $(NAMESPACE): $$err$(NC)" >&2; \
+			exit 1; \
+		fi; \
+	fi
+
+apply-all: check-storage-node ## اعمال همه فایل‌ها
+	$(KUBECTL) delete deployment cadvisor -n $(NAMESPACE) --ignore-not-found=true
+	$(KUBECTL) delete deployment postgres-backup -n $(NAMESPACE) --ignore-not-found=true
 	$(KUBECTL) apply -f k8s/ --recursive
 
 delete: ## حذف همه منابع

@@ -4,5 +4,7 @@ kind: Kustomization
 resources:
   - ../../
 
-commonLabels:
-  environment: production
+labels:
+  - pairs:
+      environment: production
+    includeSelectors: false
