@@ -37,7 +37,7 @@ pub fn normalize_slug(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut dash = false;
     for c in s.to_lowercase().chars() {
-        if c.is_ascii_alphanumeric() {
+        if c.is_ascii_alphanumeric() || c == '_' {
             out.push(c);
             dash = false;
         } else if !dash && !out.is_empty() {
