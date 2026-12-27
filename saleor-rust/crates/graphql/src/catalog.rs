@@ -2606,7 +2606,7 @@ pub(crate) async fn load_variant_batches(
             raw.push((sid, vid, wh, qty, alc));
         }
     }
-    let mut wh_names: HashMap<String, (String, String)> = HashMap::new();
+    let mut wh_names: HashMap<String, (String, String, Option<String>)> = HashMap::new();
     if !wh_ids.is_empty() {
         let list = wh_ids
             .iter()
@@ -2615,7 +2615,7 @@ pub(crate) async fn load_variant_batches(
             .collect::<Vec<_>>()
             .join(", ");
         for w in q(
-            format!("SELECT id::text AS id, name FROM warehouse_warehouse WHERE id IN ({list})"),
+            format!("SELECT id::text AS id, name, slug FROM warehouse_warehouse WHERE id IN ({list})"),
             wh_ids.into_iter().map(|s| s.into()).collect(),
         )
         .await
@@ -2625,17 +2625,19 @@ pub(crate) async fn load_variant_batches(
                 w.try_get::<String>("", "id"),
                 w.try_get::<String>("", "name"),
             ) {
-                wh_names.insert(id.clone(), (id, name));
+                let slug = w.try_get::<String>("", "slug").ok();
+                wh_names.insert(id.clone(), (id, name, slug));
             }
         }
     }
     for (sid, vid, wh, qty, alc) in raw {
-        let (wgid, wname) = wh_names
+        let (wgid, wname, wslug) = wh_names
             .get(&wh)
             .cloned()
-            .unwrap_or_else(|| (wh.clone(), wh.clone()));
+            .unwrap_or_else(|| (wh.clone(), wh.clone(), None));
         let mut w = metadata::lit_warehouse(crate::common::gid("Warehouse", &wgid), vec![], vec![]);
         w.name = Some(wname);
+        w.slug = wslug;
         b.stocks.entry(vid).or_default().push(gen::Stock {
             id: Some(ID(crate::common::gid("Stock", sid))),
             warehouse: Some(w),
@@ -6223,6 +6225,8 @@ impl CatalogWriteMutation {
                 })
             }
         };
+        let mut seen_wids = std::collections::HashSet::new();
+        let mut parsed_stocks = Vec::with_capacity(stocks.len());
         for s in &stocks {
             let Some(wid) = crate::common::parse_uuid_gid(&s.warehouse.0) else {
                 return Ok(gen::ProductVariantStocksUpdate {
@@ -6230,8 +6234,21 @@ impl CatalogWriteMutation {
                     errors: vec![serr(Some("warehouse".into()), "bad warehouse id".into())],
                 });
             };
+            if !seen_wids.insert(wid) {
+                return Ok(gen::ProductVariantStocksUpdate {
+                    product_variant: None,
+                    errors: vec![gen::StockError {
+                        field: Some("warehouse".into()),
+                        message: Some("Duplicated warehouse id.".into()),
+                        code: Some("UNIQUE".into()),
+                    }],
+                });
+            }
+            parsed_stocks.push((wid, s.quantity));
+        }
+        for (wid, qty) in parsed_stocks {
             if let Err(e) =
-                saleor_rustify_db::catalog_writes::set_variant_stock(db, vid, wid, s.quantity).await
+                saleor_rustify_db::catalog_writes::set_variant_stock(db, vid, wid, qty).await
             {
                 return Ok(gen::ProductVariantStocksUpdate {
                     product_variant: None,
