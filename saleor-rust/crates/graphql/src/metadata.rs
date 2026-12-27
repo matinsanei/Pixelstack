@@ -46,7 +46,7 @@ fn target(ty: &str) -> Option<(&'static str, &'static str, bool)> {
         "Invoice" => ("invoice_invoice", "id", false),
         "Fulfillment" => ("order_fulfillment", "id", false),
         "App" => ("app_app", "id", false),
-        "OrderLine" => ("order_orderline", "id", false),
+        "OrderLine" => ("order_orderline", "id", true),
         "Order" => ("order_order", "id", true),
         "Checkout" => ("checkout_checkout", "token", true),
         "Promotion" => ("discount_promotion", "id", true),
@@ -246,6 +246,32 @@ async fn apply(
                 .is_ok_and(|aid| aid == target_aid);
             if !is_self_app {
                 crate::account::require_perm(ctx, "manage_apps").await?;
+            }
+        }
+        "Payment" if !private => {
+            let target_pid: i32 = raw.parse().unwrap_or(-1);
+            let req_uid = crate::account::requester(ctx, db)
+                .await
+                .ok()
+                .map(|(uid, _)| uid)
+                .filter(|&u| u > 0);
+            let is_owner = match req_uid {
+                Some(uid) => db
+                    .query_one(Statement::from_sql_and_values(
+                        sea_orm::DatabaseBackend::Postgres,
+                        "SELECT 1 FROM payment_payment p JOIN order_order o ON o.id = p.order_id WHERE p.id = $1::int AND o.user_id = $2::int LIMIT 1",
+                        [target_pid.into(), uid.into()],
+                    ))
+                    .await
+                    .ok()
+                    .flatten()
+                    .is_some(),
+                None => false,
+            };
+            if is_owner {
+                allow_private_read = false;
+            } else {
+                crate::account::require_perm(ctx, "handle_payments").await?;
             }
         }
         _ => {
