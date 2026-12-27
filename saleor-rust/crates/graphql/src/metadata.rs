@@ -52,6 +52,8 @@ fn target(ty: &str) -> Option<(&'static str, &'static str, bool)> {
         "Promotion" => ("discount_promotion", "id", true),
         "Sale" => ("discount_promotion", "old_sale_id", false),
         "Warehouse" => ("warehouse_warehouse", "id", true),
+        "CustomerType" => ("account_customertype", "id", false),
+        "Payment" => ("payment_payment", "id", false),
         _ => return None,
     })
 }
@@ -84,6 +86,8 @@ fn perm_for_type(ty: &str, private: bool) -> Option<&'static [&'static str]> {
         "App" => &["manage_apps"],
         "Warehouse" => &["manage_products"],
         "Shop" => &["manage_settings"],
+        "CustomerType" => &["manage_users"],
+        "Payment" => &["handle_payments"],
         _ => return None,
     })
 }
@@ -181,12 +185,14 @@ async fn apply(
     let (table, pk_col, is_uuid) = match table_opt {
         Some(t) => t,
         None => {
-            if ty == "Payment" {
-                crate::account::require_any_perm(ctx, &["handle_payments"]).await?;
-            } else {
-                crate::account::require_staff_or_app(ctx).await?;
-            }
-            return Err(Error::new(format!("cannot mutate metadata on {ty}")));
+            return Ok((
+                vec![err_field(
+                    "id",
+                    "GRAPHQL_ERROR",
+                    format!("Couldn't resolve to a node: {}", id.0),
+                )],
+                None,
+            ));
         }
     };
     let cast = if is_uuid { "uuid" } else { "int" };
@@ -281,6 +287,8 @@ async fn apply(
             let new_expr = format!("COALESCE({col}, '{{}}'::jsonb) || $1::jsonb");
             let touch = if ty == "Checkout" {
                 format!(", last_change = CASE WHEN COALESCE({col}, '{{}}'::jsonb) IS DISTINCT FROM ({new_expr}) THEN NOW() ELSE last_change END")
+            } else if table == "discount_promotion" {
+                ", updated_at = NOW()".to_string()
             } else {
                 String::new()
             };
@@ -299,6 +307,8 @@ async fn apply(
             );
             let touch = if ty == "Checkout" {
                 format!(", last_change = CASE WHEN COALESCE({col}, '{{}}'::jsonb) IS DISTINCT FROM ({new_expr}) THEN NOW() ELSE last_change END")
+            } else if table == "discount_promotion" {
+                ", updated_at = NOW()".to_string()
             } else {
                 String::new()
             };
@@ -317,6 +327,8 @@ async fn apply(
             );
             let touch = if ty == "Checkout" {
                 format!(", last_change = CASE WHEN COALESCE({col}, '{{}}'::jsonb) IS DISTINCT FROM ({new_expr}) THEN NOW() ELSE last_change END")
+            } else if table == "discount_promotion" {
+                ", updated_at = NOW()".to_string()
             } else {
                 String::new()
             };
@@ -348,6 +360,72 @@ async fn apply(
     let cur_val: serde_json::Value = row
         .try_get::<serde_json::Value>("", col)
         .unwrap_or(serde_json::Value::Null);
+    if ty == "Checkout" && (!input.is_empty() || !drop_keys.is_empty()) {
+        // Saleor 3.23 stores Checkout metadata in `checkout_checkoutmetadata`.
+        // Apply merge/drop directly against that row (starting from existing row if present)
+        // so Django-created CheckoutMetadata entries aren't wiped by empty legacy columns.
+        let mut base = match db
+            .query_one(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                format!("SELECT {col} FROM checkout_checkoutmetadata WHERE checkout_id = $1::uuid"),
+                vec![raw.clone().into()],
+            ))
+            .await
+            .ok()
+            .flatten()
+            .and_then(|r| r.try_get::<serde_json::Value>("", col).ok())
+            .and_then(|v| v.as_object().cloned())
+        {
+            Some(m) => m,
+            None => cur_val.as_object().cloned().unwrap_or_default(),
+        };
+        for i in input {
+            base.insert(i.key.clone(), serde_json::Value::String(i.value.clone()));
+        }
+        for k in drop_keys {
+            base.remove(k);
+        }
+        let synced = serde_json::Value::Object(base);
+        let val_json = serde_json::to_string(&synced).unwrap_or_else(|_| "{}".into());
+        let _ = db
+            .execute(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                format!(
+                    "INSERT INTO checkout_checkoutmetadata (checkout_id, metadata, private_metadata) \
+                     VALUES ($1::uuid, CASE WHEN '{col}' = 'metadata' THEN $2::jsonb ELSE '{{}}'::jsonb END, CASE WHEN '{col}' = 'private_metadata' THEN $2::jsonb ELSE '{{}}'::jsonb END) \
+                     ON CONFLICT (checkout_id) DO UPDATE SET {col} = $2::jsonb"
+                ),
+                vec![raw.clone().into(), val_json.clone().into()],
+            ))
+            .await;
+        let _ = db
+            .execute(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                format!("UPDATE checkout_checkout SET {col} = $2::jsonb WHERE token = $1::uuid"),
+                vec![raw.clone().into(), val_json.into()],
+            ))
+            .await;
+        let items = common::json_to_metadata_items(&synced);
+        let sib_items = if !private && !allow_private_read {
+            vec![]
+        } else {
+            let sib_val: serde_json::Value = row
+                .try_get::<serde_json::Value>("", sib_col)
+                .unwrap_or(serde_json::Value::Null);
+            common::json_to_metadata_items(&sib_val)
+        };
+        let (md, pmd) = if private {
+            (sib_items, items)
+        } else {
+            (items, sib_items)
+        };
+        let item_gid = if common::split_gid_or_raw(&id.0).is_some() {
+            id.0.clone()
+        } else {
+            common::gid(&ty, &raw)
+        };
+        return Ok((vec![], build_item(&ty, item_gid, md, pmd)));
+    }
     let items = common::json_to_metadata_items(&cur_val);
     let sib_items = if !private && !allow_private_read {
         vec![]
@@ -477,6 +555,29 @@ fn build_item(
         "Warehouse" => {
             gen::ObjectWithMetadata::Warehouse(lit_warehouse(gid, metadata, private_metadata))
         }
+        "CustomerType" => gen::ObjectWithMetadata::CustomerType(gen::CustomerType {
+            id: Some(ID(gid)),
+            metadata,
+            name: None,
+            slug: None,
+            is_default: None,
+            attributes: vec![],
+        }),
+        "Payment" => gen::ObjectWithMetadata::Payment(gen::Payment {
+            id: Some(ID(gid)),
+            private_metadata,
+            metadata,
+            gateway: None,
+            is_active: None,
+            modified: None,
+            payment_method_type: None,
+            actions: vec![],
+            total: None,
+            captured_amount: None,
+            transactions: vec![],
+            available_capture_amount: None,
+            available_refund_amount: None,
+        }),
         _ => return None,
     })
 }
