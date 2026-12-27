@@ -436,10 +436,13 @@ async fn header_lines_count(db: &impl sea_orm::ConnectionTrait, order_id: Uuid) 
 /// Allocate stock for one line across warehouses, most-free first.
 /// Mirrors `allocate_stocks`: writes `warehouse_allocation` rows and bumps
 /// `quantity_allocated`; raises when free stock falls short.
+/// When `allowed_warehouses` is `Some`, only stocks in those warehouses are
+/// eligible (matching `use_legacy_shipping_zone_stock_availability`).
 async fn allocate_line(
     txn: &impl ConnectionTrait,
     line: &order_orderline::Model,
     track_inventory: bool,
+    allowed_warehouses: Option<&std::collections::HashSet<Uuid>>,
 ) -> Result<()> {
     if !track_inventory {
         return Ok(());
@@ -448,12 +451,15 @@ async fn allocate_line(
         Some(v) => v,
         None => return Ok(()), // lines without variants carry no stock
     };
-    let stocks = warehouse_stock::Entity::find()
+    let mut stocks = warehouse_stock::Entity::find()
         .filter(warehouse_stock::Column::ProductVariantId.eq(vid))
         .order_by_asc(warehouse_stock::Column::Id)
         .lock(LockType::Update)
         .all(txn)
         .await?;
+    if let Some(allowed) = allowed_warehouses {
+        stocks.retain(|s| allowed.contains(&s.warehouse_id));
+    }
     // Compute live allocated quantities from `warehouse_allocation` (matching
     // Django `saleor/warehouse/management.py::allocate_stocks`, avoiding drift
     // from stale `warehouse_stock.quantity_allocated` values).
@@ -517,9 +523,65 @@ async fn allocate_line(
     Ok(())
 }
 
+fn same_address(
+    a: &crate::entities::account_address::Model,
+    b: &crate::entities::account_address::Model,
+) -> bool {
+    a.first_name == b.first_name
+        && a.last_name == b.last_name
+        && a.company_name == b.company_name
+        && a.street_address_1 == b.street_address_1
+        && a.street_address_2 == b.street_address_2
+        && a.city == b.city
+        && a.postal_code == b.postal_code
+        && a.country == b.country
+        && a.country_area == b.country_area
+        && a.phone == b.phone
+        && a.city_area == b.city_area
+}
+
+/// Copy an address row without re-validation and attach it to `user_id`
+/// via `account_user_addresses` (mirrors Django `store_user_address`).
+async fn save_address_copy_for_user(
+    txn: &impl ConnectionTrait,
+    user_id: i32,
+    src: &crate::entities::account_address::Model,
+) -> Result<()> {
+    let copied = crate::entities::account_address::ActiveModel {
+        first_name: Set(src.first_name.clone()),
+        last_name: Set(src.last_name.clone()),
+        company_name: Set(src.company_name.clone()),
+        street_address_1: Set(src.street_address_1.clone()),
+        street_address_2: Set(src.street_address_2.clone()),
+        city: Set(src.city.clone()),
+        city_area: Set(src.city_area.clone()),
+        postal_code: Set(src.postal_code.clone()),
+        country: Set(src.country.clone()),
+        country_area: Set(src.country_area.clone()),
+        phone: Set(src.phone.clone()),
+        metadata: Set(src.metadata.clone()),
+        private_metadata: Set(src.private_metadata.clone()),
+        validation_skipped: Set(src.validation_skipped),
+        ..Default::default()
+    }
+    .insert(txn)
+    .await?;
+    crate::entities::account_user_addresses::ActiveModel {
+        user_id: Set(user_id),
+        address_id: Set(copied.id),
+        ..Default::default()
+    }
+    .insert(txn)
+    .await?;
+    Ok(())
+}
+
 /// Complete a draft: validate channel, voucher, variant availability,
-/// allocate stock, flip status, update search_vector, deactivate single-use
-/// voucher, and clear draft price expiry. Mirrors `DraftOrderComplete.perform_mutation`.
+/// shipping zone, product purchase availability, allocate stock / preorders,
+/// denormalize shipping method metadata, save draft addresses, record
+/// once-per-customer voucher usage, flip status, emit placed/confirmed events,
+/// update search_vector, deactivate single-use voucher, and clear draft price
+/// expiry. Mirrors `DraftOrderComplete.perform_mutation`.
 pub async fn complete_draft(
     db: &DatabaseConnection,
     order_id: Uuid,
@@ -549,7 +611,24 @@ pub async fn complete_draft(
     if !ch_is_active {
         return Err(fail("Cannot complete order with inactive channel."));
     }
+    // Resolve customer email (fall back to linked user's email if order.user_email is blank).
+    let customer_email = if !row.user_email.trim().is_empty() {
+        row.user_email.trim().to_string()
+    } else if let Some(uid) = row.user_id {
+        crate::entities::account_user::Entity::find_by_id(uid)
+            .select_only()
+            .column(crate::entities::account_user::Column::Email)
+            .into_tuple::<String>()
+            .one(&txn)
+            .await?
+            .unwrap_or_default()
+            .trim()
+            .to_string()
+    } else {
+        String::new()
+    };
     // Validate voucher BEFORE stock allocation.
+    let mut once_per_customer_code_id: Option<Uuid> = None;
     if let Some(code) = row.voucher_code.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         // Check channel listing first, then check apply_once_per_customer email requirement.
         let code_row = crate::entities::discount_vouchercode::Entity::find()
@@ -575,8 +654,11 @@ pub async fn complete_draft(
             .one(&txn)
             .await?;
         let (is_single_use, once_per_customer) = v_meta.unwrap_or((false, false));
-        if once_per_customer && row.user_email.trim().is_empty() {
-            return Err(fail("invalid voucher: customer email required"));
+        if once_per_customer {
+            if customer_email.is_empty() {
+                return Err(fail("invalid voucher: customer email required"));
+            }
+            once_per_customer_code_id = Some(code_row.id);
         }
         // Single-use codes may already be deactivated when reserved by this draft.
         if !code_row.is_active && !is_single_use {
@@ -621,45 +703,201 @@ pub async fn complete_draft(
     }
     let vids: Vec<i32> = lines.iter().filter_map(|l| l.variant_id).collect();
     // Validate every variant is listed in this channel BEFORE stock allocation.
+    let mut listing_id_by_variant: std::collections::HashMap<i32, i32> = Default::default();
     if !vids.is_empty() {
-        let listed: std::collections::HashSet<i32> =
+        let listed_rows: Vec<(i32, i32)> =
             product_productvariantchannellisting::Entity::find()
                 .filter(product_productvariantchannellisting::Column::ChannelId.eq(row.channel_id))
                 .filter(product_productvariantchannellisting::Column::VariantId.is_in(vids.clone()))
                 .select_only()
                 .column(product_productvariantchannellisting::Column::VariantId)
-                .into_tuple::<i32>()
+                .column(product_productvariantchannellisting::Column::Id)
+                .into_tuple::<(i32, i32)>()
                 .all(&txn)
-                .await?
-                .into_iter()
-                .collect();
+                .await?;
+        for (vid, lid) in listed_rows {
+            listing_id_by_variant.insert(vid, lid);
+        }
         for v in &vids {
-            if !listed.contains(v) {
+            if !listing_id_by_variant.contains_key(v) {
                 return Err(fail(format!("variant {v} is not available in channel")));
             }
         }
     }
-    let track: std::collections::HashMap<i32, bool> = if vids.is_empty() {
+    // Load variant track_inventory, preorder flags, and product_id.
+    struct VarMeta {
+        track_inventory: bool,
+        is_preorder: bool,
+        preorder_end_date: Option<chrono::DateTime<chrono::FixedOffset>>,
+        product_id: i32,
+    }
+    let var_meta: std::collections::HashMap<i32, VarMeta> = if vids.is_empty() {
         Default::default()
     } else {
         product_productvariant::Entity::find()
-            .filter(product_productvariant::Column::Id.is_in(vids))
+            .filter(product_productvariant::Column::Id.is_in(vids.clone()))
             .select_only()
             .column(product_productvariant::Column::Id)
             .column(product_productvariant::Column::TrackInventory)
-            .into_tuple::<(i32, bool)>()
+            .column(product_productvariant::Column::IsPreorder)
+            .column(product_productvariant::Column::PreorderEndDate)
+            .column(product_productvariant::Column::ProductId)
+            .into_tuple::<(i32, bool, bool, Option<chrono::DateTime<chrono::FixedOffset>>, i32)>()
             .all(&txn)
             .await?
             .into_iter()
+            .map(|(id, track_inventory, is_preorder, preorder_end_date, product_id)| {
+                (
+                    id,
+                    VarMeta {
+                        track_inventory,
+                        is_preorder,
+                        preorder_end_date,
+                        product_id,
+                    },
+                )
+            })
             .collect()
     };
+    // Validate products are available for purchase in this channel.
+    let now_dt: chrono::DateTime<chrono::FixedOffset> = Utc::now().into();
+    let pids: Vec<i32> = var_meta.values().map(|m| m.product_id).collect();
+    if !pids.is_empty() {
+        let avail_map: std::collections::HashMap<i32, Option<chrono::DateTime<chrono::FixedOffset>>> =
+            crate::entities::product_productchannellisting::Entity::find()
+                .filter(crate::entities::product_productchannellisting::Column::ChannelId.eq(row.channel_id))
+                .filter(crate::entities::product_productchannellisting::Column::ProductId.is_in(pids))
+                .select_only()
+                .column(crate::entities::product_productchannellisting::Column::ProductId)
+                .column(crate::entities::product_productchannellisting::Column::AvailableForPurchaseAt)
+                .into_tuple::<(i32, Option<chrono::DateTime<chrono::FixedOffset>>)>()
+                .all(&txn)
+                .await?
+                .into_iter()
+                .collect();
+        for line in &lines {
+            if let Some(vid) = line.variant_id {
+                if let Some(vm) = var_meta.get(&vid) {
+                    if let Some(Some(avail_at)) = avail_map.get(&vm.product_id) {
+                        if *avail_at > now_dt {
+                            return Err(fail(format!(
+                                "product unavailable for purchase: line {}",
+                                line.id
+                            )));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let shipping_required = lines.iter().any(|l| l.is_shipping_required);
+    let mut multi_errs: Vec<String> = vec![];
+    // Validate shipping method belongs to a shipping zone assigned to this channel,
+    // and capture metadata for denormalization.
+    let mut denorm_shipping: Option<(String, serde_json::Value, serde_json::Value)> = None;
+    if shipping_required {
+        if let Some(smid) = row.shipping_method_id {
+            if let Some(sm) = crate::entities::shipping_shippingmethod::Entity::find_by_id(smid)
+                .one(&txn)
+                .await?
+            {
+                let in_zone = crate::entities::shipping_shippingzone_channels::Entity::find()
+                    .filter(
+                        crate::entities::shipping_shippingzone_channels::Column::ShippingzoneId
+                            .eq(sm.shipping_zone_id),
+                    )
+                    .filter(
+                        crate::entities::shipping_shippingzone_channels::Column::ChannelId
+                            .eq(row.channel_id),
+                    )
+                    .one(&txn)
+                    .await?
+                    .is_some();
+                if !in_zone {
+                    multi_errs.push("shipping method is not applicable".to_string());
+                } else {
+                    denorm_shipping = Some((sm.name, sm.metadata, sm.private_metadata));
+                }
+            }
+        }
+    }
+    // Check `use_legacy_shipping_zone_stock_availability` (defaults to true in Saleor 3.23).
+    let use_legacy_sz_stock: bool = crate::entities::site_sitesettings::Entity::find()
+        .order_by_asc(crate::entities::site_sitesettings::Column::Id)
+        .select_only()
+        .column(crate::entities::site_sitesettings::Column::UseLegacyShippingZoneStockAvailability)
+        .into_tuple::<bool>()
+        .one(&txn)
+        .await?
+        .unwrap_or(true);
+    let allowed_warehouses: Option<std::collections::HashSet<Uuid>> = if use_legacy_sz_stock {
+        let zone_ids: Vec<i32> = crate::entities::shipping_shippingzone_channels::Entity::find()
+            .filter(
+                crate::entities::shipping_shippingzone_channels::Column::ChannelId
+                    .eq(row.channel_id),
+            )
+            .select_only()
+            .column(crate::entities::shipping_shippingzone_channels::Column::ShippingzoneId)
+            .into_tuple::<i32>()
+            .all(&txn)
+            .await?;
+        let set: std::collections::HashSet<Uuid> = if zone_ids.is_empty() {
+            std::collections::HashSet::new()
+        } else {
+            crate::entities::warehouse_warehouse_shipping_zones::Entity::find()
+                .filter(
+                    crate::entities::warehouse_warehouse_shipping_zones::Column::ShippingzoneId
+                        .is_in(zone_ids),
+                )
+                .select_only()
+                .column(crate::entities::warehouse_warehouse_shipping_zones::Column::WarehouseId)
+                .into_tuple::<Uuid>()
+                .all(&txn)
+                .await?
+                .into_iter()
+                .collect()
+        };
+        Some(set)
+    } else {
+        None
+    };
     for line in &lines {
-        let tracked = line.variant_id.map(|v| track.get(&v).copied().unwrap_or(true)).unwrap_or(false);
-        allocate_line(&txn, line, tracked).await?;
+        let vm = line.variant_id.and_then(|v| var_meta.get(&v));
+        let is_active_preorder = vm
+            .map(|m| {
+                m.is_preorder
+                    && m.preorder_end_date
+                        .map(|d| d > now_dt)
+                        .unwrap_or(true)
+            })
+            .unwrap_or(false);
+        if is_active_preorder {
+            if let Some(vid) = line.variant_id {
+                if let Some(&vcl_id) = listing_id_by_variant.get(&vid) {
+                    crate::entities::warehouse_preorderallocation::ActiveModel {
+                        quantity: Set(line.quantity),
+                        product_variant_channel_listing_id: Set(vcl_id),
+                        order_line_id: Set(line.id),
+                        ..Default::default()
+                    }
+                    .insert(&txn)
+                    .await?;
+                }
+            }
+        } else {
+            let tracked = vm.map(|m| m.track_inventory).unwrap_or(false);
+            if let Err(e) = allocate_line(&txn, line, tracked, allowed_warehouses.as_ref()).await {
+                multi_errs.push(e.to_string());
+                continue;
+            }
+        }
         // Clear draft base-price expiry (Django does this per line on complete).
         let mut lam: order_orderline::ActiveModel = line.clone().into();
         lam.draft_base_price_expire_at = Set(None);
         lam.update(&txn).await?;
+    }
+    if !multi_errs.is_empty() {
+        return Err(fail(multi_errs.join("\n---ERR---\n")));
     }
     // Sync user_id from user_email if user is not linked (Django `update_user_fields`).
     if row.user_id.is_none() && !row.user_email.trim().is_empty() {
@@ -672,6 +910,31 @@ pub async fn complete_draft(
             .await?
         {
             row.user_id = Some(uid);
+        }
+    }
+    // Persist once-per-customer voucher usage record.
+    if let Some(vc_id) = once_per_customer_code_id {
+        if !customer_email.is_empty() {
+            let exists = crate::entities::discount_vouchercustomer::Entity::find()
+                .filter(
+                    crate::entities::discount_vouchercustomer::Column::VoucherCodeId.eq(vc_id),
+                )
+                .filter(
+                    crate::entities::discount_vouchercustomer::Column::CustomerEmail
+                        .eq(&customer_email),
+                )
+                .one(&txn)
+                .await?
+                .is_some();
+            if !exists {
+                crate::entities::discount_vouchercustomer::ActiveModel {
+                    customer_email: Set(customer_email.clone()),
+                    voucher_code_id: Set(vc_id),
+                    ..Default::default()
+                }
+                .insert(&txn)
+                .await?;
+            }
         }
     }
     // Deactivate single-use voucher code when completing the draft.
@@ -698,11 +961,41 @@ pub async fn complete_draft(
             }
         }
     }
+    // Save copies of draft billing/shipping addresses to user's address book if flagged.
     let linked_user_id = row.user_id;
+    let save_billing = row.draft_save_billing_address.unwrap_or(false);
+    let save_shipping = row.draft_save_shipping_address.unwrap_or(false);
+    let orig_billing_id = row.billing_address_id;
+    let orig_shipping_id = row.shipping_address_id;
+    if let Some(uid) = linked_user_id {
+        let mut saved: Vec<crate::entities::account_address::Model> = vec![];
+        if save_billing {
+            if let Some(bid) = orig_billing_id {
+                if let Some(addr) = crate::entities::account_address::Entity::find_by_id(bid)
+                    .one(&txn)
+                    .await?
+                {
+                    save_address_copy_for_user(&txn, uid, &addr).await?;
+                    saved.push(addr);
+                }
+            }
+        }
+        if save_shipping {
+            if let Some(sid) = orig_shipping_id {
+                if let Some(addr) = crate::entities::account_address::Entity::find_by_id(sid)
+                    .one(&txn)
+                    .await?
+                {
+                    if !saved.iter().any(|s| same_address(s, &addr)) {
+                        save_address_copy_for_user(&txn, uid, &addr).await?;
+                    }
+                }
+            }
+        }
+    }
     let order_number = row.number;
     let order_email = row.user_email.clone();
     let order_channel_id = row.channel_id;
-    let shipping_required = lines.iter().any(|l| l.is_shipping_required);
     let display_gross: Option<bool> = crate::entities::tax_taxconfiguration::Entity::find()
         .filter(crate::entities::tax_taxconfiguration::Column::ChannelId.eq(order_channel_id))
         .select_only()
@@ -714,8 +1007,15 @@ pub async fn complete_draft(
     let mut am: order_order::ActiveModel = row.into();
     am.status = Set(status.to_string());
     am.user_id = Set(linked_user_id);
+    am.draft_save_billing_address = Set(None);
+    am.draft_save_shipping_address = Set(None);
     if let Some(dg) = display_gross {
         am.display_gross_prices = Set(dg);
+    }
+    if let Some((sm_name, sm_meta, sm_priv_meta)) = denorm_shipping {
+        am.shipping_method_name = Set(Some(sm_name));
+        am.shipping_method_metadata = Set(Some(sm_meta));
+        am.shipping_method_private_metadata = Set(Some(sm_priv_meta));
     }
     if !shipping_required {
         am.shipping_method_id = Set(None);
@@ -736,6 +1036,9 @@ pub async fn complete_draft(
         ))
         .await;
     write_event(&txn, order_id, events::PLACED_FROM_DRAFT, json!({}), actor_id).await?;
+    if status == "unfulfilled" {
+        write_event(&txn, order_id, "confirmed", json!({}), actor_id).await?;
+    }
     txn.commit().await?;
     Ok(get_order_rows(db, order_id)
         .await?

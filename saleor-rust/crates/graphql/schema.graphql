@@ -5346,7 +5346,7 @@ type Mutation {
 	"""
 	orderNoteAdd(order: ID!, input: OrderNoteInput!): OrderNoteAdd!
 	"""
-	Bulk cancel (per-order guards; survivors always commit).
+	Bulk cancel (channel-checked before canceling any row; survivors commit).
 	"""
 	orderBulkCancel(ids: [ID!]!): GqlOrderBulkCancel!
 	"""
@@ -6043,9 +6043,9 @@ type Mutation {
 	attributeTranslate(id: ID!, input: NameTranslationInput!, languageCode: LanguageCodeEnum!): AttributeTranslate!
 	attributeValueTranslate(id: ID!, input: AttributeValueTranslationInput!, languageCode: LanguageCodeEnum!): AttributeValueTranslate!
 	"""
-	Legacy Sale translations: the `discount_sale` table is gone in 3.24,
-	so there is nothing to write — an honest error instead of a silent
-	success (the stub used to claim `errors: []`).
+	Legacy Sale translations (Saleor 3.23): sales are stored in
+	`discount_promotion` with `old_sale_id`, and translations live in
+	`discount_promotiontranslation`.
 	"""
 	saleTranslate(id: ID!, input: NameTranslationInput!, languageCode: LanguageCodeEnum!): SaleTranslate!
 	"""
@@ -8686,7 +8686,7 @@ input ProductVariantChannelListingAvailabilityInput {
 
 type ProductVariantChannelListingAvailabilityUpdate {
 	variant: ProductVariant
-	errors: [ProductError!]!
+	errors: [ProductChannelListingError!]!
 }
 
 type ProductVariantChannelListingUpdate {

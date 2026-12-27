@@ -3892,7 +3892,7 @@ fn parse_typed_ids(ids: &[ID], expected_type: &str) -> Result<Vec<i32>, gen::Pro
 #[graphql(name = "ProductVariantChannelListingAvailabilityUpdate")]
 pub struct GqlProductVariantChannelListingAvailabilityUpdate {
     pub variant: Option<gen::ProductVariant>,
-    pub errors: Vec<gen::ProductError>,
+    pub errors: Vec<gen::ProductChannelListingError>,
 }
 
 async fn category_payload(
@@ -5091,13 +5091,118 @@ impl CatalogWriteMutation {
         let _ = crate::account::require_perm(ctx, "manage_products").await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
-        let pid = saleor_rustify_db::catalog::parse_gid(&product_id.0).unwrap_or(-1);
-        let vid = saleor_rustify_db::catalog::parse_gid(&variant_id.0).unwrap_or(-1);
+        let pid = match crate::common::split_gid(&product_id.0) {
+            Some((ty, pk)) if ty == "Product" => match pk.parse::<i32>() {
+                Ok(n) => n,
+                Err(_) => {
+                    return Ok(gen::ProductVariantSetDefault {
+                        product: None,
+                        errors: vec![gen::ProductError {
+                            field: Some("productId".into()),
+                            message: Some(format!("Invalid ID: {}", product_id.0)),
+                            code: Some(gen::ProductErrorCode::GRAPHQLERROR),
+                            attributes: None,
+                            values: None,
+                        }],
+                    });
+                }
+            },
+            _ => {
+                return Ok(gen::ProductVariantSetDefault {
+                    product: None,
+                    errors: vec![gen::ProductError {
+                        field: Some("productId".into()),
+                        message: Some(format!("Invalid ID: {}", product_id.0)),
+                        code: Some(gen::ProductErrorCode::GRAPHQLERROR),
+                        attributes: None,
+                        values: None,
+                    }],
+                });
+            }
+        };
+        let vid = match crate::common::split_gid(&variant_id.0) {
+            Some((ty, pk)) if ty == "ProductVariant" => match pk.parse::<i32>() {
+                Ok(n) => n,
+                Err(_) => {
+                    return Ok(gen::ProductVariantSetDefault {
+                        product: None,
+                        errors: vec![gen::ProductError {
+                            field: Some("variantId".into()),
+                            message: Some(format!("Invalid ID: {}", variant_id.0)),
+                            code: Some(gen::ProductErrorCode::GRAPHQLERROR),
+                            attributes: None,
+                            values: None,
+                        }],
+                    });
+                }
+            },
+            _ => {
+                return Ok(gen::ProductVariantSetDefault {
+                    product: None,
+                    errors: vec![gen::ProductError {
+                        field: Some("variantId".into()),
+                        message: Some(format!("Invalid ID: {}", variant_id.0)),
+                        code: Some(gen::ProductErrorCode::GRAPHQLERROR),
+                        attributes: None,
+                        values: None,
+                    }],
+                });
+            }
+        };
+        {
+            use sea_orm::{EntityTrait, QuerySelect};
+            let v_pid: Option<i32> =
+                saleor_rustify_db::entities::product_productvariant::Entity::find_by_id(vid)
+                    .select_only()
+                    .column(saleor_rustify_db::entities::product_productvariant::Column::ProductId)
+                    .into_tuple()
+                    .one(db)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?;
+            match v_pid {
+                None => {
+                    return Ok(gen::ProductVariantSetDefault {
+                        product: None,
+                        errors: vec![gen::ProductError {
+                            field: Some("variantId".into()),
+                            message: Some(format!("Couldn't resolve to a node: {}", variant_id.0)),
+                            code: Some(gen::ProductErrorCode::NOTFOUND),
+                            attributes: None,
+                            values: None,
+                        }],
+                    });
+                }
+                Some(owner_pid) if owner_pid != pid => {
+                    return Ok(gen::ProductVariantSetDefault {
+                        product: None,
+                        errors: vec![gen::ProductError {
+                            field: Some("variantId".into()),
+                            message: Some(
+                                "Provided variant doesn't belong to provided product.".into(),
+                            ),
+                            code: Some(gen::ProductErrorCode::NOTPRODUCTSVARIANT),
+                            attributes: None,
+                            values: None,
+                        }],
+                    });
+                }
+                Some(_) => {}
+            }
+        }
         match saleor_rustify_db::catalog_writes::set_default_variant(db, pid, vid).await {
-            Ok(()) => Ok(gen::ProductVariantSetDefault {
-                product: None,
-                errors: vec![],
-            }),
+            Ok(()) => {
+                let mut product = product_node(db, pid).await.ok().flatten();
+                if let Some(ref mut p) = product {
+                    p.default_variant = load_variant_batches(db, &[vid])
+                        .await
+                        .ok()
+                        .map(|m| build_variant(&m, vid, String::new(), String::new(), 0));
+                }
+                Ok(gen::ProductVariantSetDefault {
+                    product,
+                    errors: vec![],
+                })
+            }
             Err(e) => Ok(gen::ProductVariantSetDefault {
                 product: None,
                 errors: vec![perr(None, e.to_string())],
@@ -5174,27 +5279,210 @@ impl CatalogWriteMutation {
         sku: Option<String>,
         input: Vec<gen::ProductVariantChannelListingAvailabilityInput>,
     ) -> Result<GqlProductVariantChannelListingAvailabilityUpdate> {
+        const AVAILABILITY_UPDATE_MAX_ITEMS: usize = 100;
+        use sea_orm::{ConnectionTrait, TransactionTrait};
+
         let _ = crate::account::require_perm(ctx, "manage_products").await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
+
+        if input.len() > AVAILABILITY_UPDATE_MAX_ITEMS {
+            return Ok(GqlProductVariantChannelListingAvailabilityUpdate {
+                variant: None,
+                errors: vec![gen::ProductChannelListingError {
+                    field: Some("input".into()),
+                    message: Some(format!(
+                        "Cannot specify more than {AVAILABILITY_UPDATE_MAX_ITEMS} items."
+                    )),
+                    code: Some("INVALID".into()),
+                    channels: vec![],
+                    variants: vec![],
+                }],
+            });
+        }
+
+        let mut seen = std::collections::HashSet::with_capacity(input.len());
+        let mut duplicates: Vec<ID> = vec![];
+        for inp in &input {
+            if !seen.insert(inp.channel_id.0.clone())
+                && !duplicates.iter().any(|d| d.0 == inp.channel_id.0)
+            {
+                duplicates.push(inp.channel_id.clone());
+            }
+        }
+        if !duplicates.is_empty() {
+            return Ok(GqlProductVariantChannelListingAvailabilityUpdate {
+                variant: None,
+                errors: vec![gen::ProductChannelListingError {
+                    field: Some("channelId".into()),
+                    message: Some("Duplicated channel ID.".into()),
+                    code: Some("DUPLICATED_INPUT_ITEM".into()),
+                    channels: duplicates,
+                    variants: vec![],
+                }],
+            });
+        }
+
+        let mut channel_entries: Vec<(i32, ID, bool)> = Vec::with_capacity(input.len());
+        for inp in &input {
+            let cid = match crate::common::split_gid(&inp.channel_id.0) {
+                Some((ty, pk)) if ty == "Channel" => match pk.parse::<i32>() {
+                    Ok(n) if n > 0 => n,
+                    _ => {
+                        return Ok(GqlProductVariantChannelListingAvailabilityUpdate {
+                            variant: None,
+                            errors: vec![gen::ProductChannelListingError {
+                                field: Some("channelId".into()),
+                                message: Some(format!("Invalid ID: {}", inp.channel_id.0)),
+                                code: Some("GRAPHQL_ERROR".into()),
+                                channels: vec![inp.channel_id.clone()],
+                                variants: vec![],
+                            }],
+                        });
+                    }
+                },
+                _ => {
+                    return Ok(GqlProductVariantChannelListingAvailabilityUpdate {
+                        variant: None,
+                        errors: vec![gen::ProductChannelListingError {
+                            field: Some("channelId".into()),
+                            message: Some(format!("Invalid ID: {}", inp.channel_id.0)),
+                            code: Some("GRAPHQL_ERROR".into()),
+                            channels: vec![inp.channel_id.clone()],
+                            variants: vec![],
+                        }],
+                    });
+                }
+            };
+            channel_entries.push((cid, inp.channel_id.clone(), inp.is_available_for_purchase));
+        }
+
         let vid = match resolve_variant(db, id, None, sku).await? {
             Some(v) => v,
             None => {
                 return Ok(GqlProductVariantChannelListingAvailabilityUpdate {
-                    errors: vec![perr(None, "variant not found".to_string())],
+                    errors: vec![gen::ProductChannelListingError {
+                        field: Some("id".into()),
+                        message: Some("variant not found".into()),
+                        code: Some("NOT_FOUND".into()),
+                        channels: vec![],
+                        variants: vec![],
+                    }],
                     variant: None,
                 })
             }
         };
-        for inp in &input {
-            let ch = saleor_rustify_db::catalog::parse_gid(&inp.channel_id.0).unwrap_or(-1);
-            if ch <= 0 { continue; }
-            let _ = sea_orm::ConnectionTrait::execute(db, sea_orm::Statement::from_sql_and_values(
-                sea_orm::DatabaseBackend::Postgres,
-                "UPDATE product_productvariantchannellisting SET is_available_for_purchase = $1 WHERE variant_id = $2 AND channel_id = $3",
-                vec![inp.is_available_for_purchase.into(), vid.into(), ch.into()],
-            )).await;
+
+        if !channel_entries.is_empty() {
+            let ch_ph: String = (1..=channel_entries.len())
+                .map(|i| format!("${i}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let ch_params: Vec<sea_orm::Value> =
+                channel_entries.iter().map(|(c, _, _)| (*c).into()).collect();
+            let existing_channels: std::collections::HashSet<i32> = db
+                .query_all(sea_orm::Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    format!("SELECT id FROM channel_channel WHERE id IN ({ch_ph})"),
+                    ch_params,
+                ))
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+                .into_iter()
+                .filter_map(|r| r.try_get::<i32>("", "id").ok())
+                .collect();
+            let missing_channel_gids: Vec<ID> = channel_entries
+                .iter()
+                .filter(|(c, _, _)| !existing_channels.contains(c))
+                .map(|(_, gid, _)| gid.clone())
+                .collect();
+            if !missing_channel_gids.is_empty() {
+                return Ok(GqlProductVariantChannelListingAvailabilityUpdate {
+                    variant: None,
+                    errors: vec![gen::ProductChannelListingError {
+                        field: Some("channelId".into()),
+                        message: Some("Couldn't resolve to a node.".into()),
+                        code: Some("NOT_FOUND".into()),
+                        channels: missing_channel_gids,
+                        variants: vec![],
+                    }],
+                });
+            }
+
+            let txn = db.begin().await.map_err(|e| Error::new(e.to_string()))?;
+            let lock_ph: String = (2..=channel_entries.len() + 1)
+                .map(|i| format!("${i}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let mut lock_params: Vec<sea_orm::Value> =
+                Vec::with_capacity(channel_entries.len() + 1);
+            lock_params.push(vid.into());
+            for (c, _, _) in &channel_entries {
+                lock_params.push((*c).into());
+            }
+            let locked_rows = txn
+                .query_all(sea_orm::Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    format!(
+                        "SELECT id, channel_id, is_available_for_purchase \
+                         FROM product_productvariantchannellisting \
+                         WHERE variant_id = $1 AND channel_id IN ({lock_ph}) \
+                         ORDER BY id FOR UPDATE"
+                    ),
+                    lock_params,
+                ))
+                .await
+                .map_err(|e| Error::new(e.to_string()))?;
+            let mut listing_by_ch: std::collections::HashMap<i32, (i32, Option<bool>)> =
+                std::collections::HashMap::with_capacity(locked_rows.len());
+            for r in locked_rows {
+                if let (Ok(lid), Ok(ch)) = (
+                    r.try_get::<i32>("", "id"),
+                    r.try_get::<i32>("", "channel_id"),
+                ) {
+                    let cur = r
+                        .try_get::<Option<bool>>("", "is_available_for_purchase")
+                        .ok()
+                        .flatten();
+                    listing_by_ch.insert(ch, (lid, cur));
+                }
+            }
+            let missing_listing_gids: Vec<ID> = channel_entries
+                .iter()
+                .filter(|(c, _, _)| !listing_by_ch.contains_key(c))
+                .map(|(_, gid, _)| gid.clone())
+                .collect();
+            if !missing_listing_gids.is_empty() {
+                return Ok(GqlProductVariantChannelListingAvailabilityUpdate {
+                    variant: None,
+                    errors: vec![gen::ProductChannelListingError {
+                        field: Some("channelId".into()),
+                        message: Some(
+                            "Variant has no channel listing in the given channels.".into(),
+                        ),
+                        code: Some("NOT_FOUND".into()),
+                        channels: missing_listing_gids,
+                        variants: vec![],
+                    }],
+                });
+            }
+            for (ch, _, desired) in &channel_entries {
+                if let Some((lid, cur)) = listing_by_ch.get(ch) {
+                    if *cur != Some(*desired) {
+                        txn.execute(sea_orm::Statement::from_sql_and_values(
+                            sea_orm::DatabaseBackend::Postgres,
+                            "UPDATE product_productvariantchannellisting \
+                             SET is_available_for_purchase = $1 WHERE id = $2",
+                            vec![(*desired).into(), (*lid).into()],
+                        ))
+                        .await
+                        .map_err(|e| Error::new(e.to_string()))?;
+                    }
+                }
+            }
+            txn.commit().await.map_err(|e| Error::new(e.to_string()))?;
         }
+
         let variant = load_variant_batches(db, &[vid])
             .await
             .ok()
@@ -5240,26 +5528,39 @@ impl CatalogWriteMutation {
         let mut errors = vec![];
         match warehouse_ids.as_ref() {
             Some(ids) if !ids.is_empty() => {
+                let mut wids: Vec<uuid::Uuid> = Vec::with_capacity(ids.len());
                 for w in ids {
-                    match crate::common::parse_uuid_gid(&w.0) {
-                        Some(wid) => {
-                            if let Err(e) = saleor_rustify_db::catalog_writes::delete_variant_stock(
-                                db, vid, wid,
-                            )
-                            .await
-                            {
-                                errors.push(gen::StockError {
-                                    field: None,
-                                    message: Some(e.to_string()),
-                                    code: None,
-                                });
-                            }
+                    let parsed = match crate::common::split_gid(&w.0) {
+                        Some((ty, pk)) if ty == "Warehouse" => pk.parse::<uuid::Uuid>().ok(),
+                        Some(_) => None,
+                        None => w.0.trim().parse::<uuid::Uuid>().ok(),
+                    };
+                    match parsed {
+                        Some(wid) => wids.push(wid),
+                        None => {
+                            errors.push(gen::StockError {
+                                field: Some("warehouseIds".into()),
+                                message: Some(format!("Invalid ID: {}", w.0)),
+                                code: Some("GRAPHQL_ERROR".into()),
+                            });
                         }
-                        None => errors.push(gen::StockError {
+                    }
+                }
+                if !errors.is_empty() {
+                    return Ok(gen::ProductVariantStocksDelete {
+                        product_variant: None,
+                        errors,
+                    });
+                }
+                for wid in wids {
+                    if let Err(e) =
+                        saleor_rustify_db::catalog_writes::delete_variant_stock(db, vid, wid).await
+                    {
+                        errors.push(gen::StockError {
                             field: None,
-                            message: Some("bad warehouse id".into()),
+                            message: Some(e.to_string()),
                             code: None,
-                        }),
+                        });
                     }
                 }
             }
@@ -5291,8 +5592,13 @@ impl CatalogWriteMutation {
                 }
             }
         }
+        let product_variant = assemble_variants(db, vec![vid])
+            .await?
+            .into_iter()
+            .next()
+            .map(|(_, v)| v);
         Ok(gen::ProductVariantStocksDelete {
-            product_variant: None,
+            product_variant,
             errors,
         })
     }
@@ -5448,14 +5754,132 @@ impl CatalogWriteMutation {
         let _ = crate::account::require_perm(ctx, "manage_products").await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
-        let _ = saleor_rustify_db::catalog::parse_gid(&product_id.0).unwrap_or(-1);
-        let mids: Vec<i32> = media_ids
-            .iter()
-            .filter_map(|m| saleor_rustify_db::catalog::parse_gid(&m.0))
-            .collect();
+        let pid = match crate::common::split_gid(&product_id.0) {
+            Some((ty, pk)) if ty == "Product" => match pk.parse::<i32>() {
+                Ok(n) => n,
+                Err(_) => {
+                    return Ok(gen::ProductMediaReorder {
+                        product: None,
+                        errors: vec![gen::ProductError {
+                            field: Some("productId".into()),
+                            message: Some(format!("Invalid ID: {}", product_id.0)),
+                            code: Some(gen::ProductErrorCode::GRAPHQLERROR),
+                            attributes: None,
+                            values: None,
+                        }],
+                    });
+                }
+            },
+            _ => {
+                return Ok(gen::ProductMediaReorder {
+                    product: None,
+                    errors: vec![gen::ProductError {
+                        field: Some("productId".into()),
+                        message: Some(format!("Invalid ID: {}", product_id.0)),
+                        code: Some(gen::ProductErrorCode::GRAPHQLERROR),
+                        attributes: None,
+                        values: None,
+                    }],
+                });
+            }
+        };
+        let mut mids: Vec<i32> = Vec::with_capacity(media_ids.len());
+        for m in &media_ids {
+            match crate::common::split_gid(&m.0) {
+                Some((ty, pk)) if ty == "ProductMedia" => match pk.parse::<i32>() {
+                    Ok(n) => mids.push(n),
+                    Err(_) => {
+                        return Ok(gen::ProductMediaReorder {
+                            product: None,
+                            errors: vec![gen::ProductError {
+                                field: Some("mediaIds".into()),
+                                message: Some(format!("Invalid ID: {}", m.0)),
+                                code: Some(gen::ProductErrorCode::GRAPHQLERROR),
+                                attributes: None,
+                                values: None,
+                            }],
+                        });
+                    }
+                },
+                _ => {
+                    return Ok(gen::ProductMediaReorder {
+                        product: None,
+                        errors: vec![gen::ProductError {
+                            field: Some("mediaIds".into()),
+                            message: Some(format!("Invalid ID: {}", m.0)),
+                            code: Some(gen::ProductErrorCode::GRAPHQLERROR),
+                            attributes: None,
+                            values: None,
+                        }],
+                    });
+                }
+            }
+        }
+        {
+            use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+            let exists: Option<i32> =
+                saleor_rustify_db::entities::product_product::Entity::find_by_id(pid)
+                    .select_only()
+                    .column(saleor_rustify_db::entities::product_product::Column::Id)
+                    .into_tuple()
+                    .one(db)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?;
+            if exists.is_none() {
+                return Ok(gen::ProductMediaReorder {
+                    product: None,
+                    errors: vec![gen::ProductError {
+                        field: Some("productId".into()),
+                        message: Some(format!("Couldn't resolve to a node: {}", product_id.0)),
+                        code: Some(gen::ProductErrorCode::NOTFOUND),
+                        attributes: None,
+                        values: None,
+                    }],
+                });
+            }
+            let existing_ids: std::collections::HashSet<i32> =
+                saleor_rustify_db::entities::product_productmedia::Entity::find()
+                    .select_only()
+                    .column(saleor_rustify_db::entities::product_productmedia::Column::Id)
+                    .filter(saleor_rustify_db::entities::product_productmedia::Column::ProductId.eq(pid))
+                    .into_tuple::<i32>()
+                    .all(db)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?
+                    .into_iter()
+                    .collect();
+            let req_set: std::collections::HashSet<i32> = mids.iter().copied().collect();
+            if let Some(missing) = mids.iter().find(|id| !existing_ids.contains(id)) {
+                return Ok(gen::ProductMediaReorder {
+                    product: None,
+                    errors: vec![gen::ProductError {
+                        field: Some("mediaIds".into()),
+                        message: Some(format!(
+                            "Couldn't resolve to a node: {}",
+                            crate::common::gid("ProductMedia", *missing)
+                        )),
+                        code: Some(gen::ProductErrorCode::NOTFOUND),
+                        attributes: None,
+                        values: None,
+                    }],
+                });
+            }
+            if req_set.len() != existing_ids.len() || mids.len() != existing_ids.len() {
+                return Ok(gen::ProductMediaReorder {
+                    product: None,
+                    errors: vec![gen::ProductError {
+                        field: Some("mediaIds".into()),
+                        message: Some("The number of media IDs must match the product's media.".into()),
+                        code: Some(gen::ProductErrorCode::INVALID),
+                        attributes: None,
+                        values: None,
+                    }],
+                });
+            }
+        }
         match saleor_rustify_db::catalog_writes::reorder_media(db, &mids).await {
             Ok(_) => Ok(gen::ProductMediaReorder {
-                product: None,
+                product: product_node(db, pid).await.ok().flatten(),
                 errors: vec![],
             }),
             Err(e) => Ok(gen::ProductMediaReorder {
@@ -6170,30 +6594,111 @@ impl CatalogWriteMutation {
         stocks: Vec<gen::StockInput>,
         #[graphql(name = "variantId")] variant_id: ID,
     ) -> Result<gen::ProductVariantStocksCreate> {
+        use sea_orm::{ConnectionTrait, TransactionTrait};
+
         let _ = crate::account::require_perm(ctx, "manage_products").await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let Some(vid) = saleor_rustify_db::catalog::parse_gid(&variant_id.0) else {
             return Ok(gen::ProductVariantStocksCreate {
                 product_variant: None,
-                errors: vec![serr(Some("variantId".into()), "bad variant id".into())],
+                errors: vec![gen::BulkStockError {
+                    field: Some("variantId".into()),
+                    message: Some(format!("Invalid ID: {}", variant_id.0)),
+                    code: Some("GRAPHQL_ERROR".into()),
+                    index: None,
+                }],
             });
         };
-        for s in &stocks {
-            let Some(wid) = crate::common::parse_uuid_gid(&s.warehouse.0) else {
+        if !stocks.is_empty() {
+            let mut parsed: Vec<(usize, uuid::Uuid, i32)> = Vec::with_capacity(stocks.len());
+            let mut errors: Vec<gen::BulkStockError> = vec![];
+            for (idx, s) in stocks.iter().enumerate() {
+                let wid = match crate::common::split_gid(&s.warehouse.0) {
+                    Some((ty, pk)) if ty == "Warehouse" => pk.parse::<uuid::Uuid>().ok(),
+                    Some(_) => None,
+                    None => s.warehouse.0.trim().parse::<uuid::Uuid>().ok(),
+                };
+                match wid {
+                    Some(w) => parsed.push((idx, w, s.quantity)),
+                    None => errors.push(gen::BulkStockError {
+                        field: Some("warehouse".into()),
+                        message: Some(format!("Invalid ID: {}", s.warehouse.0)),
+                        code: Some("GRAPHQL_ERROR".into()),
+                        index: Some(idx as i32),
+                    }),
+                }
+            }
+            if !errors.is_empty() {
                 return Ok(gen::ProductVariantStocksCreate {
                     product_variant: None,
-                    errors: vec![serr(Some("warehouse".into()), "bad warehouse id".into())],
-                });
-            };
-            if let Err(e) =
-                saleor_rustify_db::catalog_writes::set_variant_stock(db, vid, wid, s.quantity).await
-            {
-                return Ok(gen::ProductVariantStocksCreate {
-                    product_variant: None,
-                    errors: vec![serr(None, e.to_string())],
+                    errors,
                 });
             }
+            let txn = db.begin().await.map_err(|e| Error::new(e.to_string()))?;
+            let w_ph: String = (2..=parsed.len() + 1)
+                .map(|i| format!("${i}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let mut w_params: Vec<sea_orm::Value> = Vec::with_capacity(parsed.len() + 1);
+            w_params.push(vid.into());
+            for (_, w, _) in &parsed {
+                w_params.push((*w).into());
+            }
+            let existing: std::collections::HashSet<uuid::Uuid> = txn
+                .query_all(sea_orm::Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    format!(
+                        "SELECT warehouse_id FROM warehouse_stock \
+                         WHERE product_variant_id = $1 AND warehouse_id IN ({w_ph})"
+                    ),
+                    w_params,
+                ))
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+                .into_iter()
+                .filter_map(|r| r.try_get::<uuid::Uuid>("", "warehouse_id").ok())
+                .collect();
+            let mut seen = std::collections::HashSet::with_capacity(parsed.len());
+            for (idx, w, _) in &parsed {
+                if !seen.insert(*w) {
+                    errors.push(gen::BulkStockError {
+                        field: Some("warehouse".into()),
+                        message: Some("Duplicated warehouse id.".into()),
+                        code: Some("UNIQUE".into()),
+                        index: Some(*idx as i32),
+                    });
+                }
+                if existing.contains(w) {
+                    errors.push(gen::BulkStockError {
+                        field: Some("warehouse".into()),
+                        message: Some(
+                            "Stock for this warehouse already exists for this product variant."
+                                .into(),
+                        ),
+                        code: Some("UNIQUE".into()),
+                        index: Some(*idx as i32),
+                    });
+                }
+            }
+            if !errors.is_empty() {
+                return Ok(gen::ProductVariantStocksCreate {
+                    product_variant: None,
+                    errors,
+                });
+            }
+            for (_, wid, qty) in parsed {
+                txn.execute(sea_orm::Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "INSERT INTO warehouse_stock \
+                     (product_variant_id, warehouse_id, quantity, quantity_allocated) \
+                     VALUES ($1, $2, $3, 0)",
+                    vec![vid.into(), wid.into(), qty.into()],
+                ))
+                .await
+                .map_err(|e| Error::new(e.to_string()))?;
+            }
+            txn.commit().await.map_err(|e| Error::new(e.to_string()))?;
         }
         let product_variant = assemble_variants(db, vec![vid])
             .await?
@@ -6905,7 +7410,7 @@ impl CatalogWriteMutation {
         };
         match saleor_rustify_db::catalog_writes::collection_remove_products(db, cid, &prods).await {
             Ok(()) => Ok(gen::CollectionRemoveProducts {
-                collection: None,
+                collection: collection_payload(db, cid).await.ok().flatten(),
                 errors: vec![],
             }),
             Err(e) => Ok(gen::CollectionRemoveProducts {

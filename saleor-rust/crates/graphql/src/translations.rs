@@ -1286,11 +1286,49 @@ impl TranslationMutation {
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let lang = gen::language_code_value(&language_code);
-        let Some(eid) = gid_of(&id) else {
+        if let Some(ref alt) = input.alt {
+            let len = alt.chars().count();
+            if len > 250 {
+                return Ok(GqlProductMediaTranslate {
+                    errors: vec![GqlProductMediaTranslateError {
+                        field: Some("alt".into()),
+                        message: Some(format!(
+                            "Ensure this value has at most 250 characters (it has {len})."
+                        )),
+                        code: GqlProductMediaTranslateErrorCode::Invalid,
+                    }],
+                    product_media: None,
+                });
+            }
+        }
+        let Some((ty, raw)) = common::split_gid(&id.0) else {
             return Ok(GqlProductMediaTranslate {
                 errors: vec![GqlProductMediaTranslateError {
                     field: Some("id".into()),
-                    message: Some("Invalid product media ID.".into()),
+                    message: Some(format!("Invalid ID: {}.", id.0)),
+                    code: GqlProductMediaTranslateErrorCode::Invalid,
+                }],
+                product_media: None,
+            });
+        };
+        if ty != "ProductMedia" && ty != "ProductMediaTranslatableContent" {
+            return Ok(GqlProductMediaTranslate {
+                errors: vec![GqlProductMediaTranslateError {
+                    field: Some("id".into()),
+                    message: Some(format!(
+                        "Invalid ID: {}. Expected: ProductMedia, received: {}.",
+                        id.0, ty
+                    )),
+                    code: GqlProductMediaTranslateErrorCode::Invalid,
+                }],
+                product_media: None,
+            });
+        }
+        let Some(eid) = raw.trim().parse::<i32>().ok() else {
+            return Ok(GqlProductMediaTranslate {
+                errors: vec![GqlProductMediaTranslateError {
+                    field: Some("id".into()),
+                    message: Some(format!("Invalid ID: {}.", id.0)),
                     code: GqlProductMediaTranslateErrorCode::Invalid,
                 }],
                 product_media: None,
@@ -1310,6 +1348,18 @@ impl TranslationMutation {
         match r {
             Ok(()) => Ok(GqlProductMediaTranslate {
                 errors: vec![],
+                product_media: Some(metadata::lit_product_media(
+                    common::gid("ProductMedia", eid),
+                    vec![],
+                    vec![],
+                )),
+            }),
+            Err(e) if e == "object not found" => Ok(GqlProductMediaTranslate {
+                errors: vec![GqlProductMediaTranslateError {
+                    field: Some("id".into()),
+                    message: Some(format!("Couldn't resolve to a node: {}", id.0)),
+                    code: GqlProductMediaTranslateErrorCode::NotFound,
+                }],
                 product_media: None,
             }),
             Err(e) => Ok(GqlProductMediaTranslate {
@@ -1821,9 +1871,9 @@ impl TranslationMutation {
         }
     }
 
-    /// Legacy Sale translations: the `discount_sale` table is gone in 3.24,
-    /// so there is nothing to write — an honest error instead of a silent
-    /// success (the stub used to claim `errors: []`).
+    /// Legacy Sale translations (Saleor 3.23): sales are stored in
+    /// `discount_promotion` with `old_sale_id`, and translations live in
+    /// `discount_promotiontranslation`.
     async fn sale_translate(
         &self,
         ctx: &Context<'_>,
@@ -1831,11 +1881,110 @@ impl TranslationMutation {
         input: gen::NameTranslationInput,
         #[graphql(name = "languageCode")] language_code: gen::LanguageCodeEnum,
     ) -> Result<gen::SaleTranslate> {
-        let _ = (ctx, id, input, language_code);
-        Ok(gen::SaleTranslate {
-            errors: vec![terr("legacy sales no longer exist in Saleor 3.24".into())],
-            sale: None,
-        })
+        let _ = crate::account::require_perm(ctx, "manage_translations").await?;
+        let g = ctx.data::<GqlContext>()?;
+        let db = g.db()?;
+        let lang = gen::language_code_value(&language_code);
+        let Some((ty, raw)) = common::split_gid(&id.0) else {
+            return Ok(gen::SaleTranslate {
+                errors: vec![gen::TranslationError {
+                    field: Some("id".into()),
+                    message: Some(format!("Invalid ID: {}.", id.0)),
+                    code: Some("INVALID".into()),
+                }],
+                sale: None,
+            });
+        };
+        if ty == "Promotion" || ty == "PromotionTranslatableContent" {
+            return Ok(gen::SaleTranslate {
+                errors: vec![gen::TranslationError {
+                    field: Some("id".into()),
+                    message: Some("Provided ID refers to Promotion model. Please use 'promotionTranslate' mutation instead.".into()),
+                    code: Some("INVALID".into()),
+                }],
+                sale: None,
+            });
+        }
+        if ty != "Sale" && ty != "SaleTranslatableContent" {
+            return Ok(gen::SaleTranslate {
+                errors: vec![gen::TranslationError {
+                    field: Some("id".into()),
+                    message: Some(format!("Invalid ID: {}. Expected: Sale, received: {}.", id.0, ty)),
+                    code: Some("INVALID".into()),
+                }],
+                sale: None,
+            });
+        }
+        let Some(old_sale_id) = raw.trim().parse::<i32>().ok() else {
+            return Ok(gen::SaleTranslate {
+                errors: vec![gen::TranslationError {
+                    field: Some("id".into()),
+                    message: Some(format!("Invalid ID: {}.", id.0)),
+                    code: Some("INVALID".into()),
+                }],
+                sale: None,
+            });
+        };
+        let promo_row = db
+            .query_one(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                "SELECT id::text AS id, name FROM discount_promotion WHERE old_sale_id = $1::int LIMIT 1",
+                [old_sale_id.into()],
+            ))
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        let Some(row) = promo_row else {
+            return Ok(gen::SaleTranslate {
+                errors: vec![gen::TranslationError {
+                    field: Some("id".into()),
+                    message: Some("Sale with given ID can't be found.".into()),
+                    code: Some("NOT_FOUND".into()),
+                }],
+                sale: None,
+            });
+        };
+        let pid_str = row.try_get::<String>("", "id").unwrap_or_default();
+        let Ok(pid) = uuid::Uuid::parse_str(&pid_str) else {
+            return Ok(gen::SaleTranslate {
+                errors: vec![gen::TranslationError {
+                    field: Some("id".into()),
+                    message: Some(format!("Couldn't resolve to a node: {}", id.0)),
+                    code: Some("NOT_FOUND".into()),
+                }],
+                sale: None,
+            });
+        };
+        let promo_name = row.try_get::<Option<String>>("", "name").ok().flatten();
+        match upsert_tr_uuid(
+            db,
+            "discount_promotion",
+            "discount_promotiontranslation",
+            "promotion_id",
+            &pid,
+            lang,
+            &[("name", input.name.clone())],
+            &[],
+        )
+        .await
+        {
+            Ok(()) => Ok(gen::SaleTranslate {
+                errors: vec![],
+                sale: Some(gen::Sale {
+                    id: Some(ID(common::gid("Sale", old_sale_id))),
+                    private_metadata: vec![],
+                    metadata: vec![],
+                    name: promo_name,
+                    r#type: None,
+                    start_date: None,
+                    end_date: None,
+                    channel_listings: vec![],
+                }),
+            }),
+            Err(e) => Ok(gen::SaleTranslate {
+                errors: vec![terr(e)],
+                sale: None,
+            }),
+        }
     }
 
     /// Bulk product translates (Django `productBulkTranslate`): pre-validate
@@ -2218,10 +2367,20 @@ impl TranslationMutation {
         )
         .await
         {
-            Ok(()) => Ok(GqlPromotionTranslate {
-                errors: vec![],
-                promotion: None,
-            }),
+            Ok(()) => {
+                // Parity with Saleor: translating a converted promotion clears old_sale_id.
+                let _ = db
+                    .execute(Statement::from_sql_and_values(
+                        sea_orm::DatabaseBackend::Postgres,
+                        "UPDATE discount_promotion SET old_sale_id = NULL WHERE id = $1::uuid AND old_sale_id IS NOT NULL",
+                        [pid.to_string().into()],
+                    ))
+                    .await;
+                Ok(GqlPromotionTranslate {
+                    errors: vec![],
+                    promotion: None,
+                })
+            }
             Err(e) => Ok(GqlPromotionTranslate {
                 errors: vec![terr(e)],
                 promotion: None,
@@ -2260,10 +2419,20 @@ impl TranslationMutation {
         )
         .await
         {
-            Ok(()) => Ok(GqlPromotionRuleTranslate {
-                errors: vec![],
-                promotion_rule: None,
-            }),
+            Ok(()) => {
+                // Parity with Saleor: translating a converted promotion's rule clears old_sale_id.
+                let _ = db
+                    .execute(Statement::from_sql_and_values(
+                        sea_orm::DatabaseBackend::Postgres,
+                        "UPDATE discount_promotion SET old_sale_id = NULL WHERE id = (SELECT promotion_id FROM discount_promotionrule WHERE id = $1::uuid) AND old_sale_id IS NOT NULL",
+                        [rid.to_string().into()],
+                    ))
+                    .await;
+                Ok(GqlPromotionRuleTranslate {
+                    errors: vec![],
+                    promotion_rule: None,
+                })
+            }
             Err(e) => Ok(GqlPromotionRuleTranslate {
                 errors: vec![terr(e)],
                 promotion_rule: None,

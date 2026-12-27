@@ -539,6 +539,35 @@ pub(crate) async fn to_gen_order_line(
             }
         }
     }
+    let line_discounts: Vec<gen::OrderLineDiscount> = {
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
+        saleor_rustify_db::entities::discount_orderlinediscount::Entity::find()
+            .filter(saleor_rustify_db::entities::discount_orderlinediscount::Column::LineId.eq(l.id))
+            .order_by_asc(saleor_rustify_db::entities::discount_orderlinediscount::Column::CreatedAt)
+            .all(db)
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .map(|d| {
+                let unit_amt = if l.quantity > 0 {
+                    d.amount_value / rust_decimal::Decimal::from(l.quantity)
+                } else {
+                    rust_decimal::Decimal::ZERO
+                };
+                gen::OrderLineDiscount {
+                    id: Some(ID(crate::common::gid("OrderLineDiscount", d.id))),
+                    r#type: Some(d.r#type.to_uppercase()),
+                    name: d.name,
+                    translated_name: d.translated_name,
+                    value_type: Some(d.value_type.to_uppercase()),
+                    value: Some(gen::GenPositiveDecimal(d.value.to_string())),
+                    reason: d.reason,
+                    total: Some(to_gql_money(d.amount_value, d.currency.clone())),
+                    unit: Some(to_gql_money(unit_amt, d.currency)),
+                }
+            })
+            .collect()
+    };
     gen::OrderLine {
         id: Some(ID(crate::common::gid("OrderLine", l.id))),
         private_metadata: crate::common::json_to_metadata_items(&l.private_metadata),
@@ -556,10 +585,10 @@ pub(crate) async fn to_gen_order_line(
             l.undiscounted_unit_price_gross_amount,
             l.currency.clone(),
         )),
-        unit_discount: None,
-        unit_discount_reason: None,
-        unit_discount_value: None,
-        unit_discount_type: None,
+        unit_discount: Some(to_gql_money(l.unit_discount_amount, l.currency.clone())),
+        unit_discount_reason: l.unit_discount_reason.clone(),
+        unit_discount_value: Some(gen::GenPositiveDecimal(l.unit_discount_value.to_string())),
+        unit_discount_type: l.unit_discount_type.as_deref().map(|s| s.to_uppercase()),
         total_price: Some(to_taxed(l.total_price_gross_amount, l.currency.clone())),
         undiscounted_total_price: Some(to_taxed2(
             l.undiscounted_total_price_net_amount,
@@ -589,7 +618,7 @@ pub(crate) async fn to_gen_order_line(
         tax_class: None,
         voucher_code: None,
         is_gift: Some(l.is_gift),
-        discounts: vec![],
+        discounts: line_discounts,
         product_variant_id: l.variant_id.map(|vid| crate::common::gid("ProductVariant", vid)),
         tax_class_name: None,
         tax_class_metadata: vec![],
@@ -898,6 +927,156 @@ pub(crate) async fn to_gen_order(
             .flatten()
             .unwrap_or_else(|| (serde_json::json!({}), serde_json::json!({})))
     };
+    let (voucher_id, shipping_method_id, sm_meta_opt, sm_priv_meta_opt): (
+        Option<i32>,
+        Option<i32>,
+        Option<serde_json::Value>,
+        Option<serde_json::Value>,
+    ) = {
+        use saleor_rustify_db::entities::order_order::{Column as OCol, Entity as OEnt};
+        use sea_orm::{EntityTrait, QuerySelect};
+        OEnt::find_by_id(h.id)
+            .select_only()
+            .column(OCol::VoucherId)
+            .column(OCol::ShippingMethodId)
+            .column(OCol::ShippingMethodMetadata)
+            .column(OCol::ShippingMethodPrivateMetadata)
+            .into_tuple()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or((None, None, None, None))
+    };
+    let voucher_obj: Option<gen::Voucher> = match voucher_id {
+        Some(vid) => {
+            use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
+            match saleor_rustify_db::entities::discount_voucher::Entity::find_by_id(vid)
+                .one(db)
+                .await
+                .ok()
+                .flatten()
+            {
+                Some(v) => {
+                    let first_code: Option<String> =
+                        saleor_rustify_db::entities::discount_vouchercode::Entity::find()
+                            .filter(
+                                saleor_rustify_db::entities::discount_vouchercode::Column::VoucherId
+                                    .eq(vid),
+                            )
+                            .order_by_asc(
+                                saleor_rustify_db::entities::discount_vouchercode::Column::CreatedAt,
+                            )
+                            .select_only()
+                            .column(saleor_rustify_db::entities::discount_vouchercode::Column::Code)
+                            .into_tuple::<String>()
+                            .one(db)
+                            .await
+                            .ok()
+                            .flatten();
+                    let used_sum: i32 =
+                        saleor_rustify_db::entities::discount_vouchercode::Entity::find()
+                            .filter(
+                                saleor_rustify_db::entities::discount_vouchercode::Column::VoucherId
+                                    .eq(vid),
+                            )
+                            .select_only()
+                            .column(saleor_rustify_db::entities::discount_vouchercode::Column::Used)
+                            .into_tuple::<i32>()
+                            .all(db)
+                            .await
+                            .unwrap_or_default()
+                            .into_iter()
+                            .sum();
+                    Some(gen::Voucher {
+                        id: Some(ID(crate::common::gid("Voucher", v.id))),
+                        private_metadata: crate::common::json_to_metadata_items(&v.private_metadata),
+                        metadata: crate::common::json_to_metadata_items(&v.metadata),
+                        name: v.name,
+                        external_reference: v.external_reference,
+                        code: first_code.or_else(|| voucher_code.clone()),
+                        usage_limit: v.usage_limit,
+                        used: Some(used_sum),
+                        start_date: Some(v.start_date.with_timezone(&chrono::Utc)),
+                        end_date: v.end_date.map(|d| d.with_timezone(&chrono::Utc)),
+                        apply_once_per_order: Some(v.apply_once_per_order),
+                        apply_once_per_customer: Some(v.apply_once_per_customer),
+                        single_use: Some(v.single_use),
+                        only_for_staff: Some(v.only_for_staff),
+                        min_checkout_items_quantity: v.min_checkout_items_quantity,
+                        countries: vec![],
+                        discount_value_type: Some(v.discount_value_type.to_uppercase()),
+                        r#type: Some(v.r#type.to_uppercase()),
+                        channel_listings: vec![],
+                    })
+                }
+                None => None,
+            }
+        }
+        None => None,
+    };
+    let shipping_method_obj: Option<gen::ShippingMethod> = match shipping_method_id {
+        Some(smid) => {
+            use sea_orm::EntityTrait;
+            let sm_row =
+                saleor_rustify_db::entities::shipping_shippingmethod::Entity::find_by_id(smid)
+                    .one(db)
+                    .await
+                    .ok()
+                    .flatten();
+            let sm_name = h
+                .shipping_method_name
+                .clone()
+                .or_else(|| sm_row.as_ref().map(|s| s.name.clone()));
+            let sm_meta = sm_meta_opt
+                .as_ref()
+                .or_else(|| sm_row.as_ref().map(|s| &s.metadata))
+                .map(crate::common::json_to_metadata_items)
+                .unwrap_or_default();
+            let sm_priv_meta = sm_priv_meta_opt
+                .as_ref()
+                .or_else(|| sm_row.as_ref().map(|s| &s.private_metadata))
+                .map(crate::common::json_to_metadata_items)
+                .unwrap_or_default();
+            Some(gen::ShippingMethod {
+                id: Some(ID(crate::common::gid("ShippingMethod", smid))),
+                private_metadata: sm_priv_meta,
+                metadata: sm_meta,
+                name: sm_name,
+                price: Some(to_gql_money(h.shipping_price_gross_amount, h.currency.clone())),
+                active: Some(true),
+                message: None,
+                minimum_order_price: None,
+                minimum_delivery_days: sm_row.and_then(|s| s.minimum_delivery_days),
+            })
+        }
+        None => None,
+    };
+    let delivery_method_obj = shipping_method_obj
+        .clone()
+        .map(gen::DeliveryMethod::ShippingMethod);
+    let order_discounts: Vec<gen::OrderDiscount> = {
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
+        saleor_rustify_db::entities::discount_orderdiscount::Entity::find()
+            .filter(saleor_rustify_db::entities::discount_orderdiscount::Column::OrderId.eq(h.id))
+            .order_by_asc(saleor_rustify_db::entities::discount_orderdiscount::Column::CreatedAt)
+            .all(db)
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .map(|d| gen::OrderDiscount {
+                id: Some(ID(crate::common::gid("OrderDiscount", d.id))),
+                r#type: Some(d.r#type.to_uppercase()),
+                name: d.name,
+                translated_name: d.translated_name,
+                value_type: Some(d.value_type.to_uppercase()),
+                value: Some(gen::GenPositiveDecimal(d.value.to_string())),
+                reason: d.reason,
+                amount: Some(to_gql_money(d.amount_value, d.currency.clone())),
+                total: Some(to_gql_money(d.amount_value, d.currency)),
+            })
+            .collect()
+    };
     gen::Order {
         id: Some(ID(crate::common::gid("Order", &h.id))),
         private_metadata: crate::common::json_to_metadata_items(&ord_priv_meta),
@@ -958,13 +1137,13 @@ pub(crate) async fn to_gen_order(
         payments: vec![],
         total: Some(to_taxed(h.total_gross_amount, h.currency.clone())),
         undiscounted_total: Some(to_taxed2(und_net, und_gross, h.currency.clone())),
-        shipping_method: None,
+        shipping_method: shipping_method_obj,
         shipping_price: Some(to_taxed2(
             h.shipping_price_net_amount,
             h.shipping_price_gross_amount,
             h.currency.clone(),
         )),
-        voucher: None,
+        voucher: voucher_obj,
         voucher_code,
         gift_cards: vec![],
         customer_note: Some(h.customer_note.clone()),
@@ -991,8 +1170,8 @@ pub(crate) async fn to_gen_order(
         )),
         user_email: Some(h.user_email.clone()),
         is_shipping_required: Some(is_shipping_required),
-        delivery_method: None,
-        discounts: vec![],
+        delivery_method: delivery_method_obj,
+        discounts: order_discounts,
         display_gross_prices: Some(display_gross_prices),
         granted_refunds,
         total_granted_refund: Some(to_gql_money(total_granted_exact, h.currency.clone())),
@@ -2157,7 +2336,7 @@ impl OrderMutation {
         })
     }
 
-    /// Bulk cancel (per-order guards; survivors always commit).
+    /// Bulk cancel (channel-checked before canceling any row; survivors commit).
     async fn order_bulk_cancel(
         &self,
         ctx: &Context<'_>,
@@ -2166,9 +2345,17 @@ impl OrderMutation {
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         authorize(ctx, crate::context::MANAGE_ORDERS).await?;
-        let mut n = 0;
+        let mut parsed = Vec::with_capacity(ids.len());
         for i in &ids {
-            if saleor_rustify_db::cancel::cancel_order(db, parse_id(&i.0))
+            let oid = parse_id(&i.0);
+            if let Some(ch_id) = order_channel_id(db, oid).await {
+                crate::account::require_channel_access(ctx, db, ch_id).await?;
+            }
+            parsed.push(oid);
+        }
+        let mut n = 0;
+        for oid in parsed {
+            if saleor_rustify_db::cancel::cancel_order(db, oid)
                 .await
                 .is_ok()
             {
@@ -2695,10 +2882,23 @@ impl OrderMutation {
         note: ID,
         input: gen::OrderNoteInput,
     ) -> Result<gen::OrderNoteUpdate> {
+        use sea_orm::{EntityTrait, QuerySelect};
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         authorize(ctx, crate::context::MANAGE_ORDERS).await?;
         let eid = saleor_rustify_db::catalog::parse_gid(&note.0).unwrap_or(-1);
+        if let Some(oid) = saleor_rustify_db::entities::order_orderevent::Entity::find_by_id(eid)
+            .select_only()
+            .column(saleor_rustify_db::entities::order_orderevent::Column::OrderId)
+            .into_tuple::<Uuid>()
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+        {
+            if let Some(ch_id) = order_channel_id(db, oid).await {
+                crate::account::require_channel_access(ctx, db, ch_id).await?;
+            }
+        }
         match saleor_rustify_db::order_ops::update_note(db, eid, &input.message).await {
             Ok(oid) => Ok(gen::OrderNoteUpdate {
                 order: order_view(db, oid).await?,
@@ -3802,19 +4002,36 @@ impl OrderMutation {
             return Ok(ret_err("order", "REQUIRED", "provide orderLines or fulfillmentLines".into()));
         }
         let reason = input.reason.clone().unwrap_or_default();
-        // refund=false → shelf move only, no money (Django's return flow
-        // separates the stock move from the money the same way).
-        let out = if input.refund == Some(false) {
-            match saleor_rustify_db::fulfillment::refund_fulfillment(db, oid, &items, &reason).await
+        // Saleor 3.23 defaults `OrderReturnProductsInput.refund` to `false`.
+        // When refund=false, unfulfilled `orderLines` and fulfilled `fulfillmentLines`
+        // move into a `RETURNED` fulfillment without requiring prior fulfillment or payment.
+        let out_fid = if !wants_refund {
+            let mut return_items = Vec::with_capacity(items.len());
+            let ol_count = order_lines_in.len();
+            for (idx, it) in items.iter().enumerate() {
+                return_items.push(saleor_rustify_db::fulfillment::ReturnItem {
+                    order_line_id: it.order_line_id,
+                    quantity: it.quantity,
+                    stock_id: it.stock_id,
+                    is_fulfilled: idx >= ol_count,
+                });
+            }
+            match saleor_rustify_db::fulfillment::return_products(
+                db,
+                oid,
+                &return_items,
+                &reason,
+                "returned",
+            )
+            .await
             {
-                Ok(f) => saleor_rustify_db::fulfillment::ReturnRefundView {
-                    fulfillment_id: f.id,
-                    granted_refund_id: 0,
-                    amount: rust_decimal::Decimal::ZERO,
-                },
+                Ok(f) => f.id,
                 Err(e) => {
                     let msg = clean_db_err_msg(e.to_string());
                     let ml = msg.to_lowercase();
+                    if ml.contains("more lines than unfulfilled") {
+                        return Ok(ret_err("orderLineId", "INVALID_QUANTITY", msg));
+                    }
                     if ml.contains("no charged") || ml.contains("no payment") {
                         return Ok(ret_err("order", "CANNOT_REFUND", msg));
                     }
@@ -3844,7 +4061,7 @@ impl OrderMutation {
             )
             .await
             {
-                Ok(o) => o,
+                Ok(o) => o.fulfillment_id,
                 Err(e) => {
                     let msg = clean_db_err_msg(e.to_string());
                     let ml = msg.to_lowercase();
@@ -3865,11 +4082,18 @@ impl OrderMutation {
                 }
             }
         };
-        let _ = out;
+        let order = order_view(db, oid).await?;
+        let fgid = crate::common::gid("Fulfillment", out_fid);
+        let return_fulfillment = order.as_ref().and_then(|o| {
+            o.fulfillments
+                .iter()
+                .find(|f| f.id.as_ref().map(|i| i.0.as_str()) == Some(fgid.as_str()))
+                .cloned()
+        });
         Ok(gen::FulfillmentReturnProducts {
-            return_fulfillment: None,
+            return_fulfillment,
             replace_fulfillment: None,
-            order: order_view(db, oid).await?,
+            order,
             replace_order: None,
             errors: vec![],
         })
@@ -5798,60 +6022,82 @@ impl OrderMutation {
                 errors: vec![],
             }),
             Err(e) => {
-                let msg = clean_db_err_msg(e.to_string());
-                let ml = msg.to_lowercase();
-                let mut err = oerr(msg.clone());
-                if ml.contains("not draft") {
-                    err.field = Some("id".into());
-                    err.code = Some("INVALID".into());
-                } else if ml.contains("inactive channel") {
-                    err.field = Some("channel".into());
-                    err.code = Some("CHANNEL_INACTIVE".into());
-                } else if ml.contains("invalid voucher") {
-                    err.field = Some("voucher".into());
-                    err.code = Some("INVALID_VOUCHER".into());
-                    let reason = if ml.contains("expired") {
-                        "EXPIRED"
-                    } else if ml.contains("usage limit") || ml.contains("inactive") {
-                        "USAGE_LIMIT_REACHED"
-                    } else if ml.contains("customer email required") {
-                        "CUSTOMER_EMAIL_REQUIRED"
-                    } else if ml.contains("not available on channel") {
-                        "NOT_APPLICABLE"
-                    } else {
-                        "NOT_FOUND"
-                    };
-                    err.promo_code_details = Some(gen::PromoCodeRejectionDetails {
-                        reason: Some(reason.into()),
-                        min_spent: None,
-                        min_checkout_items_quantity: None,
-                    });
-                } else if ml.contains("not available in channel") {
-                    err.field = Some("lines".into());
-                    err.code = Some("NOT_AVAILABLE_IN_CHANNEL".into());
-                    if let Some(vid) = ml
-                        .split("variant ")
-                        .nth(1)
-                        .and_then(|s| s.split_whitespace().next())
-                        .and_then(|s| s.parse::<i32>().ok())
-                    {
-                        err.variants = vec![ID(crate::common::gid("ProductVariant", vid))];
-                    }
-                } else if ml.contains("insufficient stock") {
-                    err.field = Some("lines".into());
-                    err.code = Some("INSUFFICIENT_STOCK".into());
-                    if let Some(lid) = ml
-                        .split("line ")
-                        .nth(1)
-                        .and_then(|s| s.split(':').next())
-                        .and_then(|s| uuid::Uuid::parse_str(s.trim()).ok())
-                    {
-                        err.order_lines = vec![ID(crate::common::gid("OrderLine", lid))];
-                    }
-                }
+                let raw = clean_db_err_msg(e.to_string());
+                let errors = raw
+                    .split("\n---ERR---\n")
+                    .filter(|s| !s.trim().is_empty())
+                    .map(|part| {
+                        let msg = clean_db_err_msg(part.trim().to_string());
+                        let ml = msg.to_lowercase();
+                        let mut err = oerr(msg.clone());
+                        if ml.contains("not draft") {
+                            err.field = Some("id".into());
+                            err.code = Some("INVALID".into());
+                        } else if ml.contains("inactive channel") {
+                            err.field = Some("channel".into());
+                            err.code = Some("CHANNEL_INACTIVE".into());
+                        } else if ml.contains("shipping method is not applicable") {
+                            err.field = Some("shipping".into());
+                            err.code = Some("SHIPPING_METHOD_NOT_APPLICABLE".into());
+                        } else if ml.contains("product unavailable for purchase") {
+                            err.field = Some("lines".into());
+                            err.code = Some("PRODUCT_UNAVAILABLE_FOR_PURCHASE".into());
+                            if let Some(lid) = ml
+                                .split("line ")
+                                .nth(1)
+                                .and_then(|s| s.split_whitespace().next())
+                                .and_then(|s| uuid::Uuid::parse_str(s.trim()).ok())
+                            {
+                                err.order_lines = vec![ID(crate::common::gid("OrderLine", lid))];
+                            }
+                        } else if ml.contains("invalid voucher") {
+                            err.field = Some("voucher".into());
+                            err.code = Some("INVALID_VOUCHER".into());
+                            let reason = if ml.contains("expired") {
+                                "EXPIRED"
+                            } else if ml.contains("usage limit") || ml.contains("inactive") {
+                                "USAGE_LIMIT_REACHED"
+                            } else if ml.contains("customer email required") {
+                                "CUSTOMER_EMAIL_REQUIRED"
+                            } else if ml.contains("not available on channel") {
+                                "NOT_APPLICABLE"
+                            } else {
+                                "NOT_FOUND"
+                            };
+                            err.promo_code_details = Some(gen::PromoCodeRejectionDetails {
+                                reason: Some(reason.into()),
+                                min_spent: None,
+                                min_checkout_items_quantity: None,
+                            });
+                        } else if ml.contains("not available in channel") {
+                            err.field = Some("lines".into());
+                            err.code = Some("NOT_AVAILABLE_IN_CHANNEL".into());
+                            if let Some(vid) = ml
+                                .split("variant ")
+                                .nth(1)
+                                .and_then(|s| s.split_whitespace().next())
+                                .and_then(|s| s.parse::<i32>().ok())
+                            {
+                                err.variants = vec![ID(crate::common::gid("ProductVariant", vid))];
+                            }
+                        } else if ml.contains("insufficient stock") {
+                            err.field = Some("lines".into());
+                            err.code = Some("INSUFFICIENT_STOCK".into());
+                            if let Some(lid) = ml
+                                .split("line ")
+                                .nth(1)
+                                .and_then(|s| s.split(':').next())
+                                .and_then(|s| uuid::Uuid::parse_str(s.trim()).ok())
+                            {
+                                err.order_lines = vec![ID(crate::common::gid("OrderLine", lid))];
+                            }
+                        }
+                        err
+                    })
+                    .collect();
                 Ok(gen::DraftOrderComplete {
                     order: None,
-                    errors: vec![err],
+                    errors,
                 })
             }
         }

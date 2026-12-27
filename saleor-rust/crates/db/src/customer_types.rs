@@ -185,11 +185,13 @@ pub async fn delete_customer_type(db: &DatabaseConnection, ct_id: i32) -> Result
 
 /// Assign attributes (Django: only `customer-type`-kind, not already assigned).
 pub async fn assign_attributes(
-    db: &impl ConnectionTrait,
+    db: &(impl ConnectionTrait + TransactionTrait),
     ct_id: i32,
     attr_ids: &[i32],
 ) -> Result<()> {
-    if account_customertype::Entity::find_by_id(ct_id).one(db).await?.is_none() {
+    let txn = db.begin().await?;
+    if account_customertype::Entity::find_by_id(ct_id).one(&txn).await?.is_none() {
+        txn.rollback().await?;
         return Err(fail("customer type not found"));
     }
     for aid in attr_ids {
@@ -197,12 +199,16 @@ pub async fn assign_attributes(
             .select_only()
             .column(attribute_attribute::Column::Type)
             .into_tuple::<String>()
-            .one(db)
+            .one(&txn)
             .await?;
         match kind.as_deref() {
-            None => return Err(fail(format!("attribute {aid} doesn't exist"))),
+            None => {
+                txn.rollback().await?;
+                return Err(fail(format!("attribute {aid} doesn't exist")));
+            }
             Some(k) if k != "customer-type" => {
-                return Err(fail("only customer attributes can be assigned"))
+                txn.rollback().await?;
+                return Err(fail("Only customer attributes can be assigned."));
             }
             _ => {}
         }
@@ -212,29 +218,34 @@ pub async fn assign_attributes(
             .filter(attribute_attributecustomertype::Column::CustomerTypeId.eq(ct_id))
             .filter(attribute_attributecustomertype::Column::AttributeId.eq(*aid))
             .into_tuple::<i32>()
-            .one(db)
+            .one(&txn)
             .await?
             .is_some();
         if dup {
+            txn.rollback().await?;
             return Err(fail(format!("attribute {aid} is already assigned")));
         }
-        let orders: Vec<Option<i32>> = attribute_attributecustomertype::Entity::find()
-            .select_only()
-            .column(attribute_attributecustomertype::Column::SortOrder)
-            .filter(attribute_attributecustomertype::Column::CustomerTypeId.eq(ct_id))
-            .into_tuple::<Option<i32>>()
-            .all(db)
-            .await?;
-        let so = orders.into_iter().flatten().max().unwrap_or(-1);
+    }
+    let orders: Vec<Option<i32>> = attribute_attributecustomertype::Entity::find()
+        .select_only()
+        .column(attribute_attributecustomertype::Column::SortOrder)
+        .filter(attribute_attributecustomertype::Column::CustomerTypeId.eq(ct_id))
+        .into_tuple::<Option<i32>>()
+        .all(&txn)
+        .await?;
+    let mut next_order = orders.into_iter().flatten().max().unwrap_or(-1) + 1;
+    for aid in attr_ids {
         attribute_attributecustomertype::ActiveModel {
             attribute_id: Set(*aid),
             customer_type_id: Set(ct_id),
-            sort_order: Set(Some(so + 1)),
+            sort_order: Set(Some(next_order)),
             ..Default::default()
         }
-        .insert(db)
+        .insert(&txn)
         .await?;
+        next_order += 1;
     }
+    txn.commit().await?;
     Ok(())
 }
 
@@ -251,24 +262,64 @@ pub async fn unassign_attributes(
         .rows_affected)
 }
 
+/// Reorder attributes assigned to a customer type using Saleor's relative-delta
+/// `perform_reordering` semantics (`sort_order ASC NULLS LAST, id ASC`).
 pub async fn reorder_attributes(
-    db: &impl ConnectionTrait,
+    db: &(impl ConnectionTrait + TransactionTrait),
     ct_id: i32,
     moves: &[(i32, i32)],
 ) -> Result<()> {
-    for (attr_id, sort_order) in moves {
-        let n = attribute_attributecustomertype::Entity::update_many()
-            .col_expr(
-                attribute_attributecustomertype::Column::SortOrder,
-                sea_orm::sea_query::Expr::value(Some(*sort_order)),
-            )
-            .filter(attribute_attributecustomertype::Column::CustomerTypeId.eq(ct_id))
-            .filter(attribute_attributecustomertype::Column::AttributeId.eq(*attr_id))
-            .exec(db)
-            .await?;
-        if n.rows_affected == 0 {
+    use sea_orm::QueryOrder;
+    let txn = db.begin().await?;
+    if account_customertype::Entity::find_by_id(ct_id).one(&txn).await?.is_none() {
+        txn.rollback().await?;
+        return Err(fail("customer type not found"));
+    }
+    // Load existing assignments ordered deterministically (matching Django:
+    // sort_order ASC NULLS LAST, id ASC).
+    let mut rows: Vec<(i32, i32)> = attribute_attributecustomertype::Entity::find()
+        .select_only()
+        .column(attribute_attributecustomertype::Column::Id)
+        .column(attribute_attributecustomertype::Column::AttributeId)
+        .filter(attribute_attributecustomertype::Column::CustomerTypeId.eq(ct_id))
+        .order_by_with_nulls(
+            attribute_attributecustomertype::Column::SortOrder,
+            sea_orm::Order::Asc,
+            sea_orm::sea_query::NullOrdering::Last,
+        )
+        .order_by_asc(attribute_attributecustomertype::Column::Id)
+        .into_tuple::<(i32, i32)>()
+        .all(&txn)
+        .await?;
+
+    // Validate all requested moves refer to assigned attributes first.
+    for (attr_id, _) in moves {
+        if !rows.iter().any(|(_, aid)| aid == attr_id) {
+            txn.rollback().await?;
             return Err(fail(format!("attribute {attr_id} is not assigned to this customer type")));
         }
     }
+
+    // Apply relative deltas matching Django's Reordering.run().
+    let len = rows.len() as i64;
+    for (attr_id, delta) in moves {
+        if let Some(pos) = rows.iter().position(|(_, aid)| aid == attr_id) {
+            let item = rows.remove(pos);
+            let target = (pos as i64 + *delta as i64).clamp(0, (len - 1).max(0)) as usize;
+            rows.insert(target, item);
+        }
+    }
+
+    for (idx, (row_id, _)) in rows.into_iter().enumerate() {
+        attribute_attributecustomertype::Entity::update_many()
+            .col_expr(
+                attribute_attributecustomertype::Column::SortOrder,
+                sea_orm::sea_query::Expr::value(Some(idx as i32)),
+            )
+            .filter(attribute_attributecustomertype::Column::Id.eq(row_id))
+            .exec(&txn)
+            .await?;
+    }
+    txn.commit().await?;
     Ok(())
 }

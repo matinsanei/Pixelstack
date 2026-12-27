@@ -591,7 +591,7 @@ pub async fn refresh_order_status(
     let mut fulfilled = 0;
     let mut returned = 0;
     for l in &lines {
-        fulfilled += fulfilled_qty(db, l.id).await?;
+        fulfilled += fulfilled_qty(db, l.id).await?.max(l.quantity_fulfilled);
         returned += returned_qty(db, l.id).await?;
     }
     let status = determine_status(total, fulfilled, returned).to_string();
@@ -973,11 +973,112 @@ pub async fn update_tracking(
     view(db, fulfillment_id).await
 }
 
+pub struct ReturnItem {
+    pub order_line_id: Uuid,
+    pub quantity: i32,
+    pub stock_id: Option<i32>,
+    pub is_fulfilled: bool,
+}
+
+/// Return unfulfilled order lines and/or fulfilled fulfillment lines without
+/// issuing a payment refund (mirrors Django `create_return_fulfillment` with
+/// `refund=False`, creating a fulfillment in `status` — typically `"returned"`).
+pub async fn return_products(
+    db: &DatabaseConnection,
+    order_id: Uuid,
+    items: &[ReturnItem],
+    reason: &str,
+    status: &str,
+) -> Result<FulfillmentView> {
+    use sea_orm::{sea_query::LockType, TransactionTrait};
+    if items.is_empty() {
+        return Err(fail("return needs at least one line"));
+    }
+    let txn = db.begin().await?;
+    let order = order_order::Entity::find_by_id(order_id)
+        .lock(LockType::Update)
+        .one(&txn)
+        .await?
+        .ok_or_else(|| fail("order not found"))?;
+    if matches!(order.status.as_str(), "canceled" | "draft" | "expired") {
+        return Err(fail(format!("order in status {} cannot be returned", order.status)));
+    }
+    let seq = next_fulfillment_order(&txn, order_id).await?;
+    let f = order_fulfillment::ActiveModel {
+        fulfillment_order: Set(seq),
+        order_id: Set(order_id),
+        status: Set(status.to_string()),
+        tracking_number: Set(String::new()),
+        created_at: Set(Utc::now().into()),
+        reason: Set(reason.to_string()),
+        metadata: Set(json!({})),
+        private_metadata: Set(json!({})),
+        ..Default::default()
+    }
+    .insert(&txn)
+    .await?;
+    for item in items {
+        if item.quantity < 1 {
+            return Err(fail("return quantity must be positive"));
+        }
+        let line = order_orderline::Entity::find_by_id(item.order_line_id)
+            .lock(LockType::Update)
+            .one(&txn)
+            .await?
+            .ok_or_else(|| fail("order line not found"))?;
+        if line.order_id != order_id {
+            return Err(fail("order line does not belong to this order"));
+        }
+        if item.is_fulfilled {
+            let done = fulfilled_qty(&txn, item.order_line_id).await?;
+            let returned = returned_qty(&txn, item.order_line_id).await?;
+            if done - returned < item.quantity {
+                return Err(fail(format!(
+                    "cannot return {}: only {} fulfilled and unreturned",
+                    item.quantity,
+                    done - returned
+                )));
+            }
+        } else {
+            // Mirror Django `_move_order_lines_to_target_fulfillment`:
+            // validate against locked `quantity_unfulfilled` and bump
+            // `quantity_fulfilled` atomically so duplicate/concurrent
+            // requests cannot over-return unfulfilled units.
+            let unfulfilled = (line.quantity - line.quantity_fulfilled).max(0);
+            if item.quantity > unfulfilled {
+                return Err(fail("Cannot return more lines than unfulfilled."));
+            }
+            let next_fulfilled = line.quantity_fulfilled + item.quantity;
+            let mut lam: order_orderline::ActiveModel = line.into();
+            lam.quantity_fulfilled = Set(next_fulfilled);
+            lam.update(&txn).await?;
+        }
+        let stock_id = match item.stock_id {
+            Some(sid) => Some(sid),
+            None if item.is_fulfilled => stock_of_fulfilled_line(&txn, item.order_line_id).await?,
+            None => None,
+        };
+        order_fulfillmentline::ActiveModel {
+            order_line_id: Set(item.order_line_id),
+            fulfillment_id: Set(f.id),
+            quantity: Set(item.quantity),
+            stock_id: Set(stock_id),
+            reason: Set(reason.to_string()),
+            ..Default::default()
+        }
+        .insert(&txn)
+        .await?;
+    }
+    refresh_order_status(&txn, order_id).await?;
+    txn.commit().await?;
+    view(db, f.id).await
+}
+
 /// Cancel with an optional restock-warehouse override (Django
 /// `FulfillmentCancelInput.warehouseId`): credits that warehouse's stock
-/// row for each tracked variant, else the line's original stock. Missing
-/// stock rows in the target warehouse are an honest error (Django would
-/// create negative/inconsistent piles; we refuse instead).
+/// row for each tracked variant (creating the stock row and allocation if
+/// missing, matching Django `increase_stock(..., allocate=True)`), else
+/// credits the line's original stock.
 pub async fn cancel_fulfillment_to(
     db: &DatabaseConnection,
     fulfillment_id: i32,
@@ -1043,16 +1144,68 @@ pub async fn cancel_fulfillment_to(
         if !is_tracked {
             continue;
         }
-        let sid = match (warehouse_id, vid) {
-            (Some(wid), Some(vid)) => stock_for_variant_warehouse(&txn, vid, wid)
-                .await?
-                .ok_or_else(|| fail(format!("variant {vid} is not stocked in the chosen warehouse")))?,
+        match (warehouse_id, vid) {
+            (Some(wid), Some(vid)) => {
+                // Mirror Django `increase_stock(order_line, warehouse, qty, allocate=True)`:
+                // create the Stock row if absent, bump quantity & quantity_allocated,
+                // and upsert the Allocation row for this order line + stock.
+                let stock = warehouse_stock::Entity::find()
+                    .filter(warehouse_stock::Column::ProductVariantId.eq(vid))
+                    .filter(warehouse_stock::Column::WarehouseId.eq(wid))
+                    .lock(LockType::Update)
+                    .one(&txn)
+                    .await?;
+                let sid = match stock {
+                    Some(s) => {
+                        let next_qty = s.quantity + fl.quantity;
+                        let next_alloc = s.quantity_allocated + fl.quantity;
+                        let sid = s.id;
+                        let mut am: warehouse_stock::ActiveModel = s.into();
+                        am.quantity = Set(next_qty);
+                        am.quantity_allocated = Set(next_alloc);
+                        am.update(&txn).await?;
+                        sid
+                    }
+                    None => {
+                        let created = warehouse_stock::ActiveModel {
+                            warehouse_id: Set(wid),
+                            product_variant_id: Set(vid),
+                            quantity: Set(fl.quantity),
+                            quantity_allocated: Set(fl.quantity),
+                            ..Default::default()
+                        }
+                        .insert(&txn)
+                        .await?;
+                        created.id
+                    }
+                };
+                if let Some(existing_alloc) = crate::entities::warehouse_allocation::Entity::find()
+                    .filter(crate::entities::warehouse_allocation::Column::OrderLineId.eq(fl.order_line_id))
+                    .filter(crate::entities::warehouse_allocation::Column::StockId.eq(sid))
+                    .lock(LockType::Update)
+                    .one(&txn)
+                    .await?
+                {
+                    let next_alloc = existing_alloc.quantity_allocated + fl.quantity;
+                    let mut aam: crate::entities::warehouse_allocation::ActiveModel = existing_alloc.into();
+                    aam.quantity_allocated = Set(next_alloc);
+                    aam.update(&txn).await?;
+                } else {
+                    crate::entities::warehouse_allocation::ActiveModel {
+                        order_line_id: Set(fl.order_line_id),
+                        stock_id: Set(sid),
+                        quantity_allocated: Set(fl.quantity),
+                        ..Default::default()
+                    }
+                    .insert(&txn)
+                    .await?;
+                }
+            }
             _ => match fl.stock_id {
-                Some(s) => s,
+                Some(s) => increase_stock_qty(&txn, s, fl.quantity).await?,
                 None => continue,
             },
-        };
-        increase_stock_qty(&txn, sid, fl.quantity).await?;
+        }
     }
     let mut fam: order_fulfillment::ActiveModel = f.into();
     fam.status = Set("canceled".to_string());

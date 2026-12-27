@@ -442,6 +442,19 @@ fn promo_rule_from(r: gen::PromotionRuleInput) -> Result<saleor_rustify_db::prom
 }
 
 /// Rule's promotion id (for update/delete payloads).
+async fn actor_ids(
+    ctx: &Context<'_>,
+    db: &sea_orm::DatabaseConnection,
+) -> (Option<i32>, Option<i32>) {
+    match crate::account::requester(ctx, db).await {
+        Ok((uid, _)) if uid > 0 => (Some(uid), None),
+        _ => match crate::account::app_caller(ctx, db).await {
+            Ok(aid) if aid > 0 => (None, Some(aid)),
+            _ => (None, None),
+        },
+    }
+}
+
 async fn record_promo_event(
     ctx: &Context<'_>,
     db: &sea_orm::DatabaseConnection,
@@ -450,13 +463,7 @@ async fn record_promo_event(
     parameters: serde_json::Value,
 ) {
     use sea_orm::{ActiveModelTrait, Set};
-    let (user_id, app_id) = match crate::account::requester(ctx, db).await {
-        Ok((uid, _)) if uid > 0 => (Some(uid), None),
-        _ => match crate::account::app_caller(ctx, db).await {
-            Ok(aid) if aid > 0 => (None, Some(aid)),
-            _ => (None, None),
-        },
-    };
+    let (user_id, app_id) = actor_ids(ctx, db).await;
     let _ = saleor_rustify_db::entities::discount_promotionevent::ActiveModel {
         id: Set(uuid::Uuid::new_v4()),
         date: Set(chrono::Utc::now().into()),
@@ -826,6 +833,10 @@ fn ship_err(field: Option<String>, message: String) -> gen::ShippingError {
         (Some("warehouses".to_string()), "DUPLICATED_INPUT_ITEM".to_string())
     } else if low.contains("cannot add and remove the same channel") {
         (Some("channels".to_string()), "DUPLICATED_INPUT_ITEM".to_string())
+    } else if low.contains("default shipping zone already exists") {
+        (Some("default".to_string()), "ALREADY_EXISTS".to_string())
+    } else if low.contains("common channel with shipping zone") {
+        (Some("addWarehouses".to_string()), "INVALID".to_string())
     } else {
         (crate::common::infer_error_field(&message), crate::common::infer_error_code(&message).to_string())
     };
@@ -959,7 +970,7 @@ pub(crate) async fn assemble_method(db: &sea_orm::DatabaseConnection, mid: i32) 
         None => None,
     };
     Ok(gen::ShippingMethodType {
-        id: Some(ID(crate::common::gid("ShippingMethod", mid))),
+        id: Some(ID(crate::common::gid("ShippingMethodType", mid))),
         private_metadata: crate::common::json_to_metadata_items(&m.private_metadata),
         metadata: crate::common::json_to_metadata_items(&m.metadata),
         name: Some(m.name.clone()),
@@ -1746,7 +1757,7 @@ pub struct GqlShippingMethodsPerCountry {
 /// stubs elsewhere (matches every Dashboard shop fragment by construction
 /// since `gen::Shop` is generated from them).
 async fn to_gen_shop(ctx: &Context<'_>) -> Result<gen::Shop, async_graphql::Error> {
-    let (site_name, site_desc) = site_info(ctx).await;
+    let (site_name, site_domain, site_desc) = site_info(ctx).await;
     let (shop_metadata, shop_private_metadata) = site_all_metadata(ctx).await;
     let settings = match ctx.data_opt::<GqlContext>().and_then(|g| g.db().ok()) {
         Some(db) => {
@@ -1806,7 +1817,7 @@ async fn to_gen_shop(ctx: &Context<'_>) -> Result<gen::Shop, async_graphql::Erro
         default_mail_sender_name,
         default_mail_sender_address,
         description: site_desc,
-        domain: Some(gen::Domain { host: Some("localhost:8000".into()), url: Some("http://localhost:8000/".into()), ssl_enabled: Some(false) }),
+        domain: Some(gen::Domain { host: Some(site_domain.clone()), url: Some(format!("http://{site_domain}/")), ssl_enabled: Some(false) }),
         languages: vec![
             GqlLanguageDisplay { code: "EN".into(), language: "English".into() },
             GqlLanguageDisplay { code: "FA".into(), language: "Persian".into() },
@@ -2560,19 +2571,30 @@ impl CommerceQuery {
         let _ = channel;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         use base64::Engine as _;
-        let decoded = base64::engine::general_purpose::STANDARD
+        let invalid_err = || {
+            let mut se = Error::new(format!("Invalid ID: {}. Expected: ShippingZone.", id.0))
+                .into_server_error(ctx.item.pos);
+            se.path.push(async_graphql::PathSegment::Field("shippingZone".to_string()));
+            se
+        };
+        let Some(decoded) = base64::engine::general_purpose::STANDARD
             .decode(id.0.as_bytes())
             .ok()
             .and_then(|b| String::from_utf8(b).ok())
-            .ok_or_else(|| Error::new(format!("Invalid ID: {}. Expected: ShippingZone.", id.0)))?;
+        else {
+            ctx.add_error(invalid_err());
+            return Ok(None);
+        };
         let Some((kind, pk_s)) = decoded.split_once(':') else {
-            return Err(Error::new(format!("Invalid ID: {}. Expected: ShippingZone.", id.0)));
+            ctx.add_error(invalid_err());
+            return Ok(None);
         };
         if kind != "ShippingZone" {
             return Ok(None);
         }
         let Ok(zid) = pk_s.parse::<i32>() else {
-            return Err(Error::new(format!("Invalid ID: {}. Expected: ShippingZone.", id.0)));
+            ctx.add_error(invalid_err());
+            return Ok(None);
         };
         Ok(assemble_zone(db, zid).await.map_err(Error::new)?)
     }
@@ -4128,22 +4150,26 @@ impl CommerceQuery {
 
 /// Site name/description from the shared Postgres rows Django reads
 /// (`django_site` + `site_sitesettings`). Falls back to demo values offline.
-async fn site_info(ctx: &Context<'_>) -> (String, Option<String>) {
-    let fallback = ("Test Saleor - a sample shop!".to_string(), None);
+async fn site_info(ctx: &Context<'_>) -> (String, String, Option<String>) {
+    let fallback = ("Test Saleor - a sample shop!".to_string(), "localhost:8000".to_string(), None);
     let Ok(g) = ctx.data::<GqlContext>() else { return fallback };
     let Ok(db) = g.db() else { return fallback };
     // Slim selects only (never SELECT * — tsvector/interval columns break SeaORM).
     use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
-    let site: Option<String> = saleor_rustify_db::entities::django_site::Entity::find()
-        .select_only().column(saleor_rustify_db::entities::django_site::Column::Name)
+    let site: Option<(String, String)> = saleor_rustify_db::entities::django_site::Entity::find()
+        .select_only()
+        .column(saleor_rustify_db::entities::django_site::Column::Name)
+        .column(saleor_rustify_db::entities::django_site::Column::Domain)
         .filter(saleor_rustify_db::entities::django_site::Column::Id.eq(1))
         .into_tuple().one(db).await.ok().flatten();
     let desc: Option<String> = saleor_rustify_db::entities::site_sitesettings::Entity::find()
         .select_only().column(saleor_rustify_db::entities::site_sitesettings::Column::Description)
         .into_tuple().one(db).await.ok().flatten();
+    let (name, domain) = site.unwrap_or((fallback.0, fallback.1));
     (
-        site.unwrap_or(fallback.0),
-        desc.or(fallback.1),
+        name,
+        domain,
+        desc.or(fallback.2),
     )
 }
 
@@ -4717,12 +4743,12 @@ impl CommerceMutation {
 
     /// Activate a card.
     async fn gift_card_activate(&self, ctx: &Context<'_>, id: ID) -> Result<gen::GiftCardActivate> {
-        let staff = crate::account::require_perm(ctx, "manage_gift_card").await?;
-        let actor = (staff > 0).then_some(staff);
+        let _ = crate::account::require_perm(ctx, "manage_gift_card").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
+        let (actor, app_id) = actor_ids(ctx, db).await;
         let err = |m: String| gen::GiftCardActivate { gift_card: None, errors: vec![gcerr(None, m)] };
         match gift_card_code(db, &id.0).await {
-            Ok(code) => match saleor_rustify_db::giftcards::set_active(db, &code, true, actor).await {
+            Ok(code) => match saleor_rustify_db::giftcards::set_active_with_app(db, &code, true, actor, app_id).await {
                 Ok(c) => Ok(gen::GiftCardActivate { gift_card: assemble_gift_card(db, c.id).await.map_err(Error::new)?, errors: vec![] }),
                 Err(e) => Ok(err(e.to_string())),
             },
@@ -4732,12 +4758,12 @@ impl CommerceMutation {
 
     /// Deactivate a card.
     async fn gift_card_deactivate(&self, ctx: &Context<'_>, id: ID) -> Result<gen::GiftCardDeactivate> {
-        let staff = crate::account::require_perm(ctx, "manage_gift_card").await?;
-        let actor = (staff > 0).then_some(staff);
+        let _ = crate::account::require_perm(ctx, "manage_gift_card").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
+        let (actor, app_id) = actor_ids(ctx, db).await;
         let err = |m: String| gen::GiftCardDeactivate { gift_card: None, errors: vec![gcerr(None, m)] };
         match gift_card_code(db, &id.0).await {
-            Ok(code) => match saleor_rustify_db::giftcards::set_active(db, &code, false, actor).await {
+            Ok(code) => match saleor_rustify_db::giftcards::set_active_with_app(db, &code, false, actor, app_id).await {
                 Ok(c) => Ok(gen::GiftCardDeactivate { gift_card: assemble_gift_card(db, c.id).await.map_err(Error::new)?, errors: vec![] }),
                 Err(e) => Ok(err(e.to_string())),
             },
@@ -4747,14 +4773,14 @@ impl CommerceMutation {
 
     /// Staff note on a card (returns the card + the note event).
     async fn gift_card_add_note(&self, ctx: &Context<'_>, id: ID, input: gen::GiftCardAddNoteInput) -> Result<gen::GiftCardAddNote> {
-        let staff = crate::account::require_perm(ctx, "manage_gift_card").await?;
-        let actor = (staff > 0).then_some(staff);
+        let _ = crate::account::require_perm(ctx, "manage_gift_card").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
+        let (actor, app_id) = actor_ids(ctx, db).await;
         let err = |m: String| gen::GiftCardAddNote { gift_card: None, event: None, errors: vec![gcerr(None, m)] };
         let Some(cid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
             return Ok(err("bad gift card id".into()));
         };
-        match saleor_rustify_db::giftcards::add_note(db, cid, &input.message, actor).await {
+        match saleor_rustify_db::giftcards::add_note_with_app(db, cid, &input.message, actor, app_id).await {
             Ok((_, eid)) => Ok(gen::GiftCardAddNote {
                 gift_card: assemble_gift_card(db, cid).await.map_err(Error::new)?,
                 event: Some(gen::GiftCardEvent {
@@ -4782,14 +4808,14 @@ impl CommerceMutation {
 
     /// Resend the card code (event recorded; send rides the SMTP milestone).
     async fn gift_card_resend(&self, ctx: &Context<'_>, input: gen::GiftCardResendInput) -> Result<gen::GiftCardResend> {
-        let staff = crate::account::require_perm(ctx, "manage_gift_card").await?;
-        let actor = (staff > 0).then_some(staff);
+        let _ = crate::account::require_perm(ctx, "manage_gift_card").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
+        let (actor, app_id) = actor_ids(ctx, db).await;
         let err = |m: String| gen::GiftCardResend { gift_card: None, errors: vec![gcerr(None, m)] };
         let Some(cid) = saleor_rustify_db::catalog::parse_gid(&input.id.0) else {
             return Ok(err("bad gift card id".into()));
         };
-        match saleor_rustify_db::giftcards::resend(db, cid, input.email.clone(), actor).await {
+        match saleor_rustify_db::giftcards::resend_with_app(db, cid, input.email.clone(), actor, app_id).await {
             Ok(c) => Ok(gen::GiftCardResend { gift_card: assemble_gift_card(db, c.id).await.map_err(Error::new)?, errors: vec![] }),
             Err(e) => Ok(err(e.to_string())),
         }
@@ -4884,14 +4910,14 @@ impl CommerceMutation {
 
     /// Bulk activate.
     async fn gift_card_bulk_activate(&self, ctx: &Context<'_>, ids: Vec<ID>) -> Result<gen::GiftCardBulkActivate> {
-        let staff = crate::account::require_perm(ctx, "manage_gift_card").await?;
-        let actor = (staff > 0).then_some(staff);
+        let _ = crate::account::require_perm(ctx, "manage_gift_card").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
+        let (actor, app_id) = actor_ids(ctx, db).await;
         let mut n = 0;
         let mut errors = vec![];
         for i in &ids {
             match gift_card_code(db, &i.0).await {
-                Ok(code) => match saleor_rustify_db::giftcards::set_active(db, &code, true, actor).await {
+                Ok(code) => match saleor_rustify_db::giftcards::set_active_with_app(db, &code, true, actor, app_id).await {
                     Ok(_) => n += 1,
                     Err(e) => errors.push(gcerr(Some(i.0.clone()), e.to_string())),
                 },
@@ -4903,14 +4929,14 @@ impl CommerceMutation {
 
     /// Bulk deactivate.
     async fn gift_card_bulk_deactivate(&self, ctx: &Context<'_>, ids: Vec<ID>) -> Result<gen::GiftCardBulkDeactivate> {
-        let staff = crate::account::require_perm(ctx, "manage_gift_card").await?;
-        let actor = (staff > 0).then_some(staff);
+        let _ = crate::account::require_perm(ctx, "manage_gift_card").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
+        let (actor, app_id) = actor_ids(ctx, db).await;
         let mut n = 0;
         let mut errors = vec![];
         for i in &ids {
             match gift_card_code(db, &i.0).await {
-                Ok(code) => match saleor_rustify_db::giftcards::set_active(db, &code, false, actor).await {
+                Ok(code) => match saleor_rustify_db::giftcards::set_active_with_app(db, &code, false, actor, app_id).await {
                     Ok(_) => n += 1,
                     Err(e) => errors.push(gcerr(Some(i.0.clone()), e.to_string())),
                 },
@@ -4922,9 +4948,9 @@ impl CommerceMutation {
 
     /// Assign a card to a user.
     async fn gift_card_assign_user(&self, ctx: &Context<'_>, id: ID, #[graphql(name = "userId")] user_id: ID) -> Result<gen::GiftCardAssignUser> {
-        let staff = crate::account::require_perm(ctx, "manage_gift_card").await?;
-        let actor = (staff > 0).then_some(staff);
+        let _ = crate::account::require_perm(ctx, "manage_gift_card").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
+        let (actor, app_id) = actor_ids(ctx, db).await;
         let err = |m: String| gen::GiftCardAssignUser { gift_card: None, errors: vec![gcerr(None, m)] };
         let uid = saleor_rustify_db::catalog::parse_gid(&user_id.0).unwrap_or(-1);
         let em: Option<String> = {
@@ -4938,7 +4964,7 @@ impl CommerceMutation {
         };
         let Some(em) = em else { return Ok(err("user not found".into())) };
         match gift_card_code(db, &id.0).await {
-            Ok(code) => match saleor_rustify_db::giftcards::assign(db, &code, uid, &em, actor).await {
+            Ok(code) => match saleor_rustify_db::giftcards::assign_with_app(db, &code, uid, &em, actor, app_id).await {
                 Ok(c) => Ok(gen::GiftCardAssignUser { gift_card: assemble_gift_card(db, c.id).await.map_err(Error::new)?, errors: vec![] }),
                 Err(e) => Ok(err(e.to_string())),
             },
@@ -4948,12 +4974,12 @@ impl CommerceMutation {
 
     /// Unassign a card.
     async fn gift_card_unassign_user(&self, ctx: &Context<'_>, id: ID) -> Result<gen::GiftCardUnassignUser> {
-        let staff = crate::account::require_perm(ctx, "manage_gift_card").await?;
-        let actor = (staff > 0).then_some(staff);
+        let _ = crate::account::require_perm(ctx, "manage_gift_card").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
+        let (actor, app_id) = actor_ids(ctx, db).await;
         let err = |m: String| gen::GiftCardUnassignUser { gift_card: None, errors: vec![gcerr(None, m)] };
         match gift_card_code(db, &id.0).await {
-            Ok(code) => match saleor_rustify_db::giftcards::unassign(db, &code, actor).await {
+            Ok(code) => match saleor_rustify_db::giftcards::unassign_with_app(db, &code, actor, app_id).await {
                 Ok(c) => Ok(gen::GiftCardUnassignUser { gift_card: assemble_gift_card(db, c.id).await.map_err(Error::new)?, errors: vec![] }),
                 Err(e) => Ok(err(e.to_string())),
             },
@@ -5571,13 +5597,52 @@ impl CommerceMutation {
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::ShippingZoneCreate { errors: vec![ship_err(None, m)], shipping_zone: None };
         let name = input.name.clone().unwrap_or_default();
+        let default = input.default.unwrap_or(false);
+        let warehouse_ids: Vec<uuid::Uuid> = input.add_warehouses.clone().unwrap_or_default().iter().filter_map(|w| crate::common::parse_uuid_gid(&w.0)).collect();
+        let channel_ids: Vec<i32> = input.add_channels.clone().unwrap_or_default().iter().filter_map(|c| saleor_rustify_db::catalog::parse_gid(&c.0)).collect();
+        if !warehouse_ids.is_empty() {
+            let invalid = saleor_rustify_db::ship_tax_writes::find_invalid_warehouses(db, &warehouse_ids, &channel_ids)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?;
+            if !invalid.is_empty() {
+                return Ok(gen::ShippingZoneCreate {
+                    errors: vec![gen::ShippingError {
+                        field: Some("addWarehouses".to_string()),
+                        message: Some("Only warehouses that have common channel with shipping zone can be assigned.".to_string()),
+                        code: Some("INVALID".to_string()),
+                        channels: vec![],
+                        warehouses: invalid
+                            .into_iter()
+                            .map(|u| ID(crate::common::gid("Warehouse", &u.to_string())))
+                            .collect(),
+                    }],
+                    shipping_zone: None,
+                });
+            }
+        }
+        if default
+            && saleor_rustify_db::ship_tax_writes::default_zone_exists(db, None)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+        {
+            return Ok(gen::ShippingZoneCreate {
+                errors: vec![gen::ShippingError {
+                    field: Some("default".to_string()),
+                    message: Some("Default shipping zone already exists.".to_string()),
+                    code: Some("ALREADY_EXISTS".to_string()),
+                    channels: vec![],
+                    warehouses: vec![],
+                }],
+                shipping_zone: None,
+            });
+        }
         match saleor_rustify_db::ship_tax_writes::create_zone(db, &saleor_rustify_db::ship_tax_writes::NewZone {
             name,
             description: input.description.clone().unwrap_or_default(),
             countries: input.countries.clone().unwrap_or_default(),
-            default: input.default.unwrap_or(false),
-            warehouse_ids: input.add_warehouses.clone().unwrap_or_default().iter().filter_map(|w| crate::common::parse_uuid_gid(&w.0)).collect(),
-            channel_ids: input.add_channels.clone().unwrap_or_default().iter().filter_map(|c| saleor_rustify_db::catalog::parse_gid(&c.0)).collect(),
+            default,
+            warehouse_ids,
+            channel_ids,
         }).await {
             Ok(zid) => Ok(gen::ShippingZoneCreate { errors: vec![], shipping_zone: assemble_zone(db, zid).await? }),
             Err(e) => Ok(err(e.to_string())),
@@ -5609,7 +5674,7 @@ impl CommerceMutation {
             errors: vec![gen::ShopError { field: None, message: Some(m), code: None }],
         };
         match update_site_domain(db, input.as_ref()).await {
-            Ok(()) => Ok(GqlShopDomainUpdate { shop: None, errors: vec![] }),
+            Ok(()) => Ok(GqlShopDomainUpdate { shop: Some(to_gen_shop(ctx).await?), errors: vec![] }),
             Err(e) => Ok(err(e)),
         }
     }
@@ -5619,8 +5684,9 @@ impl CommerceMutation {
         let _ = crate::account::require_perm(ctx, "manage_shipping").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let zid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
+        let existing = assemble_zone(db, zid).await.ok().flatten();
         match saleor_rustify_db::ship_tax_writes::delete_zone(db, zid).await {
-            Ok(()) => Ok(gen::ShippingZoneDelete { shipping_zone: None, errors: vec![] }),
+            Ok(()) => Ok(gen::ShippingZoneDelete { shipping_zone: existing, errors: vec![] }),
             Err(e) => Ok(gen::ShippingZoneDelete { shipping_zone: None, errors: vec![ship_err(None, e.to_string())] }),
         }
     }
@@ -7749,7 +7815,7 @@ async fn assemble_zone(
     let mut mutplo: Vec<(rust_decimal::Decimal, String)> = vec![];
     for m in mrows {
         let Ok(mid) = m.try_get::<i32>("", "id") else { continue };
-        let mut sm = crate::metadata::lit_shipping_method_type(crate::common::gid("ShippingMethod", mid), vec![], vec![]);
+        let mut sm = crate::metadata::lit_shipping_method_type(crate::common::gid("ShippingMethodType", mid), vec![], vec![]);
         sm.name = m.try_get::<String>("", "name").ok();
         sm.description = m.try_get::<Option<String>>("", "description").ok().flatten().map(gen::GenJSONString);
         sm.r#type = m.try_get::<String>("", "type").ok();

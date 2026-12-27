@@ -74,6 +74,202 @@ pub async fn manageable_after_removal(
     Ok(false)
 }
 
+/// Build mapping: group_id -> (permission codenames, active user IDs).
+async fn group_perms_and_active_users(
+    db: &impl ConnectionTrait,
+) -> Result<std::collections::HashMap<i32, (std::collections::HashSet<String>, std::collections::HashSet<i32>)>> {
+    use sea_orm::{DatabaseBackend, Statement};
+    let mut map: std::collections::HashMap<
+        i32,
+        (std::collections::HashSet<String>, std::collections::HashSet<i32>),
+    > = std::collections::HashMap::new();
+    let gids: Vec<i32> = account_group::Entity::find()
+        .select_only()
+        .column(account_group::Column::Id)
+        .into_tuple::<i32>()
+        .all(db)
+        .await?;
+    for gid in gids {
+        map.entry(gid).or_default();
+    }
+    let perm_rows = db
+        .query_all(Statement::from_string(
+            DatabaseBackend::Postgres,
+            "SELECT gp.group_id, p.codename \
+             FROM account_group_permissions gp \
+             JOIN permission_permission p ON p.id = gp.permission_id",
+        ))
+        .await?;
+    for r in perm_rows {
+        let gid: i32 = r.try_get("", "group_id")?;
+        let code: String = r.try_get("", "codename")?;
+        map.entry(gid).or_default().0.insert(code);
+    }
+    let user_rows = db
+        .query_all(Statement::from_string(
+            DatabaseBackend::Postgres,
+            "SELECT ug.group_id, ug.user_id \
+             FROM account_user_groups ug \
+             JOIN account_user u ON u.id = ug.user_id \
+             WHERE u.is_active = TRUE",
+        ))
+        .await?;
+    for r in user_rows {
+        let gid: i32 = r.try_get("", "group_id")?;
+        let uid: i32 = r.try_get("", "user_id")?;
+        map.entry(gid).or_default().1.insert(uid);
+    }
+    Ok(map)
+}
+
+/// Django `get_not_manageable_permissions_after_group_deleting`.
+pub async fn not_manageable_permissions_after_group_delete(
+    db: &impl ConnectionTrait,
+    gid: i32,
+) -> Result<Vec<String>> {
+    let mut groups_data = group_perms_and_active_users(db).await?;
+    let Some((mut remaining, _)) = groups_data.remove(&gid) else {
+        return Ok(vec![]);
+    };
+    if remaining.is_empty() {
+        return Ok(vec![]);
+    }
+    let mut manage_staff_users: std::collections::HashSet<i32> = std::collections::HashSet::new();
+    for (perms, users) in groups_data.values() {
+        if !users.is_empty() && perms.contains("manage_staff") {
+            remaining.retain(|p| !perms.contains(p));
+            manage_staff_users.extend(users.iter().copied());
+        }
+    }
+    if remaining.is_empty() {
+        return Ok(vec![]);
+    }
+    if !manage_staff_users.is_empty() {
+        for (perms, users) in groups_data.values() {
+            if users.iter().any(|u| manage_staff_users.contains(u)) {
+                remaining.retain(|p| !perms.contains(p));
+            }
+        }
+    }
+    let mut out: Vec<String> = remaining.into_iter().collect();
+    out.sort();
+    Ok(out)
+}
+
+/// Django `get_not_manageable_permissions_when_deactivate_or_remove_users` (single user).
+pub async fn not_manageable_permissions_after_user_removal(
+    db: &impl ConnectionTrait,
+    target_uid: i32,
+) -> Result<Vec<String>> {
+    if !auth::has_permission(db, target_uid, "manage_staff").await.unwrap_or(false) {
+        return Ok(vec![]);
+    }
+    let mut remaining: std::collections::HashSet<String> =
+        user_perm_codes(db, target_uid).await?.into_iter().collect();
+    if remaining.is_empty() {
+        return Ok(vec![]);
+    }
+    let groups_data = group_perms_and_active_users(db).await?;
+    let mut manage_staff_users: std::collections::HashSet<i32> = std::collections::HashSet::new();
+    for (perms, users) in groups_data.values() {
+        if !users.is_empty() && perms.contains("manage_staff") {
+            manage_staff_users.extend(users.iter().copied());
+        }
+    }
+    manage_staff_users.remove(&target_uid);
+    if !manage_staff_users.is_empty() {
+        for (perms, users) in groups_data.values() {
+            if users.iter().any(|u| manage_staff_users.contains(u)) {
+                remaining.retain(|p| !perms.contains(p));
+            }
+        }
+    }
+    let mut out: Vec<String> = remaining.into_iter().collect();
+    out.sort();
+    Ok(out)
+}
+
+/// Django `can_user_manage_group_channels`.
+pub async fn can_manage_group_channels(
+    db: &impl ConnectionTrait,
+    req_id: i32,
+    gid: i32,
+) -> Result<bool> {
+    use sea_orm::{DatabaseBackend, Statement};
+    let req = identity(db, req_id).await?.ok_or_else(|| fail("requester not found"))?;
+    if req.is_superuser {
+        return Ok(true);
+    }
+    let req_groups = db
+        .query_all(Statement::from_sql_and_values(
+            DatabaseBackend::Postgres,
+            "SELECT g.id, g.restricted_access_to_channels \
+             FROM account_user_groups ug \
+             JOIN account_group g ON g.id = ug.group_id \
+             WHERE ug.user_id = $1",
+            [req_id.into()],
+        ))
+        .await?;
+    // Users with no groups or any unrestricted group can access all channels.
+    if req_groups.is_empty()
+        || req_groups
+            .iter()
+            .any(|r| !r.try_get::<bool>("", "restricted_access_to_channels").unwrap_or(false))
+    {
+        return Ok(true);
+    }
+    let req_gids: Vec<i32> = req_groups
+        .iter()
+        .filter_map(|r| r.try_get::<i32>("", "id").ok())
+        .collect();
+    let ph = (1..=req_gids.len())
+        .map(|i| format!("${i}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let params: Vec<sea_orm::Value> = req_gids.into_iter().map(Into::into).collect();
+    let accessible: std::collections::HashSet<i32> = db
+        .query_all(Statement::from_sql_and_values(
+            DatabaseBackend::Postgres,
+            format!("SELECT DISTINCT channel_id FROM account_group_channels WHERE group_id IN ({ph})"),
+            params,
+        ))
+        .await?
+        .into_iter()
+        .filter_map(|r| r.try_get::<i32>("", "channel_id").ok())
+        .collect();
+
+    let restricted: Option<bool> = account_group::Entity::find_by_id(gid)
+        .select_only()
+        .column(account_group::Column::RestrictedAccessToChannels)
+        .into_tuple::<bool>()
+        .one(db)
+        .await?;
+    let Some(is_restricted) = restricted else {
+        return Ok(false);
+    };
+    let group_channels: std::collections::HashSet<i32> = if is_restricted {
+        crate::entities::account_group_channels::Entity::find()
+            .select_only()
+            .column(crate::entities::account_group_channels::Column::ChannelId)
+            .filter(crate::entities::account_group_channels::Column::GroupId.eq(gid))
+            .into_tuple::<i32>()
+            .all(db)
+            .await?
+            .into_iter()
+            .collect()
+    } else {
+        crate::entities::channel_channel::Entity::find()
+            .select_only()
+            .column(crate::entities::channel_channel::Column::Id)
+            .into_tuple::<i32>()
+            .all(db)
+            .await?
+            .into_iter()
+            .collect()
+    };
+    Ok(group_channels.is_subset(&accessible))
+}
+
 /// Out-of-scope guard for non-superusers (Django `get_out_of_scope_users`):
 /// a staffer can only manage users whose permissions ⊆ their own.
 pub async fn in_scope(db: &impl ConnectionTrait, req_id: i32, target_id: i32) -> Result<bool> {

@@ -672,12 +672,20 @@ async fn load_apps(
     let mut q = app_app::Entity::find().filter(cond);
     q = match sort_by.map(|s| &s.field) {
         Some(gen::AppSortField::NAME) => {
-            if asc { q.order_by_asc(app_app::Column::Name) } else { q.order_by_desc(app_app::Column::Name) }
+            if asc {
+                q.order_by_asc(app_app::Column::Name).order_by_asc(app_app::Column::Id)
+            } else {
+                q.order_by_desc(app_app::Column::Name).order_by_desc(app_app::Column::Id)
+            }
         }
         Some(gen::AppSortField::CREATIONDATE) => {
-            if asc { q.order_by_asc(app_app::Column::CreatedAt) } else { q.order_by_desc(app_app::Column::CreatedAt) }
+            if asc {
+                q.order_by_asc(app_app::Column::CreatedAt).order_by_asc(app_app::Column::Id)
+            } else {
+                q.order_by_desc(app_app::Column::CreatedAt).order_by_desc(app_app::Column::Id)
+            }
         }
-        None => q.order_by_asc(app_app::Column::Id),
+        None => q.order_by_asc(app_app::Column::Name).order_by_asc(app_app::Column::Id),
     };
     let rows = q.all(db).await?;
     let mut out = Vec::with_capacity(rows.len());
@@ -894,7 +902,7 @@ pub(crate) async fn assemble_webhook(db: &sea_orm::DatabaseConnection, hid: i32)
 }
 
 pub(crate) async fn mini_app(db: &sea_orm::DatabaseConnection, aid: i32) -> Result<Option<gen::App>, Error> {
-    use sea_orm::EntityTrait;
+    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
     let a = saleor_rustify_db::entities::app_app::Entity::find_by_id(aid)
         .one(db)
         .await
@@ -912,6 +920,20 @@ pub(crate) async fn mini_app(db: &sea_orm::DatabaseConnection, aid: i32) -> Resu
             crate::commerce::GqlPermission { code: code.clone(), name: code }
         })
         .collect();
+    let token_rows = saleor_rustify_db::entities::app_apptoken::Entity::find()
+        .filter(saleor_rustify_db::entities::app_apptoken::Column::AppId.eq(aid))
+        .order_by_asc(saleor_rustify_db::entities::app_apptoken::Column::Id)
+        .all(db)
+        .await
+        .map_err(|e| Error::new(e.to_string()))?;
+    let tokens = token_rows
+        .into_iter()
+        .map(|t| gen::AppToken {
+            id: Some(ID(crate::common::gid("AppToken", t.id))),
+            name: Some(t.name),
+            auth_token: Some(t.token_last_4),
+        })
+        .collect();
     Ok(Some(gen::App {
         id: Some(ID(crate::common::gid("App", aid))),
         private_metadata: crate::common::json_to_metadata_items(&a.private_metadata),
@@ -922,7 +944,7 @@ pub(crate) async fn mini_app(db: &sea_orm::DatabaseConnection, aid: i32) -> Resu
         is_active: Some(a.is_active),
         name: Some(a.name.clone()),
         r#type: Some(a.r#type.clone()),
-        tokens: vec![],
+        tokens,
         webhooks: vec![],
         about_app: a.about_app.clone(),
         data_privacy_url: a.data_privacy_url.clone(),
@@ -1294,7 +1316,7 @@ impl AppsMutation {
     /// Update an app (Django `appUpdate`).
     async fn app_update(&self, ctx: &Context<'_>, id: ID, input: gen::AppInput) -> Result<gen::AppUpdate> {
         use sea_orm::{ConnectionTrait, DatabaseBackend, EntityTrait, Statement, TransactionTrait};
-        let req_id = crate::account::require_user_perm(ctx, "manage_apps").await?;
+        let req_id = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let Some(aid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
             return Ok(gen::AppUpdate {
@@ -1335,10 +1357,26 @@ impl AppsMutation {
             });
         }
         if let Some(ref p) = perms {
-            if let Err(m) = ensure_caller_holds_perms_checked(ctx, db, req_id, p).await? {
+            let mut missing_perms: Vec<String> = vec![];
+            let mut out_of_scope_msg: Option<String> = None;
+            for code in p {
+                let one = [code.clone()];
+                if let Err(m) = ensure_caller_holds_perms_checked(ctx, db, req_id, &one).await? {
+                    let enum_name = crate::common::permission_enum_code(code);
+                    if !missing_perms.contains(&enum_name) {
+                        missing_perms.push(enum_name);
+                    }
+                    if out_of_scope_msg.is_none() {
+                        out_of_scope_msg = Some(m);
+                    }
+                }
+            }
+            if let Some(m) = out_of_scope_msg {
                 let _ = txn.rollback().await;
+                let mut e = apperr_coded(Some("permissions".into()), "OUT_OF_SCOPE_PERMISSION", m);
+                e.permissions = missing_perms;
                 return Ok(gen::AppUpdate {
-                    errors: vec![apperr_coded(Some("permissions".into()), "OUT_OF_SCOPE_PERMISSION", m)],
+                    errors: vec![e],
                     app: None,
                 });
             }
@@ -1576,12 +1614,37 @@ impl AppsMutation {
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::AppInstall { errors: vec![apperr(None, m)], app_installation: None };
         let want: Vec<String> = input.permissions.clone().unwrap_or_default().iter().map(|p| crate::common::permission_enum_codename(*p).to_string()).collect();
-        if let Err(m) = ensure_caller_holds_perms(ctx, db, req_id, &want).await {
-            return Ok(err(m));
+        let mut missing_perms: Vec<String> = vec![];
+        let mut out_of_scope_msg: Option<String> = None;
+        for code in &want {
+            let one = [code.clone()];
+            if let Err(m) = ensure_caller_holds_perms_checked(ctx, db, req_id, &one).await? {
+                let enum_name = crate::common::permission_enum_code(code);
+                if !missing_perms.contains(&enum_name) {
+                    missing_perms.push(enum_name);
+                }
+                if out_of_scope_msg.is_none() {
+                    out_of_scope_msg = Some(m);
+                }
+            }
+        }
+        if let Some(m) = out_of_scope_msg {
+            let mut e = apperr_coded(Some("permissions".into()), "OUT_OF_SCOPE_PERMISSION", m);
+            e.permissions = missing_perms;
+            return Ok(gen::AppInstall { errors: vec![e], app_installation: None });
         }
         let validated = match crate::net_security::validate_external_url(&input.manifest_url).await {
             Ok(v) => v,
-            Err(e) => return Ok(err(format!("invalid manifest URL: {e}"))),
+            Err(e) => {
+                return Ok(gen::AppInstall {
+                    errors: vec![apperr_coded(
+                        Some("manifestUrl".into()),
+                        "INVALID_URL_FORMAT",
+                        format!("invalid manifest URL: {e}"),
+                    )],
+                    app_installation: None,
+                });
+            }
         };
         let client = match crate::net_security::build_pinned_client(&validated, std::time::Duration::from_secs(10)) {
             Ok(c) => c,
@@ -1720,25 +1783,116 @@ impl AppsMutation {
     /// own problems via `byApp`; staff with `manage_apps` dismiss via
     /// `byStaffWithIds` / `byStaffWithKeys` (recording user id & email).
     async fn app_problem_dismiss(&self, ctx: &Context<'_>, input: gen::AppProblemDismissInput) -> Result<gen::AppProblemDismiss> {
-        let g = ctx.data::<GqlContext>()?; let db = g.db()?;
+        use base64::Engine as _;
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
+        const MAX_ITEMS_LIMIT: usize = 100;
+        let err = |m: String| gen::AppProblemDismiss {
+            errors: vec![gen::AppProblemDismissError { message: Some(m) }],
+        };
+        let parse_typed_int_gid = |raw: &str, expected: &str| -> std::result::Result<i32, String> {
+            let decoded = base64::engine::general_purpose::STANDARD
+                .decode(raw.as_bytes())
+                .ok()
+                .and_then(|b| String::from_utf8(b).ok())
+                .ok_or_else(|| format!("Invalid ID: {raw}. Expected: {expected}."))?;
+            let Some((kind, pk)) = decoded.split_once(':') else {
+                return Err(format!("Invalid ID: {raw}. Expected: {expected}."));
+            };
+            if kind != expected {
+                return Err(format!("Invalid ID: {raw}. Expected: {expected}."));
+            }
+            pk.parse::<i32>()
+                .map_err(|_| format!("Invalid ID: {raw}. Expected: {expected}."))
+        };
+
+        let g = ctx.data::<GqlContext>()?;
+        let db = g.db()?;
+        // Upstream allows either an authenticated app OR a staff user with MANAGE_APPS.
+        let caller_app = crate::account::app_caller(ctx, db).await.ok();
+        let caller_uid = if caller_app.is_none() {
+            Some(crate::account::require_user_perm(ctx, "manage_apps").await?)
+        } else {
+            None
+        };
+
+        // Match Django validate_one_of_args_is_in_mutation (empty byApp {} counts as omitted).
+        let by_app_non_empty = input
+            .by_app
+            .as_ref()
+            .filter(|b| b.ids.is_some() || b.keys.is_some());
+        let mut provided: Vec<&str> = Vec::new();
+        if by_app_non_empty.is_some() {
+            provided.push("byApp");
+        }
+        if input.by_staff_with_ids.is_some() {
+            provided.push("byStaffWithIds");
+        }
+        if input.by_staff_with_keys.is_some() {
+            provided.push("byStaffWithKeys");
+        }
+        if provided.is_empty() {
+            return Ok(err(
+                "At least one of arguments is required: 'byApp', 'byStaffWithIds', 'byStaffWithKeys'."
+                    .into(),
+            ));
+        }
+        if provided.len() > 1 {
+            return Ok(err(format!(
+                "Argument '{}' cannot be combined with '{}'",
+                provided[0], provided[1]
+            )));
+        }
+
         let mut ids = vec![];
         let mut keys = vec![];
         let mut app_id = None;
         let mut dismissed_by = None;
-        if let Some(b) = input.by_app.as_ref() {
-            let caller_app = crate::account::app_caller(ctx, db)
-                .await
-                .map_err(|_| crate::common::permission_denied(&[]))?;
-            app_id = Some(caller_app);
-            for i in b.ids.clone().unwrap_or_default() {
-                if let Some(id) = saleor_rustify_db::catalog::parse_gid(&i.0) {
-                    ids.push(id);
+
+        if let Some(b) = by_app_non_empty {
+            let Some(aid) = caller_app else {
+                return Ok(err("Only app callers can use 'byApp'.".into()));
+            };
+            let has_ids = b.ids.as_ref().is_some_and(|v| !v.is_empty());
+            let has_keys = b.keys.as_ref().is_some_and(|v| !v.is_empty());
+            if has_ids && has_keys {
+                return Ok(err("Cannot specify both 'ids' and 'keys'.".into()));
+            }
+            if !has_ids && !has_keys {
+                return Ok(err("Must provide either 'ids' or 'keys'.".into()));
+            }
+            app_id = Some(aid);
+            if let Some(raw_ids) = b.ids.as_ref().filter(|v| !v.is_empty()) {
+                if raw_ids.len() > MAX_ITEMS_LIMIT {
+                    return Ok(err(format!("Cannot specify more than {MAX_ITEMS_LIMIT} items.")));
+                }
+                for i in raw_ids {
+                    match parse_typed_int_gid(&i.0, "AppProblem") {
+                        Ok(id) => ids.push(id),
+                        Err(m) => return Ok(err(m)),
+                    }
+                }
+                let other_exists = saleor_rustify_db::entities::app_appproblem::Entity::find()
+                    .filter(saleor_rustify_db::entities::app_appproblem::Column::Id.is_in(ids.clone()))
+                    .filter(saleor_rustify_db::entities::app_appproblem::Column::AppId.ne(aid))
+                    .one(db)
+                    .await
+                    .map_err(|e| Error::new(e.to_string()))?
+                    .is_some();
+                if other_exists {
+                    return Ok(err("Cannot dismiss problems belonging to other apps.".into()));
                 }
             }
-            keys.extend(b.keys.clone().unwrap_or_default());
+            if let Some(raw_keys) = b.keys.as_ref().filter(|v| !v.is_empty()) {
+                if raw_keys.len() > MAX_ITEMS_LIMIT {
+                    return Ok(err(format!("Cannot specify more than {MAX_ITEMS_LIMIT} items.")));
+                }
+                keys.extend(raw_keys.clone());
+            }
         } else {
-            let uid = crate::account::require_user_perm(ctx, "manage_apps").await?;
-            use sea_orm::EntityTrait;
+            if caller_app.is_some() {
+                return Ok(err("App callers cannot use this input. Use 'byApp' instead.".into()));
+            }
+            let uid = caller_uid.unwrap_or(0);
             if let Some(u) = saleor_rustify_db::entities::account_user::Entity::find_by_id(uid)
                 .one(db)
                 .await
@@ -1747,24 +1901,30 @@ impl AppsMutation {
                 dismissed_by = Some((u.id, u.email));
             }
             if let Some(b) = input.by_staff_with_ids.as_ref() {
+                if b.ids.len() > MAX_ITEMS_LIMIT {
+                    return Ok(err(format!("Cannot specify more than {MAX_ITEMS_LIMIT} items.")));
+                }
                 for i in &b.ids {
-                    if let Some(id) = saleor_rustify_db::catalog::parse_gid(&i.0) {
-                        ids.push(id);
+                    match parse_typed_int_gid(&i.0, "AppProblem") {
+                        Ok(id) => ids.push(id),
+                        Err(m) => return Ok(err(m)),
                     }
                 }
             }
             if let Some(b) = input.by_staff_with_keys.as_ref() {
+                if b.keys.len() > MAX_ITEMS_LIMIT {
+                    return Ok(err(format!("Cannot specify more than {MAX_ITEMS_LIMIT} items.")));
+                }
                 keys.extend(b.keys.clone());
-                if let Some(a) = saleor_rustify_db::catalog::parse_gid(&b.app.0) {
-                    app_id = Some(a);
+                match parse_typed_int_gid(&b.app.0, "App") {
+                    Ok(a) => app_id = Some(a),
+                    Err(m) => return Ok(err(m)),
                 }
             }
         }
         match saleor_rustify_db::apps::dismiss_problems(db, &ids, &keys, app_id, dismissed_by).await {
             Ok(_) => Ok(gen::AppProblemDismiss { errors: vec![] }),
-            Err(e) => Ok(gen::AppProblemDismiss {
-                errors: vec![gen::AppProblemDismissError { message: Some(e.to_string()) }],
-            }),
+            Err(e) => Ok(err(e.to_string())),
         }
     }
 

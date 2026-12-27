@@ -369,12 +369,18 @@ pub async fn finish_installation(
 }
 
 /// Delete a failed installation (Django `appDeleteFailedInstallation`).
-pub async fn delete_failed_installation(db: &impl sea_orm::ConnectionTrait, id: i32) -> Result<InstallationView> {
+pub async fn delete_failed_installation(
+    db: &(impl sea_orm::ConnectionTrait + sea_orm::TransactionTrait),
+    id: i32,
+) -> Result<InstallationView> {
+    use crate::entities::app_appinstallation_permissions;
+    let txn = db.begin().await?;
     let row = app_appinstallation::Entity::find_by_id(id)
-        .one(db)
+        .one(&txn)
         .await?
         .ok_or_else(|| DbError::App(format!("installation {id} not found")))?;
     if row.status != "failed" {
+        txn.rollback().await?;
         return Err(DbError::App("only failed installations can be deleted".into()));
     }
     let view = InstallationView {
@@ -384,8 +390,13 @@ pub async fn delete_failed_installation(db: &impl sea_orm::ConnectionTrait, id: 
         app_name: row.app_name.clone(),
         manifest_url: row.manifest_url.clone(),
     };
+    app_appinstallation_permissions::Entity::delete_many()
+        .filter(app_appinstallation_permissions::Column::AppinstallationId.eq(id))
+        .exec(&txn)
+        .await?;
     let am: app_appinstallation::ActiveModel = row.into();
-    am.delete(db).await?;
+    am.delete(&txn).await?;
+    txn.commit().await?;
     Ok(view)
 }
 

@@ -115,8 +115,7 @@ impl_from_create!(
 );
 
 impl_from_create_attrs!(
-    gen::CustomerTypeAssignAttributesError,
-    gen::CustomerTypeReorderAttributesError
+    gen::CustomerTypeAssignAttributesError
 );
 
 fn cterr_u(field: Option<String>, message: String) -> gen::CustomerTypeUpdateError {
@@ -130,9 +129,6 @@ fn cterr_a(field: Option<String>, message: String) -> gen::CustomerTypeAssignAtt
 }
 fn cterr_un(field: Option<String>, message: String) -> gen::CustomerTypeUnassignAttributesError {
     gen::CustomerTypeUnassignAttributesError::from_create(field, message)
-}
-fn cterr_r(field: Option<String>, message: String) -> gen::CustomerTypeReorderAttributesError {
-    gen::CustomerTypeReorderAttributesError::from_create(field, message)
 }
 
 fn shop_err(message: String) -> gen::ShopError {
@@ -149,7 +145,12 @@ async fn assemble_customer_type(db: &sea_orm::DatabaseConnection, ct: i32) -> Re
     let aids: Vec<i32> = saleor_rustify_db::entities::attribute_attributecustomertype::Entity::find()
         .select_only().column(saleor_rustify_db::entities::attribute_attributecustomertype::Column::AttributeId)
         .filter(saleor_rustify_db::entities::attribute_attributecustomertype::Column::CustomerTypeId.eq(ct))
-        .order_by_asc(saleor_rustify_db::entities::attribute_attributecustomertype::Column::SortOrder)
+        .order_by_with_nulls(
+            saleor_rustify_db::entities::attribute_attributecustomertype::Column::SortOrder,
+            sea_orm::Order::Asc,
+            sea_orm::sea_query::NullOrdering::Last,
+        )
+        .order_by_asc(saleor_rustify_db::entities::attribute_attributecustomertype::Column::Id)
         .into_tuple::<i32>().all(db).await.map_err(|e| e.to_string())?;
     let mut attributes = vec![];
     for aid in aids {
@@ -932,9 +933,9 @@ impl AccountQuery {
             let ids = crate::catalog::gid_vec(f.ids.clone());
             if !ids.is_empty() { cond = cond.add(GCol::Id.is_in(ids)); }
             if let Some(s) = f.search.as_ref().filter(|s| !s.trim().is_empty()) {
-                use sea_orm::sea_query::{Expr, Func};
-                let pat = format!("%{}%", s.trim().to_lowercase());
-                cond = cond.add(Expr::expr(Func::lower(Expr::col(GCol::Name))).like(pat));
+                // Match Django `name__trigram_similar=value` (pg_trgm `%` operator).
+                use sea_orm::sea_query::Expr;
+                cond = cond.add(Expr::cust_with_values("name % ?", [s.trim().to_string()]));
             }
         }
         let mut q = GEnt::find().filter(cond);
@@ -1572,7 +1573,27 @@ impl AccountMutation {
         let existing = assemble_user(db, uid, &uid.to_string()).await.ok();
         match saleor_rustify_db::account_writes::delete_user(db, req, uid, true).await {
             Ok(()) => Ok(gen::StaffDelete { user: existing, errors: vec![] }),
-            Err(e) => Ok(gen::StaffDelete { user: None, errors: vec![serr(None, e.to_string())] }),
+            Err(e) => {
+                let msg = e.to_string();
+                let lower = msg.to_lowercase();
+                let (field, code) = if lower.contains("will not be manageable") {
+                    (Some("id".into()), "LEFT_NOT_MANAGEABLE_PERMISSION")
+                } else if lower.contains("out-of-scope") {
+                    (Some("id".into()), "OUT_OF_SCOPE_USER")
+                } else if lower.contains("user not found") {
+                    (Some("id".into()), "NOT_FOUND")
+                } else {
+                    (Some("id".into()), crate::common::infer_error_code(&msg))
+                };
+                Ok(gen::StaffDelete {
+                    user: None,
+                    errors: vec![gen::StaffError {
+                        field,
+                        message: Some(msg),
+                        code: Some(code.to_string()),
+                    }],
+                })
+            }
         }
     }
 
@@ -1897,9 +1918,15 @@ impl AccountMutation {
     ) -> Result<gen::AddressSetDefault> {
         let _req = require_perm(ctx, "manage_users").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let err = |m: String| gen::AddressSetDefault { user: None, errors: vec![aerr("INVALID", None, m)] };
-        let (Some(aid), Some(uid)) = (saleor_rustify_db::catalog::parse_gid(&address_id.0), saleor_rustify_db::catalog::parse_gid(&user_id.0)) else {
-            return Ok(err("bad id".into()));
+        let err = |field: &str, m: String| gen::AddressSetDefault {
+            user: None,
+            errors: vec![aerr("INVALID", Some(field.into()), m)],
+        };
+        let Some(aid) = saleor_rustify_db::catalog::parse_gid(&address_id.0) else {
+            return Ok(err("addressId", "bad id".into()));
+        };
+        let Some(uid) = saleor_rustify_db::catalog::parse_gid(&user_id.0) else {
+            return Ok(err("userId", "bad id".into()));
         };
         let kind = match format!("{address_type:?}").as_str() {
             "BILLING" => saleor_rustify_db::account_writes::DefaultKind::Billing,
@@ -1910,7 +1937,7 @@ impl AccountMutation {
                 user: Some(assemble_user(db, uid, &uid.to_string()).await.map_err(Error::new)?),
                 errors: vec![],
             }),
-            Err(e) => Ok(err(e.to_string())),
+            Err(e) => Ok(err("addressId", e.to_string())),
         }
     }
 
@@ -2215,12 +2242,47 @@ impl AccountMutation {
         let req = require_user_perm(ctx, "manage_staff").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let Some(gid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
-            return Ok(gen::PermissionGroupDelete { group: None, errors: vec![gerr(Some("id".into()), "bad group id".into())] });
+            return Ok(gen::PermissionGroupDelete {
+                group: None,
+                errors: vec![gerr(Some("id".into()), "bad group id".into())],
+            });
         };
         let existing = assemble_group(db, gid, true).await.ok().flatten();
         match saleor_rustify_db::account_writes::delete_group_full(db, req, gid).await {
-            Ok(()) => Ok(gen::PermissionGroupDelete { group: existing, errors: vec![] }),
-            Err(e) => Ok(gen::PermissionGroupDelete { group: None, errors: vec![gerr(None, e.to_string())] }),
+            Ok(()) => {
+                // Django deletes M2M rows before serializing the returned group.
+                let group = existing.map(|mut grp| {
+                    grp.permissions.clear();
+                    grp.users.clear();
+                    grp
+                });
+                Ok(gen::PermissionGroupDelete { group, errors: vec![] })
+            }
+            Err(e) => {
+                let msg = e.to_string();
+                let lower = msg.to_lowercase();
+                let (field, code) = if lower.contains("out-of-scope permissions") {
+                    (None, "OUT_OF_SCOPE_PERMISSION")
+                } else if lower.contains("channels out of your scope") {
+                    (None, "OUT_OF_SCOPE_CHANNEL")
+                } else if lower.contains("will not be manageable") {
+                    (Some("id".into()), "LEFT_NOT_MANAGEABLE_PERMISSION")
+                } else if lower.contains("last group") {
+                    (Some("id".into()), "CANNOT_REMOVE_FROM_LAST_GROUP")
+                } else if lower.contains("permission group not found") {
+                    (Some("id".into()), "NOT_FOUND")
+                } else {
+                    (None, crate::common::infer_error_code(&msg))
+                };
+                Ok(gen::PermissionGroupDelete {
+                    group: None,
+                    errors: vec![gen::PermissionGroupError {
+                        field,
+                        message: Some(msg),
+                        code: Some(code.to_string()),
+                    }],
+                })
+            }
         }
     }
 
@@ -2576,22 +2638,156 @@ impl AccountMutation {
         #[graphql(name = "attributeIds")] attribute_ids: Vec<ID>,
         #[graphql(name = "customerTypeId")] customer_type_id: ID,
     ) -> Result<gen::CustomerTypeAssignAttributes> {
+        use base64::Engine as _;
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+        const ATTRIBUTES_LIMIT: usize = 100;
         require_perm(ctx, "manage_customer_types_and_attributes").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let err = |m: String| gen::CustomerTypeAssignAttributes { customer_type: None, errors: vec![cterr_a(Some("attributeIds".into()), m)] };
-        let Some(ct) = saleor_rustify_db::catalog::parse_gid(&customer_type_id.0) else {
+        if attribute_ids.len() > ATTRIBUTES_LIMIT {
             return Ok(gen::CustomerTypeAssignAttributes {
                 customer_type: None,
-                errors: vec![cterr_a(Some("customerTypeId".into()), "bad customer type id".into())],
+                errors: vec![gen::CustomerTypeAssignAttributesError {
+                    field: Some("attributeIds".into()),
+                    code: Some("INVALID".into()),
+                    message: Some(format!("Cannot assign more than {ATTRIBUTES_LIMIT} attributes in a single mutation.")),
+                    attributes: vec![],
+                }],
             });
+        }
+        let parse_typed_int = |raw: &str, expected: &str| -> std::result::Result<i32, String> {
+            let decoded = base64::engine::general_purpose::STANDARD
+                .decode(raw.as_bytes())
+                .ok()
+                .and_then(|b| String::from_utf8(b).ok())
+                .ok_or_else(|| format!("Invalid ID: {raw}. Expected: {expected}."))?;
+            let Some((kind, pk)) = decoded.split_once(':') else {
+                return Err(format!("Invalid ID: {raw}. Expected: {expected}."));
+            };
+            if kind != expected {
+                return Err(format!("Invalid ID: {raw}. Expected: {expected}."));
+            }
+            pk.parse::<i32>()
+                .map_err(|_| format!("Invalid ID: {raw}. Expected: {expected}."))
         };
-        let aids: Vec<i32> = attribute_ids.iter().filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0)).collect();
+        let ct = match parse_typed_int(&customer_type_id.0, "CustomerType") {
+            Ok(id) => id,
+            Err(m) => {
+                return Ok(gen::CustomerTypeAssignAttributes {
+                    customer_type: None,
+                    errors: vec![gen::CustomerTypeAssignAttributesError {
+                        field: Some("customerTypeId".into()),
+                        code: Some("GRAPHQL_ERROR".into()),
+                        message: Some(m),
+                        attributes: vec![],
+                    }],
+                });
+            }
+        };
+        let ct_exists = saleor_rustify_db::entities::account_customertype::Entity::find_by_id(ct)
+            .select_only()
+            .column(saleor_rustify_db::entities::account_customertype::Column::Id)
+            .into_tuple::<i32>()
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+            .is_some();
+        if !ct_exists {
+            return Ok(gen::CustomerTypeAssignAttributes {
+                customer_type: None,
+                errors: vec![gen::CustomerTypeAssignAttributesError {
+                    field: Some("customerTypeId".into()),
+                    code: Some("NOT_FOUND".into()),
+                    message: Some(format!("Couldn't resolve to a node: {}", customer_type_id.0)),
+                    attributes: vec![],
+                }],
+            });
+        }
+        let mut aids: Vec<i32> = Vec::with_capacity(attribute_ids.len());
+        for raw in &attribute_ids {
+            match parse_typed_int(&raw.0, "Attribute") {
+                Ok(id) => aids.push(id),
+                Err(m) => {
+                    return Ok(gen::CustomerTypeAssignAttributes {
+                        customer_type: None,
+                        errors: vec![gen::CustomerTypeAssignAttributesError {
+                            field: Some("attributeIds".into()),
+                            code: Some("GRAPHQL_ERROR".into()),
+                            message: Some(m),
+                            attributes: vec![],
+                        }],
+                    });
+                }
+            }
+        }
+        let found_rows: Vec<(i32, String)> = saleor_rustify_db::entities::attribute_attribute::Entity::find()
+            .select_only()
+            .column(saleor_rustify_db::entities::attribute_attribute::Column::Id)
+            .column(saleor_rustify_db::entities::attribute_attribute::Column::Type)
+            .filter(saleor_rustify_db::entities::attribute_attribute::Column::Id.is_in(aids.clone()))
+            .into_tuple::<(i32, String)>()
+            .all(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        let type_map: std::collections::HashMap<i32, String> = found_rows.into_iter().collect();
+        let mut errors = Vec::new();
+        let missing: Vec<ID> = aids
+            .iter()
+            .filter(|id| !type_map.contains_key(id))
+            .map(|id| ID(crate::common::gid("Attribute", *id)))
+            .collect();
+        if !missing.is_empty() {
+            errors.push(gen::CustomerTypeAssignAttributesError {
+                field: Some("attributeIds".into()),
+                code: Some("NOT_FOUND".into()),
+                message: Some("Some of the attributes do not exist.".into()),
+                attributes: missing,
+            });
+        }
+        let invalid: Vec<ID> = type_map
+            .iter()
+            .filter(|(_, ty)| ty.as_str() != "customer-type")
+            .map(|(id, _)| ID(crate::common::gid("Attribute", *id)))
+            .collect();
+        if !invalid.is_empty() {
+            errors.push(gen::CustomerTypeAssignAttributesError {
+                field: Some("attributeIds".into()),
+                code: Some("INVALID".into()),
+                message: Some("Only customer attributes can be assigned.".into()),
+                attributes: invalid,
+            });
+        }
+        let already_ids: Vec<i32> = saleor_rustify_db::entities::attribute_attributecustomertype::Entity::find()
+            .select_only()
+            .column(saleor_rustify_db::entities::attribute_attributecustomertype::Column::AttributeId)
+            .filter(saleor_rustify_db::entities::attribute_attributecustomertype::Column::CustomerTypeId.eq(ct))
+            .filter(saleor_rustify_db::entities::attribute_attributecustomertype::Column::AttributeId.is_in(aids.clone()))
+            .into_tuple::<i32>()
+            .all(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        if !already_ids.is_empty() {
+            errors.push(gen::CustomerTypeAssignAttributesError {
+                field: Some("attributeIds".into()),
+                code: Some("ATTRIBUTE_ALREADY_ASSIGNED".into()),
+                message: Some("Some of the attributes have been already assigned to this customer type.".into()),
+                attributes: already_ids
+                    .into_iter()
+                    .map(|id| ID(crate::common::gid("Attribute", id)))
+                    .collect(),
+            });
+        }
+        if !errors.is_empty() {
+            return Ok(gen::CustomerTypeAssignAttributes { customer_type: None, errors });
+        }
         match saleor_rustify_db::customer_types::assign_attributes(db, ct, &aids).await {
             Ok(()) => Ok(gen::CustomerTypeAssignAttributes {
                 customer_type: assemble_customer_type(db, ct).await.map_err(Error::new)?,
                 errors: vec![],
             }),
-            Err(e) => Ok(err(e.to_string())),
+            Err(e) => Ok(gen::CustomerTypeAssignAttributes {
+                customer_type: None,
+                errors: vec![cterr_a(Some("attributeIds".into()), e.to_string())],
+            }),
         }
     }
 
@@ -2631,21 +2827,88 @@ impl AccountMutation {
         #[graphql(name = "customerTypeId")] customer_type_id: ID,
         moves: Vec<gen::ReorderInput>,
     ) -> Result<gen::CustomerTypeReorderAttributes> {
+        use base64::Engine as _;
         require_perm(ctx, "manage_customer_types_and_attributes").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let err = |m: String| gen::CustomerTypeReorderAttributes { customer_type: None, errors: vec![cterr_r(None, m)] };
-        let Some(ct) = saleor_rustify_db::catalog::parse_gid(&customer_type_id.0) else {
-            return Ok(err("bad customer type id".into()));
+        let parse_typed_int = |raw: &str, expected: &str| -> std::result::Result<i32, String> {
+            let decoded = base64::engine::general_purpose::STANDARD
+                .decode(raw.as_bytes())
+                .ok()
+                .and_then(|b| String::from_utf8(b).ok())
+                .ok_or_else(|| format!("Invalid ID: {raw}. Expected: {expected}."))?;
+            let Some((kind, pk)) = decoded.split_once(':') else {
+                return Err(format!("Invalid ID: {raw}. Expected: {expected}."));
+            };
+            if kind != expected {
+                return Err(format!("Invalid ID: {raw}. Expected: {expected}."));
+            }
+            pk.parse::<i32>()
+                .map_err(|_| format!("Invalid ID: {raw}. Expected: {expected}."))
         };
-        let mv: Vec<(i32, i32)> = moves.iter()
-            .filter_map(|m| saleor_rustify_db::catalog::parse_gid(&m.id.0).map(|v| (v, m.sort_order.unwrap_or(0))))
-            .collect();
+        let ct = match parse_typed_int(&customer_type_id.0, "CustomerType") {
+            Ok(id) => id,
+            Err(m) => {
+                return Ok(gen::CustomerTypeReorderAttributes {
+                    customer_type: None,
+                    errors: vec![gen::CustomerTypeReorderAttributesError {
+                        field: Some("customerTypeId".into()),
+                        code: Some("GRAPHQL_ERROR".into()),
+                        message: Some(m),
+                        attributes: vec![],
+                    }],
+                });
+            }
+        };
+        let mut mv: Vec<(i32, i32)> = Vec::with_capacity(moves.len());
+        for m in &moves {
+            match parse_typed_int(&m.id.0, "Attribute") {
+                Ok(id) => mv.push((id, m.sort_order.unwrap_or(0))),
+                Err(msg) => {
+                    return Ok(gen::CustomerTypeReorderAttributes {
+                        customer_type: None,
+                        errors: vec![gen::CustomerTypeReorderAttributesError {
+                            field: Some("moves".into()),
+                            code: Some("NOT_FOUND".into()),
+                            message: Some(msg),
+                            attributes: vec![],
+                        }],
+                    });
+                }
+            }
+        }
         match saleor_rustify_db::customer_types::reorder_attributes(db, ct, &mv).await {
             Ok(()) => Ok(gen::CustomerTypeReorderAttributes {
                 customer_type: assemble_customer_type(db, ct).await.map_err(Error::new)?,
                 errors: vec![],
             }),
-            Err(e) => Ok(err(e.to_string())),
+            Err(e) => {
+                let msg = e.to_string();
+                let lower = msg.to_lowercase();
+                let (field, code, out_msg) = if lower.contains("customer type not found") {
+                    (
+                        Some("customerTypeId".into()),
+                        "NOT_FOUND",
+                        format!("Couldn't resolve to a customer type: {}", customer_type_id.0),
+                    )
+                } else if lower.contains("not assigned to this customer type") {
+                    (
+                        Some("moves".into()),
+                        "NOT_FOUND",
+                        "Couldn't resolve to an attribute.".into(),
+                    )
+                } else {
+                    (None, crate::common::infer_error_code(&msg), msg)
+                };
+                Ok(gen::CustomerTypeReorderAttributes {
+                    customer_type: None,
+                    errors: vec![gen::CustomerTypeReorderAttributesError {
+                        field,
+                        code: Some(code.to_string()),
+                        message: Some(out_msg),
+                        attributes: vec![],
+                    }],
+                })
+            }
         }
     }
 

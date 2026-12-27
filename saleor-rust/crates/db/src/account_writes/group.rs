@@ -5,7 +5,10 @@ use sea_orm::{
     EntityTrait, QueryFilter, QuerySelect, Set, Statement, TransactionTrait,
 };
 
-use super::common::{fail, identity, in_scope, manageable_after_removal, perm_id};
+use super::common::{
+    can_manage_group_channels, fail, identity, in_scope, manageable_after_removal,
+    not_manageable_permissions_after_group_delete, perm_id,
+};
 use crate::{
     auth,
     entities::{account_group, account_user_groups},
@@ -279,30 +282,45 @@ pub async fn delete_group_full(db: &DatabaseConnection, req_id: i32, gid: i32) -
         txn.rollback().await?;
         return Err(fail("permission group not found"));
     }
-    let mine = user_groups(&txn, req_id).await?;
-    if mine.len() <= 1 && mine.contains(&gid) {
-        txn.rollback().await?;
-        return Err(fail("you cannot delete your last group"));
-    }
+    let req_super = identity(&txn, req_id).await?.map(|i| i.is_superuser).unwrap_or(false);
     use crate::entities::{account_group_channels, account_group_permissions, permission_permission};
-    let perm_ids: Vec<i32> = account_group_permissions::Entity::find()
-        .select_only()
-        .column(account_group_permissions::Column::PermissionId)
-        .filter(account_group_permissions::Column::GroupId.eq(gid))
-        .into_tuple::<i32>()
-        .all(&txn)
-        .await?;
-    if !perm_ids.is_empty() {
-        let group_codes: Vec<String> = permission_permission::Entity::find()
+    if !req_super {
+        let perm_ids: Vec<i32> = account_group_permissions::Entity::find()
             .select_only()
-            .column(permission_permission::Column::Codename)
-            .filter(permission_permission::Column::Id.is_in(perm_ids))
-            .into_tuple::<String>()
+            .column(account_group_permissions::Column::PermissionId)
+            .filter(account_group_permissions::Column::GroupId.eq(gid))
+            .into_tuple::<i32>()
             .all(&txn)
             .await?;
-        if !scope_perms_ok(&txn, req_id, &group_codes).await? {
+        if !perm_ids.is_empty() {
+            let group_codes: Vec<String> = permission_permission::Entity::find()
+                .select_only()
+                .column(permission_permission::Column::Codename)
+                .filter(permission_permission::Column::Id.is_in(perm_ids))
+                .into_tuple::<String>()
+                .all(&txn)
+                .await?;
+            if !scope_perms_ok(&txn, req_id, &group_codes).await? {
+                txn.rollback().await?;
+                return Err(fail("you cannot delete a group with out-of-scope permissions"));
+            }
+        }
+        if !can_manage_group_channels(&txn, req_id, gid).await? {
             txn.rollback().await?;
-            return Err(fail("you cannot delete a group with out-of-scope permissions"));
+            return Err(fail("You can't manage group with channels out of your scope."));
+        }
+        let left = not_manageable_permissions_after_group_delete(&txn, gid).await?;
+        if !left.is_empty() {
+            txn.rollback().await?;
+            return Err(fail(format!(
+                "Group cannot be removed, some of permissions will not be manageable: {}",
+                left.join(", ")
+            )));
+        }
+        let mine = user_groups(&txn, req_id).await?;
+        if mine.len() <= 1 && mine.contains(&gid) {
+            txn.rollback().await?;
+            return Err(fail("You cannot delete your last group."));
         }
     }
     account_user_groups::Entity::delete_many()
@@ -318,10 +336,6 @@ pub async fn delete_group_full(db: &DatabaseConnection, req_id: i32, gid: i32) -
         .exec(&txn)
         .await?;
     account_group::Entity::delete_by_id(gid).exec(&txn).await?;
-    if !manageable_after_removal(&txn, None).await? {
-        txn.rollback().await?;
-        return Err(fail("deleting this group would leave no manageable staff"));
-    }
     txn.commit().await?;
     Ok(())
 }

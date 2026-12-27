@@ -62,11 +62,23 @@ async fn write_event(
     user_id: Option<i32>,
     order_id: Option<Uuid>,
 ) -> Result<()> {
+    write_event_with_app(txn, gift_card_id, event_type, parameters, user_id, None, order_id).await
+}
+
+async fn write_event_with_app(
+    txn: &impl ConnectionTrait,
+    gift_card_id: i32,
+    event_type: &str,
+    parameters: serde_json::Value,
+    user_id: Option<i32>,
+    app_id: Option<i32>,
+    order_id: Option<Uuid>,
+) -> Result<()> {
     giftcard_giftcardevent::ActiveModel {
         date: Set(Utc::now().into()),
         r#type: Set(event_type.to_string()),
         parameters: Set(parameters),
-        app_id: Set(None),
+        app_id: Set(app_id),
         gift_card_id: Set(gift_card_id),
         user_id: Set(user_id),
         order_id: Set(order_id),
@@ -434,6 +446,17 @@ pub async fn set_active(
     active: bool,
     user_id: Option<i32>,
 ) -> Result<giftcard_giftcard::Model> {
+    set_active_with_app(db, code, active, user_id, None).await
+}
+
+/// Activate/deactivate with explicit app actor attribution.
+pub async fn set_active_with_app(
+    db: &DatabaseConnection,
+    code: &str,
+    active: bool,
+    user_id: Option<i32>,
+    app_id: Option<i32>,
+) -> Result<giftcard_giftcard::Model> {
     use sea_orm::TransactionTrait;
     let txn = db.begin().await?;
     let card = lock_card(&txn, code).await?;
@@ -445,7 +468,7 @@ pub async fn set_active(
     am.is_active = Set(active);
     let updated = am.update(&txn).await?;
     let event = if active { events::ACTIVATED } else { events::DEACTIVATED };
-    write_event(&txn, card.id, event, balance_params(&updated), user_id, None).await?;
+    write_event_with_app(&txn, card.id, event, balance_params(&updated), user_id, app_id, None).await?;
     txn.commit().await?;
     Ok(updated)
 }
@@ -459,6 +482,18 @@ pub async fn assign(
     email: &str,
     actor_id: Option<i32>,
 ) -> Result<giftcard_giftcard::Model> {
+    assign_with_app(db, code, user_id, email, actor_id, None).await
+}
+
+/// Restrict a card to a customer with explicit app actor attribution.
+pub async fn assign_with_app(
+    db: &DatabaseConnection,
+    code: &str,
+    user_id: i32,
+    email: &str,
+    actor_id: Option<i32>,
+    app_id: Option<i32>,
+) -> Result<giftcard_giftcard::Model> {
     use sea_orm::TransactionTrait;
     let txn = db.begin().await?;
     let card = lock_card(&txn, code).await?;
@@ -471,7 +506,7 @@ pub async fn assign(
     am.assigned_to_id = Set(Some(user_id));
     am.assigned_to_email = Set(Some(email.to_string()));
     let updated = am.update(&txn).await?;
-    write_event(&txn, card.id, events::ASSIGNED_TO_USER, balance_params(&updated), actor_id, None).await?;
+    write_event_with_app(&txn, card.id, events::ASSIGNED_TO_USER, balance_params(&updated), actor_id, app_id, None).await?;
     txn.commit().await?;
     Ok(updated)
 }
@@ -619,6 +654,17 @@ pub async fn add_note(
     message: &str,
     actor_id: Option<i32>,
 ) -> Result<(giftcard_giftcard::Model, i32)> {
+    add_note_with_app(db, card_id, message, actor_id, None).await
+}
+
+/// Staff/app note on a card with explicit app actor attribution.
+pub async fn add_note_with_app(
+    db: &DatabaseConnection,
+    card_id: i32,
+    message: &str,
+    actor_id: Option<i32>,
+    app_id: Option<i32>,
+) -> Result<(giftcard_giftcard::Model, i32)> {
     let message = message.trim();
     if message.is_empty() {
         return Err(DbError::GiftCardNotApplicable("message is required".into()));
@@ -633,7 +679,7 @@ pub async fn add_note(
         date: Set(Utc::now().into()),
         r#type: Set("note_added".to_string()),
         parameters: Set(json!({"message": message})),
-        app_id: Set(None),
+        app_id: Set(app_id),
         gift_card_id: Set(card_id),
         user_id: Set(actor_id),
         order_id: Set(None),
@@ -655,6 +701,17 @@ pub async fn resend(
     email: Option<String>,
     actor_id: Option<i32>,
 ) -> Result<giftcard_giftcard::Model> {
+    resend_with_app(db, card_id, email, actor_id, None).await
+}
+
+/// Resend the card code email with explicit app actor attribution.
+pub async fn resend_with_app(
+    db: &DatabaseConnection,
+    card_id: i32,
+    email: Option<String>,
+    actor_id: Option<i32>,
+    app_id: Option<i32>,
+) -> Result<giftcard_giftcard::Model> {
     use sea_orm::TransactionTrait;
     let txn = db.begin().await?;
     let card = giftcard_giftcard::Entity::find_by_id(card_id)
@@ -668,9 +725,9 @@ pub async fn resend(
         let mut am: giftcard_giftcard::ActiveModel = card.clone().into();
         am.assigned_to_email = Set(Some(e.clone()));
         am.update(&txn).await?;
-        write_event(&txn, card_id, events::ASSIGNED_TO_USER, json!({"email": e}), actor_id, None).await?;
+        write_event_with_app(&txn, card_id, events::ASSIGNED_TO_USER, json!({"email": e}), actor_id, app_id, None).await?;
     } else {
-        write_event(&txn, card_id, "resent", json!({}), actor_id, None).await?;
+        write_event_with_app(&txn, card_id, "resent", json!({}), actor_id, app_id, None).await?;
     }
     txn.commit().await?;
     Ok(giftcard_giftcard::Entity::find_by_id(card_id)
@@ -751,6 +808,16 @@ pub async fn unassign(
     code: &str,
     actor_id: Option<i32>,
 ) -> Result<giftcard_giftcard::Model> {
+    unassign_with_app(db, code, actor_id, None).await
+}
+
+/// Clear a card's assignment with explicit app actor attribution.
+pub async fn unassign_with_app(
+    db: &DatabaseConnection,
+    code: &str,
+    actor_id: Option<i32>,
+    app_id: Option<i32>,
+) -> Result<giftcard_giftcard::Model> {
     use sea_orm::TransactionTrait;
     let txn = db.begin().await?;
     let card = lock_card(&txn, code).await?;
@@ -761,7 +828,7 @@ pub async fn unassign(
     am.assigned_to_id = Set(None);
     am.assigned_to_email = Set(None);
     let updated = am.update(&txn).await?;
-    write_event(&txn, updated.id, "unassigned", json!({}), actor_id, None).await?;
+    write_event_with_app(&txn, updated.id, "unassigned", json!({}), actor_id, app_id, None).await?;
     txn.commit().await?;
     Ok(updated)
 }

@@ -9,8 +9,8 @@ use serde_json::json;
 use uuid::Uuid;
 
 use super::common::{
-    email_taken, fail, identity, in_scope, manageable_after_removal, new_token_key, set_grants,
-    user_perm_codes,
+    email_taken, fail, identity, in_scope, manageable_after_removal, new_token_key,
+    not_manageable_permissions_after_user_removal, set_grants, user_perm_codes,
 };
 use super::event::log_event;
 use crate::{
@@ -222,7 +222,7 @@ pub async fn update_user(
             txn.rollback().await?;
             return Err(fail("you cannot deactivate a superuser account"));
         }
-        if !manageable_after_removal(&txn, Some(target_id)).await? {
+        if tgt.is_staff && !manageable_after_removal(&txn, Some(target_id)).await? {
             txn.rollback().await?;
             return Err(fail("at least one active staff member with manage_staff must remain"));
         }
@@ -356,9 +356,16 @@ pub async fn delete_user(
         txn.rollback().await?;
         return Err(fail("you cannot delete users with out-of-scope permissions"));
     }
-    if !manageable_after_removal(&txn, Some(target_id)).await? {
-        txn.rollback().await?;
-        return Err(fail("at least one active staff member with manage_staff must remain"));
+    let req_super = identity(&txn, req_id).await?.map(|i| i.is_superuser).unwrap_or(false);
+    if tgt.is_staff && !req_super {
+        let left = not_manageable_permissions_after_user_removal(&txn, target_id).await?;
+        if !left.is_empty() {
+            txn.rollback().await?;
+            return Err(fail(format!(
+                "User cannot be removed, some of permissions will not be manageable: {}",
+                left.join(", ")
+            )));
+        }
     }
     // Gift-card PROTECT (Django raises before the collector runs).
     let guarded: Vec<i32> = crate::entities::giftcard_giftcard::Entity::find()
@@ -531,15 +538,20 @@ pub async fn bulk_set_active_detailed(
 ) -> Result<BulkUserOutcome> {
     let mut out = BulkUserOutcome::default();
     for id in ids {
-        // Scope follows the target (staff rows via staff guards, the rest
-        // via customer guards) — one guarded path per row, never mixed.
-        let scope = identity(db, *id).await?.map(|i| i.is_staff);
-        let Some(staff_scope) = scope else {
+        let Some(ident) = identity(db, *id).await? else {
             out.errors.push((*id, "user not found".to_string()));
             continue;
         };
+        if *id == req_id {
+            out.errors.push((*id, "Cannot activate or deactivate your own account.".to_string()));
+            continue;
+        }
+        if ident.is_superuser {
+            out.errors.push((*id, "Cannot activate or deactivate superuser's account.".to_string()));
+            continue;
+        }
         let patch = UserPatch { is_active: Some(is_active), ..Default::default() };
-        match update_user(db, req_id, *id, staff_scope, &patch).await {
+        match update_user(db, req_id, *id, ident.is_staff, &patch).await {
             Ok(()) => out.count += 1,
             Err(e) => out.errors.push((*id, e.to_string())),
         }

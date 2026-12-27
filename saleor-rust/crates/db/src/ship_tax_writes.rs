@@ -44,12 +44,78 @@ pub struct NewZone {
     pub channel_ids: Vec<i32>,
 }
 
+/// Check whether a default shipping zone already exists (optionally excluding `exclude_id`).
+pub async fn default_zone_exists(
+    db: &impl ConnectionTrait,
+    exclude_id: Option<i32>,
+) -> Result<bool> {
+    let mut q = shipping_shippingzone::Entity::find()
+        .select_only()
+        .column(shipping_shippingzone::Column::Id)
+        .filter(shipping_shippingzone::Column::Default.eq(true));
+    if let Some(eid) = exclude_id {
+        q = q.filter(shipping_shippingzone::Column::Id.ne(eid));
+    }
+    Ok(q.into_tuple::<i32>().one(db).await?.is_some())
+}
+
+/// Return warehouse IDs (in input order) that have no channel in common with `zone_channel_ids`.
+pub async fn find_invalid_warehouses(
+    db: &impl ConnectionTrait,
+    warehouse_ids: &[uuid::Uuid],
+    zone_channel_ids: &[i32],
+) -> Result<Vec<uuid::Uuid>> {
+    use std::collections::{HashMap, HashSet};
+    if warehouse_ids.is_empty() {
+        return Ok(vec![]);
+    }
+    let rows: Vec<(uuid::Uuid, i32)> = warehouse_channelwarehouse::Entity::find()
+        .select_only()
+        .column(warehouse_channelwarehouse::Column::WarehouseId)
+        .column(warehouse_channelwarehouse::Column::ChannelId)
+        .filter(warehouse_channelwarehouse::Column::WarehouseId.is_in(warehouse_ids.to_vec()))
+        .into_tuple()
+        .all(db)
+        .await?;
+    let mut wh_channels: HashMap<uuid::Uuid, HashSet<i32>> = HashMap::new();
+    for (wid, cid) in rows {
+        wh_channels.entry(wid).or_default().insert(cid);
+    }
+    let zone_channels: HashSet<i32> = zone_channel_ids.iter().copied().collect();
+    Ok(warehouse_ids
+        .iter()
+        .copied()
+        .filter(|wid| {
+            wh_channels
+                .get(wid)
+                .map_or(true, |chs| chs.is_disjoint(&zone_channels))
+        })
+        .collect())
+}
+
 /// Create a shipping zone with links (Django `shippingZoneCreate`).
 pub async fn create_zone(db: &sea_orm::DatabaseConnection, z: &NewZone) -> Result<i32> {
     if z.name.trim().is_empty() {
         return Err(fail("name is required"));
     }
     let txn = db.begin().await?;
+    if z.default && default_zone_exists(&txn, None).await? {
+        return Err(fail("Default shipping zone already exists."));
+    }
+    for wid in &z.warehouse_ids {
+        if warehouse_warehouse::Entity::find_by_id(*wid).one(&txn).await?.is_none() {
+            return Err(fail(format!("warehouse {wid} not found")));
+        }
+    }
+    if !z.warehouse_ids.is_empty()
+        && !find_invalid_warehouses(&txn, &z.warehouse_ids, &z.channel_ids)
+            .await?
+            .is_empty()
+    {
+        return Err(fail(
+            "Only warehouses that have common channel with shipping zone can be assigned.",
+        ));
+    }
     let row = shipping_shippingzone::ActiveModel {
         name: Set(z.name.trim().to_string()),
         countries: Set(z.countries.join(",")),

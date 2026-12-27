@@ -103,6 +103,60 @@ fn err_field(field: &str, code: &str, message: String) -> gen::MetadataError {
     }
 }
 
+/// Resolve calling app id from a Saleor third-party (app-user) RS256 JWT.
+/// Mirrors Saleor `meta/permissions.py::app_permissions`, which trusts the
+/// `app` claim ONLY for public metadata (never `privateMetadata`).
+/// Signature and `exp` are verified via `saleor_rustify_core::auth::decode`
+/// before any payload claim is inspected; both the user and app rows must
+/// still be active in PostgreSQL.
+async fn thirdparty_app_caller(
+    ctx: &Context<'_>,
+    db: &sea_orm::DatabaseConnection,
+) -> Option<i32> {
+    let token = crate::account::bearer_token(ctx).ok()?;
+    let claims = saleor_rustify_core::auth::decode(&token).ok()?;
+    if claims.token_type != "thirdparty" {
+        return None;
+    }
+    let uid = saleor_rustify_core::auth::parse_user_global_id(&claims.user_id)?;
+    let user_ok = db
+        .query_one(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT 1 FROM account_user WHERE id = $1::int AND is_active = true AND jwt_token_key = $2 LIMIT 1",
+            [uid.into(), claims.token.clone().into()],
+        ))
+        .await
+        .ok()
+        .flatten()
+        .is_some();
+    if !user_ok {
+        return None;
+    }
+    use base64::Engine;
+    let payload_b64 = token.split('.').nth(1)?;
+    let payload_bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(payload_b64)
+        .ok()?;
+    let payload: serde_json::Value = serde_json::from_slice(&payload_bytes).ok()?;
+    let app_gid = payload.get("app")?.as_str()?;
+    let (aty, araw) = common::split_gid_or_raw(app_gid)?;
+    if aty != "App" {
+        return None;
+    }
+    let aid: i32 = araw.trim().parse().ok()?;
+    let app_ok = db
+        .query_one(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT 1 FROM app_app WHERE id = $1::int AND is_active = true LIMIT 1",
+            [aid.into()],
+        ))
+        .await
+        .ok()
+        .flatten()
+        .is_some();
+    app_ok.then_some(aid)
+}
+
 /// Shared write path. `input` merges (update), `drop_keys` deletes;
 /// `private` selects the column. Uses atomic PostgreSQL JSONB operators
 /// (`||` / `-`) with `RETURNING` so concurrent updates never lose keys.
@@ -116,7 +170,7 @@ async fn apply(
     let g = ctx.data::<GqlContext>()?;
     let db = g.db().map_err(Error::new)?;
     let (mut ty, mut raw) = match common::split_gid_or_raw(&id.0) {
-        Some(pair) => pair,
+        Some((t, r)) => (t, r.trim().to_string()),
         None => {
             // Parity with Saleor `get_object_type_name_and_pk`: allow raw UUID
             // Order.id or Checkout.token directly.
@@ -151,7 +205,7 @@ async fn apply(
                 }
             } else {
                 return Ok((
-                    vec![err_field("id", "GRAPHQL_ERROR", "Couldn't resolve to a node.".into())],
+                    vec![err_field("id", "INVALID", "Couldn't resolve to a node.".into())],
                     None,
                 ));
             }
@@ -188,6 +242,19 @@ async fn apply(
     let (table, pk_col, is_uuid) = match table_opt {
         Some(t) => t,
         None => {
+            // Known GraphQL Node types that do not implement ModelWithMetadata
+            // return NOT_FOUND (Saleor `validate_model_is_model_with_metadata`);
+            // unknown/typo type names (e.g. `Che3kout`) return GRAPHQL_ERROR.
+            if matches!(ty.as_str(), "Group" | "PermissionGroup") {
+                return Ok((
+                    vec![err_field(
+                        "id",
+                        "NOT_FOUND",
+                        format!("Couldn't resolve to a item with meta: {}", id.0),
+                    )],
+                    None,
+                ));
+            }
             return Ok((
                 vec![err_field(
                     "id",
@@ -241,11 +308,19 @@ async fn apply(
         }
         "App" => {
             let target_aid: i32 = raw.parse().unwrap_or(-1);
-            let is_self_app = crate::account::app_caller(ctx, db)
+            let is_opaque_self = crate::account::app_caller(ctx, db)
                 .await
                 .is_ok_and(|aid| aid == target_aid);
-            if !is_self_app {
-                crate::account::require_perm(ctx, "manage_apps").await?;
+            if !is_opaque_self {
+                let is_thirdparty_self = !private
+                    && thirdparty_app_caller(ctx, db)
+                        .await
+                        .is_some_and(|aid| aid == target_aid);
+                if is_thirdparty_self {
+                    allow_private_read = false;
+                } else {
+                    crate::account::require_perm(ctx, "manage_apps").await?;
+                }
             }
         }
         "Payment" if !private => {
