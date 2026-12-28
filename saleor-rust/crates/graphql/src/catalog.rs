@@ -1866,16 +1866,11 @@ impl CatalogQuery {
         #[graphql(name = "where")] where_input: Option<gen::ProductWhereInput>,
         search: Option<String>,
     ) -> Result<GqlProductConnection> {
-        let _ = (before, last);
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let Some(ch) = resolve_storefront_channel(db, channel.as_deref()).await? else {
             return Ok(empty_connection());
         };
-        let off = after.and_then(|c| decode_cursor(&c)).unwrap_or(0);
-        // 1000-row window: admin inventory export pages 100/loop up to 5000;
-        // smaller clamps silently under-report stats and CSVs.
-        let lim = first.unwrap_or(20).clamp(1, 1000) as usize;
         let mut f = product_list_filter(filter.as_ref(), search.clone());
         // Staff see unpublished products (Django visibility); anonymous and
         // storefront tokens keep the published-only view.
@@ -1946,24 +1941,35 @@ impl CatalogQuery {
             });
         }
         let total = assembled.len() as i32;
-        let edges = assembled
+        // 1000-row window: admin inventory export pages 100/loop up to 5000.
+        let (start, end, has_previous_page, has_next_page) = crate::common::page_window(
+            assembled.len(),
+            first,
+            after.as_deref(),
+            last,
+            before.as_deref(),
+            1000,
+        );
+        let edges: Vec<GqlProductEdge> = assembled
             .into_iter()
-            .skip(off)
-            .take(lim)
+            .skip(start)
+            .take(end.saturating_sub(start))
             .enumerate()
             .map(|(i, node)| GqlProductEdge {
                 node,
-                cursor: encode_cursor(off + i),
+                cursor: encode_cursor(start + i + 1),
             })
             .collect();
+        let start_cursor = edges.first().map(|e| e.cursor.clone());
+        let end_cursor = edges.last().map(|e| e.cursor.clone());
         Ok(GqlProductConnection {
             total_count: Some(total),
             edges,
             page_info: crate::common::PageInfo {
-                has_next_page: off + lim < total as usize,
-                has_previous_page: off > 0,
-                start_cursor: None,
-                end_cursor: None,
+                has_next_page,
+                has_previous_page,
+                start_cursor,
+                end_cursor,
             },
         })
     }
@@ -4243,6 +4249,8 @@ fn bulk_err(path: Option<String>, message: String) -> GqlProductBulkCreateError 
         path,
         message: Some(message),
         code: Some(code),
+        warehouses: vec![],
+        channels: vec![],
     }
 }
 
@@ -4252,6 +4260,8 @@ pub struct GqlProductBulkCreateError {
     pub path: Option<String>,
     pub message: Option<String>,
     pub code: Option<String>,
+    pub warehouses: Vec<ID>,
+    pub channels: Vec<ID>,
 }
 
 #[derive(SimpleObject, Clone)]
@@ -4927,6 +4937,57 @@ async fn attr_payload(
     aid: i32,
 ) -> Result<Option<gen::Attribute>> {
     assemble_attribute(db, aid).await.map_err(Error::new)
+}
+
+async fn attr_value_payload(
+    db: &sea_orm::DatabaseConnection,
+    vid: i32,
+) -> Result<Option<gen::AttributeValue>> {
+    use sea_orm::EntityTrait;
+    let Some(v) = saleor_rustify_db::entities::attribute_attributevalue::Entity::find_by_id(vid)
+        .one(db)
+        .await
+        .map_err(|e| Error::new(e.to_string()))?
+    else {
+        return Ok(None);
+    };
+    let input_type: Option<String> = {
+        use sea_orm::QuerySelect;
+        saleor_rustify_db::entities::attribute_attribute::Entity::find_by_id(v.attribute_id)
+            .select_only()
+            .column(saleor_rustify_db::entities::attribute_attribute::Column::InputType)
+            .into_tuple::<String>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+    };
+    let reference = v
+        .reference_product_id
+        .map(|id| ID(crate::common::gid("Product", id)))
+        .or_else(|| v.reference_variant_id.map(|id| ID(crate::common::gid("ProductVariant", id))))
+        .or_else(|| v.reference_page_id.map(|id| ID(crate::common::gid("Page", id))))
+        .or_else(|| v.reference_category_id.map(|id| ID(crate::common::gid("Category", id))))
+        .or_else(|| v.reference_collection_id.map(|id| ID(crate::common::gid("Collection", id))));
+    let file = v.file_url.as_ref().map(|u| gen::File {
+        url: Some(crate::common::media_url(u)),
+        content_type: v.content_type.clone(),
+    });
+    let dt = v.date_time.map(|d| d.with_timezone(&chrono::Utc));
+    Ok(Some(gen::AttributeValue {
+        id: Some(ID(crate::common::gid("AttributeValue", v.id))),
+        name: Some(v.name),
+        slug: Some(v.slug),
+        value: Some(v.value),
+        input_type,
+        reference,
+        file,
+        rich_text: v.rich_text.map(|j| gen::GenJSONString(j.to_string())),
+        plain_text: v.plain_text,
+        boolean: v.boolean,
+        date: dt,
+        date_time: dt,
+    }))
 }
 
 /// Host allowlist standing in for Django's oembed probe (`probe_media_url`):
@@ -8783,6 +8844,7 @@ impl CatalogWriteMutation {
         let db = g.db()?;
         let err = |m: String| gen::AttributeValueCreate {
             attribute: None,
+            attribute_value: None,
             errors: vec![aerr(None, m)],
         };
         let Some(aid) = saleor_rustify_db::catalog::parse_gid(&attribute.0) else {
@@ -8795,8 +8857,9 @@ impl CatalogWriteMutation {
         )
         .await
         {
-            Ok(_) => Ok(gen::AttributeValueCreate {
+            Ok(vid) => Ok(gen::AttributeValueCreate {
                 attribute: attr_payload(db, aid).await?,
+                attribute_value: attr_value_payload(db, vid).await?,
                 errors: vec![],
             }),
             Err(e) => Ok(err(e.to_string())),
@@ -8815,11 +8878,13 @@ impl CatalogWriteMutation {
         let db = g.db()?;
         let err = |m: String| gen::AttributeValueUpdate {
             attribute: None,
+            attribute_value: None,
             errors: vec![aerr(None, m)],
         };
         let Some(vid) = resolve_value(db, id, external_reference).await? else {
             return Ok(gen::AttributeValueUpdate {
                 attribute: None,
+                attribute_value: None,
                 errors: vec![aerr(Some("id".into()), "attribute value not found".into())],
             });
         };
@@ -8848,6 +8913,7 @@ impl CatalogWriteMutation {
                     Some(a) => attr_payload(db, a).await?,
                     None => None,
                 },
+                attribute_value: attr_value_payload(db, vid).await?,
                 errors: vec![],
             }),
             Err(e) => Ok(err(e.to_string())),

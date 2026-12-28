@@ -1125,20 +1125,21 @@ impl AppsMutation {
         let _ = identifier;
         let hid = match id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)) {
             Some(h) => h,
-            None => return Ok(gen::WebhookDelete { errors: vec![wherr(None, "id is required".into())] }),
+            None => return Ok(gen::WebhookDelete { errors: vec![wherr(None, "id is required".into())], webhook: None }),
         };
+        let existing_webhook = assemble_webhook(db, hid).await.ok().flatten();
         if let Some(caller_app) = crate::account::app_scope(ctx, db, actor).await? {
             use sea_orm::EntityTrait;
             let row = saleor_rustify_db::entities::webhook_webhook::Entity::find_by_id(hid)
                 .one(db).await.map_err(|e| Error::new(e.to_string()))?;
             match row {
                 Some(w) if w.app_id == caller_app => {}
-                _ => return Ok(gen::WebhookDelete { errors: vec![wherr(None, "permission denied: webhook belongs to another app".into())] }),
+                _ => return Ok(gen::WebhookDelete { errors: vec![wherr(None, "permission denied: webhook belongs to another app".into())], webhook: None }),
             }
         }
         match saleor_rustify_db::webhooks::delete_hook(db, hid).await {
-            Ok(()) => Ok(gen::WebhookDelete { errors: vec![] }),
-            Err(e) => Ok(gen::WebhookDelete { errors: vec![wherr(None, e.to_string())] }),
+            Ok(()) => Ok(gen::WebhookDelete { errors: vec![], webhook: existing_webhook }),
+            Err(e) => Ok(gen::WebhookDelete { errors: vec![wherr(None, e.to_string())], webhook: None }),
         }
     }
 
@@ -1151,9 +1152,23 @@ impl AppsMutation {
     ) -> Result<gen::WebhookDryRun> {
         let _ = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let err = |m: String| gen::WebhookDryRun {
-            payload: None,
-            errors: vec![gen::WebhookDryRunError { field: None, message: Some(m) }],
+        let err = |m: String| {
+            let low = m.to_ascii_lowercase();
+            let code = if low.contains("not found") {
+                gen::WebhookDryRunErrorCode::NOTFOUND
+            } else if low.contains("invalid") {
+                gen::WebhookDryRunErrorCode::INVALIDID
+            } else if low.contains("permission") {
+                gen::WebhookDryRunErrorCode::MISSINGPERMISSION
+            } else if low.contains("unsupported") || low.contains("not supported") {
+                gen::WebhookDryRunErrorCode::TYPENOTSUPPORTED
+            } else {
+                gen::WebhookDryRunErrorCode::GRAPHQLERROR
+            };
+            gen::WebhookDryRun {
+                payload: None,
+                errors: vec![gen::WebhookDryRunError { field: None, message: Some(m), code: Some(code) }],
+            }
         };
         let _ = query;
         let raw = &object_id.0;

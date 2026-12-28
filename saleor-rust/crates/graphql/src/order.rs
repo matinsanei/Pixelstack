@@ -2156,7 +2156,6 @@ impl OrderQuery {
         #[graphql(name = "where")] where_input: Option<gen::DraftOrderWhereInput>,
         search: Option<String>,
     ) -> Result<GqlOrderConnection> {
-        let _ = (before, last);
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         authorize(ctx, crate::context::MANAGE_ORDERS).await?;
@@ -2193,8 +2192,6 @@ impl OrderQuery {
                 },
             });
         }
-        let off = after.and_then(|c| decode_cursor(&c)).unwrap_or(0);
-        let lim = first.unwrap_or(20).clamp(1, 100) as usize;
         use saleor_rustify_db::entities::order_order::{Column as OCol, Entity as OEnt};
         use sea_orm::{ColumnTrait, Condition, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
         let mut cond = Condition::all().add(OCol::Status.eq("draft"));
@@ -2228,9 +2225,17 @@ impl OrderQuery {
             .await
             .map_err(|e| Error::new(e.to_string()))?;
         let total = ids.len() as i32;
+        let (start, end, has_previous_page, has_next_page) = crate::common::page_window(
+            ids.len(),
+            first,
+            after.as_deref(),
+            last,
+            before.as_deref(),
+            100,
+        );
         let (rv_uid, rv_all) = can_view_granted_refund_user(ctx, db).await;
         let mut out = Vec::new();
-        for oid in ids.into_iter().skip(off).take(lim) {
+        for oid in ids.into_iter().skip(start).take(end.saturating_sub(start)) {
             if let Some((hh, ll)) = saleor_rustify_db::order_store::get_order_rows(db, oid)
                 .await
                 .map_err(|e| Error::new(e.to_string()))?
@@ -2243,22 +2248,24 @@ impl OrderQuery {
                 out.push(ord);
             }
         }
-        let edges = out
+        let edges: Vec<GqlOrderEdge> = out
             .into_iter()
             .enumerate()
             .map(|(i, node)| GqlOrderEdge {
                 node,
-                cursor: encode_cursor(off + i),
+                cursor: encode_cursor(start + i + 1),
             })
             .collect();
+        let start_cursor = edges.first().map(|e| e.cursor.clone());
+        let end_cursor = edges.last().map(|e| e.cursor.clone());
         Ok(GqlOrderConnection {
             total_count: Some(total),
             edges,
             page_info: crate::common::PageInfo {
-                has_next_page: off + lim < total as usize,
-                has_previous_page: off > 0,
-                start_cursor: None,
-                end_cursor: None,
+                has_next_page,
+                has_previous_page,
+                start_cursor,
+                end_cursor,
             },
         })
     }
@@ -2276,7 +2283,6 @@ impl OrderQuery {
         search: Option<String>,
         channel: Option<String>,
     ) -> Result<GqlOrderConnection> {
-        let _ = (before, last);
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         authorize(ctx, crate::context::MANAGE_ORDERS).await?;
@@ -2308,10 +2314,6 @@ impl OrderQuery {
                 },
             });
         }
-        let off = after.and_then(|c| decode_cursor(&c)).unwrap_or(0);
-        // 1000-row window: admin analytics pages (revenue trend) request
-        // first:1000; smaller clamps silently undercount revenue.
-        let lim = first.unwrap_or(20).clamp(1, 1000) as usize;
         use saleor_rustify_db::entities::order_order::{Column as OCol, Entity as OEnt};
         use sea_orm::{ColumnTrait, Condition, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
         let mut cond = Condition::all();
@@ -2461,9 +2463,18 @@ impl OrderQuery {
             .await
             .map_err(|e| Error::new(e.to_string()))?;
         let total = ids.len() as i32;
+        // 1000-row window: admin analytics pages (revenue trend) request first:1000.
+        let (start, end, has_previous_page, has_next_page) = crate::common::page_window(
+            ids.len(),
+            first,
+            after.as_deref(),
+            last,
+            before.as_deref(),
+            1000,
+        );
         let (rv_uid, rv_all) = can_view_granted_refund_user(ctx, db).await;
         let mut out = Vec::new();
-        for oid in ids.into_iter().skip(off).take(lim) {
+        for oid in ids.into_iter().skip(start).take(end.saturating_sub(start)) {
             if let Some((hh, ll)) = saleor_rustify_db::order_store::get_order_rows(db, oid)
                 .await
                 .map_err(|e| Error::new(e.to_string()))?
@@ -2476,22 +2487,24 @@ impl OrderQuery {
                 out.push(ord);
             }
         }
-        let edges = out
+        let edges: Vec<GqlOrderEdge> = out
             .into_iter()
             .enumerate()
             .map(|(i, node)| GqlOrderEdge {
                 node,
-                cursor: encode_cursor(off + i),
+                cursor: encode_cursor(start + i + 1),
             })
             .collect();
+        let start_cursor = edges.first().map(|e| e.cursor.clone());
+        let end_cursor = edges.last().map(|e| e.cursor.clone());
         Ok(GqlOrderConnection {
             total_count: Some(total),
             edges,
             page_info: crate::common::PageInfo {
-                has_next_page: off + lim < total as usize,
-                has_previous_page: off > 0,
-                start_cursor: None,
-                end_cursor: None,
+                has_next_page,
+                has_previous_page,
+                start_cursor,
+                end_cursor,
             },
         })
     }

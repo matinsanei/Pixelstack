@@ -2130,7 +2130,13 @@ pub async fn set_checkout_address_full_norm(
     normalize: bool,
 ) -> Result<i32> {
     use sea_orm::EntityTrait;
-    let city = if normalize && !data.validation_skipped && data.country.eq_ignore_ascii_case("US") {
+    let city = if normalize
+        && !data.validation_skipped
+        && matches!(
+            data.country.to_ascii_uppercase().as_str(),
+            "US" | "PL" | "DE" | "XK"
+        )
+    {
         data.city.to_uppercase()
     } else {
         data.city.clone()

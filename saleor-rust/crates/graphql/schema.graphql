@@ -985,6 +985,7 @@ type AttributeValueCountableEdge {
 
 type AttributeValueCreate {
 	attribute: Attribute
+	attributeValue: AttributeValue
 	errors: [AttributeError!]!
 }
 
@@ -1067,6 +1068,7 @@ input AttributeValueTranslationInput {
 
 type AttributeValueUpdate {
 	attribute: Attribute
+	attributeValue: AttributeValue
 	errors: [AttributeError!]!
 }
 
@@ -3435,6 +3437,7 @@ type GqlCheckout {
 	giftCards: [GiftCard!]!
 	taxExemption: Boolean!
 	channel: Channel
+	displayGrossPrices: Boolean!
 	discountName: String
 	created: DateTime
 	isShippingRequired: Boolean!
@@ -3499,6 +3502,23 @@ type GqlCheckoutProduct {
 	id: ID!
 	name: String!
 	thumbnail: GqlCheckoutThumbnail
+	isAvailable: Boolean
+	isAvailableForPurchase: Boolean
+	pricing: GqlCheckoutProductPricing
+}
+
+type GqlCheckoutProductPricing {
+	onSale: Boolean
+	discount: TaxedMoney
+	discountPrior: TaxedMoney
+	priceRange: GqlCheckoutTaxedMoneyRange
+	priceRangeUndiscounted: GqlCheckoutTaxedMoneyRange
+	priceRangePrior: GqlCheckoutTaxedMoneyRange
+}
+
+type GqlCheckoutTaxedMoneyRange {
+	start: TaxedMoney
+	stop: TaxedMoney
 }
 
 type GqlCheckoutThumbnail {
@@ -3516,8 +3536,10 @@ type GqlCheckoutVariant {
 }
 
 type GqlCheckoutVariantPricing {
+	onSale: Boolean!
 	price: TaxedMoney!
 	priceUndiscounted: TaxedMoney!
+	pricePrior: TaxedMoney
 }
 
 type GqlCheckoutVoucher {
@@ -4827,6 +4849,11 @@ type Manifest {
 	extensions: [AppManifestExtension!]!
 	brand: AppManifestBrand
 	requiredSaleorVersion: AppManifestRequiredSaleorVersion
+}
+
+type Margin {
+	start: Int
+	stop: Int
 }
 
 enum MarkAsPaidStrategyEnum {
@@ -6396,6 +6423,7 @@ type Order implements Node & ObjectWithMetadata {
 	errors: [OrderError!]!
 	statusDisplay: String
 	paymentStatusDisplay: String
+	languageCodeEnum: LanguageCodeEnum
 	undiscountedShippingPrice: Money
 	token: String
 	discount: Money
@@ -7945,6 +7973,7 @@ type Product implements Node & ObjectWithMetadata {
 	taxClass: TaxClass
 	variants: [ProductVariant!]
 	externalReference: String
+	channel: String
 	"""
 	Django `Product.charge_taxes`: any non-zero tax rate for the tax class
 	(product tax class, else product type tax class).
@@ -8020,6 +8049,8 @@ type ProductBulkCreateError {
 	path: String
 	message: String
 	code: String
+	warehouses: [ID!]!
+	channels: [ID!]!
 }
 
 input ProductBulkCreateInput {
@@ -8088,6 +8119,8 @@ type ProductChannelListing implements Node {
 	visibleInListings: Boolean
 	availableForPurchaseAt: DateTime
 	isAvailableForPurchase: Boolean
+	purchaseCost: MoneyRange
+	margin: Margin
 	pricing(address: AddressInput): ProductPricingInfo
 	publicationDate: String
 	genIfaceId: ID
@@ -8602,7 +8635,7 @@ type ProductVariant implements Node & ObjectWithMetadata {
 	stocks: [Stock!]!
 	updatedAt: DateTime
 	channelListings: [ProductVariantChannelListing!]!
-	quantityAvailable(countryCode: CountryCode): Int
+	quantityAvailable(address: AddressInput, countryCode: CountryCode): Int
 	images: [ProductMedia!]!
 	externalReference: String
 	pricing(address: AddressInput): VariantPricingInfo
@@ -9935,6 +9968,10 @@ type ShippingMethod implements Node & ObjectWithMetadata {
 	message: String
 	minimumOrderPrice: Money
 	minimumDeliveryDays: Int
+	description: JSONString
+	minimumOrderWeight: Weight
+	maximumOrderWeight: Weight
+	type: ShippingMethodTypeEnum
 	maximumDeliveryDays: Int
 	maximumOrderPrice: Money
 	translation(languageCode: LanguageCodeEnum!): ShippingMethodTranslation
@@ -10889,6 +10926,7 @@ type TransactionItem implements Node & ObjectWithMetadata {
 	createdBy: UserOrApp
 	externalUrl: String
 	paymentMethodDetails: PaymentMethodDetails
+	modifiedAt: DateTime
 	order: Order
 	genIfaceId: ID
 	metafield(key: String!): String
@@ -11566,6 +11604,7 @@ type Webhook implements Node {
 	subscriptionQuery: String
 	customHeaders: JSONString
 	payloadGeneration: WebhookPayloadGenerationEnum
+	identifier: String
 	eventDeliveries(sortBy: EventDeliverySortingInput, filter: EventDeliveryFilterInput, before: String, after: String, first: Int, last: Int): EventDeliveryCountableConnection
 	breakerState: CircuitBreakerStateEnum!
 	breakerLastStateChange: DateTime
@@ -11594,6 +11633,7 @@ input WebhookCreateInput {
 
 type WebhookDelete {
 	errors: [WebhookError!]!
+	webhook: Webhook
 }
 
 type WebhookDryRun {
@@ -11604,6 +11644,19 @@ type WebhookDryRun {
 type WebhookDryRunError {
 	field: String
 	message: String
+	code: WebhookDryRunErrorCode
+}
+
+enum WebhookDryRunErrorCode {
+	GRAPHQL_ERROR
+	NOT_FOUND
+	INVALID_ID
+	MISSING_PERMISSION
+	TYPE_NOT_SUPPORTED
+	SYNTAX
+	MISSING_SUBSCRIPTION
+	UNABLE_TO_PARSE
+	MISSING_EVENT
 }
 
 type WebhookError {

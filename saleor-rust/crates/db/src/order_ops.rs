@@ -611,7 +611,10 @@ pub async fn insert_address(
     txn: &impl ConnectionTrait,
     a: &OrderAddressInput,
 ) -> Result<i32> {
-    let city = if a.country.eq_ignore_ascii_case("US") {
+    let city = if matches!(
+        a.country.to_ascii_uppercase().as_str(),
+        "US" | "PL" | "DE" | "XK"
+    ) {
         a.city.to_uppercase()
     } else {
         a.city.clone()

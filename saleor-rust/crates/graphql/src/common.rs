@@ -484,6 +484,34 @@ pub fn decode_cursor(s: &str) -> Option<usize> {
     t.strip_prefix("cursor:")?.parse().ok()
 }
 
+/// Relay slice window using 1-based cursor indices (`encode_cursor(idx + 1)`).
+/// Returns `(start, end, has_previous_page, has_next_page)` so both forward
+/// (`first`/`after`) and backward (`last`/`before`) walks terminate cleanly.
+pub fn page_window(
+    total: usize,
+    first: Option<i32>,
+    after: Option<&str>,
+    last: Option<i32>,
+    before: Option<&str>,
+    max_limit: i32,
+) -> (usize, usize, bool, bool) {
+    if last.is_some() || (first.is_none() && before.is_some()) {
+        let end = before
+            .and_then(decode_cursor)
+            .map(|c| c.saturating_sub(1))
+            .unwrap_or(total)
+            .min(total);
+        let lim = last.unwrap_or(20).clamp(1, max_limit) as usize;
+        let start = end.saturating_sub(lim);
+        (start, end, start > 0, end < total)
+    } else {
+        let start = after.and_then(decode_cursor).unwrap_or(0).min(total);
+        let lim = first.unwrap_or(20).clamp(1, max_limit) as usize;
+        let end = (start + lim).min(total);
+        (start, end, start > 0, end < total)
+    }
+}
+
 /// Saleor global ID: base64(`Type:pk`), e.g. `UHJvZHVjdDoyOA==`.
 /// We mint these on every object id so dashboard round-trips carry their
 /// type (required for `updateMetadata` and all ID-taking writes).

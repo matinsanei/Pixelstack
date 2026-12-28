@@ -15,17 +15,47 @@ pub struct GqlCheckoutThumbnail {
 }
 
 #[derive(SimpleObject, Clone)]
+pub struct GqlCheckoutTaxedMoneyRange {
+    pub start: Option<crate::order::GqlTaxedMoney>,
+    pub stop: Option<crate::order::GqlTaxedMoney>,
+}
+
+#[derive(SimpleObject, Clone)]
+pub struct GqlCheckoutProductPricing {
+    #[graphql(name = "onSale")]
+    pub on_sale: Option<bool>,
+    pub discount: Option<crate::order::GqlTaxedMoney>,
+    #[graphql(name = "discountPrior")]
+    pub discount_prior: Option<crate::order::GqlTaxedMoney>,
+    #[graphql(name = "priceRange")]
+    pub price_range: Option<GqlCheckoutTaxedMoneyRange>,
+    #[graphql(name = "priceRangeUndiscounted")]
+    pub price_range_undiscounted: Option<GqlCheckoutTaxedMoneyRange>,
+    #[graphql(name = "priceRangePrior")]
+    pub price_range_prior: Option<GqlCheckoutTaxedMoneyRange>,
+}
+
+#[derive(SimpleObject, Clone)]
 pub struct GqlCheckoutProduct {
     pub id: ID,
     pub name: String,
     pub thumbnail: Option<GqlCheckoutThumbnail>,
+    #[graphql(name = "isAvailable")]
+    pub is_available: Option<bool>,
+    #[graphql(name = "isAvailableForPurchase")]
+    pub is_available_for_purchase: Option<bool>,
+    pub pricing: Option<GqlCheckoutProductPricing>,
 }
 
 #[derive(SimpleObject, Clone)]
 pub struct GqlCheckoutVariantPricing {
+    #[graphql(name = "onSale")]
+    pub on_sale: bool,
     pub price: crate::order::GqlTaxedMoney,
     #[graphql(name = "priceUndiscounted")]
     pub price_undiscounted: crate::order::GqlTaxedMoney,
+    #[graphql(name = "pricePrior")]
+    pub price_prior: Option<crate::order::GqlTaxedMoney>,
 }
 
 #[derive(SimpleObject, Clone)]
@@ -240,6 +270,34 @@ impl GqlCheckout {
             country: default_country,
         });
         Some(c)
+    }
+
+    #[graphql(name = "displayGrossPrices")]
+    async fn display_gross_prices(&self, ctx: &Context<'_>) -> bool {
+        let Some(db) = ctx.data_opt::<GqlContext>().and_then(|g| g.db().ok()) else {
+            return true;
+        };
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+        let Ok(Some(ch_id)) = saleor_rustify_db::entities::channel_channel::Entity::find()
+            .select_only()
+            .column(saleor_rustify_db::entities::channel_channel::Column::Id)
+            .filter(saleor_rustify_db::entities::channel_channel::Column::Slug.eq(&self.channel))
+            .into_tuple::<i32>()
+            .one(db)
+            .await
+        else {
+            return true;
+        };
+        saleor_rustify_db::entities::tax_taxconfiguration::Entity::find()
+            .select_only()
+            .column(saleor_rustify_db::entities::tax_taxconfiguration::Column::DisplayGrossPrices)
+            .filter(saleor_rustify_db::entities::tax_taxconfiguration::Column::ChannelId.eq(ch_id))
+            .into_tuple::<bool>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or(true)
     }
 
     #[graphql(name = "discountName")]
@@ -1965,10 +2023,35 @@ async fn assemble_full_checkout_opts(
                                 alt: Some(thumb_alt),
                             })
                         },
+                        is_available: Some(stock.get(&v.id).copied().unwrap_or(0) > 0),
+                        is_available_for_purchase: Some(true),
+                        pricing: Some(GqlCheckoutProductPricing {
+                            on_sale: Some(eff_unit < line.undiscounted_unit_price_amount),
+                            discount: if eff_unit < line.undiscounted_unit_price_amount {
+                                Some(taxed(line.undiscounted_unit_price_amount - eff_unit, &cur))
+                            } else {
+                                None
+                            },
+                            discount_prior: None,
+                            price_range: Some(GqlCheckoutTaxedMoneyRange {
+                                start: Some(taxed(eff_unit, &cur)),
+                                stop: Some(taxed(eff_unit, &cur)),
+                            }),
+                            price_range_undiscounted: Some(GqlCheckoutTaxedMoneyRange {
+                                start: Some(taxed(line.undiscounted_unit_price_amount, &cur)),
+                                stop: Some(taxed(line.undiscounted_unit_price_amount, &cur)),
+                            }),
+                            price_range_prior: line.prior_unit_price_amount.map(|p| GqlCheckoutTaxedMoneyRange {
+                                start: Some(taxed(p, &cur)),
+                                stop: Some(taxed(p, &cur)),
+                            }),
+                        }),
                     },
                     pricing: GqlCheckoutVariantPricing {
+                        on_sale: eff_unit < line.undiscounted_unit_price_amount,
                         price: taxed(eff_unit, &cur),
                         price_undiscounted: taxed(line.undiscounted_unit_price_amount, &cur),
+                        price_prior: line.prior_unit_price_amount.map(|p| taxed(p, &cur)),
                     },
                     quantity_available: stock.get(&v.id).copied().unwrap_or(0),
                     quantity_limit_per_customer: v.quantity_limit_per_customer,
@@ -2164,7 +2247,7 @@ fn validate_checkout_address(
     let mut city = city;
     let mut country_area = country_area;
     if normalize && !invalid_format {
-        if country == "PL" || country == "XK" {
+        if matches!(country.as_str(), "US" | "PL" | "DE" | "XK") {
             city = city.to_uppercase();
         }
         if country == "CH" {

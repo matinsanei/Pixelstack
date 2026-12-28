@@ -1845,6 +1845,9 @@ pub struct AttributeValueCreate {
     #[graphql(name = "attribute")]
     pub attribute: Option<Attribute>,
 
+    #[graphql(name = "attributeValue")]
+    pub attribute_value: Option<AttributeValue>,
+
     #[graphql(name = "errors")]
     pub errors: Vec<AttributeError>,
 
@@ -1960,6 +1963,9 @@ pub struct AttributeValueUpdate {
 
     #[graphql(name = "attribute")]
     pub attribute: Option<Attribute>,
+
+    #[graphql(name = "attributeValue")]
+    pub attribute_value: Option<AttributeValue>,
 
     #[graphql(name = "errors")]
     pub errors: Vec<AttributeError>,
@@ -6230,6 +6236,16 @@ pub struct Order {
 #[ComplexObject]
 impl Order {
 
+    #[graphql(name = "languageCodeEnum")]
+    async fn language_code_enum(&self) -> Option<LanguageCodeEnum> {
+        let raw = self.language_code.as_deref()?;
+        let norm = raw.trim().to_ascii_uppercase().replace('-', "_");
+        <LanguageCodeEnum as async_graphql::InputType>::parse(Some(
+            async_graphql::Value::Enum(async_graphql::Name::new(norm)),
+        ))
+        .ok()
+    }
+
     #[graphql(name = "undiscountedShippingPrice")]
     async fn undiscounted_shipping_price(&self, ctx: &Context<'_>) -> Option<crate::common::Money> {
         let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else { return None };
@@ -8503,6 +8519,14 @@ pub struct Product {
 #[ComplexObject]
 impl Product {
 
+    #[graphql(name = "channel")]
+    async fn channel(&self) -> Option<String> {
+        self.channel_listings
+            .first()
+            .and_then(|l| l.channel.as_ref())
+            .and_then(|c| c.slug.clone())
+    }
+
     /// Django `Product.charge_taxes`: any non-zero tax rate for the tax class
     /// (product tax class, else product type tax class).
     #[graphql(name = "chargeTaxes")]
@@ -8810,8 +8834,84 @@ pub struct ProductChannelListing {
 }
 
 
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "Margin")]
+pub struct Margin {
+    #[graphql(name = "start")]
+    pub start: Option<i32>,
+    #[graphql(name = "stop")]
+    pub stop: Option<i32>,
+}
+
 #[ComplexObject]
 impl ProductChannelListing {
+
+    #[graphql(name = "purchaseCost")]
+    async fn purchase_cost(&self, ctx: &Context<'_>) -> Result<Option<MoneyRange>> {
+        crate::account::require_perm(ctx, "manage_products").await?;
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else { return Ok(None) };
+        let Some(lid) = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)) else { return Ok(None) };
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+        let Some(pcl) = saleor_rustify_db::entities::product_productchannellisting::Entity::find_by_id(lid)
+            .one(db).await.map_err(|e| Error::new(e.to_string()))? else { return Ok(None) };
+        let vids: Vec<i32> = saleor_rustify_db::entities::product_productvariant::Entity::find()
+            .select_only().column(saleor_rustify_db::entities::product_productvariant::Column::Id)
+            .filter(saleor_rustify_db::entities::product_productvariant::Column::ProductId.eq(pcl.product_id))
+            .into_tuple::<i32>().all(db).await.map_err(|e| Error::new(e.to_string()))?;
+        if vids.is_empty() { return Ok(None); }
+        let vcls = saleor_rustify_db::entities::product_productvariantchannellisting::Entity::find()
+            .filter(saleor_rustify_db::entities::product_productvariantchannellisting::Column::ChannelId.eq(pcl.channel_id))
+            .filter(saleor_rustify_db::entities::product_productvariantchannellisting::Column::VariantId.is_in(vids))
+            .all(db).await.map_err(|e| Error::new(e.to_string()))?;
+        if vcls.is_empty() { return Ok(None); }
+        let mut min_c = rust_decimal::Decimal::MAX;
+        let mut max_c = rust_decimal::Decimal::MIN;
+        for v in &vcls {
+            let c = v.cost_price_amount.unwrap_or(rust_decimal::Decimal::ZERO);
+            if c < min_c { min_c = c; }
+            if c > max_c { max_c = c; }
+        }
+        Ok(Some(MoneyRange {
+            start: Some(crate::common::Money { amount: min_c.to_string().parse().unwrap_or(0.0), currency: pcl.currency.clone(), fraction_digits: None }),
+            stop: Some(crate::common::Money { amount: max_c.to_string().parse().unwrap_or(0.0), currency: pcl.currency, fraction_digits: None }),
+        }))
+    }
+
+    #[graphql(name = "margin")]
+    async fn margin(&self, ctx: &Context<'_>) -> Result<Option<Margin>> {
+        crate::account::require_perm(ctx, "manage_products").await?;
+        let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else { return Ok(None) };
+        let Some(lid) = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)) else { return Ok(None) };
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+        let Some(pcl) = saleor_rustify_db::entities::product_productchannellisting::Entity::find_by_id(lid)
+            .one(db).await.map_err(|e| Error::new(e.to_string()))? else { return Ok(None) };
+        let vids: Vec<i32> = saleor_rustify_db::entities::product_productvariant::Entity::find()
+            .select_only().column(saleor_rustify_db::entities::product_productvariant::Column::Id)
+            .filter(saleor_rustify_db::entities::product_productvariant::Column::ProductId.eq(pcl.product_id))
+            .into_tuple::<i32>().all(db).await.map_err(|e| Error::new(e.to_string()))?;
+        if vids.is_empty() { return Ok(None); }
+        let vcls = saleor_rustify_db::entities::product_productvariantchannellisting::Entity::find()
+            .filter(saleor_rustify_db::entities::product_productvariantchannellisting::Column::ChannelId.eq(pcl.channel_id))
+            .filter(saleor_rustify_db::entities::product_productvariantchannellisting::Column::VariantId.is_in(vids))
+            .all(db).await.map_err(|e| Error::new(e.to_string()))?;
+        if vcls.is_empty() { return Ok(None); }
+        let mut margins: Vec<i32> = Vec::new();
+        for v in &vcls {
+            if let (Some(cost), Some(price)) = (v.cost_price_amount, v.price_amount) {
+                if price != rust_decimal::Decimal::ZERO {
+                    let pct = ((price - cost) / price) * rust_decimal::Decimal::from(100);
+                    let rounded = pct.round().to_string().parse::<i32>().unwrap_or(0);
+                    if rounded != 0 {
+                        margins.push(rounded);
+                    }
+                }
+            }
+        }
+        if margins.is_empty() {
+            return Ok(Some(Margin { start: Some(0), stop: Some(0) }));
+        }
+        Ok(Some(Margin { start: margins.first().copied(), stop: margins.last().copied() }))
+    }
 
     #[graphql(name = "pricing")]
     async fn pricing(&self, #[graphql(name = "address")] _arg_address: Option<AddressInput>) -> Option<ProductPricingInfo> {
@@ -9581,7 +9681,11 @@ impl ProductVariant {
     }
 
     #[graphql(name = "quantityAvailable")]
-    async fn quantity_available(&self, #[graphql(name = "countryCode")] _arg_country_code: Option<CountryCode>) -> Option<i32> {
+    async fn quantity_available(
+        &self,
+        #[graphql(name = "address")] _arg_address: Option<AddressInput>,
+        #[graphql(name = "countryCode")] _arg_country_code: Option<CountryCode>,
+    ) -> Option<i32> {
         self.quantity_available
     }
 
@@ -11224,6 +11328,54 @@ pub struct ShippingMethod {
 #[ComplexObject]
 impl ShippingMethod {
 
+    #[graphql(name = "description")]
+    async fn description(&self, ctx: &Context<'_>) -> Option<GenJSONString> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let mid = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        let v = saleor_rustify_db::entities::shipping_shippingmethod::Entity::find_by_id(mid)
+            .select_only().column(saleor_rustify_db::entities::shipping_shippingmethod::Column::Description)
+            .into_tuple::<Option<serde_json::Value>>().one(db).await.ok().flatten().flatten()?;
+        Some(GenJSONString(v.to_string()))
+    }
+
+    #[graphql(name = "minimumOrderWeight")]
+    async fn minimum_order_weight(&self, ctx: &Context<'_>) -> Option<Weight> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let mid = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        let v = saleor_rustify_db::entities::shipping_shippingmethod::Entity::find_by_id(mid)
+            .select_only().column(saleor_rustify_db::entities::shipping_shippingmethod::Column::MinimumOrderWeight)
+            .into_tuple::<Option<f64>>().one(db).await.ok().flatten().flatten()?;
+        Some(Weight { unit: Some("KG".to_string()), value: Some(v) })
+    }
+
+    #[graphql(name = "maximumOrderWeight")]
+    async fn maximum_order_weight(&self, ctx: &Context<'_>) -> Option<Weight> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let mid = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        let v = saleor_rustify_db::entities::shipping_shippingmethod::Entity::find_by_id(mid)
+            .select_only().column(saleor_rustify_db::entities::shipping_shippingmethod::Column::MaximumOrderWeight)
+            .into_tuple::<Option<f64>>().one(db).await.ok().flatten().flatten()?;
+        Some(Weight { unit: Some("KG".to_string()), value: Some(v) })
+    }
+
+    #[graphql(name = "type")]
+    async fn r#type(&self, ctx: &Context<'_>) -> Option<ShippingMethodTypeEnum> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let mid = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        let t = saleor_rustify_db::entities::shipping_shippingmethod::Entity::find_by_id(mid)
+            .select_only().column(saleor_rustify_db::entities::shipping_shippingmethod::Column::Type)
+            .into_tuple::<String>().one(db).await.ok().flatten()?;
+        match t.to_ascii_lowercase().as_str() {
+            "weight" => Some(ShippingMethodTypeEnum::WEIGHT),
+            "price" => Some(ShippingMethodTypeEnum::PRICE),
+            _ => None,
+        }
+    }
+
     #[graphql(name = "maximumDeliveryDays")]
     async fn maximum_delivery_days(&self, ctx: &Context<'_>) -> Option<i32> {
         let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else { return None };
@@ -12865,6 +13017,36 @@ pub struct TransactionItem {
 
 #[ComplexObject]
 impl TransactionItem {
+
+    #[graphql(name = "modifiedAt")]
+    async fn modified_at(&self, ctx: &Context<'_>) -> Option<DateTime<Utc>> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let raw = &self.id.as_ref()?.0;
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+        let row = if let Some(tid) = saleor_rustify_db::catalog::parse_gid(raw) {
+            saleor_rustify_db::entities::payment_transactionitem::Entity::find_by_id(tid)
+                .select_only()
+                .column(saleor_rustify_db::entities::payment_transactionitem::Column::ModifiedAt)
+                .into_tuple::<chrono::DateTime<chrono::FixedOffset>>()
+                .one(db)
+                .await
+                .ok()
+                .flatten()
+        } else if let Some(tok) = crate::common::parse_uuid_gid(raw) {
+            saleor_rustify_db::entities::payment_transactionitem::Entity::find()
+                .filter(saleor_rustify_db::entities::payment_transactionitem::Column::Token.eq(tok))
+                .select_only()
+                .column(saleor_rustify_db::entities::payment_transactionitem::Column::ModifiedAt)
+                .into_tuple::<chrono::DateTime<chrono::FixedOffset>>()
+                .one(db)
+                .await
+                .ok()
+                .flatten()
+        } else {
+            None
+        };
+        row.map(|d| d.with_timezone(&Utc))
+    }
 
     #[graphql(name = "order")]
     async fn order(&self) -> Option<Order> {
@@ -15244,6 +15426,22 @@ pub struct Webhook {
 #[ComplexObject]
 impl Webhook {
 
+    #[graphql(name = "identifier")]
+    async fn identifier(&self, ctx: &Context<'_>) -> Option<String> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let wid = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::webhook_webhook::Entity::find_by_id(wid)
+            .select_only()
+            .column(saleor_rustify_db::entities::webhook_webhook::Column::Identifier)
+            .into_tuple::<Option<String>>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+            .flatten()
+    }
+
     #[graphql(name = "eventDeliveries")]
     async fn event_deliveries(&self, #[graphql(name = "sortBy")] _arg_sort_by: Option<EventDeliverySortingInput>, #[graphql(name = "filter")] _arg_filter: Option<EventDeliveryFilterInput>, #[graphql(name = "before")] _arg_before: Option<String>, #[graphql(name = "after")] _arg_after: Option<String>, #[graphql(name = "first")] _arg_first: Option<i32>, #[graphql(name = "last")] _arg_last: Option<i32>) -> Option<crate::apps::GqlEventDeliveryConnection> {
 
@@ -15290,6 +15488,9 @@ pub struct WebhookDelete {
     #[graphql(name = "errors")]
     pub errors: Vec<WebhookError>,
 
+    #[graphql(name = "webhook")]
+    pub webhook: Option<Webhook>,
+
 }
 
 
@@ -15315,6 +15516,9 @@ pub struct WebhookDryRunError {
 
     #[graphql(name = "message")]
     pub message: Option<String>,
+
+    #[graphql(name = "code")]
+    pub code: Option<WebhookDryRunErrorCode>,
 
 }
 

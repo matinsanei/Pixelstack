@@ -240,7 +240,11 @@ pub(crate) async fn assemble_item(
             &serde_json::to_value(&m.metadata).unwrap_or(serde_json::Value::Null),
         ),
         created_at: Some(m.created_at.into()),
-        actions: m.available_actions.clone(),
+        actions: m
+            .available_actions
+            .iter()
+            .map(|s| s.to_ascii_uppercase())
+            .collect(),
         authorized_amount: Some(money_of(m.authorized_value, &cur)),
         authorize_pending_amount: Some(money_of(m.authorize_pending_value, &cur)),
         refunded_amount: Some(money_of(m.refunded_value, &cur)),
