@@ -1662,7 +1662,7 @@ fn to_taxed2(
 }
 
 /// Saleor `OrderStatus` enum name → DB status string (stored lowercase).
-fn order_status_db(s: &gen::OrderStatus) -> &'static str {
+pub(crate) fn order_status_db(s: &gen::OrderStatus) -> &'static str {
     match s {
         gen::OrderStatus::DRAFT => "draft",
         gen::OrderStatus::UNCONFIRMED => "unconfirmed",
@@ -2156,10 +2156,30 @@ impl OrderQuery {
         #[graphql(name = "where")] where_input: Option<gen::DraftOrderWhereInput>,
         search: Option<String>,
     ) -> Result<GqlOrderConnection> {
-        let _ = (before, last, where_input);
+        let _ = (before, last);
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         authorize(ctx, crate::context::MANAGE_ORDERS).await?;
+        crate::order_where::ensure_single_filter(filter.is_some(), where_input.is_some())?;
+        // `where` with no usable operator matches nothing (Saleor semantics).
+        let where_cond = match where_input.as_ref() {
+            Some(w) => match crate::order_where::draft_order_where(w) {
+                Some(c) => Some(c),
+                None => {
+                    return Ok(GqlOrderConnection {
+                        total_count: Some(0),
+                        edges: vec![],
+                        page_info: crate::common::PageInfo {
+                            has_next_page: false,
+                            has_previous_page: false,
+                            start_cursor: None,
+                            end_cursor: None,
+                        },
+                    });
+                }
+            },
+            None => None,
+        };
         let allowed_chs = accessible_channel_ids(ctx, db).await?;
         if allowed_chs.as_ref().is_some_and(|v| v.is_empty()) {
             return Ok(GqlOrderConnection {
@@ -2188,6 +2208,9 @@ impl OrderQuery {
             if let Some(s) = flt.search.as_ref().filter(|s| !s.trim().is_empty()) {
                 cond = cond.add(search_condition(s));
             }
+        }
+        if let Some(wc) = where_cond {
+            cond = cond.add(wc);
         }
         let asc = sort_by
             .as_ref()
@@ -2257,6 +2280,7 @@ impl OrderQuery {
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         authorize(ctx, crate::context::MANAGE_ORDERS).await?;
+        crate::order_where::ensure_single_filter(filter.is_some(), where_input.is_some())?;
         let has_search = search.as_ref().is_some_and(|s| !s.trim().is_empty())
             || filter
                 .as_ref()
@@ -2324,64 +2348,23 @@ impl OrderQuery {
                 }
             }
         }
-        // --- where input ---
+        // --- where input (full Saleor OrderWhereInput, see order_where.rs) ---
         if let Some(w) = where_input.as_ref() {
-            if let Some(st) = w.status.as_ref() {
-                let mut vals = vec![];
-                if let Some(eq) = st.eq.as_ref() {
-                    vals.push(order_status_db(eq).to_string());
-                }
-                vals.extend(
-                    st.one_of
-                        .clone()
-                        .unwrap_or_default()
-                        .into_iter()
-                        .map(|s| order_status_db(&s).to_string()),
-                );
-                if !vals.is_empty() {
-                    cond = cond.add(OCol::Status.is_in(vals));
-                }
-            }
-            let wids: Vec<Uuid> = w
-                .ids
-                .clone()
-                .unwrap_or_default()
-                .into_iter()
-                .filter_map(|i| parse_order_uuid(&i.0))
-                .collect();
-            if !wids.is_empty() {
-                cond = cond.add(OCol::Id.is_in(wids));
-            }
-            if let Some(num) = w.number.as_ref() {
-                if let Some(eq) = num.eq {
-                    cond = cond.add(OCol::Number.eq(eq));
-                }
-                if let Some(one) = num.one_of.clone() {
-                    if !one.is_empty() {
-                        cond = cond.add(OCol::Number.is_in(one));
-                    }
+            match crate::order_where::order_where(w) {
+                Some(wc) => cond = cond.add(wc),
+                None => {
+                    return Ok(GqlOrderConnection {
+                        total_count: Some(0),
+                        edges: vec![],
+                        page_info: crate::common::PageInfo {
+                            has_next_page: false,
+                            has_previous_page: false,
+                            start_cursor: None,
+                            end_cursor: None,
+                        },
+                    });
                 }
             }
-            if let Some(em) = w.user_email.as_ref() {
-                let mut any = Condition::any();
-                if let Some(eq) = em.eq.as_ref() {
-                    any = any.add(OCol::UserEmail.like(format!("%{eq}%")));
-                }
-                for v in em.one_of.clone().unwrap_or_default() {
-                    any = any.add(OCol::UserEmail.like(format!("%{v}%")));
-                }
-                cond = cond.add(any);
-            }
-            if let Some(r) = w.created_at.as_ref() {
-                if let Some(gte) = r.gte {
-                    cond = cond.add(OCol::CreatedAt.gte(gte));
-                }
-                if let Some(lte) = r.lte {
-                    cond = cond.add(OCol::CreatedAt.lte(lte));
-                }
-            }
-            // AND/OR nesting on orders: dashboard list pages send flat where;
-            // nested branches stay accepted-ignored (documented).
         }
         // --- deprecated filter input (GlobalSearch/Navigator send search) ---
         if let Some(flt) = filter.as_ref() {

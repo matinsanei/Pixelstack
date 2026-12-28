@@ -115,7 +115,10 @@ pub async fn list_promotions(
     db: &impl sea_orm::ConnectionTrait,
     channel_slug: &str,
 ) -> Result<Vec<PromotionView>> {
-    let (ch_id, _) = channel_info(db, channel_slug).await?;
+    // Saleor `promotions` is channel-agnostic: it lists every promotion.
+    // The channel only narrows each promotion's rules, so a missing channel
+    // falls back to showing all rules instead of erroring the query.
+    let ch_id = channel_info(db, channel_slug).await.ok().map(|(id, _)| id);
     let now: sea_orm::prelude::DateTimeWithTimeZone = Utc::now().into();
     let promos = discount_promotion::Entity::find()
         .filter(discount_promotion::Column::StartDate.lte(now))
@@ -128,9 +131,10 @@ pub async fn list_promotions(
         .await?;
     let mut out = Vec::new();
     for p in promos {
-        let rules = discount_promotionrule::Entity::find()
-            .filter(discount_promotionrule::Column::PromotionId.eq(p.id))
-            .filter(
+        let mut rq = discount_promotionrule::Entity::find()
+            .filter(discount_promotionrule::Column::PromotionId.eq(p.id));
+        if let Some(ch_id) = ch_id {
+            rq = rq.filter(
                 discount_promotionrule::Column::Id.in_subquery(
                     sea_orm::sea_query::Query::select()
                         .column(discount_promotionrule_channels::Column::PromotionruleId)
@@ -140,9 +144,9 @@ pub async fn list_promotions(
                         )
                         .to_owned(),
                 ),
-            )
-            .all(db)
-            .await?;
+            );
+        }
+        let rules = rq.all(db).await?;
         if rules.is_empty() {
             continue;
         }

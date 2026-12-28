@@ -62,7 +62,7 @@ pub async fn channel_info(db: &impl sea_orm::ConnectionTrait, slug: &str) -> Res
             return Ok((c.id, c.currency_code.clone()));
         }
         return Err(DbError::SeaOrm(sea_orm::DbErr::RecordNotFound(
-            "no active channel found in database".to_string(),
+            "A default channel does not exist.".to_string(),
         )));
     }
     if !trimmed.is_empty() {
@@ -89,7 +89,35 @@ pub async fn channel_info(db: &impl sea_orm::ConnectionTrait, slug: &str) -> Res
         .into_tuple::<(i32, String)>()
         .one(db)
         .await?
-        .ok_or_else(|| DbError::SeaOrm(sea_orm::DbErr::RecordNotFound("no active channel found in database".to_string())))
+        .ok_or_else(|| DbError::SeaOrm(sea_orm::DbErr::RecordNotFound("A default channel does not exist.".to_string())))
+}
+
+/// Exact slug lookup with NO fallback, mirroring Saleor's
+/// `Channel.objects.get(slug=...)`: an unknown slug means "no such channel",
+/// not "use some other channel".
+pub async fn channel_by_slug(
+    db: &impl sea_orm::ConnectionTrait,
+    slug: &str,
+) -> Result<Option<(i32, String)>> {
+    let trimmed = slug.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    if crate::hot_cache::enabled() {
+        let all = crate::hot_cache::all_channels(db).await?;
+        return Ok(all
+            .iter()
+            .find(|c| c.slug == trimmed)
+            .map(|c| (c.id, c.currency_code.clone())));
+    }
+    Ok(channel_channel::Entity::find()
+        .select_only()
+        .column(channel_channel::Column::Id)
+        .column(channel_channel::Column::CurrencyCode)
+        .filter(channel_channel::Column::Slug.eq(trimmed))
+        .into_tuple::<(i32, String)>()
+        .one(db)
+        .await?)
 }
 
 /// Reverse lookup: slug for a channel id (slim select, no INTERVAL mistype).
@@ -576,7 +604,8 @@ async fn filtered_select(
             sea_orm::sea_query::Expr::expr(
                 sea_orm::sea_query::Func::cust(sea_orm::sea_query::Alias::new("plainto_tsquery"))
                     .args([
-                        sea_orm::sea_query::Expr::val("english").into(),
+                        // The config argument is typed text unless cast to regconfig.
+                        sea_orm::sea_query::Expr::cust("'english'::regconfig").into(),
                         sea_orm::sea_query::Expr::val(s.to_string()).into(),
                     ]),
             ),

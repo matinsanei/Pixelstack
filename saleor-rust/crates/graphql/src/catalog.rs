@@ -37,6 +37,33 @@ fn empty_connection() -> GqlProductConnection {
     }
 }
 
+/// Resolve the storefront `channel` argument like Saleor:
+/// - an explicit slug must exist (unknown slug = no results, never a fallback);
+/// - an omitted channel uses the shop default channel, which must exist.
+///   `Ok(None)` means "no such channel"; the caller returns an empty result.
+async fn resolve_storefront_channel(
+    db: &sea_orm::DatabaseConnection,
+    channel: Option<&str>,
+) -> Result<Option<String>> {
+    match channel.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(slug) => Ok(saleor_rustify_db::catalog::channel_by_slug(db, slug)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+            .map(|_| slug.to_string())),
+        None => {
+            let def = saleor_rustify_db::catalog::fallback_channel_slug();
+            if saleor_rustify_db::catalog::channel_by_slug(db, &def)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+                .is_none()
+            {
+                return Err(Error::new("A default channel does not exist."));
+            }
+            Ok(Some(def))
+        }
+    }
+}
+
 /// Dashboard IDs are plain ints (ours) or Saleor global IDs — both resolve.
 pub(crate) fn gid_vec(ids: Option<Vec<ID>>) -> Vec<i32> {
     ids.unwrap_or_default()
@@ -1842,7 +1869,9 @@ impl CatalogQuery {
         let _ = (before, last);
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
-        let ch = channel.unwrap_or_else(saleor_rustify_db::catalog::fallback_channel_slug);
+        let Some(ch) = resolve_storefront_channel(db, channel.as_deref()).await? else {
+            return Ok(empty_connection());
+        };
         let off = after.and_then(|c| decode_cursor(&c)).unwrap_or(0);
         // 1000-row window: admin inventory export pages 100/loop up to 5000;
         // smaller clamps silently under-report stats and CSVs.
@@ -1952,7 +1981,9 @@ impl CatalogQuery {
     ) -> Result<Option<gen::Product>> {
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
-        let ch = channel.unwrap_or_else(saleor_rustify_db::catalog::fallback_channel_slug);
+        let Some(ch) = resolve_storefront_channel(db, channel.as_deref()).await? else {
+            return Ok(None);
+        };
         let mut f = saleor_rustify_db::catalog::ProductListFilter::default();
         if crate::account::require_perm(ctx, "manage_products")
             .await

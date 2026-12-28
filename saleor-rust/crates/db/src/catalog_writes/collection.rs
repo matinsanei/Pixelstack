@@ -154,36 +154,36 @@ pub async fn update_collection(db: &DatabaseConnection, id: i32, p: &CollectionP
     }
     let mut params: Vec<sea_orm::Value> = vec![id.into()];
     let mut sets: Vec<String> = vec![];
-    let mut push = |col: &str, v: sea_orm::Value| {
+    let mut push = |col: &str, cast: &str, v: sea_orm::Value| {
         params.push(v);
-        sets.push(format!("{col} = ${}", params.len()));
+        sets.push(format!("{col} = ${}{cast}", params.len()));
     };
     if let Some(v) = p.name.as_deref() {
-        push("name", v.to_string().into());
+        push("name", "", v.to_string().into());
     }
     if let Some(v) = p.slug.as_deref() {
-        push("slug", v.to_string().into());
+        push("slug", "", v.to_string().into());
     }
     if let Some(v) = p.description.as_deref() {
         let json: serde_json::Value =
             serde_json::from_str(v).unwrap_or_else(|_| serde_json::Value::String(v.to_string()));
-        push("description", json.to_string().into());
+        push("description", "::jsonb", json.to_string().into());
     }
     if let Some(v) = p.seo_title.as_deref() {
-        push("seo_title", v.to_string().into());
+        push("seo_title", "", v.to_string().into());
     }
     if let Some(v) = p.seo_description.as_deref() {
-        push("seo_description", v.to_string().into());
+        push("seo_description", "", v.to_string().into());
     }
     match &p.external_reference {
-        Some(Some(v)) => push("external_reference", v.to_string().into()),
-        Some(None) => push("external_reference", sea_orm::Value::from(None::<String>)),
+        Some(Some(v)) => push("external_reference", "", v.to_string().into()),
+        Some(None) => push("external_reference", "", sea_orm::Value::from(None::<String>)),
         None => {}
     }
     if let Some(v) = p.full_description.as_deref() {
         let json: serde_json::Value =
             serde_json::from_str(v).unwrap_or_else(|_| serde_json::Value::String(v.to_string()));
-        push("full_description", json.to_string().into());
+        push("full_description", "::jsonb", json.to_string().into());
     }
     if !sets.is_empty() {
         exec(&txn, &format!("UPDATE product_collection SET {} WHERE id = $1", sets.join(", ")), params).await?;

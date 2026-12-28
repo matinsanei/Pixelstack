@@ -672,13 +672,25 @@ pub struct AppProblemDismissed {
 impl AppProblemDismissed {
     #[graphql(name = "userEmail")]
     async fn user_email(&self, ctx: &Context<'_>) -> Result<Option<String>> {
+        // Saleor AUTHENTICATED_STAFF_USER: an active authenticated user that is
+        // staff or superuser. Apps and non-staff callers are rejected.
         let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else {
-            return Ok(None);
-        };
-        if crate::account::requester(ctx, db).await.is_err() {
             return Err(crate::common::permission_denied(&[]));
+        };
+        let Ok((uid, _)) = crate::account::requester(ctx, db).await else {
+            return Err(crate::common::permission_denied(&[]));
+        };
+        let user = {
+            use sea_orm::EntityTrait;
+            saleor_rustify_db::entities::account_user::Entity::find_by_id(uid)
+                .one(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+        };
+        match user {
+            Some(u) if u.is_staff || u.is_superuser => Ok(self.user_email.clone()),
+            _ => Err(crate::common::permission_denied(&[])),
         }
-        Ok(self.user_email.clone())
     }
 
     #[graphql(name = "user")]

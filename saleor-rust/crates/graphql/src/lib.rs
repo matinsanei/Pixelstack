@@ -33,6 +33,7 @@ pub mod net_security;
 pub mod mail;
 pub mod marketplace;
 pub mod order;
+pub mod order_where;
 pub mod payment;
 pub mod product_crud;
 pub mod schema;

@@ -135,35 +135,35 @@ pub async fn update_category(db: &DatabaseConnection, id: i32, p: &CategoryPatch
     }
     let mut params: Vec<sea_orm::Value> = vec![id.into()];
     let mut sets = vec!["updated_at = now()".to_string()];
-    let mut push = |col: &str, v: sea_orm::Value| {
+    let mut push = |col: &str, cast: &str, v: sea_orm::Value| {
         params.push(v);
-        sets.push(format!("{col} = ${}", params.len()));
+        sets.push(format!("{col} = ${}{cast}", params.len()));
     };
     if let Some(v) = p.name.as_deref() {
-        push("name", v.to_string().into());
+        push("name", "", v.to_string().into());
     }
     if let Some(v) = p.slug.as_deref() {
-        push("slug", v.to_string().into());
+        push("slug", "", v.to_string().into());
     }
     if let Some(v) = p.description.as_deref() {
         let json: serde_json::Value =
             serde_json::from_str(v).unwrap_or_else(|_| serde_json::Value::String(v.to_string()));
-        push("description", json.to_string().into());
-        push("description_plaintext", plaintext_of(v).into());
+        push("description", "::jsonb", json.to_string().into());
+        push("description_plaintext", "", plaintext_of(v).into());
     }
     if let Some(v) = p.seo_title.as_deref() {
-        push("seo_title", v.to_string().into());
+        push("seo_title", "", v.to_string().into());
     }
     if let Some(v) = p.seo_description.as_deref() {
-        push("seo_description", v.to_string().into());
+        push("seo_description", "", v.to_string().into());
     }
     if let Some(v) = p.external_reference.as_deref() {
-        push("external_reference", v.to_string().into());
+        push("external_reference", "", v.to_string().into());
     }
     if let Some(v) = p.full_description.as_deref() {
         let json: serde_json::Value =
             serde_json::from_str(v).unwrap_or_else(|_| serde_json::Value::String(v.to_string()));
-        push("full_description", json.to_string().into());
+        push("full_description", "::jsonb", json.to_string().into());
     }
     let n = exec(&txn, &format!("UPDATE product_category SET {} WHERE id = $1", sets.join(", ")), params).await?;
     if n == 0 {
