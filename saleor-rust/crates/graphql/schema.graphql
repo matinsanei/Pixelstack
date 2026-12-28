@@ -394,9 +394,9 @@ input AppProblemDismissByStaffWithKeysInput {
 }
 
 type AppProblemDismissError {
-	message: String
 	field: String
 	code: String
+	message: String
 }
 
 input AppProblemDismissInput {
@@ -945,6 +945,7 @@ type AttributeValue implements Node {
 	boolean: Boolean
 	date: DateTime
 	dateTime: DateTime
+	externalReference: String
 	translation(languageCode: LanguageCodeEnum!): AttributeValueTranslation
 	genIfaceId: ID
 }
@@ -3437,6 +3438,7 @@ type GqlCheckout {
 	giftCards: [GiftCard!]!
 	taxExemption: Boolean!
 	channel: Channel
+	stockReservationExpires: DateTime
 	displayGrossPrices: Boolean!
 	discountName: String
 	created: DateTime
@@ -6086,7 +6088,7 @@ type Mutation {
 	Translate product media alt text (Saleor 3.23.47 `productMediaTranslate`).
 	"""
 	productMediaTranslate(id: ID!, input: ProductMediaTranslationInput!, languageCode: LanguageCodeEnum!): ProductMediaTranslate!
-	productTranslate(id: ID!, input: TranslationInput!, languageCode: LanguageCodeEnum!): ProductTranslate!
+	productTranslate(id: ID, externalReference: String, input: TranslationInput!, languageCode: LanguageCodeEnum!): ProductTranslate!
 	productVariantTranslate(id: ID!, input: NameTranslationInput!, languageCode: LanguageCodeEnum!): ProductVariantTranslate!
 	categoryTranslate(id: ID!, input: TranslationInput!, languageCode: LanguageCodeEnum!): CategoryTranslate!
 	collectionTranslate(id: ID!, input: TranslationInput!, languageCode: LanguageCodeEnum!): CollectionTranslate!
@@ -6410,7 +6412,6 @@ type Order implements Node & ObjectWithMetadata {
 	discounts: [OrderDiscount!]!
 	displayGrossPrices: Boolean
 	grantedRefunds: [OrderGrantedRefund!]!
-	totalGrantedRefund: Money
 	totalRefunded: Money
 	totalRefundPending: Money
 	totalAuthorizePending: Money
@@ -6423,6 +6424,7 @@ type Order implements Node & ObjectWithMetadata {
 	errors: [OrderError!]!
 	statusDisplay: String
 	paymentStatusDisplay: String
+	totalGrantedRefund: Money
 	languageCodeEnum: LanguageCodeEnum
 	undiscountedShippingPrice: Money
 	token: String

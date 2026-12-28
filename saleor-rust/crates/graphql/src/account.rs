@@ -1438,7 +1438,7 @@ async fn validate_and_normalize_address(
     if !ai.postal_code.trim().is_empty() && !valid_postal_code(&ai.country, &ai.postal_code) {
         return Err(("postalCode", "Invalid value".to_string()));
     }
-    if matches!(ai.country.as_str(), "US" | "PL" | "DE" | "XK") {
+    if matches!(ai.country.as_str(), "US" | "PL" | "DE" | "XK" | "CZ") {
         ai.city = ai.city.to_uppercase();
     }
     if ai.country == "CH" && !preserve_all_address_fields(db).await {

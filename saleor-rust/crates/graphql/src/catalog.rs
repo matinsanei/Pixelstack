@@ -171,18 +171,18 @@ fn attr_exists_sql(target: AttrTarget, outer_alias: &str, pred: &str) -> String 
             "(EXISTS (SELECT 1 FROM attribute_assignedproductattributevalue x \
                       JOIN attribute_attributevalue av ON av.id = x.value_id \
                       JOIN attribute_attribute a ON a.id = av.attribute_id \
-                      WHERE x.product_id = {outer_alias}.id AND {pred}) \
+                      WHERE x.product_id = {outer_alias}.id AND ({pred})) \
               OR EXISTS (SELECT 1 FROM attribute_assignedvariantattributevalue x \
                       JOIN product_productvariant pv ON pv.id = x.variant_id \
                       JOIN attribute_attributevalue av ON av.id = x.value_id \
                       JOIN attribute_attribute a ON a.id = av.attribute_id \
-                      WHERE pv.product_id = {outer_alias}.id AND {pred}))"
+                      WHERE pv.product_id = {outer_alias}.id AND ({pred})))"
         ),
         AttrTarget::Variant => format!(
             "EXISTS (SELECT 1 FROM attribute_assignedvariantattributevalue x \
                      JOIN attribute_attributevalue av ON av.id = x.value_id \
                      JOIN attribute_attribute a ON a.id = av.attribute_id \
-                     WHERE x.variant_id = {outer_alias}.id AND {pred})"
+                     WHERE x.variant_id = {outer_alias}.id AND ({pred}))"
         ),
     }
 }

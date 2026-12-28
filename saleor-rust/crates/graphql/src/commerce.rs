@@ -5233,7 +5233,13 @@ impl CommerceMutation {
             match gift_card_code(db, &i.0).await {
                 Ok(code) => match saleor_rustify_db::giftcards::set_active_with_app(db, &code, true, actor, app_id).await {
                     Ok(_) => n += 1,
-                    Err(e) => errors.push(gcerr(Some(i.0.clone()), e.to_string())),
+                    Err(e) => {
+                        let mut ge = gcerr(Some(i.0.clone()), e.to_string());
+                        if ge.code.as_deref() == Some("EXPIRED_GIFT_CARD") {
+                            ge.code = Some("INVALID".to_string());
+                        }
+                        errors.push(ge);
+                    }
                 },
                 Err(e) => errors.push(gcerr(Some(i.0.clone()), e)),
             }

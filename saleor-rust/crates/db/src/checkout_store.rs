@@ -2134,7 +2134,7 @@ pub async fn set_checkout_address_full_norm(
         && !data.validation_skipped
         && matches!(
             data.country.to_ascii_uppercase().as_str(),
-            "US" | "PL" | "DE" | "XK"
+            "US" | "PL" | "DE" | "XK" | "CZ"
         )
     {
         data.city.to_uppercase()

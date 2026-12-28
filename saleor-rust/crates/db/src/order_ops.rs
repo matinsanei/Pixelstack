@@ -613,7 +613,7 @@ pub async fn insert_address(
 ) -> Result<i32> {
     let city = if matches!(
         a.country.to_ascii_uppercase().as_str(),
-        "US" | "PL" | "DE" | "XK"
+        "US" | "PL" | "DE" | "XK" | "CZ"
     ) {
         a.city.to_uppercase()
     } else {

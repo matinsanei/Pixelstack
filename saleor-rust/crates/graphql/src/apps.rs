@@ -1926,7 +1926,11 @@ impl AppsMutation {
         use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
         const MAX_ITEMS_LIMIT: usize = 100;
         let err = |m: String| gen::AppProblemDismiss {
-            errors: vec![gen::AppProblemDismissError { message: Some(m) }],
+            errors: vec![gen::AppProblemDismissError {
+                field: None,
+                code: Some("INVALID".into()),
+                message: Some(m),
+            }],
         };
         let parse_typed_int_gid = |raw: &str, expected: &str| -> std::result::Result<i32, String> {
             let decoded = base64::engine::general_purpose::STANDARD
@@ -2041,7 +2045,13 @@ impl AppsMutation {
             }
             if let Some(b) = input.by_staff_with_ids.as_ref() {
                 if b.ids.len() > MAX_ITEMS_LIMIT {
-                    return Ok(err(format!("Cannot specify more than {MAX_ITEMS_LIMIT} items.")));
+                    return Ok(gen::AppProblemDismiss {
+                        errors: vec![gen::AppProblemDismissError {
+                            field: Some("ids".into()),
+                            code: Some("INVALID".into()),
+                            message: Some(format!("Cannot specify more than {MAX_ITEMS_LIMIT} items.")),
+                        }],
+                    });
                 }
                 for i in &b.ids {
                     match parse_typed_int_gid(&i.0, "AppProblem") {
@@ -2052,7 +2062,13 @@ impl AppsMutation {
             }
             if let Some(b) = input.by_staff_with_keys.as_ref() {
                 if b.keys.len() > MAX_ITEMS_LIMIT {
-                    return Ok(err(format!("Cannot specify more than {MAX_ITEMS_LIMIT} items.")));
+                    return Ok(gen::AppProblemDismiss {
+                        errors: vec![gen::AppProblemDismissError {
+                            field: Some("keys".into()),
+                            code: Some("INVALID".into()),
+                            message: Some(format!("Cannot specify more than {MAX_ITEMS_LIMIT} items.")),
+                        }],
+                    });
                 }
                 keys.extend(b.keys.clone());
                 match parse_typed_int_gid(&b.app.0, "App") {

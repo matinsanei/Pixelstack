@@ -639,6 +639,12 @@ pub struct AppProblemDismiss {
 #[graphql(name = "AppProblemDismissError", complex)]
 pub struct AppProblemDismissError {
 
+    #[graphql(name = "field")]
+    pub field: Option<String>,
+
+    #[graphql(name = "code")]
+    pub code: Option<String>,
+
     #[graphql(name = "message")]
     pub message: Option<String>,
 
@@ -646,10 +652,6 @@ pub struct AppProblemDismissError {
 
 #[ComplexObject]
 impl AppProblemDismissError {
-    #[graphql(name = "field")]
-    async fn field(&self) -> Option<String> { None }
-    #[graphql(name = "code")]
-    async fn code(&self) -> Option<String> { None }
 }
 
 
@@ -1770,6 +1772,22 @@ pub struct AttributeValue {
 
 #[ComplexObject]
 impl AttributeValue {
+
+    #[graphql(name = "externalReference")]
+    async fn external_reference(&self, ctx: &Context<'_>) -> Option<String> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let vid = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::attribute_attributevalue::Entity::find_by_id(vid)
+            .select_only()
+            .column(saleor_rustify_db::entities::attribute_attributevalue::Column::ExternalReference)
+            .into_tuple::<Option<String>>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+            .flatten()
+    }
 
     #[graphql(name = "translation")]
     async fn translation(&self, ctx: &Context<'_>, #[graphql(name = "languageCode")] _arg_language_code: LanguageCodeEnum) -> Option<AttributeValueTranslation> {
@@ -6191,7 +6209,7 @@ pub struct Order {
     #[graphql(name = "grantedRefunds")]
     pub granted_refunds: Vec<OrderGrantedRefund>,
 
-    #[graphql(name = "totalGrantedRefund")]
+    #[graphql(skip)]
     pub total_granted_refund: Option<crate::common::Money>,
 
     #[graphql(name = "totalRefunded")]
@@ -6235,6 +6253,12 @@ pub struct Order {
 
 #[ComplexObject]
 impl Order {
+
+    #[graphql(name = "totalGrantedRefund")]
+    async fn total_granted_refund_gated(&self, ctx: &Context<'_>) -> Result<Option<crate::common::Money>> {
+        crate::account::require_perm(ctx, "manage_orders").await?;
+        Ok(self.total_granted_refund.clone())
+    }
 
     #[graphql(name = "languageCodeEnum")]
     async fn language_code_enum(&self) -> Option<LanguageCodeEnum> {
@@ -12639,13 +12663,13 @@ impl TaxConfiguration {
 
     #[graphql(name = "privateMetafield")]
     pub async fn private_metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
-        crate::account::require_staff_or_app(ctx).await?;
+        crate::account::require_any_perm(ctx, &["manage_taxes", "manage_channels"]).await?;
         Ok(crate::common::meta_get(&self.private_metadata, &key))
     }
 
     #[graphql(name = "privateMetafields")]
     pub async fn private_metafields(&self, ctx: &Context<'_>, #[graphql(name = "keys")] keys: Option<Vec<String>>) -> Result<Option<crate::common::GqlMetadata>> {
-        crate::account::require_staff_or_app(ctx).await?;
+        crate::account::require_any_perm(ctx, &["manage_taxes", "manage_channels"]).await?;
         Ok(crate::common::meta_map(&self.private_metadata, keys))
     }
 
@@ -12657,7 +12681,7 @@ impl TaxConfiguration {
 
     #[graphql(name = "privateMetadata")]
     pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
-        crate::account::require_staff_or_app(ctx).await?;
+        crate::account::require_any_perm(ctx, &["manage_taxes", "manage_channels"]).await?;
         Ok(self.private_metadata.clone())
     }
 

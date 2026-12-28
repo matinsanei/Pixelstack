@@ -1837,7 +1837,8 @@ impl TranslationMutation {
     async fn product_translate(
         &self,
         ctx: &Context<'_>,
-        id: ID,
+        id: Option<ID>,
+        #[graphql(name = "externalReference")] external_reference: Option<String>,
         input: gen::TranslationInput,
         #[graphql(name = "languageCode")] language_code: gen::LanguageCodeEnum,
     ) -> Result<gen::ProductTranslate> {
@@ -1855,15 +1856,61 @@ impl TranslationMutation {
                 product: None,
             });
         }
-        let eid = match parse_tr_gid(&id, &["Product", "ProductTranslatableContent"]) {
-            Ok(e) => e,
-            Err(err) => {
+        let eid = if let Some(ref ext) = external_reference {
+            if id.is_some() {
                 return Ok(gen::ProductTranslate {
-                    errors: vec![err],
+                    errors: vec![gen::TranslationError {
+                        field: Some("id".into()),
+                        code: Some("INVALID".into()),
+                        message: Some("Argument 'id' cannot be combined with 'externalReference'".into()),
+                    }],
                     product: None,
                 });
             }
+            use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+            match saleor_rustify_db::entities::product_product::Entity::find()
+                .select_only()
+                .column(saleor_rustify_db::entities::product_product::Column::Id)
+                .filter(saleor_rustify_db::entities::product_product::Column::ExternalReference.eq(ext.as_str()))
+                .into_tuple::<i32>()
+                .one(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?
+            {
+                Some(e) => e,
+                None => {
+                    return Ok(gen::ProductTranslate {
+                        errors: vec![gen::TranslationError {
+                            field: Some("externalReference".into()),
+                            code: Some("NOT_FOUND".into()),
+                            message: Some(format!("Couldn't resolve to a node: {ext}")),
+                        }],
+                        product: None,
+                    });
+                }
+            }
+        } else {
+            let Some(ref raw_id) = id else {
+                return Ok(gen::ProductTranslate {
+                    errors: vec![gen::TranslationError {
+                        field: Some("id".into()),
+                        code: Some("REQUIRED".into()),
+                        message: Some("At least one of arguments is required: 'id', 'externalReference'.".into()),
+                    }],
+                    product: None,
+                });
+            };
+            match parse_tr_gid(raw_id, &["Product", "ProductTranslatableContent"]) {
+                Ok(e) => e,
+                Err(err) => {
+                    return Ok(gen::ProductTranslate {
+                        errors: vec![err],
+                        product: None,
+                    });
+                }
+            }
         };
+        let id = id.unwrap_or_else(|| ID(common::gid("Product", eid)));
         if let Some(err) = check_max_len("name", &input.name, 250)
             .or_else(|| check_max_len("slug", &input.slug, 255))
             .or_else(|| check_max_len("seoTitle", &input.seo_title, 70))

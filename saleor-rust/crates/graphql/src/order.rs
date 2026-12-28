@@ -3184,6 +3184,21 @@ impl OrderMutation {
             .0
             .parse::<rust_decimal::Decimal>()
             .unwrap_or(rust_decimal::Decimal::ZERO);
+        if order_has_gift_card_lines(db, oid).await? {
+            return Ok(gen::OrderRefund {
+                order: None,
+                errors: vec![gen::OrderError {
+                    field: Some("id".into()),
+                    message: Some("Cannot refund order with gift card lines.".into()),
+                    code: Some("CANNOT_REFUND".into()),
+                    warehouse: None,
+                    order_lines: vec![],
+                    address_type: None,
+                    promo_code_details: None,
+                    variants: vec![],
+                }],
+            });
+        }
         if let Err(e) = saleor_rustify_db::order_ops::refund_order(db, oid, amt, if uid > 0 { Some(uid) } else { None }).await {
             let msg = e.to_string();
             let mut err = oerr(if msg.contains("nothing available to refund") || msg.contains("no payment") {

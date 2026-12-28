@@ -272,6 +272,41 @@ impl GqlCheckout {
         Some(c)
     }
 
+    #[graphql(name = "stockReservationExpires")]
+    async fn stock_reservation_expires(&self, ctx: &Context<'_>) -> Option<chrono::DateTime<chrono::Utc>> {
+        let db = ctx.data_opt::<GqlContext>().and_then(|g| g.db().ok())?;
+        let tok = uuid::Uuid::parse_str(&self.token).ok()?;
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+        let line_ids: Vec<uuid::Uuid> = saleor_rustify_db::entities::checkout_checkoutline::Entity::find()
+            .select_only()
+            .column(saleor_rustify_db::entities::checkout_checkoutline::Column::Id)
+            .filter(saleor_rustify_db::entities::checkout_checkoutline::Column::CheckoutId.eq(tok))
+            .into_tuple::<uuid::Uuid>()
+            .all(db)
+            .await
+            .ok()?;
+        if line_ids.is_empty() {
+            return None;
+        }
+        let r1 = saleor_rustify_db::entities::warehouse_reservation::Entity::find()
+            .select_only()
+            .column(saleor_rustify_db::entities::warehouse_reservation::Column::ReservedUntil)
+            .filter(saleor_rustify_db::entities::warehouse_reservation::Column::CheckoutLineId.is_in(line_ids.clone()))
+            .into_tuple::<chrono::DateTime<chrono::FixedOffset>>()
+            .all(db)
+            .await
+            .unwrap_or_default();
+        let r2 = saleor_rustify_db::entities::warehouse_preorderreservation::Entity::find()
+            .select_only()
+            .column(saleor_rustify_db::entities::warehouse_preorderreservation::Column::ReservedUntil)
+            .filter(saleor_rustify_db::entities::warehouse_preorderreservation::Column::CheckoutLineId.is_in(line_ids))
+            .into_tuple::<chrono::DateTime<chrono::FixedOffset>>()
+            .all(db)
+            .await
+            .unwrap_or_default();
+        r1.into_iter().chain(r2).map(|d| d.with_timezone(&chrono::Utc)).min()
+    }
+
     #[graphql(name = "displayGrossPrices")]
     async fn display_gross_prices(&self, ctx: &Context<'_>) -> bool {
         let Some(db) = ctx.data_opt::<GqlContext>().and_then(|g| g.db().ok()) else {
@@ -2247,7 +2282,7 @@ fn validate_checkout_address(
     let mut city = city;
     let mut country_area = country_area;
     if normalize && !invalid_format {
-        if matches!(country.as_str(), "US" | "PL" | "DE" | "XK") {
+        if matches!(country.as_str(), "US" | "PL" | "DE" | "XK" | "CZ") {
             city = city.to_uppercase();
         }
         if country == "CH" {
