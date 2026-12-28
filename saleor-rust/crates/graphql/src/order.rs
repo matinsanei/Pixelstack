@@ -150,6 +150,7 @@ fn clean_db_err_msg(msg: String) -> String {
     msg.trim_start_matches("database error: ")
         .trim_start_matches("Custom Error: ")
         .trim_start_matches("draft order error: ")
+        .trim_start_matches("order error: ")
         .to_string()
 }
 
@@ -889,6 +890,7 @@ pub(crate) async fn to_gen_order(
     // this, so the per-order cost lands only where it's rendered).
     let mut transactions = vec![];
     let mut txn_charged_sum = rust_decimal::Decimal::ZERO;
+    let mut txn_authorized_sum = rust_decimal::Decimal::ZERO;
     let mut txn_charge_pending_sum = rust_decimal::Decimal::ZERO;
     let mut txn_refunded_sum = rust_decimal::Decimal::ZERO;
     let mut txn_refund_pending_sum = rust_decimal::Decimal::ZERO;
@@ -906,10 +908,12 @@ pub(crate) async fn to_gen_order(
             rust_decimal::Decimal,
             rust_decimal::Decimal,
             rust_decimal::Decimal,
+            rust_decimal::Decimal,
         )> = saleor_rustify_db::entities::payment_transactionitem::Entity::find()
             .select_only()
             .column(TCol::Id)
             .column(TCol::ChargedValue)
+            .column(TCol::AuthorizedValue)
             .column(TCol::ChargePendingValue)
             .column(TCol::RefundedValue)
             .column(TCol::RefundPendingValue)
@@ -923,8 +927,9 @@ pub(crate) async fn to_gen_order(
         if !trows.is_empty() {
             has_txns = true;
         }
-        for (tid, ch, chp, rf, rfp, aup, cnp) in trows {
+        for (tid, ch, au, chp, rf, rfp, aup, cnp) in trows {
             txn_charged_sum += ch;
+            txn_authorized_sum += au;
             txn_charge_pending_sum += chp;
             txn_refunded_sum += rf;
             txn_refund_pending_sum += rfp;
@@ -1635,7 +1640,28 @@ pub(crate) async fn to_gen_order(
         total_authorize_pending: Some(to_gql_money(txn_auth_pending_sum, h.currency.clone())),
         total_charge_pending: Some(to_gql_money(txn_charge_pending_sum, h.currency.clone())),
         total_cancel_pending: Some(to_gql_money(txn_cancel_pending_sum, h.currency.clone())),
-        total_remaining_grant: None,
+        total_remaining_grant: Some(to_gql_money(
+            {
+                let total_granted_capped = total_granted_exact.min(h.total_gross_amount);
+                if has_txns {
+                    let processed_amount = txn_charged_sum
+                        + txn_authorized_sum
+                        + txn_refunded_sum
+                        + txn_charge_pending_sum
+                        + txn_auth_pending_sum
+                        + txn_cancel_pending_sum
+                        + txn_refund_pending_sum;
+                    let processed_no_cancel = processed_amount - txn_cancel_pending_sum;
+                    let refunded_amount = txn_refunded_sum + txn_refund_pending_sum;
+                    let already_granted = (refunded_amount - (processed_no_cancel - h.total_gross_amount))
+                        .max(rust_decimal::Decimal::ZERO);
+                    (total_granted_capped - already_granted).max(rust_decimal::Decimal::ZERO)
+                } else {
+                    (total_granted_capped - txn_refunded_sum).max(rust_decimal::Decimal::ZERO)
+                }
+            },
+            h.currency.clone(),
+        )),
         available_shipping_methods: vec![],
         can_finalize: Some(can_finalize),
         original: None,

@@ -1094,6 +1094,7 @@ input AttributeValueWhereInput {
 input AttributeWhereInput {
 	metadata: [MetadataFilter!]
 	ids: [ID!]
+	externalReference: StringFilterInput
 	name: StringFilterInput
 	slug: StringFilterInput
 	withChoices: Boolean
@@ -6154,11 +6155,11 @@ type Mutation {
 	"""
 	webhookCreate(input: WebhookCreateInput!): WebhookCreate!
 	"""
-	Update a webhook (Django `webhookUpdate`; staff use `id`).
+	Update a webhook (Django `webhookUpdate`; staff use `id`, apps may use `id` or `identifier`).
 	"""
 	webhookUpdate(id: ID, identifier: String, input: WebhookUpdateInput!): WebhookUpdate!
 	"""
-	Delete a webhook (Django `webhookDelete`; staff use `id`).
+	Delete a webhook (Django `webhookDelete`; staff use `id`, apps may use `id` or `identifier`).
 	"""
 	webhookDelete(id: ID, identifier: String): WebhookDelete!
 	"""
@@ -8916,6 +8917,7 @@ type ProductVariantUpdate {
 input ProductVariantWhereInput {
 	metadata: [MetadataFilter!]
 	ids: [ID!]
+	externalReference: StringFilterInput
 	sku: StringFilterInput
 	updatedAt: DateTimeRangeInput
 	attributes: [AssignedAttributeWhereInput!]
@@ -8926,6 +8928,7 @@ input ProductVariantWhereInput {
 input ProductWhereInput {
 	metadata: [MetadataFilter!]
 	ids: [ID!]
+	externalReference: StringFilterInput
 	name: StringFilterInput
 	slug: StringFilterInput
 	productType: GlobalIDFilterInput

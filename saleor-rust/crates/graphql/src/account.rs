@@ -704,6 +704,219 @@ async fn slim_user_row(db: &sea_orm::DatabaseConnection, uid: i32) -> Result<Opt
 #[derive(Default)]
 pub struct AccountQuery;
 
+/// Compile Saleor `CustomerWhereInput` into a parameterized SeaORM `Condition`.
+/// Returns `None` when a provided filter object has no usable operator
+/// (upstream Saleor returns an empty queryset in that case).
+fn customer_where_cond(w: &gen::CustomerWhereInput) -> Option<sea_orm::Condition> {
+    use saleor_rustify_db::entities::account_user::Column as UCol;
+    use sea_orm::sea_query::Expr;
+    use sea_orm::{ColumnTrait, Condition};
+
+    let mut cond = Condition::all();
+    let mut matched_none = false;
+
+    if let Some(ids_raw) = w.ids.as_ref() {
+        let ids: Vec<i32> = ids_raw
+            .iter()
+            .filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0))
+            .collect();
+        if ids.is_empty() {
+            return None;
+        }
+        cond = cond.add(UCol::Id.is_in(ids));
+    }
+    let apply_str = |c: &mut Condition, f: Option<&gen::StringFilterInput>, col: UCol| -> bool {
+        let Some(f) = f else { return true };
+        if let Some(eq) = f.eq.as_ref() {
+            *c = c.clone().add(col.eq(eq.clone()));
+            return true;
+        }
+        if let Some(one) = f.one_of.as_ref() {
+            if one.is_empty() {
+                return false;
+            }
+            *c = c.clone().add(col.is_in(one.clone()));
+            return true;
+        }
+        false
+    };
+    if !apply_str(&mut cond, w.email.as_ref(), UCol::Email)
+        || !apply_str(&mut cond, w.first_name.as_ref(), UCol::FirstName)
+        || !apply_str(&mut cond, w.last_name.as_ref(), UCol::LastName)
+    {
+        matched_none = true;
+    }
+    if let Some(a) = w.is_active {
+        cond = cond.add(UCol::IsActive.eq(a));
+    }
+    if let Some(r) = w.date_joined.as_ref() {
+        if r.gte.is_none() && r.lte.is_none() {
+            return None;
+        }
+        if let Some(gte) = r.gte { cond = cond.add(UCol::DateJoined.gte(gte)); }
+        if let Some(lte) = r.lte { cond = cond.add(UCol::DateJoined.lte(lte)); }
+    }
+    if let Some(r) = w.updated_at.as_ref() {
+        if r.gte.is_none() && r.lte.is_none() {
+            return None;
+        }
+        if let Some(gte) = r.gte { cond = cond.add(UCol::UpdatedAt.gte(gte)); }
+        if let Some(lte) = r.lte { cond = cond.add(UCol::UpdatedAt.lte(lte)); }
+    }
+    if let Some(r) = w.placed_orders_at.as_ref() {
+        if r.gte.is_none() && r.lte.is_none() {
+            return None;
+        }
+        if let Some(gte) = r.gte {
+            cond = cond.add(Expr::cust_with_values(
+                "EXISTS (SELECT 1 FROM order_order o WHERE o.user_id = account_user.id AND o.created_at >= $1)",
+                [gte],
+            ));
+        }
+        if let Some(lte) = r.lte {
+            cond = cond.add(Expr::cust_with_values(
+                "EXISTS (SELECT 1 FROM order_order o WHERE o.user_id = account_user.id AND o.created_at <= $1)",
+                [lte],
+            ));
+        }
+    }
+    if let Some(nf) = w.number_of_orders.as_ref() {
+        if let Some(eq) = nf.eq {
+            cond = cond.add(UCol::NumberOfOrders.eq(eq));
+        } else if let Some(one) = nf.one_of.as_ref().filter(|v| !v.is_empty()) {
+            cond = cond.add(UCol::NumberOfOrders.is_in(one.clone()));
+        } else if let Some(r) = nf.range.as_ref() {
+            if r.gte.is_none() && r.lte.is_none() {
+                return None;
+            }
+            if let Some(gte) = r.gte { cond = cond.add(UCol::NumberOfOrders.gte(gte)); }
+            if let Some(lte) = r.lte { cond = cond.add(UCol::NumberOfOrders.lte(lte)); }
+        } else {
+            return None;
+        }
+    }
+    if let Some(md) = w.metadata.as_ref() {
+        match md.value.as_ref() {
+            None => {
+                cond = cond.add(Expr::cust_with_values(
+                    "(account_user.metadata ? $1)",
+                    [md.key.clone()],
+                ));
+            }
+            Some(v) => {
+                if let Some(eq) = v.eq.as_ref() {
+                    cond = cond.add(Expr::cust_with_values(
+                        "(account_user.metadata ->> $1) = $2",
+                        [md.key.clone(), eq.clone()],
+                    ));
+                } else if let Some(one) = v.one_of.as_ref().filter(|x| !x.is_empty()) {
+                    let mut any = Condition::any();
+                    for val in one {
+                        any = any.add(Expr::cust_with_values(
+                            "(account_user.metadata ->> $1) = $2",
+                            [md.key.clone(), val.clone()],
+                        ));
+                    }
+                    cond = cond.add(any);
+                } else {
+                    return None;
+                }
+            }
+        }
+    }
+    if let Some(ct) = w.customer_type.as_ref() {
+        if let Some(eq) = ct.eq.as_ref() {
+            let Some(cid) = saleor_rustify_db::catalog::parse_gid(&eq.0) else { return None };
+            cond = cond.add(UCol::CustomerTypeId.eq(cid));
+        } else if let Some(one) = ct.one_of.as_ref() {
+            let cids: Vec<i32> = one.iter().filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0)).collect();
+            if cids.is_empty() {
+                return None;
+            }
+            cond = cond.add(UCol::CustomerTypeId.is_in(cids));
+        } else {
+            return None;
+        }
+    }
+    if let Some(af) = w.addresses.as_ref() {
+        let mut used = false;
+        if let Some(pf) = af.phone_number.as_ref() {
+            used = true;
+            if let Some(eq) = pf.eq.as_ref() {
+                cond = cond.add(Expr::cust_with_values(
+                    "EXISTS (SELECT 1 FROM account_user_addresses ua JOIN account_address a ON a.id = ua.address_id WHERE ua.user_id = account_user.id AND a.phone = $1)",
+                    [eq.clone()],
+                ));
+            } else if let Some(one) = pf.one_of.as_ref().filter(|v| !v.is_empty()) {
+                let mut any = Condition::any();
+                for p in one {
+                    any = any.add(Expr::cust_with_values(
+                        "EXISTS (SELECT 1 FROM account_user_addresses ua JOIN account_address a ON a.id = ua.address_id WHERE ua.user_id = account_user.id AND a.phone = $1)",
+                        [p.clone()],
+                    ));
+                }
+                cond = cond.add(any);
+            } else {
+                return None;
+            }
+        }
+        if let Some(cf) = af.country.as_ref() {
+            used = true;
+            if let Some(eq) = cf.eq.as_ref() {
+                let cc = format!("{eq:?}").to_uppercase();
+                cond = cond.add(Expr::cust_with_values(
+                    "EXISTS (SELECT 1 FROM account_user_addresses ua JOIN account_address a ON a.id = ua.address_id WHERE ua.user_id = account_user.id AND a.country = $1)",
+                    [cc],
+                ));
+            } else if let Some(one) = cf.one_of.as_ref().filter(|v| !v.is_empty()) {
+                let mut any = Condition::any();
+                for c in one {
+                    any = any.add(Expr::cust_with_values(
+                        "EXISTS (SELECT 1 FROM account_user_addresses ua JOIN account_address a ON a.id = ua.address_id WHERE ua.user_id = account_user.id AND a.country = $1)",
+                        [format!("{c:?}").to_uppercase()],
+                    ));
+                }
+                cond = cond.add(any);
+            } else if let Some(not) = cf.not_one_of.as_ref().filter(|v| !v.is_empty()) {
+                for c in not {
+                    cond = cond.add(Expr::cust_with_values(
+                        "NOT EXISTS (SELECT 1 FROM account_user_addresses ua JOIN account_address a ON a.id = ua.address_id WHERE ua.user_id = account_user.id AND a.country = $1)",
+                        [format!("{c:?}").to_uppercase()],
+                    ));
+                }
+            } else {
+                return None;
+            }
+        }
+        if !used {
+            return None;
+        }
+    }
+    if matched_none {
+        return None;
+    }
+    if let Some(ands) = w.and.as_ref().filter(|v| !v.is_empty()) {
+        for sub in ands {
+            cond = cond.add(customer_where_cond(sub)?);
+        }
+    }
+    if let Some(ors) = w.or.as_ref().filter(|v| !v.is_empty()) {
+        let mut any = Condition::any();
+        let mut got = false;
+        for sub in ors {
+            if let Some(sc) = customer_where_cond(sub) {
+                any = any.add(sc);
+                got = true;
+            }
+        }
+        if !got {
+            return None;
+        }
+        cond = cond.add(any);
+    }
+    Some(cond)
+}
+
 #[Object]
 impl AccountQuery {
     /// Address validation rules (Django `addressValidationRules`).
@@ -755,10 +968,7 @@ impl AccountQuery {
         search: Option<String>,
     ) -> Result<gen::UserCountableConnection> {
         require_any_perm(ctx, &["manage_users", "manage_orders"]).await?;
-        let _ = (before, last);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let off = after.and_then(|c| crate::common::decode_cursor(&c)).unwrap_or(0);
-        let lim = first.unwrap_or(20).clamp(1, 100) as usize;
         use saleor_rustify_db::entities::account_user::{Column as UCol, Entity as UEnt};
         use sea_orm::{ColumnTrait, Condition, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
         let mut cond = Condition::all().add(UCol::IsStaff.eq(false));
@@ -770,21 +980,20 @@ impl AccountQuery {
             if let Some(s) = flt.search.as_ref() { search_terms.push(s.clone()); }
         }
         if let Some(w) = where_input.as_ref() {
-            let ids = crate::catalog::gid_vec(w.ids.clone());
-            if !ids.is_empty() { cond = cond.add(UCol::Id.is_in(ids)); }
-            let (eq, one) = crate::catalog::str_filter(w.email.clone());
-            if let Some(e) = eq { cond = cond.add(UCol::Email.eq(e)); }
-            if !one.is_empty() { cond = cond.add(UCol::Email.is_in(one)); }
-            let (feq, fone) = crate::catalog::str_filter(w.first_name.clone());
-            if let Some(e) = feq { cond = cond.add(UCol::FirstName.eq(e)); }
-            if !fone.is_empty() { cond = cond.add(UCol::FirstName.is_in(fone)); }
-            let (leq, lone) = crate::catalog::str_filter(w.last_name.clone());
-            if let Some(e) = leq { cond = cond.add(UCol::LastName.eq(e)); }
-            if !lone.is_empty() { cond = cond.add(UCol::LastName.is_in(lone)); }
-            if let Some(a) = w.is_active { cond = cond.add(UCol::IsActive.eq(a)); }
-            if let Some(r) = w.date_joined.as_ref() {
-                if let Some(gte) = r.gte { cond = cond.add(UCol::DateJoined.gte(gte)); }
-                if let Some(lte) = r.lte { cond = cond.add(UCol::DateJoined.lte(lte)); }
+            match customer_where_cond(w) {
+                Some(wc) => cond = cond.add(wc),
+                None => {
+                    return Ok(gen::UserCountableConnection {
+                        page_info: Some(crate::common::PageInfo {
+                            has_next_page: false,
+                            has_previous_page: false,
+                            start_cursor: None,
+                            end_cursor: None,
+                        }),
+                        edges: vec![],
+                        total_count: Some(0),
+                    });
+                }
             }
         }
         for s in search_terms.iter().map(|s| s.trim()).filter(|s| !s.is_empty()) {
@@ -818,18 +1027,28 @@ impl AccountQuery {
             .await
             .map_err(|e| Error::new(e.to_string()))?;
         let total = rows.len() as i32;
+        let (start, end, has_previous_page, has_next_page) = crate::common::page_window(
+            rows.len(),
+            first,
+            after.as_deref(),
+            last,
+            before.as_deref(),
+            100,
+        );
         let mut edges = vec![];
-        for (i, (uid, email, first, last, staff, active, joined)) in rows.into_iter().skip(off).take(lim).enumerate() {
+        for (i, (uid, email, first, last, staff, active, joined)) in rows.into_iter().skip(start).take(end.saturating_sub(start)).enumerate() {
             // Slim row: the list fragment needs identity fields only, and
             // per-row orders resolve via the real User.orders method.
             let node = slim_list_user(uid, email, first, last, staff, active, joined);
             edges.push(gen::UserCountableEdge {
                 node: Some(node),
-                cursor: Some(crate::common::encode_cursor(off + i)),
+                cursor: Some(crate::common::encode_cursor(start + i + 1)),
             });
         }
+        let start_cursor = edges.first().and_then(|e| e.cursor.clone());
+        let end_cursor = edges.last().and_then(|e| e.cursor.clone());
         Ok(gen::UserCountableConnection {
-            page_info: Some(crate::common::PageInfo { has_next_page: off + lim < total as usize, has_previous_page: off > 0, start_cursor: None, end_cursor: None }),
+            page_info: Some(crate::common::PageInfo { has_next_page, has_previous_page, start_cursor, end_cursor }),
             edges,
             total_count: Some(total),
         })

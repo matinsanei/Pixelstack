@@ -1042,18 +1042,36 @@ pub(crate) async fn mini_app(db: &sea_orm::DatabaseConnection, aid: i32) -> Resu
     }))
 }
 
+/// Match Saleor webhook mutation permissions:
+/// `(AppPermission.MANAGE_APPS, AuthorizationFilters.AUTHENTICATED_APP)`.
+/// Returns `Ok(Some(app_id))` when called by an authenticated app (caller must
+/// scope operations to `app_id`), or `Ok(None)` for staff with `manage_apps`.
+async fn require_app_or_manage_apps(
+    ctx: &Context<'_>,
+    db: &sea_orm::DatabaseConnection,
+) -> Result<Option<i32>> {
+    if let Ok(app_id) = crate::account::app_caller(ctx, db).await {
+        return Ok(Some(app_id));
+    }
+    let _ = crate::account::require_user_perm(ctx, "manage_apps").await?;
+    Ok(None)
+}
+
 #[Object]
 impl AppsMutation {
     /// Create a webhook on an app (Django `webhookCreate`).
     async fn webhook_create(&self, ctx: &Context<'_>, input: gen::WebhookCreateInput) -> Result<gen::WebhookCreate> {
-        let actor = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
+        let caller_app = require_app_or_manage_apps(ctx, db).await?;
         let err = |m: String| gen::WebhookCreate { errors: vec![wherr(None, m)], webhook: None };
         let app_id = match input.app.as_ref().and_then(|a| saleor_rustify_db::catalog::parse_gid(&a.0)) {
             Some(a) => a,
-            None => return Ok(err("app is required".into())),
+            None => match caller_app {
+                Some(a) => a,
+                None => return Ok(err("app is required".into())),
+            },
         };
-        if let Some(caller_app) = crate::account::app_scope(ctx, db, actor).await? {
+        if let Some(caller_app) = caller_app {
             if app_id != caller_app {
                 return Ok(err("permission denied: app can only create webhooks for itself".into()));
             }
@@ -1080,18 +1098,36 @@ impl AppsMutation {
         Ok(gen::WebhookCreate { errors: vec![], webhook: assemble_webhook(db, hid).await? })
     }
 
-    /// Update a webhook (Django `webhookUpdate`; staff use `id`).
+    /// Update a webhook (Django `webhookUpdate`; staff use `id`, apps may use `id` or `identifier`).
     async fn webhook_update(
         &self, ctx: &Context<'_>, id: Option<ID>, identifier: Option<String>, input: gen::WebhookUpdateInput,
     ) -> Result<gen::WebhookUpdate> {
-        let actor = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
+        let caller_app = require_app_or_manage_apps(ctx, db).await?;
         let err = |m: String| gen::WebhookUpdate { errors: vec![wherr(None, m)], webhook: None };
         let hid = match id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)) {
             Some(h) => h,
-            None => return Ok(err("id is required for staff updates".into())),
+            None => match (identifier.as_deref(), caller_app) {
+                (Some(ident), Some(app_id)) => {
+                    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+                    match saleor_rustify_db::entities::webhook_webhook::Entity::find()
+                        .select_only()
+                        .column(saleor_rustify_db::entities::webhook_webhook::Column::Id)
+                        .filter(saleor_rustify_db::entities::webhook_webhook::Column::AppId.eq(app_id))
+                        .filter(saleor_rustify_db::entities::webhook_webhook::Column::Identifier.eq(ident))
+                        .into_tuple::<i32>()
+                        .one(db)
+                        .await
+                        .map_err(|e| Error::new(e.to_string()))?
+                    {
+                        Some(h) => h,
+                        None => return Ok(err(format!("Couldn't resolve webhook with identifier: {ident}"))),
+                    }
+                }
+                _ => return Ok(err("id is required for staff updates".into())),
+            },
         };
-        if let Some(caller_app) = crate::account::app_scope(ctx, db, actor).await? {
+        if let Some(caller_app) = caller_app {
             use sea_orm::EntityTrait;
             let row = saleor_rustify_db::entities::webhook_webhook::Entity::find_by_id(hid)
                 .one(db).await.map_err(|e| Error::new(e.to_string()))?;
@@ -1100,7 +1136,6 @@ impl AppsMutation {
                 _ => return Ok(err("permission denied: webhook belongs to another app".into())),
             }
         }
-        let _ = identifier; // app-scoped identifier path (apps surface milestone)
         let headers = input.custom_headers.as_ref().map(|h| serde_json::from_str::<serde_json::Value>(&h.0).unwrap_or(serde_json::Value::Null));
         let has_events = input.events.is_some() || input.async_events.is_some() || input.sync_events.is_some();
         if let Err(e) = saleor_rustify_db::webhooks::update_hook(db, hid, &saleor_rustify_db::webhooks::HookPatch {
@@ -1118,17 +1153,34 @@ impl AppsMutation {
         Ok(gen::WebhookUpdate { errors: vec![], webhook: assemble_webhook(db, hid).await? })
     }
 
-    /// Delete a webhook (Django `webhookDelete`; staff use `id`).
+    /// Delete a webhook (Django `webhookDelete`; staff use `id`, apps may use `id` or `identifier`).
     async fn webhook_delete(&self, ctx: &Context<'_>, id: Option<ID>, identifier: Option<String>) -> Result<gen::WebhookDelete> {
-        let actor = crate::account::require_perm(ctx, "manage_apps").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let _ = identifier;
+        let caller_app = require_app_or_manage_apps(ctx, db).await?;
         let hid = match id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)) {
             Some(h) => h,
-            None => return Ok(gen::WebhookDelete { errors: vec![wherr(None, "id is required".into())], webhook: None }),
+            None => match (identifier.as_deref(), caller_app) {
+                (Some(ident), Some(app_id)) => {
+                    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+                    match saleor_rustify_db::entities::webhook_webhook::Entity::find()
+                        .select_only()
+                        .column(saleor_rustify_db::entities::webhook_webhook::Column::Id)
+                        .filter(saleor_rustify_db::entities::webhook_webhook::Column::AppId.eq(app_id))
+                        .filter(saleor_rustify_db::entities::webhook_webhook::Column::Identifier.eq(ident))
+                        .into_tuple::<i32>()
+                        .one(db)
+                        .await
+                        .map_err(|e| Error::new(e.to_string()))?
+                    {
+                        Some(h) => h,
+                        None => return Ok(gen::WebhookDelete { errors: vec![wherr(None, format!("Couldn't resolve webhook with identifier: {ident}"))], webhook: None }),
+                    }
+                }
+                _ => return Ok(gen::WebhookDelete { errors: vec![wherr(None, "id is required".into())], webhook: None }),
+            },
         };
         let existing_webhook = assemble_webhook(db, hid).await.ok().flatten();
-        if let Some(caller_app) = crate::account::app_scope(ctx, db, actor).await? {
+        if let Some(caller_app) = caller_app {
             use sea_orm::EntityTrait;
             let row = saleor_rustify_db::entities::webhook_webhook::Entity::find_by_id(hid)
                 .one(db).await.map_err(|e| Error::new(e.to_string()))?;

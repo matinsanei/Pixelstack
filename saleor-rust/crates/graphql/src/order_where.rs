@@ -494,6 +494,255 @@ fn status_cond(f: &gen::OrderStatusEnumFilterInput) -> Option<Condition> {
     }
 }
 
+fn fulfillment_status_db(s: &gen::FulfillmentStatus) -> Vec<String> {
+    match s {
+        gen::FulfillmentStatus::FULFILLED => vec!["fulfilled".into()],
+        gen::FulfillmentStatus::REFUNDED => vec!["refunded".into()],
+        gen::FulfillmentStatus::RETURNED => vec!["returned".into()],
+        gen::FulfillmentStatus::REPLACED => vec!["replaced".into()],
+        gen::FulfillmentStatus::REFUNDEDANDRETURNED => {
+            vec!["refunded and returned".into(), "refunded_and_returned".into()]
+        }
+        gen::FulfillmentStatus::CANCELED => vec!["canceled".into()],
+        gen::FulfillmentStatus::WAITINGFORAPPROVAL => {
+            vec!["waiting for approval".into(), "waiting_for_approval".into()]
+        }
+    }
+}
+
+fn payment_method_type_db(t: &gen::PaymentMethodTypeEnum) -> &'static str {
+    match t {
+        gen::PaymentMethodTypeEnum::CARD => "card",
+        gen::PaymentMethodTypeEnum::OTHER => "other",
+        gen::PaymentMethodTypeEnum::GIFTCARD => "gift_card",
+    }
+}
+
+fn string_filter_sql(
+    f: &gen::StringFilterInput,
+    col_sql: &str,
+    params: &mut Vec<sea_orm::Value>,
+) -> Option<String> {
+    if let Some(eq) = f.eq.as_ref() {
+        params.push(eq.clone().into());
+        return Some(format!("{col_sql} = ${}", params.len()));
+    }
+    if let Some(one) = f.one_of.as_ref() {
+        if one.is_empty() {
+            return None;
+        }
+        params.push(one.clone().into());
+        return Some(format!("{col_sql} = ANY(${})", params.len()));
+    }
+    None
+}
+
+fn fulfillments_cond(items: &[gen::FulfillmentFilterInput]) -> Option<Condition> {
+    let mut c = Condition::all();
+    for item in items {
+        let mut f_preds: Vec<String> = vec!["f.order_id = order_order.id".into()];
+        let mut params: Vec<sea_orm::Value> = vec![];
+        let mut used = false;
+        if let Some(st) = item.status.as_ref() {
+            used = true;
+            let vals: Vec<String> = if let Some(eq) = st.eq.as_ref() {
+                fulfillment_status_db(eq)
+            } else {
+                st.one_of
+                    .as_ref()
+                    .map(|v| v.iter().flat_map(fulfillment_status_db).collect())
+                    .unwrap_or_default()
+            };
+            if vals.is_empty() {
+                return None;
+            }
+            params.push(vals.into());
+            f_preds.push(format!("f.status = ANY(${})", params.len()));
+        }
+        if let Some(md) = item.metadata.as_ref() {
+            used = true;
+            params.push(md.key.clone().into());
+            let pk = params.len();
+            match md.value.as_ref() {
+                None => f_preds.push(format!("(f.metadata ? ${pk})")),
+                Some(v) => {
+                    if let Some(eq) = v.eq.as_ref() {
+                        params.push(eq.clone().into());
+                        f_preds.push(format!("(f.metadata ->> ${pk}) = ${}", params.len()));
+                    } else if let Some(one) = v.one_of.as_ref().filter(|x| !x.is_empty()) {
+                        params.push(one.clone().into());
+                        f_preds.push(format!("(f.metadata ->> ${pk}) = ANY(${})", params.len()));
+                    } else {
+                        return None;
+                    }
+                }
+            }
+        }
+        if let Some(wh) = item.warehouse.as_ref() {
+            used = true;
+            let mut w_preds: Vec<String> = vec![];
+            if let Some(id_f) = wh.id.as_ref() {
+                let ids: Vec<String> = if let Some(eq) = id_f.eq.as_ref() {
+                    let Some(u) = order_uuid(&eq.0) else { return None };
+                    vec![u.to_string()]
+                } else {
+                    id_f.one_of
+                        .as_ref()
+                        .map(|v| v.iter().filter_map(|i| order_uuid(&i.0).map(|u| u.to_string())).collect())
+                        .unwrap_or_default()
+                };
+                if ids.is_empty() {
+                    return None;
+                }
+                let uuids: Vec<Uuid> = ids.iter().filter_map(|s| s.parse().ok()).collect();
+                params.push(uuids.into());
+                w_preds.push(format!("w.id = ANY(${})", params.len()));
+            }
+            if let Some(slug_f) = wh.slug.as_ref() {
+                let Some(p) = string_filter_sql(slug_f, "w.slug", &mut params) else {
+                    return None;
+                };
+                w_preds.push(p);
+            }
+            if let Some(ext_f) = wh.external_reference.as_ref() {
+                let Some(p) = string_filter_sql(ext_f, "w.external_reference", &mut params) else {
+                    return None;
+                };
+                w_preds.push(p);
+            }
+            if w_preds.is_empty() {
+                return None;
+            }
+            f_preds.push(format!(
+                "EXISTS (SELECT 1 FROM order_fulfillmentline fl \
+                 JOIN warehouse_stock s ON s.id = fl.stock_id \
+                 JOIN warehouse_warehouse w ON w.id = s.warehouse_id \
+                 WHERE fl.fulfillment_id = f.id AND {})",
+                w_preds.join(" AND ")
+            ));
+        }
+        if !used {
+            return None;
+        }
+        let sql = format!(
+            "EXISTS (SELECT 1 FROM order_fulfillment f WHERE {})",
+            f_preds.join(" AND ")
+        );
+        c = c.add(Expr::cust_with_values(sql, params));
+    }
+    Some(c)
+}
+
+fn transactions_cond(items: &[gen::TransactionFilterInput]) -> Option<Condition> {
+    let mut c = Condition::all();
+    for item in items {
+        let mut t_preds: Vec<String> = vec!["t.order_id = order_order.id".into()];
+        let mut params: Vec<sea_orm::Value> = vec![];
+        let mut used = false;
+        if let Some(psp) = item.psp_reference.as_ref() {
+            used = true;
+            let Some(p) = string_filter_sql(psp, "t.psp_reference", &mut params) else {
+                return None;
+            };
+            t_preds.push(p);
+        }
+        if let Some(md) = item.metadata.as_ref() {
+            used = true;
+            params.push(md.key.clone().into());
+            let pk = params.len();
+            match md.value.as_ref() {
+                None => t_preds.push(format!("(t.metadata ? ${pk})")),
+                Some(v) => {
+                    if let Some(eq) = v.eq.as_ref() {
+                        params.push(eq.clone().into());
+                        t_preds.push(format!("(t.metadata ->> ${pk}) = ${}", params.len()));
+                    } else if let Some(one) = v.one_of.as_ref().filter(|x| !x.is_empty()) {
+                        params.push(one.clone().into());
+                        t_preds.push(format!("(t.metadata ->> ${pk}) = ANY(${})", params.len()));
+                    } else {
+                        return None;
+                    }
+                }
+            }
+        }
+        if let Some(pmd) = item.payment_method_details.as_ref() {
+            used = true;
+            let mut p_used = false;
+            if let Some(tf) = pmd.r#type.as_ref() {
+                p_used = true;
+                let vals: Vec<String> = if let Some(eq) = tf.eq.as_ref() {
+                    vec![payment_method_type_db(eq).into()]
+                } else {
+                    tf.one_of
+                        .as_ref()
+                        .map(|v| v.iter().map(|x| payment_method_type_db(x).to_string()).collect())
+                        .unwrap_or_default()
+                };
+                if vals.is_empty() {
+                    return None;
+                }
+                params.push(vals.into());
+                t_preds.push(format!("t.payment_method_type = ANY(${})", params.len()));
+            }
+            if let Some(card) = pmd.card.as_ref() {
+                p_used = true;
+                if let Some(brand) = card.brand.as_ref() {
+                    let Some(p) = string_filter_sql(brand, "LOWER(t.cc_brand)", &mut params) else {
+                        return None;
+                    };
+                    // Match case-insensitively on card brand.
+                    let last_idx = params.len() - 1;
+                    if let sea_orm::Value::String(Some(s)) = &params[last_idx] {
+                        params[last_idx] = s.to_ascii_lowercase().into();
+                    } else if let sea_orm::Value::Array(_, Some(arr)) = &params[last_idx] {
+                        let lower: Vec<String> = arr
+                            .iter()
+                            .filter_map(|v| match v {
+                                sea_orm::Value::String(Some(s)) => Some(s.to_ascii_lowercase()),
+                                _ => None,
+                            })
+                            .collect();
+                        params[last_idx] = lower.into();
+                    }
+                    t_preds.push(p);
+                } else {
+                    return None;
+                }
+            }
+            if !p_used {
+                return None;
+            }
+        }
+        if !used {
+            return None;
+        }
+        let sql = format!(
+            "EXISTS (SELECT 1 FROM payment_transactionitem t WHERE {})",
+            t_preds.join(" AND ")
+        );
+        c = c.add(Expr::cust_with_values(sql, params));
+    }
+    Some(c)
+}
+
+fn is_gift_card_bought_cond(v: Option<bool>) -> Option<Condition> {
+    let inner = "SELECT 1 FROM order_orderline l WHERE l.order_id = order_order.id AND l.is_gift_card = TRUE";
+    match v {
+        None => Some(Condition::all()),
+        Some(true) => Some(Condition::all().add(Expr::cust(format!("EXISTS ({inner})")))),
+        Some(false) => Some(Condition::all().add(Expr::cust(format!("NOT EXISTS ({inner})")))),
+    }
+}
+
+fn is_gift_card_used_cond(v: Option<bool>) -> Option<Condition> {
+    let inner = "SELECT 1 FROM order_order_gift_cards og WHERE og.order_id = order_order.id";
+    match v {
+        None => Some(Condition::all()),
+        Some(true) => Some(Condition::all().add(Expr::cust(format!("EXISTS ({inner})")))),
+        Some(false) => Some(Condition::all().add(Expr::cust(format!("NOT EXISTS ({inner})")))),
+    }
+}
+
 /// Compile an `OrderWhereInput`.
 pub fn order_where(w: &gen::OrderWhereInput) -> Option<Condition> {
     let mut parts: Vec<Option<Condition>> = vec![
@@ -516,6 +765,8 @@ pub fn order_where(w: &gen::OrderWhereInput) -> Option<Condition> {
         opt_field(w.checkout_token.as_ref(), checkout_token_cond),
         opt_field(w.checkout_id.as_ref(), checkout_id_cond),
         click_and_collect_cond(w.is_click_and_collect),
+        is_gift_card_bought_cond(w.is_gift_card_bought),
+        is_gift_card_used_cond(w.is_gift_card_used),
         opt_field(w.voucher_code.as_ref(), |f| {
             eq_or_in(f.eq.clone(), f.one_of.clone(), "voucher_code")
         }),
@@ -528,6 +779,8 @@ pub fn order_where(w: &gen::OrderWhereInput) -> Option<Condition> {
             None => Condition::all(),
             Some(v) => has_fulfillments_cond(v),
         }),
+        opt_field(w.fulfillments.as_ref(), |v| fulfillments_cond(v)),
+        opt_field(w.transactions.as_ref(), |v| transactions_cond(v)),
         opt_field(w.lines.as_ref(), |v| lines_cond(v)),
         opt_field(w.lines_count.as_ref(), |f| int_cond(f, "lines_count")),
         opt_field(w.total_gross.as_ref(), |f| {
@@ -576,6 +829,7 @@ pub fn draft_order_where(w: &gen::DraftOrderWhereInput) -> Option<Condition> {
         opt_field(w.voucher_code.as_ref(), |f| {
             eq_or_in(f.eq.clone(), f.one_of.clone(), "voucher_code")
         }),
+        opt_field(w.transactions.as_ref(), |v| transactions_cond(v)),
         opt_field(w.lines.as_ref(), |v| lines_cond(v)),
         opt_field(w.lines_count.as_ref(), |f| int_cond(f, "lines_count")),
         opt_field(w.total_gross.as_ref(), |f| {

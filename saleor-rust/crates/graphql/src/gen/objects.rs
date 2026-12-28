@@ -12162,9 +12162,19 @@ impl Shop {
 
     #[graphql(name = "countries")]
     async fn countries(&self, #[graphql(name = "languageCode")] _arg_language_code: Option<LanguageCodeEnum>, #[graphql(name = "filter")] _arg_filter: Option<CountryFilterInput>) -> Vec<crate::common::GqlCountryDisplay> {
-
-        vec![]
-
+        let mut out: Vec<crate::common::GqlCountryDisplay> =
+            <CountryCode as async_graphql::EnumType>::items()
+                .iter()
+                .map(|it| {
+                    let code = it.name.to_string();
+                    crate::common::GqlCountryDisplay {
+                        code: code.clone(),
+                        country: code,
+                    }
+                })
+                .collect();
+        out.sort_by(|a, b| a.code.cmp(&b.code));
+        out
     }
 
 

@@ -55,11 +55,25 @@ async fn resolve_storefront_channel(
             if saleor_rustify_db::catalog::channel_by_slug(db, &def)
                 .await
                 .map_err(|e| Error::new(e.to_string()))?
-                .is_none()
+                .is_some()
             {
-                return Err(Error::new("A default channel does not exist."));
+                return Ok(Some(def));
             }
-            Ok(Some(def))
+            // Match Saleor `get_default_channel()`: when exactly one channel
+            // exists in the DB, use it even if its slug isn't `default-channel`.
+            use sea_orm::{EntityTrait, QuerySelect};
+            let slugs: Vec<String> = saleor_rustify_db::entities::channel_channel::Entity::find()
+                .select_only()
+                .column(saleor_rustify_db::entities::channel_channel::Column::Slug)
+                .limit(2)
+                .into_tuple::<String>()
+                .all(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?;
+            if slugs.len() == 1 {
+                return Ok(Some(slugs[0].clone()));
+            }
+            Err(Error::new("A default channel does not exist."))
         }
     }
 }
@@ -633,6 +647,19 @@ fn build_variant_where_sql(
         params.push(list.into());
         parts.push(format!("v.id = ANY(${})", params.len()));
     }
+    if let Some(ref ext_f) = w.external_reference {
+        if let Some(ref eq) = ext_f.eq {
+            params.push(eq.clone().into());
+            parts.push(format!("v.external_reference = ${}", params.len()));
+        }
+        if let Some(ref one_of) = ext_f.one_of {
+            if one_of.is_empty() {
+                return Ok(Some("FALSE".to_string()));
+            }
+            params.push(one_of.clone().into());
+            parts.push(format!("v.external_reference = ANY(${})", params.len()));
+        }
+    }
     if let Some(ref sku_f) = w.sku {
         if let Some(ref eq) = sku_f.eq {
             params.push(eq.clone().into());
@@ -779,6 +806,37 @@ fn resolve_where_ids<'a>(
                 None => ids,
                 Some(a) => a.intersection(&ids).cloned().collect(),
             });
+        }
+        // This level's own externalReference filter.
+        if let Some(ref ext_f) = w.external_reference {
+            use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+            let mut q = saleor_rustify_db::entities::product_product::Entity::find()
+                .select_only()
+                .column(saleor_rustify_db::entities::product_product::Column::Id);
+            let mut filtered = false;
+            if let Some(ref eq) = ext_f.eq {
+                q = q.filter(saleor_rustify_db::entities::product_product::Column::ExternalReference.eq(eq.as_str()));
+                filtered = true;
+            } else if let Some(ref one_of) = ext_f.one_of {
+                if one_of.is_empty() {
+                    return Ok(Some(HashSet::new()));
+                }
+                q = q.filter(saleor_rustify_db::entities::product_product::Column::ExternalReference.is_in(one_of.clone()));
+                filtered = true;
+            }
+            if filtered {
+                let ids: HashSet<i32> = q
+                    .into_tuple::<i32>()
+                    .all(db)
+                    .await
+                    .map_err(|e| e.to_string())?
+                    .into_iter()
+                    .collect();
+                acc = Some(match acc {
+                    None => ids,
+                    Some(a) => a.intersection(&ids).cloned().collect(),
+                });
+            }
         }
         // This level's own attribute filters.
         if let Some(ref attrs) = w.attributes {
@@ -1107,6 +1165,19 @@ impl CatalogQuery {
                         }
                         params.push(one_of.clone().into());
                         parts.push(format!("a.name = ANY(${})", params.len()));
+                    }
+                }
+                if let Some(sf) = w.external_reference.as_ref() {
+                    if let Some(eq) = sf.eq.as_ref() {
+                        params.push(eq.clone().into());
+                        parts.push(format!("a.external_reference = ${}", params.len()));
+                    }
+                    if let Some(one_of) = sf.one_of.as_ref() {
+                        if one_of.is_empty() {
+                            return Some("FALSE".to_string());
+                        }
+                        params.push(one_of.clone().into());
+                        parts.push(format!("a.external_reference = ANY(${})", params.len()));
                     }
                 }
                 if let Some(sf) = w.slug.as_ref() {

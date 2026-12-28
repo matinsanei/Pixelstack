@@ -840,6 +840,9 @@ pub struct AttributeWhereInput {
     #[graphql(name = "ids")]
     pub ids: Option<Vec<ID>>,
 
+    #[graphql(name = "externalReference")]
+    pub external_reference: Option<StringFilterInput>,
+
     #[graphql(name = "name")]
     pub name: Option<StringFilterInput>,
 
@@ -5447,6 +5450,9 @@ pub struct ProductVariantWhereInput {
     #[graphql(name = "ids")]
     pub ids: Option<Vec<ID>>,
 
+    #[graphql(name = "externalReference")]
+    pub external_reference: Option<StringFilterInput>,
+
     #[graphql(name = "sku")]
     pub sku: Option<StringFilterInput>,
 
@@ -5474,6 +5480,9 @@ pub struct ProductWhereInput {
 
     #[graphql(name = "ids")]
     pub ids: Option<Vec<ID>>,
+
+    #[graphql(name = "externalReference")]
+    pub external_reference: Option<StringFilterInput>,
 
     #[graphql(name = "name")]
     pub name: Option<StringFilterInput>,
