@@ -8503,6 +8503,7 @@ type ProductTranslation {
 	slug: String
 	name: String
 	description: JSONString
+	descriptionJson: JSONString
 }
 
 type ProductType implements Node & ObjectWithMetadata {

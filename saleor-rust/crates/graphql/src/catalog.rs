@@ -1158,39 +1158,42 @@ impl CatalogQuery {
                     if let Some(eq) = nf.eq.as_ref() {
                         params.push(eq.clone().into());
                         parts.push(format!("a.name = ${}", params.len()));
-                    }
-                    if let Some(one_of) = nf.one_of.as_ref() {
+                    } else if let Some(one_of) = nf.one_of.as_ref() {
                         if one_of.is_empty() {
                             return Some("FALSE".to_string());
                         }
                         params.push(one_of.clone().into());
                         parts.push(format!("a.name = ANY(${})", params.len()));
+                    } else {
+                        return Some("FALSE".to_string());
                     }
                 }
                 if let Some(sf) = w.external_reference.as_ref() {
                     if let Some(eq) = sf.eq.as_ref() {
                         params.push(eq.clone().into());
                         parts.push(format!("a.external_reference = ${}", params.len()));
-                    }
-                    if let Some(one_of) = sf.one_of.as_ref() {
+                    } else if let Some(one_of) = sf.one_of.as_ref() {
                         if one_of.is_empty() {
                             return Some("FALSE".to_string());
                         }
                         params.push(one_of.clone().into());
                         parts.push(format!("a.external_reference = ANY(${})", params.len()));
+                    } else {
+                        return Some("FALSE".to_string());
                     }
                 }
                 if let Some(sf) = w.slug.as_ref() {
                     if let Some(eq) = sf.eq.as_ref() {
                         params.push(eq.clone().into());
                         parts.push(format!("a.slug = ${}", params.len()));
-                    }
-                    if let Some(one_of) = sf.one_of.as_ref() {
+                    } else if let Some(one_of) = sf.one_of.as_ref() {
                         if one_of.is_empty() {
                             return Some("FALSE".to_string());
                         }
                         params.push(one_of.clone().into());
                         parts.push(format!("a.slug = ANY(${})", params.len()));
+                    } else {
+                        return Some("FALSE".to_string());
                     }
                 }
                 if let Some(wc) = w.with_choices {
@@ -1204,56 +1207,60 @@ impl CatalogQuery {
                     if let Some(eq) = itf.eq.as_ref() {
                         params.push(attr_input_type(eq).into());
                         parts.push(format!("a.input_type = ${}", params.len()));
-                    }
-                    if let Some(one_of) = itf.one_of.as_ref() {
+                    } else if let Some(one_of) = itf.one_of.as_ref() {
                         if one_of.is_empty() {
                             return Some("FALSE".to_string());
                         }
                         let vals: Vec<String> = one_of.iter().map(attr_input_type).collect();
                         params.push(vals.into());
                         parts.push(format!("a.input_type = ANY(${})", params.len()));
+                    } else {
+                        return Some("FALSE".to_string());
                     }
                 }
                 if let Some(etf) = w.entity_type.as_ref() {
                     if let Some(eq) = etf.eq.as_ref() {
                         params.push(entity_type_name(eq).into());
                         parts.push(format!("a.entity_type = ${}", params.len()));
-                    }
-                    if let Some(one_of) = etf.one_of.as_ref() {
+                    } else if let Some(one_of) = etf.one_of.as_ref() {
                         if one_of.is_empty() {
                             return Some("FALSE".to_string());
                         }
                         let vals: Vec<String> = one_of.iter().map(entity_type_name).collect();
                         params.push(vals.into());
                         parts.push(format!("a.entity_type = ANY(${})", params.len()));
+                    } else {
+                        return Some("FALSE".to_string());
                     }
                 }
                 if let Some(tf) = w.r#type.as_ref() {
                     if let Some(eq) = tf.eq.as_ref() {
                         params.push(attr_kind(eq).into());
                         parts.push(format!("a.type = ${}", params.len()));
-                    }
-                    if let Some(one_of) = tf.one_of.as_ref() {
+                    } else if let Some(one_of) = tf.one_of.as_ref() {
                         if one_of.is_empty() {
                             return Some("FALSE".to_string());
                         }
                         let vals: Vec<String> = one_of.iter().map(attr_kind).collect();
                         params.push(vals.into());
                         parts.push(format!("a.type = ANY(${})", params.len()));
+                    } else {
+                        return Some("FALSE".to_string());
                     }
                 }
                 if let Some(uf) = w.unit.as_ref() {
                     if let Some(eq) = uf.eq.as_ref() {
                         params.push(attr_unit_db(eq).into());
                         parts.push(format!("a.unit = ${}", params.len()));
-                    }
-                    if let Some(one_of) = uf.one_of.as_ref() {
+                    } else if let Some(one_of) = uf.one_of.as_ref() {
                         if one_of.is_empty() {
                             return Some("FALSE".to_string());
                         }
                         let vals: Vec<String> = one_of.iter().map(attr_unit_db).collect();
                         params.push(vals.into());
                         parts.push(format!("a.unit = ANY(${})", params.len()));
+                    } else {
+                        return Some("FALSE".to_string());
                     }
                 }
                 if let Some(v) = w.value_required {

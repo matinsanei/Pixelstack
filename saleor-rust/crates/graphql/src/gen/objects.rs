@@ -9358,7 +9358,7 @@ pub struct ProductTranslate {
 
 
 #[derive(SimpleObject, Clone)]
-#[graphql(name = "ProductTranslation")]
+#[graphql(name = "ProductTranslation", complex)]
 pub struct ProductTranslation {
 
     #[graphql(name = "id")]
@@ -9382,6 +9382,14 @@ pub struct ProductTranslation {
     #[graphql(name = "description")]
     pub description: Option<GenJSONString>,
 
+}
+
+#[ComplexObject]
+impl ProductTranslation {
+    #[graphql(name = "descriptionJson")]
+    async fn description_json(&self) -> Option<GenJSONString> {
+        self.description.clone()
+    }
 }
 
 

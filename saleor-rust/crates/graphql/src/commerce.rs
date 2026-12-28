@@ -7110,9 +7110,16 @@ impl CommerceMutation {
         let rem_z: Vec<i32> = input.remove_shipping_zones.as_ref().map(|zs| zs.iter().filter_map(|z| saleor_rustify_db::catalog::parse_gid(&z.0)).collect()).unwrap_or_default();
         {
             let add_set: std::collections::HashSet<i32> = add_z.iter().copied().collect();
-            if rem_z.iter().any(|z| add_set.contains(z)) {
+            let dups: Vec<ID> = rem_z
+                .iter()
+                .filter(|z| add_set.contains(z))
+                .map(|z| ID(crate::common::gid("ShippingZone", *z)))
+                .collect();
+            if !dups.is_empty() {
+                let mut e = ch_err(Some("shippingZones".into()), "Duplicated shipping zone id in add and remove.".into());
+                e.shipping_zones = Some(dups);
                 return Ok(gen::ChannelUpdate {
-                    errors: vec![ch_err(Some("shippingZones".into()), "Duplicated shipping zone id in add and remove.".into())],
+                    errors: vec![e],
                     channel: None,
                 });
             }
@@ -7121,9 +7128,16 @@ impl CommerceMutation {
         let rem_w: Vec<uuid::Uuid> = input.remove_warehouses.as_ref().map(|ws| ws.iter().filter_map(|w| crate::common::parse_uuid_gid(&w.0)).collect()).unwrap_or_default();
         {
             let add_set: std::collections::HashSet<uuid::Uuid> = add_w.iter().copied().collect();
-            if rem_w.iter().any(|w| add_set.contains(w)) {
+            let dups: Vec<ID> = rem_w
+                .iter()
+                .filter(|w| add_set.contains(w))
+                .map(|w| ID(crate::common::gid("Warehouse", *w)))
+                .collect();
+            if !dups.is_empty() {
+                let mut e = ch_err(Some("warehouses".into()), "Duplicated warehouse id in add and remove.".into());
+                e.warehouses = Some(dups);
                 return Ok(gen::ChannelUpdate {
-                    errors: vec![ch_err(Some("warehouses".into()), "Duplicated warehouse id in add and remove.".into())],
+                    errors: vec![e],
                     channel: None,
                 });
             }

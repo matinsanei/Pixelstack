@@ -423,7 +423,7 @@ pub fn slugify(s: &str) -> String {
         }
     }
     let out = out.trim_matches(|c| c == '-' || c == '_').to_string();
-    if out.is_empty() { "x".to_string() } else { out }
+    if out.is_empty() { "-".to_string() } else { out }
 }
 
 /// Merge `[{key, value}]` inputs into a metadata JSON object (upsert by key).

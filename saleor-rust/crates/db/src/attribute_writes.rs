@@ -54,7 +54,7 @@ pub fn normalize_slug(s: &str) -> String {
 /// Django `slugify`: lowercase, non-alphanumeric runs become one hyphen.
 pub fn slugify(s: &str) -> String {
     let out = normalize_slug(s);
-    if out.is_empty() { "x".to_string() } else { out }
+    if out.is_empty() { "-".to_string() } else { out }
 }
 
 async fn product_type_exists(db: &impl ConnectionTrait, pt_id: i32) -> Result<bool> {
@@ -735,13 +735,14 @@ pub struct ValueCreate {
 }
 
 async fn unique_value_slug(db: &impl ConnectionTrait, attr_id: i32, name: &str) -> Result<String> {
-    let base = format!("{attr_id}_{}", slugify(name));
+    let base = slugify(name);
     let mut slug = base.clone();
     let mut n = 2;
     loop {
         let taken = attribute_attributevalue::Entity::find()
             .select_only()
             .column(attribute_attributevalue::Column::Id)
+            .filter(attribute_attributevalue::Column::AttributeId.eq(attr_id))
             .filter(attribute_attributevalue::Column::Slug.eq(&slug))
             .into_tuple::<i32>()
             .one(db)
