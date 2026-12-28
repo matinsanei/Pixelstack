@@ -97,6 +97,34 @@ impl ScalarType for GenPositiveInt {
     fn to_value(&self) -> Value { Value::Number(self.0.into()) }
 }
 
+/// Format a `serde_json::Value` using Python `json.dumps` default separators
+/// (`", "` and `": "`) so `JSONString` matches Saleor's serialized strings.
+fn py_json_dumps(v: &serde_json::Value) -> String {
+    match v {
+        serde_json::Value::Null => "null".to_string(),
+        serde_json::Value::Bool(b) => if *b { "true" } else { "false" }.to_string(),
+        serde_json::Value::Number(n) => n.to_string(),
+        serde_json::Value::String(s) => serde_json::to_string(s).unwrap_or_else(|_| "\"\"".to_string()),
+        serde_json::Value::Array(arr) => {
+            let inner: Vec<String> = arr.iter().map(py_json_dumps).collect();
+            format!("[{}]", inner.join(", "))
+        }
+        serde_json::Value::Object(map) => {
+            let inner: Vec<String> = map
+                .iter()
+                .map(|(k, val)| {
+                    format!(
+                        "{}: {}",
+                        serde_json::to_string(k).unwrap_or_else(|_| "\"\"".to_string()),
+                        py_json_dumps(val)
+                    )
+                })
+                .collect();
+            format!("{{{}}}", inner.join(", "))
+        }
+    }
+}
+
 // GenJSONString validates that the input is valid JSON (Saleor JSONString).
 #[derive(Clone, Debug)]
 pub struct GenJSONString(pub String);
@@ -123,7 +151,13 @@ impl ScalarType for GenJSONString {
             _ => Err(InputValueError::expected_type(value)),
         }
     }
-    fn to_value(&self) -> Value { Value::String(self.0.clone()) }
+    fn to_value(&self) -> Value {
+        if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&self.0) {
+            Value::String(py_json_dumps(&parsed))
+        } else {
+            Value::String(self.0.clone())
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
