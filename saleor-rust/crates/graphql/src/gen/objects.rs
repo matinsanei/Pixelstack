@@ -2300,6 +2300,33 @@ pub struct CategoryTranslatableContent {
 #[ComplexObject]
 impl CategoryTranslatableContent {
 
+    #[graphql(name = "fullDescription")]
+    async fn full_description(&self, ctx: &Context<'_>) -> Option<crate::gen::GenJSONString> {
+        if let Some(v) = self.category.as_ref().and_then(|e| e.full_description.clone()) {
+            return Some(v);
+        }
+        let db = ctx
+            .data_opt::<crate::context::GqlContext>()
+            .and_then(|g| g.db().ok())?;
+        let cid = self
+            .category
+            .as_ref()
+            .and_then(|e| e.id.as_ref())
+            .or(self.id.as_ref())
+            .and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        let v = saleor_rustify_db::entities::product_category::Entity::find_by_id(cid)
+            .select_only()
+            .column(saleor_rustify_db::entities::product_category::Column::FullDescription)
+            .into_tuple::<Option<serde_json::Value>>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+            .flatten()?;
+        Some(crate::gen::GenJSONString(v.to_string()))
+    }
+
     #[graphql(name = "name")]
     async fn name(&self, ctx: &Context<'_>) -> Option<String> {
         if let Some(n) = self.category.as_ref().and_then(|e| e.name.clone()) {
@@ -3116,6 +3143,33 @@ pub struct CollectionTranslatableContent {
 
 #[ComplexObject]
 impl CollectionTranslatableContent {
+
+    #[graphql(name = "fullDescription")]
+    async fn full_description(&self, ctx: &Context<'_>) -> Option<crate::gen::GenJSONString> {
+        if let Some(v) = self.collection.as_ref().and_then(|e| e.full_description.clone()) {
+            return Some(v);
+        }
+        let db = ctx
+            .data_opt::<crate::context::GqlContext>()
+            .and_then(|g| g.db().ok())?;
+        let cid = self
+            .collection
+            .as_ref()
+            .and_then(|e| e.id.as_ref())
+            .or(self.id.as_ref())
+            .and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        let v = saleor_rustify_db::entities::product_collection::Entity::find_by_id(cid)
+            .select_only()
+            .column(saleor_rustify_db::entities::product_collection::Column::FullDescription)
+            .into_tuple::<Option<serde_json::Value>>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+            .flatten()?;
+        Some(crate::gen::GenJSONString(v.to_string()))
+    }
 
     #[graphql(name = "name")]
     async fn name(&self, ctx: &Context<'_>) -> Option<String> {

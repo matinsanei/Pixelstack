@@ -1288,6 +1288,7 @@ input CategorySortingInput {
 type CategoryTranslatableContent implements Node {
 	id: ID
 	category: Category
+	fullDescription: JSONString
 	name: String
 	translation(languageCode: LanguageCodeEnum!): CategoryTranslation
 	genIfaceId: ID
@@ -1868,6 +1869,7 @@ input CollectionSortingInput {
 type CollectionTranslatableContent implements Node {
 	id: ID
 	collection: Collection
+	fullDescription: JSONString
 	name: String
 	translation(languageCode: LanguageCodeEnum!): CollectionTranslation
 	genIfaceId: ID

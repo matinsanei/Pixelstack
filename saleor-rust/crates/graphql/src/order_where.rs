@@ -44,11 +44,15 @@ fn and_all(parts: Vec<Option<Condition>>) -> Option<Condition> {
 }
 
 fn or_all(parts: Vec<Option<Condition>>) -> Option<Condition> {
+    // A `None` branch represents SQL FALSE; in a disjunction it drops only
+    // that branch unless every branch is empty.
     let mut acc = Condition::any();
-    for p in parts {
-        acc = acc.add(p?);
+    let mut any = false;
+    for p in parts.into_iter().flatten() {
+        acc = acc.add(p);
+        any = true;
     }
-    Some(acc)
+    if any { Some(acc) } else { None }
 }
 
 /// Field absent → no condition; field present but with no usable operator →
@@ -413,30 +417,22 @@ fn invoices_cond(items: &[gen::InvoiceFilterInput]) -> Option<Condition> {
 }
 
 fn checkout_id_cond(f: &gen::GlobalIDFilterInput) -> Option<Condition> {
-    let ids: Vec<i32> = if let Some(eq) = f.eq.as_ref() {
-        vec![gid(&eq.0)?]
+    // `checkout_checkout` PK is `token` (UUID) and `order_order.checkout_token`
+    // stores the UUID string; match upstream `filter_checkouts` directly.
+    let tokens: Vec<String> = if let Some(eq) = f.eq.as_ref() {
+        vec![order_uuid(&eq.0)?.to_string()]
     } else {
         f.one_of
             .clone()
             .unwrap_or_default()
             .iter()
-            .filter_map(|i| gid(&i.0))
+            .filter_map(|i| order_uuid(&i.0).map(|u| u.to_string()))
             .collect()
     };
-    if ids.is_empty() {
+    if tokens.is_empty() {
         return None;
     }
-    or_all(
-        ids.into_iter()
-            .map(|id| {
-                Some(Condition::all().add(Expr::cust_with_values(
-                    "EXISTS (SELECT 1 FROM checkout_checkout c \
-                     WHERE c.token = order_order.checkout_token AND c.id = $1)",
-                    [id],
-                )))
-            })
-            .collect(),
-    )
+    Some(Condition::all().add(col("checkout_token").is_in(tokens)))
 }
 
 fn checkout_token_cond(f: &gen::UUIDFilterInput) -> Option<Condition> {

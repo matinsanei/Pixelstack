@@ -2446,7 +2446,19 @@ impl CatalogQuery {
         let db = g.db()?;
         use saleor_rustify_db::entities::product_category::{Column as CatCol, Entity as Cat};
         use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
-        let row: Option<(i32, String, String, Option<String>, Option<String>, i32, Option<String>, serde_json::Value, serde_json::Value)> =
+        let row: Option<(
+        i32,
+        String,
+        String,
+        Option<String>,
+        Option<String>,
+        i32,
+        Option<String>,
+        serde_json::Value,
+        serde_json::Value,
+        Option<serde_json::Value>,
+        Option<serde_json::Value>,
+    )> =
             if let Some(i) = id {
                 match saleor_rustify_db::catalog::parse_gid(&i.0) {
                     Some(n) => Cat::find_by_id(n)
@@ -2460,6 +2472,8 @@ impl CatalogQuery {
                         .column(CatCol::ExternalReference)
                         .column(CatCol::Metadata)
                         .column(CatCol::PrivateMetadata)
+                        .column(CatCol::Description)
+                        .column(CatCol::FullDescription)
                         .into_tuple()
                         .one(db)
                         .await
@@ -2478,6 +2492,8 @@ impl CatalogQuery {
                     .column(CatCol::ExternalReference)
                     .column(CatCol::Metadata)
                     .column(CatCol::PrivateMetadata)
+                    .column(CatCol::Description)
+                    .column(CatCol::FullDescription)
                     .filter(CatCol::Slug.eq(s))
                     .into_tuple()
                     .one(db)
@@ -2495,6 +2511,8 @@ impl CatalogQuery {
                     .column(CatCol::ExternalReference)
                     .column(CatCol::Metadata)
                     .column(CatCol::PrivateMetadata)
+                    .column(CatCol::Description)
+                    .column(CatCol::FullDescription)
                     .filter(CatCol::ExternalReference.eq(ext))
                     .into_tuple()
                     .one(db)
@@ -2504,15 +2522,15 @@ impl CatalogQuery {
                 None
             };
         Ok(
-            row.map(|(cid, name, cslug, seo_t, seo_d, level, ext_ref, meta, priv_meta)| gen::Category {
+            row.map(|(cid, name, cslug, seo_t, seo_d, level, ext_ref, meta, priv_meta, desc, full_desc)| gen::Category {
                 id: Some(ID(crate::common::gid("Category", cid))),
                 private_metadata: crate::common::json_to_metadata_items(&priv_meta),
                 metadata: crate::common::json_to_metadata_items(&meta),
                 seo_title: seo_t,
                 seo_description: seo_d,
                 name: Some(name),
-                description: None,
-                full_description: None,
+                description: desc.map(|v| gen::GenJSONString(v.to_string())),
+                full_description: full_desc.map(|v| gen::GenJSONString(v.to_string())),
                 slug: Some(cslug),
                 parent: None,
                 level: Some(level),
@@ -4076,8 +4094,19 @@ async fn category_payload(
 ) -> Result<Option<gen::Category>> {
     use saleor_rustify_db::entities::product_category::{Column as CatCol, Entity as Cat};
     use sea_orm::{EntityTrait, QuerySelect};
-    let row: Option<(i32, String, String, Option<String>, Option<String>, i32, Option<String>, serde_json::Value, serde_json::Value)> =
-        Cat::find_by_id(cid)
+    let row: Option<(
+        i32,
+        String,
+        String,
+        Option<String>,
+        Option<String>,
+        i32,
+        Option<String>,
+        serde_json::Value,
+        serde_json::Value,
+        Option<serde_json::Value>,
+        Option<serde_json::Value>,
+    )> = Cat::find_by_id(cid)
             .select_only()
             .column(CatCol::Id)
             .column(CatCol::Name)
@@ -4088,25 +4117,31 @@ async fn category_payload(
             .column(CatCol::ExternalReference)
             .column(CatCol::Metadata)
             .column(CatCol::PrivateMetadata)
+            .column(CatCol::Description)
+            .column(CatCol::FullDescription)
             .into_tuple()
             .one(db)
             .await
             .map_err(|e| Error::new(e.to_string()))?;
-    Ok(row.map(|(id, name, slug, seo_t, seo_d, level, ext_ref, meta, priv_meta)| gen::Category {
+    Ok(row.map(
+        |(id, name, slug, seo_t, seo_d, level, ext_ref, meta, priv_meta, desc, full_desc)| {
+            gen::Category {
         id: Some(ID(crate::common::gid("Category", id))),
         private_metadata: crate::common::json_to_metadata_items(&priv_meta),
         metadata: crate::common::json_to_metadata_items(&meta),
         seo_title: seo_t,
         seo_description: seo_d,
         name: Some(name),
-        description: None,
-        full_description: None,
+        description: desc.map(|v| gen::GenJSONString(v.to_string())),
+        full_description: full_desc.map(|v| gen::GenJSONString(v.to_string())),
         slug: Some(slug),
         parent: None,
         level: Some(level),
         updated_at: None,
         external_reference: ext_ref,
-    }))
+            }
+        },
+    ))
 }
 
 async fn collection_payload(
@@ -4125,6 +4160,7 @@ async fn collection_payload(
         Option<String>,
         serde_json::Value,
         serde_json::Value,
+        Option<serde_json::Value>,
     )> = Col::find_by_id(cid)
         .select_only()
         .column(ColCol::Id)
@@ -4136,11 +4172,13 @@ async fn collection_payload(
         .column(ColCol::ExternalReference)
         .column(ColCol::Metadata)
         .column(ColCol::PrivateMetadata)
+        .column(ColCol::FullDescription)
         .into_tuple()
         .one(db)
         .await
         .map_err(|e| Error::new(e.to_string()))?;
-    let Some((id, name, slug, desc, seo_t, seo_d, ext_ref, meta, priv_meta)) = row else {
+    let Some((id, name, slug, desc, seo_t, seo_d, ext_ref, meta, priv_meta, full_desc)) = row
+    else {
         return Ok(None);
     };
     let lrows = db
@@ -4185,7 +4223,7 @@ async fn collection_payload(
         seo_description: seo_d,
         name: Some(name),
         description: desc.map(|v| gen::GenJSONString(v.to_string())),
-        full_description: None,
+        full_description: full_desc.map(|v| gen::GenJSONString(v.to_string())),
         slug: Some(slug),
         external_reference: ext_ref,
         channel_listings,
