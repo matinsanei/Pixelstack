@@ -905,10 +905,36 @@ pub async fn mint_from_checkout_with_total(
             if unit_discount > Decimal::ZERO {
                 am.unit_discount_value = Set(unit_discount);
                 am.unit_discount_type = Set(Some("fixed".to_string()));
-                let reason_parts: Vec<String> = line_discounts
-                    .iter()
-                    .filter_map(|ld| ld.reason.clone().filter(|s| !s.trim().is_empty()))
-                    .collect();
+                let mut reason_parts: Vec<String> = vec![];
+                for ld in &line_discounts {
+                    if let Some(r) = ld.reason.as_ref().filter(|s| !s.trim().is_empty()) {
+                        reason_parts.push(r.clone());
+                    } else if let Some(rid) = ld.promotion_rule_id {
+                        if let Ok(Some(pid)) =
+                            crate::entities::discount_promotionrule::Entity::find_by_id(rid)
+                                .select_only()
+                                .column(crate::entities::discount_promotionrule::Column::PromotionId)
+                                .into_tuple::<Uuid>()
+                                .one(db)
+                                .await
+                        {
+                            use base64::Engine;
+                            let gid = base64::engine::general_purpose::STANDARD
+                                .encode(format!("Promotion:{pid}"));
+                            reason_parts.push(format!("Promotion: {gid}"));
+                        }
+                    } else if let Some(sid) = ld.sale_id {
+                        use base64::Engine;
+                        let gid = base64::engine::general_purpose::STANDARD
+                            .encode(format!("Sale:{sid}"));
+                        reason_parts.push(format!("Sale: {gid}"));
+                    } else if let Some(vid) = ld.voucher_id {
+                        use base64::Engine;
+                        let gid = base64::engine::general_purpose::STANDARD
+                            .encode(format!("Voucher:{vid}"));
+                        reason_parts.push(format!("Voucher: {gid}"));
+                    }
+                }
                 if !reason_parts.is_empty() {
                     am.unit_discount_reason = Set(Some(reason_parts.join("; ")));
                 }

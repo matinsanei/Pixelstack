@@ -1586,7 +1586,7 @@ pub(crate) async fn to_gen_order(
         authorize_status: Some(h.authorize_status.to_uppercase()),
         charge_status: Some(h.charge_status.to_uppercase()),
         transactions,
-        payments: vec![],
+        payments: crate::payment::load_order_payments(db, h.id).await,
         total: Some(to_taxed2(
             total_net_amt,
             h.total_gross_amount,
@@ -1986,6 +1986,9 @@ impl OrderQuery {
         else {
             return Ok(None);
         };
+        if matches!(h.status.as_str(), "draft" | "expired") {
+            return Ok(None);
+        }
         let mut ord = to_gen_order(db, &h, ls).await;
         ord.events = vec![];
         apply_order_field_privacy(ctx, db, &mut ord, false).await?;

@@ -916,17 +916,27 @@ fn wherr(field: Option<String>, message: String) -> gen::WebhookError {
     gen::WebhookError { field, message: Some(message), code: None }
 }
 
-/// Event enums → stored lowercase strings (Django's event registry).
+/// Event enums → stored lowercase snake_case strings (Django's event registry).
+fn graphql_enum_snake<E: async_graphql::InputType>(e: &E) -> String {
+    match e.to_value() {
+        async_graphql::Value::Enum(name) => name.to_string().to_ascii_lowercase(),
+        _ => String::new(),
+    }
+}
+
 fn hook_events(input_events: Option<Vec<gen::WebhookEventTypeEnum>>, input_async: Option<Vec<gen::WebhookEventTypeAsyncEnum>>, input_sync: Option<Vec<gen::WebhookEventTypeSyncEnum>>) -> Vec<String> {
     let mut out = vec![];
     for e in input_events.unwrap_or_default() {
-        out.push(format!("{e:?}").to_lowercase());
+        let s = graphql_enum_snake(&e);
+        if !s.is_empty() { out.push(s); }
     }
     for e in input_async.unwrap_or_default() {
-        out.push(format!("{e:?}").to_lowercase());
+        let s = graphql_enum_snake(&e);
+        if !s.is_empty() { out.push(s); }
     }
     for e in input_sync.unwrap_or_default() {
-        out.push(format!("{e:?}").to_lowercase());
+        let s = graphql_enum_snake(&e);
+        if !s.is_empty() { out.push(s); }
     }
     out.sort();
     out.dedup();
@@ -946,8 +956,9 @@ pub(crate) async fn assemble_webhook(db: &sea_orm::DatabaseConnection, hid: i32)
     const SYNC: &[&str] = &[
         "payment_list_gateways", "payment_authorize", "payment_capture", "payment_refund",
         "payment_void", "payment_confirm", "payment_process", "order_filter_shipping_methods",
-        "checkout_filter_shipping_methods", "shipping_list_methods_for_checkout", "order_calc_taxes",
-        "checkout_calc_taxes", "stored_payment_method_delete_requested", "transaction_charge_requested",
+        "checkout_filter_shipping_methods", "shipping_list_methods_for_checkout",
+        "order_calculate_taxes", "checkout_calculate_taxes",
+        "stored_payment_method_delete_requested", "transaction_charge_requested",
         "transaction_refund_requested", "transaction_cancelation_requested", "payment_gateway_initialize_session",
         "transaction_initialize_session", "transaction_process_session", "list_stored_payment_methods",
         "stored_payment_method_request_delete",

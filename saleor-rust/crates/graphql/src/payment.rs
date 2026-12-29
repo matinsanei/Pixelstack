@@ -9,6 +9,7 @@ use sea_orm::EntityTrait;
 use crate::{context::GqlContext, gen};
 
 #[derive(SimpleObject, Clone)]
+#[graphql(complex)]
 pub struct GqlTransaction {
     pub id: ID,
     pub currency: String,
@@ -16,6 +17,41 @@ pub struct GqlTransaction {
     pub charged: String,
     pub refunded: String,
     pub canceled: String,
+}
+
+#[async_graphql::ComplexObject]
+impl GqlTransaction {
+    #[graphql(name = "pspReference")]
+    async fn psp_reference(&self, ctx: &Context<'_>) -> Option<String> {
+        let db = ctx.data_opt::<GqlContext>().and_then(|g| g.db().ok())?;
+        let tid = saleor_rustify_db::catalog::parse_gid(&self.id.0)?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::payment_transactionitem::Entity::find_by_id(tid)
+            .select_only()
+            .column(saleor_rustify_db::entities::payment_transactionitem::Column::PspReference)
+            .into_tuple::<Option<String>>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+            .flatten()
+    }
+
+    #[graphql(name = "createdAt")]
+    async fn created_at(&self, ctx: &Context<'_>) -> Option<chrono::DateTime<chrono::Utc>> {
+        let db = ctx.data_opt::<GqlContext>().and_then(|g| g.db().ok())?;
+        let tid = saleor_rustify_db::catalog::parse_gid(&self.id.0)?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::payment_transactionitem::Entity::find_by_id(tid)
+            .select_only()
+            .column(saleor_rustify_db::entities::payment_transactionitem::Column::CreatedAt)
+            .into_tuple::<chrono::DateTime<chrono::FixedOffset>>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+            .map(|d| d.with_timezone(&chrono::Utc))
+    }
 }
 
 #[derive(SimpleObject, Clone)]
@@ -286,6 +322,19 @@ async fn resolve_tid(
         if let Some(t) = saleor_rustify_db::catalog::parse_gid(&i.0) {
             return Ok(t);
         }
+        if let Some(tok) = crate::common::parse_uuid_gid(&i.0) {
+            if let Some(tid) = saleor_rustify_db::entities::payment_transactionitem::Entity::find()
+                .select_only()
+                .column(saleor_rustify_db::entities::payment_transactionitem::Column::Id)
+                .filter(saleor_rustify_db::entities::payment_transactionitem::Column::Token.eq(tok))
+                .into_tuple::<i32>()
+                .one(db)
+                .await
+                .map_err(|e| format!("{e:?}"))?
+            {
+                return Ok(tid);
+            }
+        }
     }
     if let Some(t) = token.and_then(|s| s.parse::<uuid::Uuid>().ok()) {
         if let Some(tid) = saleor_rustify_db::entities::payment_transactionitem::Entity::find()
@@ -360,6 +409,16 @@ fn psp_for(app_identifier: Option<&str>) -> Result<Box<dyn saleor_rustify_core::
 }
 
 fn legacy_payment_node(v: &saleor_rustify_db::payments::LegacyView) -> gen::Payment {
+    let avail_capture = (v.total - v.captured).max(rust_decimal::Decimal::ZERO);
+    let avail_refund = (v.captured - v.refunded).max(rust_decimal::Decimal::ZERO);
+    let can_capture = v.is_active
+        && matches!(v.charge_status.as_str(), "not-charged" | "partially-charged")
+        && avail_capture > rust_decimal::Decimal::ZERO;
+    let can_refund = avail_refund > rust_decimal::Decimal::ZERO
+        && matches!(
+            v.charge_status.as_str(),
+            "partially-charged" | "fully-charged" | "partially-refunded"
+        );
     gen::Payment {
         id: Some(ID(crate::common::gid("Payment", v.id))),
         private_metadata: vec![],
@@ -368,15 +427,12 @@ fn legacy_payment_node(v: &saleor_rustify_db::payments::LegacyView) -> gen::Paym
         is_active: Some(v.is_active),
         modified: None,
         payment_method_type: None,
-        actions: vec![],
+        actions: payment_actions(v.is_active, &v.charge_status, v.total, v.captured),
         total: Some(money(v.total, &v.currency)),
         captured_amount: Some(money(v.captured, &v.currency)),
         transactions: vec![],
-        available_capture_amount: Some(money(
-            (v.total - v.captured).max(rust_decimal::Decimal::ZERO),
-            &v.currency,
-        )),
-        available_refund_amount: Some(money(v.refunded, &v.currency)),
+        available_capture_amount: can_capture.then(|| money(avail_capture, &v.currency)),
+        available_refund_amount: can_refund.then(|| money(avail_refund, &v.currency)),
     }
 }
 
@@ -387,6 +443,7 @@ pub struct GqlTransactionUpdate {
 }
 
 #[derive(SimpleObject, Clone)]
+#[graphql(name = "TransactionEventReport")]
 pub struct GqlTransactionEventReport {
     #[graphql(name = "alreadyProcessed")]
     pub already_processed: Option<bool>,
@@ -454,7 +511,7 @@ pub struct GqlPaymentInitialize {
 
 #[derive(SimpleObject, Clone)]
 pub struct GqlTransactionEdge {
-    pub node: Option<GqlTransaction>,
+    pub node: Option<gen::TransactionItem>,
 }
 
 #[derive(SimpleObject, Clone)]
@@ -488,23 +545,132 @@ fn money(amount: rust_decimal::Decimal, currency: &str) -> crate::common::Money 
     }
 }
 
+fn payment_actions(is_active: bool, charge_status: &str, total: rust_decimal::Decimal, captured: rust_decimal::Decimal) -> Vec<String> {
+    if !is_active {
+        return vec![];
+    }
+    let mut actions = Vec::new();
+    if matches!(charge_status, "not-charged" | "partially-charged") && total > captured {
+        actions.push("CAPTURE".to_string());
+    }
+    if matches!(charge_status, "partially-charged" | "fully-charged" | "partially-refunded") && captured > rust_decimal::Decimal::ZERO {
+        actions.push("REFUND".to_string());
+    }
+    if charge_status == "not-charged" {
+        actions.push("VOID".to_string());
+    }
+    actions
+}
+
 fn payment_node(m: &saleor_rustify_db::entities::payment_payment::Model) -> gen::Payment {
     let avail_capture = (m.total - m.captured_amount).max(rust_decimal::Decimal::ZERO);
+    let can_capture = m.is_active
+        && matches!(m.charge_status.as_str(), "not-charged" | "partially-charged")
+        && avail_capture > rust_decimal::Decimal::ZERO;
+    let can_refund = m.captured_amount > rust_decimal::Decimal::ZERO
+        && matches!(
+            m.charge_status.as_str(),
+            "partially-charged" | "fully-charged" | "partially-refunded"
+        );
     gen::Payment {
         id: Some(ID(crate::common::gid("Payment", m.id))),
-        private_metadata: vec![],
-        metadata: vec![],
+        private_metadata: crate::common::json_to_metadata_items(
+            &serde_json::to_value(&m.private_metadata).unwrap_or(serde_json::Value::Null),
+        ),
+        metadata: crate::common::json_to_metadata_items(
+            &serde_json::to_value(&m.metadata).unwrap_or(serde_json::Value::Null),
+        ),
         gateway: Some(m.gateway.clone()),
         is_active: Some(m.is_active),
         modified: Some(m.modified_at.into()),
         payment_method_type: Some(m.payment_method_type.clone()),
-        actions: vec![],
+        actions: payment_actions(m.is_active, &m.charge_status, m.total, m.captured_amount),
         total: Some(money(m.total, &m.currency)),
         captured_amount: Some(money(m.captured_amount, &m.currency)),
         transactions: vec![],
-        available_capture_amount: Some(money(avail_capture, &m.currency)),
-        available_refund_amount: Some(money(m.captured_amount, &m.currency)),
+        available_capture_amount: can_capture.then(|| money(avail_capture, &m.currency)),
+        available_refund_amount: can_refund.then(|| money(m.captured_amount, &m.currency)),
     }
+}
+
+pub(crate) async fn load_payment_node(
+    db: &sea_orm::DatabaseConnection,
+    m: &saleor_rustify_db::entities::payment_payment::Model,
+) -> gen::Payment {
+    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
+    let mut node = payment_node(m);
+    if let Ok(txns) = saleor_rustify_db::entities::payment_transaction::Entity::find()
+        .filter(saleor_rustify_db::entities::payment_transaction::Column::PaymentId.eq(m.id))
+        .order_by_asc(saleor_rustify_db::entities::payment_transaction::Column::Id)
+        .all(db)
+        .await
+    {
+        node.transactions = txns
+            .into_iter()
+            .map(|t| gen::Transaction {
+                id: Some(ID(crate::common::gid("Transaction", t.id))),
+                created: Some(t.created_at.into()),
+                token: Some(t.token),
+                kind: Some(t.kind.to_ascii_uppercase().replace('-', "_")),
+                is_success: Some(t.is_success),
+            })
+            .collect();
+    }
+    node
+}
+
+pub(crate) async fn load_order_payments(
+    db: &sea_orm::DatabaseConnection,
+    order_id: Uuid,
+) -> Vec<gen::Payment> {
+    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
+    let Ok(rows) = saleor_rustify_db::entities::payment_payment::Entity::find()
+        .filter(saleor_rustify_db::entities::payment_payment::Column::OrderId.eq(order_id))
+        .order_by_asc(saleor_rustify_db::entities::payment_payment::Column::Id)
+        .all(db)
+        .await
+    else {
+        return vec![];
+    };
+    let mut out = Vec::with_capacity(rows.len());
+    for m in rows {
+        out.push(load_payment_node(db, &m).await);
+    }
+    out
+}
+
+async fn require_payment_channel_access(
+    ctx: &Context<'_>,
+    db: &sea_orm::DatabaseConnection,
+    pid: i32,
+) -> Result<()> {
+    if let Some(pay_row) = saleor_rustify_db::entities::payment_payment::Entity::find_by_id(pid)
+        .one(db)
+        .await
+        .map_err(|e| Error::new(e.to_string()))?
+    {
+        let ch_id = if let Some(oid) = pay_row.order_id {
+            saleor_rustify_db::entities::order_order::Entity::find_by_id(oid)
+                .one(db)
+                .await
+                .ok()
+                .flatten()
+                .map(|o| o.channel_id)
+        } else if let Some(cid) = pay_row.checkout_id {
+            saleor_rustify_db::entities::checkout_checkout::Entity::find_by_id(cid)
+                .one(db)
+                .await
+                .ok()
+                .flatten()
+                .map(|c| c.channel_id)
+        } else {
+            None
+        };
+        if let Some(ch) = ch_id {
+            crate::account::require_channel_access(ctx, db, ch).await?;
+        }
+    }
+    Ok(())
 }
 
 #[derive(Default)]
@@ -512,19 +678,15 @@ pub struct PaymentQuery;
 
 #[Object]
 impl PaymentQuery {
-    async fn transaction(&self, ctx: &Context<'_>, id: ID) -> Result<Option<GqlTransaction>> {
+    async fn transaction(&self, ctx: &Context<'_>, id: ID) -> Result<Option<gen::TransactionItem>> {
+        crate::account::require_any_perm(ctx, &["manage_orders", "handle_payments"]).await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
-        let tid: i32 = id.0.parse().map_err(|_| Error::new("id must be int"))?;
-        match saleor_rustify_db::payments::view(db, tid).await {
-            Ok(v) => Ok(Some(GqlTransaction {
-                id: ID(crate::common::gid("TransactionItem", v.id)),
-                currency: v.currency,
-                authorized: v.authorized.to_string(),
-                charged: v.charged.to_string(),
-                refunded: v.refunded.to_string(),
-                canceled: v.canceled.to_string(),
-            })),
+        let Ok(tid) = resolve_tid(db, Some(id), None).await else {
+            return Ok(None);
+        };
+        match assemble_item(db, tid).await {
+            Ok(item) => Ok(Some(item)),
             Err(_) => Ok(None),
         }
     }
@@ -538,13 +700,15 @@ impl PaymentQuery {
             return Ok(None);
         };
         use sea_orm::EntityTrait;
-        Ok(
+        let Some(m) =
             saleor_rustify_db::entities::payment_payment::Entity::find_by_id(pid)
                 .one(db)
                 .await
                 .map_err(|e| Error::new(e.to_string()))?
-                .map(|m| payment_node(&m)),
-        )
+        else {
+            return Ok(None);
+        };
+        Ok(Some(load_payment_node(db, &m).await))
     }
 
     async fn payments(
@@ -592,14 +756,12 @@ impl PaymentQuery {
             .await
             .map_err(|e| Error::new(e.to_string()))?;
         let total = rows.len();
-        let edges = rows
-            .into_iter()
-            .skip(off)
-            .take(lim)
-            .map(|m| GqlPaymentEdge {
-                node: Some(payment_node(&m)),
-            })
-            .collect();
+        let mut edges = Vec::with_capacity(lim.min(total.saturating_sub(off)));
+        for m in rows.into_iter().skip(off).take(lim) {
+            edges.push(GqlPaymentEdge {
+                node: Some(load_payment_node(db, &m).await),
+            });
+        }
         Ok(Some(GqlPaymentConnection {
             total_count: Some(total as i32),
             edges,
@@ -690,42 +852,21 @@ impl PaymentQuery {
                 }
             }
         };
-        // Slim select (full rows carry JSON blobs; list needs money + refs).
-        let rows: Vec<(
-            i32,
-            String,
-            rust_decimal::Decimal,
-            rust_decimal::Decimal,
-            rust_decimal::Decimal,
-            rust_decimal::Decimal,
-        )> = q
+        // Slim select IDs, then assemble full TransactionItem nodes.
+        let ids: Vec<i32> = q
             .select_only()
             .column(TCol::Id)
-            .column(TCol::Currency)
-            .column(TCol::AuthorizedValue)
-            .column(TCol::ChargedValue)
-            .column(TCol::RefundedValue)
-            .column(TCol::CanceledValue)
             .into_tuple()
             .all(db)
             .await
             .map_err(|e| Error::new(e.to_string()))?;
-        let total = rows.len();
-        let edges = rows
-            .into_iter()
-            .skip(off)
-            .take(lim)
-            .map(|(id, cur, a, ch, rf, cx)| GqlTransactionEdge {
-                node: Some(GqlTransaction {
-                    id: ID(crate::common::gid("TransactionItem", id)),
-                    currency: cur,
-                    authorized: a.to_string(),
-                    charged: ch.to_string(),
-                    refunded: rf.to_string(),
-                    canceled: cx.to_string(),
-                }),
-            })
-            .collect();
+        let total = ids.len();
+        let mut edges = Vec::with_capacity(lim.min(total.saturating_sub(off)));
+        for id in ids.into_iter().skip(off).take(lim) {
+            if let Ok(item) = assemble_item(db, id).await {
+                edges.push(GqlTransactionEdge { node: Some(item) });
+            }
+        }
         Ok(Some(GqlTransactionConnection {
             total_count: Some(total as i32),
             edges,
@@ -997,7 +1138,10 @@ impl PaymentMutation {
                 errors: vec![tererr(e.to_string())],
             });
         }
-        let ty = format!("{event_type:?}").to_lowercase();
+        let ty = match event_type.to_value() {
+            async_graphql::Value::Enum(name) => name.to_string().to_ascii_lowercase(),
+            _ => format!("{event_type:?}").to_lowercase(),
+        };
         // PSP-level idempotency first (Django alreadyProcessed).
         if saleor_rustify_db::payments::has_event(db, tid, &psp_reference, &ty)
             .await
@@ -1196,7 +1340,7 @@ impl PaymentMutation {
         amount: Option<gen::GenPositiveDecimal>,
         #[graphql(name = "paymentId")] payment_id: ID,
     ) -> Result<GqlPaymentCapture> {
-        let _ = crate::account::require_user_or_app_perm(ctx, "handle_payments").await?;
+        let _ = crate::account::require_user_or_app_perm(ctx, "manage_orders").await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let err = |m: String| GqlPaymentCapture {
@@ -1206,33 +1350,7 @@ impl PaymentMutation {
         let Some(pid) = saleor_rustify_db::catalog::parse_gid(&payment_id.0) else {
             return Ok(err("bad payment id".into()));
         };
-        // Enforce channel access on the payment's order or checkout.
-        if let Some(pay_row) = saleor_rustify_db::entities::payment_payment::Entity::find_by_id(pid)
-            .one(db)
-            .await
-            .map_err(|e| Error::new(e.to_string()))?
-        {
-            let ch_id = if let Some(oid) = pay_row.order_id {
-                saleor_rustify_db::entities::order_order::Entity::find_by_id(oid)
-                    .one(db)
-                    .await
-                    .ok()
-                    .flatten()
-                    .map(|o| o.channel_id)
-            } else if let Some(cid) = pay_row.checkout_id {
-                saleor_rustify_db::entities::checkout_checkout::Entity::find_by_id(cid)
-                    .one(db)
-                    .await
-                    .ok()
-                    .flatten()
-                    .map(|c| c.channel_id)
-            } else {
-                None
-            };
-            if let Some(ch) = ch_id {
-                crate::account::require_channel_access(ctx, db, ch).await?;
-            }
-        }
+        require_payment_channel_access(ctx, db, pid).await?;
         let amt = amount
             .as_ref()
             .and_then(|a| a.0.parse::<rust_decimal::Decimal>().ok())
@@ -1266,7 +1384,7 @@ impl PaymentMutation {
         amount: Option<gen::GenPositiveDecimal>,
         #[graphql(name = "paymentId")] payment_id: ID,
     ) -> Result<GqlPaymentRefund> {
-        let _ = crate::account::require_perm(ctx, "handle_payments").await?;
+        let _ = crate::account::require_user_or_app_perm(ctx, "manage_orders").await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let err = |m: String| GqlPaymentRefund {
@@ -1276,6 +1394,7 @@ impl PaymentMutation {
         let Some(pid) = saleor_rustify_db::catalog::parse_gid(&payment_id.0) else {
             return Ok(err("bad payment id".into()));
         };
+        require_payment_channel_access(ctx, db, pid).await?;
         let Some(amt) = amount
             .as_ref()
             .and_then(|a| a.0.parse::<rust_decimal::Decimal>().ok())
@@ -1297,7 +1416,7 @@ impl PaymentMutation {
         ctx: &Context<'_>,
         #[graphql(name = "paymentId")] payment_id: ID,
     ) -> Result<GqlPaymentVoid> {
-        let _ = crate::account::require_perm(ctx, "handle_payments").await?;
+        let _ = crate::account::require_user_or_app_perm(ctx, "manage_orders").await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let err = |m: String| GqlPaymentVoid {
@@ -1307,6 +1426,7 @@ impl PaymentMutation {
         let Some(pid) = saleor_rustify_db::catalog::parse_gid(&payment_id.0) else {
             return Ok(err("bad payment id".into()));
         };
+        require_payment_channel_access(ctx, db, pid).await?;
         match saleor_rustify_db::payments::void_legacy_payment(db, pid).await {
             Ok(v) => Ok(GqlPaymentVoid {
                 payment: Some(legacy_payment_node(&v)),
@@ -1743,7 +1863,7 @@ impl PaymentMutation {
             .or(canceled.clone())
             .map(|(_, c)| c)
             .unwrap_or(parent_currency);
-        let actions: Vec<String> = transaction
+        let mut actions: Vec<String> = transaction
             .available_actions
             .clone()
             .unwrap_or_default()
@@ -1754,6 +1874,19 @@ impl PaymentMutation {
                 gen::TransactionActionEnum::CANCEL => "cancel".to_string(),
             })
             .collect();
+        actions.sort();
+        actions.dedup();
+        let caller_app_id = crate::account::app_caller(ctx, db).await.ok();
+        let caller_app_ident = if let Some(aid) = caller_app_id {
+            saleor_rustify_db::entities::app_app::Entity::find_by_id(aid)
+                .one(db)
+                .await
+                .ok()
+                .flatten()
+                .map(|a| a.identifier)
+        } else {
+            None
+        };
         let created = match saleor_rustify_db::payments::create_transaction(
             db,
             &saleor_rustify_db::payments::NewTransaction {
@@ -1761,7 +1894,7 @@ impl PaymentMutation {
                 order_id,
                 currency: currency.clone(),
                 name: transaction.name.clone().unwrap_or_default(),
-                app_identifier: None,
+                app_identifier: caller_app_ident,
                 idempotency_key: None,
                 available_actions: actions,
             },
@@ -1790,6 +1923,23 @@ impl PaymentMutation {
                 }
                 if transaction.external_url.is_some() {
                     am.external_url = Set(transaction.external_url.clone());
+                }
+                if let Some(aid) = caller_app_id {
+                    am.app_id = Set(Some(aid));
+                } else if let Ok((uid, _)) = crate::account::requester(ctx, db).await {
+                    am.user_id = Set(Some(uid));
+                }
+                if let Some(meta) = transaction.metadata.as_ref() {
+                    am.metadata = Set(crate::common::merge_metadata(
+                        &serde_json::Value::Object(Default::default()),
+                        meta,
+                    ));
+                }
+                if let Some(pmeta) = transaction.private_metadata.as_ref() {
+                    am.private_metadata = Set(crate::common::merge_metadata(
+                        &serde_json::Value::Object(Default::default()),
+                        pmeta,
+                    ));
                 }
                 am.update(db).await.map_err(|e| Error::new(e.to_string()))?;
             }
@@ -1897,6 +2047,9 @@ impl PaymentMutation {
         }
         if let Some(m) = failed {
             return Ok(err(m));
+        }
+        if let Some(oid) = order_id {
+            let _ = saleor_rustify_db::order_ops::refresh_order_money(db, oid).await;
         }
         match assemble_item(db, created.id).await {
             Ok(t) => Ok(gen::TransactionCreate {

@@ -8268,7 +8268,115 @@ impl Payment {
         Ok(self.private_metadata.clone())
     }
 
+    #[graphql(name = "created")]
+    async fn created(&self, ctx: &Context<'_>) -> Option<DateTime<Utc>> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let pid = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::payment_payment::Entity::find_by_id(pid)
+            .select_only()
+            .column(saleor_rustify_db::entities::payment_payment::Column::CreatedAt)
+            .into_tuple::<chrono::DateTime<chrono::FixedOffset>>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+            .map(|d| d.with_timezone(&Utc))
+    }
 
+    #[graphql(name = "customerIpAddress")]
+    async fn customer_ip_address(&self, ctx: &Context<'_>) -> Option<String> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let pid = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::payment_payment::Entity::find_by_id(pid)
+            .select_only()
+            .column(saleor_rustify_db::entities::payment_payment::Column::CustomerIpAddress)
+            .into_tuple::<Option<String>>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+            .flatten()
+    }
+
+    #[graphql(name = "checkout")]
+    async fn checkout(&self, ctx: &Context<'_>) -> Option<Checkout> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let pid = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        let cid: uuid::Uuid = saleor_rustify_db::entities::payment_payment::Entity::find_by_id(pid)
+            .select_only()
+            .column(saleor_rustify_db::entities::payment_payment::Column::CheckoutId)
+            .into_tuple::<Option<uuid::Uuid>>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+            .flatten()?;
+        Some(Checkout {
+            id: Some(ID(crate::common::gid("Checkout", cid))),
+            created: None,
+            tax_exemption: None,
+            metadata: vec![],
+            private_metadata: vec![],
+        })
+    }
+
+    #[graphql(name = "order")]
+    async fn order(&self, ctx: &Context<'_>) -> Option<Order> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let pid = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        let oid: uuid::Uuid = saleor_rustify_db::entities::payment_payment::Entity::find_by_id(pid)
+            .select_only()
+            .column(saleor_rustify_db::entities::payment_payment::Column::OrderId)
+            .into_tuple::<Option<uuid::Uuid>>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+            .flatten()?;
+        crate::order::order_view(db, oid).await.ok().flatten()
+    }
+
+    #[graphql(name = "creditCard")]
+    async fn credit_card(&self, ctx: &Context<'_>) -> Option<CreditCard> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let pid = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::EntityTrait;
+        let p = saleor_rustify_db::entities::payment_payment::Entity::find_by_id(pid)
+            .one(db)
+            .await
+            .ok()
+            .flatten()?;
+        if p.cc_last_digits.is_empty() && p.cc_brand.is_empty() {
+            return None;
+        }
+        Some(CreditCard {
+            brand: Some(p.cc_brand),
+            first_digits: if p.cc_first_digits.is_empty() { None } else { Some(p.cc_first_digits) },
+            last_digits: Some(p.cc_last_digits),
+            exp_month: p.cc_exp_month,
+            exp_year: p.cc_exp_year,
+        })
+    }
+
+}
+
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "CreditCard")]
+pub struct CreditCard {
+    #[graphql(name = "brand")]
+    pub brand: Option<String>,
+    #[graphql(name = "firstDigits")]
+    pub first_digits: Option<String>,
+    #[graphql(name = "lastDigits")]
+    pub last_digits: Option<String>,
+    #[graphql(name = "expMonth")]
+    pub exp_month: Option<i32>,
+    #[graphql(name = "expYear")]
+    pub exp_year: Option<i32>,
 }
 
 
@@ -12970,7 +13078,7 @@ pub struct TimePeriod {
 
 
 #[derive(SimpleObject, Clone)]
-#[graphql(name = "Transaction")]
+#[graphql(name = "Transaction", complex)]
 pub struct Transaction {
 
     #[graphql(name = "id")]
@@ -12988,6 +13096,63 @@ pub struct Transaction {
     #[graphql(name = "isSuccess")]
     pub is_success: Option<bool>,
 
+}
+
+#[ComplexObject]
+impl Transaction {
+    #[graphql(name = "error")]
+    async fn error(&self, ctx: &Context<'_>) -> Option<String> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let tid = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        saleor_rustify_db::entities::payment_transaction::Entity::find_by_id(tid)
+            .select_only()
+            .column(saleor_rustify_db::entities::payment_transaction::Column::Error)
+            .into_tuple::<Option<String>>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+            .flatten()
+    }
+
+    #[graphql(name = "gatewayResponse")]
+    async fn gateway_response(&self, ctx: &Context<'_>) -> Option<crate::gen::GenJSONString> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let tid = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        let v: serde_json::Value = saleor_rustify_db::entities::payment_transaction::Entity::find_by_id(tid)
+            .select_only()
+            .column(saleor_rustify_db::entities::payment_transaction::Column::GatewayResponse)
+            .into_tuple::<serde_json::Value>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()?;
+        Some(crate::gen::GenJSONString(v.to_string()))
+    }
+
+    #[graphql(name = "amount")]
+    async fn amount(&self, ctx: &Context<'_>) -> Option<crate::common::Money> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let tid = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{EntityTrait, QuerySelect};
+        let (amt, cur): (rust_decimal::Decimal, String) =
+            saleor_rustify_db::entities::payment_transaction::Entity::find_by_id(tid)
+                .select_only()
+                .column(saleor_rustify_db::entities::payment_transaction::Column::Amount)
+                .column(saleor_rustify_db::entities::payment_transaction::Column::Currency)
+                .into_tuple()
+                .one(db)
+                .await
+                .ok()
+                .flatten()?;
+        Some(crate::common::Money {
+            amount: amt.to_string().parse::<f64>().unwrap_or(0.0),
+            currency: cur,
+            fraction_digits: None,
+        })
+    }
 }
 
 
@@ -13167,8 +13332,73 @@ impl TransactionItem {
     }
 
     #[graphql(name = "order")]
-    async fn order(&self) -> Option<Order> {
-        None
+    async fn order(&self, ctx: &Context<'_>) -> Option<Order> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let raw = &self.id.as_ref()?.0;
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+        let oid: uuid::Uuid = if let Some(tid) = saleor_rustify_db::catalog::parse_gid(raw) {
+            saleor_rustify_db::entities::payment_transactionitem::Entity::find_by_id(tid)
+                .select_only()
+                .column(saleor_rustify_db::entities::payment_transactionitem::Column::OrderId)
+                .into_tuple::<Option<uuid::Uuid>>()
+                .one(db)
+                .await
+                .ok()
+                .flatten()
+                .flatten()?
+        } else if let Some(tok) = crate::common::parse_uuid_gid(raw) {
+            saleor_rustify_db::entities::payment_transactionitem::Entity::find()
+                .filter(saleor_rustify_db::entities::payment_transactionitem::Column::Token.eq(tok))
+                .select_only()
+                .column(saleor_rustify_db::entities::payment_transactionitem::Column::OrderId)
+                .into_tuple::<Option<uuid::Uuid>>()
+                .one(db)
+                .await
+                .ok()
+                .flatten()
+                .flatten()?
+        } else {
+            return None;
+        };
+        crate::order::order_view(db, oid).await.ok().flatten()
+    }
+
+    #[graphql(name = "checkout")]
+    async fn checkout(&self, ctx: &Context<'_>) -> Option<Checkout> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let raw = &self.id.as_ref()?.0;
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+        let cid: uuid::Uuid = if let Some(tid) = saleor_rustify_db::catalog::parse_gid(raw) {
+            saleor_rustify_db::entities::payment_transactionitem::Entity::find_by_id(tid)
+                .select_only()
+                .column(saleor_rustify_db::entities::payment_transactionitem::Column::CheckoutId)
+                .into_tuple::<Option<uuid::Uuid>>()
+                .one(db)
+                .await
+                .ok()
+                .flatten()
+                .flatten()?
+        } else if let Some(tok) = crate::common::parse_uuid_gid(raw) {
+            saleor_rustify_db::entities::payment_transactionitem::Entity::find()
+                .filter(saleor_rustify_db::entities::payment_transactionitem::Column::Token.eq(tok))
+                .select_only()
+                .column(saleor_rustify_db::entities::payment_transactionitem::Column::CheckoutId)
+                .into_tuple::<Option<uuid::Uuid>>()
+                .one(db)
+                .await
+                .ok()
+                .flatten()
+                .flatten()?
+        } else {
+            return None;
+        };
+        Some(Checkout {
+            id: Some(ID(crate::common::gid("Checkout", cid))),
+            created: None,
+            tax_exemption: None,
+            metadata: vec![],
+            private_metadata: vec![],
+        })
     }
 
     pub async fn gen_iface_id(&self) -> Option<ID> {

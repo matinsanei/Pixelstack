@@ -2226,6 +2226,14 @@ type CreateToken {
 	errors: [AccountError!]!
 }
 
+type CreditCard {
+	brand: String
+	firstDigits: String
+	lastDigits: String
+	expMonth: Int
+	expYear: Int
+}
+
 type Customer360ProfileResult {
 	userId: ID!
 	email: String!
@@ -3857,6 +3865,8 @@ type GqlTransaction {
 	charged: String!
 	refunded: String!
 	canceled: String!
+	pspReference: String
+	createdAt: DateTime
 }
 
 type GqlTransactionConnection {
@@ -3866,14 +3876,7 @@ type GqlTransactionConnection {
 }
 
 type GqlTransactionEdge {
-	node: GqlTransaction
-}
-
-type GqlTransactionEventReport {
-	alreadyProcessed: Boolean
-	transaction: TransactionItem
-	transactionEvent: TransactionEvent
-	errors: [GqlTransactionEventReportError!]!
+	node: TransactionItem
 }
 
 type GqlTransactionEventReportError {
@@ -5553,7 +5556,7 @@ type Mutation {
 	transactionAuthorize(transactionId: ID!, amount: String!, idempotencyKey: String!): GqlTransaction!
 	transactionCharge(transactionId: ID!, amount: String!, idempotencyKey: String!): GqlTransaction!
 	transactionUpdate(id: ID, token: String, transaction: TransactionUpdateInput, transactionEvent: TransactionEventInput): GqlTransactionUpdate!
-	transactionEventReport(amount: PositiveDecimal, availableActions: [TransactionActionEnum!], externalUrl: String, id: ID, message: String, paymentMethodDetails: PaymentMethodDetailsInput, pspReference: String!, time: DateTime, token: String, transactionMetadata: [MetadataInput!], transactionPrivateMetadata: [MetadataInput!], type: TransactionEventTypeEnum!): GqlTransactionEventReport!
+	transactionEventReport(amount: PositiveDecimal, availableActions: [TransactionActionEnum!], externalUrl: String, id: ID, message: String, paymentMethodDetails: PaymentMethodDetailsInput, pspReference: String!, time: DateTime, token: String, transactionMetadata: [MetadataInput!], transactionPrivateMetadata: [MetadataInput!], type: TransactionEventTypeEnum!): TransactionEventReport!
 	transactionRequestAction(actionType: TransactionActionEnum!, amount: PositiveDecimal, id: ID, refundReason: String, refundReasonReference: ID, token: String): TransactionRequestAction!
 	paymentCapture(amount: PositiveDecimal, paymentId: ID!): GqlPaymentCapture!
 	paymentRefund(amount: PositiveDecimal, paymentId: ID!): GqlPaymentRefund!
@@ -7620,6 +7623,11 @@ type Payment implements Node & ObjectWithMetadata {
 	privateMetafields(keys: [String!]): Metadata
 	genIfaceMetadata: [MetadataItem!]!
 	privateMetadata: [MetadataItem!]!
+	created: DateTime
+	customerIpAddress: String
+	checkout: Checkout
+	order: Order
+	creditCard: CreditCard
 }
 
 enum PaymentChargeStatusEnum {
@@ -9465,7 +9473,7 @@ type Query {
 	"""
 	draftOrders(first: Int, after: String, before: String, last: Int, sortBy: OrderSortingInput, filter: OrderDraftFilterInput, where: DraftOrderWhereInput, search: String): OrderCountableConnection!
 	orders(first: Int, after: String, before: String, last: Int, sortBy: OrderSortingInput, filter: OrderFilterInput, where: OrderWhereInput, search: String, channel: String): OrderCountableConnection!
-	transaction(id: ID!): GqlTransaction
+	transaction(id: ID!): TransactionItem
 	"""
 	Legacy payment by id (Django `payment`: MANAGE_ORDERS).
 	"""
@@ -10866,6 +10874,9 @@ type Transaction {
 	token: String
 	kind: String
 	isSuccess: Boolean
+	error: String
+	gatewayResponse: JSONString
+	amount: Money
 }
 
 enum TransactionActionEnum {
@@ -10921,6 +10932,13 @@ input TransactionEventFilterInput {
 input TransactionEventInput {
 	pspReference: String
 	message: String
+}
+
+type TransactionEventReport {
+	alreadyProcessed: Boolean
+	transaction: TransactionItem
+	transactionEvent: TransactionEvent
+	errors: [GqlTransactionEventReportError!]!
 }
 
 enum TransactionEventTypeEnum {
@@ -10981,6 +10999,7 @@ type TransactionItem implements Node & ObjectWithMetadata {
 	paymentMethodDetails: PaymentMethodDetails
 	modifiedAt: DateTime
 	order: Order
+	checkout: Checkout
 	genIfaceId: ID
 	metafield(key: String!): String
 	metafields(keys: [String!]): Metadata
