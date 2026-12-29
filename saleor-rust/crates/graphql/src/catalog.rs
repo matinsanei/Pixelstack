@@ -3589,6 +3589,8 @@ pub(crate) async fn assemble_list_products(
                                     start: Some(taxed(*lo, c.clone())),
                                     stop: Some(taxed(*hi, c.clone())),
                                 }),
+                                on_sale_val: None,
+                                price_range_undiscounted_val: None,
                             });
                     gen::ProductChannelListing {
                         id: Some(ID(crate::common::gid("ProductChannelListing", lid))),
@@ -4008,9 +4010,15 @@ pub(crate) async fn product_pricing_info(
         .ok()?;
     let mut lo: Option<(rust_decimal::Decimal, String)> = None;
     let mut hi: Option<(rust_decimal::Decimal, String)> = None;
+    let mut ulo: Option<(rust_decimal::Decimal, String)> = None;
+    let mut uhi: Option<(rust_decimal::Decimal, String)> = None;
+    let mut any_on_sale = false;
     for l in &listings {
         let base = l.price_amount.unwrap_or(rust_decimal::Decimal::ZERO);
         let cur = l.discounted_price_amount.unwrap_or(base);
+        if cur < base {
+            any_on_sale = true;
+        }
         let c = l.currency.clone();
         lo = Some(match lo {
             Some((a, _)) if a <= cur => (a, l.currency.clone()),
@@ -4018,16 +4026,33 @@ pub(crate) async fn product_pricing_info(
         });
         hi = Some(match hi {
             Some((a, _)) if a >= cur => (a, l.currency.clone()),
-            _ => (cur, c),
+            _ => (cur, c.clone()),
+        });
+        ulo = Some(match ulo {
+            Some((a, _)) if a <= base => (a, l.currency.clone()),
+            _ => (base, c.clone()),
+        });
+        uhi = Some(match uhi {
+            Some((a, _)) if a >= base => (a, l.currency.clone()),
+            _ => (base, c),
         });
     }
     let (lo_amt, lo_cur) = lo?;
     let (hi_amt, hi_cur) = hi?;
+    let undisc_range = match (ulo, uhi) {
+        (Some((ula, ulc)), Some((uha, uhc))) => Some(gen::TaxedMoneyRange {
+            start: Some(taxed_here(ula, ulc)),
+            stop: Some(taxed_here(uha, uhc)),
+        }),
+        _ => None,
+    };
     Some(gen::ProductPricingInfo {
         price_range: Some(gen::TaxedMoneyRange {
             start: Some(taxed_here(lo_amt, lo_cur)),
             stop: Some(taxed_here(hi_amt, hi_cur)),
         }),
+        on_sale_val: Some(any_on_sale),
+        price_range_undiscounted_val: undisc_range,
     })
 }
 

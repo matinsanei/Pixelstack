@@ -1469,6 +1469,7 @@ pub struct GqlBulkResult {
 #[derive(SimpleObject, Clone)]
 #[graphql(name = "CustomerBulkUpdateError")]
 pub struct GqlCustomerBulkUpdateError {
+    pub path: Option<String>,
     pub field: Option<String>,
     pub message: Option<String>,
     pub code: Option<String>,
@@ -3779,6 +3780,7 @@ impl AccountMutation {
         for (idx, item) in customers.iter().enumerate() {
             let mut row_errs: Vec<GqlCustomerBulkUpdateError> = Vec::new();
             let mk_err = |code: &str, field: Option<&str>, msg: String| GqlCustomerBulkUpdateError {
+                path: field.map(str::to_string),
                 field: field.map(str::to_string),
                 message: Some(msg),
                 code: Some(code.to_string()),
@@ -3863,6 +3865,7 @@ impl AccountMutation {
             }
             for e in &row_errs {
                 errors.push(GqlCustomerBulkUpdateError {
+                    path: e.path.clone().or_else(|| Some(format!("customers.{idx}"))),
                     field: e.field.clone().or_else(|| Some(format!("customers.{idx}"))),
                     message: e.message.clone(),
                     code: e.code.clone(),

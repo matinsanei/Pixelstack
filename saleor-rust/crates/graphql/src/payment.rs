@@ -975,6 +975,7 @@ impl PaymentMutation {
         #[graphql(name = "type")] event_type: gen::TransactionEventTypeEnum,
     ) -> Result<GqlTransactionEventReport> {
         let _ = (payment_method_details, time);
+        crate::account::require_user_or_app_perm(ctx, "handle_payments").await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let tid = match resolve_tid(db, id, token).await {
@@ -1195,7 +1196,7 @@ impl PaymentMutation {
         amount: Option<gen::GenPositiveDecimal>,
         #[graphql(name = "paymentId")] payment_id: ID,
     ) -> Result<GqlPaymentCapture> {
-        let _ = crate::account::require_perm(ctx, "handle_payments").await?;
+        let _ = crate::account::require_user_or_app_perm(ctx, "handle_payments").await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let err = |m: String| GqlPaymentCapture {
@@ -1205,6 +1206,33 @@ impl PaymentMutation {
         let Some(pid) = saleor_rustify_db::catalog::parse_gid(&payment_id.0) else {
             return Ok(err("bad payment id".into()));
         };
+        // Enforce channel access on the payment's order or checkout.
+        if let Some(pay_row) = saleor_rustify_db::entities::payment_payment::Entity::find_by_id(pid)
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+        {
+            let ch_id = if let Some(oid) = pay_row.order_id {
+                saleor_rustify_db::entities::order_order::Entity::find_by_id(oid)
+                    .one(db)
+                    .await
+                    .ok()
+                    .flatten()
+                    .map(|o| o.channel_id)
+            } else if let Some(cid) = pay_row.checkout_id {
+                saleor_rustify_db::entities::checkout_checkout::Entity::find_by_id(cid)
+                    .one(db)
+                    .await
+                    .ok()
+                    .flatten()
+                    .map(|c| c.channel_id)
+            } else {
+                None
+            };
+            if let Some(ch) = ch_id {
+                crate::account::require_channel_access(ctx, db, ch).await?;
+            }
+        }
         let amt = amount
             .as_ref()
             .and_then(|a| a.0.parse::<rust_decimal::Decimal>().ok())

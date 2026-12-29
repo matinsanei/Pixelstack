@@ -2257,6 +2257,7 @@ type CustomerBulkUpdate {
 }
 
 type CustomerBulkUpdateError {
+	path: String
 	field: String
 	message: String
 	code: String

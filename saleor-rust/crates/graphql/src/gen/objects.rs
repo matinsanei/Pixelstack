@@ -9310,18 +9310,26 @@ pub struct ProductPricingInfo {
     #[graphql(name = "priceRange")]
     pub price_range: Option<TaxedMoneyRange>,
 
+    #[graphql(skip)]
+    pub on_sale_val: Option<bool>,
+
+    #[graphql(skip)]
+    pub price_range_undiscounted_val: Option<TaxedMoneyRange>,
+
 }
 
 #[ComplexObject]
 impl ProductPricingInfo {
     #[graphql(name = "onSale")]
     async fn on_sale(&self) -> Option<bool> {
-        Some(false)
+        self.on_sale_val.or(Some(false))
     }
 
     #[graphql(name = "priceRangeUndiscounted")]
     async fn price_range_undiscounted(&self) -> Option<TaxedMoneyRange> {
-        self.price_range.clone()
+        self.price_range_undiscounted_val
+            .clone()
+            .or_else(|| self.price_range.clone())
     }
 
     #[graphql(name = "priceRangePrior")]

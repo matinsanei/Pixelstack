@@ -553,6 +553,5 @@ pub async fn sale_channel_listing(
         crate::promo_recalc::mark_rule_products_dirty(&txn, *rid).await?;
     }
     txn.commit().await?;
-    sync_prices(db).await;
     Ok(())
 }

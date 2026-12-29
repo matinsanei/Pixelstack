@@ -902,6 +902,17 @@ pub async fn mint_from_checkout_with_total(
             am.undiscounted_total_price_net_amount = Set(undiscounted_line_total);
             am.undiscounted_total_price_gross_amount = Set(undiscounted_line_total);
             am.unit_discount_amount = Set(unit_discount);
+            if unit_discount > Decimal::ZERO {
+                am.unit_discount_value = Set(unit_discount);
+                am.unit_discount_type = Set(Some("fixed".to_string()));
+                let reason_parts: Vec<String> = line_discounts
+                    .iter()
+                    .filter_map(|ld| ld.reason.clone().filter(|s| !s.trim().is_empty()))
+                    .collect();
+                if !reason_parts.is_empty() {
+                    am.unit_discount_reason = Set(Some(reason_parts.join("; ")));
+                }
+            }
             am.update(db).await?;
         }
         for ld in line_discounts {
