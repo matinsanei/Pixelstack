@@ -6619,15 +6619,106 @@ impl OrderMutation {
         let (uid, _) = crate::account::requester(ctx, db)
             .await
             .unwrap_or((0, String::new()));
-        match draft_create_from(db, &input, opt_uid(uid)).await {
+        if input.voucher.is_some() && input.voucher_code.is_some() {
+            return Ok(gen::DraftOrderCreate {
+                errors: vec![gen::OrderError {
+                    field: Some("voucher".into()),
+                    message: Some("Cannot specify both voucher and voucherCode.".into()),
+                    code: Some("INVALID".into()),
+                    warehouse: None,
+                    order_lines: vec![],
+                    address_type: None,
+                    promo_code_details: None,
+                    variants: vec![],
+                }],
+                order: None,
+            });
+        }
+        let is_voucher_id = input.voucher_code.is_none() && input.voucher.is_some();
+        let resolved_voucher_code: Option<String> = if input.voucher_code.is_some() {
+            input.voucher_code.clone()
+        } else if let Some(ref vg) = input.voucher {
+            use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
+            let vid = saleor_rustify_db::catalog::parse_gid(&vg.0).unwrap_or(-1);
+            let first_code: Option<String> =
+                saleor_rustify_db::entities::discount_vouchercode::Entity::find()
+                    .filter(saleor_rustify_db::entities::discount_vouchercode::Column::VoucherId.eq(vid))
+                    .order_by_asc(saleor_rustify_db::entities::discount_vouchercode::Column::CreatedAt)
+                    .select_only()
+                    .column(saleor_rustify_db::entities::discount_vouchercode::Column::Code)
+                    .into_tuple::<String>()
+                    .one(db)
+                    .await
+                    .ok()
+                    .flatten();
+            match first_code {
+                Some(c) => Some(c),
+                None => {
+                    return Ok(gen::DraftOrderCreate {
+                        errors: vec![gen::OrderError {
+                            field: Some("voucher".into()),
+                            message: Some("Voucher not found or has no active codes.".into()),
+                            code: Some("INVALID_VOUCHER".into()),
+                            warehouse: None,
+                            order_lines: vec![],
+                            address_type: None,
+                            promo_code_details: Some(gen::PromoCodeRejectionDetails {
+                                reason: Some("NOT_FOUND".into()),
+                                min_spent: None,
+                                min_checkout_items_quantity: None,
+                            }),
+                            variants: vec![],
+                        }],
+                        order: None,
+                    });
+                }
+            }
+        } else {
+            None
+        };
+        match draft_create_from(db, &input, resolved_voucher_code, opt_uid(uid)).await {
             Ok(oid) => Ok(gen::DraftOrderCreate {
                 errors: vec![],
                 order: order_view(db, oid).await?,
             }),
-            Err(e) => Ok(gen::DraftOrderCreate {
-                errors: vec![oerr(e)],
-                order: None,
-            }),
+            Err(e) => {
+                let msg = clean_db_err_msg(e);
+                let ml = msg.to_lowercase();
+                let err = if ml.contains("voucher") {
+                    let (field, code) = if is_voucher_id {
+                        ("voucher", "INVALID_VOUCHER")
+                    } else {
+                        ("voucherCode", "INVALID_VOUCHER_CODE")
+                    };
+                    let reason = if ml.contains("expired") {
+                        "EXPIRED"
+                    } else if ml.contains("usage limit") || ml.contains("inactive") {
+                        "USAGE_LIMIT_REACHED"
+                    } else {
+                        "NOT_FOUND"
+                    };
+                    gen::OrderError {
+                        field: Some(field.into()),
+                        message: Some(msg),
+                        code: Some(code.into()),
+                        warehouse: None,
+                        order_lines: vec![],
+                        address_type: None,
+                        promo_code_details: Some(gen::PromoCodeRejectionDetails {
+                            reason: Some(reason.into()),
+                            min_spent: None,
+                            min_checkout_items_quantity: None,
+                        }),
+                        variants: vec![],
+                    }
+                } else {
+                    oerr(msg)
+                };
+                Ok(gen::DraftOrderCreate {
+                    errors: vec![err],
+                    order: None,
+                })
+            }
         }
     }
 
@@ -7026,6 +7117,7 @@ fn meta_value(items: &Vec<crate::common::MetadataInput>) -> serde_json::Value {
 async fn draft_create_from(
     db: &sea_orm::DatabaseConnection,
     input: &gen::DraftOrderCreateInput,
+    resolved_voucher_code: Option<String>,
     actor_id: Option<i32>,
 ) -> std::result::Result<Uuid, String> {
     use sea_orm::{EntityTrait, QuerySelect};
@@ -7119,7 +7211,7 @@ async fn draft_create_from(
             .shipping_method
             .as_ref()
             .and_then(|m| saleor_rustify_db::catalog::parse_gid(&m.0)),
-        voucher_code: input.voucher_code.clone(),
+        voucher_code: resolved_voucher_code,
         redirect_url: input.redirect_url.clone(),
         external_reference: input.external_reference.clone(),
         metadata: input

@@ -3330,29 +3330,142 @@ pub(crate) async fn assemble_list_products(
     // --- product attributes ---
     let mut pattrs: HashMap<i32, Vec<gen::SelectedAttribute>> = HashMap::new();
     if !pids.is_empty() {
-        let rows = qall(format!("SELECT ap.product_id, v.id AS vid, v.name AS vname, v.slug AS vslug, a.id AS aid, a.name AS aname FROM attribute_assignedproductattributevalue ap JOIN attribute_attributevalue v ON v.id = ap.value_id JOIN attribute_attribute a ON a.id = v.attribute_id WHERE ap.product_id IN ({})", in_list(pids.len())),
-                pids.iter().map(|i| (*i).into()).collect()).await.map_err(|e| Error::new(e.to_string()))?;
+        let rows = qall(
+            format!(
+                "SELECT ap.product_id, \
+                        a.id AS aid, a.name AS aname, a.slug AS aslug, a.input_type AS ainput, \
+                        a.visible_in_storefront AS avis, a.entity_type AS aent, \
+                        v.id AS vid, v.name AS vname, v.slug AS vslug, v.value AS vval, \
+                        v.plain_text AS vplain, v.rich_text AS vrich, v.boolean AS vbool, \
+                        v.date_time AS vdt, v.file_url AS vfile, v.content_type AS vct, \
+                        v.reference_page_id AS rpage, v.reference_product_id AS rprod, \
+                        v.reference_variant_id AS rvar, v.reference_category_id AS rcat, \
+                        v.reference_collection_id AS rcol \
+                 FROM attribute_assignedproductattributevalue ap \
+                 JOIN attribute_attributevalue v ON v.id = ap.value_id \
+                 JOIN attribute_attribute a ON a.id = v.attribute_id \
+                 WHERE ap.product_id IN ({}) \
+                 ORDER BY ap.product_id, COALESCE(ap.sort_order, 0), COALESCE(v.sort_order, 0), v.id",
+                in_list(pids.len())
+            ),
+            pids.iter().map(|i| (*i).into()).collect(),
+        )
+        .await
+        .map_err(|e| Error::new(e.to_string()))?;
+        let mut p_order: HashMap<i32, Vec<i32>> = HashMap::new();
+        let mut p_grouped: HashMap<(i32, i32), (gen::Attribute, Vec<gen::AttributeValue>)> =
+            HashMap::new();
         for r in rows {
-            if let (Ok(pid), Ok(vid), Ok(aid)) = (
+            let (Ok(pid), Ok(vid), Ok(aid)) = (
                 r.try_get::<i32>("", "product_id"),
                 r.try_get::<i32>("", "vid"),
                 r.try_get::<i32>("", "aid"),
-            ) {
+            ) else {
+                continue;
+            };
+            let input_type = r.try_get::<String>("", "ainput").ok();
+            let entry = p_grouped.entry((pid, aid)).or_insert_with(|| {
+                p_order.entry(pid).or_default().push(aid);
                 let mut a =
                     metadata::lit_attribute(crate::common::gid("Attribute", aid), vec![], vec![]);
                 a.name = r.try_get::<String>("", "aname").ok();
-                let mut av = metadata::lit_attribute_value(
-                    crate::common::gid("AttributeValue", vid),
-                    vec![],
-                    vec![],
-                );
-                av.name = r.try_get::<String>("", "vname").ok();
-                av.slug = r.try_get::<String>("", "vslug").ok();
-                pattrs.entry(pid).or_default().push(gen::SelectedAttribute {
-                    attribute: Some(a),
-                    values: vec![av],
+                a.slug = r.try_get::<String>("", "aslug").ok();
+                a.input_type = input_type.clone();
+                a.visible_in_storefront = r.try_get::<bool>("", "avis").ok();
+                a.entity_type = r.try_get::<Option<String>>("", "aent").ok().flatten();
+                (a, vec![])
+            });
+            let mut av = metadata::lit_attribute_value(
+                crate::common::gid("AttributeValue", vid),
+                vec![],
+                vec![],
+            );
+            av.name = r.try_get::<String>("", "vname").ok();
+            av.slug = r.try_get::<String>("", "vslug").ok();
+            av.value = r.try_get::<String>("", "vval").ok();
+            av.input_type = input_type;
+            av.plain_text = r.try_get::<Option<String>>("", "vplain").ok().flatten();
+            av.rich_text = r
+                .try_get::<Option<serde_json::Value>>("", "vrich")
+                .ok()
+                .flatten()
+                .map(|v| {
+                    let s = v
+                        .as_str()
+                        .map(str::to_string)
+                        .unwrap_or_else(|| gen::scalars::py_json_dumps(&v));
+                    gen::GenJSONString(s)
+                });
+            av.boolean = r.try_get::<Option<bool>>("", "vbool").ok().flatten();
+            if let Some(dt) = r
+                .try_get::<Option<chrono::DateTime<chrono::FixedOffset>>>("", "vdt")
+                .ok()
+                .flatten()
+            {
+                let utc = dt.with_timezone(&chrono::Utc);
+                av.date_time = Some(utc);
+                av.date = Some(utc);
+            }
+            if let Some(furl) = r
+                .try_get::<Option<String>>("", "vfile")
+                .ok()
+                .flatten()
+                .filter(|s| !s.is_empty())
+            {
+                let url = if furl.starts_with("http://") || furl.starts_with("https://") {
+                    furl
+                } else {
+                    format!("https://example.com/media/{}", furl.trim_start_matches('/'))
+                };
+                av.file = Some(gen::File {
+                    url: Some(url),
+                    content_type: r.try_get::<Option<String>>("", "vct").ok().flatten(),
                 });
             }
+            let ref_gid = r
+                .try_get::<Option<i32>>("", "rpage")
+                .ok()
+                .flatten()
+                .map(|id| crate::common::gid("Page", id))
+                .or_else(|| {
+                    r.try_get::<Option<i32>>("", "rprod")
+                        .ok()
+                        .flatten()
+                        .map(|id| crate::common::gid("Product", id))
+                })
+                .or_else(|| {
+                    r.try_get::<Option<i32>>("", "rvar")
+                        .ok()
+                        .flatten()
+                        .map(|id| crate::common::gid("ProductVariant", id))
+                })
+                .or_else(|| {
+                    r.try_get::<Option<i32>>("", "rcat")
+                        .ok()
+                        .flatten()
+                        .map(|id| crate::common::gid("Category", id))
+                })
+                .or_else(|| {
+                    r.try_get::<Option<i32>>("", "rcol")
+                        .ok()
+                        .flatten()
+                        .map(|id| crate::common::gid("Collection", id))
+                });
+            av.reference = ref_gid.map(ID);
+            entry.1.push(av);
+        }
+        for (pid, aids) in p_order {
+            let list = aids
+                .into_iter()
+                .filter_map(|aid| {
+                    let (a, values) = p_grouped.remove(&(pid, aid))?;
+                    Some(gen::SelectedAttribute {
+                        attribute: Some(a),
+                        values,
+                    })
+                })
+                .collect();
+            pattrs.insert(pid, list);
         }
     }
     // --- product rows (type + category batches kept) ---
@@ -4528,7 +4641,11 @@ async fn bulk_product_from(
             }
             Some(t)
         }
-        None => None,
+        None => saleor_rustify_db::entities::product_producttype::Entity::find_by_id(ptid)
+            .one(db)
+            .await
+            .map_err(|e| e.to_string())?
+            .and_then(|pt| pt.tax_class_id),
     };
     let mut collections = vec![];
     for c in p.collections.clone().unwrap_or_default() {
@@ -4539,18 +4656,30 @@ async fn bulk_product_from(
     }
     let mut attributes = vec![];
     for a in p.attributes.clone().unwrap_or_default() {
-        let aid = match a
-            .id
-            .as_ref()
-            .and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))
-        {
-            Some(id) => id,
-            None => {
-                return Err(
-                    "attribute id is required (externalReference lookup is not supported)"
-                        .to_string(),
-                )
+        if a.id.is_some() && a.external_reference.is_some() {
+            return Err("Argument 'id' cannot be combined with 'externalReference'".to_string());
+        }
+        let aid = if let Some(ref i) = a.id {
+            match saleor_rustify_db::catalog::parse_gid(&i.0) {
+                Some(id) => id,
+                None => return Err(format!("Couldn't resolve to a node: {}", i.0)),
             }
+        } else if let Some(ref ext) = a.external_reference {
+            use sea_orm::QuerySelect;
+            let found: Option<i32> = saleor_rustify_db::entities::attribute_attribute::Entity::find()
+                .select_only()
+                .column(saleor_rustify_db::entities::attribute_attribute::Column::Id)
+                .filter(saleor_rustify_db::entities::attribute_attribute::Column::ExternalReference.eq(ext.clone()))
+                .into_tuple::<i32>()
+                .one(db)
+                .await
+                .map_err(|e| e.to_string())?;
+            match found {
+                Some(id) => id,
+                None => return Err(format!("Couldn't resolve to a node: {ext}")),
+            }
+        } else {
+            return Err("At least one of arguments is required: 'id', 'externalReference'.".to_string());
         };
         let vals: Vec<String> = a
             .values
@@ -4641,7 +4770,10 @@ async fn bulk_product_from(
         seo_title: p.seo.as_ref().and_then(|s| s.title.clone()),
         seo_description: p.seo.as_ref().and_then(|s| s.description.clone()),
         rating: p.rating,
-        weight_kg: p.weight.as_ref().and_then(|w| parse_catalog_weight(&w.0)),
+        weight_kg: match p.weight.as_ref().and_then(|w| parse_catalog_weight(&w.0)) {
+            Some(w) if w < 0.0 => return Err("Product can't have negative weight.".to_string()),
+            other => other,
+        },
         tax_class_id,
         metadata: meta_json(&p.metadata),
         private_metadata: meta_json(&p.private_metadata),
@@ -8723,7 +8855,12 @@ impl CatalogWriteMutation {
         ctx: &Context<'_>,
         input: gen::AttributeCreateInput,
     ) -> Result<gen::AttributeCreate> {
-        let _ = crate::account::require_perm(ctx, "manage_product_types_and_attributes").await?;
+        let needed_perm = match attr_kind(&input.r#type).as_str() {
+            "page-type" => "manage_page_types_and_attributes",
+            "customer-type" => "manage_customer_types_and_attributes",
+            _ => "manage_product_types_and_attributes",
+        };
+        let _ = crate::account::require_perm(ctx, needed_perm).await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let err = |m: String| gen::AttributeCreate {
@@ -8766,7 +8903,10 @@ impl CatalogWriteMutation {
             )
             .await
             {
-                return Ok(err(e.to_string()));
+                return Ok(gen::AttributeCreate {
+                    attribute: None,
+                    errors: vec![aerr(Some("values".into()), e.to_string())],
+                });
             }
         }
         Ok(gen::AttributeCreate {
@@ -8782,7 +8922,15 @@ impl CatalogWriteMutation {
         id: Option<ID>,
         input: gen::AttributeUpdateInput,
     ) -> Result<gen::AttributeUpdate> {
-        let _ = crate::account::require_perm(ctx, "manage_product_types_and_attributes").await?;
+        let _ = crate::account::require_any_perm(
+            ctx,
+            &[
+                "manage_product_types_and_attributes",
+                "manage_page_types_and_attributes",
+                "manage_customer_types_and_attributes",
+            ],
+        )
+        .await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let err = |m: String| gen::AttributeUpdate {
@@ -8822,7 +8970,10 @@ impl CatalogWriteMutation {
             .unwrap_or(&[])
         {
             let Some(n) = v.name.clone().filter(|n| !n.trim().is_empty()) else {
-                return Ok(err("value name is required".into()));
+                return Ok(gen::AttributeUpdate {
+                    attribute: None,
+                    errors: vec![aerr(Some("addValues".into()), "value name is required".into())],
+                });
             };
             adds.push(saleor_rustify_db::attribute_writes::ValueCreate {
                 name: n,

@@ -238,6 +238,10 @@ pub struct GqlMenuItemConnection {
 pub struct GqlStockBulkResult {
     pub stock: Option<gen::Stock>,
     pub errors: Vec<gen::WarehouseError>,
+    #[graphql(name = "variantExternalReference")]
+    pub variant_external_reference: Option<String>,
+    #[graphql(name = "warehouseExternalReference")]
+    pub warehouse_external_reference: Option<String>,
 }
 
 #[derive(SimpleObject, Clone)]
@@ -1488,6 +1492,7 @@ async fn assemble_page(db: &sea_orm::DatabaseConnection, pid: i32) -> Result<gen
         .await
         .map_err(|e| Error::new(e.to_string()))?
         .ok_or_else(|| Error::new("page not found"))?;
+    let attributes = assemble_page_attributes(db, pid).await?;
     Ok(gen::Page {
         id: Some(ID(crate::common::gid("Page", pid))),
         private_metadata: crate::common::json_to_metadata_items(&p.private_metadata),
@@ -1506,8 +1511,146 @@ async fn assemble_page(db: &sea_orm::DatabaseConnection, pid: i32) -> Result<gen
         is_published: Some(p.is_published),
         slug: Some(p.slug.clone()),
         page_type: assemble_page_type(db, p.page_type_id).await?,
-        attributes: vec![],
+        attributes,
     })
+}
+
+async fn assemble_page_attributes(
+    db: &sea_orm::DatabaseConnection,
+    pid: i32,
+) -> Result<Vec<gen::SelectedAttribute>, Error> {
+    use sea_orm::{ConnectionTrait, Statement};
+    let sql = "SELECT a.id AS aid, a.name AS aname, a.slug AS aslug, a.input_type AS ainput, \
+                      a.visible_in_storefront AS avis, a.entity_type AS aent, \
+                      av.id AS vid, av.name AS vname, av.slug AS vslug, av.value AS vval, \
+                      av.plain_text AS vplain, av.rich_text AS vrich, av.boolean AS vbool, \
+                      av.date_time AS vdt, av.file_url AS vfile, av.content_type AS vct, \
+                      av.reference_page_id AS rpage, av.reference_product_id AS rprod, \
+                      av.reference_variant_id AS rvar, av.reference_category_id AS rcat, \
+                      av.reference_collection_id AS rcol, av.external_reference AS vext \
+               FROM attribute_assignedpageattributevalue apav \
+               JOIN attribute_attributevalue av ON av.id = apav.value_id \
+               JOIN attribute_attribute a ON a.id = av.attribute_id \
+               WHERE apav.page_id = $1::int \
+               ORDER BY COALESCE(apav.sort_order, 0), COALESCE(av.sort_order, 0), av.id";
+    let rows = db
+        .query_all(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            sql,
+            [pid.into()],
+        ))
+        .await
+        .map_err(|e| Error::new(e.to_string()))?;
+    let mut order: Vec<i32> = vec![];
+    let mut by_attr: std::collections::HashMap<i32, (gen::Attribute, Vec<gen::AttributeValue>)> =
+        std::collections::HashMap::new();
+    for r in rows {
+        let Ok(aid) = r.try_get::<i32>("", "aid") else { continue };
+        let Ok(vid) = r.try_get::<i32>("", "vid") else { continue };
+        let input_type = r.try_get::<String>("", "ainput").ok();
+        let entry = by_attr.entry(aid).or_insert_with(|| {
+            order.push(aid);
+            let mut a = crate::metadata::lit_attribute(
+                crate::common::gid("Attribute", aid),
+                vec![],
+                vec![],
+            );
+            a.name = r.try_get::<String>("", "aname").ok();
+            a.slug = r.try_get::<String>("", "aslug").ok();
+            a.input_type = input_type.clone();
+            a.visible_in_storefront = r.try_get::<bool>("", "avis").ok();
+            a.entity_type = r.try_get::<Option<String>>("", "aent").ok().flatten();
+            (a, vec![])
+        });
+        let mut av = crate::metadata::lit_attribute_value(
+            crate::common::gid("AttributeValue", vid),
+            vec![],
+            vec![],
+        );
+        av.name = r.try_get::<String>("", "vname").ok();
+        av.slug = r.try_get::<String>("", "vslug").ok();
+        av.value = r.try_get::<String>("", "vval").ok();
+        av.input_type = input_type.clone();
+        av.plain_text = r.try_get::<Option<String>>("", "vplain").ok().flatten();
+        av.rich_text = r
+            .try_get::<Option<serde_json::Value>>("", "vrich")
+            .ok()
+            .flatten()
+            .map(|v| {
+                let s = v
+                    .as_str()
+                    .map(str::to_string)
+                    .unwrap_or_else(|| gen::scalars::py_json_dumps(&v));
+                gen::GenJSONString(s)
+            });
+        av.boolean = r.try_get::<Option<bool>>("", "vbool").ok().flatten();
+        if let Some(dt) = r
+            .try_get::<Option<chrono::DateTime<chrono::FixedOffset>>>("", "vdt")
+            .ok()
+            .flatten()
+        {
+            let utc = dt.with_timezone(&chrono::Utc);
+            av.date_time = Some(utc);
+            av.date = Some(utc);
+        }
+        if let Some(furl) = r
+            .try_get::<Option<String>>("", "vfile")
+            .ok()
+            .flatten()
+            .filter(|s| !s.is_empty())
+        {
+            let url = if furl.starts_with("http://") || furl.starts_with("https://") {
+                furl
+            } else {
+                format!("https://example.com/media/{}", furl.trim_start_matches('/'))
+            };
+            av.file = Some(gen::File {
+                url: Some(url),
+                content_type: r.try_get::<Option<String>>("", "vct").ok().flatten(),
+            });
+        }
+        let ref_gid = r
+            .try_get::<Option<i32>>("", "rpage")
+            .ok()
+            .flatten()
+            .map(|id| crate::common::gid("Page", id))
+            .or_else(|| {
+                r.try_get::<Option<i32>>("", "rprod")
+                    .ok()
+                    .flatten()
+                    .map(|id| crate::common::gid("Product", id))
+            })
+            .or_else(|| {
+                r.try_get::<Option<i32>>("", "rvar")
+                    .ok()
+                    .flatten()
+                    .map(|id| crate::common::gid("ProductVariant", id))
+            })
+            .or_else(|| {
+                r.try_get::<Option<i32>>("", "rcat")
+                    .ok()
+                    .flatten()
+                    .map(|id| crate::common::gid("Category", id))
+            })
+            .or_else(|| {
+                r.try_get::<Option<i32>>("", "rcol")
+                    .ok()
+                    .flatten()
+                    .map(|id| crate::common::gid("Collection", id))
+            });
+        av.reference = ref_gid.map(ID);
+        entry.1.push(av);
+    }
+    Ok(order
+        .into_iter()
+        .filter_map(|aid| {
+            let (a, values) = by_attr.remove(&aid)?;
+            Some(gen::SelectedAttribute {
+                attribute: Some(a),
+                values,
+            })
+        })
+        .collect())
 }
 
 /// Page-type assembly (attributes embedded via the catalog assembler).
@@ -2076,7 +2219,8 @@ impl CommerceQuery {
                 None => return Ok(None),
             },
         };
-        let Some(page) = assemble_page(db, pid).await.ok() else {
+        let has_manage_pages = crate::account::require_perm(ctx, "manage_pages").await.is_ok();
+        let Some(mut page) = assemble_page(db, pid).await.ok() else {
             return Ok(None);
         };
         // Enforce unpublished page visibility unless caller holds manage_pages.
@@ -2085,8 +2229,16 @@ impl CommerceQuery {
                 .published_at
                 .map(|dt| dt <= chrono::Utc::now())
                 .unwrap_or(true);
-        if !is_visible && crate::account::require_perm(ctx, "manage_pages").await.is_err() {
+        if !is_visible && !has_manage_pages {
             return Ok(None);
+        }
+        if !has_manage_pages {
+            page.attributes.retain(|sa| {
+                sa.attribute
+                    .as_ref()
+                    .and_then(|a| a.visible_in_storefront)
+                    .unwrap_or(true)
+            });
         }
         Ok(Some(page))
     }
@@ -4598,7 +4750,7 @@ impl CommerceMutation {
                     shop: None,
                     errors: vec![gen::ShopError {
                         field: Some("limitQuantityPerCheckout".into()),
-                        message: Some("Ensure this value is greater than or equal to 1.".into()),
+                        message: Some("Ensure this value is not lower than 1.".into()),
                         code: Some("INVALID".into()),
                     }],
                 });
@@ -4734,13 +4886,15 @@ impl CommerceMutation {
         let mut results = vec![];
         let mut n = 0;
         for s in &stocks {
+            let vext = s.variant_external_reference.clone();
+            let wext = s.warehouse_external_reference.clone();
             let vid = match resolve_stock_variant(db, s.variant_id.as_ref(), s.variant_external_reference.as_ref()).await {
                 Ok(v) => v,
-                Err(e) => { results.push(GqlStockBulkResult { stock: None, errors: vec![werr(None, e)] }); continue; }
+                Err(e) => { results.push(GqlStockBulkResult { stock: None, errors: vec![werr(None, e)], variant_external_reference: vext, warehouse_external_reference: wext }); continue; }
             };
             let wid = match resolve_stock_warehouse(db, s.warehouse_id.as_ref(), s.warehouse_external_reference.as_ref()).await {
                 Ok(v) => v,
-                Err(e) => { results.push(GqlStockBulkResult { stock: None, errors: vec![werr(None, e)] }); continue; }
+                Err(e) => { results.push(GqlStockBulkResult { stock: None, errors: vec![werr(None, e)], variant_external_reference: vext, warehouse_external_reference: wext }); continue; }
             };
             let Some(existing_sid) = stock_id_for(db, vid, wid).await else {
                 results.push(GqlStockBulkResult {
@@ -4751,17 +4905,19 @@ impl CommerceMutation {
                         code: Some("NOT_FOUND".to_string()),
                         shipping_zones: vec![],
                     }],
+                    variant_external_reference: vext,
+                    warehouse_external_reference: wext,
                 });
                 continue;
             };
             match saleor_rustify_db::catalog_writes::set_variant_stock(db, vid, wid, s.quantity).await {
                 Ok(()) => {
                     n += 1;
-                    let mut r = GqlStockBulkResult { stock: None, errors: vec![] };
+                    let mut r = GqlStockBulkResult { stock: None, errors: vec![], variant_external_reference: vext, warehouse_external_reference: wext };
                     r.stock = stock_node(db, existing_sid).await.unwrap_or(None);
                     results.push(r);
                 }
-                Err(e) => results.push(GqlStockBulkResult { stock: None, errors: vec![werr(None, e.to_string())] }),
+                Err(e) => results.push(GqlStockBulkResult { stock: None, errors: vec![werr(None, e.to_string())], variant_external_reference: vext, warehouse_external_reference: wext }),
             }
         }
         Ok(GqlStockBulkUpdate { count: n, results, errors: vec![] })

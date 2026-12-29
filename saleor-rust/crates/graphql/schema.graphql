@@ -3751,6 +3751,8 @@ type GqlShippingMethod {
 type GqlStockBulkResult {
 	stock: Stock
 	errors: [WarehouseError!]!
+	variantExternalReference: String
+	warehouseExternalReference: String
 }
 
 type GqlStockBulkUpdate {

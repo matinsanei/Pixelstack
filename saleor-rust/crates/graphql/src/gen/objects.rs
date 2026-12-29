@@ -12168,7 +12168,9 @@ impl Shop {
         use sea_orm::{EntityTrait, QuerySelect};
         saleor_rustify_db::entities::site_sitesettings::Entity::find()
             .select_only().column(saleor_rustify_db::entities::site_sitesettings::Column::AccountConfirmMergeMode)
-            .into_tuple::<String>().one(db).await.ok().flatten().unwrap_or_else(|| "MERGE_DISABLED".into())
+            .into_tuple::<String>().one(db).await.ok().flatten()
+            .map(|s| s.to_ascii_uppercase())
+            .unwrap_or_else(|| "MERGE_DISABLED".into())
     }
 
     #[graphql(name = "schemaVersion")]

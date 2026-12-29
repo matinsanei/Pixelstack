@@ -1174,6 +1174,12 @@ pub async fn discount_add(
         }
         value.max(Decimal::ZERO)
     };
+    // Saleor `orderDiscountAdd` replaces existing manual, voucher, and order_promotion discounts.
+    discount_orderdiscount::Entity::delete_many()
+        .filter(discount_orderdiscount::Column::OrderId.eq(order_id))
+        .filter(discount_orderdiscount::Column::Type.is_in(["manual", "voucher", "order_promotion"]))
+        .exec(&txn)
+        .await?;
     let id = Uuid::new_v4();
     let vt_lower = value_type.to_lowercase();
     discount_orderdiscount::ActiveModel {
