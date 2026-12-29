@@ -174,6 +174,7 @@ pub(crate) fn product_list_filter(
 enum AttrTarget {
     Product,
     Variant,
+    User,
 }
 
 /// Build `EXISTS (...)` against `attribute_assigned*attributevalue` for a
@@ -198,7 +199,65 @@ fn attr_exists_sql(target: AttrTarget, outer_alias: &str, pred: &str) -> String 
                      JOIN attribute_attribute a ON a.id = av.attribute_id \
                      WHERE x.variant_id = {outer_alias}.id AND ({pred}))"
         ),
+        AttrTarget::User => format!(
+            "EXISTS (SELECT 1 FROM attribute_assigneduserattributevalue x \
+                     JOIN attribute_attributevalue av ON av.id = x.value_id \
+                     JOIN attribute_attribute a ON a.id = av.attribute_id \
+                     WHERE x.user_id = {outer_alias}.id AND ({pred}))"
+        ),
     }
+}
+
+/// Resolve `account_user.id`s matching Saleor `CustomerWhereInput.attributes`.
+/// Reuses the shared parameterized `push_assigned_attr_value` compiler so
+/// every value/numeric/boolean/date/reference filter matches catalog parity.
+pub(crate) async fn user_ids_matching_attrs(
+    db: &sea_orm::DatabaseConnection,
+    attrs: &[gen::AssignedAttributeWhereInput],
+) -> std::result::Result<Vec<i32>, String> {
+    if attrs.is_empty() {
+        return Ok(vec![]);
+    }
+    let mut parts: Vec<String> = vec![];
+    let mut params: Vec<sea_orm::Value> = vec![];
+    for ai in attrs {
+        if ai.slug.is_null() {
+            return Err("Attribute slug cannot be null.".to_string());
+        }
+        if ai.value.is_null() {
+            return Err("Attribute value cannot be null.".to_string());
+        }
+        let slug = ai.slug.value().map(String::as_str);
+        if let Some(val) = ai.value.value() {
+            push_assigned_attr_value(AttrTarget::User, "u", slug, val, &mut parts, &mut params)?;
+        } else if let Some(s) = slug {
+            params.push(s.to_string().into());
+            let p = params.len();
+            parts.push(attr_exists_sql(AttrTarget::User, "u", &format!("a.slug = ${p}")));
+        } else {
+            return Ok(vec![]);
+        }
+    }
+    if parts.is_empty() {
+        return Ok(vec![]);
+    }
+    use sea_orm::{ConnectionTrait, Statement};
+    let sql = format!(
+        "SELECT u.id FROM account_user u WHERE {}",
+        parts.join(" AND ")
+    );
+    let rows = db
+        .query_all(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            sql,
+            params,
+        ))
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|r| r.try_get::<i32>("", "id").ok())
+        .collect())
 }
 
 /// Push parameterized SQL predicate for a single reference GlobalID against `av`.

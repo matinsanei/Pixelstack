@@ -1495,7 +1495,13 @@ async fn assemble_page(db: &sea_orm::DatabaseConnection, pid: i32) -> Result<gen
         seo_title: p.seo_title.clone(),
         seo_description: p.seo_description.clone(),
         title: Some(p.title.clone()),
-        content: p.content.clone().and_then(|v| v.as_str().map(|s| gen::GenJSONString(s.to_string()))),
+        content: p.content.as_ref().map(|v| {
+            let s = v
+                .as_str()
+                .map(str::to_string)
+                .unwrap_or_else(|| gen::scalars::py_json_dumps(v));
+            gen::GenJSONString(s)
+        }),
         published_at: p.published_at.map(|d| d.into()),
         is_published: Some(p.is_published),
         slug: Some(p.slug.clone()),
@@ -2033,8 +2039,25 @@ impl CommerceQuery {
     ) -> Result<Option<gen::Page>> {
         let _ = channel;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let pid = match id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)) {
-            Some(p) => p,
+        let pid = match id.as_ref() {
+            Some(raw_id) => {
+                let Some((ty, raw)) = crate::common::split_gid_or_raw(&raw_id.0) else {
+                    return Err(Error::new(format!(
+                        "Invalid ID: {}. Expected: Page.",
+                        raw_id.0
+                    )));
+                };
+                if ty != "Page" {
+                    return Ok(None);
+                }
+                let Ok(p) = raw.trim().parse::<i32>() else {
+                    return Err(Error::new(format!(
+                        "Invalid ID: {}. Expected: Page.",
+                        raw_id.0
+                    )));
+                };
+                p
+            }
             None => match slug.as_ref().map(|s| s.trim()).filter(|s| !s.is_empty()) {
                 Some(s) => {
                     use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
@@ -2053,13 +2076,40 @@ impl CommerceQuery {
                 None => return Ok(None),
             },
         };
-        assemble_page(db, pid).await.map(Some).or(Ok(None))
+        let Some(page) = assemble_page(db, pid).await.ok() else {
+            return Ok(None);
+        };
+        // Enforce unpublished page visibility unless caller holds manage_pages.
+        let is_visible = page.is_published.unwrap_or(false)
+            && page
+                .published_at
+                .map(|dt| dt <= chrono::Utc::now())
+                .unwrap_or(true);
+        if !is_visible && crate::account::require_perm(ctx, "manage_pages").await.is_err() {
+            return Ok(None);
+        }
+        Ok(Some(page))
     }
 
     /// One page type (Django `pageType`).
     async fn page_type(&self, ctx: &Context<'_>, id: ID) -> Result<Option<gen::PageType>> {
+        crate::account::require_any_perm(ctx, &["manage_pages", "manage_page_types_and_attributes"]).await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let ptid = saleor_rustify_db::catalog::parse_gid(&id.0).unwrap_or(-1);
+        let Some((ty, raw)) = crate::common::split_gid_or_raw(&id.0) else {
+            return Err(Error::new(format!(
+                "Invalid ID: {}. Expected: PageType.",
+                id.0
+            )));
+        };
+        if ty != "PageType" {
+            return Ok(None);
+        }
+        let Ok(ptid) = raw.trim().parse::<i32>() else {
+            return Err(Error::new(format!(
+                "Invalid ID: {}. Expected: PageType.",
+                id.0
+            )));
+        };
         assemble_page_type(db, ptid).await
     }
 

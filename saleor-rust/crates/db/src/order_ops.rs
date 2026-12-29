@@ -1169,7 +1169,10 @@ pub async fn discount_add(
         let after = saleor_rustify_core::discount::apply_percentage(basis, value, &currency);
         (basis - after).max(Decimal::ZERO)
     } else {
-        value.min(basis).max(Decimal::ZERO)
+        if value > basis {
+            return Err(fail("The value cannot be higher than the order total."));
+        }
+        value.max(Decimal::ZERO)
     };
     let id = Uuid::new_v4();
     let vt_lower = value_type.to_lowercase();
@@ -1240,7 +1243,10 @@ pub async fn discount_update(
         let after = saleor_rustify_core::discount::apply_percentage(basis, vv, &order.currency);
         (basis - after).max(Decimal::ZERO)
     } else {
-        vv.min(basis).max(Decimal::ZERO)
+        if vv > basis {
+            return Err(fail("The value cannot be higher than the order total."));
+        }
+        vv.max(Decimal::ZERO)
     };
     let mut am: discount_orderdiscount::ActiveModel = d.into();
     am.value_type = Set(vt_lower.clone());

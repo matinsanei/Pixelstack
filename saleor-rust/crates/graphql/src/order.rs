@@ -2434,12 +2434,107 @@ impl OrderQuery {
                 cond = cond.add(OCol::UserEmail.like(format!("%{c}%")));
             }
             if let Some(chs) = flt.channels.as_ref() {
-                let cids: Vec<i32> = chs
-                    .iter()
-                    .filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0))
-                    .collect();
-                if !cids.is_empty() {
+                if !chs.is_empty() {
+                    let cids: Vec<i32> = chs
+                        .iter()
+                        .filter_map(|i| saleor_rustify_db::catalog::parse_gid(&i.0))
+                        .collect();
+                    if cids.is_empty() {
+                        return Ok(GqlOrderConnection {
+                            total_count: Some(0),
+                            edges: vec![],
+                            page_info: crate::common::PageInfo {
+                                has_next_page: false,
+                                has_previous_page: false,
+                                start_cursor: None,
+                                end_cursor: None,
+                            },
+                        });
+                    }
                     cond = cond.add(OCol::ChannelId.is_in(cids));
+                }
+            }
+            if let Some(used) = flt.gift_card_used {
+                use sea_orm::sea_query::Expr;
+                let sql = if used {
+                    "EXISTS (SELECT 1 FROM order_order_gift_cards ogc WHERE ogc.order_id = order_order.id)"
+                } else {
+                    "NOT EXISTS (SELECT 1 FROM order_order_gift_cards ogc WHERE ogc.order_id = order_order.id)"
+                };
+                cond = cond.add(Expr::cust(sql));
+            }
+            if let Some(bought) = flt.gift_card_bought {
+                use sea_orm::sea_query::Expr;
+                let sql = if bought {
+                    "EXISTS (SELECT 1 FROM order_orderline ol WHERE ol.order_id = order_order.id AND ol.is_gift_card = true)"
+                } else {
+                    "NOT EXISTS (SELECT 1 FROM order_orderline ol WHERE ol.order_id = order_order.id AND ol.is_gift_card = true)"
+                };
+                cond = cond.add(Expr::cust(sql));
+            }
+            if let Some(ast) = flt.authorize_status.as_ref().filter(|v| !v.is_empty()) {
+                let vals: Vec<String> = ast
+                    .iter()
+                    .map(|s| match s {
+                        gen::OrderAuthorizeStatusEnum::NONE => "none",
+                        gen::OrderAuthorizeStatusEnum::PARTIAL => "partial",
+                        gen::OrderAuthorizeStatusEnum::FULL => "full",
+                    }.to_string())
+                    .collect();
+                cond = cond.add(OCol::AuthorizeStatus.is_in(vals));
+            }
+            if let Some(cst) = flt.charge_status.as_ref().filter(|v| !v.is_empty()) {
+                let vals: Vec<String> = cst
+                    .iter()
+                    .map(|s| match s {
+                        gen::OrderChargeStatusEnum::NONE => "none",
+                        gen::OrderChargeStatusEnum::PARTIAL => "partial",
+                        gen::OrderChargeStatusEnum::FULL => "full",
+                        gen::OrderChargeStatusEnum::OVERCHARGED => "overcharged",
+                    }.to_string())
+                    .collect();
+                cond = cond.add(OCol::ChargeStatus.is_in(vals));
+            }
+            if let Some(tokens) = flt.checkout_tokens.as_ref() {
+                if tokens.is_empty() {
+                    return Ok(GqlOrderConnection {
+                        total_count: Some(0),
+                        edges: vec![],
+                        page_info: crate::common::PageInfo {
+                            has_next_page: false,
+                            has_previous_page: false,
+                            start_cursor: None,
+                            end_cursor: None,
+                        },
+                    });
+                }
+                cond = cond.add(OCol::CheckoutToken.is_in(tokens.clone()));
+            }
+            if let Some(cids) = flt.checkout_ids.as_ref() {
+                let toks: Vec<String> = cids
+                    .iter()
+                    .filter_map(|i| crate::common::parse_uuid_gid(&i.0).map(|u| u.to_string()))
+                    .collect();
+                if toks.is_empty() {
+                    return Ok(GqlOrderConnection {
+                        total_count: Some(0),
+                        edges: vec![],
+                        page_info: crate::common::PageInfo {
+                            has_next_page: false,
+                            has_previous_page: false,
+                            start_cursor: None,
+                            end_cursor: None,
+                        },
+                    });
+                }
+                cond = cond.add(OCol::CheckoutToken.is_in(toks));
+            }
+            if let Some(u) = flt.updated_at.as_ref() {
+                if let Some(gte) = u.gte.as_ref() {
+                    cond = cond.add(OCol::UpdatedAt.gte(*gte));
+                }
+                if let Some(lte) = u.lte.as_ref() {
+                    cond = cond.add(OCol::UpdatedAt.lte(*lte));
                 }
             }
             if let Some(r) = flt.created.as_ref() {
@@ -3710,7 +3805,7 @@ impl OrderMutation {
             let msg = clean_db_err_msg(e.to_string());
             let lower = msg.to_lowercase();
             let mut err = oerr(msg);
-            if lower.contains("positive") || lower.contains("exceed 100") {
+            if lower.contains("positive") || lower.contains("exceed 100") || lower.contains("cannot be higher") {
                 err.field = Some("value".into());
                 err.code = Some("INVALID".into());
             } else if lower.contains("draft and unconfirmed") {
@@ -3772,11 +3867,11 @@ impl OrderMutation {
                 let msg = clean_db_err_msg(e.to_string());
                 let lower = msg.to_lowercase();
                 let mut err = oerr(msg);
-                if lower.contains("positive") || lower.contains("exceed 100") {
+                if lower.contains("positive") || lower.contains("exceed 100") || lower.contains("cannot be higher") {
                     err.field = Some("value".into());
                     err.code = Some("INVALID".into());
                 } else if lower.contains("draft and unconfirmed") {
-                    err.field = Some("discountId".into());
+                    err.field = Some("orderId".into());
                     err.code = Some("CANNOT_DISCOUNT".into());
                 }
                 Ok(gen::OrderDiscountUpdate {
@@ -8034,9 +8129,10 @@ async fn bulk_order_from(
         });
     }
     let status = match o.status.as_ref() {
-        Some(gen::OrderStatus::DRAFT) | Some(gen::OrderStatus::EXPIRED) => {
+        Some(gen::OrderStatus::EXPIRED) => {
             return Err("Invalid order status.".to_string());
         }
+        Some(gen::OrderStatus::DRAFT) => "draft",
         Some(gen::OrderStatus::UNCONFIRMED) => "unconfirmed",
         Some(gen::OrderStatus::PARTIALLYFULFILLED) => "partially_fulfilled",
         Some(gen::OrderStatus::PARTIALLYRETURNED) => "partially_returned",

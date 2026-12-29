@@ -2250,6 +2250,7 @@ type CustomerCreate {
 
 type CustomerDelete {
 	errors: [AccountError!]!
+	user: User
 }
 
 type CustomerEvent {
@@ -2917,6 +2918,18 @@ type ExternalObtainAccessTokens {
 	refreshToken: String
 	user: User
 	errors: [AccountError!]!
+}
+
+enum ExternalReferenceTypeEnum {
+	ATTRIBUTE
+	CATEGORY
+	COLLECTION
+	ORDER
+	PRODUCT
+	PRODUCT_VARIANT
+	PROMOTION
+	VOUCHER
+	WAREHOUSE
 }
 
 type ExternalRefresh {
@@ -6081,10 +6094,10 @@ type Mutation {
 	against both tables).
 	"""
 	taxExemptionManage(id: ID!, taxExemption: Boolean!): GqlTaxExemptionManage!
-	updateMetadata(id: ID!, input: [MetadataInput!]!): UpdateMetadata!
-	deleteMetadata(id: ID!, keys: [String!]!): DeleteMetadata!
-	updatePrivateMetadata(id: ID!, input: [MetadataInput!]!): UpdatePrivateMetadata!
-	deletePrivateMetadata(id: ID!, keys: [String!]!): DeletePrivateMetadata!
+	updateMetadata(id: ID, externalReference: String, type: ExternalReferenceTypeEnum, input: [MetadataInput!]!): UpdateMetadata!
+	deleteMetadata(id: ID, externalReference: String, type: ExternalReferenceTypeEnum, keys: [String!]!): DeleteMetadata!
+	updatePrivateMetadata(id: ID, externalReference: String, type: ExternalReferenceTypeEnum, input: [MetadataInput!]!): UpdatePrivateMetadata!
+	deletePrivateMetadata(id: ID, externalReference: String, type: ExternalReferenceTypeEnum, keys: [String!]!): DeletePrivateMetadata!
 	"""
 	Translate product media alt text (Saleor 3.23.47 `productMediaTranslate`).
 	"""
@@ -7976,6 +7989,7 @@ type Product implements Node & ObjectWithMetadata {
 	taxClass: TaxClass
 	variants: [ProductVariant!]
 	externalReference: String
+	descriptionJson: JSONString
 	channel: String
 	"""
 	Django `Product.charge_taxes`: any non-zero tax rate for the tax class

@@ -3351,6 +3351,9 @@ pub struct CustomerDelete {
     #[graphql(name = "errors")]
     pub errors: Vec<crate::account::GqlAccountError>,
 
+    #[graphql(name = "user")]
+    pub user: Option<User>,
+
 }
 
 
@@ -8542,6 +8545,11 @@ pub struct Product {
 
 #[ComplexObject]
 impl Product {
+
+    #[graphql(name = "descriptionJson")]
+    async fn description_json(&self) -> Option<GenJSONString> {
+        self.description.clone()
+    }
 
     #[graphql(name = "channel")]
     async fn channel(&self) -> Option<String> {

@@ -995,6 +995,24 @@ impl AccountQuery {
                     });
                 }
             }
+            if let Some(attrs) = w.attributes.as_ref().filter(|a| !a.is_empty()) {
+                let matched = crate::catalog::user_ids_matching_attrs(db, attrs)
+                    .await
+                    .map_err(Error::new)?;
+                if matched.is_empty() {
+                    return Ok(gen::UserCountableConnection {
+                        page_info: Some(crate::common::PageInfo {
+                            has_next_page: false,
+                            has_previous_page: false,
+                            start_cursor: None,
+                            end_cursor: None,
+                        }),
+                        edges: vec![],
+                        total_count: Some(0),
+                    });
+                }
+                cond = cond.add(UCol::Id.is_in(matched));
+            }
         }
         for s in search_terms.iter().map(|s| s.trim()).filter(|s| !s.is_empty()) {
             let like = format!("%{s}%");
@@ -2148,6 +2166,14 @@ impl AccountMutation {
         let Some(email) = input.email.clone().filter(|e| !e.trim().is_empty()) else {
             return Ok(err("email is required".into()));
         };
+        if let Some(ref ru) = input.redirect_url {
+            if let Err(msg) = validate_redirect_url(db, ru).await {
+                return Ok(gen::CustomerCreate {
+                    user: None,
+                    errors: vec![aerr("INVALID", Some("redirectUrl".into()), msg)],
+                });
+            }
+        }
         if let Some(ref md) = input.metadata {
             if md.iter().any(|m| m.key.trim().is_empty()) {
                 return Ok(gen::CustomerCreate {
@@ -2204,7 +2230,12 @@ impl AccountMutation {
             }
             // Django returns UNIQUE on duplicate email / externalReference.
             Err(e) => {
-                let msg = e.to_string();
+                let raw = e.to_string();
+                let msg = raw
+                    .strip_prefix("app error: account: ")
+                    .or_else(|| raw.strip_prefix("app error: "))
+                    .unwrap_or(&raw)
+                    .to_string();
                 let lower = msg.to_lowercase();
                 let (code, field) = if lower.contains("external reference") {
                     ("UNIQUE", Some("externalReference".into()))
@@ -2226,8 +2257,24 @@ impl AccountMutation {
         let _req = require_perm(ctx, "manage_users").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let err = |m: String| gen::CustomerUpdate { user: None, errors: vec![aerr("INVALID", None, m)] };
+        if id.is_some() && external_reference.is_some() {
+            return Ok(gen::CustomerUpdate {
+                user: None,
+                errors: vec![aerr(
+                    "GRAPHQL_ERROR",
+                    None,
+                    "Argument 'id' cannot be combined with 'external_reference'".into(),
+                )],
+            });
+        }
+        let ext_ref_for_err = external_reference.clone();
         let Some(uid) = resolve_user_id(db, id, external_reference).await? else {
-            return Ok(gen::CustomerUpdate { user: None, errors: vec![aerr("NOT_FOUND", Some("id".into()), "user not found".into())] });
+            let (field, msg) = if let Some(ext) = ext_ref_for_err {
+                (Some("externalReference".into()), format!("Couldn't resolve to a node: {ext}"))
+            } else {
+                (Some("id".into()), "user not found".into())
+            };
+            return Ok(gen::CustomerUpdate { user: None, errors: vec![aerr("NOT_FOUND", field, msg)] });
         };
         let customer_type_id = match input.customer_type.as_ref() {
             Some(ct) => match saleor_rustify_db::catalog::parse_gid(&ct.0) {
@@ -2267,7 +2314,12 @@ impl AccountMutation {
                 })
             }
             Err(e) => {
-                let msg = e.to_string();
+                let raw = e.to_string();
+                let msg = raw
+                    .strip_prefix("app error: account: ")
+                    .or_else(|| raw.strip_prefix("app error: "))
+                    .unwrap_or(&raw)
+                    .to_string();
                 let lower = msg.to_lowercase();
                 let (code, field) = if lower.contains("external reference") {
                     ("UNIQUE", Some("externalReference".into()))
@@ -2289,14 +2341,15 @@ impl AccountMutation {
         let req = require_user_perm(ctx, "manage_users").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let Some(uid) = resolve_user_id(db, id, external_reference).await? else {
-            return Ok(gen::CustomerDelete { errors: vec![aerr("NOT_FOUND", Some("id".into()), "user not found".into())] });
+            return Ok(gen::CustomerDelete { user: None, errors: vec![aerr("NOT_FOUND", Some("id".into()), "user not found".into())] });
         };
+        let snapshot = assemble_user(db, uid, &uid.to_string()).await.ok();
         match saleor_rustify_db::account_writes::delete_user(db, req, uid, false).await {
             Ok(()) => {
                 let _ = saleor_rustify_db::account_writes::log_event(db, req, "customer_deleted", None, serde_json::json!({"user_id": uid})).await;
-                Ok(gen::CustomerDelete { errors: vec![] })
+                Ok(gen::CustomerDelete { user: snapshot, errors: vec![] })
             }
-            Err(e) => Ok(gen::CustomerDelete { errors: vec![aerr("INVALID", None, e.to_string())] }),
+            Err(e) => Ok(gen::CustomerDelete { user: None, errors: vec![aerr("INVALID", None, e.to_string())] }),
         }
     }
 

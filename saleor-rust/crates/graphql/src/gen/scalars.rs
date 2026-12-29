@@ -99,7 +99,7 @@ impl ScalarType for GenPositiveInt {
 
 /// Format a `serde_json::Value` using Python `json.dumps` default separators
 /// (`", "` and `": "`) so `JSONString` matches Saleor's serialized strings.
-fn py_json_dumps(v: &serde_json::Value) -> String {
+pub(crate) fn py_json_dumps(v: &serde_json::Value) -> String {
     match v {
         serde_json::Value::Null => "null".to_string(),
         serde_json::Value::Bool(b) => if *b { "true" } else { "false" }.to_string(),

@@ -895,42 +895,157 @@ fn build_item(
     })
 }
 
+fn meta_err(field: Option<&str>, code: &str, msg: impl Into<String>) -> gen::MetadataError {
+    gen::MetadataError {
+        field: field.map(str::to_string),
+        message: Some(msg.into()),
+        code: Some(code.to_string()),
+    }
+}
+
+async fn resolve_meta_id(
+    ctx: &Context<'_>,
+    id: Option<ID>,
+    external_reference: Option<String>,
+    obj_type: Option<gen::ExternalReferenceTypeEnum>,
+) -> std::result::Result<ID, Result<gen::MetadataError, Error>> {
+    if id.is_some() && external_reference.is_some() {
+        return Err(Ok(meta_err(
+            None,
+            "GRAPHQL_ERROR",
+            "Argument 'id' cannot be combined with 'externalReference'",
+        )));
+    }
+    if obj_type.is_some() && external_reference.is_none() {
+        return Err(Ok(meta_err(
+            Some("type"),
+            "INVALID",
+            "Argument 'type' can only be used with 'externalReference'.",
+        )));
+    }
+    if let Some(raw_id) = id {
+        return Ok(raw_id);
+    }
+    let Some(ext) = external_reference else {
+        return Err(Ok(meta_err(
+            None,
+            "GRAPHQL_ERROR",
+            "At least one of arguments is required: 'id', 'externalReference'.",
+        )));
+    };
+    let Some(ty) = obj_type else {
+        return Err(Ok(meta_err(
+            Some("type"),
+            "REQUIRED",
+            "Argument 'type' is required when 'externalReference' is provided.",
+        )));
+    };
+    let (perms, table, gql_type): (&[&str], &str, &str) = match ty {
+        gen::ExternalReferenceTypeEnum::ATTRIBUTE => (&["manage_product_types_and_attributes", "manage_page_types_and_attributes"], "attribute_attribute", "Attribute"),
+        gen::ExternalReferenceTypeEnum::CATEGORY => (&["manage_products"], "product_category", "Category"),
+        gen::ExternalReferenceTypeEnum::COLLECTION => (&["manage_products"], "product_collection", "Collection"),
+        gen::ExternalReferenceTypeEnum::ORDER => (&["manage_orders", "handle_taxes"], "order_order", "Order"),
+        gen::ExternalReferenceTypeEnum::PRODUCT => (&["manage_products"], "product_product", "Product"),
+        gen::ExternalReferenceTypeEnum::PRODUCTVARIANT => (&["manage_products"], "product_productvariant", "ProductVariant"),
+        gen::ExternalReferenceTypeEnum::PROMOTION => (&["manage_discounts"], "discount_promotion", "Promotion"),
+        gen::ExternalReferenceTypeEnum::VOUCHER => (&["manage_discounts"], "discount_voucher", "Voucher"),
+        gen::ExternalReferenceTypeEnum::WAREHOUSE => (&["manage_products"], "warehouse_warehouse", "Warehouse"),
+    };
+    // Check permission BEFORE lookup so unauthorized callers never probe existence.
+    if let Err(e) = crate::account::require_any_perm(ctx, perms).await {
+        return Err(Err(e));
+    }
+    let db = match ctx.data::<GqlContext>().and_then(|g| g.db().map_err(Error::new)) {
+        Ok(d) => d,
+        Err(e) => return Err(Err(e)),
+    };
+    use sea_orm::{ConnectionTrait, Statement};
+    let sql = format!("SELECT id::text AS pk FROM {table} WHERE external_reference = $1 LIMIT 1");
+    let row = match db
+        .query_one(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            sql,
+            [ext.clone().into()],
+        ))
+        .await
+    {
+        Ok(r) => r,
+        Err(e) => return Err(Err(Error::new(e.to_string()))),
+    };
+    let Some(pk) = row.and_then(|r| r.try_get::<String>("", "pk").ok()) else {
+        return Err(Ok(meta_err(
+            Some("externalReference"),
+            "NOT_FOUND",
+            format!("Couldn't resolve to a node: {ext}"),
+        )));
+    };
+    Ok(ID(crate::common::gid(gql_type, pk)))
+}
+
 #[Object]
 impl MetadataMutation {
     async fn update_metadata(
         &self,
         ctx: &Context<'_>,
-        id: ID,
+        id: Option<ID>,
+        #[graphql(name = "externalReference")] external_reference: Option<String>,
+        #[graphql(name = "type")] obj_type: Option<gen::ExternalReferenceTypeEnum>,
         input: Vec<MetadataInput>,
     ) -> Result<gen::UpdateMetadata> {
-        let (errors, item) = apply(ctx, &id, &input, &[], false).await?;
+        let resolved = match resolve_meta_id(ctx, id, external_reference, obj_type).await {
+            Ok(i) => i,
+            Err(Ok(e)) => return Ok(gen::UpdateMetadata { errors: vec![e], item: None }),
+            Err(Err(e)) => return Err(e),
+        };
+        let (errors, item) = apply(ctx, &resolved, &input, &[], false).await?;
         Ok(gen::UpdateMetadata { errors, item })
     }
     async fn delete_metadata(
         &self,
         ctx: &Context<'_>,
-        id: ID,
+        id: Option<ID>,
+        #[graphql(name = "externalReference")] external_reference: Option<String>,
+        #[graphql(name = "type")] obj_type: Option<gen::ExternalReferenceTypeEnum>,
         keys: Vec<String>,
     ) -> Result<gen::DeleteMetadata> {
-        let (errors, item) = apply(ctx, &id, &[], &keys, false).await?;
+        let resolved = match resolve_meta_id(ctx, id, external_reference, obj_type).await {
+            Ok(i) => i,
+            Err(Ok(e)) => return Ok(gen::DeleteMetadata { errors: vec![e], item: None }),
+            Err(Err(e)) => return Err(e),
+        };
+        let (errors, item) = apply(ctx, &resolved, &[], &keys, false).await?;
         Ok(gen::DeleteMetadata { errors, item })
     }
     async fn update_private_metadata(
         &self,
         ctx: &Context<'_>,
-        id: ID,
+        id: Option<ID>,
+        #[graphql(name = "externalReference")] external_reference: Option<String>,
+        #[graphql(name = "type")] obj_type: Option<gen::ExternalReferenceTypeEnum>,
         input: Vec<MetadataInput>,
     ) -> Result<gen::UpdatePrivateMetadata> {
-        let (errors, item) = apply(ctx, &id, &input, &[], true).await?;
+        let resolved = match resolve_meta_id(ctx, id, external_reference, obj_type).await {
+            Ok(i) => i,
+            Err(Ok(e)) => return Ok(gen::UpdatePrivateMetadata { errors: vec![e], item: None }),
+            Err(Err(e)) => return Err(e),
+        };
+        let (errors, item) = apply(ctx, &resolved, &input, &[], true).await?;
         Ok(gen::UpdatePrivateMetadata { errors, item })
     }
     async fn delete_private_metadata(
         &self,
         ctx: &Context<'_>,
-        id: ID,
+        id: Option<ID>,
+        #[graphql(name = "externalReference")] external_reference: Option<String>,
+        #[graphql(name = "type")] obj_type: Option<gen::ExternalReferenceTypeEnum>,
         keys: Vec<String>,
     ) -> Result<gen::DeletePrivateMetadata> {
-        let (errors, item) = apply(ctx, &id, &[], &keys, true).await?;
+        let resolved = match resolve_meta_id(ctx, id, external_reference, obj_type).await {
+            Ok(i) => i,
+            Err(Ok(e)) => return Ok(gen::DeletePrivateMetadata { errors: vec![e], item: None }),
+            Err(Err(e)) => return Err(e),
+        };
+        let (errors, item) = apply(ctx, &resolved, &[], &keys, true).await?;
         Ok(gen::DeletePrivateMetadata { errors, item })
     }
 }

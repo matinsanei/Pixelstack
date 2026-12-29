@@ -11147,3 +11147,26 @@ pub enum WeightUnitsEnum {
 
 }
 
+#[derive(Enum, Clone, Copy, PartialEq, Eq, Debug)]
+#[graphql(name = "ExternalReferenceTypeEnum")]
+pub enum ExternalReferenceTypeEnum {
+    #[graphql(name = "ATTRIBUTE")]
+    ATTRIBUTE,
+    #[graphql(name = "CATEGORY")]
+    CATEGORY,
+    #[graphql(name = "COLLECTION")]
+    COLLECTION,
+    #[graphql(name = "ORDER")]
+    ORDER,
+    #[graphql(name = "PRODUCT")]
+    PRODUCT,
+    #[graphql(name = "PRODUCT_VARIANT")]
+    PRODUCTVARIANT,
+    #[graphql(name = "PROMOTION")]
+    PROMOTION,
+    #[graphql(name = "VOUCHER")]
+    VOUCHER,
+    #[graphql(name = "WAREHOUSE")]
+    WAREHOUSE,
+}
+
