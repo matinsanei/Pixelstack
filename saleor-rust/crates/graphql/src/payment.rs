@@ -1197,7 +1197,13 @@ impl PaymentMutation {
             });
         }
         if let Some(a) = available_actions.as_ref() {
-            let acts: Vec<String> = a.iter().map(|x| format!("{x:?}")).collect();
+            let acts: Vec<String> = a
+                .iter()
+                .map(|x| match x.to_value() {
+                    async_graphql::Value::Enum(name) => name.to_string().to_ascii_lowercase(),
+                    _ => format!("{x:?}").to_lowercase(),
+                })
+                .collect();
             let _ = saleor_rustify_db::payments::update_transaction_scalars(
                 db,
                 tid,
@@ -1238,6 +1244,7 @@ impl PaymentMutation {
         #[graphql(name = "refundReasonReference")] refund_reason_reference: Option<ID>,
         token: Option<String>,
     ) -> Result<gen::TransactionRequestAction> {
+        let _ = crate::account::require_user_or_app_perm(ctx, "handle_payments").await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let terr = |m: String| gen::TransactionRequestAction {
@@ -1250,7 +1257,16 @@ impl PaymentMutation {
         };
         let tid = match resolve_tid(db, id, token).await {
             Ok(t) => t,
-            Err(e) => return Ok(terr(e)),
+            Err(e) => {
+                return Ok(gen::TransactionRequestAction {
+                    transaction: None,
+                    errors: vec![gen::TransactionRequestActionError {
+                        field: Some("id".into()),
+                        message: Some(e),
+                        code: Some("NOT_FOUND".into()),
+                    }],
+                })
+            }
         };
         if let Err(e) = txn_access(ctx, db, tid).await {
             return Ok(terr(e));
@@ -1497,7 +1513,16 @@ impl PaymentMutation {
             });
         }
         let Some(uuid) = crate::common::parse_uuid_gid(&id.0) else {
-            return Ok(err("bad checkout/order id".into()));
+            return Ok(GqlTransactionInitialize {
+                transaction: None,
+                transaction_event: None,
+                data: None,
+                errors: vec![GqlTransactionUpdateError {
+                    field: Some("id".into()),
+                    message: Some("bad checkout/order id".into()),
+                    code: Some("NOT_FOUND".into()),
+                }],
+            });
         };
         // Checkout or order?
         use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
@@ -1640,7 +1665,18 @@ impl PaymentMutation {
         };
         let tid = match resolve_tid(db, id, token).await {
             Ok(t) => t,
-            Err(e) => return Ok(err(e)),
+            Err(e) => {
+                return Ok(GqlTransactionProcess {
+                    transaction: None,
+                    transaction_event: None,
+                    data: None,
+                    errors: vec![GqlTransactionUpdateError {
+                        field: Some("id".into()),
+                        message: Some(e),
+                        code: Some("NOT_FOUND".into()),
+                    }],
+                })
+            }
         };
         if let Err(e) = txn_access(ctx, db, tid).await {
             return Ok(err(e));

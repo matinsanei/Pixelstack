@@ -2989,6 +2989,35 @@ impl CheckoutMutation {
             payment: None,
             errors: vec![ckperr(m)],
         };
+        let err_coded = |field: Option<&str>, code: &str, m: String| GqlCheckoutPaymentCreate {
+            checkout: None,
+            payment: None,
+            errors: vec![GqlCheckoutError {
+                field: field.map(str::to_string),
+                message: Some(m),
+                code: Some(code.to_string()),
+                variants: None,
+                lines: vec![],
+                address_type: None,
+                promo_code_details: None,
+            }],
+        };
+        let has_id = checkout_id.is_some() || id.is_some();
+        let has_token = token.is_some();
+        if has_id && has_token {
+            return Ok(err_coded(
+                None,
+                "GRAPHQL_ERROR",
+                "Argument 'checkout_id' cannot be combined with 'token'.".into(),
+            ));
+        }
+        if !has_id && !has_token {
+            return Ok(err_coded(
+                None,
+                "GRAPHQL_ERROR",
+                "At least one of arguments is required: 'checkout_id', 'token'.".into(),
+            ));
+        }
         let ctoken = checkout_id
             .as_ref()
             .and_then(|c| crate::common::parse_uuid_gid(&c.0))
@@ -2998,40 +3027,119 @@ impl CheckoutMutation {
             })
             .or_else(|| token.as_ref().and_then(|t| t.parse::<Uuid>().ok()));
         let Some(ctoken) = ctoken else {
-            return Ok(err("checkout id is required".into()));
+            return Ok(err_coded(
+                Some("id"),
+                "NOT_FOUND",
+                "Couldn't resolve to a node.".into(),
+            ));
         };
         let (co, _) = saleor_rustify_db::checkout_store::load_checkout(db, ctoken)
             .await
             .map_err(|e| Error::new(e.to_string()))?
             .ok_or_else(|| Error::new("checkout not found"))?;
         if input.gateway.trim().is_empty() {
-            return Ok(err("gateway is required".into()));
+            return Ok(err_coded(
+                Some("gateway"),
+                "REQUIRED",
+                "gateway is required".into(),
+            ));
+        }
+        let shipping_required =
+            saleor_rustify_db::checkout_store::checkout_requires_shipping(db, ctoken)
+                .await
+                .unwrap_or(false);
+        if shipping_required
+            && co.shipping_method_id.is_none()
+            && co.collection_point_id.is_none()
+            && co.external_shipping_method_id.is_none()
+            && co.assigned_delivery_id.is_none()
+        {
+            return Ok(err_coded(
+                Some("shippingMethod"),
+                "SHIPPING_METHOD_NOT_SET",
+                "Cannot create payment without shipping method.".into(),
+            ));
         }
         let amount = match input
             .amount
             .as_ref()
             .map(|a| a.0.parse::<rust_decimal::Decimal>())
         {
-            Some(Ok(a)) if a > rust_decimal::Decimal::ZERO => a,
-            Some(_) => return Ok(err("amount must be positive".into())),
+            Some(Ok(a)) if a > rust_decimal::Decimal::ZERO => {
+                if co.total_gross_amount > rust_decimal::Decimal::ZERO
+                    && a != co.total_gross_amount
+                {
+                    return Ok(err_coded(
+                        Some("amount"),
+                        "PARTIAL_PAYMENT_NOT_ALLOWED",
+                        "Partial payments are not allowed, amount should be equal checkout's total.".into(),
+                    ));
+                }
+                a
+            }
+            Some(_) => {
+                return Ok(err_coded(
+                    Some("amount"),
+                    "INVALID",
+                    "amount must be positive".into(),
+                ))
+            }
             None => co.total_gross_amount,
         };
+        // Copy checkout billing address onto the legacy Payment row (Saleor parity).
+        let billing_addr = if let Some(aid) = co.billing_address_id {
+            use sea_orm::EntityTrait;
+            saleor_rustify_db::entities::account_address::Entity::find_by_id(aid)
+                .one(db)
+                .await
+                .ok()
+                .flatten()
+        } else {
+            None
+        };
+        let (bf, bl, bc, ba1, ba2, bcity, bca, bzip, bcc, barea) = match billing_addr {
+            Some(a) => (
+                a.first_name,
+                a.last_name,
+                a.company_name,
+                a.street_address_1,
+                a.street_address_2,
+                a.city,
+                a.city_area,
+                a.postal_code,
+                a.country,
+                a.country_area,
+            ),
+            None => (
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+            ),
+        };
+        let _ = &err;
         let row = saleor_rustify_db::entities::payment_payment::ActiveModel {
             gateway: sea_orm::Set(input.gateway.clone()),
             is_active: sea_orm::Set(true),
             created_at: sea_orm::Set(chrono::Utc::now().into()),
             modified_at: sea_orm::Set(chrono::Utc::now().into()),
             charge_status: sea_orm::Set("not-charged".to_string()),
-            billing_first_name: sea_orm::Set(String::new()),
-            billing_last_name: sea_orm::Set(String::new()),
-            billing_company_name: sea_orm::Set(String::new()),
-            billing_address_1: sea_orm::Set(String::new()),
-            billing_address_2: sea_orm::Set(String::new()),
-            billing_city: sea_orm::Set(String::new()),
-            billing_city_area: sea_orm::Set(String::new()),
-            billing_postal_code: sea_orm::Set(String::new()),
-            billing_country_code: sea_orm::Set(String::new()),
-            billing_country_area: sea_orm::Set(String::new()),
+            billing_first_name: sea_orm::Set(bf),
+            billing_last_name: sea_orm::Set(bl),
+            billing_company_name: sea_orm::Set(bc),
+            billing_address_1: sea_orm::Set(ba1),
+            billing_address_2: sea_orm::Set(ba2),
+            billing_city: sea_orm::Set(bcity),
+            billing_city_area: sea_orm::Set(bca),
+            billing_postal_code: sea_orm::Set(bzip),
+            billing_country_code: sea_orm::Set(bcc),
+            billing_country_area: sea_orm::Set(barea),
             billing_email: sea_orm::Set(co.email.clone().unwrap_or_default()),
             cc_brand: sea_orm::Set(String::new()),
             cc_first_digits: sea_orm::Set(String::new()),

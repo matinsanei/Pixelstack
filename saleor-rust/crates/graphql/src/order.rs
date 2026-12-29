@@ -1992,6 +1992,56 @@ impl OrderQuery {
         let mut ord = to_gen_order(db, &h, ls).await;
         ord.events = vec![];
         apply_order_field_privacy(ctx, db, &mut ord, false).await?;
+        // Obfuscate PII on legacy-ID orders when caller lacks MANAGE_ORDERS
+        // (Saleor `obfuscate_address` / `obfuscate_email` parity).
+        let use_old_id: bool = {
+            use sea_orm::{EntityTrait, QuerySelect};
+            saleor_rustify_db::entities::order_order::Entity::find_by_id(oid)
+                .select_only()
+                .column(saleor_rustify_db::entities::order_order::Column::UseOldId)
+                .into_tuple::<bool>()
+                .one(db)
+                .await
+                .ok()
+                .flatten()
+                .unwrap_or(false)
+        };
+        if use_old_id && !order_has_manage_orders(ctx, db).await {
+            let mask = |s: &str| -> String {
+                let mut chars = s.chars();
+                match chars.next() {
+                    Some(first) => {
+                        let rest = chars.count();
+                        let mut out = String::with_capacity(first.len_utf8() + rest);
+                        out.push(first);
+                        for _ in 0..rest {
+                            out.push('.');
+                        }
+                        out
+                    }
+                    None => String::new(),
+                }
+            };
+            let mask_addr = |a: &mut GqlAddress| {
+                a.first_name = mask(&a.first_name);
+                a.last_name = mask(&a.last_name);
+                a.company_name = mask(&a.company_name);
+                a.street_address_1 = mask(&a.street_address_1);
+                a.street_address_2 = mask(&a.street_address_2);
+                a.phone = a.phone.as_deref().map(mask);
+            };
+            if let Some(ref mut a) = ord.shipping_address {
+                mask_addr(a);
+            }
+            if let Some(ref mut a) = ord.billing_address {
+                mask_addr(a);
+            }
+            if let Some(ref email) = ord.user_email {
+                if let Some((local, dom)) = email.split_once('@') {
+                    ord.user_email = Some(format!("{}@{}", mask(local), dom));
+                }
+            }
+        }
         Ok(Some(ord))
     }
 
