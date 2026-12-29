@@ -1019,7 +1019,7 @@ input AttributeValueInput {
 	dropdown: AttributeValueSelectableTypeInput
 	swatch: AttributeValueSelectableTypeInput
 	multiselect: [AttributeValueSelectableTypeInput!]
-	numeric: String
+	numeric: JSON
 	file: String
 	contentType: String
 	reference: ID
@@ -1118,7 +1118,7 @@ input BulkAttributeValueInput {
 	dropdown: AttributeValueSelectableTypeInput
 	swatch: AttributeValueSelectableTypeInput
 	multiselect: [AttributeValueSelectableTypeInput!]
-	numeric: String
+	numeric: JSON
 	file: String
 	contentType: String
 	reference: ID

@@ -716,7 +716,7 @@ pub struct AttributeValueInput {
     pub multiselect: Option<Vec<AttributeValueSelectableTypeInput>>,
 
     #[graphql(name = "numeric")]
-    pub numeric: Option<String>,
+    pub numeric: Option<serde_json::Value>,
 
     #[graphql(name = "file")]
     pub file: Option<String>,
@@ -911,7 +911,7 @@ pub struct BulkAttributeValueInput {
     pub multiselect: Option<Vec<AttributeValueSelectableTypeInput>>,
 
     #[graphql(name = "numeric")]
-    pub numeric: Option<String>,
+    pub numeric: Option<serde_json::Value>,
 
     #[graphql(name = "file")]
     pub file: Option<String>,

@@ -755,6 +755,83 @@ pub async fn apply_voucher(
             })
         }
         "entire_order" => {
+            if v.apply_once_per_order {
+                use crate::entities::{checkout_checkoutline, discount_checkoutlinediscount};
+                // Saleor `entire_order` + `apply_once_per_order`: discount ONLY
+                // one unit of the cheapest non-gift line on the checkout.
+                let co_lines = checkout_checkoutline::Entity::find()
+                    .filter(checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
+                    .all(db)
+                    .await?;
+                let vids: Vec<i32> = co_lines.iter().map(|l| l.variant_id).collect();
+                let pricing = crate::catalog::checkout_pricing(db, channel_slug, &vids).await?;
+                let mut cheapest: Option<(checkout_checkoutline::Model, Decimal)> = None;
+                for line in co_lines {
+                    if line.is_gift {
+                        continue;
+                    }
+                    let vid = line.variant_id;
+                    let unit = line
+                        .price_override
+                        .or_else(|| pricing.get(&vid).map(|(m, _)| m.amount))
+                        .unwrap_or(Decimal::ZERO);
+                    if unit <= Decimal::ZERO {
+                        continue;
+                    }
+                    if cheapest.as_ref().map(|(_, best)| unit < *best).unwrap_or(true) {
+                        cheapest = Some((line, unit));
+                    }
+                }
+                let Some((line, unit)) = cheapest else {
+                    return Err(not_applicable("NO_ELIGIBLE_PRODUCTS"));
+                };
+                let discounted = match v.discount_value_type.as_str() {
+                    "fixed" => saleor_rustify_core::discount::apply_fixed(unit, listing.discount_value),
+                    "percentage" => saleor_rustify_core::discount::apply_percentage(
+                        unit,
+                        listing.discount_value,
+                        &listing.currency,
+                    ),
+                    other => {
+                        return Err(DbError::SeaOrm(sea_orm::DbErr::Custom(format!(
+                            "unknown discount value type {other}"
+                        ))))
+                    }
+                };
+                let amount = (unit - discounted).max(Decimal::ZERO);
+                let mut co_am: checkout_checkout::ActiveModel = co.into();
+                co_am.voucher_code = Set(Some(code_row.code.clone()));
+                co_am.update(db).await?;
+                clear_voucher_discounts(db, checkout_token).await?;
+                clear_order_promotions_for_voucher(db, checkout_token).await?;
+                if amount > Decimal::ZERO {
+                    discount_checkoutlinediscount::ActiveModel {
+                        id: Set(Uuid::new_v4()),
+                        created_at: Set(Utc::now().into()),
+                        r#type: Set("voucher".to_string()),
+                        value_type: Set(v.discount_value_type.clone()),
+                        value: Set(listing.discount_value),
+                        amount_value: Set(amount),
+                        currency: Set(listing.currency.clone()),
+                        line_id: Set(Some(line.id)),
+                        voucher_id: Set(Some(v.id)),
+                        voucher_code: Set(Some(code_row.code.clone())),
+                        unique_type: Set(Some("voucher".to_string())),
+                        ..Default::default()
+                    }
+                    .insert(db)
+                    .await?;
+                }
+                return Ok(VoucherApplication {
+                    voucher_id: v.id,
+                    code: code_row.code.clone(),
+                    voucher_type: v.r#type,
+                    value_type: v.discount_value_type,
+                    value: listing.discount_value,
+                    currency: listing.currency,
+                    amount,
+                });
+            }
             // Entire-order voucher applies to subtotal (excluding shipping and gifts),
             // never total_gross_amount (which may include shipping or a prior voucher).
             let base: Decimal = subtotal;

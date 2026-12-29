@@ -924,7 +924,12 @@ async fn assign_product_attributes(
                 )
                 .await?;
             } else if let Some(num) = inp.numeric.as_ref() {
-                let text = num.trim();
+                let text_owned = match num {
+                    serde_json::Value::String(s) => s.trim().to_string(),
+                    serde_json::Value::Number(n) => n.to_string(),
+                    other => other.to_string(),
+                };
+                let text = text_owned.as_str();
                 match text.parse::<f64>() {
                     Ok(n) => {
                         let slug = format!("product-{}_{}", pid, attr.id);

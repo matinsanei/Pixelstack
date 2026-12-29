@@ -383,7 +383,7 @@ async fn set_reference_types(
                 .await?;
             }
         }
-        Some("Product") => {
+        Some("Product") | Some("ProductVariant") => {
             use crate::entities::attribute_attribute_reference_product_types as R;
             for tid in type_ids {
                 R::ActiveModel {
