@@ -1582,7 +1582,7 @@ async fn address_validation_rules(
         }).collect(),
         _ => vec![],
     };
-    Ok(gen::AddressValidationData { allowed_fields: allowed, country_area_choices: choices })
+    Ok(gen::AddressValidationData { allowed_fields: allowed, country_area_choices: choices, country_code: Some(cc) })
 }
 
 pub(crate) fn us_state_names() -> &'static [(&'static str, &'static str)] {

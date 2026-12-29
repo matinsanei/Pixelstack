@@ -118,6 +118,7 @@ jobs:
           - { name: giftcard, paths: "saleor/graphql/giftcard/tests/", idx: 0, total: 1 }
           - { name: meta, paths: "saleor/graphql/meta/tests/", idx: 0, total: 1 }
           - { name: translations, paths: "saleor/graphql/translations/tests/", idx: 0, total: 1 }
+          - { name: payment, paths: "saleor/graphql/payment/tests/", idx: 0, total: 1 }
           - { name: invoice-csv-core-misc, paths: "saleor/graphql/invoice/tests/ saleor/graphql/csv/tests/ saleor/graphql/core/tests/ saleor/graphql/webhook/tests/ saleor/graphql/notifications/tests/ saleor/graphql/plugins/tests/ saleor/graphql/tests/ saleor/thumbnail/tests/test_views.py", idx: 0, total: 1 }
           - { name: e2e-1, paths: "saleor/tests/e2e/", idx: 0, total: 3 }
           - { name: e2e-2, paths: "saleor/tests/e2e/", idx: 1, total: 3 }

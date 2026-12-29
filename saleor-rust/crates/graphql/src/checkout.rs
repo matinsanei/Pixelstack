@@ -231,6 +231,34 @@ pub struct GqlCheckout {
 
 #[async_graphql::ComplexObject]
 impl GqlCheckout {
+    #[graphql(name = "privateMetadata")]
+    async fn private_metadata(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+        crate::account::require_any_perm(ctx, &["manage_checkouts", "handle_taxes"]).await?;
+        let db = ctx.data::<GqlContext>()?.db().map_err(Error::new)?;
+        let tok = uuid::Uuid::parse_str(&self.token).map_err(|e| Error::new(e.to_string()))?;
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+        let base = saleor_rustify_db::entities::checkout_checkout::Entity::find_by_id(tok)
+            .select_only()
+            .column(saleor_rustify_db::entities::checkout_checkout::Column::PrivateMetadata)
+            .into_tuple::<Option<serde_json::Value>>()
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+            .flatten()
+            .unwrap_or_else(|| serde_json::json!({}));
+        let extra = saleor_rustify_db::entities::checkout_checkoutmetadata::Entity::find()
+            .select_only()
+            .column(saleor_rustify_db::entities::checkout_checkoutmetadata::Column::PrivateMetadata)
+            .filter(saleor_rustify_db::entities::checkout_checkoutmetadata::Column::CheckoutId.eq(tok))
+            .into_tuple::<serde_json::Value>()
+            .one(db)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?
+            .unwrap_or_else(|| serde_json::json!({}));
+        let merged = saleor_rustify_db::checkout_store::merge_metadata_values(&base, &extra);
+        Ok(crate::common::json_to_metadata_items(&merged))
+    }
+
     #[graphql(name = "channel")]
     async fn channel(&self, ctx: &Context<'_>) -> Option<gen::Channel> {
         let db = ctx.data_opt::<GqlContext>().and_then(|g| g.db().ok())?;

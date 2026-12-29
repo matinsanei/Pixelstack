@@ -143,6 +143,7 @@ type AddressUpdate {
 type AddressValidationData {
 	allowedFields: [String!]!
 	countryAreaChoices: [ChoiceValue!]!
+	countryCode: String
 }
 
 type AgentCheckoutResult {
@@ -3476,6 +3477,7 @@ type GqlCheckout {
 	shippingMethod: ShippingMethod
 	giftCards: [GiftCard!]!
 	taxExemption: Boolean!
+	privateMetadata: [MetadataItem!]!
 	channel: Channel
 	stockReservationExpires: DateTime
 	displayGrossPrices: Boolean!
@@ -8017,6 +8019,8 @@ type Product implements Node & ObjectWithMetadata {
 	variants: [ProductVariant!]
 	externalReference: String
 	descriptionJson: JSONString
+	attribute(slug: String!): SelectedAttribute
+	variant(id: ID, sku: String): ProductVariant
 	channel: String
 	"""
 	Django `Product.charge_taxes`: any non-zero tax rate for the tax class

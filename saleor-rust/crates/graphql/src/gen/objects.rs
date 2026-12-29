@@ -107,6 +107,9 @@ pub struct AddressValidationData {
     #[graphql(name = "countryAreaChoices")]
     pub country_area_choices: Vec<ChoiceValue>,
 
+    #[graphql(name = "countryCode")]
+    pub country_code: Option<String>,
+
 }
 
 
@@ -8560,6 +8563,29 @@ impl Product {
     #[graphql(name = "descriptionJson")]
     async fn description_json(&self) -> Option<GenJSONString> {
         self.description.clone()
+    }
+
+    #[graphql(name = "attribute")]
+    async fn attribute(&self, slug: String) -> Option<SelectedAttribute> {
+        self.attributes
+            .iter()
+            .find(|sa| sa.attribute.as_ref().and_then(|a| a.slug.as_deref()) == Some(slug.as_str()))
+            .cloned()
+    }
+
+    #[graphql(name = "variant")]
+    async fn variant(&self, id: Option<ID>, sku: Option<String>) -> Option<ProductVariant> {
+        let list = self.variants.as_ref()?;
+        if let Some(ref raw_id) = id {
+            return list
+                .iter()
+                .find(|v| v.id.as_ref().map(|i| i.0.as_str()) == Some(raw_id.0.as_str()))
+                .cloned();
+        }
+        if let Some(ref s) = sku {
+            return list.iter().find(|v| v.sku.as_deref() == Some(s.as_str())).cloned();
+        }
+        None
     }
 
     #[graphql(name = "channel")]
