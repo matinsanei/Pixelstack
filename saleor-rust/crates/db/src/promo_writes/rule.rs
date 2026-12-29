@@ -292,6 +292,7 @@ pub async fn create_rule(
     }
     let id = insert_rule(&txn, promotion_id, rule).await?;
     txn.commit().await?;
+    super::promotion::sync_prices(db).await;
     Ok(id)
 }
 
@@ -499,6 +500,7 @@ pub async fn update_rule(
         }
     }
     txn.commit().await?;
+    super::promotion::sync_prices(db).await;
     Ok(())
 }
 
@@ -515,5 +517,6 @@ pub async fn delete_rule(db: &sea_orm::DatabaseConnection, id: Uuid) -> Result<(
     }
     delete_rule_in(&txn, id).await?;
     txn.commit().await?;
+    super::promotion::sync_prices(db).await;
     Ok(())
 }

@@ -1350,8 +1350,8 @@ fn channel_settings_from(
         p.auto_confirm = o.automatically_confirm_all_new_orders;
         p.auto_fulfill_gift = o.automatically_fulfill_non_shippable_gift_card;
         p.mark_as_paid_strategy = o.mark_as_paid_strategy.as_ref().map(|s| match s {
-            gen::MarkAsPaidStrategyEnum::TRANSACTIONFLOW => "TRANSACTION_FLOW".to_string(),
-            gen::MarkAsPaidStrategyEnum::PAYMENTFLOW => "PAYMENT_FLOW".to_string(),
+            gen::MarkAsPaidStrategyEnum::TRANSACTIONFLOW => "transaction_flow".to_string(),
+            gen::MarkAsPaidStrategyEnum::PAYMENTFLOW => "payment_flow".to_string(),
         });
         p.allow_unpaid_orders = o.allow_unpaid_orders;
         p.expire_orders_after = o.expire_orders_after.map(|m| if m == 0 { None } else { Some(m) });
@@ -4434,27 +4434,204 @@ impl CommerceQuery {
         channel: Option<String>, #[graphql(name = "where")] where_input: Option<gen::PromotionWhereInput>, #[graphql(name = "sortBy")] sort_by: Option<gen::PromotionSortingInput>,
     ) -> Result<gen::PromotionCountableConnection> {
         crate::account::require_user_or_app_perm(ctx, "manage_discounts").await?;
-        let _ = (before, last, where_input, sort_by);
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let ch = channel.unwrap_or_else(saleor_rustify_db::catalog::fallback_channel_slug);
-        let off = after.and_then(|c| crate::common::decode_cursor(&c)).unwrap_or(0);
-        let lim = first.unwrap_or(100).clamp(1, 100) as usize;
-        let rows = saleor_rustify_db::commerce::list_promotions(db, &ch).await.map_err(|e| Error::new(e.to_string()))?;
-        let edges = rows.into_iter().skip(off).take(lim).enumerate().map(|(idx, p)| gen::PromotionCountableEdge { cursor: Some(crate::common::encode_cursor(off + idx)), node: Some(gen::Promotion {
-            id: Some(ID(crate::common::gid("Promotion", &p.id))),
-            private_metadata: vec![],
-            metadata: vec![],
-            name: Some(p.name),
-            external_reference: None,
-            // Dashboard switches on PromotionTypeEnum (CATALOGUE/ORDER) and
-            // throws on anything else — DB stores lowercase.
-            r#type: Some(p.promotion_type.to_uppercase()),
-            description: None,
-            start_date: None,
-            end_date: None,
-            rules: vec![],
-        })}).collect();
-        Ok(gen::PromotionCountableConnection { edges, page_info: Some(crate::common::PageInfo { has_next_page: false, has_previous_page: false, start_cursor: None, end_cursor: None }) })
+        use sea_orm::{ConnectionTrait, Statement};
+
+        fn build_promo_where(w: &gen::PromotionWhereInput, params: &mut Vec<sea_orm::Value>) -> String {
+            let mut parts: Vec<String> = vec![];
+            if let Some(ids) = w.ids.as_ref() {
+                let uuids: Vec<uuid::Uuid> = ids.iter().filter_map(|i| crate::common::parse_uuid_gid(&i.0)).collect();
+                if uuids.is_empty() {
+                    return "FALSE".to_string();
+                }
+                params.push(uuids.into());
+                parts.push(format!("p.id = ANY(${})", params.len()));
+            }
+            if let Some(nf) = w.name.as_ref() {
+                if let Some(eq) = nf.eq.as_ref() {
+                    params.push(eq.clone().into());
+                    parts.push(format!("p.name = ${}", params.len()));
+                } else if let Some(one_of) = nf.one_of.as_ref() {
+                    if one_of.is_empty() {
+                        return "FALSE".to_string();
+                    }
+                    params.push(one_of.clone().into());
+                    parts.push(format!("p.name = ANY(${})", params.len()));
+                } else {
+                    return "FALSE".to_string();
+                }
+            }
+            if let Some(is_old) = w.is_old_sale {
+                if is_old {
+                    parts.push("(p.old_sale_id IS NOT NULL OR p.metadata->>'legacy_sale' = 'true')".to_string());
+                } else {
+                    parts.push("(p.old_sale_id IS NULL AND COALESCE(p.metadata->>'legacy_sale', '') <> 'true')".to_string());
+                }
+            }
+            if let Some(tf) = w.r#type.as_ref() {
+                let tstr = |t: &gen::PromotionTypeEnum| match t {
+                    gen::PromotionTypeEnum::CATALOGUE => "catalogue".to_string(),
+                    gen::PromotionTypeEnum::ORDER => "order".to_string(),
+                };
+                if let Some(eq) = tf.eq.as_ref() {
+                    params.push(tstr(eq).into());
+                    parts.push(format!("p.type = ${}", params.len()));
+                } else if let Some(one_of) = tf.one_of.as_ref() {
+                    if one_of.is_empty() {
+                        return "FALSE".to_string();
+                    }
+                    let vals: Vec<String> = one_of.iter().map(tstr).collect();
+                    params.push(vals.into());
+                    parts.push(format!("p.type = ANY(${})", params.len()));
+                } else {
+                    return "FALSE".to_string();
+                }
+            }
+            if let Some(sd) = w.start_date.as_ref() {
+                if let Some(eq) = sd.eq {
+                    params.push(eq.into());
+                    parts.push(format!("p.start_date = ${}", params.len()));
+                } else if let Some(one_of) = sd.one_of.as_ref() {
+                    if one_of.is_empty() {
+                        return "FALSE".to_string();
+                    }
+                    params.push(one_of.clone().into());
+                    parts.push(format!("p.start_date = ANY(${})", params.len()));
+                } else if let Some(r) = sd.range.as_ref() {
+                    if let Some(gte) = r.gte {
+                        params.push(gte.into());
+                        parts.push(format!("p.start_date >= ${}", params.len()));
+                    }
+                    if let Some(lte) = r.lte {
+                        params.push(lte.into());
+                        parts.push(format!("p.start_date <= ${}", params.len()));
+                    }
+                }
+            }
+            if let Some(ed) = w.end_date.as_ref() {
+                if let Some(eq) = ed.eq {
+                    params.push(eq.into());
+                    parts.push(format!("p.end_date = ${}", params.len()));
+                } else if let Some(one_of) = ed.one_of.as_ref() {
+                    if one_of.is_empty() {
+                        return "FALSE".to_string();
+                    }
+                    params.push(one_of.clone().into());
+                    parts.push(format!("p.end_date = ANY(${})", params.len()));
+                } else if let Some(r) = ed.range.as_ref() {
+                    if let Some(gte) = r.gte {
+                        params.push(gte.into());
+                        parts.push(format!("p.end_date >= ${}", params.len()));
+                    }
+                    if let Some(lte) = r.lte {
+                        params.push(lte.into());
+                        parts.push(format!("p.end_date <= ${}", params.len()));
+                    }
+                }
+            }
+            if let Some(mds) = w.metadata.as_ref() {
+                for m in mds {
+                    params.push(m.key.clone().into());
+                    let kp = params.len();
+                    if let Some(v) = m.value.as_ref() {
+                        params.push(v.clone().into());
+                        let vp = params.len();
+                        parts.push(format!("p.metadata->>${kp} = ${vp}"));
+                    } else {
+                        parts.push(format!("p.metadata ? ${kp}"));
+                    }
+                }
+            }
+            if let Some(ands) = w.and.as_ref().filter(|v| !v.is_empty()) {
+                for a in ands {
+                    parts.push(format!("({})", build_promo_where(a, params)));
+                }
+            }
+            if let Some(ors) = w.or.as_ref().filter(|v| !v.is_empty()) {
+                let subs: Vec<String> = ors.iter().map(|o| format!("({})", build_promo_where(o, params))).collect();
+                parts.push(format!("({})", subs.join(" OR ")));
+            }
+            if parts.is_empty() {
+                "TRUE".to_string()
+            } else {
+                parts.join(" AND ")
+            }
+        }
+
+        let mut params: Vec<sea_orm::Value> = vec![];
+        let mut conds: Vec<String> = vec![];
+        if let Some(ref slug) = channel.as_ref().map(|s| s.trim()).filter(|s| !s.is_empty()) {
+            params.push(slug.to_string().into());
+            let cp = params.len();
+            conds.push(format!(
+                "EXISTS (SELECT 1 FROM discount_promotionrule pr \
+                         JOIN discount_promotionrule_channels prc ON prc.promotionrule_id = pr.id \
+                         JOIN channel_channel ch ON ch.id = prc.channel_id \
+                         WHERE pr.promotion_id = p.id AND ch.slug = ${cp})"
+            ));
+        }
+        if let Some(ref w) = where_input {
+            conds.push(format!("({})", build_promo_where(w, &mut params)));
+        }
+        let where_sql = if conds.is_empty() {
+            String::new()
+        } else {
+            format!("WHERE {}", conds.join(" AND "))
+        };
+        let asc = sort_by
+            .as_ref()
+            .map(|s| matches!(s.direction, gen::OrderDirection::ASC))
+            .unwrap_or(true);
+        let dir = if asc { "ASC" } else { "DESC" };
+        let order_col = match sort_by.as_ref().map(|s| &s.field) {
+            Some(gen::PromotionSortField::STARTDATE) => "p.start_date",
+            Some(gen::PromotionSortField::ENDDATE) => "p.end_date",
+            Some(gen::PromotionSortField::CREATEDAT) => "p.created_at",
+            _ => "p.name",
+        };
+        let sql = format!(
+            "SELECT p.id FROM discount_promotion p {where_sql} ORDER BY {order_col} {dir} NULLS LAST, p.id {dir}"
+        );
+        let rows = db
+            .query_all(Statement::from_sql_and_values(
+                sea_orm::DatabaseBackend::Postgres,
+                sql,
+                params,
+            ))
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        let ids: Vec<uuid::Uuid> = rows
+            .into_iter()
+            .filter_map(|r| r.try_get::<uuid::Uuid>("", "id").ok())
+            .collect();
+        let (start, end, has_previous_page, has_next_page) = crate::common::page_window(
+            ids.len(),
+            first,
+            after.as_deref(),
+            last,
+            before.as_deref(),
+            100,
+        );
+        let mut edges = vec![];
+        for (idx, pid) in ids.into_iter().enumerate().skip(start).take(end - start) {
+            if let Some(node) = assemble_promotion(db, pid).await.map_err(|e| Error::new(e.to_string()))? {
+                edges.push(gen::PromotionCountableEdge {
+                    cursor: Some(crate::common::encode_cursor(idx)),
+                    node: Some(node),
+                });
+            }
+        }
+        let start_cursor = edges.first().and_then(|e| e.cursor.clone());
+        let end_cursor = edges.last().and_then(|e| e.cursor.clone());
+        Ok(gen::PromotionCountableConnection {
+            edges,
+            page_info: Some(crate::common::PageInfo {
+                has_next_page,
+                has_previous_page,
+                start_cursor,
+                end_cursor,
+            }),
+        })
     }
 
     /// Saleor `promotion(id, externalReference)` — full details for DiscountDetails
@@ -4682,7 +4859,18 @@ impl CommerceMutation {
     ) -> Result<gen::TaxConfigurationUpdate> {
         let _ = crate::account::require_perm(ctx, "manage_taxes").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let terr = |m: String| gen::TaxConfigurationUpdateError { field: crate::common::infer_error_field(&m), code: Some(crate::common::infer_error_code(&m).to_string()), message: Some(m), country_codes: vec![] };
+        let terr = |m: String| {
+            let clean = m
+                .strip_prefix("app error: ")
+                .unwrap_or(&m)
+                .to_string();
+            gen::TaxConfigurationUpdateError {
+                field: crate::common::infer_error_field(&clean),
+                code: Some(crate::common::infer_error_code(&clean).to_string()),
+                message: Some(clean),
+                country_codes: vec![],
+            }
+        };
         let Some(tid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
             return Ok(gen::TaxConfigurationUpdate { tax_configuration: None, errors: vec![terr("bad tax configuration id".into())] });
         };
@@ -5725,7 +5913,15 @@ impl CommerceMutation {
         })?;
         let rid = match saleor_rustify_db::promo_writes::create_rule(db, pid, &rule).await {
             Ok(id) => id,
-            Err(e) => return Ok(err(e.to_string())),
+            Err(e) => {
+                let raw = e.to_string();
+                let clean = raw
+                    .strip_prefix("app error: promotion error: ")
+                    .or_else(|| raw.strip_prefix("app error: "))
+                    .unwrap_or(&raw)
+                    .to_string();
+                return Ok(err(clean));
+            }
         };
         {
             use sea_orm::{ConnectionTrait, Statement};

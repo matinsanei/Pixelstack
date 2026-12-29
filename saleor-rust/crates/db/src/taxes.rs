@@ -99,9 +99,22 @@ pub async fn class_for_variant(
             "variant {variant_id}"
         ))));
     };
-    Ok(product_product::Entity::find_by_id(pid)
+    let prod = product_product::Entity::find_by_id(pid)
         .select_only()
         .column(product_product::Column::TaxClassId)
+        .column(product_product::Column::ProductTypeId)
+        .into_tuple::<(Option<i32>, i32)>()
+        .one(db)
+        .await?;
+    let Some((ptc, ptid)) = prod else {
+        return Ok(None);
+    };
+    if ptc.is_some() {
+        return Ok(ptc);
+    }
+    Ok(crate::entities::product_producttype::Entity::find_by_id(ptid)
+        .select_only()
+        .column(crate::entities::product_producttype::Column::TaxClassId)
         .into_tuple::<Option<i32>>()
         .one(db)
         .await?

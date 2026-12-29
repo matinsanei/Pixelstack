@@ -622,10 +622,10 @@ pub(crate) async fn to_gen_order_line(
         product_name: product_stub.as_ref().and_then(|p| p.name.clone()),
         variant_name: variant_name.clone(),
         product_sku: variant_sku.clone(),
-        is_shipping_required: None,
+        is_shipping_required: Some(l.is_shipping_required),
         quantity: Some(l.quantity),
         quantity_fulfilled: Some(l.quantity_fulfilled),
-        tax_rate: None,
+        tax_rate: l.tax_rate.map(|r| r.to_string().parse::<f64>().unwrap_or(0.0)),
         unit_price: Some(to_taxed2(
             l.unit_price_net_amount,
             l.unit_price_gross_amount,
@@ -2062,7 +2062,7 @@ impl OrderQuery {
                 row = Some((confirm, fulfill, expire, strategy, unpaid, freeze));
             }
         }
-        let Some((confirm, fulfill, expire, strategy, unpaid, _freeze)) = row else {
+        let Some((confirm, fulfill, expire, strategy, unpaid, freeze)) = row else {
             return Err(Error::new(format!("channel {slug} missing")));
         };
         // INTERVAL → days via EXTRACT (never decode it into Rust).
@@ -2085,7 +2085,7 @@ impl OrderQuery {
             delete_expired_orders_after: Some(days),
             allow_unpaid_orders: Some(unpaid),
             include_draft_order_in_voucher_usage: Some(false),
-            draft_order_line_price_freeze_period: None,
+            draft_order_line_price_freeze_period: freeze,
             use_legacy_line_discount_propagation: Some(true),
         }))
     }
@@ -3356,12 +3356,16 @@ impl OrderMutation {
             crate::account::require_channel_access(ctx, db, ch_id).await?;
         }
         if let Err(e) = saleor_rustify_db::order_ops::void_order(db, oid, opt_uid(uid)).await {
-            let msg = e.to_string();
-            let mut err = oerr(if msg.contains("nothing available to void") || msg.contains("no payment") {
+            let msg = clean_db_err_msg(e.to_string());
+            let no_payment = msg.contains("nothing available to void") || msg.contains("no payment");
+            let mut err = oerr(if no_payment {
                 "There's no payment associated with the order.".to_string()
             } else {
                 msg
             });
+            if no_payment {
+                err.code = Some("PAYMENT_MISSING".into());
+            }
             if err.field.is_none() {
                 err.field = Some("payment".into());
             }

@@ -149,7 +149,41 @@ async fn recalc_totals(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<Dec
     am.lines_count = Set(count);
     am.updated_at = Set(Utc::now().into());
     am.update(txn).await?;
-    Ok(total_gross)
+    let non_ship_disc: Decimal = {
+        use crate::entities::{discount_orderdiscount, discount_voucher};
+        let ds = discount_orderdiscount::Entity::find()
+            .filter(discount_orderdiscount::Column::OrderId.eq(order_id))
+            .all(txn)
+            .await?;
+        let mut sum = Decimal::ZERO;
+        for d in ds {
+            let is_ship = if let Some(vid) = d.voucher_id {
+                discount_voucher::Entity::find_by_id(vid)
+                    .select_only()
+                    .column(discount_voucher::Column::Type)
+                    .into_tuple::<String>()
+                    .one(txn)
+                    .await?
+                    .as_deref()
+                    == Some("shipping")
+            } else {
+                false
+            };
+            if !is_ship {
+                sum += d.amount_value;
+            }
+        }
+        sum
+    };
+    crate::order_ops::apply_flat_rate_order_taxes(txn, order_id, non_ship_disc).await?;
+    let taxed_total = order_order::Entity::find_by_id(order_id)
+        .select_only()
+        .column(order_order::Column::TotalGrossAmount)
+        .into_tuple::<Decimal>()
+        .one(txn)
+        .await?
+        .unwrap_or(total_gross);
+    Ok(taxed_total)
 }
 
 /// Insert one draft line, resolving the unit price (custom staff price wins,

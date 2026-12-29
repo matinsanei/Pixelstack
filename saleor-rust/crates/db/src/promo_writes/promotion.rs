@@ -82,7 +82,15 @@ pub async fn create_promotion(
         insert_rule(&txn, id, r).await?;
     }
     txn.commit().await?;
+    sync_prices(db).await;
     Ok(id)
+}
+
+/// Synchronously refresh rule→variant links and recalculate dirty product/variant
+/// discounted prices so callers immediately observe updated `onSale` and pricing.
+pub(crate) async fn sync_prices(db: &sea_orm::DatabaseConnection) {
+    let _ = crate::promo_recalc::refresh_rule_variant_links(db).await;
+    let _ = crate::promo_recalc::recalculate_dirty_listings(db).await;
 }
 
 /// Update promotion header fields (Django `promotionUpdate`).
@@ -151,7 +159,9 @@ pub async fn update_promotion(
     })?;
     // Date/type edits change rule activity → re-scan links.
     crate::promo_recalc::mark_promotion_rules_dirty(&txn, id).await?;
+    crate::promo_recalc::mark_promotion_products_dirty(&txn, id).await?;
     txn.commit().await?;
+    sync_prices(db).await;
     Ok(())
 }
 
@@ -191,6 +201,7 @@ pub async fn delete_promotion(db: &sea_orm::DatabaseConnection, id: Uuid) -> Res
         am.delete(&txn).await?;
     }
     txn.commit().await?;
+    sync_prices(db).await;
     Ok(())
 }
 
@@ -298,6 +309,8 @@ pub async fn sale_catalogues(
         }
     };
     for rule in rules {
+        let rid = rule.id;
+        crate::promo_recalc::mark_rule_products_dirty(&txn, rid).await?;
         let (mut p, mut v, mut c, mut co) = predicate_ids(&rule.catalogue_predicate);
         merge(&mut p, products);
         merge(&mut v, variants);
@@ -309,6 +322,7 @@ pub async fn sale_catalogues(
         am.update(&txn).await?;
     }
     txn.commit().await?;
+    sync_prices(db).await;
     Ok(())
 }
 
@@ -539,5 +553,6 @@ pub async fn sale_channel_listing(
         crate::promo_recalc::mark_rule_products_dirty(&txn, *rid).await?;
     }
     txn.commit().await?;
+    sync_prices(db).await;
     Ok(())
 }

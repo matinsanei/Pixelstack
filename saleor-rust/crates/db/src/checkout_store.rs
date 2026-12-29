@@ -230,7 +230,7 @@ pub async fn validate_lines_ext_for_checkout(
     if !unpublished.is_empty() {
         return Err(fail(
             "PRODUCT_NOT_PUBLISHED",
-            "product is not published on this channel".into(),
+            "Cannot add lines for unpublished variants.".into(),
             unpublished,
         ));
     }
@@ -274,10 +274,28 @@ pub async fn validate_lines_ext_for_checkout(
                 if *q > l {
                     over.push(*v);
                     if limit_msg.is_none() {
+                        let mut label = sku.clone().filter(|s| !s.trim().is_empty()).unwrap_or_default();
+                        if label.is_empty() {
+                            use sea_orm::Statement;
+                            if let Ok(Some(row)) = db
+                                .query_one(Statement::from_sql_and_values(
+                                    sea_orm::DatabaseBackend::Postgres,
+                                    "SELECT COALESCE(NULLIF(BTRIM(v.name), ''), p.name, '') AS lbl \
+                                     FROM product_productvariant v \
+                                     JOIN product_product p ON p.id = v.product_id \
+                                     WHERE v.id = $1::int LIMIT 1",
+                                    [(*v).into()],
+                                ))
+                                .await
+                            {
+                                if let Ok(s) = row.try_get::<String>("", "lbl") {
+                                    label = s;
+                                }
+                            }
+                        }
                         limit_msg = Some(format!(
                             "Cannot add more than {} times this item: {}.",
-                            l,
-                            sku.clone().unwrap_or_default()
+                            l, label
                         ));
                     }
                 }
@@ -446,14 +464,33 @@ pub async fn validate_lines_ext_for_checkout(
         .collect();
     if !short.is_empty() {
         let first = short[0];
-        let sku = var_map
+        let mut label = var_map
             .get(&first)
             .and_then(|(s, _, _, _)| s.clone())
+            .filter(|s| !s.trim().is_empty())
             .unwrap_or_default();
+        if label.is_empty() {
+            use sea_orm::Statement;
+            if let Ok(Some(row)) = db
+                .query_one(Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "SELECT COALESCE(NULLIF(BTRIM(v.name), ''), p.name, '') AS lbl \
+                     FROM product_productvariant v \
+                     JOIN product_product p ON p.id = v.product_id \
+                     WHERE v.id = $1::int LIMIT 1",
+                    [first.into()],
+                ))
+                .await
+            {
+                if let Ok(s) = row.try_get::<String>("", "lbl") {
+                    label = s;
+                }
+            }
+        }
         let a = avail.get(&first).copied().unwrap_or(0).max(0);
         return Err(fail(
             "INSUFFICIENT_STOCK",
-            format!("Could not add items {sku}. Only {a} remaining in stock."),
+            format!("Could not add items {label}. Only {a} remaining in stock."),
             short,
         ));
     }

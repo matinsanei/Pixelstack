@@ -247,10 +247,22 @@ pub struct MetadataInput {
 /// `metadata` JSON (`JsonBinary` dict) → `[MetadataItem]`. Saleor stores
 /// metadata as a JSON object; empty/missing → `[]`.
 pub fn json_to_metadata_items(v: &serde_json::Value) -> Vec<MetadataItem> {
-    v.as_object().map(|m| m.iter().map(|(k, val)| MetadataItem {
-        key: k.clone(),
-        value: val.as_str().map(|s| s.to_string()).unwrap_or_else(|| val.to_string()),
-    }).collect()).unwrap_or_default()
+    let mut items: Vec<MetadataItem> = v
+        .as_object()
+        .map(|m| {
+            m.iter()
+                .map(|(k, val)| MetadataItem {
+                    key: k.clone(),
+                    value: val
+                        .as_str()
+                        .map(|s| s.to_string())
+                        .unwrap_or_else(|| val.to_string()),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    items.sort_by(|a, b| a.key.cmp(&b.key));
+    items
 }
 
 const UNIDECODE_LATIN: [&str; 432] = [

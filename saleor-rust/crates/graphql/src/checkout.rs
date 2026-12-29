@@ -4101,6 +4101,84 @@ impl CheckoutMutation {
                     .into_iter()
                     .map(|(c, a)| c + a)
                     .sum();
+                // Dual-track Saleor dummy payment plugin support:
+                // Only runs when explicitly enabled (`ENABLE_DUMMY_PAYMENT_PLUGIN=1`
+                // or active `mirumee.payments.dummy` row in `plugins_pluginconfiguration`).
+                // Real PixelStack gateways are NEVER touched here.
+                {
+                    let dummy_env = std::env::var("ENABLE_DUMMY_PAYMENT_PLUGIN")
+                        .map(|v| matches!(v.trim(), "1" | "true" | "TRUE" | "yes"))
+                        .unwrap_or(false);
+                    let dummy_active = if dummy_env {
+                        true
+                    } else {
+                        use sea_orm::{ConnectionTrait, Statement};
+                        db.query_one(Statement::from_sql_and_values(
+                            sea_orm::DatabaseBackend::Postgres,
+                            "SELECT 1 FROM plugins_pluginconfiguration \
+                             WHERE identifier = 'mirumee.payments.dummy' \
+                               AND active = true \
+                               AND (channel_id IS NULL OR channel_id = $1::int) \
+                             LIMIT 1",
+                            [co.channel_id.into()],
+                        ))
+                        .await
+                        .ok()
+                        .flatten()
+                        .is_some()
+                    };
+                    if dummy_active {
+                        use sea_orm::ActiveModelTrait;
+                        let pending = saleor_rustify_db::entities::payment_payment::Entity::find()
+                            .filter(saleor_rustify_db::entities::payment_payment::Column::CheckoutId.eq(t))
+                            .filter(saleor_rustify_db::entities::payment_payment::Column::Currency.eq(co.currency.as_str()))
+                            .filter(saleor_rustify_db::entities::payment_payment::Column::IsActive.eq(true))
+                            .filter(saleor_rustify_db::entities::payment_payment::Column::Gateway.eq("mirumee.payments.dummy"))
+                            .filter(saleor_rustify_db::entities::payment_payment::Column::ChargeStatus.eq("not-charged"))
+                            .all(db)
+                            .await
+                            .unwrap_or_default();
+                        for pay in pending {
+                            let tok = pay.token.trim().to_ascii_lowercase();
+                            let (new_status, captured) = match tok.as_str() {
+                                "fully_charged" | "fully-charged" | "charged" => ("fully-charged", pay.total),
+                                "partially_charged" | "partially-charged" => {
+                                    let half = (pay.total / rust_decimal::Decimal::from(2)).round_dp(2);
+                                    ("partially-charged", half)
+                                }
+                                _ => continue,
+                            };
+                            let pid = pay.id;
+                            let cur = pay.currency.clone();
+                            let mut am: saleor_rustify_db::entities::payment_payment::ActiveModel = pay.into();
+                            am.charge_status = sea_orm::Set(new_status.to_string());
+                            am.captured_amount = sea_orm::Set(captured);
+                            am.modified_at = sea_orm::Set(chrono::Utc::now().into());
+                            if am.update(db).await.is_ok() {
+                                let _ = (saleor_rustify_db::entities::payment_transaction::ActiveModel {
+                                    created_at: sea_orm::Set(chrono::Utc::now().into()),
+                                    token: sea_orm::Set(tok),
+                                    kind: sea_orm::Set("capture".to_string()),
+                                    is_success: sea_orm::Set(true),
+                                    error: sea_orm::Set(None),
+                                    currency: sea_orm::Set(cur),
+                                    amount: sea_orm::Set(captured),
+                                    gateway_response: sea_orm::Set(serde_json::json!({})),
+                                    payment_id: sea_orm::Set(pid),
+                                    customer_id: sea_orm::Set(None),
+                                    action_required: sea_orm::Set(false),
+                                    action_required_data: sea_orm::Set(serde_json::json!({})),
+                                    already_processed: sea_orm::Set(true),
+                                    legacy_adyen_plugin_payment_method: sea_orm::Set(None),
+                                    legacy_adyen_plugin_result_code: sea_orm::Set(None),
+                                    ..Default::default()
+                                })
+                                .insert(db)
+                                .await;
+                            }
+                        }
+                    }
+                }
                 let legacy_covered: rust_decimal::Decimal =
                     saleor_rustify_db::entities::payment_payment::Entity::find()
                     .select_only()

@@ -260,6 +260,160 @@ async fn recalc_totals(txn: &impl ConnectionTrait, order_id: Uuid) -> Result<()>
     am.lines_count = Set(count);
     am.updated_at = Set(Utc::now().into());
     am.update(txn).await?;
+    apply_flat_rate_order_taxes(txn, order_id, order_discount_total + line_discounts).await?;
+    Ok(())
+}
+
+/// Idempotently compute FLAT_RATES taxes for an order from its `base_*` prices,
+/// respecting channel `tax_taxconfiguration` and per-country overrides.
+/// No-op when `charge_taxes` is false or `tax_calculation_strategy` is `TAX_APP`.
+pub(crate) async fn apply_flat_rate_order_taxes(
+    txn: &impl ConnectionTrait,
+    order_id: Uuid,
+    non_shipping_discount_total: Decimal,
+) -> Result<()> {
+    let Some(order) = order_order::Entity::find_by_id(order_id).one(txn).await? else {
+        return Ok(());
+    };
+    let tc = crate::entities::tax_taxconfiguration::Entity::find()
+        .filter(crate::entities::tax_taxconfiguration::Column::ChannelId.eq(order.channel_id))
+        .one(txn)
+        .await?;
+    let (mut charge_taxes, prices_with_tax, mut strategy, tc_id) = match tc {
+        Some(r) => (
+            r.charge_taxes,
+            r.prices_entered_with_tax,
+            r.tax_calculation_strategy,
+            Some(r.id),
+        ),
+        None => (true, false, Some("FLAT_RATES".to_string()), None),
+    };
+    let country = {
+        let mut c: Option<String> = None;
+        if let Some(aid) = order.shipping_address_id.or(order.billing_address_id) {
+            c = account_address::Entity::find_by_id(aid)
+                .select_only()
+                .column(account_address::Column::Country)
+                .into_tuple::<String>()
+                .one(txn)
+                .await?
+                .filter(|s| !s.trim().is_empty());
+        }
+        match c {
+            Some(code) => code,
+            None => crate::entities::channel_channel::Entity::find_by_id(order.channel_id)
+                .select_only()
+                .column(crate::entities::channel_channel::Column::DefaultCountry)
+                .into_tuple::<String>()
+                .one(txn)
+                .await?
+                .unwrap_or_default(),
+        }
+    };
+    if country.trim().is_empty() {
+        return Ok(());
+    }
+    if let Some(id) = tc_id {
+        if let Some(pc) = crate::entities::tax_taxconfigurationpercountry::Entity::find()
+            .filter(crate::entities::tax_taxconfigurationpercountry::Column::TaxConfigurationId.eq(id))
+            .filter(crate::entities::tax_taxconfigurationpercountry::Column::Country.eq(&country))
+            .one(txn)
+            .await?
+        {
+            charge_taxes = pc.charge_taxes;
+            if pc.tax_calculation_strategy.is_some() {
+                strategy = pc.tax_calculation_strategy;
+            }
+        }
+    }
+    if !charge_taxes || matches!(strategy.as_deref(), Some("TAX_APP") | Some("tax_app")) {
+        return Ok(());
+    }
+    let lines = order_orderline::Entity::find()
+        .filter(order_orderline::Column::OrderId.eq(order_id))
+        .all(txn)
+        .await?;
+    let mut sub_net = Decimal::ZERO;
+    let mut sub_gross = Decimal::ZERO;
+    let mut undisc_sub_net = Decimal::ZERO;
+    let mut undisc_sub_gross = Decimal::ZERO;
+    let hundred = Decimal::from(100);
+    let zero = Decimal::ZERO;
+    for l in lines {
+        let rate_pct = if let Some(vid) = l.variant_id {
+            let class = crate::taxes::class_for_variant(txn, vid).await.unwrap_or(None);
+            crate::taxes::rate_for_class(txn, class, &country).await.unwrap_or(zero)
+        } else {
+            crate::taxes::rate_for_class(txn, None, &country).await.unwrap_or(zero)
+        };
+        let qty = Decimal::from(l.quantity);
+        let base_unit = if l.base_unit_price_amount == zero && l.unit_price_gross_amount > zero {
+            l.unit_price_gross_amount
+        } else {
+            l.base_unit_price_amount
+        };
+        let undisc_base_unit = if l.undiscounted_base_unit_price_amount == zero
+            && l.undiscounted_unit_price_gross_amount > zero
+        {
+            l.undiscounted_unit_price_gross_amount
+        } else {
+            l.undiscounted_base_unit_price_amount
+        };
+        let (u_net, u_gross) =
+            saleor_rustify_core::tax::flat_rate_tax(base_unit, rate_pct, prices_with_tax);
+        let (uu_net, uu_gross) = saleor_rustify_core::tax::flat_rate_tax(
+            undisc_base_unit,
+            rate_pct,
+            prices_with_tax,
+        );
+        let (t_net, _) = saleor_rustify_core::tax::flat_rate_tax(u_net * qty, zero, false);
+        let (t_gross, _) = saleor_rustify_core::tax::flat_rate_tax(u_gross * qty, zero, false);
+        let (ut_net, _) = saleor_rustify_core::tax::flat_rate_tax(uu_net * qty, zero, false);
+        let (ut_gross, _) = saleor_rustify_core::tax::flat_rate_tax(uu_gross * qty, zero, false);
+        sub_net += t_net;
+        sub_gross += t_gross;
+        undisc_sub_net += ut_net;
+        undisc_sub_gross += ut_gross;
+        let mut lam: order_orderline::ActiveModel = l.into();
+        lam.tax_rate = Set(Some((rate_pct / hundred).round_dp(4)));
+        lam.unit_price_net_amount = Set(u_net);
+        lam.unit_price_gross_amount = Set(u_gross);
+        lam.total_price_net_amount = Set(t_net);
+        lam.total_price_gross_amount = Set(t_gross);
+        lam.undiscounted_unit_price_net_amount = Set(uu_net);
+        lam.undiscounted_unit_price_gross_amount = Set(uu_gross);
+        lam.undiscounted_total_price_net_amount = Set(ut_net);
+        lam.undiscounted_total_price_gross_amount = Set(ut_gross);
+        lam.update(txn).await?;
+    }
+    // Apply non-shipping order/line discounts proportionally (never shipping vouchers).
+    let odisc = non_shipping_discount_total.max(zero);
+    if odisc > zero && sub_gross > zero {
+        let ratio = ((sub_gross - odisc).max(zero) / sub_gross).min(Decimal::ONE);
+        let (adj_n, _) = saleor_rustify_core::tax::flat_rate_tax(sub_net * ratio, zero, false);
+        let (adj_g, _) = saleor_rustify_core::tax::flat_rate_tax(sub_gross * ratio, zero, false);
+        sub_net = adj_n;
+        sub_gross = adj_g;
+    }
+    let ship_rate_pct = crate::taxes::rate_for_class(txn, order.shipping_tax_class_id, &country)
+        .await
+        .unwrap_or(zero);
+    let (ship_net, ship_gross) = saleor_rustify_core::tax::flat_rate_tax(
+        order.base_shipping_price_amount,
+        ship_rate_pct,
+        prices_with_tax,
+    );
+    let mut am: order_order::ActiveModel = order.into();
+    am.shipping_tax_rate = Set(Some((ship_rate_pct / hundred).round_dp(4)));
+    am.shipping_price_net_amount = Set(ship_net);
+    am.shipping_price_gross_amount = Set(ship_gross);
+    am.subtotal_net_amount = Set(sub_net);
+    am.subtotal_gross_amount = Set(sub_gross);
+    am.total_net_amount = Set((sub_net + ship_net).max(zero));
+    am.total_gross_amount = Set((sub_gross + ship_gross).max(zero));
+    am.undiscounted_total_net_amount = Set((undisc_sub_net + ship_net).max(zero));
+    am.undiscounted_total_gross_amount = Set((undisc_sub_gross + ship_gross).max(zero));
+    am.update(txn).await?;
     Ok(())
 }
 

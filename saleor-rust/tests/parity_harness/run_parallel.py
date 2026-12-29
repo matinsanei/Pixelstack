@@ -124,6 +124,9 @@ def start_worker_server(worker_id: int, db_name: str, rsa_priv: str, rsa_pub: st
             "RSA_PUBLIC_KEY": rsa_pub,
             "RUST_LOG": "warn",
             "RUST_PARITY_ALLOW_TEST_HEADERS": "1",
+            # Dual-track parity: enable Saleor's built-in dummy payment plugin
+            # in test harness runs only (fail-closed in production).
+            "ENABLE_DUMMY_PAYMENT_PLUGIN": env.get("ENABLE_DUMMY_PAYMENT_PLUGIN", "1"),
             # Debug builds of the large checkout resolvers need more than the
             # default 2 MiB thread stack when polling nested async futures.
             "RUST_MIN_STACK": env.get("RUST_MIN_STACK", str(32 * 1024 * 1024)),

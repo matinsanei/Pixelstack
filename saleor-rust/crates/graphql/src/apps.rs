@@ -1341,14 +1341,14 @@ impl AppsMutation {
             return Ok(err_coded(
                 None,
                 "GRAPHQL_ERROR",
-                "Argument 'voucherId' cannot be combined with 'ids'".into(),
+                "Argument 'voucher_id' cannot be combined with 'ids'".into(),
             ));
         }
         if !has_voucher && !has_ids {
             return Ok(err_coded(
                 None,
                 "GRAPHQL_ERROR",
-                "At least one of arguments is required: 'voucherId', 'ids'.".into(),
+                "At least one of arguments is required: 'voucher_id', 'ids'.".into(),
             ));
         }
         let vid = if let Some(v) = input.voucher_id.as_ref() {
@@ -1359,7 +1359,7 @@ impl AppsMutation {
                         return Ok(err_coded(
                             Some("voucherId"),
                             "INVALID",
-                            format!("Invalid ID: {}. Expected: Voucher.", v.0),
+                            "Invalid voucher ID.".into(),
                         ));
                     }
                 },
@@ -1367,7 +1367,7 @@ impl AppsMutation {
                     return Ok(err_coded(
                         Some("voucherId"),
                         "INVALID",
-                        format!("Invalid ID: {}. Expected: Voucher.", v.0),
+                        "Invalid voucher ID.".into(),
                     ));
                 }
             }
@@ -1384,7 +1384,7 @@ impl AppsMutation {
                             return Ok(err_coded(
                                 Some("ids"),
                                 "INVALID",
-                                format!("Invalid ID: {}. Expected: VoucherCode.", i.0),
+                                "Invalid voucher code IDs.".into(),
                             ));
                         }
                     },
@@ -1392,7 +1392,7 @@ impl AppsMutation {
                         return Ok(err_coded(
                             Some("ids"),
                             "INVALID",
-                            format!("Invalid ID: {}. Expected: VoucherCode.", i.0),
+                            "Invalid voucher code IDs.".into(),
                         ));
                     }
                 }

@@ -16,10 +16,11 @@ Operational rules for all AI coding agents working in **PixelStack Enterprise** 
 ## Saleor Version Pin & Parity Rules (MANDATORY)
 
 - **Pinned Upstream Version**: `saleor-rust` MUST remain 100% compatible with **Saleor `3.23.56`** and **Saleor Dashboard `fa-3.23.33`** (`ghcr.io/matinsanei/saleor-dashboard:fa-3.23.33`). Never upgrade the Dashboard or upstream test clone without pinning and verifying both together.
-- **Zero-Compromise Parity Modules**:
+- **Zero-Compromise Dual-Track Parity Policy (MANDATORY)**:
+  - `saleor-rust` MUST remain **simultaneously compatible with BOTH**:
+    1. **PixelStack / Node.js main backend** (custom payment orchestrator, auth lifecycle, and storefront integrations).
+    2. **Upstream Saleor `3.23.56` full test suite** — including **payment**, **checkout**, **order**, **auth/account**, **core dashboard & operations**, and **`tests/e2e/`** (pure HTTP black-box flows).
+  - Do NOT treat payment or auth tests as out-of-scope or skip them; implement clean dual-track compatibility (preserving PixelStack's Node.js backend integration AND passing upstream Saleor's contracts at the same time).
   - **Orders** (`graphql/order`) & **Checkout** (`graphql/checkout`) — including strict atomic/concurrent transaction handling at every step.
-  - **Core Dashboard & Operations**: `graphql/product`, `graphql/warehouse`, `graphql/discount`, `graphql/shipping`, `graphql/channel`, `graphql/tax`, `graphql/page`, `graphql/giftcard`, `graphql/app`, `graphql/invoice`, `graphql/csv`, `graphql/thumbnail`, `graphql/shop` (site settings), permissions (inside `graphql/account`), and **`tests/e2e/`** (pure HTTP black-box flows).
-- **Explicitly Out-of-Scope** (custom in PixelStack — do NOT spend time chasing upstream Saleor parity here):
-  - Saleor's built-in **payment gateway** tests (PixelStack uses its own payment system & orchestrator).
-  - Saleor's built-in **user creation / auth flow** tests (PixelStack uses its own auth lifecycle).
+  - **Core Dashboard & Operations**: `graphql/product`, `graphql/warehouse`, `graphql/discount`, `graphql/shipping`, `graphql/channel`, `graphql/tax`, `graphql/page`, `graphql/giftcard`, `graphql/app`, `graphql/invoice`, `graphql/csv`, `graphql/thumbnail`, `graphql/shop` (site settings), permissions (inside `graphql/account`), **`graphql/payment`**, **`graphql/account`**, and **`tests/e2e/`**.
 - See [CLAUDE.md](./CLAUDE.md) for full service architecture, PgBouncer transaction rules, and operational runbooks.

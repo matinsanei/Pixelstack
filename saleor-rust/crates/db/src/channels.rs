@@ -510,7 +510,7 @@ pub async fn update_channel_settings(
         }
     }
     if let Some(s) = &patch.mark_as_paid_strategy {
-        if s != "PAYMENT_FLOW" && s != "TRANSACTION_FLOW" {
+        if !s.eq_ignore_ascii_case("payment_flow") && !s.eq_ignore_ascii_case("transaction_flow") {
             return Err(fail("unknown mark_as_paid strategy"));
         }
     }
@@ -536,7 +536,7 @@ pub async fn update_channel_settings(
         push("automatically_fulfill_non_shippable_gift_card", x.into());
     }
     if let Some(s) = patch.mark_as_paid_strategy {
-        push("order_mark_as_paid_strategy", s.into());
+        push("order_mark_as_paid_strategy", s.to_ascii_lowercase().into());
     }
     if let Some(x) = patch.allow_unpaid_orders {
         push("allow_unpaid_orders", x.into());
