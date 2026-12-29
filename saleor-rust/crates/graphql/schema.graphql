@@ -2243,6 +2243,30 @@ type CustomerBulkDelete {
 	errors: [AccountError!]!
 }
 
+type CustomerBulkResult {
+	customer: User
+	errors: [CustomerBulkUpdateError!]!
+}
+
+type CustomerBulkUpdate {
+	count: Int!
+	results: [CustomerBulkResult!]!
+	errors: [CustomerBulkUpdateError!]!
+}
+
+type CustomerBulkUpdateError {
+	field: String
+	message: String
+	code: String
+	attributes: [ID!]!
+}
+
+input CustomerBulkUpdateInput {
+	id: ID
+	externalReference: String
+	input: CustomerInput!
+}
+
 type CustomerCreate {
 	errors: [AccountError!]!
 	user: User
@@ -5682,7 +5706,7 @@ type Mutation {
 	customerTypeAssignAttributes(attributeIds: [ID!]!, customerTypeId: ID!): CustomerTypeAssignAttributes!
 	customerTypeUnassignAttributes(attributeIds: [ID!]!, customerTypeId: ID!): CustomerTypeUnassignAttributes!
 	customerTypeReorderAttributes(customerTypeId: ID!, moves: [ReorderInput!]!): CustomerTypeReorderAttributes!
-	customerBulkUpdate(ids: [ID!]!, input: CustomerInput!): GqlBulkResult!
+	customerBulkUpdate(customers: [CustomerBulkUpdateInput!]!, errorPolicy: ErrorPolicyEnum): CustomerBulkUpdate!
 	staffNotificationRecipientCreate(input: StaffNotificationRecipientInput!): StaffNotificationRecipientCreate!
 	staffNotificationRecipientDelete(id: ID!): StaffNotificationRecipientDelete!
 	"""

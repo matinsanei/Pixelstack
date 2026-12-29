@@ -198,19 +198,38 @@ async fn verify_tax_app_id(db: &impl ConnectionTrait, app_id: &str) -> Result<()
     if trimmed.is_empty() || trimmed.starts_with("plugin:") {
         return Ok(());
     }
+    let gid_id = crate::catalog::parse_gid(trimmed);
+    let sql = if gid_id.is_some() {
+        "SELECT a.id FROM app_app a \
+         JOIN webhook_webhook w ON w.app_id = a.id \
+         JOIN webhook_webhookevent e ON e.webhook_id = w.id \
+         WHERE (a.id = $2::int OR a.identifier = $1) \
+           AND a.is_active = TRUE \
+           AND a.removed_at IS NULL \
+           AND w.is_active = TRUE \
+           AND LOWER(e.event_type) IN ('checkout_calculate_taxes', 'order_calculate_taxes') \
+         LIMIT 1"
+    } else {
+        "SELECT a.id FROM app_app a \
+         JOIN webhook_webhook w ON w.app_id = a.id \
+         JOIN webhook_webhookevent e ON e.webhook_id = w.id \
+         WHERE a.identifier = $1 \
+           AND a.is_active = TRUE \
+           AND a.removed_at IS NULL \
+           AND w.is_active = TRUE \
+           AND LOWER(e.event_type) IN ('checkout_calculate_taxes', 'order_calculate_taxes') \
+         LIMIT 1"
+    };
+    let vals: Vec<sea_orm::Value> = if let Some(id) = gid_id {
+        vec![trimmed.into(), id.into()]
+    } else {
+        vec![trimmed.into()]
+    };
     let exists = db
         .query_one(sea_orm::Statement::from_sql_and_values(
             sea_orm::DatabaseBackend::Postgres,
-            "SELECT a.id FROM app_app a \
-             JOIN webhook_webhook w ON w.app_id = a.id \
-             JOIN webhook_webhookevent e ON e.webhook_id = w.id \
-             WHERE a.identifier = $1 \
-               AND a.is_active = TRUE \
-               AND a.removed_at IS NULL \
-               AND w.is_active = TRUE \
-               AND e.event_type IN ('checkout_calculate_taxes', 'order_calculate_taxes') \
-             LIMIT 1",
-            [trimmed.into()],
+            sql,
+            vals,
         ))
         .await?
         .is_some();

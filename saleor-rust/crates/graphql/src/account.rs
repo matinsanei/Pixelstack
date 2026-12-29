@@ -1467,6 +1467,30 @@ pub struct GqlBulkResult {
 }
 
 #[derive(SimpleObject, Clone)]
+#[graphql(name = "CustomerBulkUpdateError")]
+pub struct GqlCustomerBulkUpdateError {
+    pub field: Option<String>,
+    pub message: Option<String>,
+    pub code: Option<String>,
+    pub attributes: Vec<ID>,
+}
+
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "CustomerBulkResult")]
+pub struct GqlCustomerBulkResult {
+    pub customer: Option<gen::User>,
+    pub errors: Vec<GqlCustomerBulkUpdateError>,
+}
+
+#[derive(SimpleObject, Clone)]
+#[graphql(name = "CustomerBulkUpdate")]
+pub struct GqlCustomerBulkUpdate {
+    pub count: i32,
+    pub results: Vec<GqlCustomerBulkResult>,
+    pub errors: Vec<GqlCustomerBulkUpdateError>,
+}
+
+#[derive(SimpleObject, Clone)]
 pub struct GqlAccountRegister {
     pub user: Option<gen::User>,
     pub errors: Vec<GqlAccountError>,
@@ -3738,36 +3762,117 @@ impl AccountMutation {
         }
     }
 
-    async fn customer_bulk_update(&self, ctx: &Context<'_>, ids: Vec<ID>, input: gen::CustomerInput) -> Result<GqlBulkResult> {
+    async fn customer_bulk_update(
+        &self,
+        ctx: &Context<'_>,
+        customers: Vec<gen::CustomerBulkUpdateInput>,
+        #[graphql(name = "errorPolicy")] error_policy: Option<gen::ErrorPolicyEnum>,
+    ) -> Result<GqlCustomerBulkUpdate> {
         let req = require_perm(ctx, "manage_users").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let patch = saleor_rustify_db::account_writes::UserPatch {
-            email: None,
-            first_name: input.first_name.clone(),
-            last_name: input.last_name.clone(),
-            is_active: input.is_active,
-            note: input.note.clone(),
-            language_code: input.language_code.as_ref().map(|l| crate::gen::language_code_value(l).to_string()),
-            group_ids: None,
-            permissions: None,
-            metadata: input.metadata.as_ref().map(|v| crate::common::merge_metadata(&serde_json::Value::Null, v)),
-            private_metadata: input.private_metadata.as_ref().map(|v| crate::common::merge_metadata(&serde_json::Value::Null, v)),
-            external_reference: input.external_reference.clone(),
-            customer_type_id: input.customer_type.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)),
-            is_confirmed: input.is_confirmed,
-        };
-        let mut n = 0;
-        let mut errors = Vec::new();
-        for i in &ids {
-            match saleor_rustify_db::catalog::parse_gid(&i.0) {
-                Some(uid) => match saleor_rustify_db::account_writes::update_user(db, req, uid, false, &patch).await {
-                    Ok(()) => n += 1,
-                    Err(e) => errors.push(aerr("INVALID", Some("ids".into()), format!("user {}: {}", crate::common::gid("User", uid), e))),
-                },
-                None => errors.push(aerr("INVALID", Some("ids".into()), format!("invalid user id '{}'", i.0))),
+        let mut results: Vec<GqlCustomerBulkResult> = Vec::with_capacity(customers.len());
+        let mut errors: Vec<GqlCustomerBulkUpdateError> = Vec::new();
+        let mut count = 0;
+        let reject_all = matches!(error_policy, Some(gen::ErrorPolicyEnum::REJECTEVERYTHING));
+        for (idx, item) in customers.iter().enumerate() {
+            let mut row_errs: Vec<GqlCustomerBulkUpdateError> = Vec::new();
+            let mk_err = |code: &str, field: Option<&str>, msg: String| GqlCustomerBulkUpdateError {
+                field: field.map(str::to_string),
+                message: Some(msg),
+                code: Some(code.to_string()),
+                attributes: vec![],
+            };
+            if item.id.is_some() && item.external_reference.is_some() {
+                row_errs.push(mk_err(
+                    "INVALID",
+                    Some("id"),
+                    "Argument 'id' cannot be combined with 'externalReference'.".into(),
+                ));
             }
+            let uid = if row_errs.is_empty() {
+                match resolve_user_id(db, item.id.clone(), item.external_reference.clone()).await? {
+                    Some(u) => Some(u),
+                    None => {
+                        let (field, msg) = if let Some(ref ext) = item.external_reference {
+                            ("externalReference", format!("Couldn't resolve to a node: {ext}"))
+                        } else if let Some(ref gid) = item.id {
+                            ("id", format!("Couldn't resolve to a node: {}", gid.0))
+                        } else {
+                            ("id", "At least one of arguments is required: 'id', 'externalReference'.".into())
+                        };
+                        row_errs.push(mk_err("NOT_FOUND", Some(field), msg));
+                        None
+                    }
+                }
+            } else {
+                None
+            };
+            if let Some(uid) = uid {
+                let input = &item.input;
+                let patch = saleor_rustify_db::account_writes::UserPatch {
+                    email: input.email.clone(),
+                    first_name: input.first_name.clone(),
+                    last_name: input.last_name.clone(),
+                    is_active: input.is_active,
+                    note: input.note.clone(),
+                    language_code: input.language_code.as_ref().map(|l| crate::gen::language_code_value(l).to_string()),
+                    group_ids: None,
+                    permissions: None,
+                    metadata: input.metadata.as_ref().map(|v| crate::common::merge_metadata(&serde_json::Value::Null, v)),
+                    private_metadata: input.private_metadata.as_ref().map(|v| crate::common::merge_metadata(&serde_json::Value::Null, v)),
+                    external_reference: input.external_reference.clone(),
+                    customer_type_id: input.customer_type.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0)),
+                    is_confirmed: input.is_confirmed,
+                };
+                match saleor_rustify_db::account_writes::update_user(db, req, uid, false, &patch).await {
+                    Ok(()) => {
+                        if let Err(e) = apply_default_addresses(
+                            db,
+                            uid,
+                            input.default_shipping_address.as_ref(),
+                            input.default_billing_address.as_ref(),
+                        ).await {
+                            row_errs.push(mk_err("INVALID", None, e));
+                        } else {
+                            count += 1;
+                            let customer = assemble_user(db, uid, &uid.to_string()).await.ok();
+                            results.push(GqlCustomerBulkResult { customer, errors: vec![] });
+                            continue;
+                        }
+                    }
+                    Err(e) => {
+                        let raw = e.to_string();
+                        let msg = raw
+                            .strip_prefix("app error: account: ")
+                            .or_else(|| raw.strip_prefix("app error: "))
+                            .unwrap_or(&raw)
+                            .to_string();
+                        let lower = msg.to_lowercase();
+                        let (code, field) = if lower.contains("external reference") {
+                            ("UNIQUE", Some("externalReference"))
+                        } else if lower.contains("already exists") {
+                            ("UNIQUE", Some("email"))
+                        } else {
+                            ("INVALID", None)
+                        };
+                        row_errs.push(mk_err(code, field, msg));
+                    }
+                }
+            }
+            for e in &row_errs {
+                errors.push(GqlCustomerBulkUpdateError {
+                    field: e.field.clone().or_else(|| Some(format!("customers.{idx}"))),
+                    message: e.message.clone(),
+                    code: e.code.clone(),
+                    attributes: vec![],
+                });
+            }
+            results.push(GqlCustomerBulkResult { customer: None, errors: row_errs });
         }
-        Ok(GqlBulkResult { count: Some(n), errors })
+        if reject_all && !errors.is_empty() {
+            count = 0;
+        }
+        Ok(GqlCustomerBulkUpdate { count, results, errors })
     }
 
     // ------------------------------------------------------------------

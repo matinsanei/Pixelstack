@@ -1626,33 +1626,37 @@ async fn assemble_full_checkout_opts(
             None => true,
         }
     };
-    let cached_methods = if shipping_needed {
-        saleor_rustify_db::hot_cache::shipping_methods(db, co.channel_id)
+    let eligible_methods = if shipping_needed {
+        eligible_shipping_methods(db, &co)
             .await
             .map_err(|e| Error::new(e.to_string()))?
     } else {
         vec![]
     };
-    let mname: std::collections::HashMap<i32, String> = cached_methods
+    let mname: std::collections::HashMap<i32, String> = eligible_methods
         .iter()
-        .map(|(id, name, _, _)| (*id, name.clone()))
+        .map(|(id, name, _, _, _, _)| (*id, name.clone()))
         .collect();
-    out.available_shipping_methods = cached_methods
+    out.available_shipping_methods = eligible_methods
         .into_iter()
-        .map(|(mid, name, price_amount, currency)| gen::ShippingMethod {
+        .map(|(mid, name, price_amount, currency, min_price, min_days)| gen::ShippingMethod {
             id: Some(ID(crate::common::gid("ShippingMethod", mid))),
             private_metadata: vec![],
             metadata: vec![],
             name: Some(name),
             price: Some(crate::common::Money {
                 amount: price_amount.to_string().parse::<f64>().unwrap_or(0.0),
-                currency,
+                currency: currency.clone(),
                 fraction_digits: None,
             }),
             active: Some(true),
             message: None,
-            minimum_order_price: None,
-            minimum_delivery_days: None,
+            minimum_order_price: min_price.map(|p| crate::common::Money {
+                amount: p.to_string().parse::<f64>().unwrap_or(0.0),
+                currency,
+                fraction_digits: None,
+            }),
+            minimum_delivery_days: min_days,
         })
         .collect();
     // Delivery method + legacy `shippingMethod` (also inspect `assigned_delivery` row
@@ -6861,6 +6865,31 @@ impl CheckoutMutation {
                 ),
             });
         }
+        // Invalidate selected shipping method if discount dropped subtotal below
+        // its minimum order price (or otherwise made it ineligible).
+        if let Ok(Some((fresh_co, _))) = saleor_rustify_db::checkout_store::load_checkout(db, t).await {
+            if let Some(sel_mid) = fresh_co.shipping_method_id {
+                if let Ok(elig) = eligible_shipping_methods(db, &fresh_co).await {
+                    if !elig.iter().any(|(id, _, _, _, _, _)| *id == sel_mid) {
+                        use sea_orm::{ConnectionTrait, Statement};
+                        let _ = db
+                            .execute(Statement::from_sql_and_values(
+                                sea_orm::DatabaseBackend::Postgres,
+                                "UPDATE checkout_checkout \
+                                 SET shipping_method_id = NULL, shipping_method_name = NULL, \
+                                     assigned_delivery_id = NULL, \
+                                     shipping_price_net_amount = 0, shipping_price_gross_amount = 0, \
+                                     base_shipping_price_amount = 0, \
+                                     last_change = NOW() \
+                                 WHERE token = $1::uuid",
+                                [t.into()],
+                            ))
+                            .await;
+                        let _ = saleor_rustify_db::checkout_store::refresh_totals(db, t).await;
+                    }
+                }
+            }
+        }
         Ok(CheckoutAddPromoCode {
             checkout: Some(load_gql(db, t, &ch).await?),
             errors: vec![],
@@ -7002,4 +7031,138 @@ impl CheckoutMutation {
             questions: plan.questions,
         })
     }
+}
+
+/// Resolve shipping methods eligible for this checkout (zone country,
+/// postal code exclusions, price/weight bounds, channel listing).
+async fn eligible_shipping_methods(
+    db: &sea_orm::DatabaseConnection,
+    co: &saleor_rustify_db::entities::checkout_checkout::Model,
+) -> std::result::Result<
+    Vec<(i32, String, rust_decimal::Decimal, String, Option<rust_decimal::Decimal>, Option<i32>)>,
+    sea_orm::DbErr,
+> {
+    let Some(ship_aid) = co.shipping_address_id else {
+        return Ok(vec![]);
+    };
+    use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QuerySelect, Statement};
+    let addr_opt: Option<(String, String)> =
+        saleor_rustify_db::entities::account_address::Entity::find_by_id(ship_aid)
+            .select_only()
+            .column(saleor_rustify_db::entities::account_address::Column::Country)
+            .column(saleor_rustify_db::entities::account_address::Column::PostalCode)
+            .into_tuple::<(String, String)>()
+            .one(db)
+            .await?;
+    let Some((country, postal)) = addr_opt else {
+        return Ok(vec![]);
+    };
+    if country.trim().is_empty() {
+        return Ok(vec![]);
+    }
+    let subtotal = co.subtotal_gross_amount;
+    let total_weight: f64 = db
+        .query_one(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT COALESCE(SUM(cl.quantity * COALESCE(v.weight, p.weight, 0)), 0)::float8 AS w \
+             FROM checkout_checkoutline cl \
+             JOIN product_productvariant v ON v.id = cl.variant_id \
+             JOIN product_product p ON p.id = v.product_id \
+             WHERE cl.checkout_id = $1::uuid",
+            [co.token.into()],
+        ))
+        .await?
+        .and_then(|r| r.try_get::<f64>("", "w").ok())
+        .unwrap_or(0.0);
+    let rows = db
+        .query_all(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT sm.id, sm.name, sm.type, \
+                    sm.minimum_order_weight::float8 AS min_w, \
+                    sm.maximum_order_weight::float8 AS max_w, \
+                    sm.minimum_delivery_days, \
+                    smcl.price_amount, smcl.currency, \
+                    smcl.minimum_order_price_amount, smcl.maximum_order_price_amount, \
+                    sz.countries \
+             FROM shipping_shippingmethod sm \
+             JOIN shipping_shippingmethodchannellisting smcl \
+               ON smcl.shipping_method_id = sm.id AND smcl.channel_id = $1::int \
+             JOIN shipping_shippingzone sz ON sz.id = sm.shipping_zone_id \
+             JOIN shipping_shippingzone_channels szc \
+               ON szc.shippingzone_id = sz.id AND szc.channel_id = $1::int \
+             ORDER BY sm.id ASC",
+            [co.channel_id.into()],
+        ))
+        .await?;
+    let mut out = vec![];
+    let postal_norm = postal.trim().to_ascii_uppercase();
+    for r in rows {
+        let Ok(mid) = r.try_get::<i32>("", "id") else { continue };
+        let countries = r.try_get::<String>("", "countries").unwrap_or_default();
+        let covers = countries
+            .trim_matches(|c| c == '{' || c == '}' || c == '"')
+            .split(',')
+            .any(|c| c.trim().trim_matches('"').eq_ignore_ascii_case(country.trim()));
+        if !covers {
+            continue;
+        }
+        let mtype = r.try_get::<String>("", "type").unwrap_or_default();
+        let min_p = r.try_get::<Option<rust_decimal::Decimal>>("", "minimum_order_price_amount").ok().flatten();
+        let max_p = r.try_get::<Option<rust_decimal::Decimal>>("", "maximum_order_price_amount").ok().flatten();
+        let min_w = r.try_get::<Option<f64>>("", "min_w").ok().flatten();
+        let max_w = r.try_get::<Option<f64>>("", "max_w").ok().flatten();
+        if mtype.eq_ignore_ascii_case("price") {
+            if let Some(mp) = min_p {
+                if subtotal < mp {
+                    continue;
+                }
+            }
+            if let Some(xp) = max_p {
+                if subtotal > xp {
+                    continue;
+                }
+            }
+        } else if mtype.eq_ignore_ascii_case("weight") {
+            if let Some(mw) = min_w {
+                if total_weight < mw {
+                    continue;
+                }
+            }
+            if let Some(xw) = max_w {
+                if total_weight > xw {
+                    continue;
+                }
+            }
+        }
+        if !postal_norm.is_empty() {
+            let rules = saleor_rustify_db::entities::shipping_shippingmethodpostalcoderule::Entity::find()
+                .filter(saleor_rustify_db::entities::shipping_shippingmethodpostalcoderule::Column::ShippingMethodId.eq(mid))
+                .all(db)
+                .await
+                .unwrap_or_default();
+            if !rules.is_empty() {
+                let matches_rule = |rule: &saleor_rustify_db::entities::shipping_shippingmethodpostalcoderule::Model| {
+                    let s = rule.start.trim().to_ascii_uppercase();
+                    if let Some(ref e) = rule.end.as_ref().filter(|x| !x.trim().is_empty()) {
+                        let en = e.trim().to_ascii_uppercase();
+                        postal_norm >= s && postal_norm <= en
+                    } else {
+                        postal_norm == s
+                    }
+                };
+                let has_exclude = rules.iter().any(|ru| ru.inclusion_type.eq_ignore_ascii_case("exclude") && matches_rule(ru));
+                let has_include_rules = rules.iter().any(|ru| ru.inclusion_type.eq_ignore_ascii_case("include"));
+                let matched_include = rules.iter().any(|ru| ru.inclusion_type.eq_ignore_ascii_case("include") && matches_rule(ru));
+                if has_exclude || (has_include_rules && !matched_include) {
+                    continue;
+                }
+            }
+        }
+        let name = r.try_get::<String>("", "name").unwrap_or_default();
+        let price = r.try_get::<rust_decimal::Decimal>("", "price_amount").unwrap_or(rust_decimal::Decimal::ZERO);
+        let currency = r.try_get::<String>("", "currency").unwrap_or_else(|_| co.currency.clone());
+        let min_days = r.try_get::<Option<i32>>("", "minimum_delivery_days").ok().flatten();
+        out.push((mid, name, price, currency, min_p, min_days));
+    }
+    Ok(out)
 }
