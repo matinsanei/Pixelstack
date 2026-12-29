@@ -1354,7 +1354,7 @@ fn channel_settings_from(
             gen::MarkAsPaidStrategyEnum::PAYMENTFLOW => "PAYMENT_FLOW".to_string(),
         });
         p.allow_unpaid_orders = o.allow_unpaid_orders;
-        p.expire_orders_after = o.expire_orders_after.map(Some);
+        p.expire_orders_after = o.expire_orders_after.map(|m| if m == 0 { None } else { Some(m) });
         p.delete_expired_after = o.delete_expired_orders_after.map(|d| d.to_string());
     }
     if let Some(s) = stock {
@@ -7206,9 +7206,9 @@ impl CommerceMutation {
         let err = |m: String| gen::ChannelCreate { errors: vec![ch_err(None, m)], channel: None };
         if let Some(o) = input.order_settings.as_ref() {
             if let Some(d) = o.delete_expired_orders_after {
-                if d < 0 {
+                if !(1..=120).contains(&d) {
                     return Ok(gen::ChannelCreate {
-                        errors: vec![ch_err(Some("deleteExpiredOrdersAfter".into()), "Delete expired orders after cannot be negative.".into())],
+                        errors: vec![ch_err(Some("deleteExpiredOrdersAfter".into()), "Delete expired orders after must be between 1 and 120.".into())],
                         channel: None,
                     });
                 }
@@ -7296,9 +7296,9 @@ impl CommerceMutation {
         let mut slug = channel_slug_of(db, cid).await?;
         if let Some(o) = input.order_settings.as_ref() {
             if let Some(d) = o.delete_expired_orders_after {
-                if d < 0 {
+                if !(1..=120).contains(&d) {
                     return Ok(gen::ChannelUpdate {
-                        errors: vec![ch_err(Some("deleteExpiredOrdersAfter".into()), "Delete expired orders after cannot be negative.".into())],
+                        errors: vec![ch_err(Some("deleteExpiredOrdersAfter".into()), "Delete expired orders after must be between 1 and 120.".into())],
                         channel: None,
                     });
                 }

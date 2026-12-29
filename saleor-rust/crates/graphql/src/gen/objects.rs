@@ -11376,7 +11376,11 @@ impl ShippingMethod {
         let v = saleor_rustify_db::entities::shipping_shippingmethod::Entity::find_by_id(mid)
             .select_only().column(saleor_rustify_db::entities::shipping_shippingmethod::Column::Description)
             .into_tuple::<Option<serde_json::Value>>().one(db).await.ok().flatten().flatten()?;
-        Some(GenJSONString(v.to_string()))
+        if v.is_null() {
+            return None;
+        }
+        let s = v.as_str().map(str::to_string).unwrap_or_else(|| crate::gen::scalars::py_json_dumps(&v));
+        Some(GenJSONString(s))
     }
 
     #[graphql(name = "minimumOrderWeight")]

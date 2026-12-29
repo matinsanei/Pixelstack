@@ -304,7 +304,12 @@ impl GqlCheckout {
             .all(db)
             .await
             .unwrap_or_default();
-        r1.into_iter().chain(r2).map(|d| d.with_timezone(&chrono::Utc)).min()
+        let now = chrono::Utc::now();
+        r1.into_iter()
+            .chain(r2)
+            .map(|d| d.with_timezone(&chrono::Utc))
+            .filter(|d| *d > now)
+            .min()
     }
 
     #[graphql(name = "displayGrossPrices")]
