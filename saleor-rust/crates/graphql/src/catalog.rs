@@ -6898,7 +6898,8 @@ impl CatalogWriteMutation {
     async fn collection_channel_listing_update(
         &self,
         ctx: &Context<'_>,
-        id: ID,
+        id: Option<ID>,
+        #[graphql(name = "externalReference")] external_reference: Option<String>,
         input: gen::CollectionChannelListingUpdateInput,
     ) -> Result<gen::CollectionChannelListingUpdate> {
         let _ = crate::account::require_perm(ctx, "manage_products").await?;
@@ -6913,13 +6914,63 @@ impl CatalogWriteMutation {
                 channels: vec![],
             }],
         };
-        let Some(cid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
+        if id.is_some() && external_reference.is_some() {
             return Ok(gen::CollectionChannelListingUpdate {
                 collection: None,
                 errors: vec![gen::CollectionChannelListingError {
-                    field: Some("id".into()),
-                    message: Some(format!("Couldn't resolve to a node: {}", id.0)),
-                    code: Some("NOT_FOUND".into()),
+                    field: None,
+                    message: Some("Argument 'id' cannot be combined with 'externalReference'".into()),
+                    code: Some("GRAPHQL_ERROR".into()),
+                    channels: vec![],
+                }],
+            });
+        }
+        let cid = if let Some(ref raw_id) = id {
+            match saleor_rustify_db::catalog::parse_gid(&raw_id.0) {
+                Some(c) => c,
+                None => {
+                    return Ok(gen::CollectionChannelListingUpdate {
+                        collection: None,
+                        errors: vec![gen::CollectionChannelListingError {
+                            field: Some("id".into()),
+                            message: Some(format!("Couldn't resolve to a node: {}", raw_id.0)),
+                            code: Some("NOT_FOUND".into()),
+                            channels: vec![],
+                        }],
+                    });
+                }
+            }
+        } else if let Some(ref ext) = external_reference {
+            use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+            let found: Option<i32> = saleor_rustify_db::entities::product_collection::Entity::find()
+                .select_only()
+                .column(saleor_rustify_db::entities::product_collection::Column::Id)
+                .filter(saleor_rustify_db::entities::product_collection::Column::ExternalReference.eq(ext.clone()))
+                .into_tuple::<i32>()
+                .one(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?;
+            match found {
+                Some(c) => c,
+                None => {
+                    return Ok(gen::CollectionChannelListingUpdate {
+                        collection: None,
+                        errors: vec![gen::CollectionChannelListingError {
+                            field: Some("externalReference".into()),
+                            message: Some(format!("Couldn't resolve to a node: {ext}")),
+                            code: Some("NOT_FOUND".into()),
+                            channels: vec![],
+                        }],
+                    });
+                }
+            }
+        } else {
+            return Ok(gen::CollectionChannelListingUpdate {
+                collection: None,
+                errors: vec![gen::CollectionChannelListingError {
+                    field: None,
+                    message: Some("At least one of arguments is required: 'id', 'externalReference'.".into()),
+                    code: Some("GRAPHQL_ERROR".into()),
                     channels: vec![],
                 }],
             });
@@ -8661,18 +8712,63 @@ impl CatalogWriteMutation {
     async fn collection_reorder_products(
         &self,
         ctx: &Context<'_>,
-        #[graphql(name = "collectionId")] collection_id: ID,
+        #[graphql(name = "collectionId")] collection_id: Option<ID>,
+        #[graphql(name = "collectionExternalReference")] collection_external_reference: Option<String>,
         moves: Vec<gen::MoveProductInput>,
     ) -> Result<gen::CollectionReorderProducts> {
         let _ = crate::account::require_perm(ctx, "manage_products").await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
-        let Some(cid) = saleor_rustify_db::catalog::parse_gid(&collection_id.0) else {
+        if collection_id.is_some() && collection_external_reference.is_some() {
             return Ok(gen::CollectionReorderProducts {
                 collection: None,
                 errors: vec![cerr(
-                    Some("collectionId".into()),
-                    format!("Couldn't resolve to a collection: {}", collection_id.0),
+                    None,
+                    "Argument 'collectionId' cannot be combined with 'collectionExternalReference'".into(),
+                )],
+            });
+        }
+        let cid = if let Some(ref raw_id) = collection_id {
+            match saleor_rustify_db::catalog::parse_gid(&raw_id.0) {
+                Some(c) => c,
+                None => {
+                    return Ok(gen::CollectionReorderProducts {
+                        collection: None,
+                        errors: vec![cerr(
+                            Some("collectionId".into()),
+                            format!("Couldn't resolve to a collection: {}", raw_id.0),
+                        )],
+                    });
+                }
+            }
+        } else if let Some(ref ext) = collection_external_reference {
+            use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
+            let found: Option<i32> = saleor_rustify_db::entities::product_collection::Entity::find()
+                .select_only()
+                .column(saleor_rustify_db::entities::product_collection::Column::Id)
+                .filter(saleor_rustify_db::entities::product_collection::Column::ExternalReference.eq(ext.clone()))
+                .into_tuple::<i32>()
+                .one(db)
+                .await
+                .map_err(|e| Error::new(e.to_string()))?;
+            match found {
+                Some(c) => c,
+                None => {
+                    return Ok(gen::CollectionReorderProducts {
+                        collection: None,
+                        errors: vec![cerr(
+                            Some("collectionExternalReference".into()),
+                            format!("Couldn't resolve to a node: {ext}"),
+                        )],
+                    });
+                }
+            }
+        } else {
+            return Ok(gen::CollectionReorderProducts {
+                collection: None,
+                errors: vec![cerr(
+                    None,
+                    "At least one of arguments is required: 'collectionId', 'collectionExternalReference'.".into(),
                 )],
             });
         };
@@ -8690,8 +8786,18 @@ impl CatalogWriteMutation {
             return Ok(gen::CollectionReorderProducts {
                 collection: None,
                 errors: vec![cerr(
-                    Some("collectionId".into()),
-                    format!("Couldn't resolve to a collection: {}", collection_id.0),
+                    Some(if collection_external_reference.is_some() {
+                        "collectionExternalReference".into()
+                    } else {
+                        "collectionId".into()
+                    }),
+                    format!(
+                        "Couldn't resolve to a collection: {}",
+                        collection_external_reference
+                            .as_deref()
+                            .or_else(|| collection_id.as_ref().map(|i| i.0.as_str()))
+                            .unwrap_or("")
+                    ),
                 )],
             });
         }

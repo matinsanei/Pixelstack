@@ -137,6 +137,7 @@ enum AddressTypeEnum {
 type AddressUpdate {
 	errors: [AccountError!]!
 	address: Address
+	user: User
 }
 
 type AddressValidationData {
@@ -670,7 +671,6 @@ type Attribute implements Node & ObjectWithMetadata {
 	metadata: [MetadataItem!]!
 	inputType: String
 	entityType: String
-	referenceTypes: [ReferenceType!]!
 	name: String
 	slug: String
 	type: String
@@ -681,6 +681,7 @@ type Attribute implements Node & ObjectWithMetadata {
 	availableInGrid: Boolean
 	storefrontSearchPosition: Int
 	withChoices: Boolean
+	referenceTypes(limit: Int): [ReferenceType!]!
 	filterableInDashboard: Boolean
 	externalReference: String
 	choices(sortBy: AttributeChoicesSortingInput, filter: AttributeValueFilterInput, where: AttributeValueWhereInput, search: String, before: String, after: String, first: Int, last: Int): AttributeValueCountableConnection
@@ -5308,7 +5309,7 @@ type Mutation {
 	"""
 	Dashboard `CollectionChannelListingUpdate`.
 	"""
-	collectionChannelListingUpdate(id: ID!, input: CollectionChannelListingUpdateInput!): CollectionChannelListingUpdate!
+	collectionChannelListingUpdate(id: ID, externalReference: String, input: CollectionChannelListingUpdateInput!): CollectionChannelListingUpdate!
 	"""
 	Dashboard `ProductBulkCreate` (Django import path): pre-validated
 	rows so REJECT_EVERYTHING is truly all-or-nothing; media + preorder
@@ -5339,7 +5340,7 @@ type Mutation {
 	collectionDelete(id: ID, externalReference: String): CollectionDelete!
 	collectionAddProducts(collectionId: ID!, products: [ID!]!): CollectionAddProducts!
 	collectionRemoveProducts(collectionId: ID!, products: [ID!]!): CollectionRemoveProducts!
-	collectionReorderProducts(collectionId: ID!, moves: [MoveProductInput!]!): CollectionReorderProducts!
+	collectionReorderProducts(collectionId: ID, collectionExternalReference: String, moves: [MoveProductInput!]!): CollectionReorderProducts!
 	"""
 	Dashboard product-type attributes tab: assign PRODUCT/VARIANT scoped
 	attributes with Django's validations (type, variant-only, coherence).
@@ -8357,6 +8358,7 @@ type ProductMedia implements Node & ObjectWithMetadata {
 	alt: String
 	type: String
 	oembedData: JSONString
+	externalReference: String
 	translation(languageCode: LanguageCodeEnum!): ProductMediaTranslation
 	url(size: Int, format: ThumbnailFormatEnum): String
 	genIfaceId: ID

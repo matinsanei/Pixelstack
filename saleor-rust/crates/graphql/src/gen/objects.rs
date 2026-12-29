@@ -91,6 +91,9 @@ pub struct AddressUpdate {
     #[graphql(name = "address")]
     pub address: Option<crate::order::GqlAddress>,
 
+    #[graphql(name = "user")]
+    pub user: Option<User>,
+
 }
 
 
@@ -1362,7 +1365,7 @@ pub struct Attribute {
     #[graphql(name = "entityType")]
     pub entity_type: Option<String>,
 
-    #[graphql(name = "referenceTypes")]
+    #[graphql(skip)]
     pub reference_types: Vec<ReferenceType>,
 
     #[graphql(name = "name")]
@@ -1400,6 +1403,14 @@ pub struct Attribute {
 
 #[ComplexObject]
 impl Attribute {
+
+    #[graphql(name = "referenceTypes")]
+    async fn reference_types(&self, limit: Option<i32>) -> Vec<ReferenceType> {
+        match limit {
+            Some(l) if l >= 0 => self.reference_types.iter().take(l as usize).cloned().collect(),
+            _ => self.reference_types.clone(),
+        }
+    }
 
     #[graphql(name = "filterableInDashboard")]
     async fn filterable_in_dashboard(&self, ctx: &Context<'_>) -> Option<bool> {
@@ -9092,6 +9103,23 @@ pub struct ProductMedia {
 
 #[ComplexObject]
 impl ProductMedia {
+
+    #[graphql(name = "externalReference")]
+    async fn external_reference(&self, ctx: &Context<'_>) -> Option<String> {
+        let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
+        let mid: i32 = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
+        use sea_orm::{ConnectionTrait, Statement};
+        db.query_one(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT external_reference FROM product_productmedia WHERE id = $1::int LIMIT 1",
+            [mid.into()],
+        ))
+        .await
+        .ok()
+        .flatten()
+        .and_then(|r| r.try_get::<Option<String>>("", "external_reference").ok())
+        .flatten()
+    }
 
     #[graphql(name = "translation")]
     async fn translation(&self, ctx: &Context<'_>, #[graphql(name = "languageCode")] language_code: LanguageCodeEnum) -> Option<crate::translations::GqlProductMediaTranslation> {

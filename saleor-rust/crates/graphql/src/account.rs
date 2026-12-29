@@ -2473,12 +2473,12 @@ impl AccountMutation {
     async fn address_update(&self, ctx: &Context<'_>, id: ID, input: gen::AddressInput) -> Result<gen::AddressUpdate> {
         let _req = require_perm(ctx, "manage_users").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
-        let err = |m: String| gen::AddressUpdate { address: None, errors: vec![aerr("INVALID", None, m)] };
+        let err = |m: String| gen::AddressUpdate { user: None, address: None, errors: vec![aerr("INVALID", None, m)] };
         let Some(aid) = saleor_rustify_db::catalog::parse_gid(&id.0) else {
             return Ok(err("bad address id".into()));
         };
         let Some(owner) = address_owner(db, aid).await? else {
-            return Ok(gen::AddressUpdate { address: None, errors: vec![aerr("NOT_FOUND", Some("id".into()), "address not found".into())] });
+            return Ok(gen::AddressUpdate { user: None, address: None, errors: vec![aerr("NOT_FOUND", Some("id".into()), "address not found".into())] });
         };
         let skip = input.skip_validation.unwrap_or(false);
         let existing_addr = saleor_rustify_db::entities::account_address::Entity::find_by_id(aid)
@@ -2497,6 +2497,7 @@ impl AccountMutation {
             if let Some(ref pc) = input.postal_code {
                 if !pc.trim().is_empty() && !valid_postal_code(&eff_country, pc) {
                     return Ok(gen::AddressUpdate {
+                        user: None,
                         address: None,
                         errors: vec![aerr("INVALID", Some("postalCode".into()), "Invalid value".into())],
                     });
@@ -2529,7 +2530,8 @@ impl AccountMutation {
                 let addr = saleor_rustify_db::entities::account_address::Entity::find_by_id(aid)
                     .one(db).await.map_err(|e| Error::new(e.to_string()))?
                     .ok_or_else(|| Error::new("address vanished"))?;
-                Ok(gen::AddressUpdate { address: Some(to_gql_address(&addr)), errors: vec![] })
+                let user = assemble_user(db, owner, &owner.to_string()).await.ok();
+                Ok(gen::AddressUpdate { user, address: Some(to_gql_address(&addr)), errors: vec![] })
             }
             Err(e) => Ok(err(e.to_string())),
         }
