@@ -868,13 +868,7 @@ pub async fn carry_to_order(
                                     } else {
                                         format!("Entire order voucher code: {code}")
                                     };
-                                    let (val_type, val) = if v.r#type == "shipping"
-                                        || v.discount_value_type == "fixed"
-                                    {
-                                        ("fixed".to_string(), amount)
-                                    } else {
-                                        (v.discount_value_type.clone(), listing.discount_value)
-                                    };
+                                    let (val_type, val) = ("fixed".to_string(), amount);
                                     discount_orderdiscount::ActiveModel {
                                         id: Set(Uuid::new_v4()),
                                         order_id: Set(Some(order_id)),

@@ -240,8 +240,18 @@ fn tererr(message: String) -> GqlTransactionEventReportError {
 }
 
 fn money_of(amount: rust_decimal::Decimal, currency: &str) -> crate::common::Money {
+    let dp: u32 = match currency.to_ascii_uppercase().as_str() {
+        "BIF" | "CLP" | "DJF" | "GNF" | "ISK" | "JPY" | "KMF" | "KRW" | "PYG" | "RWF" | "UGX"
+        | "VND" | "VUV" | "XAF" | "XOF" | "XPF" => 0,
+        "BHD" | "IQD" | "JOD" | "KWD" | "LYD" | "OMR" | "TND" => 3,
+        _ => 2,
+    };
+    let rounded = amount.round_dp_with_strategy(
+        dp,
+        rust_decimal::RoundingStrategy::MidpointAwayFromZero,
+    );
     crate::common::Money {
-        amount: amount.to_string().parse::<f64>().unwrap_or(0.0),
+        amount: rounded.to_string().parse::<f64>().unwrap_or(0.0),
         currency: currency.to_string(),
         fraction_digits: None,
     }
@@ -304,10 +314,11 @@ pub(crate) async fn assemble_item(
                 amount: Some(money_of(e.amount_value, &e.currency)),
                 r#type: Some(e.r#type.clone()),
                 created_by: None,
+                idempotency_key: e.idempotency_key.clone(),
             })
             .collect(),
         created_by: None,
-        external_url: None,
+        external_url: m.external_url.clone(),
         payment_method_details: None,
     })
 }
@@ -352,29 +363,47 @@ async fn resolve_tid(
     Err("transaction id or token is required".to_string())
 }
 
-/// Owner-or-permission gate (Django `check_if_requestor_has_access`: the
-/// owning user passes, everyone else needs HANDLE_PAYMENTS).
+/// Owner-or-permission gate supporting BOTH user JWTs and app tokens.
+/// Returns a top-level `PermissionDenied` GraphQL error when denied, matching
+/// Django's `check_if_requestor_has_access` + `HANDLE_PAYMENTS`.
 async fn txn_access(
     ctx: &Context<'_>,
     db: &sea_orm::DatabaseConnection,
     tid: i32,
-) -> Result<i32, String> {
+) -> Result<(), Error> {
     use sea_orm::EntityTrait;
-    let (uid, _) = crate::account::requester(ctx, db)
+    crate::account::require_user_or_app_perm(ctx, "handle_payments").await?;
+    let m = saleor_rustify_db::entities::payment_transactionitem::Entity::find_by_id(tid)
+        .one(db)
         .await
-        .map_err(|e| format!("{e:?}"))?;
-    let owner: Option<Option<i32>> =
-        saleor_rustify_db::entities::payment_transactionitem::Entity::find_by_id(tid)
+        .map_err(|e| Error::new(e.to_string()))?
+        .ok_or_else(|| Error::new("transaction not found"))?;
+    if let Ok(app_id) = crate::account::app_caller(ctx, db).await {
+        let caller_ident = saleor_rustify_db::entities::app_app::Entity::find_by_id(app_id)
             .one(db)
             .await
-            .map_err(|e| format!("{e:?}"))?
-            .map(|m| m.user_id);
-    match owner {
-        Some(Some(o)) if o == uid => Ok(uid),
-        _ => crate::account::require_perm(ctx, "handle_payments")
-            .await
-            .map_err(|e| format!("{e:?}")),
+            .ok()
+            .flatten()
+            .map(|a| a.identifier);
+        let owns_by_id = m.app_id == Some(app_id);
+        let owns_by_ident = m.app_id.is_none()
+            && m.app_identifier.is_some()
+            && m.app_identifier == caller_ident;
+        if m.app_id.is_some() || m.app_identifier.is_some() {
+            if owns_by_id || owns_by_ident {
+                return Ok(());
+            }
+            return Err(crate::common::permission_denied(&["handle_payments"]));
+        }
+        return Err(crate::common::permission_denied(&["handle_payments"]));
     }
+    if let Ok((uid, _)) = crate::account::requester(ctx, db).await {
+        if m.user_id == Some(uid) {
+            return Ok(());
+        }
+        return Err(crate::common::permission_denied(&["handle_payments"]));
+    }
+    Err(crate::common::permission_denied(&["handle_payments"]))
 }
 
 /// Resolve the PSP and execute one requested action (shared by the
@@ -958,6 +987,7 @@ impl PaymentMutation {
         transaction: Option<gen::TransactionUpdateInput>,
         #[graphql(name = "transactionEvent")] transaction_event: Option<gen::TransactionEventInput>,
     ) -> Result<GqlTransactionUpdate> {
+        crate::account::require_user_or_app_perm(ctx, "handle_payments").await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let tid = match resolve_tid(db, id, token).await {
@@ -965,20 +995,15 @@ impl PaymentMutation {
             Err(e) => {
                 return Ok(GqlTransactionUpdate {
                     transaction: None,
-                    errors: vec![tuerr(e.to_string())],
+                    errors: vec![GqlTransactionUpdateError {
+                        field: Some("id".into()),
+                        message: Some(e),
+                        code: Some("NOT_FOUND".into()),
+                    }],
                 })
             }
         };
-        let req_uid = match txn_access(ctx, db, tid).await {
-            Ok(u) => u,
-            Err(e) => {
-                return Ok(GqlTransactionUpdate {
-                    transaction: None,
-                    errors: vec![tuerr(e.to_string())],
-                })
-            }
-        };
-        let _ = req_uid;
+        txn_access(ctx, db, tid).await?;
         if let Some(t) = transaction.as_ref() {
             // Currency guard first (Django INCORRECT_CURRENCY).
             let cur: String =
@@ -988,20 +1013,37 @@ impl PaymentMutation {
                     .map_err(|e| Error::new(e.to_string()))?
                     .ok_or_else(|| Error::new("transaction not found"))?
                     .currency;
+            for (field, m) in [
+                ("amountAuthorized", &t.amount_authorized),
+                ("amountCharged", &t.amount_charged),
+                ("amountRefunded", &t.amount_refunded),
+                ("amountCanceled", &t.amount_canceled),
+            ] {
+                if let Some(x) = m.as_ref() {
+                    if x.currency != cur {
+                        return Ok(GqlTransactionUpdate {
+                            transaction: None,
+                            errors: vec![GqlTransactionUpdateError {
+                                field: Some(field.to_string()),
+                                message: Some(format!(
+                                    "Currency needs to be the same as for transaction: {cur}"
+                                )),
+                                code: Some("INCORRECT_CURRENCY".into()),
+                            }],
+                        });
+                    }
+                }
+            }
             let money =
                 |m: &Option<gen::MoneyInput>| -> Result<Option<rust_decimal::Decimal>, Error> {
                     match m.as_ref() {
                         None => Ok(None),
-                        Some(x) => {
-                            if x.currency != cur {
-                                return Err(Error::new("incorrect currency"));
-                            }
-                            x.amount
-                                .0
-                                .parse::<rust_decimal::Decimal>()
-                                .map(Some)
-                                .map_err(|_| Error::new("bad amount"))
-                        }
+                        Some(x) => x
+                            .amount
+                            .0
+                            .parse::<rust_decimal::Decimal>()
+                            .map(Some)
+                            .map_err(|_| Error::new("bad amount")),
                     }
                 };
             let targets = saleor_rustify_db::payments::AmountTargets {
@@ -1014,10 +1056,16 @@ impl PaymentMutation {
                 name: t.name.clone(),
                 message: t.message.clone(),
                 psp_reference: t.psp_reference.clone(),
-                available_actions: t
-                    .available_actions
-                    .as_ref()
-                    .map(|v| v.iter().map(|a| format!("{a:?}")).collect()),
+                available_actions: t.available_actions.as_ref().map(|v| {
+                    v.iter()
+                        .map(|a| match a.to_value() {
+                            async_graphql::Value::Enum(name) => {
+                                name.to_string().to_ascii_lowercase()
+                            }
+                            _ => format!("{a:?}").to_lowercase(),
+                        })
+                        .collect()
+                }),
                 metadata: t
                     .metadata
                     .as_ref()
@@ -1115,7 +1163,7 @@ impl PaymentMutation {
         >,
         #[graphql(name = "type")] event_type: gen::TransactionEventTypeEnum,
     ) -> Result<GqlTransactionEventReport> {
-        let _ = (payment_method_details, time);
+        let _ = time;
         crate::account::require_user_or_app_perm(ctx, "handle_payments").await?;
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
@@ -1126,17 +1174,33 @@ impl PaymentMutation {
                     already_processed: None,
                     transaction: None,
                     transaction_event: None,
-                    errors: vec![tererr(e.to_string())],
+                    errors: vec![GqlTransactionEventReportError {
+                        field: Some("id".into()),
+                        message: Some(e),
+                        code: Some("NOT_FOUND".into()),
+                    }],
                 })
             }
         };
-        if let Err(e) = txn_access(ctx, db, tid).await {
-            return Ok(GqlTransactionEventReport {
-                already_processed: None,
-                transaction: None,
-                transaction_event: None,
-                errors: vec![tererr(e.to_string())],
-            });
+        txn_access(ctx, db, tid).await?;
+        if let Some(pmd) = payment_method_details.as_ref() {
+            let count = usize::from(pmd.card.is_some())
+                + usize::from(pmd.other.is_some())
+                + usize::from(pmd.gift_card.is_some());
+            if count > 1 {
+                return Ok(GqlTransactionEventReport {
+                    already_processed: None,
+                    transaction: None,
+                    transaction_event: None,
+                    errors: vec![GqlTransactionEventReportError {
+                        field: Some("paymentMethodDetails".into()),
+                        message: Some(
+                            "Only one of card, other, or giftCard can be provided.".into(),
+                        ),
+                        code: Some("INVALID".into()),
+                    }],
+                });
+            }
         }
         let ty = match event_type.to_value() {
             async_graphql::Value::Enum(name) => name.to_string().to_ascii_lowercase(),
@@ -1268,9 +1332,7 @@ impl PaymentMutation {
                 })
             }
         };
-        if let Err(e) = txn_access(ctx, db, tid).await {
-            return Ok(terr(e));
-        }
+        txn_access(ctx, db, tid).await?;
         let amt = amount
             .as_ref()
             .and_then(|a| a.0.parse::<rust_decimal::Decimal>().ok())
@@ -1678,9 +1740,7 @@ impl PaymentMutation {
                 })
             }
         };
-        if let Err(e) = txn_access(ctx, db, tid).await {
-            return Ok(err(e));
-        }
+        txn_access(ctx, db, tid).await?;
         let (amount, action, currency) =
             match saleor_rustify_db::payments::outstanding(db, tid).await {
                 Ok(v) => v,
@@ -1872,10 +1932,10 @@ impl PaymentMutation {
             }
         };
         for (label, m) in [
-            ("amount_authorized", &transaction.amount_authorized),
-            ("amount_charged", &transaction.amount_charged),
-            ("amount_refunded", &transaction.amount_refunded),
-            ("amount_canceled", &transaction.amount_canceled),
+            ("amountAuthorized", &transaction.amount_authorized),
+            ("amountCharged", &transaction.amount_charged),
+            ("amountRefunded", &transaction.amount_refunded),
+            ("amountCanceled", &transaction.amount_canceled),
         ] {
             if let Some(inp) = m.as_ref() {
                 if inp.currency != parent_currency {
@@ -2279,9 +2339,7 @@ impl PaymentMutation {
                 }
             },
         };
-        if let Err(e) = txn_access(ctx, db, tid).await {
-            return Ok(err(e));
-        }
+        txn_access(ctx, db, tid).await?;
         let key = format!("grant-exec-{gid}-{tid}");
         match saleor_rustify_db::payments::refund_for_grant(db, tid, grant.amount, &key, gid).await
         {

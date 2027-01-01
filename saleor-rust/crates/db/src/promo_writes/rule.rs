@@ -106,9 +106,11 @@ pub(crate) async fn insert_rule(
     let has_cat = !is_empty_predicate(&r.catalogue_predicate);
     let has_ord = !is_empty_predicate(&r.order_predicate);
     if has_cat && has_ord {
-        return Err(fail(
-            "Cannot provide both cataloguePredicate and orderPredicate.",
-        ));
+        return Err(fail(if promo_type == "catalogue" {
+            "`Order` predicate cannot be provided for promotion rule with `catalogue` predicate type."
+        } else {
+            "`Catalogue` predicate cannot be provided for promotion rule with `order` predicate type."
+        }));
     }
     if promo_type == "catalogue" && has_ord {
         return Err(fail(
@@ -339,9 +341,11 @@ pub async fn update_rule(
     let has_cat = !is_empty_predicate(eff_cat);
     let has_ord = !is_empty_predicate(eff_ord);
     if has_cat && has_ord {
-        return Err(fail(
-            "Cannot provide both cataloguePredicate and orderPredicate.",
-        ));
+        return Err(fail(if promo_type == "catalogue" {
+            "`Order` predicate cannot be provided for promotion rule with `catalogue` predicate type."
+        } else {
+            "`Catalogue` predicate cannot be provided for promotion rule with `order` predicate type."
+        }));
     }
     if promo_type == "catalogue" && has_ord {
         return Err(fail(

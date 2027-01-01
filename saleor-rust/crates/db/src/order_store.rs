@@ -654,22 +654,26 @@ pub async fn mint_from_checkout_with_total(
             .is_some(),
         None => false,
     };
-    let (tx_flow_auth, tx_flow_charge) = match token_opt {
+    let (tx_flow_auth, tx_flow_charge, checkout_user_id) = match token_opt {
         Some(t) => checkout_checkout::Entity::find_by_id(t)
             .select_only()
             .column(checkout_checkout::Column::AuthorizeStatus)
             .column(checkout_checkout::Column::ChargeStatus)
-            .into_tuple::<(String, String)>()
+            .column(checkout_checkout::Column::UserId)
+            .into_tuple::<(String, String, Option<i32>)>()
             .one(db)
             .await?
-            .unwrap_or((String::new(), String::new())),
-        None => (String::new(), String::new()),
+            .unwrap_or((String::new(), String::new(), None)),
+        None => (String::new(), String::new(), None),
     };
     let transaction_flow = has_tx
         || allow_unpaid
         || tx_flow_auth == "full"
         || matches!(tx_flow_charge.as_str(), "full" | "overcharged");
-    let status = if transaction_flow {
+    let status = if total_amount == Decimal::ZERO && !has_tx {
+        // Saleor 3.23: 0-total checkouts completed without a transaction start UNCONFIRMED.
+        OrderStatus::Unconfirmed
+    } else if transaction_flow {
         if auto_confirm && has_tx {
             OrderStatus::Unfulfilled
         } else {
@@ -687,7 +691,7 @@ pub async fn mint_from_checkout_with_total(
         currency: currency.clone(),
         language_code: "en".to_string(),
         checkout_token: checkout.id.parse().unwrap_or(Uuid::nil()),
-        user_id: None,
+        user_id: checkout_user_id,
         status,
         voucher_id,
         voucher_code: voucher_code.clone(),
@@ -918,10 +922,27 @@ pub async fn mint_from_checkout_with_total(
                                 .one(db)
                                 .await
                         {
+                            let is_legacy_sale =
+                                crate::entities::discount_promotion::Entity::find_by_id(pid)
+                                    .select_only()
+                                    .column(crate::entities::discount_promotion::Column::OldSaleId)
+                                    .into_tuple::<Option<i32>>()
+                                    .one(db)
+                                    .await
+                                    .ok()
+                                    .flatten()
+                                    .flatten()
+                                    .is_some();
                             use base64::Engine;
-                            let gid = base64::engine::general_purpose::STANDARD
-                                .encode(format!("Promotion:{pid}"));
-                            reason_parts.push(format!("Promotion: {gid}"));
+                            if is_legacy_sale {
+                                let gid = base64::engine::general_purpose::STANDARD
+                                    .encode(format!("Sale:{pid}"));
+                                reason_parts.push(format!("Sale: {gid}"));
+                            } else {
+                                let gid = base64::engine::general_purpose::STANDARD
+                                    .encode(format!("Promotion:{pid}"));
+                                reason_parts.push(format!("Promotion: {gid}"));
+                            }
                         }
                     } else if let Some(sid) = ld.sale_id {
                         use base64::Engine;
@@ -933,6 +954,16 @@ pub async fn mint_from_checkout_with_total(
                         let gid = base64::engine::general_purpose::STANDARD
                             .encode(format!("Voucher:{vid}"));
                         reason_parts.push(format!("Voucher: {gid}"));
+                    }
+                }
+                if order_share > Decimal::ZERO {
+                    if let Some(ref vc) = voucher_code {
+                        if !vc.is_empty() {
+                            let part = format!("Entire order voucher code: {vc}");
+                            if !reason_parts.iter().any(|p| p == &part) {
+                                reason_parts.push(part);
+                            }
+                        }
                     }
                 }
                 if !reason_parts.is_empty() {

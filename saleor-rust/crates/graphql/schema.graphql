@@ -9088,6 +9088,7 @@ type PromotionCreatedEvent implements PromotionEventInterface {
 
 type PromotionDelete {
 	errors: [PromotionDeleteError!]!
+	promotion: Promotion
 }
 
 type PromotionDeleteError {
@@ -10921,6 +10922,7 @@ type TransactionEvent implements Node {
 	amount: Money
 	type: String
 	createdBy: UserOrApp
+	idempotencyKey: String
 	genIfaceId: ID
 }
 
@@ -11356,6 +11358,7 @@ type Voucher implements Node & ObjectWithMetadata {
 	discountValueType: String
 	type: String
 	channelListings: [VoucherChannelListing!]!
+	minSpent: Money
 	discountValue: Float
 	currency: String
 	codes(before: String, after: String, first: Int, last: Int): VoucherCodeCountableConnection
@@ -11423,6 +11426,7 @@ type VoucherCodeBulkDeleteError {
 	path: String
 	message: String
 	code: String
+	voucherCodes: [ID!]
 }
 
 type VoucherCodeCountableConnection {

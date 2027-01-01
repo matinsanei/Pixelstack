@@ -3057,18 +3057,33 @@ impl CheckoutMutation {
             return Ok(err_coded(
                 Some("shippingMethod"),
                 "SHIPPING_METHOD_NOT_SET",
-                "Cannot create payment without shipping method.".into(),
+                "Shipping method is not set".into(),
             ));
         }
+        let cards = saleor_rustify_db::giftcards::checkout_cards(db, ctoken)
+            .await
+            .map_err(|e| Error::new(e.to_string()))?;
+        let today = chrono::Utc::now().date_naive();
+        let gc_total: rust_decimal::Decimal = cards
+            .iter()
+            .filter(|c| {
+                c.currency == co.currency
+                    && saleor_rustify_core::giftcard::is_active_card(
+                        c.is_active,
+                        c.expiry_date,
+                        today,
+                    )
+            })
+            .map(|c| c.current_balance_amount)
+            .sum();
+        let expected_total = (co.total_gross_amount - gc_total).max(rust_decimal::Decimal::ZERO);
         let amount = match input
             .amount
             .as_ref()
             .map(|a| a.0.parse::<rust_decimal::Decimal>())
         {
             Some(Ok(a)) if a > rust_decimal::Decimal::ZERO => {
-                if co.total_gross_amount > rust_decimal::Decimal::ZERO
-                    && a != co.total_gross_amount
-                {
+                if expected_total > rust_decimal::Decimal::ZERO && a != expected_total {
                     return Ok(err_coded(
                         Some("amount"),
                         "PARTIAL_PAYMENT_NOT_ALLOWED",
@@ -3084,7 +3099,7 @@ impl CheckoutMutation {
                     "amount must be positive".into(),
                 ))
             }
-            None => co.total_gross_amount,
+            None => expected_total,
         };
         // Copy checkout billing address onto the legacy Payment row (Saleor parity).
         let billing_addr = if let Some(aid) = co.billing_address_id {
@@ -4376,12 +4391,18 @@ impl CheckoutMutation {
                         order: None,
                         confirmation_needed: false,
                         confirmation_data: None,
-                        errors: ckerr_at(
-                            "id",
-                            "Provided payment methods can not cover the checkout's total amount"
-                                .into(),
-                            "CHECKOUT_NOT_FULLY_PAID",
-                        ),
+                        errors: vec![GqlCheckoutError {
+                            field: None,
+                            message: Some(
+                                "Provided payment methods can not cover the checkout's total amount"
+                                    .into(),
+                            ),
+                            code: Some("CHECKOUT_NOT_FULLY_PAID".into()),
+                            variants: None,
+                            lines: vec![],
+                            address_type: None,
+                            promo_code_details: None,
+                        }],
                     });
                 }
             }

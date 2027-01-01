@@ -10740,6 +10740,9 @@ pub struct PromotionDelete {
     #[graphql(name = "errors")]
     pub errors: Vec<PromotionDeleteError>,
 
+    #[graphql(name = "promotion")]
+    pub promotion: Option<Promotion>,
+
 }
 
 
@@ -13216,6 +13219,9 @@ pub struct TransactionEvent {
     #[graphql(name = "createdBy")]
     pub created_by: Option<UserOrApp>,
 
+    #[graphql(name = "idempotencyKey")]
+    pub idempotency_key: Option<String>,
+
 }
 
 
@@ -14781,6 +14787,11 @@ pub struct Voucher {
 #[ComplexObject]
 impl Voucher {
 
+    #[graphql(name = "minSpent")]
+    async fn min_spent(&self) -> Option<crate::common::Money> {
+        self.channel_listings.first().and_then(|l| l.min_spent.clone())
+    }
+
     #[graphql(name = "discountValue")]
     async fn discount_value(&self) -> Option<f64> {
         self.channel_listings.first().and_then(|l| l.discount_value)
@@ -15264,6 +15275,9 @@ pub struct VoucherCodeBulkDeleteError {
 
     #[graphql(name = "code")]
     pub code: Option<String>,
+
+    #[graphql(name = "voucherCodes")]
+    pub voucher_codes: Option<Vec<ID>>,
 
 }
 

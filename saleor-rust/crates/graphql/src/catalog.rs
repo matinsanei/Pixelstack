@@ -2070,27 +2070,48 @@ impl CatalogQuery {
         let is_staff = crate::account::require_perm(ctx, "manage_products")
             .await
             .is_ok();
-        let mut assembled = assemble_list_products(db, all).await?;
-        if !is_staff {
-            assembled.retain_mut(|p| {
+        let (total, start, has_previous_page, has_next_page, assembled) = if is_staff {
+            let total = all.len() as i32;
+            let (start, end, has_previous_page, has_next_page) = crate::common::page_window(
+                all.len(),
+                first,
+                after.as_deref(),
+                last,
+                before.as_deref(),
+                1000,
+            );
+            let slice: Vec<_> = all
+                .into_iter()
+                .skip(start)
+                .take(end.saturating_sub(start))
+                .collect();
+            let assembled = assemble_list_products(db, slice).await?;
+            (total, start, has_previous_page, has_next_page, assembled)
+        } else {
+            let mut full = assemble_list_products(db, all).await?;
+            full.retain_mut(|p| {
                 strip_product_cost_price(p);
                 !hide_unavailable_variants(p, &ch)
             });
-        }
-        let total = assembled.len() as i32;
-        // 1000-row window: admin inventory export pages 100/loop up to 5000.
-        let (start, end, has_previous_page, has_next_page) = crate::common::page_window(
-            assembled.len(),
-            first,
-            after.as_deref(),
-            last,
-            before.as_deref(),
-            1000,
-        );
+            let total = full.len() as i32;
+            // 1000-row window: admin inventory export pages 100/loop up to 5000.
+            let (start, end, has_previous_page, has_next_page) = crate::common::page_window(
+                full.len(),
+                first,
+                after.as_deref(),
+                last,
+                before.as_deref(),
+                1000,
+            );
+            let page: Vec<_> = full
+                .into_iter()
+                .skip(start)
+                .take(end.saturating_sub(start))
+                .collect();
+            (total, start, has_previous_page, has_next_page, page)
+        };
         let edges: Vec<GqlProductEdge> = assembled
             .into_iter()
-            .skip(start)
-            .take(end.saturating_sub(start))
             .enumerate()
             .map(|(i, node)| GqlProductEdge {
                 node,

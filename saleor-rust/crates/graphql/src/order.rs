@@ -990,7 +990,7 @@ pub(crate) async fn to_gen_order(
         }
         (b, s)
     };
-    let channel_row: Option<(String, String, String, bool)> = {
+    let channel_row: Option<(String, String, String, bool, String, bool, bool)> = {
         use sea_orm::{EntityTrait, QuerySelect};
         type CH = saleor_rustify_db::entities::channel_channel::Entity;
         use saleor_rustify_db::entities::channel_channel::Column as CHC;
@@ -1000,6 +1000,9 @@ pub(crate) async fn to_gen_order(
             .column(CHC::Name)
             .column(CHC::CurrencyCode)
             .column(CHC::IsActive)
+            .column(CHC::OrderMarkAsPaidStrategy)
+            .column(CHC::IncludeDraftOrderInVoucherUsage)
+            .column(CHC::UseLegacyLineDiscountPropagationForOrder)
             .into_tuple()
             .one(db)
             .await
@@ -1008,15 +1011,25 @@ pub(crate) async fn to_gen_order(
     // Last-resort fallback for a corrupt order row (channel FK dangles):
     // the row above already resolved the real channel; this arm only
     // fires when it is missing from the database.
-    let (channel_slug, channel_name, channel_currency, channel_active) = channel_row
-        .unwrap_or_else(|| {
-            (
-                saleor_rustify_db::catalog::fallback_channel_slug(),
-                "Default".to_string(),
-                h.currency.clone(),
-                true,
-            )
-        });
+    let (
+        channel_slug,
+        channel_name,
+        channel_currency,
+        channel_active,
+        channel_mark_as_paid_strategy,
+        channel_include_draft_voucher_usage,
+        channel_legacy_line_discount,
+    ) = channel_row.unwrap_or_else(|| {
+        (
+            saleor_rustify_db::catalog::fallback_channel_slug(),
+            "Default".to_string(),
+            h.currency.clone(),
+            true,
+            "payment_flow".to_string(),
+            false,
+            true,
+        )
+    });
     let granted_refunds = order_granted_refunds_for_order(db, h.id, &h.currency).await;
     let total_granted_amount: rust_decimal::Decimal = granted_refunds
         .iter()
@@ -1529,6 +1542,24 @@ pub(crate) async fn to_gen_order(
             })
             .collect()
     };
+    let order_user = {
+        use sea_orm::{EntityTrait, QuerySelect};
+        let uid_opt = saleor_rustify_db::entities::order_order::Entity::find_by_id(h.id)
+            .select_only()
+            .column(saleor_rustify_db::entities::order_order::Column::UserId)
+            .into_tuple::<Option<i32>>()
+            .one(db)
+            .await
+            .ok()
+            .flatten()
+            .flatten();
+        match uid_opt {
+            Some(uid) => crate::account::assemble_user(db, uid, &uid.to_string())
+                .await
+                .ok(),
+            None => None,
+        }
+    };
     gen::Order {
         id: Some(ID(crate::common::gid("Order", &h.id))),
         private_metadata: crate::common::json_to_metadata_items(&ord_priv_meta),
@@ -1536,7 +1567,7 @@ pub(crate) async fn to_gen_order(
         created: Some(h.created_at.into()),
         updated_at: Some(updated_at.into()),
         status: Some(h.status.replace(' ', "_").to_uppercase()),
-        user: None,
+        user: order_user,
         billing_address,
         shipping_address,
         shipping_method_name: h.shipping_method_name.clone(),
@@ -1564,12 +1595,12 @@ pub(crate) async fn to_gen_order(
                 automatically_confirm_all_new_orders: None,
                 automatically_fulfill_non_shippable_gift_card: None,
                 expire_orders_after: None,
-                mark_as_paid_strategy: Some("PAYMENT_FLOW".into()),
+                mark_as_paid_strategy: Some(channel_mark_as_paid_strategy.to_ascii_uppercase()),
                 delete_expired_orders_after: None,
                 allow_unpaid_orders: None,
-                include_draft_order_in_voucher_usage: Some(false),
+                include_draft_order_in_voucher_usage: Some(channel_include_draft_voucher_usage),
                 draft_order_line_price_freeze_period: None,
-                use_legacy_line_discount_propagation: Some(true),
+                use_legacy_line_discount_propagation: Some(channel_legacy_line_discount),
             }),
             checkout_settings: None,
             payment_settings: None,
@@ -8036,6 +8067,7 @@ async fn build_granted_refund_gen(
             amount: Some(to_gql_money(ev.amount_value, ev.currency)),
             r#type: Some(ev.r#type.to_uppercase()),
             created_by: None,
+            idempotency_key: ev.idempotency_key,
         })
         .collect();
     Ok(gen::OrderGrantedRefund {

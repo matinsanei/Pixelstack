@@ -351,9 +351,13 @@ fn promo_err_field_code(message: &str) -> (Option<String>, String) {
         (Some("externalReference".to_string()), "UNIQUE".to_string())
     } else if low.contains("cannot provide both cataloguepredicate and orderpredicate") {
         (Some("cataloguePredicate".to_string()), "INVALID".to_string())
-    } else if low.contains("orderpredicate cannot be used with a catalogue promotion") {
+    } else if low.contains("`order` predicate cannot be provided for promotion rule with `catalogue` predicate type")
+        || low.contains("orderpredicate cannot be used with a catalogue promotion")
+    {
         (Some("orderPredicate".to_string()), "INVALID".to_string())
-    } else if low.contains("cataloguepredicate cannot be used with an order promotion") {
+    } else if low.contains("`catalogue` predicate cannot be provided for promotion rule with `order` predicate type")
+        || low.contains("cataloguepredicate cannot be used with an order promotion")
+    {
         (Some("cataloguePredicate".to_string()), "INVALID".to_string())
     } else if low.contains("cataloguepredicate is required") {
         (Some("cataloguePredicate".to_string()), "REQUIRED".to_string())
@@ -5762,7 +5766,15 @@ impl CommerceMutation {
             input.external_reference.clone(),
         ).await {
             Ok(id) => id,
-            Err(e) => return Ok(err(e.to_string())),
+            Err(e) => {
+                let raw = e.to_string();
+                let clean = raw
+                    .strip_prefix("app error: promotion error: ")
+                    .or_else(|| raw.strip_prefix("app error: "))
+                    .unwrap_or(&raw)
+                    .to_string();
+                return Ok(err(clean));
+            }
         };
         record_promo_event(ctx, db, pid, "promotion_created", serde_json::json!({})).await;
         let now = chrono::Utc::now();
@@ -5831,12 +5843,14 @@ impl CommerceMutation {
         let _ = crate::account::require_perm(ctx, "manage_discounts").await?;
         let g = ctx.data::<GqlContext>()?; let db = g.db()?;
         let pid = crate::common::parse_uuid_gid(&id.0).ok_or_else(|| Error::new("bad promotion id"))?;
+        let deleted_promo = assemble_promotion(db, pid).await.ok().flatten();
         match saleor_rustify_db::promo_writes::delete_promotion(db, pid).await {
-            Ok(()) => Ok(gen::PromotionDelete { errors: vec![] }),
+            Ok(()) => Ok(gen::PromotionDelete { errors: vec![], promotion: deleted_promo }),
             Err(e) => {
                 let m = e.to_string();
                 Ok(gen::PromotionDelete {
                     errors: vec![gen::PromotionDeleteError { field: crate::common::infer_error_field(&m), code: Some(crate::common::infer_error_code(&m).to_string()), message: Some(m) }],
+                    promotion: None,
                 })
             }
         }
@@ -5983,7 +5997,13 @@ impl CommerceMutation {
             remove_gifts: input.remove_gifts.clone().unwrap_or_default().iter().filter_map(|c| saleor_rustify_db::catalog::parse_gid(&c.0)).collect(),
         };
         if let Err(e) = saleor_rustify_db::promo_writes::update_rule(db, rid, &upd).await {
-            return Ok(err(e.to_string()));
+            let raw = e.to_string();
+            let clean = raw
+                .strip_prefix("app error: promotion error: ")
+                .or_else(|| raw.strip_prefix("app error: "))
+                .unwrap_or(&raw)
+                .to_string();
+            return Ok(err(clean));
         }
         let pid = rule_promotion(db, rid).await?;
         {
@@ -6407,6 +6427,7 @@ impl CommerceMutation {
                     path: Some("ids".into()),
                     message: Some("Invalid VoucherCode ID.".into()),
                     code: Some("GRAPHQL_ERROR".into()),
+                    voucher_codes: None,
                 }),
             }
         }
@@ -6423,6 +6444,7 @@ impl CommerceMutation {
                         path: Some("ids".into()),
                         code: Some(crate::common::infer_error_code(&m).to_string()),
                         message: Some(m),
+                        voucher_codes: None,
                     }],
                 })
             }
@@ -7918,7 +7940,15 @@ impl CommerceMutation {
             vec![],
         ).await {
             Ok(id) => id,
-            Err(e) => return Ok(err(e.to_string())),
+            Err(e) => {
+                let raw = e.to_string();
+                let clean = raw
+                    .strip_prefix("app error: promotion error: ")
+                    .or_else(|| raw.strip_prefix("app error: "))
+                    .unwrap_or(&raw)
+                    .to_string();
+                return Ok(err(clean));
+            }
         };
         Ok(GqlSaleCreate { errors: vec![], sale: assemble_sale(db, pid).await? })
     }
