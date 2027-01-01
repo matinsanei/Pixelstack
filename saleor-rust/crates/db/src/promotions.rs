@@ -1809,6 +1809,58 @@ pub async fn revalidate_and_refresh_voucher(
     // Dynamic re-calculation of discount amount
     match v.r#type.as_str() {
         "entire_order" => {
+            if v.apply_once_per_order {
+                clear_line_voucher_discounts(db, checkout_token).await?;
+                let co_lines = crate::entities::checkout_checkoutline::Entity::find()
+                    .filter(crate::entities::checkout_checkoutline::Column::CheckoutId.eq(checkout_token))
+                    .all(db)
+                    .await?;
+                let mut cheapest: Option<(crate::entities::checkout_checkoutline::Model, Decimal)> = None;
+                for line in co_lines {
+                    if line.is_gift || line.quantity <= 0 {
+                        continue;
+                    }
+                    let unit = line.price_override.unwrap_or(line.undiscounted_unit_price_amount);
+                    if unit <= Decimal::ZERO {
+                        continue;
+                    }
+                    if cheapest.as_ref().map(|(_, best)| unit < *best).unwrap_or(true) {
+                        cheapest = Some((line, unit));
+                    }
+                }
+                let Some((line, unit)) = cheapest else {
+                    return Ok((Decimal::ZERO, Decimal::ZERO));
+                };
+                let discounted = match v.discount_value_type.as_str() {
+                    "fixed" => saleor_rustify_core::discount::apply_fixed(unit, listing.discount_value),
+                    "percentage" => saleor_rustify_core::discount::apply_percentage(
+                        unit,
+                        listing.discount_value,
+                        &listing.currency,
+                    ),
+                    _ => unit,
+                };
+                let amount = (unit - discounted).max(Decimal::ZERO);
+                if amount > Decimal::ZERO {
+                    crate::entities::discount_checkoutlinediscount::ActiveModel {
+                        id: Set(Uuid::new_v4()),
+                        created_at: Set(Utc::now().into()),
+                        r#type: Set("voucher".to_string()),
+                        value_type: Set(v.discount_value_type.clone()),
+                        value: Set(listing.discount_value),
+                        amount_value: Set(amount),
+                        currency: Set(listing.currency.clone()),
+                        line_id: Set(Some(line.id)),
+                        voucher_id: Set(Some(v.id)),
+                        voucher_code: Set(Some(code.clone())),
+                        unique_type: Set(Some("voucher".to_string())),
+                        ..Default::default()
+                    }
+                    .insert(db)
+                    .await?;
+                }
+                return Ok((amount, Decimal::ZERO));
+            }
             clear_line_voucher_discounts(db, checkout_token).await?;
             let order_promo = crate::order_promotions::order_promotion_total(db, checkout_token).await?;
             let voucher_basis = (subtotal - order_promo).max(Decimal::ZERO);

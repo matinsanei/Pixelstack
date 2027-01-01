@@ -71,7 +71,7 @@ pub struct GqlCheckoutVariant {
 }
 
 #[derive(SimpleObject, Clone)]
-#[graphql(complex)]
+#[graphql(name = "CheckoutLine", complex)]
 pub struct GqlCheckoutLine {
     pub id: ID,
     pub variant_id: ID,
@@ -179,7 +179,7 @@ pub struct GqlDelivery {
 }
 
 #[derive(SimpleObject, Clone)]
-#[graphql(complex)]
+#[graphql(name = "Checkout", complex)]
 pub struct GqlCheckout {
     pub id: ID,
     #[graphql(skip)]
@@ -231,8 +231,53 @@ pub struct GqlCheckout {
 
 #[async_graphql::ComplexObject]
 impl GqlCheckout {
+    pub async fn gen_iface_id(&self) -> Option<ID> {
+        Some(self.id.clone())
+    }
+
+    #[graphql(name = "translatedDiscountName")]
+    pub async fn translated_discount_name(&self, ctx: &Context<'_>) -> Result<Option<String>> {
+        self.discount_name(ctx).await
+    }
+
+    #[graphql(name = "metafield")]
+    pub async fn metafield(&self, ctx: &Context<'_>, #[graphql(name = "key")] key: String) -> Result<Option<String>> {
+        let items = self.gen_iface_metadata(ctx).await?;
+        Ok(crate::common::meta_get(&items, &key))
+    }
+
+    #[graphql(name = "metafields")]
+    pub async fn metafields(
+        &self,
+        ctx: &Context<'_>,
+        #[graphql(name = "keys")] keys: Option<Vec<String>>,
+    ) -> Result<Option<crate::common::GqlMetadata>> {
+        let items = self.gen_iface_metadata(ctx).await?;
+        Ok(crate::common::meta_map(&items, keys))
+    }
+
+    #[graphql(name = "privateMetafield")]
+    pub async fn private_metafield(
+        &self,
+        ctx: &Context<'_>,
+        #[graphql(name = "key")] key: String,
+    ) -> Result<Option<String>> {
+        let items = self.private_metadata_gated(ctx).await?;
+        Ok(crate::common::meta_get(&items, &key))
+    }
+
+    #[graphql(name = "privateMetafields")]
+    pub async fn private_metafields(
+        &self,
+        ctx: &Context<'_>,
+        #[graphql(name = "keys")] keys: Option<Vec<String>>,
+    ) -> Result<Option<crate::common::GqlMetadata>> {
+        let items = self.private_metadata_gated(ctx).await?;
+        Ok(crate::common::meta_map(&items, keys))
+    }
+
     #[graphql(name = "privateMetadata")]
-    async fn private_metadata(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+    pub async fn private_metadata_gated(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
         crate::account::require_any_perm(ctx, &["manage_checkouts", "handle_taxes"]).await?;
         let db = ctx.data::<GqlContext>()?.db().map_err(Error::new)?;
         let tok = uuid::Uuid::parse_str(&self.token).map_err(|e| Error::new(e.to_string()))?;
@@ -402,15 +447,42 @@ impl GqlCheckout {
         let db = g.db()?;
         let tok = Uuid::parse_str(&self.token).map_err(|e| Error::new(e.to_string()))?;
         use sea_orm::{EntityTrait, QuerySelect};
-        let status = saleor_rustify_db::entities::checkout_checkout::Entity::find_by_id(tok)
+        let row = saleor_rustify_db::entities::checkout_checkout::Entity::find_by_id(tok)
             .select_only()
             .column(saleor_rustify_db::entities::checkout_checkout::Column::ChargeStatus)
-            .into_tuple::<String>()
+            .column(saleor_rustify_db::entities::checkout_checkout::Column::TotalGrossAmount)
+            .column(saleor_rustify_db::entities::checkout_checkout::Column::Currency)
+            .into_tuple::<(String, rust_decimal::Decimal, String)>()
             .one(db)
             .await
-            .map_err(|e| Error::new(e.to_string()))?
-            .unwrap_or_else(|| "none".into());
-        Ok(status.to_uppercase())
+            .map_err(|e| Error::new(e.to_string()))?;
+        if let Some((status, total, cur)) = row {
+            if status == "none" && total > rust_decimal::Decimal::ZERO {
+                let cards = saleor_rustify_db::giftcards::checkout_cards(db, tok)
+                    .await
+                    .unwrap_or_default();
+                let today = chrono::Utc::now().date_naive();
+                let gc_total: rust_decimal::Decimal = cards
+                    .iter()
+                    .filter(|c| {
+                        c.currency == cur
+                            && saleor_rustify_core::giftcard::is_active_card(
+                                c.is_active,
+                                c.expiry_date,
+                                today,
+                            )
+                    })
+                    .map(|c| c.current_balance_amount)
+                    .sum();
+                if gc_total >= total {
+                    return Ok("FULL".into());
+                } else if gc_total > rust_decimal::Decimal::ZERO {
+                    return Ok("PARTIAL".into());
+                }
+            }
+            return Ok(status.to_uppercase());
+        }
+        Ok("NONE".into())
     }
 
     #[graphql(name = "authorizeStatus")]
@@ -419,15 +491,42 @@ impl GqlCheckout {
         let db = g.db()?;
         let tok = Uuid::parse_str(&self.token).map_err(|e| Error::new(e.to_string()))?;
         use sea_orm::{EntityTrait, QuerySelect};
-        let status = saleor_rustify_db::entities::checkout_checkout::Entity::find_by_id(tok)
+        let row = saleor_rustify_db::entities::checkout_checkout::Entity::find_by_id(tok)
             .select_only()
             .column(saleor_rustify_db::entities::checkout_checkout::Column::AuthorizeStatus)
-            .into_tuple::<String>()
+            .column(saleor_rustify_db::entities::checkout_checkout::Column::TotalGrossAmount)
+            .column(saleor_rustify_db::entities::checkout_checkout::Column::Currency)
+            .into_tuple::<(String, rust_decimal::Decimal, String)>()
             .one(db)
             .await
-            .map_err(|e| Error::new(e.to_string()))?
-            .unwrap_or_else(|| "none".into());
-        Ok(status.to_uppercase())
+            .map_err(|e| Error::new(e.to_string()))?;
+        if let Some((status, total, cur)) = row {
+            if status == "none" && total > rust_decimal::Decimal::ZERO {
+                let cards = saleor_rustify_db::giftcards::checkout_cards(db, tok)
+                    .await
+                    .unwrap_or_default();
+                let today = chrono::Utc::now().date_naive();
+                let gc_total: rust_decimal::Decimal = cards
+                    .iter()
+                    .filter(|c| {
+                        c.currency == cur
+                            && saleor_rustify_core::giftcard::is_active_card(
+                                c.is_active,
+                                c.expiry_date,
+                                today,
+                            )
+                    })
+                    .map(|c| c.current_balance_amount)
+                    .sum();
+                if gc_total >= total {
+                    return Ok("FULL".into());
+                } else if gc_total > rust_decimal::Decimal::ZERO {
+                    return Ok("PARTIAL".into());
+                }
+            }
+            return Ok(status.to_uppercase());
+        }
+        Ok("NONE".into())
     }
 
     #[graphql(name = "availableCollectionPoints")]
@@ -619,7 +718,7 @@ impl GqlCheckout {
     }
 
     #[graphql(name = "metadata")]
-    async fn metadata(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
+    pub async fn gen_iface_metadata(&self, ctx: &Context<'_>) -> Result<Vec<crate::common::MetadataItem>> {
         let g = ctx.data::<GqlContext>()?;
         let db = g.db()?;
         let tok = Uuid::parse_str(&self.token).map_err(|e| Error::new(e.to_string()))?;
@@ -1391,6 +1490,69 @@ impl CheckoutLoadOpts {
             shipping,
             gift_cards,
         }
+    }
+}
+
+pub(crate) async fn load_gql_by_token(
+    db: &sea_orm::DatabaseConnection,
+    token: Uuid,
+) -> Option<GqlCheckout> {
+    use sea_orm::{EntityTrait, QuerySelect};
+    let cid: i32 = saleor_rustify_db::entities::checkout_checkout::Entity::find_by_id(token)
+        .select_only()
+        .column(saleor_rustify_db::entities::checkout_checkout::Column::ChannelId)
+        .into_tuple::<i32>()
+        .one(db)
+        .await
+        .ok()
+        .flatten()?;
+    let ch = saleor_rustify_db::catalog::channel_slug_for_id(db, cid)
+        .await
+        .ok()?;
+    load_gql(db, token, &ch).await.ok()
+}
+
+pub(crate) fn stub_gql_checkout(token: Uuid) -> GqlCheckout {
+    let cur = "USD".to_string();
+    let zero_money = Money {
+        amount: 0.0,
+        currency: cur.clone(),
+        fraction_digits: None,
+    };
+    let zero_taxed = crate::order::GqlTaxedMoney {
+        currency: Some(cur.clone()),
+        gross: zero_money.clone(),
+        net: zero_money.clone(),
+        tax: Some(zero_money.clone()),
+    };
+    GqlCheckout {
+        id: ID(crate::common::gid("Checkout", token)),
+        channel: String::new(),
+        email: None,
+        currency: cur,
+        total: zero_money,
+        lines: vec![],
+        token: token.to_string(),
+        voucher_code: None,
+        voucher: None,
+        discount: None,
+        billing_address: None,
+        shipping_address: None,
+        available_shipping_methods: vec![],
+        shipping_methods: vec![],
+        delivery_method: None,
+        delivery: None,
+        problems: vec![],
+        subtotal_price: zero_taxed.clone(),
+        shipping_price: zero_taxed.clone(),
+        total_price: zero_taxed,
+        quantity: 0,
+        language_code: "EN".to_string(),
+        note: String::new(),
+        customer_note: String::new(),
+        shipping_method: None,
+        gift_cards: vec![],
+        tax_exemption: false,
     }
 }
 
@@ -2804,22 +2966,16 @@ impl CheckoutQuery {
             });
         }
         let total = rows.len();
-        let edges = rows
-            .into_iter()
-            .skip(off)
-            .take(lim)
-            .enumerate()
-            .map(|(i, (token, created, _))| gen::CheckoutCountableEdge {
-                node: Some(gen::Checkout {
-                    id: Some(ID(crate::common::gid("Checkout", token))),
-                    created: Some(created.with_timezone(&chrono::Utc)),
-                    tax_exemption: Some(false),
-                    metadata: vec![],
-                    private_metadata: vec![],
-                }),
+        let mut edges = Vec::with_capacity(rows.len().min(lim));
+        for (i, (token, _created, _)) in rows.into_iter().skip(off).take(lim).enumerate() {
+            let node = load_gql_by_token(db, token)
+                .await
+                .unwrap_or_else(|| stub_gql_checkout(token));
+            edges.push(gen::CheckoutCountableEdge {
+                node: Some(node),
                 cursor: Some(crate::common::encode_cursor(off + i)),
-            })
-            .collect();
+            });
+        }
         Ok(gen::CheckoutCountableConnection {
             edges,
             page_info: Some(crate::common::PageInfo {

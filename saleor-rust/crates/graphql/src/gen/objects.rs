@@ -2721,7 +2721,7 @@ pub struct ChannelUpdate {
 
 
 #[derive(SimpleObject, Clone)]
-#[graphql(name = "Checkout", complex)]
+#[graphql(name = "CheckoutLegacyStub", complex)]
 pub struct Checkout {
 
     #[graphql(name = "id")]
@@ -2804,7 +2804,7 @@ pub struct CheckoutCountableConnection {
 pub struct CheckoutCountableEdge {
 
     #[graphql(name = "node")]
-    pub node: Option<Checkout>,
+    pub node: Option<crate::checkout::GqlCheckout>,
 
     #[graphql(name = "cursor")]
     pub cursor: Option<String>,
@@ -8301,7 +8301,7 @@ impl Payment {
     }
 
     #[graphql(name = "checkout")]
-    async fn checkout(&self, ctx: &Context<'_>) -> Option<Checkout> {
+    async fn checkout(&self, ctx: &Context<'_>) -> Option<crate::checkout::GqlCheckout> {
         let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
         let pid = self.id.as_ref().and_then(|i| saleor_rustify_db::catalog::parse_gid(&i.0))?;
         use sea_orm::{EntityTrait, QuerySelect};
@@ -8314,13 +8314,7 @@ impl Payment {
             .ok()
             .flatten()
             .flatten()?;
-        Some(Checkout {
-            id: Some(ID(crate::common::gid("Checkout", cid))),
-            created: None,
-            tax_exemption: None,
-            metadata: vec![],
-            private_metadata: vec![],
-        })
+        crate::checkout::load_gql_by_token(db, cid).await
     }
 
     #[graphql(name = "order")]
@@ -13370,7 +13364,7 @@ impl TransactionItem {
     }
 
     #[graphql(name = "checkout")]
-    async fn checkout(&self, ctx: &Context<'_>) -> Option<Checkout> {
+    async fn checkout(&self, ctx: &Context<'_>) -> Option<crate::checkout::GqlCheckout> {
         let db = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok())?;
         let raw = &self.id.as_ref()?.0;
         use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
@@ -13398,13 +13392,7 @@ impl TransactionItem {
         } else {
             return None;
         };
-        Some(Checkout {
-            id: Some(ID(crate::common::gid("Checkout", cid))),
-            created: None,
-            tax_exemption: None,
-            metadata: vec![],
-            private_metadata: vec![],
-        })
+        crate::checkout::load_gql_by_token(db, cid).await
     }
 
     pub async fn gen_iface_id(&self) -> Option<ID> {
@@ -13827,7 +13815,7 @@ impl User {
     }
 
     #[graphql(name = "checkout")]
-    async fn checkout(&self, ctx: &Context<'_>) -> Result<Option<Checkout>> {
+    async fn checkout(&self, ctx: &Context<'_>) -> Result<Option<crate::checkout::GqlCheckout>> {
         let Some(db) = ctx.data_opt::<crate::context::GqlContext>().and_then(|g| g.db().ok()) else {
             return Ok(None);
         };
@@ -13848,13 +13836,10 @@ impl User {
             .one(db)
             .await
             .map_err(|e| Error::new(e.to_string()))?;
-        Ok(row.map(|c| Checkout {
-            id: Some(ID(crate::common::gid("Checkout", c.token))),
-            created: Some(c.created_at.with_timezone(&Utc)),
-            tax_exemption: Some(c.tax_exemption),
-            metadata: c.metadata.as_ref().map(crate::common::json_to_metadata_items).unwrap_or_default(),
-            private_metadata: c.private_metadata.as_ref().map(crate::common::json_to_metadata_items).unwrap_or_default(),
-        }))
+        match row {
+            Some(c) => Ok(crate::checkout::load_gql_by_token(db, c.token).await),
+            None => Ok(None),
+        }
     }
 
     #[graphql(name = "checkoutTokens")]
@@ -13971,20 +13956,16 @@ impl User {
         let lim = first.unwrap_or(100).clamp(0, 100) as usize;
         let slice: Vec<_> = rows.into_iter().skip(off).take(lim).collect();
         let has_next_page = off + slice.len() < total;
-        let edges: Vec<CheckoutCountableEdge> = slice
-            .into_iter()
-            .enumerate()
-            .map(|(i, c)| CheckoutCountableEdge {
+        let mut edges: Vec<CheckoutCountableEdge> = Vec::with_capacity(slice.len());
+        for (i, c) in slice.into_iter().enumerate() {
+            let node = crate::checkout::load_gql_by_token(db, c.token)
+                .await
+                .unwrap_or_else(|| crate::checkout::stub_gql_checkout(c.token));
+            edges.push(CheckoutCountableEdge {
                 cursor: Some(crate::common::encode_cursor(off + i + 1)),
-                node: Some(Checkout {
-                    id: Some(ID(crate::common::gid("Checkout", c.token))),
-                    created: Some(c.created_at.with_timezone(&Utc)),
-                    tax_exemption: Some(c.tax_exemption),
-                    metadata: c.metadata.as_ref().map(crate::common::json_to_metadata_items).unwrap_or_default(),
-                    private_metadata: c.private_metadata.as_ref().map(crate::common::json_to_metadata_items).unwrap_or_default(),
-                }),
-            })
-            .collect();
+                node: Some(node),
+            });
+        }
         Ok(Some(CheckoutCountableConnection {
             total_count: Some(total as i32),
             page_info: Some(crate::common::PageInfo {
@@ -15979,7 +15960,7 @@ pub enum IssuingPrincipal {
 #[graphql(name = "OrderOrCheckout")]
 pub enum OrderOrCheckout {
 
-    Checkout(Checkout),
+    Checkout(crate::checkout::GqlCheckout),
 
     Order(Order),
 
@@ -16010,7 +15991,7 @@ pub enum TaxSourceLine {
 #[graphql(name = "TaxSourceObject")]
 pub enum TaxSourceObject {
 
-    Checkout(Checkout),
+    Checkout(crate::checkout::GqlCheckout),
 
     Order(Order),
 
@@ -16136,7 +16117,7 @@ pub enum Node {
 
     Channel(Channel),
 
-    Checkout(Checkout),
+    Checkout(crate::checkout::GqlCheckout),
 
     Collection(Collection),
 
@@ -16257,7 +16238,7 @@ pub enum ObjectWithMetadata {
 
     Channel(Channel),
 
-    Checkout(Checkout),
+    Checkout(crate::checkout::GqlCheckout),
 
     Collection(Collection),
 

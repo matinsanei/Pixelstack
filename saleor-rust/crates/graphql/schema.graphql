@@ -147,7 +147,7 @@ type AddressValidationData {
 }
 
 type AgentCheckoutResult {
-	checkout: GqlCheckout!
+	checkout: Checkout!
 	notes: [String!]!
 	questions: [String!]!
 }
@@ -1439,21 +1439,55 @@ input ChannelUpdateInput {
 }
 
 type Checkout implements Node & ObjectWithMetadata {
-	id: ID
-	created: DateTime
-	taxExemption: Boolean
-	metadata: [MetadataItem!]!
+	id: ID!
+	email: String
+	currency: String!
+	total: Money!
+	lines: [CheckoutLine!]!
+	token: String!
+	voucherCode: String
+	voucher: GqlCheckoutVoucher
+	discount: Money
+	billingAddress: Address
+	shippingAddress: Address
+	availableShippingMethods: [ShippingMethod!]!
+	shippingMethods: [ShippingMethod!]!
+	deliveryMethod: GqlCheckoutDelivery
+	delivery: Delivery
+	problems: [CheckoutProblem!]!
+	subtotalPrice: TaxedMoney!
+	shippingPrice: TaxedMoney!
+	totalPrice: TaxedMoney!
+	quantity: Int!
+	languageCode: String!
+	note: String!
+	customerNote: String!
+	shippingMethod: ShippingMethod
+	giftCards: [GiftCard!]!
+	taxExemption: Boolean!
+	genIfaceId: ID
+	translatedDiscountName: String
 	metafield(key: String!): String
 	metafields(keys: [String!]): Metadata
 	privateMetafield(key: String!): String
 	privateMetafields(keys: [String!]): Metadata
-	genIfaceId: ID
-	genIfaceMetadata: [MetadataItem!]!
 	privateMetadata: [MetadataItem!]!
+	channel: Channel
+	stockReservationExpires: DateTime
+	displayGrossPrices: Boolean!
+	discountName: String
+	created: DateTime
+	isShippingRequired: Boolean!
+	chargeStatus: String!
+	authorizeStatus: String!
+	availableCollectionPoints: [Warehouse!]!
+	availablePaymentGateways: [PaymentGateway!]!
+	metadata: [MetadataItem!]!
+	user: User
 }
 
 type CheckoutAddPromoCode {
-	checkout: GqlCheckout
+	checkout: Checkout
 	errors: [GqlCheckoutError!]!
 }
 
@@ -1476,7 +1510,7 @@ input CheckoutAutoCompleteInput {
 }
 
 type CheckoutBillingAddressUpdate {
-	checkout: GqlCheckout
+	checkout: Checkout
 	errors: [GqlCheckoutError!]!
 }
 
@@ -1506,13 +1540,13 @@ type CheckoutCountableEdge {
 }
 
 type CheckoutCreate {
-	checkout: GqlCheckout
+	checkout: Checkout
 	errors: [GqlCheckoutError!]!
 }
 
 type CheckoutCreateFromOrder {
 	unavailableVariants: [CheckoutCreateFromOrderUnavailableVariant!]!
-	checkout: GqlCheckout
+	checkout: Checkout
 	errors: [GqlCheckoutError!]!
 }
 
@@ -1538,32 +1572,32 @@ input CheckoutCreateInput {
 }
 
 type CheckoutCustomerAttach {
-	checkout: GqlCheckout
+	checkout: Checkout
 	errors: [GqlCheckoutError!]!
 }
 
 type CheckoutCustomerDetach {
-	checkout: GqlCheckout
+	checkout: Checkout
 	errors: [GqlCheckoutError!]!
 }
 
 type CheckoutCustomerNoteUpdate {
-	checkout: GqlCheckout
+	checkout: Checkout
 	errors: [GqlCheckoutError!]!
 }
 
 type CheckoutDelete {
-	checkout: GqlCheckout
+	checkout: Checkout
 	errors: [GqlCheckoutError!]!
 }
 
 type CheckoutDeliveryMethodUpdate {
-	checkout: GqlCheckout
+	checkout: Checkout
 	errors: [GqlCheckoutError!]!
 }
 
 type CheckoutEmailUpdate {
-	checkout: GqlCheckout
+	checkout: Checkout
 	errors: [GqlCheckoutError!]!
 }
 
@@ -1579,12 +1613,28 @@ input CheckoutFilterInput {
 }
 
 type CheckoutLanguageCodeUpdate {
-	checkout: GqlCheckout
+	checkout: Checkout
 	errors: [GqlCheckoutError!]!
 }
 
+type CheckoutLine {
+	id: ID!
+	variantId: ID!
+	quantity: Int!
+	unitPrice: TaxedMoney!
+	totalPrice: TaxedMoney!
+	undiscountedUnitPrice: Money!
+	undiscountedTotalPrice: Money!
+	priorTotalPrice: Money
+	priorUnitPrice: Money
+	isGift: Boolean!
+	variant: GqlCheckoutVariant
+	problems: [CheckoutLineProblem!]!
+	priceOverrideReason: String
+}
+
 type CheckoutLineDelete {
-	checkout: GqlCheckout
+	checkout: Checkout
 	errors: [GqlCheckoutError!]!
 }
 
@@ -1601,12 +1651,12 @@ union CheckoutLineProblem = CheckoutLineProblemInsufficientStock | CheckoutLineP
 
 type CheckoutLineProblemInsufficientStock {
 	availableQuantity: Int
-	line: GqlCheckoutLine!
+	line: CheckoutLine!
 	variant: GqlCheckoutVariant!
 }
 
 type CheckoutLineProblemVariantNotAvailable {
-	line: GqlCheckoutLine!
+	line: CheckoutLine!
 }
 
 input CheckoutLineUpdateInput {
@@ -1619,17 +1669,17 @@ input CheckoutLineUpdateInput {
 }
 
 type CheckoutLinesAdd {
-	checkout: GqlCheckout
+	checkout: Checkout
 	errors: [GqlCheckoutError!]!
 }
 
 type CheckoutLinesDelete {
-	checkout: GqlCheckout
+	checkout: Checkout
 	errors: [GqlCheckoutError!]!
 }
 
 type CheckoutLinesUpdate {
-	checkout: GqlCheckout
+	checkout: Checkout
 	errors: [GqlCheckoutError!]!
 }
 
@@ -1641,7 +1691,7 @@ type CheckoutPayload {
 }
 
 type CheckoutPaymentCreate {
-	checkout: GqlCheckout
+	checkout: Checkout
 	payment: Payment
 	errors: [GqlCheckoutError!]!
 }
@@ -1657,7 +1707,7 @@ type CheckoutProblemDeliveryMethodStale {
 }
 
 type CheckoutRemovePromoCode {
-	checkout: GqlCheckout
+	checkout: Checkout
 	errors: [GqlCheckoutError!]!
 }
 
@@ -1677,12 +1727,12 @@ input CheckoutSettingsInput {
 }
 
 type CheckoutShippingAddressUpdate {
-	checkout: GqlCheckout
+	checkout: Checkout
 	errors: [GqlCheckoutError!]!
 }
 
 type CheckoutShippingMethodUpdate {
-	checkout: GqlCheckout
+	checkout: Checkout
 	errors: [GqlCheckoutError!]!
 }
 
@@ -3459,48 +3509,6 @@ type GqlCartItem {
 	currency: String!
 }
 
-type GqlCheckout {
-	id: ID!
-	email: String
-	currency: String!
-	total: Money!
-	lines: [GqlCheckoutLine!]!
-	token: String!
-	voucherCode: String
-	voucher: GqlCheckoutVoucher
-	discount: Money
-	billingAddress: Address
-	shippingAddress: Address
-	availableShippingMethods: [ShippingMethod!]!
-	shippingMethods: [ShippingMethod!]!
-	deliveryMethod: GqlCheckoutDelivery
-	delivery: Delivery
-	problems: [CheckoutProblem!]!
-	subtotalPrice: TaxedMoney!
-	shippingPrice: TaxedMoney!
-	totalPrice: TaxedMoney!
-	quantity: Int!
-	languageCode: String!
-	note: String!
-	customerNote: String!
-	shippingMethod: ShippingMethod
-	giftCards: [GiftCard!]!
-	taxExemption: Boolean!
-	privateMetadata: [MetadataItem!]!
-	channel: Channel
-	stockReservationExpires: DateTime
-	displayGrossPrices: Boolean!
-	discountName: String
-	created: DateTime
-	isShippingRequired: Boolean!
-	chargeStatus: String!
-	authorizeStatus: String!
-	availableCollectionPoints: [Warehouse!]!
-	availablePaymentGateways: [PaymentGateway!]!
-	metadata: [MetadataItem!]!
-	user: User
-}
-
 """
 Checkout-scoped delivery union. Member names mirror Saleor's
 `DeliveryMethod = Warehouse | ShippingMethod` so caller fragments
@@ -3524,22 +3532,6 @@ type GqlCheckoutError {
 	promoCodeDetails: PromoCodeRejectionDetails
 }
 
-type GqlCheckoutLine {
-	id: ID!
-	variantId: ID!
-	quantity: Int!
-	unitPrice: TaxedMoney!
-	totalPrice: TaxedMoney!
-	undiscountedUnitPrice: Money!
-	undiscountedTotalPrice: Money!
-	priorTotalPrice: Money
-	priorUnitPrice: Money
-	isGift: Boolean!
-	variant: GqlCheckoutVariant
-	problems: [CheckoutLineProblem!]!
-	priceOverrideReason: String
-}
-
 type GqlCheckoutLineConnection {
 	totalCount: Int
 	edges: [GqlCheckoutLineEdge!]!
@@ -3547,7 +3539,7 @@ type GqlCheckoutLineConnection {
 }
 
 type GqlCheckoutLineEdge {
-	node: GqlCheckoutLine
+	node: CheckoutLine
 }
 
 type GqlCheckoutProduct {
@@ -3842,7 +3834,7 @@ type GqlTaxExemptionManageError {
 	code: String
 }
 
-union GqlTaxSourceObject = GqlCheckout | Order
+union GqlTaxSourceObject = Checkout | Order
 
 type GqlTaxType {
 	description: String
@@ -5396,8 +5388,8 @@ type Mutation {
 	Delete several checkout lines (Django `checkoutLinesDelete`).
 	"""
 	checkoutLinesDelete(id: ID, linesIds: [ID!]!, token: String): CheckoutLinesDelete!
-	createCheckout(channel: String, email: String!): GqlCheckout!
-	checkoutAddLines(checkoutId: ID!, lines: [AddLineInput!]!): GqlCheckout!
+	createCheckout(channel: String, email: String!): Checkout!
+	checkoutAddLines(checkoutId: ID!, lines: [AddLineInput!]!): Checkout!
 	"""
 	Saleor `checkoutComplete(id, paymentData, redirectUrl)` compat: gates
 	(email, lines, active channel, full payment coverage) then mints via
@@ -5405,7 +5397,7 @@ type Mutation {
 	never a bare id — plus `confirmationNeeded: false` (no 3DS step).
 	"""
 	checkoutComplete(id: ID, checkoutId: ID, token: String, paymentData: JSONString, redirectUrl: String, metadata: [MetadataInput!]): CheckoutComplete!
-	checkoutApplyVoucher(checkoutId: ID!, code: String!): GqlCheckout!
+	checkoutApplyVoucher(checkoutId: ID!, code: String!): Checkout!
 	refreshOrderPromotion(checkoutId: ID!): String!
 	"""
 	Agentic buying: natural-language text → a real checkout with lines.
@@ -9432,7 +9424,7 @@ type Query {
 	Saleor `collection(id, slug, externalReference)`.
 	"""
 	collection(id: ID, slug: String, externalReference: String, slugLanguageCode: LanguageCodeEnum, channel: String): Collection
-	checkout(id: ID, token: UUID): GqlCheckout
+	checkout(id: ID, token: UUID): Checkout
 	"""
 	Abandoned/active checkout list (Django `checkouts`; staff only).
 	Slim select (token + created_at) ordered + paginated in memory, same

@@ -800,6 +800,7 @@ pub async fn complete_checkout_opts(
             })
             .map(|c| c.current_balance_amount)
             .collect();
+        let mut total_redeemed = Decimal::ZERO;
         let mut remaining = saleor_rustify_core::giftcard::cover_total(minted_total, &balances).0;
         for card in cards.iter().filter(|c| {
             c.currency == co.currency
@@ -830,6 +831,17 @@ pub async fn complete_checkout_opts(
                     )));
                 }
                 remaining -= taken;
+                total_redeemed += taken;
+            }
+        }
+        if total_redeemed > Decimal::ZERO {
+            if let Some(orow) = order_order::Entity::find_by_id(order_id).one(&txn).await? {
+                let new_gross = (orow.total_gross_amount - total_redeemed).max(Decimal::ZERO);
+                let new_net = (orow.total_net_amount - total_redeemed).max(Decimal::ZERO);
+                let mut oam: order_order::ActiveModel = orow.into();
+                oam.total_gross_amount = Set(new_gross);
+                oam.total_net_amount = Set(new_net);
+                oam.update(&txn).await?;
             }
         }
     }

@@ -788,13 +788,10 @@ fn build_item(
             gen::ObjectWithMetadata::OrderLine(lit_order_line(gid, metadata, private_metadata))
         }
         "Order" => gen::ObjectWithMetadata::Order(lit_order(gid, metadata, private_metadata)),
-        "Checkout" => gen::ObjectWithMetadata::Checkout(gen::Checkout {
-            id: Some(ID(gid)),
-            created: None,
-            tax_exemption: Some(false),
-            metadata,
-            private_metadata,
-        }),
+        "Checkout" => {
+            let tok = crate::common::parse_uuid_gid(&gid).unwrap_or(uuid::Uuid::nil());
+            gen::ObjectWithMetadata::Checkout(crate::checkout::stub_gql_checkout(tok))
+        }
         "Promotion" => {
             gen::ObjectWithMetadata::Promotion(lit_promotion(gid, metadata, private_metadata))
         }
