@@ -924,10 +924,15 @@ fn taxed(amount: rust_decimal::Decimal, currency: &str) -> crate::order::GqlTaxe
         currency: currency.to_string(),
         fraction_digits: None,
     };
+    let zero_tax = Money {
+        amount: 0.0,
+        currency: currency.to_string(),
+        fraction_digits: None,
+    };
     crate::order::GqlTaxedMoney {
         gross: m.clone(),
         net: m,
-        tax: None,
+        tax: Some(zero_tax),
         currency: Some(currency.to_string()),
     }
 }
@@ -988,10 +993,19 @@ async fn replay_completed_order(
             currency: currency.clone(),
             fraction_digits: None,
         };
+        let t = Money {
+            amount: (gross - net)
+                .round_dp_with_strategy(2, rust_decimal::RoundingStrategy::MidpointAwayFromZero)
+                .to_string()
+                .parse::<f64>()
+                .unwrap_or(0.0),
+            currency: currency.clone(),
+            fraction_digits: None,
+        };
         crate::order::GqlTaxedMoney {
             gross: g,
             net: n,
-            tax: None,
+            tax: Some(t),
             currency: Some(currency.clone()),
         }
     };

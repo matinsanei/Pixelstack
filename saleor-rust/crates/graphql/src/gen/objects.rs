@@ -9441,7 +9441,33 @@ impl ProductPricingInfo {
 
     #[graphql(name = "discount")]
     async fn discount(&self) -> Option<crate::order::GqlTaxedMoney> {
-        None
+        let p = self.price_range.as_ref()?.start.as_ref()?;
+        let u = self.price_range_undiscounted_val.as_ref()?.start.as_ref()?;
+        let diff_g = ((u.gross.amount - p.gross.amount) * 100.0).round() / 100.0;
+        let diff_n = ((u.net.amount - p.net.amount) * 100.0).round() / 100.0;
+        if diff_g <= 0.0 && diff_n <= 0.0 {
+            return None;
+        }
+        let cur = p.currency.clone().unwrap_or_else(|| p.gross.currency.clone());
+        let diff_t = ((diff_g - diff_n) * 100.0).round() / 100.0;
+        Some(crate::order::GqlTaxedMoney {
+            currency: Some(cur.clone()),
+            gross: crate::common::Money {
+                amount: diff_g.max(0.0),
+                currency: cur.clone(),
+                fraction_digits: None,
+            },
+            net: crate::common::Money {
+                amount: diff_n.max(0.0),
+                currency: cur.clone(),
+                fraction_digits: None,
+            },
+            tax: Some(crate::common::Money {
+                amount: diff_t.max(0.0),
+                currency: cur,
+                fraction_digits: None,
+            }),
+        })
     }
 
     #[graphql(name = "displayGrossPrices")]
@@ -14686,7 +14712,33 @@ pub struct VariantPricingInfo {
 impl VariantPricingInfo {
     #[graphql(name = "discount")]
     async fn discount(&self) -> Option<crate::order::GqlTaxedMoney> {
-        None
+        let p = self.price.as_ref()?;
+        let u = self.price_undiscounted.as_ref()?;
+        let diff_g = ((u.gross.amount - p.gross.amount) * 100.0).round() / 100.0;
+        let diff_n = ((u.net.amount - p.net.amount) * 100.0).round() / 100.0;
+        if diff_g <= 0.0 && diff_n <= 0.0 {
+            return None;
+        }
+        let cur = p.currency.clone().unwrap_or_else(|| p.gross.currency.clone());
+        let diff_t = ((diff_g - diff_n) * 100.0).round() / 100.0;
+        Some(crate::order::GqlTaxedMoney {
+            currency: Some(cur.clone()),
+            gross: crate::common::Money {
+                amount: diff_g.max(0.0),
+                currency: cur.clone(),
+                fraction_digits: None,
+            },
+            net: crate::common::Money {
+                amount: diff_n.max(0.0),
+                currency: cur.clone(),
+                fraction_digits: None,
+            },
+            tax: Some(crate::common::Money {
+                amount: diff_t.max(0.0),
+                currency: cur,
+                fraction_digits: None,
+            }),
+        })
     }
 
     #[graphql(name = "priceLocalCurrency")]

@@ -3264,11 +3264,46 @@ impl AccountMutation {
         if input.password.len() < 8 {
             return Ok(err("password must be at least 8 characters".into()));
         }
+        // Anti-enumeration parity with Saleor 3.23: if email already exists,
+        // return an empty errors list without creating a duplicate row.
+        {
+            use sea_orm::{EntityTrait, QueryFilter};
+            let existing = saleor_rustify_db::entities::account_user::Entity::find()
+                .filter(
+                    sea_orm::sea_query::Expr::expr(sea_orm::sea_query::Func::lower(
+                        sea_orm::sea_query::Expr::col(
+                            saleor_rustify_db::entities::account_user::Column::Email,
+                        ),
+                    ))
+                    .eq(input.email.trim().to_lowercase()),
+                )
+                .one(db)
+                .await
+                .ok()
+                .flatten();
+            if existing.is_some() {
+                return Ok(GqlAccountRegister { user: None, errors: vec![] });
+            }
+        }
+        let require_confirm = {
+            use sea_orm::{EntityTrait, QuerySelect};
+            saleor_rustify_db::entities::site_sitesettings::Entity::find()
+                .select_only()
+                .column(
+                    saleor_rustify_db::entities::site_sitesettings::Column::EnableAccountConfirmationByEmail,
+                )
+                .into_tuple::<bool>()
+                .one(db)
+                .await
+                .ok()
+                .flatten()
+                .unwrap_or(true)
+        };
         let nu = saleor_rustify_db::account_writes::NewUser {
             email: input.email.clone(),
             first_name: input.first_name.clone().unwrap_or_default(),
             last_name: input.last_name.clone().unwrap_or_default(),
-            is_active: false,
+            is_active: !require_confirm,
             note: None,
             language_code: input.language_code.as_ref().map(|l| crate::gen::language_code_value(l).to_string()),
             group_ids: vec![],
@@ -3277,7 +3312,7 @@ impl AccountMutation {
             private_metadata: None,
             external_reference: None,
             customer_type_id: None,
-            is_confirmed: false,
+            is_confirmed: !require_confirm,
         };
         let uid = match saleor_rustify_db::account_writes::create_customer(db, &nu).await {
             Ok(u) => u,
